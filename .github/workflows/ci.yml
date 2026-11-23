@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: composer check
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: jobfinder
+          POSTGRES_USER: jobfinder
+          POSTGRES_PASSWORD: jobfinder
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jobfinder -d jobfinder"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://jobfinder:jobfinder@127.0.0.1:5432/jobfinder?serverVersion=18&charset=utf8
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: intl, pdo_pgsql, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Composer-Cache ermitteln
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Abhängigkeiten installieren
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Datenbank erreichbar
+        run: bin/console doctrine:migrations:status
+
+      - name: composer check
+        run: composer check
+
+  docker:
+    name: Docker Compose Smoke-Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Container bauen und starten
+        # UID/GID des Runners, damit der Container in den ausgecheckten Ordner schreiben darf
+        run: APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Startseite antwortet
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/ -o startseite.html; then break; fi
+            sleep 5
+          done
+          grep -q '<h1>Jobfinder</h1>' startseite.html
+
+      - name: Doctrine erreicht Postgres
+        run: docker compose exec -T -u www-data app bin/console doctrine:migrations:status
+
+      - name: composer check im Container
+        run: docker compose exec -T -u www-data app composer check
+
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker compose logs
+
+      - name: Aufräumen
+        if: always()
+        run: docker compose down -v
