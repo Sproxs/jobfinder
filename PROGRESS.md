@@ -23,7 +23,7 @@ Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 23.11.2026: Regeln für die Umsetzung (`CLAUDE.md`), Ticket- und PR-Vorlage (`.github/`)
 - 23.11.2026: Tickets für M1 und M2 als GitHub Issues
 - 23.11.2026: #1 Projekt-Setup: Symfony 7.4, Docker, `composer check`, CI (PR #17)
-- 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #PRNR)
+- 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #20)
 
 ## Abweichungen vom Konzept
 
@@ -38,11 +38,11 @@ Kleine Entscheidungen aus PR #17:
 - Startseite als `StartseiteController` mit Platzhaltertext
 - CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (Anmeldeseite, `doctrine:migrations:status`, `composer check`)
 
-Entscheidungen des Nutzers aus PR #PRNR (im Konzept § 4.1 nachgezogen):
+Entscheidungen des Nutzers aus PR #20 (im Konzept § 4.1 nachgezogen):
 - Passwort mindestens 12 Zeichen, sonst keine Regeln
 - Login-Drosselung mit `symfony/rate-limiter` (neue Produktions-Abhängigkeit): 5 Fehlversuche pro Minute je E-Mail und IP
 
-Kleine Entscheidungen aus PR #PRNR:
+Kleine Entscheidungen aus PR #20:
 - Fehlt die Einstellung `registrierung_offen`, gilt die Registrierung als offen (sonst könnte sich niemand als Erster registrieren). Gespeichert wird `'1'`/`'0'`.
 - `Einstellung` hat `schluessel` als Primärschlüssel, ohne eigene ID
 - E-Mail-Adressen werden getrimmt und klein gespeichert; Login und Eindeutigkeit sind dadurch unabhängig von Groß/Kleinschreibung
