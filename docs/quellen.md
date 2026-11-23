@@ -68,6 +68,7 @@ Umsetzung (#3):
 - „Kein Treffer“ (leere Liste) wird dauerhaft gecacht. Technische Fehler (Netz, HTTP-Fehlerstatus wie 429/5xx, kaputte oder unerwartete Antwort) ergeben ebenfalls „unbekannt“, werden aber nicht gecacht, damit der nächste Aufruf es erneut versucht.
 - Die Drossel gilt pro Prozess.
 - Zum Ausprobieren: `bin/console app:geocode "<ort>"`
+- Live geprüft am 23.11.2026: Fixtures unter `tests/Fixtures/nominatim/` sind echte Antworten (Penzberg, 82377, kein Treffer). `lat`/`lon` kommen als Strings, „kein Treffer“ ist eine leere Liste mit HTTP 200.
 
 ## Noch nicht verifiziert
 
@@ -78,4 +79,3 @@ Die Antworten sind noch nicht live geprüft. Zu Beginn von M2 werden echte Antwo
 - ob eine Abfrage ohne `veroeffentlichtseit` alle aktiven Anzeigen liefert (für den Voll-Abgleich)
 - Kontingent und Parameter bei Adzuna für `de`
 - Seitenaufbau und Sortierung bei Arbeitnow
-- Nominatim: Die Fixtures in `tests/Fixtures/nominatim/` sind vorläufig nach dem dokumentierten `jsonv2`-Format gebaut und werden vor dem Merge von #3 durch echte Antworten ersetzt
