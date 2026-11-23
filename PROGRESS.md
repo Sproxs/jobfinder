@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 23.11.2026. Leeres Symfony-Projekt mit Docker-Setup, `composer check` und CI; noch keine Fachlogik.
+Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“ laufen; noch keine Stellen, Quellen oder Suchprofile.
 
 ## Meilensteine
 
@@ -23,6 +23,7 @@ Stand: 23.11.2026. Leeres Symfony-Projekt mit Docker-Setup, `composer check` und
 - 23.11.2026: Regeln für die Umsetzung (`CLAUDE.md`), Ticket- und PR-Vorlage (`.github/`)
 - 23.11.2026: Tickets für M1 und M2 als GitHub Issues
 - 23.11.2026: #1 Projekt-Setup: Symfony 7.4, Docker, `composer check`, CI (PR #17)
+- 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #PRNR)
 
 ## Abweichungen vom Konzept
 
@@ -35,13 +36,32 @@ Kleine Entscheidungen aus PR #17:
 - Der Container installiert fehlende Composer-Abhängigkeiten beim Start
 - Nginx reicht `HTTP_HOST` als `$host` plus Port aus dem Host-Header weiter, weil Debians `fastcgi_params` den Port verwirft und Symfony sonst absolute URLs ohne Port erzeugt
 - Startseite als `StartseiteController` mit Platzhaltertext
-- CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (Startseite, `doctrine:migrations:status`, `composer check`)
+- CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (Anmeldeseite, `doctrine:migrations:status`, `composer check`)
+
+Entscheidungen des Nutzers aus PR #PRNR (im Konzept § 4.1 nachgezogen):
+- Passwort mindestens 12 Zeichen, sonst keine Regeln
+- Login-Drosselung mit `symfony/rate-limiter` (neue Produktions-Abhängigkeit): 5 Fehlversuche pro Minute je E-Mail und IP
+
+Kleine Entscheidungen aus PR #PRNR:
+- Fehlt die Einstellung `registrierung_offen`, gilt die Registrierung als offen (sonst könnte sich niemand als Erster registrieren). Gespeichert wird `'1'`/`'0'`.
+- `Einstellung` hat `schluessel` als Primärschlüssel, ohne eigene ID
+- E-Mail-Adressen werden getrimmt und klein gespeichert; Login und Eindeutigkeit sind dadurch unabhängig von Groß/Kleinschreibung
+- Die erste Registrierung sperrt die Tabelle `jobsuchender` in einer Transaktion, damit zwei gleichzeitige Registrierungen nicht beide Admin werden
+- Nach der Registrierung ist man direkt angemeldet
+- Routen: `/anmelden`, `/abmelden` (nur POST mit CSRF), `/registrieren`, `/einstellungen`; Konsolenbefehl `jobfinder:passwort-zuruecksetzen <email>`
+- Die Einstellungsseite sehen alle Angemeldeten (dort kommen in M6 die Tagesmail-Einstellungen hin); den Schalter sehen und benutzen nur Admins. Nicht-Admins bekommen beim Schalten 403, ein ungültiges CSRF-Token auch 403.
+- Die Startseite erfordert jetzt eine Anmeldung; der Docker-Smoke-Test der CI prüft deshalb `/anmelden`
+- Standardsprache `de` (`framework.default_locale`), damit Security-Meldungen deutsch sind
+- Tests legen die Test-Datenbank in `tests/bootstrap.php` an und migrieren sie; der Trait `TestzustandZuruecksetzen` leert vor jedem Test alle Tabellen und den Rate-Limiter-Cache (keine neue Dev-Abhängigkeit)
+- Schlichtes eigenes CSS in `assets/styles/app.css`, ohne Framework
 
 ## Bekannte Lücken
 
 - Das Docker-Setup ist nur für die Entwicklung gedacht (Quellcode eingebunden, `APP_ENV=dev`). Ein Produktions-Image fehlt noch.
 - Antworten der Quellen und Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Für die BA ist das das erste Ticket in M2.
 - Tickets für M3–M6 sind noch nicht geschrieben.
+- Die Tabelle `messenger_messages` für den Doctrine-Transport des Messengers fehlt noch (`auto_setup=0`). `doctrine:schema:validate` meldet deshalb „nicht synchron“, und `doctrine:migrations:diff` schlägt sie jedes Mal vor. Sie kommt mit dem ersten Ticket, das den Messenger nutzt.
+- Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
 
 ## Offene Fragen
 

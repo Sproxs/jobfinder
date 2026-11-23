@@ -67,7 +67,9 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 - **Registrierung** per E-Mail + Passwort. Der **erste registrierte Nutzer wird Admin**. Danach schließt sich die Registrierung automatisch.
 - **Admin-Schalter „Registrierung offen/zu“** in den Einstellungen. Ist sie zu, zeigt die Registrierungsseite nur einen Hinweis.
-- Kein E-Mail-Versand für die Bestätigung in Phase 1. Passwort-Reset gibt es per Konsolenbefehl.
+- Kein E-Mail-Versand für die Bestätigung in Phase 1. Passwort-Reset gibt es per Konsolenbefehl (`jobfinder:passwort-zuruecksetzen <email>`).
+- **Passwort:** mindestens 12 Zeichen, sonst keine Regeln. Gilt für Registrierung und Reset.
+- **Anmeldung** per E-Mail (Groß/Kleinschreibung egal). Alle Seiten außer Anmeldung und Registrierung erfordern eine Anmeldung. Fehlversuche werden gedrosselt: höchstens 5 pro Minute je E-Mail und IP.
 
 ### 4.2 Kandidatenprofil & Suchprofile
 
