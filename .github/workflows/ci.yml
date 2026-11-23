@@ -75,6 +75,10 @@ jobs:
         # UID/GID des Runners, damit der Container in den ausgecheckten Ordner schreiben darf
         run: APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 300
 
+      - name: Datenbank migrieren
+        # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema.
+        run: docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+
       - name: Anmeldeseite antwortet
         # Alle anderen Seiten erfordern eine Anmeldung und leiten hierher um.
         run: |
@@ -85,9 +89,6 @@ jobs:
           grep -q '<h1>Jobfinder</h1>' anmelden.html
           # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
           grep -q 'http://localhost:8080/_wdt/' anmelden.html
-
-      - name: Doctrine erreicht Postgres
-        run: docker compose exec -T -u www-data app bin/console doctrine:migrations:status
 
       - name: composer check im Container
         run: docker compose exec -T -u www-data app composer check

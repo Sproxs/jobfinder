@@ -36,7 +36,7 @@ Kleine Entscheidungen aus PR #17:
 - Der Container installiert fehlende Composer-Abhängigkeiten beim Start
 - Nginx reicht `HTTP_HOST` als `$host` plus Port aus dem Host-Header weiter, weil Debians `fastcgi_params` den Port verwirft und Symfony sonst absolute URLs ohne Port erzeugt
 - Startseite als `StartseiteController` mit Platzhaltertext
-- CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (Anmeldeseite, `doctrine:migrations:status`, `composer check`)
+- CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (`doctrine:migrations:migrate`, Anmeldeseite, `composer check`)
 
 Entscheidungen des Nutzers aus PR #20 (im Konzept § 4.1 nachgezogen):
 - Passwort mindestens 12 Zeichen, sonst keine Regeln
@@ -50,7 +50,7 @@ Kleine Entscheidungen aus PR #20:
 - Nach der Registrierung ist man direkt angemeldet
 - Routen: `/anmelden`, `/abmelden` (nur POST mit CSRF), `/registrieren`, `/einstellungen`; Konsolenbefehl `jobfinder:passwort-zuruecksetzen <email>`
 - Die Einstellungsseite sehen alle Angemeldeten (dort kommen in M6 die Tagesmail-Einstellungen hin); den Schalter sehen und benutzen nur Admins. Nicht-Admins bekommen beim Schalten 403, ein ungültiges CSRF-Token auch 403.
-- Die Startseite erfordert jetzt eine Anmeldung; der Docker-Smoke-Test der CI prüft deshalb `/anmelden`
+- Die Startseite erfordert jetzt eine Anmeldung; der Docker-Smoke-Test der CI migriert deshalb zuerst die Datenbank und prüft dann `/anmelden` (ersetzt den Schritt `doctrine:migrations:status`)
 - Standardsprache `de` (`framework.default_locale`), damit Security-Meldungen deutsch sind
 - Tests legen die Test-Datenbank in `tests/bootstrap.php` an und migrieren sie; der Trait `TestzustandZuruecksetzen` leert vor jedem Test alle Tabellen und den Rate-Limiter-Cache (keine neue Dev-Abhängigkeit)
 - Schlichtes eigenes CSS in `assets/styles/app.css`, ohne Framework
