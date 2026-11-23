@@ -56,13 +56,20 @@ Beispiele:
 docker compose exec -u www-data app bin/console about
 docker compose exec -u www-data app bin/console doctrine:migrations:status
 docker compose exec -u www-data app bin/console doctrine:migrations:migrate
+docker compose exec -u www-data app bin/console jobfinder:passwort-zuruecksetzen <email>
 ```
+
+## Erster Start
+
+Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
 
 ## Prüfen
 
 ```bash
 docker compose exec -u www-data app composer check
 ```
+
+Die Tests legen beim Start die Test-Datenbank (`jobfinder_test`) an und migrieren sie; jeder Test leert die Tabellen vorher.
 
 `composer check` führt nacheinander aus:
 

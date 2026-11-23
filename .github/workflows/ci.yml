@@ -75,15 +75,16 @@ jobs:
         # UID/GID des Runners, damit der Container in den ausgecheckten Ordner schreiben darf
         run: APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 300
 
-      - name: Startseite antwortet
+      - name: Anmeldeseite antwortet
+        # Alle anderen Seiten erfordern eine Anmeldung und leiten hierher um.
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS http://localhost:8080/ -o startseite.html; then break; fi
+            if curl -fsS http://localhost:8080/anmelden -o anmelden.html; then break; fi
             sleep 5
           done
-          grep -q '<h1>Jobfinder</h1>' startseite.html
+          grep -q '<h1>Jobfinder</h1>' anmelden.html
           # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
-          grep -q 'http://localhost:8080/_wdt/' startseite.html
+          grep -q 'http://localhost:8080/_wdt/' anmelden.html
 
       - name: Doctrine erreicht Postgres
         run: docker compose exec -T -u www-data app bin/console doctrine:migrations:status
