@@ -61,6 +61,14 @@ Arbeitnow, Alert-Mails, manuelle Stellen, Suchorte und der Wohnort liefern nur O
 - Laut Nutzungsrichtlinie ist ein identifizierender User-Agent Pflicht (App-Name + Kontakt). Vor der Umsetzung die aktuelle Richtlinie prüfen: https://operations.osmfoundation.org/policies/nominatim/
 - Kein Treffer → Ort ohne Koordinaten, die Entfernung ist dann unbekannt und schließt nicht aus
 
+Umsetzung (#3):
+- Anfrage: `GET https://nominatim.openstreetmap.org/search?q=<ort>&format=jsonv2&countrycodes=de&limit=1`, `Accept-Language: de`, Timeout 10 s. Ausgewertet werden nur `lat` und `lon` des ersten Treffers.
+- User-Agent aus `NOMINATIM_USER_AGENT`. `.env` setzt App-Name und Repo-URL; die eigene Kontaktadresse gehört in `.env.local`.
+- Cache-Schlüssel ist die Anfrage getrimmt, mit zusammengefasstem Leerraum und kleingeschrieben („ PENZBERG “ = „penzberg“).
+- „Kein Treffer“ (leere Liste) wird dauerhaft gecacht. Technische Fehler (Netz, HTTP-Fehlerstatus wie 429/5xx, kaputte oder unerwartete Antwort) ergeben ebenfalls „unbekannt“, werden aber nicht gecacht, damit der nächste Aufruf es erneut versucht.
+- Die Drossel gilt pro Prozess.
+- Zum Ausprobieren: `bin/console app:geocode "<ort>"`
+
 ## Noch nicht verifiziert
 
 Die Antworten sind noch nicht live geprüft. Zu Beginn von M2 werden echte Antworten der BA gespeichert (Ticket „BA-Testdaten sichern“), die der anderen Quellen in ihrem jeweiligen Meilenstein, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
@@ -70,3 +78,4 @@ Die Antworten sind noch nicht live geprüft. Zu Beginn von M2 werden echte Antwo
 - ob eine Abfrage ohne `veroeffentlichtseit` alle aktiven Anzeigen liefert (für den Voll-Abgleich)
 - Kontingent und Parameter bei Adzuna für `de`
 - Seitenaufbau und Sortierung bei Arbeitnow
+- Nominatim: Die Fixtures in `tests/Fixtures/nominatim/` sind vorläufig nach dem dokumentierten `jsonv2`-Format gebaut und werden vor dem Merge von #3 durch echte Antworten ersetzt
