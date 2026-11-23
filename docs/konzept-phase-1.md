@@ -1,0 +1,272 @@
+# Jobfinder – Konzept Phase 1: Stellen finden, prüfen, bewerten
+
+Stand: 23.11.2026. Begriffe gemäß `CONTEXT.md`, Grundsatzentscheidungen in `docs/adr/`, Fakten zu den Quellen in `docs/quellen.md`.
+
+## 1. Ziel
+
+Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stellen zusammenführt, jede Stelle gegen meine Suchprofile prüft (Sichtung) und die Treffer gegen mein Kandidatenprofil bewertet. Die Treffer stehen in einer Liste, in der ich meinen Bewerbungsstand pflege. Einmal täglich kommt eine Tagesmail mit den neuen Treffern.
+
+**Nicht in Phase 1:** Bewerbungen ausfüllen oder abschicken, Anschreiben, Bewerbungsmappe, Lernen aus Verwerfgründen.
+
+## 2. Entscheidungen
+
+| Thema | Entscheidung |
+|---|---|
+| Nutzer | Registrierungsseite, per Admin-Schalter offen/zu; Datenmodell mehrbenutzerfähig |
+| Stack | Symfony 7.4 (LTS), PostgreSQL, Docker Compose; UI mit Twig + Symfony UX/Turbo |
+| Hosting | Offen. Docker Compose läuft lokal und auf einem VPS gleich |
+| Quellen | BA, Arbeitnow, Job-Alert-Mails (IMAP), manuell; Adzuna zuletzt und nur, wenn es sich lohnt |
+| Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); kleines Modell, per Konfiguration austauschbar; Qualität im Alltag beobachten |
+| Filtern | Nur Quellfelder, Abfrageparameter und Textmuster, kein LLM ([ADR 0002](adr/0002-kein-llm-vor-den-harten-filtern.md)) |
+| Unbekannte Werte | Schließen nie aus (Gehalt, Arbeitsmodell, Branche) |
+| Stellen-Identität | Firma + Titel; mehrere Orte pro Stelle; manuell trennbar; Wiederveröffentlichung: gleiche Firma + Titel innerhalb von 90 Tagen |
+| Nicht mehr ausgeschrieben | BA: wöchentlicher Voll-Abgleich ohne Datumsgrenze |
+| Keywords | Treffen am Wortanfang, ohne Groß/klein; Mehrwort = Phrase; keine Synonyme |
+| Entfernung | Zum nächstgelegenen Ort der Stelle; Geocoding per Nominatim (gecacht, max. 1 Anfrage/s) |
+| Gehalt | Jahresbrutto Vollzeit. Filter nur mit eindeutiger Quellangabe (BA: Regex auf `verguetung`; Adzuna: nur wenn nicht geschätzt). Gehalt aus dem Text nur zur Anzeige |
+| Lebenslauf | Als Text oder PDF-Upload (Textextraktion mit `smalot/pdfparser`) |
+| Bewerbungsstand | Frei wechselbar, jeder Wechsel im Verlauf |
+| Neue Bewertung | Nur manuell per Button |
+| Tagesmail | Neue Treffer seit der letzten Mail; jeder Treffer höchstens einmal |
+| Backups | Wöchentlicher `pg_dump`, die letzten 4 werden behalten |
+| Code-Namen | Domänenbegriffe aus `CONTEXT.md` als Klassen- und Tabellennamen (Regeln in `CLAUDE.md`) |
+
+## 3. Pipeline
+
+```
+ Scheduler
+    │
+    ▼
+ 1. Einsammeln      BA (Suche + Details), Arbeitnow (Feed), IMAP (Alert-Mails),
+    │                manuell (URL/Text → LLM füllt Firma/Titel/Ort vor, Jobsuchender bestätigt)
+    ▼
+ 2. Normalisieren   Quellformat → gemeinsames Schema; Gehalt → Jahresbrutto VZ;
+    │                Orte ohne Koordinaten → Geocoding
+    ▼
+ 3. Zuordnen        Anzeige einer Stelle zuordnen (Fingerprint Firma+Titel, 90 Tage)
+    │                oder neue Stelle anlegen; Orte ergänzen
+    ▼
+ 4. Sichten         pro Jobsuchendem: harte Kriterien aller Suchprofile, ohne LLM
+    │                → Sichtung mit Filtergründen; bestanden = Treffer
+    ▼
+ 5. Bewerten        nur neue Treffer: ein LLM-Call → Score, Begründung,
+    │                Angaben aus dem Text (Gehalt, Arbeitsmodell, Tech-Stack, Seniority)
+    ▼
+ 6. Tagesmail       Treffer, die noch in keiner Tagesmail waren, sortiert nach Score
+```
+
+Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message mit automatischen Wiederholungen.
+
+**Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren): für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“. Neue Treffer werden danach bewertet.
+
+**Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups. Mails über einen externen SMTP-Dienst.
+
+## 4. Module im Detail
+
+### 4.1 Zugang & Einstellungen
+
+- **Registrierung** per E-Mail + Passwort. Der **erste registrierte Nutzer wird Admin**. Danach schließt sich die Registrierung automatisch.
+- **Admin-Schalter „Registrierung offen/zu“** in den Einstellungen. Ist sie zu, zeigt die Registrierungsseite nur einen Hinweis.
+- Kein E-Mail-Versand für die Bestätigung in Phase 1. Passwort-Reset gibt es per Konsolenbefehl.
+
+### 4.2 Kandidatenprofil & Suchprofile
+
+**Kandidatenprofil:** Lebenslauf als Text, alternativ PDF-Upload (Text wird mit `smalot/pdfparser` extrahiert und bleibt editierbar), Prioritäten als Freitext, Wohnort (per Nominatim geocodiert).
+
+**Suchprofil:** Name, aktiv ja/nein, Keywords und Ausschluss-Keywords, Ort + Umkreis, Remote-Modus (`egal` / `nur remote` / `remote oder hybrid` / `vor Ort okay`), Mindestgehalt, Vermittlerstellen ausschließen ja/nein, ausgeschlossene Firmen und Branchen.
+
+**Testlauf:** Zeigt live für ein (auch ungespeichertes) Suchprofil, welche bekannten Stellen durchkämen und woran die anderen scheitern.
+
+### 4.3 Quellen
+
+**Bundesagentur für Arbeit**
+- **Abfragen:** eine pro (Suchprofil, Keyword) mit `was`, `wo`, `umkreis`, `angebotsart=1`. Schließt das Profil Vermittler aus, kommt `zeitarbeit=false&pav=false` dazu. Profile mit Remote-Modus ≠ `egal` bekommen eine zusätzliche Abfrage mit `arbeitszeit=ho`, bei `nur remote` ohne `wo`/`umkreis`. Identische Abfragen mehrerer Profile werden zusammengelegt.
+- **Regulärer Lauf** (alle 3–4 h): `veroeffentlichtseit` = Tage seit dem letzten erfolgreichen Lauf + 1. Es wird geblättert, bis eine Seite leer ist oder ein Seitenlimit (konfigurierbar) erreicht ist.
+- **Voll-Abgleich** (wöchentlich): jede Abfrage ohne Datumsgrenze. Jede gefundene Anzeige bekommt `zuletzt_gesehen` aktualisiert. Anzeigen einer Abfrage, die dabei nicht mehr auftauchen, gelten als verschwunden, **aber nur, wenn der Abgleich dieser Abfrage vollständig war** (kein Seitenlimit erreicht, kein Fehler). Sonst bleibt alles unverändert, und der Lauf wird als unvollständig protokolliert.
+- **Details:** Für jede *neue* Anzeige gibt es einen Detail-Abruf (Titel, Beschreibung, `verguetung`, Branche, `arbeitsorte[]`). Die Abrufe werden gedrosselt, weil keine Rate-Limits dokumentiert sind.
+- **Gehalt:** Regex auf `verguetung`, nur eindeutige Muster (Betrag oder Spanne + €/EUR + Zeitraum), sonst unbekannt.
+- **Arbeitsmodell:** Anzeigen aus einer `ho`-Abfrage → „Homeoffice möglich“, sonst unbekannt.
+
+**Arbeitnow**
+- Feed ohne Filter: neueste Seiten holen, lokal filtern. Abbruch, sobald eine Seite nur bekannte `slug`s enthält, oder beim Seitenlimit.
+- `remote: true` → Arbeitsmodell „remote“. Ort per Geocoding. Gehalt nur aus dem Text (Anzeige).
+- **Intervall:** 2× täglich
+
+**Job-Alert-Mails (IMAP)**
+- Eigenes Postfach, ein Parser pro Anbieter (StepStone, LinkedIn, Indeed). Meist gibt es nur Titel, Firma, Ort, Snippet und Link, deshalb bekommt die Bewertung `konfidenz: niedrig`.
+- Mails, die sich nicht parsen lassen, landen in einer Liste „unverarbeitet“.
+- **Intervall:** alle 30 min
+
+**Manuell**
+- URL oder Text einfügen. Bei einer URL wird die Seite einmal abgerufen. Das LLM füllt Firma, Titel, Ort und Beschreibung vor, du bestätigst oder korrigierst. Die Stelle wird sofort Treffer und bewertet. (Ausnahme in ADR 0002 vermerkt.)
+
+**Adzuna (zuletzt, M5)**
+- Erst nachdem BA, Arbeitnow und Mails laufen: Prüfen, wie viele Stellen Adzuna zusätzlich bringt. Lohnt es sich, wird es eingebunden, mit festem Tagesbudget an Calls, gleichmäßig auf die aktiven Suchprofile verteilt. Geschätzte Gehälter (`salary_is_predicted = 1`) werden verworfen. Weil nur ein Ausschnitt der Beschreibung vorliegt, gilt `konfidenz: niedrig`.
+
+Jeder Lauf wird als `QuellenLauf` protokolliert.
+
+### 4.4 Zuordnen (Stelle ↔ Anzeige)
+
+1. Gleiche Quelle + externe ID → bestehende Anzeige aktualisieren
+2. Sonst: Fingerprint = normalisierte Firma (ohne Rechtsform) + normalisierter Titel (ohne „(m/w/d)“, Gendersternchen, Klammerzusätze). Der Ort gehört **nicht** dazu.
+   - Es gibt eine Stelle mit diesem Fingerprint, die zuletzt vor ≤ 90 Tagen gesehen wurde → Anzeige zuordnen, Orte ergänzen
+   - Sonst neue Stelle anlegen
+3. **Trennen:** „ist eigene Stelle“ in der Detailansicht → die Anzeige bekommt eine eigene Stelle und eine Trennregel, damit sie beim nächsten Abruf nicht wieder verschmilzt
+4. Liefert keine Quelle mehr eine Anzeige zur Stelle (bei der BA festgestellt durch den Voll-Abgleich) → **nicht mehr ausgeschrieben** (Zeitpunkt merken, nichts löschen). Taucht später wieder eine Anzeige auf, wird die Markierung entfernt.
+
+Die Normalisierungsregeln werden mit echten Beispielpaaren aus den Quellen getestet (z. B. „Muster GmbH“ bei der BA vs. „Muster“ bei Arbeitnow).
+
+### 4.5 Sichten (harte Kriterien, ohne LLM)
+
+Pro Jobsuchendem und Stelle gibt es genau eine Sichtung. Treffer = **alle** Kriterien **mindestens eines** aktiven Suchprofils erfüllt:
+
+| Kriterium | Regel |
+|---|---|
+| Ort | Entfernung zum nächstgelegenen Ort ≤ Umkreis, **oder** das Arbeitsmodell passt zum Remote-Modus. „Homeoffice möglich“ und „unbekannt“ schließen nicht aus. |
+| Keywords | Mindestens ein Keyword trifft Titel oder Text (Wortanfang, ohne Groß/klein, Mehrwort als Phrase). Kein Ausschluss-Keyword im Titel. |
+| Gehalt | Nur ausschließen, wenn ein von der Quelle angegebenes Gehalt unter dem Minimum liegt |
+| Vermittlerstelle | BA: über die Abfrage. Alle Quellen: Textmuster („im Auftrag unseres Kunden“, „Personaldienstleister“, „Arbeitnehmerüberlassung“, „ANÜ“ …, konfigurierbar) |
+| Firmen/Branchen | Ausschlusslisten. Ist die Branche unbekannt, wird durchgelassen. |
+
+Gespeichert werden: Treffer ja/nein, bestandene Suchprofile, Filtergründe pro gescheitertem Profil, Entfernung.
+
+**Regeln beim neuen Sichten**
+- Ein Treffer im Stand **Neu** kann wieder zur bloßen Sichtung werden.
+- Ein Treffer ab **Interessant** oder ein manuell aufgenommener bleibt Treffer. Die UI zeigt dann „erfüllt Suchprofile nicht mehr“.
+- **Manuell aufnehmen:** Eine gescheiterte Sichtung wird per „trotzdem aufnehmen“ dauerhaft Treffer.
+
+### 4.6 Bewerten (LLM, nur für Treffer)
+
+Input: Kandidatenprofil + Stelle (Titel, Firma, Orte, Beschreibung, Quellfelder).
+Output (JSON):
+```json
+{
+  "score": 78,
+  "begruendung": "Symfony/Shopware-Erfahrung direkt gefragt, hybrid. Abzug: 5 Jahre Berufserfahrung gefordert.",
+  "pro": ["Symfony", "Hybrid", "Produktunternehmen"],
+  "contra": ["5 Jahre Erfahrung gefordert"],
+  "konfidenz": "hoch",
+  "aus_text": {
+    "gehalt_min": 55000, "gehalt_max": 65000,
+    "arbeitsmodell": "hybrid",
+    "tech_stack": ["Symfony", "Vue.js", "Docker"],
+    "seniority": "mid"
+  }
+}
+```
+- Feste Bewertungsrubrik im Prompt (fachlicher Fit, Erfahrungslevel, Prioritäten)
+- `konfidenz: niedrig`, wenn nur ein Ausschnitt vorliegt (Alert-Mails, Adzuna)
+- `aus_text` wird **nur angezeigt** („aus Text“), nie gefiltert
+- Eine neue Bewertung entsteht **nur per Button**, pro Treffer oder für alle offenen. Bewertungen werden versioniert (Modell + Prompt-Version) und nie überschrieben.
+- Modell: kleines Modell als Standard, per Konfiguration austauschbar. Dazu ein Tageslimit für Calls und eine Verbrauchsanzeige.
+
+### 4.7 Weboberfläche
+
+1. **Trefferliste (Start):** Score · Titel · Firma · nächster Ort + Entfernung / Arbeitsmodell · Gehalt (Quelle bzw. „aus Text“) · Tech-Stack · Kurzbegründung · Datum · Quellen · Link
+   - Filter: Suchprofil, Bewerbungsstand, Mindest-Score, Arbeitsmodell, „neu seit letztem Besuch“, „nicht mehr ausgeschrieben“ einblenden
+   - Schnellaktionen: Interessant · Verwerfen (optionaler Verwerfgrund)
+   - Nicht mehr ausgeschriebene Treffer im Stand Neu oder Interessant sind standardmäßig ausgeblendet. Ab „Beworben“ bleiben sie sichtbar.
+2. **Detailansicht:** Beschreibung, alle Orte und Anzeigen, Bewertung inkl. Pro/Contra, Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. Der Stand ist frei wählbar.
+3. **Sichtungen:** gescheiterte Stellen mit Filtergründen, Aktion „trotzdem aufnehmen“
+4. **Stelle hinzufügen:** URL oder Text → vorausgefülltes Formular → bestätigen
+5. **Suchprofile** inkl. Testlauf · **Kandidatenprofil** · **Einstellungen** (Tagesmail, Funkstille-Tage; für Admins: Registrierung offen/zu) · **Status** (Quellenläufe, Fehler, LLM-Verbrauch, letztes Backup, unverarbeitete Mails)
+
+**Funkstille:** Hinweis bei „Beworben“ ohne Änderung seit X Tagen (Einstellung), kein eigener Stand.
+
+### 4.8 Tagesmail
+
+Morgens zur eingestellten Uhrzeit. Enthält Treffer ohne `gemeldet_am`, die den Mindest-Score erreichen, max. ~15, sortiert nach Score. Danach wird `gemeldet_am` gesetzt, damit kein Treffer ein zweites Mal kommt. Gibt es nichts Neues, geht keine Mail raus.
+
+### 4.9 Backups
+
+Wöchentlicher `pg_dump` über den Scheduler (Sonntag nachts) in ein eigenes Volume. Die letzten 4 Dumps bleiben erhalten. Erfolg oder Fehler steht auf der Statusseite. Wiederherstellen per dokumentiertem Konsolenbefehl. Liegen die Dumps auf demselben Rechner, schützen sie vor Fehlbedienung, aber nicht vor Hardwareausfall. Ein externes Ziel wird mit der Hosting-Entscheidung festgelegt.
+
+## 5. Datenmodell (Doctrine)
+
+```
+Jobsuchender     (id, email, passwort, ist_admin, wohnort_label, wohnort_lat, wohnort_lon,
+                  tagesmail_aktiv, tagesmail_uhrzeit, tagesmail_min_score,
+                  funkstille_tage, letzte_tagesmail_am, registriert_am)
+
+Einstellung      (schluessel, wert)          -- u. a. registrierung_offen
+
+Kandidatenprofil (id, jobsuchender_id, lebenslauf, prioritaeten, geaendert_am)
+
+Suchprofil       (id, jobsuchender_id, name, aktiv, keywords[], ausschluss_keywords[],
+                  ort_label, ort_lat, ort_lon, umkreis_km, remote_modus,
+                  mindestgehalt, vermittler_ausschliessen,
+                  ausgeschlossene_firmen[], ausgeschlossene_branchen[], geaendert_am)
+
+Stelle           (id, fingerprint, firma, titel, beschreibung, branche,
+                  arbeitsmodell (Quelle), gehalt_min, gehalt_max (Quelle, eindeutig),
+                  erstmals_gesehen, zuletzt_gesehen, nicht_mehr_ausgeschrieben_seit)
+
+StellenOrt       (id, stelle_id, label, plz, lat, lon)
+
+Anzeige          (id, stelle_id, quelle, externe_id, url, rohdaten JSON,
+                  aus_homeoffice_abfrage, veroeffentlicht_am, abgerufen_am,
+                  zuletzt_gesehen, getrennt)  -- UNIQUE(quelle, externe_id)
+
+Ortscache        (anfrage, lat, lon, abgefragt_am)   -- Nominatim-Cache
+
+Sichtung         (id, jobsuchender_id, stelle_id, ist_treffer, manuell_aufgenommen,
+                  bestandene_suchprofile[], filtergruende JSON, entfernung_km,
+                  gesichtet_am, treffer_seit, gemeldet_am,
+                  bewerbungsstand, stand_geaendert_am, verwerfgrund, notizen)
+                                              -- UNIQUE(jobsuchender_id, stelle_id)
+
+StandVerlauf     (id, sichtung_id, von, nach, am)
+
+Bewertung        (id, sichtung_id, score, begruendung, pro[], contra[], konfidenz,
+                  aus_text JSON, modell, prompt_version, erstellt_am)
+                                              -- aktuell = neueste pro Sichtung
+
+QuellenLauf      (id, quelle, art (regulär/voll-abgleich), abfrage, gestartet, beendet,
+                  abgerufen, neu, aktualisiert, vollstaendig, fehler)
+
+UnverarbeiteteMail (id, absender, betreff, empfangen_am, rohinhalt, fehler)
+
+LlmVerbrauch     (id, jobsuchender_id, zweck, modell, input_tokens, output_tokens, am)
+
+BackupLauf       (id, gestartet, beendet, datei, groesse, fehler)
+```
+
+Global: Stelle, StellenOrt, Anzeige, Ortscache, QuellenLauf, UnverarbeiteteMail, BackupLauf, Einstellung.
+Pro Jobsuchendem: Kandidatenprofil, Suchprofil, Sichtung, Bewertung, StandVerlauf.
+
+Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
+
+## 6. Roadmap
+
+| Meilenstein | Inhalt | Ergebnis |
+|---|---|---|
+| **M1 – Fundament** | Symfony, Docker Compose, Postgres, `composer check`, CI; Registrierung mit Admin + Schalter offen/zu; Nominatim-Geocoding; Kandidatenprofil inkl. PDF-Upload; Suchprofile | Lauffähiges Grundgerüst |
+| **M2 – Erste Quelle** | Messenger + Scheduler, Statusseite, echte BA-Antworten als Testdaten, Normalisieren, Zuordnen, BA-Adapter (Abfragen, Details, Gehalts-Regex, Homeoffice-Abfrage), regulärer Lauf, Voll-Abgleich, wöchentliches Backup | Stellen laufen automatisch ein |
+| **M3 – Sichten & Liste** | Harte Kriterien inkl. Keyword-Regeln und Vermittler-Textmuster, Entfernung, neues Sichten, Trefferliste, Detail, Sichtungen-Ansicht, Bewerbungsstand + Verlauf, Testlauf | Im Alltag nutzbar, ohne KI |
+| **M4 – Bewerten** | LLM-Bewertung, Versionierung, „Neu bewerten“, Tageslimit + Verbrauch, manuelle Stellen (URL/Text + Vorausfüllen) | Sortierung nach Score mit Begründung |
+| **M5 – Mehr Quellen** | Arbeitnow, Trennen von Stellen; danach Auswertung und ggf. Adzuna | Breitere Abdeckung |
+| **M6 – Mails** | IMAP-Import der Job-Alerts (echte Mails als Testdaten), unverarbeitete Mails, Tagesmail, Funkstille-Hinweis | Phase 1 komplett |
+
+## 7. Risiken
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| BA-API ist inoffiziell, v4/v6 sind unklar, Limits undokumentiert | Adapter gekapselt, Drosselung, Testdaten aus echten Antworten, Fehler auf der Statusseite |
+| Viele Detail-Abrufe bei der BA | Details nur für neue Anzeigen, Seitenlimit pro Abfrage |
+| Voll-Abgleich trifft das Seitenlimit, Stellen werden fälschlich als verschwunden markiert | Nur vollständige Abgleiche markieren; unvollständige werden protokolliert |
+| Filter unscharf, weil kein LLM vorgeschaltet ist (ADR 0002) | Unbekanntes lässt durch; die Bewertung sortiert nach unten |
+| Keywords am Wortanfang verpassen Komposita („Softwareentwickler“ bei „Entwickler“) | Testlauf zeigt das; zusätzliche Keywords anlegen |
+| Vermittler-Textmuster ungenau | Musterliste konfigurierbar; Sichtungen einsehbar, manuell aufnehmbar |
+| Firma + Titel verschmilzt verschiedene Positionen | Manuelles Trennen mit Trennregel |
+| Nominatim-Limit (1 Anfrage/s) | Cache, Geocoding asynchron im Worker |
+| Mail-Layouts ändern sich | Parser pro Anbieter, Liste „unverarbeitet“ |
+| Bewertungen veralten | Datum sichtbar, „alle neu bewerten“ |
+| Offene Registrierung bei öffentlichem Hosting | Schließt sich nach dem ersten Nutzer automatisch; Admin-Schalter |
+| Backups auf demselben Rechner | Externes Ziel bei der Hosting-Entscheidung festlegen |
+| Datenschutz bei mehreren Nutzern | Ab dem zweiten Nutzer: Verschlüsselung sensibler Felder, Löschfunktion, AVV mit LLM-Anbieter |
+
+## 8. Noch zu klären
+
+- Startwerte: Wohnort, Umkreis, Keywords, Mindestgehalt, Funkstille-Tage
+- Hosting (lokal vs. VPS) und externes Ziel für Backups, spätestens bei M6
+- Postfach für Job-Alerts, SMTP-Anbieter für die Tagesmail
