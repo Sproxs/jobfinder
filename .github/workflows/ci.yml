@@ -82,6 +82,8 @@ jobs:
             sleep 5
           done
           grep -q '<h1>Jobfinder</h1>' startseite.html
+          # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
+          grep -q 'http://localhost:8080/_wdt/' startseite.html
 
       - name: Doctrine erreicht Postgres
         run: docker compose exec -T -u www-data app bin/console doctrine:migrations:status

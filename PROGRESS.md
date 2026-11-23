@@ -33,6 +33,7 @@ Kleine Entscheidungen aus PR #17:
 - Port 8080 auf dem Host (`APP_PORT`)
 - Projektordner wird in `app` eingebunden; `www-data` bekommt per Build-Argument die UID/GID des Host-Nutzers (`APP_UID`/`APP_GID`); Konsolenbefehle laufen mit `-u www-data`
 - Der Container installiert fehlende Composer-Abhängigkeiten beim Start
+- Nginx reicht `HTTP_HOST` als `$host` plus Port aus dem Host-Header weiter, weil Debians `fastcgi_params` den Port verwirft und Symfony sonst absolute URLs ohne Port erzeugt
 - Startseite als `StartseiteController` mit Platzhaltertext
 - CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (Startseite, `doctrine:migrations:status`, `composer check`)
 
