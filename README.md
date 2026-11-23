@@ -7,4 +7,67 @@ Sammelt laufend Stellenanzeigen aus mehreren Quellen, prüft sie gegen eigene Su
 - Stand: `PROGRESS.md`
 - Regeln für die Umsetzung: `CLAUDE.md`
 
-Die Startanleitung folgt mit dem Projekt-Setup (Ticket #1).
+## Voraussetzungen
+
+Docker mit Docker Compose v2. PHP und Composer auf dem Host sind nicht nötig.
+
+## Starten
+
+```bash
+docker compose up -d --build
+```
+
+Beim ersten Start installiert der `app`-Container die Composer-Abhängigkeiten, das dauert ein paar Minuten (`docker compose logs -f app`). Danach läuft die Startseite unter http://localhost:8080.
+
+| Container | Inhalt |
+|---|---|
+| `app` | PHP 8.5 (FPM) und Nginx, gestartet von Supervisor; der Projektordner ist nach `/app` eingebunden |
+| `db` | PostgreSQL 18, Daten im Volume `db_data` |
+
+Anpassen per Umgebungsvariable beim Start:
+
+- `APP_PORT`: Port auf dem Host (Standard `8080`)
+- `APP_UID` / `APP_GID`: deine Nutzer-ID, damit Dateien im Projektordner dir gehören (Standard `1000`). Weicht deine ab: `APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build`
+
+Stoppen mit `docker compose down`, Datenbank mitlöschen mit `docker compose down -v`.
+
+## Konfiguration
+
+`.env` enthält nur Platzhalter. Eigene Werte und Secrets gehören in `.env.local` (wird nicht eingecheckt), zum Beispiel:
+
+```dotenv
+APP_SECRET=<zufälliger Wert, z. B. aus: openssl rand -hex 16>
+```
+
+Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
+
+## Konsolenbefehle im Container
+
+Befehle laufen als `www-data`, damit neue Dateien die richtige Nutzer-ID haben:
+
+```bash
+docker compose exec -u www-data app bin/console <befehl>
+docker compose exec -u www-data app composer <befehl>
+```
+
+Beispiele:
+
+```bash
+docker compose exec -u www-data app bin/console about
+docker compose exec -u www-data app bin/console doctrine:migrations:status
+docker compose exec -u www-data app bin/console doctrine:migrations:migrate
+```
+
+## Prüfen
+
+```bash
+docker compose exec -u www-data app composer check
+```
+
+`composer check` führt nacheinander aus:
+
+- `composer test`: PHPUnit
+- `composer phpstan`: PHPStan, Level max, mit Symfony- und Doctrine-Extension
+- `composer cs`: PHP-CS-Fixer mit `@Symfony` (nur prüfen; beheben mit `composer cs:fix`)
+
+Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` aus, einmal direkt auf PHP 8.5 mit Postgres-Service und einmal im gebauten Docker-Compose-Setup.
