@@ -77,7 +77,14 @@ jobs:
 
       - name: Datenbank migrieren
         # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema.
-        run: docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+        # Erst warten, bis der Container composer install samt Skripten abgeschlossen hat;
+        # importmap:install ist das letzte davon.
+        run: |
+          for i in $(seq 1 60); do
+            if docker compose exec -T app test -f vendor/autoload_runtime.php -a -d assets/vendor/@hotwired/turbo; then break; fi
+            sleep 5
+          done
+          docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
 
       - name: Anmeldeseite antwortet
         # Alle anderen Seiten erfordern eine Anmeldung und leiten hierher um.
