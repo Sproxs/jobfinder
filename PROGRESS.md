@@ -1,13 +1,13 @@
 # Jobfinder – Fortschritt
 
-Stand: 23.11.2026. Es gibt noch keinen Anwendungscode, nur Doku und Tickets.
+Stand: 23.11.2026. Leeres Symfony-Projekt mit Docker-Setup, `composer check` und CI; noch keine Fachlogik.
 
 ## Meilensteine
 
 | Meilenstein | Status |
 |---|---|
 | Konzept Phase 1 | fertig |
-| M1 – Fundament | offen |
+| M1 – Fundament | in Arbeit |
 | M2 – Erste Quelle | offen |
 | M3 – Sichten & Liste | offen |
 | M4 – Bewerten | offen |
@@ -22,13 +22,23 @@ Stand: 23.11.2026. Es gibt noch keinen Anwendungscode, nur Doku und Tickets.
 - 23.11.2026: Recherche zu den Quellen (`docs/quellen.md`)
 - 23.11.2026: Regeln für die Umsetzung (`CLAUDE.md`), Ticket- und PR-Vorlage (`.github/`)
 - 23.11.2026: Tickets für M1 und M2 als GitHub Issues
+- 23.11.2026: #1 Projekt-Setup: Symfony 7.4, Docker, `composer check`, CI (PR #17)
 
 ## Abweichungen vom Konzept
 
-Keine.
+Kleine Entscheidungen aus PR #17:
+- PHP 8.5 (neueste stabile Version, die Symfony 7.4 unterstützt), in `composer.json` (`require` und `config.platform`) und im Dockerfile
+- PostgreSQL 18 (`postgres:18-alpine`)
+- `app`-Container: PHP-FPM und Nginx in einem Image, gestartet von Supervisor
+- Port 8080 auf dem Host (`APP_PORT`)
+- Projektordner wird in `app` eingebunden; `www-data` bekommt per Build-Argument die UID/GID des Host-Nutzers (`APP_UID`/`APP_GID`); Konsolenbefehle laufen mit `-u www-data`
+- Der Container installiert fehlende Composer-Abhängigkeiten beim Start
+- Startseite als `StartseiteController` mit Platzhaltertext
+- CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (Startseite, `doctrine:migrations:status`, `composer check`)
 
 ## Bekannte Lücken
 
+- Das Docker-Setup ist nur für die Entwicklung gedacht (Quellcode eingebunden, `APP_ENV=dev`). Ein Produktions-Image fehlt noch.
 - Antworten der Quellen und Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Für die BA ist das das erste Ticket in M2.
 - Tickets für M3–M6 sind noch nicht geschrieben.
 
