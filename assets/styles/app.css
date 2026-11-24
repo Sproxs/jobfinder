@@ -81,11 +81,17 @@ body {
     margin-top: 0.6rem;
 }
 
-.formular input {
+.formular input,
+.formular textarea {
     font: inherit;
     padding: 0.5rem 0.6rem;
     border: 1px solid var(--rand);
     border-radius: 6px;
+}
+
+.formular textarea {
+    resize: vertical;
+    line-height: 1.4;
 }
 
 .formular ul {
@@ -131,6 +137,15 @@ a {
 .hinweis.fehler {
     background: #fbeeee;
     color: var(--fehler);
+}
+
+.hinweis.warnung {
+    background: #fdf6e3;
+    color: #7a5a00;
+}
+
+.gedaempft {
+    color: var(--gedaempft);
 }
 
 .hinweis.erfolg {
