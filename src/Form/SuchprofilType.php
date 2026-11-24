@@ -34,6 +34,7 @@ final class SuchprofilType extends AbstractType
             ->add('aktiv', CheckboxType::class, [
                 'label' => 'Aktiv',
                 'required' => false,
+                'row_attr' => ['class' => 'ankreuzen'],
                 'help' => 'Nur aktive Suchprofile werden beim Einsammeln und Sichten berücksichtigt.',
             ])
             ->add('keywords', TextareaType::class, [
@@ -51,6 +52,7 @@ final class SuchprofilType extends AbstractType
                 'class' => RemoteModus::class,
                 'label' => 'Remote-Modus',
                 'expanded' => true,
+                'attr' => ['class' => 'auswahl'],
                 'choice_label' => static fn (RemoteModus $modus): string => $modus->bezeichnung(),
             ])
             ->add('ort', TextType::class, [
@@ -74,6 +76,7 @@ final class SuchprofilType extends AbstractType
             ->add('vermittlerAusschliessen', CheckboxType::class, [
                 'label' => 'Vermittlerstellen ausschließen',
                 'required' => false,
+                'row_attr' => ['class' => 'ankreuzen'],
                 'help' => 'Stellen, die eine Zeitarbeitsfirma oder ein Personalvermittler im Auftrag ausschreibt.',
             ])
             ->add('ausgeschlosseneFirmen', TextareaType::class, [

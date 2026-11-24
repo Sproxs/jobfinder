@@ -214,7 +214,7 @@ a.knopf {
 
 .angaben {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: 13rem 1fr;
     gap: 0.3rem 1rem;
     margin: 0 0 1rem;
 }
@@ -268,14 +268,40 @@ button.link.gefaehrlich {
     font-weight: 600;
 }
 
-.formular input[type="radio"],
-.formular input[type="checkbox"] {
+.formular > .ankreuzen,
+.formular fieldset > .ankreuzen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.formular .ankreuzen input {
+    order: -1;
+    margin: 0;
+}
+
+.formular .ankreuzen label {
+    margin-top: 0;
+}
+
+.formular .ankreuzen .help-text {
+    flex-basis: 100%;
+}
+
+.formular .auswahl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0;
+}
+
+.formular .auswahl input {
     margin: 0 0.4rem 0 0;
 }
 
-.formular .form-check label,
-.formular input[type="radio"] + label,
-.formular input[type="checkbox"] + label {
-    margin-top: 0;
+.formular .auswahl label {
+    margin: 0 1.2rem 0 0;
     font-weight: 400;
 }
