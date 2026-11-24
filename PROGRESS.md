@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache sowie Kandidatenprofil (Lebenslauf und Prioritäten als Text) mit geocodiertem Wohnort laufen; noch keine Stellen, Quellen oder Suchprofile.
+Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache sowie Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort laufen; noch keine Stellen, Quellen oder Suchprofile.
 
 ## Meilensteine
 
@@ -27,6 +27,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #20)
 - 24.11.2026: #19 CI: Composer-Cache für den Docker-Smoke-Test (PR #21)
 - 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
+- 24.11.2026: #5 Lebenslauf als PDF hochladen (PR #23)
 
 ## Abweichungen vom Konzept
 
@@ -79,6 +80,16 @@ Kleine Entscheidungen aus PR #22 (#4):
 - Flash-Meldungen vom Typ `fehler` in `base.html.twig`; CSS für Textfelder und `.hinweis.warnung`
 - Test-Helfer `App\Tests\GeocoderAttrappe`; Controller-Tests ersetzen den `Geocoder` im Test-Container (Kernel ohne Neustart zwischen den Anfragen)
 
+Kleine Entscheidungen aus PR #23 (#5):
+- Ablauf: Formular „Lebenslauf als PDF“ als eigene Karte unter dem Kandidatenprofil → „PDF lesen“ zeigt die Seite „Lebenslauf aus PDF übernehmen“ mit dem Text in einem Textfeld → „Übernehmen“ ersetzt nur den Lebenslauf (`KandidatenprofilBearbeitung::lebenslaufErsetzen`), Prioritäten und Wohnort bleiben, kein neues Geocoding. „Abbrechen“ führt ohne Änderung zurück. Fehler (keine Datei, kein PDF, zu groß, kein Text, nicht lesbar) kommen als Flash-Meldung auf der Profilseite.
+- Routen `POST /kandidatenprofil/lebenslauf-pdf` und `POST /kandidatenprofil/lebenslauf-uebernehmen`; das Upload-Formular läuft ohne Turbo (`data-turbo="false"`), weil die Bestätigungsseite direkt auf den POST antwortet.
+- Der Text zwischen Upload und Übernehmen steckt nur im Formular der Bestätigungsseite, nicht in der Session. Die hochgeladene Datei bleibt die temporäre Datei von PHP und wird nie verschoben.
+- Höchstgröße über die Umgebungsvariable `LEBENSLAUF_PDF_MAX_GROESSE` (Schreibweise wie Symfonys File-Constraint, Standard `5M`). PHP (`upload_max_filesize = 20M`, `post_max_size = 21M`) und Nginx (`client_max_body_size 21m`) nehmen im Container bis 20 MB an.
+- PDF-Erkennung über den MIME-Typ (`application/pdf`, per fileinfo), nicht über die Dateiendung.
+- Services `PdfTextExtraktion` (pdfparser ohne Bildinhalte, wirft `PdfOhneText` bzw. `PdfNichtLesbar`) und `Textbereinigung` (Zeilenenden vereinheitlichen, Steuerzeichen entfernen, Leerraum zusammenfassen, höchstens eine Leerzeile am Stück, ungültiges UTF-8 ersetzen)
+- Beschädigte oder verschlüsselte PDFs ergeben „konnte nicht gelesen werden“ und eine Warnung im Log
+- Synthetische Test-PDFs in `tests/Fixtures/lebenslauf/` (Text, nur Bild, kaputt), von Hand erzeugt, ohne echte Personendaten
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -91,7 +102,9 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Die Tabelle `messenger_messages` für den Doctrine-Transport des Messengers fehlt noch (`auto_setup=0`). `doctrine:schema:validate` meldet deshalb „nicht synchron“, und `doctrine:migrations:diff` schlägt sie jedes Mal vor. Sie kommt mit dem ersten Ticket, das den Messenger nutzt.
 - Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
 - Der Wohnort wird beim Speichern synchron geocodiert. Ist der Ort nicht im Ortscache und hängt Nominatim, wartet das Speichern bis zu 10 s (Timeout).
-- Lebenslauf nur als Text; der PDF-Upload kommt mit #5.
+- Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.
+- Bei PDFs mit Spalten oder Tabellen kann der Text in anderer Reihenfolge ankommen (nur mit synthetischem PDF getestet); nachbessern geht von Hand auf der Bestätigungsseite.
+- `composer audit` meldet Sicherheitshinweise für `twig/twig` < 3.31.1 (überwiegend Sandbox, die die App nicht nutzt; einer zum Autoescaping). Das Update steht aus.
 
 ## Offene Fragen
 
