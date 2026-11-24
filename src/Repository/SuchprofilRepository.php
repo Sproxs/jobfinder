@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Entity\Jobsuchender;
+use App\Entity\Suchprofil;
+use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\Persistence\ManagerRegistry;
+
+/**
+ * Suchprofile werden immer über ihren Jobsuchenden geladen, damit niemand fremde sieht.
+ *
+ * @extends ServiceEntityRepository<Suchprofil>
+ */
+class SuchprofilRepository extends ServiceEntityRepository
+{
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, Suchprofil::class);
+    }
+
+    /**
+     * @return list<Suchprofil> nach Name sortiert
+     */
+    public function vonJobsuchendem(Jobsuchender $jobsuchender): array
+    {
+        /** @var list<Suchprofil> $suchprofile */
+        $suchprofile = $this->createQueryBuilder('s')
+            ->andWhere('s.jobsuchender = :jobsuchender')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->orderBy('LOWER(s.name)')
+            ->addOrderBy('s.id')
+            ->getQuery()
+            ->getResult();
+
+        return $suchprofile;
+    }
+
+    /**
+     * Null, wenn es das Suchprofil nicht gibt oder es einem anderen Jobsuchenden gehört.
+     */
+    public function einesJobsuchenden(int $id, Jobsuchender $jobsuchender): ?Suchprofil
+    {
+        return $this->findOneBy(['id' => $id, 'jobsuchender' => $jobsuchender]);
+    }
+}
