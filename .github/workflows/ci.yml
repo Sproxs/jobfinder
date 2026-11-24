@@ -68,8 +68,26 @@ jobs:
     name: Docker Compose Smoke-Test
     runs-on: ubuntu-latest
 
+    env:
+      # Das Override hängt den Composer-Cache des Runners in den Container (nur CI).
+      COMPOSE_FILE: compose.yaml:.github/ci/compose.ci.yaml
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: Composer-Cache-Verzeichnis anlegen
+        # Außerhalb des eingebundenen Projektordners. Vor dem Start anlegen,
+        # sonst legt Docker es als root an und www-data kann nicht hineinschreiben.
+        run: |
+          echo "COMPOSER_CACHE_HOST_DIR=$RUNNER_TEMP/composer-cache-docker" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/composer-cache-docker"
+
+      - uses: actions/cache@v4
+        id: composer-cache
+        with:
+          path: ${{ env.COMPOSER_CACHE_HOST_DIR }}
+          key: composer-docker-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-docker-
 
       - name: Container bauen und starten
         # UID/GID des Runners, damit der Container in den ausgecheckten Ordner schreiben darf
@@ -85,6 +103,20 @@ jobs:
             sleep 5
           done
           docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+
+      - name: Pakete kamen aus dem Cache
+        # composer install im Container (docker/entrypoint.sh) darf bei exaktem Cache-Treffer
+        # nichts herunterladen. vendor/ wird bewusst nicht auf dem Runner installiert.
+        run: |
+          docker compose logs --no-log-prefix app > app.log
+          echo "Cache-Treffer: ${{ steps.composer-cache.outputs.cache-hit == 'true' }}"
+          echo "Downloading-Zeilen: $(grep -c 'Downloading ' app.log || true)"
+          echo "Installing-Zeilen: $(grep -c 'Installing ' app.log || true)"
+          if [ "${{ steps.composer-cache.outputs.cache-hit }}" = "true" ] && grep -q 'Downloading ' app.log; then
+            grep 'Downloading ' app.log
+            echo "::error::Trotz Cache-Treffer wurden Pakete heruntergeladen"
+            exit 1
+          fi
 
       - name: Anmeldeseite antwortet
         # Alle anderen Seiten erfordern eine Anmeldung und leiten hierher um.
