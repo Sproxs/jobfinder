@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“ sowie Geocoding über Nominatim mit Ortscache laufen; noch keine Stellen, Quellen oder Suchprofile.
+Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache sowie Kandidatenprofil (Lebenslauf und Prioritäten als Text) mit geocodiertem Wohnort laufen; noch keine Stellen, Quellen oder Suchprofile.
 
 ## Meilensteine
 
@@ -26,6 +26,7 @@ Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 23.11.2026: #3 Geocoding über Nominatim mit Ortscache, Befehl `app:geocode` (PR #18)
 - 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #20)
 - 24.11.2026: #19 CI: Composer-Cache für den Docker-Smoke-Test (PR #21)
+- 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
 
 ## Abweichungen vom Konzept
 
@@ -70,6 +71,14 @@ Kleine Entscheidungen aus PR #18:
 - `composer test` legt vorher die Testdatenbank an und spielt die Migrations ein (`composer test:db`)
 - Die Tabelle `messenger_messages` ist aus der Migration entfernt; sie kommt mit dem Messenger-Ticket in M2
 
+Kleine Entscheidungen aus PR #22 (#4):
+- Seite unter `/kandidatenprofil` ohne ID in der Route; sie zeigt immer das Profil des angemeldeten Jobsuchenden. Link „Kandidatenprofil“ in der Navigation.
+- Das `Kandidatenprofil` entsteht beim ersten Speichern, vorher gibt es keine Zeile; `geaendert_am` ist deshalb Pflicht. Lebenslauf und Prioritäten sind `TEXT` ohne Längengrenze, der Wohnort höchstens 255 Zeichen.
+- Laden und Speichern laufen über den Service `KandidatenprofilBearbeitung`. Der Wohnort wird bei jedem Speichern neu über den `Geocoder` aufgelöst (meist aus dem Ortscache), Leerraum zusammengefasst gespeichert. Ein leerer Wohnort löscht Label und Koordinaten.
+- Anzeige: aufgelöst „Gefunden: <Eingabe> (lat, lon)“ mit Link „auf der Karte prüfen“ (OpenStreetMap), sonst „Ort nicht gefunden“. Bei einem technischen Fehler des Geocoders kommt zusätzlich ein Fehlerhinweis, später noch einmal zu speichern. Einen Anzeigenamen liefert der Geocoder nicht.
+- Flash-Meldungen vom Typ `fehler` in `base.html.twig`; CSS für Textfelder und `.hinweis.warnung`
+- Test-Helfer `App\Tests\GeocoderAttrappe`; Controller-Tests ersetzen den `Geocoder` im Test-Container (Kernel ohne Neustart zwischen den Anfragen)
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -81,6 +90,8 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Einträge mit „kein Treffer“ im Ortscache werden nie neu angefragt.
 - Die Tabelle `messenger_messages` für den Doctrine-Transport des Messengers fehlt noch (`auto_setup=0`). `doctrine:schema:validate` meldet deshalb „nicht synchron“, und `doctrine:migrations:diff` schlägt sie jedes Mal vor. Sie kommt mit dem ersten Ticket, das den Messenger nutzt.
 - Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
+- Der Wohnort wird beim Speichern synchron geocodiert. Ist der Ort nicht im Ortscache und hängt Nominatim, wartet das Speichern bis zu 10 s (Timeout).
+- Lebenslauf nur als Text; der PDF-Upload kommt mit #5.
 
 ## Offene Fragen
 
