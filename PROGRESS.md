@@ -26,7 +26,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 23.11.2026: #3 Geocoding über Nominatim mit Ortscache, Befehl `app:geocode` (PR #18)
 - 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #20)
 - 24.11.2026: #19 CI: Composer-Cache für den Docker-Smoke-Test (PR #21)
-- 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #<nr>)
+- 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
 
 ## Abweichungen vom Konzept
 
@@ -71,7 +71,7 @@ Kleine Entscheidungen aus PR #18:
 - `composer test` legt vorher die Testdatenbank an und spielt die Migrations ein (`composer test:db`)
 - Die Tabelle `messenger_messages` ist aus der Migration entfernt; sie kommt mit dem Messenger-Ticket in M2
 
-Kleine Entscheidungen aus PR #<nr> (#4):
+Kleine Entscheidungen aus PR #22 (#4):
 - Seite unter `/kandidatenprofil` ohne ID in der Route; sie zeigt immer das Profil des angemeldeten Jobsuchenden. Link „Kandidatenprofil“ in der Navigation.
 - Das `Kandidatenprofil` entsteht beim ersten Speichern, vorher gibt es keine Zeile; `geaendert_am` ist deshalb Pflicht. Lebenslauf und Prioritäten sind `TEXT` ohne Längengrenze, der Wohnort höchstens 255 Zeichen.
 - Laden und Speichern laufen über den Service `KandidatenprofilBearbeitung`. Der Wohnort wird bei jedem Speichern neu über den `Geocoder` aufgelöst (meist aus dem Ortscache), Leerraum zusammengefasst gespeichert. Ein leerer Wohnort löscht Label und Koordinaten.
