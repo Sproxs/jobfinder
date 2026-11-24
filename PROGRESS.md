@@ -24,6 +24,7 @@ Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 23.11.2026: Tickets für M1 und M2 als GitHub Issues
 - 23.11.2026: #1 Projekt-Setup: Symfony 7.4, Docker, `composer check`, CI (PR #17)
 - 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #20)
+- 24.11.2026: #19 CI: Composer-Cache für den Docker-Smoke-Test (PR #21)
 
 ## Abweichungen vom Konzept
 
@@ -37,6 +38,10 @@ Kleine Entscheidungen aus PR #17:
 - Nginx reicht `HTTP_HOST` als `$host` plus Port aus dem Host-Header weiter, weil Debians `fastcgi_params` den Port verwirft und Symfony sonst absolute URLs ohne Port erzeugt
 - Startseite als `StartseiteController` mit Platzhaltertext
 - CI hat zwei Jobs: `composer check` direkt auf PHP 8.5 mit Postgres-Service und ein Smoke-Test im gebauten Compose-Setup (`doctrine:migrations:migrate`, Anmeldeseite, `composer check`)
+
+Kleine Entscheidungen aus PR #21 (#19):
+- Der Smoke-Test der CI nutzt einen Composer-Cache (`actions/cache`, Schlüssel `composer-docker-<Hash von composer.lock>`). Das Override `.github/ci/compose.ci.yaml` hängt das Cache-Verzeichnis des Runners als `/tmp/composer/cache` in den `app`-Container; geladen wird es nur in der CI über `COMPOSE_FILE`. Lokal ändert sich nichts.
+- `vendor/` wird auf dem Runner weiterhin nicht installiert, der Entrypoint installiert selbst. Ein CI-Schritt bricht ab, wenn bei exaktem Cache-Treffer trotzdem `Downloading`-Zeilen im Log des Containers stehen.
 
 Entscheidungen des Nutzers aus PR #20 (im Konzept § 4.1 nachgezogen):
 - Passwort mindestens 12 Zeichen, sonst keine Regeln
