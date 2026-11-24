@@ -163,3 +163,119 @@ a {
     padding: 0.4rem;
     background: var(--hintergrund);
 }
+
+/* Suchprofile */
+
+.kopfzeile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+a.knopf {
+    padding: 0.55rem 1rem;
+    border-radius: 6px;
+    background: var(--akzent);
+    color: #fff;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.suchprofil h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0 0.8rem;
+    font-size: 1.15rem;
+}
+
+.etikett {
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: #eaf6ee;
+    color: var(--erfolg);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.suchprofil.inaktiv {
+    background: #fafbfc;
+}
+
+.suchprofil.inaktiv h2 {
+    color: var(--gedaempft);
+}
+
+.suchprofil.inaktiv .etikett {
+    background: var(--hintergrund);
+    color: var(--gedaempft);
+}
+
+.angaben {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.3rem 1rem;
+    margin: 0 0 1rem;
+}
+
+.angaben dt {
+    color: var(--gedaempft);
+}
+
+.angaben dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.suchprofil .aktionen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.suchprofil .aktionen form {
+    margin: 0;
+}
+
+.suchprofil .geaendert {
+    margin-left: auto;
+    font-size: 0.85rem;
+}
+
+button.link.gefaehrlich {
+    color: var(--fehler);
+}
+
+.formular fieldset {
+    display: grid;
+    gap: 0.4rem;
+    margin: 1rem 0 0;
+    padding: 0.5rem 1rem 1rem;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+}
+
+.formular fieldset > div {
+    display: grid;
+    gap: 0.3rem;
+}
+
+.formular legend {
+    padding: 0 0.3rem;
+    font-weight: 600;
+}
+
+.formular input[type="radio"],
+.formular input[type="checkbox"] {
+    margin: 0 0.4rem 0 0;
+}
+
+.formular .form-check label,
+.formular input[type="radio"] + label,
+.formular input[type="checkbox"] + label {
+    margin-top: 0;
+    font-weight: 400;
+}
