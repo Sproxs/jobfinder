@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“ laufen; noch keine Stellen, Quellen oder Suchprofile.
+Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“ sowie Geocoding über Nominatim mit Ortscache laufen; noch keine Stellen, Quellen oder Suchprofile.
 
 ## Meilensteine
 
@@ -23,6 +23,7 @@ Stand: 23.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 23.11.2026: Regeln für die Umsetzung (`CLAUDE.md`), Ticket- und PR-Vorlage (`.github/`)
 - 23.11.2026: Tickets für M1 und M2 als GitHub Issues
 - 23.11.2026: #1 Projekt-Setup: Symfony 7.4, Docker, `composer check`, CI (PR #17)
+- 23.11.2026: #3 Geocoding über Nominatim mit Ortscache, Befehl `app:geocode` (PR #18)
 - 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #20)
 
 ## Abweichungen vom Konzept
@@ -55,11 +56,24 @@ Kleine Entscheidungen aus PR #20:
 - Tests legen die Test-Datenbank in `tests/bootstrap.php` an und migrieren sie; der Trait `TestzustandZuruecksetzen` leert vor jedem Test alle Tabellen und den Rate-Limiter-Cache (keine neue Dev-Abhängigkeit)
 - Schlichtes eigenes CSS in `assets/styles/app.css`, ohne Framework
 
+Kleine Entscheidungen aus PR #18:
+- Cache-Schlüssel des Ortscache: Anfrage getrimmt, Leerraum zusammengefasst, kleingeschrieben; `anfrage` ist Primärschlüssel (TEXT)
+- `GecachterGeocoder` dekoriert `Geocoder`, `NominatimGeocoder` ist die Implementierung dahinter
+- Nominatim-Anfragen mit `Accept-Language: de` und 10 s Timeout
+- Default-User-Agent in `.env`: App-Name plus Repo-URL, Kontaktadresse in `.env.local`
+- `symfony/clock` explizit in `require`
+- `composer test` legt vorher die Testdatenbank an und spielt die Migrations ein (`composer test:db`)
+- Die Tabelle `messenger_messages` ist aus der Migration entfernt; sie kommt mit dem Messenger-Ticket in M2
+
+Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
+
 ## Bekannte Lücken
 
 - Das Docker-Setup ist nur für die Entwicklung gedacht (Quellcode eingebunden, `APP_ENV=dev`). Ein Produktions-Image fehlt noch.
 - Antworten der Quellen und Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Für die BA ist das das erste Ticket in M2.
 - Tickets für M3–M6 sind noch nicht geschrieben.
+- Die Nominatim-Drossel gilt pro Prozess. Laufen Worker und Konsolenbefehl gleichzeitig, können es zusammen mehr als 1 Anfrage/s werden (wichtig ab asynchronem Geocoding).
+- Einträge mit „kein Treffer“ im Ortscache werden nie neu angefragt.
 - Die Tabelle `messenger_messages` für den Doctrine-Transport des Messengers fehlt noch (`auto_setup=0`). `doctrine:schema:validate` meldet deshalb „nicht synchron“, und `doctrine:migrations:diff` schlägt sie jedes Mal vor. Sie kommt mit dem ersten Ticket, das den Messenger nutzt.
 - Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
 
