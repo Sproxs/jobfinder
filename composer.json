@@ -14,6 +14,7 @@
         "phpstan/phpdoc-parser": "^2.4",
         "symfony/asset": "7.4.*",
         "symfony/asset-mapper": "7.4.*",
+        "symfony/clock": "7.4.*",
         "symfony/console": "7.4.*",
         "symfony/doctrine-messenger": "7.4.*",
         "symfony/dotenv": "7.4.*",
@@ -95,7 +96,14 @@
             "@phpstan",
             "@cs"
         ],
-        "test": "phpunit",
+        "test": [
+            "@test:db",
+            "phpunit"
+        ],
+        "test:db": [
+            "@php bin/console doctrine:database:create --env=test --if-not-exists --quiet",
+            "@php bin/console doctrine:migrations:migrate --env=test --no-interaction --allow-no-migration --quiet"
+        ],
         "phpstan": [
             "@php bin/console cache:warmup --env=dev --quiet",
             "phpstan analyse --no-progress --memory-limit=1G"
@@ -128,6 +136,7 @@
     },
     "scripts-descriptions": {
         "check": "Führt PHPUnit, PHPStan und PHP-CS-Fixer aus",
-        "cs:fix": "Behebt Code-Style-Verstöße"
+        "cs:fix": "Behebt Code-Style-Verstöße",
+        "test:db": "Legt die Testdatenbank an und spielt die Migrations ein"
     }
 }

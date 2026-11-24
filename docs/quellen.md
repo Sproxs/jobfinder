@@ -61,6 +61,15 @@ Arbeitnow, Alert-Mails, manuelle Stellen, Suchorte und der Wohnort liefern nur O
 - Laut Nutzungsrichtlinie ist ein identifizierender User-Agent Pflicht (App-Name + Kontakt). Vor der Umsetzung die aktuelle Richtlinie prüfen: https://operations.osmfoundation.org/policies/nominatim/
 - Kein Treffer → Ort ohne Koordinaten, die Entfernung ist dann unbekannt und schließt nicht aus
 
+Umsetzung (#3):
+- Anfrage: `GET https://nominatim.openstreetmap.org/search?q=<ort>&format=jsonv2&countrycodes=de&limit=1`, `Accept-Language: de`, Timeout 10 s. Ausgewertet werden nur `lat` und `lon` des ersten Treffers.
+- User-Agent aus `NOMINATIM_USER_AGENT`. `.env` setzt App-Name und Repo-URL; die eigene Kontaktadresse gehört in `.env.local`.
+- Cache-Schlüssel ist die Anfrage getrimmt, mit zusammengefasstem Leerraum und kleingeschrieben („ PENZBERG “ = „penzberg“).
+- „Kein Treffer“ (leere Liste) wird dauerhaft gecacht. Technische Fehler (Netz, HTTP-Fehlerstatus wie 429/5xx, kaputte oder unerwartete Antwort) ergeben ebenfalls „unbekannt“, werden aber nicht gecacht, damit der nächste Aufruf es erneut versucht.
+- Die Drossel gilt pro Prozess.
+- Zum Ausprobieren: `bin/console app:geocode "<ort>"`
+- Live geprüft am 23.11.2026: Fixtures unter `tests/Fixtures/nominatim/` sind echte Antworten (Penzberg, 82377, kein Treffer). `lat`/`lon` kommen als Strings, „kein Treffer“ ist eine leere Liste mit HTTP 200.
+
 ## Noch nicht verifiziert
 
 Die Antworten sind noch nicht live geprüft. Zu Beginn von M2 werden echte Antworten der BA gespeichert (Ticket „BA-Testdaten sichern“), die der anderen Quellen in ihrem jeweiligen Meilenstein, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
