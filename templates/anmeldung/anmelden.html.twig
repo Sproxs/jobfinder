@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Anmelden – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Anmelden</h2>
+
+        {% if fehler %}
+            <p class="hinweis fehler" role="alert">{{ fehler.messageKey|trans(fehler.messageData, 'security') }}</p>
+        {% endif %}
+
+        <form method="post" action="{{ path('anmelden') }}" class="formular">
+            <label for="email">E-Mail</label>
+            <input type="email" id="email" name="email" value="{{ letzte_email }}" autocomplete="email" required autofocus>
+
+            <label for="passwort">Passwort</label>
+            <input type="password" id="passwort" name="passwort" autocomplete="current-password" required>
+
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}" data-controller="csrf-protection">
+
+            <button type="submit">Anmelden</button>
+        </form>
+
+        {% if registrierung_offen %}
+            <p>Noch kein Konto? <a href="{{ path('registrieren') }}">Registrieren</a></p>
+        {% endif %}
+    </section>
+{% endblock %}

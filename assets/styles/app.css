@@ -1,3 +1,139 @@
+:root {
+    --text: #1d2330;
+    --gedaempft: #5b6475;
+    --rand: #d9dde5;
+    --hintergrund: #f5f6f8;
+    --akzent: #2457c5;
+    --fehler: #b3261e;
+    --erfolg: #1e7a3c;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text);
+    background: var(--hintergrund);
+}
+
 body {
-    background-color: skyblue;
+    margin: 0;
+}
+
+.kopf {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1.5rem;
+    background: #fff;
+    border-bottom: 1px solid var(--rand);
+}
+
+.marke {
+    font-weight: 700;
+    color: var(--text);
+    text-decoration: none;
+}
+
+.navigation {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.navigation form {
+    margin: 0;
+}
+
+.nutzer {
+    color: var(--gedaempft);
+    font-size: 0.9rem;
+}
+
+.inhalt {
+    max-width: 40rem;
+    margin: 2rem auto;
+    padding: 0 1rem;
+}
+
+.karte {
+    background: #fff;
+    border: 1px solid var(--rand);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.karte h1 {
+    margin-top: 0;
+    font-size: 1.1rem;
+    color: var(--gedaempft);
+}
+
+.formular {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.formular > div {
+    display: grid;
+    gap: 0.3rem;
+}
+
+.formular label {
+    font-weight: 600;
+    margin-top: 0.6rem;
+}
+
+.formular input {
+    font: inherit;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+}
+
+.formular ul {
+    margin: 0;
+    padding-left: 1rem;
+    color: var(--fehler);
+}
+
+.formular .help-text {
+    color: var(--gedaempft);
+    font-size: 0.85rem;
+}
+
+button {
+    font: inherit;
+    margin-top: 1rem;
+    padding: 0.55rem 1rem;
+    border: 0;
+    border-radius: 6px;
+    background: var(--akzent);
+    color: #fff;
+    cursor: pointer;
+    justify-self: start;
+}
+
+button.link {
+    margin: 0;
+    padding: 0;
+    background: none;
+    color: var(--akzent);
+}
+
+a {
+    color: var(--akzent);
+}
+
+.hinweis {
+    padding: 0.6rem 0.8rem;
+    border-radius: 6px;
+    background: #eef2fb;
+}
+
+.hinweis.fehler {
+    background: #fbeeee;
+    color: var(--fehler);
+}
+
+.hinweis.erfolg {
+    background: #eaf6ee;
+    color: var(--erfolg);
 }

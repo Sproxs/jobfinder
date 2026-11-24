@@ -1,0 +1,12 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Registrierung geschlossen – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Registrierung geschlossen</h2>
+        <p class="hinweis" role="status">Die Registrierung ist zurzeit geschlossen. Ein Admin kann sie in den Einstellungen öffnen.</p>
+        <p><a href="{{ path('anmelden') }}">Zur Anmeldung</a></p>
+    </section>
+{% endblock %}
