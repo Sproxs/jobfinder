@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen; noch keine Stellen oder Quellen, Suchprofile wirken noch nicht.
+Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Noch keine Stellen oder Quellen-Adapter, Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -8,7 +8,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 |---|---|
 | Konzept Phase 1 | fertig |
 | M1 – Fundament | in Arbeit |
-| M2 – Erste Quelle | offen |
+| M2 – Erste Quelle | in Arbeit |
 | M3 – Sichten & Liste | offen |
 | M4 – Bewerten | offen |
 | M5 – Mehr Quellen | offen |
@@ -29,6 +29,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
 - 24.11.2026: #5 Lebenslauf als PDF hochladen (PR #23)
 - 24.11.2026: #6 Suchprofile verwalten (PR #25)
+- 24.11.2026: #7 BA-Testdaten gesichert (`app:ba:probe`, `tests/Fixtures/ba/`), BA in `docs/quellen.md` live geprüft (PR #26)
 
 ## Abweichungen vom Konzept
 
@@ -101,12 +102,22 @@ Kleine Entscheidungen aus PR #25 (#6):
 - Routen: `/suchprofile` (Liste, nach Name sortiert), `/suchprofile/neu`, `/suchprofile/{id}/bearbeiten`, `POST /suchprofile/{id}/umschalten`, `POST /suchprofile/{id}/loeschen` (beide mit CSRF, ungültiges Token → 403). Fremde Suchprofile ergeben 404. Link „Suchprofile“ in der Navigation.
 - Formulardaten laufen über `SuchprofilAngaben` (Validierungsregeln), gespeichert über den Service `SuchprofilBearbeitung`
 
+Kleine Entscheidungen aus PR #26 (#7):
+- Zugriff auf die BA über das Interface `BaJobsuche` (`suche(parameter, version)`, `details(referenznummer)`), Implementierung `HttpBaJobsuche`. Sie liefert die Antwort roh zurück, auch bei 4xx/5xx; nur Netzwerkfehler werfen. 1 Sekunde Abstand zwischen Anfragen (pro Prozess, eigene Drossel, nicht die von Nominatim), Timeout 20 s. Der API-Key steht als Konstante im Code, weil er öffentlich bekannt ist.
+- `app:ba:probe [--ziel=…]` ruft eine feste Auswahl ab (Service `BaProbe`): 8 Suchen (darunter v4 und eine ungültige `size`), Details für die ersten 6 verschiedenen Referenznummern aus den Suchen, eine unbekannte Anzeige und 5 große Suchen (`size=100`) für `verguetung.json`. Er endet mit Fehler, wenn weniger als 5 Details oder 20 Vergütungsangaben zusammenkommen.
+- Fixtures: JSON-Antworten werden dekodiert, anonymisiert und neu formatiert abgelegt (eingerückt, Umlaute und `/` unmaskiert, `50000.0` bleibt Kommazahl, `{}` bleibt Objekt). Nicht-JSON-Antworten liegen roh als `.txt`. `abrufe.json` listet jede Datei mit Pfad, Status und Content-Type; ein neuer Lauf löscht nur die dort gelisteten Dateien.
+- `verguetung.json` zählt die verschiedenen Kombinationen der strukturierten Felder (`verguetungsangabe`, `artDerVerguetung`, `gehaltsspanneVon/Bis`, `festgehalt`), weil es das Freitextfeld `verguetung` aus dem Ticket nicht mehr gibt.
+- Service `Testdaten\Anonymisierung` (für alle künftigen Fixtures aus echten Antworten und Mails): ersetzt Mailadressen durch `kontakt@example.org`, Telefonnummern (ab 7 Ziffern mit Vorwahl, auch über Zeilenumbrüche) durch `+49 000 0000000` und Namen nach „Frau/Herr“, „Ansprechpartner(in)/Ansprechperson/Kontaktperson“ und in „ich bin <Vorname>“ durch „Erika Muster“; ein so erkannter Name wird im ganzen Text ersetzt. Firmennamen und Firmenadressen bleiben.
+- `BaFixturesTest` prüft die abgelegten Dateien: Jede ist ein Fixpunkt der Anonymisierung, alle geforderten Abrufe sind da, mindestens 20 Vergütungsangaben.
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
 
 - Das Docker-Setup ist nur für die Entwicklung gedacht (Quellcode eingebunden, `APP_ENV=dev`). Ein Produktions-Image fehlt noch.
-- Antworten der Quellen und Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Für die BA ist das das erste Ticket in M2.
+- Antworten von Arbeitnow, Adzuna und die Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Die BA ist geprüft (#7).
+- Die Anonymisierung erkennt Namen nur in typischen Wendungen. Neue Fixtures aus echten Antworten muss ein Mensch vor dem Commit durchsehen (`app:ba:probe` erinnert daran).
+- Unter Windows ohne Docker (PHP direkt auf dem Host) schlagen die beiden Tests von `PasswortZuruecksetzenCommandTest` fehl: Symfony liest verdeckte Eingaben dort nicht aus dem Test-Input. Im Container und in der CI laufen sie.
 - Tickets für M3–M6 sind noch nicht geschrieben.
 - Die Nominatim-Drossel gilt pro Prozess. Laufen Worker und Konsolenbefehl gleichzeitig, können es zusammen mehr als 1 Anfrage/s werden (wichtig ab asynchronem Geocoding).
 - Einträge mit „kein Treffer“ im Ortscache werden nie neu angefragt.
@@ -123,3 +134,10 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Startwerte: Wohnort, Umkreis, Keywords, Mindestgehalt, Funkstille-Tage
 - Hosting (lokal vs. VPS) und externes Ziel für Backups
 - Postfach für Job-Alerts, SMTP-Anbieter für die Tagesmail
+- BA weicht vom Konzept § 4.3 ab (Befunde aus #7, Details in `docs/quellen.md`); betrifft #11, #12, #13:
+  - Titel, Firma, Orte und Vergütung stehen schon in der Suche (v6). Braucht noch jede neue Anzeige einen Detail-Call, oder nur Anzeigen, für die Beschreibung oder Vermittler-Flags gebraucht werden?
+  - Gehalt: `verguetung` ist kein Freitext mehr, sondern strukturiert (Jahresgehalt oder Stundenlohn, Spanne oder fest). Ersetzt das den Regex aus #11? Welcher Wert einer Spanne zählt gegen das Mindestgehalt, und werden Stundenlöhne hochgerechnet oder gelten sie als unbekannt?
+  - Homeoffice: `arbeitszeit=ho` liefert keine Treffer mehr. Wie fragen Suchprofile mit Remote-Modus ≠ `egal` die BA ab, und soll das Feld `homeofficemoeglich` das Arbeitsmodell „Homeoffice möglich“ setzen?
+  - Die BA liefert keine Branche. Gilt die Branche bei BA-Anzeigen als unbekannt (schließt also nicht aus)?
+  - Die Details haben Vermittler-Flags (`istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`). Sollen sie zusätzlich zur Abfrage `zeitarbeit=false&pav=false` Vermittlerstellen erkennen?
+  - Pro Abfrage sind höchstens 10.000 Anzeigen erreichbar. Ein Voll-Abgleich darüber gilt nach § 4.3 als unvollständig, das passt; reicht das?
