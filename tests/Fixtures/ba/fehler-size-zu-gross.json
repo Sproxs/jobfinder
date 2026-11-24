@@ -1,0 +1,11 @@
+{
+    "timestamp": "2026-11-24T21:30:01.613705847Z",
+    "logref": "2665f238-2da9-48d1-826e-3afcfa94f906",
+    "messages": [
+        {
+            "code": "EINGABEN_UNVOLLSTAENDIG_ODER_FEHLERHAFT",
+            "path": "size",
+            "detail": "Wert ungültig"
+        }
+    ]
+}

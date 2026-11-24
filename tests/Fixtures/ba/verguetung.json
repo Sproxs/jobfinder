@@ -1,0 +1,842 @@
+{
+    "felder": [
+        "verguetungsangabe",
+        "artDerVerguetung",
+        "gehaltsspanneVon",
+        "gehaltsspanneBis",
+        "festgehalt"
+    ],
+    "abfragen": [
+        {
+            "pfad": "v6/jobs?was=Entwickler&angebotsart=1&size=100",
+            "status": 200
+        },
+        {
+            "pfad": "v6/jobs?was=Pflegefachkraft&angebotsart=1&size=100",
+            "status": 200
+        },
+        {
+            "pfad": "v6/jobs?was=Lagerhelfer&angebotsart=1&size=100",
+            "status": 200
+        },
+        {
+            "pfad": "v6/jobs?was=Sachbearbeiter&angebotsart=1&size=100",
+            "status": 200
+        },
+        {
+            "pfad": "v6/jobs?was=Verk%C3%A4ufer&angebotsart=1&size=100",
+            "status": 200
+        }
+    ],
+    "werte": [
+        {
+            "anzahl": 342,
+            "angaben": {
+                "verguetungsangabe": "KEINE_ANGABEN"
+            }
+        },
+        {
+            "anzahl": 14,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 16.0
+            }
+        },
+        {
+            "anzahl": 11,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 15.34
+            }
+        },
+        {
+            "anzahl": 6,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 16.5
+            }
+        },
+        {
+            "anzahl": 5,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 40000.0,
+                "gehaltsspanneBis": 50000.0
+            }
+        },
+        {
+            "anzahl": 5,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 17.0
+            }
+        },
+        {
+            "anzahl": 5,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.0,
+                "gehaltsspanneBis": 18.0
+            }
+        },
+        {
+            "anzahl": 4,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.0,
+                "gehaltsspanneBis": 22.0
+            }
+        },
+        {
+            "anzahl": 4,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 15.33
+            }
+        },
+        {
+            "anzahl": 4,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 18.0,
+                "gehaltsspanneBis": 20.0
+            }
+        },
+        {
+            "anzahl": 3,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 18.09
+            }
+        },
+        {
+            "anzahl": 3,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 26.0,
+                "gehaltsspanneBis": 28.0
+            }
+        },
+        {
+            "anzahl": 3,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 15.5
+            }
+        },
+        {
+            "anzahl": 3,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.0,
+                "gehaltsspanneBis": 17.5
+            }
+        },
+        {
+            "anzahl": 3,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.0,
+                "gehaltsspanneBis": 16.5
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 43000.0,
+                "gehaltsspanneBis": 53000.0
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 50000.0,
+                "gehaltsspanneBis": 70000.0
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 45000.0,
+                "gehaltsspanneBis": 60000.0
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 47777.0
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 24.0,
+                "gehaltsspanneBis": 26.0
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 20.0,
+                "gehaltsspanneBis": 22.0
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 50000.0,
+                "gehaltsspanneBis": 60000.0
+            }
+        },
+        {
+            "anzahl": 2,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 15.67
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 20
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 55000.0,
+                "gehaltsspanneBis": 70000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 40000.0,
+                "gehaltsspanneBis": 55000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 70000.0,
+                "gehaltsspanneBis": 90000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 48000.0,
+                "gehaltsspanneBis": 58000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 45000.0,
+                "gehaltsspanneBis": 55000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 50000.0,
+                "gehaltsspanneBis": 65000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 40000.0,
+                "gehaltsspanneBis": 60000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 50000,
+                "gehaltsspanneBis": 75000
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 50000.0,
+                "gehaltsspanneBis": 55000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 48000,
+                "gehaltsspanneBis": 78000
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 90000.0,
+                "gehaltsspanneBis": 100000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 75000.0,
+                "gehaltsspanneBis": 95000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 52000.0,
+                "gehaltsspanneBis": 68000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 50000.0,
+                "gehaltsspanneBis": 62000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 45000,
+                "gehaltsspanneBis": 65000
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 60000.0,
+                "gehaltsspanneBis": 80000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 80000.0,
+                "gehaltsspanneBis": 90000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 70000.0,
+                "gehaltsspanneBis": 80000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 49283.1
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 43910.64
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 24.0,
+                "gehaltsspanneBis": 27.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 47184.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 47215.9
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 42174.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 44248.68
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 46355.0,
+                "gehaltsspanneBis": 56408.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 22.0,
+                "gehaltsspanneBis": 24.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 43440.0,
+                "gehaltsspanneBis": 48012.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 26.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 23.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 20.5,
+                "gehaltsspanneBis": 26.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 24.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 43260.0,
+                "gehaltsspanneBis": 47820.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.64,
+                "gehaltsspanneBis": 27.46
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.5,
+                "gehaltsspanneBis": 16.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.71,
+                "gehaltsspanneBis": 17.51
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 18.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.08,
+                "gehaltsspanneBis": 16.5
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 17.25,
+                "gehaltsspanneBis": 19.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 15.79
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 14.96,
+                "gehaltsspanneBis": 15.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.5,
+                "gehaltsspanneBis": 17.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 17.0,
+                "gehaltsspanneBis": 21.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 14.96,
+                "gehaltsspanneBis": 15.18
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 14.96
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 16.4
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.5,
+                "gehaltsspanneBis": 15.67
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.69,
+                "gehaltsspanneBis": 17.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 17.58,
+                "gehaltsspanneBis": 25.99
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.67,
+                "gehaltsspanneBis": 15.68
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.71,
+                "gehaltsspanneBis": 17.17
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.39,
+                "gehaltsspanneBis": 17.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.0,
+                "gehaltsspanneBis": 17.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.33,
+                "gehaltsspanneBis": 17.5
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "FESTGEHALT",
+                "festgehalt": 17.11
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 18.09,
+                "gehaltsspanneBis": 20.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 36000.0,
+                "gehaltsspanneBis": 58000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 38400.0,
+                "gehaltsspanneBis": 42000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 40000.0,
+                "gehaltsspanneBis": 45000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 32400.0,
+                "gehaltsspanneBis": 38400.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 38400.0,
+                "gehaltsspanneBis": 45600.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 3500.0,
+                "gehaltsspanneBis": 4000.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 28.0,
+                "gehaltsspanneBis": 32.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 28.0,
+                "gehaltsspanneBis": 30.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 16.08,
+                "gehaltsspanneBis": 17.5
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 33122.0,
+                "gehaltsspanneBis": 42843.0
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "JAHRESGEHALT",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 52935.6,
+                "gehaltsspanneBis": 62570.4
+            }
+        },
+        {
+            "anzahl": 1,
+            "angaben": {
+                "verguetungsangabe": "STUNDENLOHN",
+                "artDerVerguetung": "GEHALTSSPANNE",
+                "gehaltsspanneVon": 15.0,
+                "gehaltsspanneBis": 20.54
+            }
+        }
+    ]
+}

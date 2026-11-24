@@ -1,0 +1,71 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Junior Software Engineer (m/w/d) Top Tier Team",
+    "stellenangebotsBeschreibung": "Hier arbeitest du an Systemen, die skalieren müssen – und übernimmst Verantwortung vom ersten Tag an. \n\nDu bewegst dich in einem Umfeld, in dem hohe Standards die Norm sind – nicht die Ausnahme. \nMenschen, die schnell denken, präzise arbeiten und dich genau daran messen. \nDu bekommst ehrliches Feedback, arbeitest eng mit erfahrenen Führungskräften und entwickelst dich in kurzer Zeit auf ein Niveau, für das andere deutlich länger brauchen. \n\nKein Trainee-Programm, sondern echtes Engineering mit direktem Impact! \n\n### Skills & Anforderungen\n\n- **Herausragender Abschluss** \nBachelor, Master oder PhD in Informatik, Mathematik Physik, etc. - du warst nicht nur gut, sondern unter den Jahrgangsbesten\n- **Erste Berufserfahrung** \nWerkstudium, Praktika, Side Projects zählen - Wir suchen Rohdiamanten, keine Senior-Entwickler\n- **Programmierpraxis** \nDu beherrscht mindestens eine Programmiersprache sicher - z.B. Golang, Java, PHP, C#, oder Python\n- **Ganzheitliches Verständnis**\nDu denkst nicht in Frontend oder Backend – du willst verstehen, wie Systeme als Ganzes funktionieren\n- **Technisches Interesse über den Code hinaus**\nThemen wie Linux, Docker oder Cloud sind dir vertraut oder du hast den Anspruch, dich schnell einzuarbeiten\n- **Starke Kommunikationsfähigkeit** \nDeutsch (verhandlungssicher) und Englisch (fließend) – du kannst technische Inhalte klar vermitteln\n- **Eigene Projekte & Initiative** \nDu hast ein GitHub-Profil, Open-Source-Beiträge oder kannst von Side Projects berichten, die zeigen, dass du bereits Coding-Praxis mitbringst\n\n### Aufgaben\n\n- **Umsetzung der Top-Projekte im Unternehmen** – du arbeitest in einem schlagkräftigen Team an IT-Initiativen mit echtem Business-Impact\n- **Systeme verbessern** – du analysierst bestehende Prozesse, identifizierst Schwachstellen, definierst Metriken und setzt Optimierungen direkt um\n- **Produkte (weiter)entwickeln** – von Transaktionsplattformen bis Backend-Logik: Du entwickelst Code, der direkt genutzt wird\n- **Wissen teilen** – du bringst dich in Hackathons, Workshops und Tech-Sessions ein und entwickelst dein Team somit aktiv weiter\n- **Über den Tellerrand schauen** – du tauschst dich standortübergreifend aus, bringst neue Ideen ein und denkst über Teamgrenzen hinaus\n\n### Benefits\n\n- Überdurchschnittliches Einstiegsgehalt + attraktive Prämienmodelle \n- Betriebliche Altersvorsorge und weitere Benefits (z.B. Fitness, Mobilität, Mitarbeiterrabatte)\n- Zentrale Standorte mit moderner Arbeitsumgebung und sehr guter Anbindung\n- Flexible Arbeitszeiten, Möglichkeit zu Sabbaticals und temporärem Arbeiten aus dem Ausland\n- Kostenlose Verpflegung (inkl. Mittagessen, Snacks & Getränke)\n- Modernste Ausstattung – individuell auf dich zugeschnitten\n- Enge Zusammenarbeit im Team mit direktem Austausch und kurzen Entscheidungswegen\n- Eigenverantwortliches Arbeiten mit viel Gestaltungsspielraum und schnellen Umsetzungen\n- Individuelle Förderung durch Coaching, Feedback und Weiterbildungsbudget\n- Klare Entwicklungsperspektiven – fachlich wie auch in Richtung Führung\n- Regelmäßige Teamevents und ein Umfeld, das Zusammenarbeit wirklich lebt",
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-11-24"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "ort": "München",
+                "region": "BAYERN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 48.152104426,
+            "laenge": 11.55020237
+        },
+        {
+            "adresse": {
+                "ort": "Erfurt",
+                "region": "THUERINGEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 50.982062885,
+            "laenge": 11.019140892
+        },
+        {
+            "adresse": {
+                "ort": "Leipzig",
+                "region": "SACHSEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.337487591,
+            "laenge": 12.381464842
+        },
+        {
+            "adresse": {
+                "ort": "Dresden",
+                "region": "SACHSEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.066500326,
+            "laenge": 13.772677273
+        },
+        {
+            "adresse": {
+                "ort": "Münster, Westfalen",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.951311107,
+            "laenge": 7.62349267
+        }
+    ],
+    "istPrivateArbeitsvermittlung": true,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-24"
+    },
+    "datumErsteVeroeffentlichung": "2026-11-24",
+    "aenderungsdatum": "2026-11-24T17:21:55.070",
+    "istBetreut": false,
+    "hauptberuf": "Softwareentwickler/in",
+    "firma": "Peagle GmbH",
+    "arbeitgeberKundennummerHash": "HFhYGz9kqsKyaZeAv6oXDXrbqsCf590lYPKCxpQQjzc=",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1004064778-S"
+}

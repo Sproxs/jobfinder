@@ -1,0 +1,99 @@
+{
+    "abgerufenAm": "2026-11-24",
+    "basisUrl": "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/",
+    "dateien": [
+        {
+            "datei": "suche-v6-normal.json",
+            "pfad": "v6/jobs?was=PHP&wo=M%C3%BCnchen&umkreis=25&angebotsart=1&size=25&veroeffentlichtseit=28",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "suche-v4-normal.txt",
+            "pfad": "v4/jobs?was=PHP&wo=M%C3%BCnchen&umkreis=25&angebotsart=1&size=25&veroeffentlichtseit=28",
+            "status": 403,
+            "contentType": "text/plain"
+        },
+        {
+            "datei": "suche-v6-homeoffice.json",
+            "pfad": "v6/jobs?was=PHP&wo=M%C3%BCnchen&umkreis=25&angebotsart=1&size=25&arbeitszeit=ho",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "suche-v6-ohne-vermittler.json",
+            "pfad": "v6/jobs?was=PHP&wo=M%C3%BCnchen&umkreis=25&angebotsart=1&size=25&zeitarbeit=false&pav=false",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "suche-v6-ohne-datumsgrenze.json",
+            "pfad": "v6/jobs?was=PHP&wo=M%C3%BCnchen&umkreis=25&angebotsart=1&size=25",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "suche-v6-leer.json",
+            "pfad": "v6/jobs?was=xqzvbnmlkj&angebotsart=1&size=25",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "suche-v6-seite-hinter-ende.json",
+            "pfad": "v6/jobs?was=PHP&wo=M%C3%BCnchen&umkreis=25&angebotsart=1&size=25&page=99",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "fehler-size-zu-gross.json",
+            "pfad": "v6/jobs?was=PHP&size=1000",
+            "status": 400,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "details-10001-1004048536-S.json",
+            "pfad": "v4/jobdetails/MTAwMDEtMTAwNDA0ODUzNi1T",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "details-10001-1004064778-S.json",
+            "pfad": "v4/jobdetails/MTAwMDEtMTAwNDA2NDc3OC1T",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "details-19157-6sa2fhdmcq-S.json",
+            "pfad": "v4/jobdetails/MTkxNTctNnNhMmZoZG1jcS1T",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "details-18700-103790X356472-S.json",
+            "pfad": "v4/jobdetails/MTg3MDAtMTAzNzkwWDM1NjQ3Mi1T",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "details-16947-979710724-S.json",
+            "pfad": "v4/jobdetails/MTY5NDctOTc5NzEwNzI0LVM=",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "details-20208-7893b1db22ca47d1859-S.json",
+            "pfad": "v4/jobdetails/MjAyMDgtNzg5M2IxZGIyMmNhNDdkMTg1OS1T",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "details-unbekannt.json",
+            "pfad": "v4/jobdetails/MTAwMDAtMDAwMDAwMDAwMC1T",
+            "status": 404,
+            "contentType": "application/json"
+        }
+    ],
+    "auswertungen": [
+        "verguetung.json"
+    ]
+}
