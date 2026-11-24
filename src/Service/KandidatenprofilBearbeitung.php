@@ -54,6 +54,23 @@ final readonly class KandidatenprofilBearbeitung
         return $ergebnis;
     }
 
+    /**
+     * Ersetzt nur den Lebenslauf, z. B. durch den Text aus einem PDF. Prioritäten und Wohnort bleiben.
+     */
+    public function lebenslaufErsetzen(Jobsuchender $jobsuchender, string $lebenslauf): void
+    {
+        $jetzt = $this->uhr->now();
+
+        $profil = $this->laden($jobsuchender);
+        if (null === $profil) {
+            $this->entityManager->persist(new Kandidatenprofil($jobsuchender, $lebenslauf, '', $jetzt));
+        } else {
+            $profil->aendern($lebenslauf, $profil->getPrioritaeten(), $jetzt);
+        }
+
+        $this->entityManager->flush();
+    }
+
     private function wohnortSetzen(Jobsuchender $jobsuchender, string $wohnort): ?Geocodierung
     {
         $label = trim((string) preg_replace('/\s+/u', ' ', $wohnort));

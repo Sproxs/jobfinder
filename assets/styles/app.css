@@ -152,3 +152,14 @@ a {
     background: #eaf6ee;
     color: var(--erfolg);
 }
+
+.formular > .aktionen {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+}
+
+.formular input[type="file"] {
+    padding: 0.4rem;
+    background: var(--hintergrund);
+}

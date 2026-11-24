@@ -32,4 +32,12 @@
             <button type="submit">Speichern</button>
         {{ form_end(formular) }}
     </section>
+
+    {# Ohne Turbo: Die Bestätigungsseite kommt als direkte Antwort auf den Upload, nicht per Weiterleitung. #}
+    <section class="karte">
+        {{ form_start(pdfFormular, {attr: {id: 'lebenslauf-pdf', class: 'formular', novalidate: 'novalidate', 'data-turbo': 'false'}}) }}
+            {{ form_row(pdfFormular.pdf) }}
+            <button type="submit">PDF lesen</button>
+        {{ form_end(pdfFormular) }}
+    </section>
 {% endblock %}

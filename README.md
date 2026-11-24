@@ -39,6 +39,10 @@ Stoppen mit `docker compose down`, Datenbank mitlöschen mit `docker compose dow
 APP_SECRET=<zufälliger Wert, z. B. aus: openssl rand -hex 16>
 ```
 
+Weitere Einstellungen in `.env`:
+
+- `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
+
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
 
 ## Konsolenbefehle im Container
