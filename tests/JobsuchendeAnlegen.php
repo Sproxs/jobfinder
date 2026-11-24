@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use App\Entity\Jobsuchender;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+
+/**
+ * Legt Jobsuchende direkt in der Datenbank an, ohne den Weg über die Registrierung.
+ */
+trait JobsuchendeAnlegen
+{
+    protected const string TEST_PASSWORT = 'ein-langes-passwort';
+
+    protected function jobsuchendenAnlegen(string $email, bool $istAdmin = false, string $passwort = self::TEST_PASSWORT): Jobsuchender
+    {
+        $container = self::getContainer();
+        $jobsuchender = new Jobsuchender($email, new \DateTimeImmutable());
+        $jobsuchender->setIstAdmin($istAdmin);
+        $jobsuchender->setPasswort($container->get(UserPasswordHasherInterface::class)->hashPassword($jobsuchender, $passwort));
+
+        $entityManager = $container->get(EntityManagerInterface::class);
+        $entityManager->persist($jobsuchender);
+        $entityManager->flush();
+
+        return $jobsuchender;
+    }
+}

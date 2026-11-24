@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Einstellungen – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Einstellungen</h1>
+
+    {% if is_granted('ROLE_ADMIN') %}
+        <section class="karte" id="registrierung">
+            <h2>Registrierung</h2>
+            <p>Die Registrierung ist zurzeit <strong>{{ registrierung_offen ? 'offen' : 'zu' }}</strong>.</p>
+            <form method="post" action="{{ path('einstellungen_registrierung') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('registrierung-schalten') }}">
+                <input type="hidden" name="offen" value="{{ registrierung_offen ? '0' : '1' }}">
+                <button type="submit">{{ registrierung_offen ? 'Registrierung schließen' : 'Registrierung öffnen' }}</button>
+            </form>
+        </section>
+    {% else %}
+        <p>Hier gibt es für dich noch nichts einzustellen.</p>
+    {% endif %}
+{% endblock %}

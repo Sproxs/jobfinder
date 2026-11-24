@@ -75,18 +75,27 @@ jobs:
         # UID/GID des Runners, damit der Container in den ausgecheckten Ordner schreiben darf
         run: APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 300
 
-      - name: Startseite antwortet
+      - name: Datenbank migrieren
+        # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema.
+        # Erst warten, bis der Container composer install samt Skripten abgeschlossen hat;
+        # importmap:install ist das letzte davon.
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS http://localhost:8080/ -o startseite.html; then break; fi
+            if docker compose exec -T app test -f vendor/autoload_runtime.php -a -d assets/vendor/@hotwired/turbo; then break; fi
             sleep 5
           done
-          grep -q '<h1>Jobfinder</h1>' startseite.html
-          # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
-          grep -q 'http://localhost:8080/_wdt/' startseite.html
+          docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
 
-      - name: Doctrine erreicht Postgres
-        run: docker compose exec -T -u www-data app bin/console doctrine:migrations:status
+      - name: Anmeldeseite antwortet
+        # Alle anderen Seiten erfordern eine Anmeldung und leiten hierher um.
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/anmelden -o anmelden.html; then break; fi
+            sleep 5
+          done
+          grep -q '<h1>Jobfinder</h1>' anmelden.html
+          # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
+          grep -q 'http://localhost:8080/_wdt/' anmelden.html
 
       - name: composer check im Container
         run: docker compose exec -T -u www-data app composer check
