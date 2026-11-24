@@ -17,6 +17,7 @@
             <a class="marke" href="{{ path('startseite') }}">Jobfinder</a>
             {% if app.user %}
                 <nav class="navigation">
+                    <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil</a>
                     <a href="{{ path('einstellungen') }}">Einstellungen</a>
                     <span class="nutzer">{{ app.user.userIdentifier }}</span>
                     <form method="post" action="{{ path('abmelden') }}">
@@ -30,6 +31,9 @@
         <main class="inhalt">
             {% for nachricht in app.flashes('erfolg') %}
                 <p class="hinweis erfolg" role="status">{{ nachricht }}</p>
+            {% endfor %}
+            {% for nachricht in app.flashes('fehler') %}
+                <p class="hinweis fehler" role="alert">{{ nachricht }}</p>
             {% endfor %}
 
             {% block body %}{% endblock %}

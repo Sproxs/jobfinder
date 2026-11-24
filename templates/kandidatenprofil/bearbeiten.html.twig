@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Kandidatenprofil – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Kandidatenprofil</h1>
+    <p class="gedaempft">
+        Lebenslauf und Prioritäten sind der Maßstab, an dem Treffer später bewertet werden.
+        {% if profil %}Zuletzt geändert am {{ profil.geaendertAm|date('d.m.Y, H:i') }} Uhr.{% endif %}
+    </p>
+
+    <section class="karte">
+        {{ form_start(formular, {attr: {class: 'formular', novalidate: 'novalidate'}}) }}
+            {{ form_row(formular.lebenslauf) }}
+            {{ form_row(formular.prioritaeten) }}
+            {{ form_row(formular.wohnort) }}
+
+            {% if jobsuchender.wohnortLabel %}
+                {% if jobsuchender.istWohnortBekannt() %}
+                    <p id="wohnort-status" class="hinweis erfolg">
+                        Gefunden: {{ jobsuchender.wohnortLabel }}
+                        ({{ jobsuchender.wohnortLat|number_format(4, '.') }}, {{ jobsuchender.wohnortLon|number_format(4, '.') }}) ·
+                        <a href="https://www.openstreetmap.org/?mlat={{ jobsuchender.wohnortLat }}&amp;mlon={{ jobsuchender.wohnortLon }}#map=12/{{ jobsuchender.wohnortLat }}/{{ jobsuchender.wohnortLon }}" target="_blank" rel="noopener noreferrer">auf der Karte prüfen</a>
+                    </p>
+                {% else %}
+                    <p id="wohnort-status" class="hinweis warnung">
+                        Ort nicht gefunden: „{{ jobsuchender.wohnortLabel }}“. Ohne Wohnort ist die Entfernung zu Stellen unbekannt. Versuch es mit der PLZ oder einer anderen Schreibweise.
+                    </p>
+                {% endif %}
+            {% endif %}
+
+            <button type="submit">Speichern</button>
+        {{ form_end(formular) }}
+    </section>
+{% endblock %}
