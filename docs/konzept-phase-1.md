@@ -73,7 +73,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 ### 4.2 Kandidatenprofil & Suchprofile
 
-**Kandidatenprofil:** Lebenslauf als Text, alternativ PDF-Upload (Text wird mit `smalot/pdfparser` extrahiert und bleibt editierbar), Prioritäten als Freitext, Wohnort (per Nominatim geocodiert).
+**Kandidatenprofil:** Lebenslauf als Text, alternativ PDF-Upload (Text wird mit `smalot/pdfparser` extrahiert, ersetzt nach Bestätigung den Lebenslauf und bleibt editierbar; die Datei selbst wird nicht gespeichert, gescannte PDFs ohne Text werden abgelehnt, kein OCR), Prioritäten als Freitext, Wohnort (per Nominatim geocodiert).
 
 **Suchprofil:** Name, aktiv ja/nein, Keywords und Ausschluss-Keywords, Ort + Umkreis, Remote-Modus (`egal` / `nur remote` / `remote oder hybrid` / `vor Ort okay`), Mindestgehalt, Vermittlerstellen ausschließen ja/nein, ausgeschlossene Firmen und Branchen.
 

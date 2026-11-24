@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Lebenslauf aus PDF übernehmen – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Lebenslauf aus PDF übernehmen</h1>
+    <p class="hinweis warnung">
+        Mit „Übernehmen“ ersetzt dieser Text deinen bisherigen Lebenslauf. Prioritäten und Wohnort bleiben, wie sie sind.
+    </p>
+
+    <section class="karte">
+        {{ form_start(formular, {attr: {class: 'formular', novalidate: 'novalidate'}}) }}
+            {{ form_row(formular.lebenslauf) }}
+            <div class="aktionen">
+                <button type="submit">Übernehmen</button>
+                <a href="{{ path('kandidatenprofil') }}">Abbrechen</a>
+            </div>
+        {{ form_end(formular) }}
+    </section>
+{% endblock %}

@@ -21,7 +21,7 @@ final class KandidatenprofilType extends AbstractType
             ->add('lebenslauf', TextareaType::class, [
                 'label' => 'Lebenslauf',
                 'required' => false,
-                'help' => 'Als Text, z. B. aus deinem CV kopiert. Er ist der Maßstab für jede Bewertung.',
+                'help' => 'Als Text, z. B. aus deinem CV kopiert, oder unten als PDF hochladen. Er ist der Maßstab für jede Bewertung.',
                 'attr' => ['rows' => 16],
             ])
             ->add('prioritaeten', TextareaType::class, [
