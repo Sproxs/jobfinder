@@ -1,0 +1,134 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Senior PHP Fullstack Developer (w/m/d)",
+    "stellenangebotsBeschreibung": "Wir, die AVENDIS GmbH, sind aktuell auf der Suche nach Verstärkung in unserem Open Source Solutions Team durch einen (Senior) PHP Fullstack Developer (w/m/d). Da wir dezentral aufgestellt sind, kannst du zu 100% remote arbeiten oder du kommst an einen unserer Standorte.\n\n**Deine Aufgaben**\n\n- Weiterentwicklung unseres Monitoringsystems openITCOCKPIT\n- Kontinuierliche Pflege sowie Ausbau der bestehenden Schnittstellen\n- Konzeption und Umsetzung von Kundenprojekten\n- Sicherstellung von Code-Qualität durch Code Reviews, Testing und Nutzung von Best Practices\n\n**Dein Profil**\n\n- Erfahrung als Produktentwickler für PHP-Technologien, idealerweise mit CakePHP oder einem anderen MVC Framework\n- Sicherer Umgang mit Datenbankabfragen, insbesondere MySQL und nachweisbar gute Kenntnisse in den Technologien HTML5, Bootstrap, Angular und Typescript\n- Erfahrungen mit API Abfragen von SOAP und REST Schnittstellen\n- Idealerweise Erfahrung im Umgang mit Linux-Systemen (Ubuntu, Nginx und php-fpm) und im ITSM Umfeld\n- Verhandlungssichere Deutsch- und gute Englischkenntnisse in Wort und Schrift\n- Gründliche, selbstständige und lösungsorientierte Arbeitsweise\n\n**Wir bieten**\n\n- Flexibles Arbeitszeitmodell für eine gute Work-Life-Balance\n- Vielseitige Fort- und Weiterbildungsmöglichkeiten in einem stetig wachsenden Unternehmen\n- Planbare, verlässliche Perspektiven und ein stabiles Arbeitsumfeld\n- Wir ermöglichen mobiles Arbeiten und stellen die Ausstattung bereit, die Sie dafür benötigen \n- Unter Führungsverständnis basiert auf Vertrauen, Klarheit und Entwicklung - wir bieten ein inspirierendes und gesundes Arbeitsumfeld\n- Einarbeitung durch einen Mentor (m/w/d) in unsere Tools und Prozesse\n- Duz-Kultur und Firmenevents fördern unser Wir-Gefühl\n- Firmenfitness über Epassi und die Möglichkeit auf (E-)Bike-Leasing, Nutzung der Corporate Benefits \n- Für diese Position ist ein Jahresgehalt zwischen 48.000 und 60.000 EUR brutto vorgesehen. Die konkrete Einstufung erfolgt in Abhängigkeit von Berufserfahrung, fachlicher Ausrichtung und Verantwortungsumfang.",
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-11-20"
+    },
+    "verguetungsangabe": "JAHRESGEHALT",
+    "artDerVerguetung": "GEHALTSSPANNE",
+    "gehaltsspanneVon": 48000,
+    "gehaltsspanneBis": 60000,
+    "vertragsdauer": "UNBEFRISTET",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Wilhelm-Geiler-Str.",
+                "hausnummer": "5",
+                "plz": "26655",
+                "ort": "Westerstede",
+                "region": "NIEDERSACHSEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 53.253290394,
+            "laenge": 7.928812358
+        },
+        {
+            "adresse": {
+                "strasse": "Klaus-Bungert-Str.",
+                "hausnummer": "3",
+                "plz": "40468",
+                "ort": "Düsseldorf",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.273603,
+            "laenge": 6.7670595
+        },
+        {
+            "adresse": {
+                "strasse": "Dingolfinger Straße",
+                "hausnummer": "15",
+                "plz": "81673",
+                "ort": "München",
+                "region": "BAYERN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 48.132639,
+            "laenge": 11.615427
+        },
+        {
+            "adresse": {
+                "strasse": "Edelzeller Straße",
+                "hausnummer": "44",
+                "plz": "36043",
+                "ort": "Fulda",
+                "region": "HESSEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 50.543802,
+            "laenge": 9.681507
+        },
+        {
+            "adresse": {
+                "strasse": "Reuchlinstraße 10-11",
+                "plz": "10553",
+                "ort": "Berlin",
+                "region": "BERLIN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 52.526511,
+            "laenge": 13.324176
+        },
+        {
+            "adresse": {
+                "strasse": "Heinz-Kerneck-Straße 14",
+                "plz": "28307",
+                "ort": "Bremen",
+                "region": "BREMEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 53.043633,
+            "laenge": 8.9536545
+        },
+        {
+            "adresse": {
+                "strasse": "Querstraße 48",
+                "plz": "03044",
+                "ort": "Cottbus",
+                "region": "BRANDENBURG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.786693,
+            "laenge": 14.329872
+        },
+        {
+            "adresse": {
+                "strasse": "Hüttruper Heide 88",
+                "plz": "48268",
+                "ort": "Greven, Westfalen",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 52.129602,
+            "laenge": 7.6943475
+        },
+        {
+            "adresse": {
+                "strasse": "Besselstraße 12",
+                "plz": "68219",
+                "ort": "Mannheim",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 49.449807,
+            "laenge": 8.5164255
+        }
+    ],
+    "homeofficemoeglich": true,
+    "homeofficetyp": "NACH_VEREINBARUNG",
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-20"
+    },
+    "datumErsteVeroeffentlichung": "2026-11-20",
+    "aenderungsdatum": "2026-11-20T12:17:00.355",
+    "istBetreut": false,
+    "hauptberuf": "Fachinformatiker/in - Anwendungsentwicklung",
+    "alternativBeruf1": "Fullstack-Entwickler/in",
+    "firma": "AVENDIS GmbH",
+    "arbeitgeberKundennummerHash": "qRazJuYO2clx9Y204lr753Gsuw3k1gJaKcTIOeMiBqQ=",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1004048536-S"
+}

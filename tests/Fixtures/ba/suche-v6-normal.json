@@ -1,0 +1,918 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior PHP Fullstack Developer (w/m/d)",
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "JAHRESGEHALT",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 48000,
+            "gehaltsspanneBis": 60000,
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Dingolfinger Straße",
+                        "hausnummer": "15",
+                        "plz": "81673",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.132639,
+                    "laenge": 11.615427
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-20",
+            "aenderungsdatum": "2026-11-20T12:17:00.355",
+            "hauptberuf": "Fachinformatiker/in - Anwendungsentwicklung",
+            "alternativBeruf1": "Fullstack-Entwickler/in",
+            "firma": "AVENDIS GmbH",
+            "arbeitgeberKundennummerHash": "qRazJuYO2clx9Y204lr753Gsuw3k1gJaKcTIOeMiBqQ=",
+            "referenznummer": "10001-1004048536-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Fachinformatiker/in - Anwendungsentwicklung",
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Junior Software Engineer (m/w/d) Top Tier Team",
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.152104426,
+                    "laenge": 11.55020237
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-24"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-24",
+            "aenderungsdatum": "2026-11-24T17:21:55.070",
+            "hauptberuf": "Softwareentwickler/in",
+            "firma": "Peagle GmbH",
+            "arbeitgeberKundennummerHash": "HFhYGz9kqsKyaZeAv6oXDXrbqsCf590lYPKCxpQQjzc=",
+            "referenznummer": "10001-1004064778-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Softwareentwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachkraft (m/w/d) für unsere Tagklinik Transition (junge...",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2027-01-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173653683,
+                    "laenge": 11.575032692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-23",
+            "aenderungsdatum": "2026-11-24T11:57:29.531",
+            "hauptberuf": "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-6sa2fhdmcq-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Produktionsmitarbeiter (m/w/d) Montage",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80807",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1833287,
+                    "laenge": 11.5853607
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-20",
+            "aenderungsdatum": "2026-11-24T16:15:03.370",
+            "hauptberuf": "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik",
+            "firma": "Wink Stanzwerkzeuge GmbH & Co.",
+            "arbeitgeberKundennummerHash": "VyGjHrwr9mb012289Am7aSOk0Kq2Nv5W1afqEV9P8nc=",
+            "referenznummer": "18700-103790X356472-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "IT Cloud Engineer  (d/m/w)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-12-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1521044,
+                    "laenge": 11.5502024
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "ANGABE_IN_PROZENT",
+            "homeofficeprozent": 40,
+            "chiffrenummer": "JR10449365",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-12"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-28",
+            "aenderungsdatum": "2026-11-12T09:59:56.892",
+            "hauptberuf": "Bachelor Professional - IT (Systemintegration und Vernetzung)",
+            "alternativBeruf1": "Bachelor Professional - IT (Softwareentwicklung)",
+            "firma": "Airbus Defence and Space GmbH",
+            "arbeitgeberKundennummerHash": "2rF9dc2HwgkKVzmjrNI8YzrosEXxFepAyvzG2Mf95kk=",
+            "referenznummer": "16947-979710724-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Bachelor Professional - IT (Systemintegration und Vernetzung)",
+                "Bachelor Professional - IT (Softwareentwicklung)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "(Junior) Software Developer (m/w/d) Go / Golang – Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-13",
+            "aenderungsdatum": "2026-11-24T07:25:00.236",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-7893b1db22ca47d1859-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Junior Software Engineer (m/w/d) Fullstack Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-13",
+            "aenderungsdatum": "2026-11-24T07:24:59.922",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-8a22ea36e2f44c05acf-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachperson (m/w/d) für unsere Transitionsstation (junge ...",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173653683,
+                    "laenge": 11.575032692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-27"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-27",
+            "aenderungsdatum": "2026-11-24T11:57:28.752",
+            "hauptberuf": "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-sdvtk259cf-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Lagerist (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-13"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "FESTGEHALT",
+            "festgehalt": 20.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80997",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.190037503,
+                    "laenge": 11.483553692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-30",
+            "aenderungsdatum": "2026-11-13T07:55:27.144",
+            "hauptberuf": "Fachlagerist/in",
+            "alternativBeruf1": "Fachkraft - Lagerwirtschaft",
+            "alternativBeruf2": "Fachkraft - Lagerlogistik",
+            "firma": "zeitconcept GmbH Landshut",
+            "arbeitgeberKundennummerHash": "83CsihOeo7WthtMTL1i21KZ57AVCKsftmQi3ufuMu_o=",
+            "referenznummer": "13247-44854-84171687359-0-S",
+            "entfernung": 8,
+            "alleBerufe": [
+                "Fachlagerist/in",
+                "Fachkraft - Lagerwirtschaft",
+                "Fachkraft - Lagerlogistik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Staplerfahrer (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-13"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "FESTGEHALT",
+            "festgehalt": 20.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80997",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.190037503,
+                    "laenge": 11.483553692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-30",
+            "aenderungsdatum": "2026-11-13T07:55:26.918",
+            "hauptberuf": "Gabelstaplerfahrer/in",
+            "firma": "zeitconcept GmbH Landshut",
+            "arbeitgeberKundennummerHash": "83CsihOeo7WthtMTL1i21KZ57AVCKsftmQi3ufuMu_o=",
+            "referenznummer": "13247-44853-63045153574-0-S",
+            "entfernung": 8,
+            "alleBerufe": [
+                "Gabelstaplerfahrer/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Technischer Sachbearbeiter (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-23"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "FESTGEHALT",
+            "festgehalt": 23.22,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "82024",
+                        "ort": "Taufkirchen, Kreis München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.042226702001,
+                    "laenge": 11.626823203
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-09",
+            "aenderungsdatum": "2026-11-23T07:41:03.316",
+            "hauptberuf": "Industriekaufmann/-frau",
+            "alternativBeruf1": "Mechatroniker/in",
+            "alternativBeruf2": "Industriemechaniker/in",
+            "firma": "zeitconcept GmbH Personaldienstleistungen  ",
+            "arbeitgeberKundennummerHash": "A1yATRIpfKSmIaagF2nXvBAGmYfRCeQKh0Jd2k3pT9A=",
+            "referenznummer": "13247-44881-28813292745-0-S",
+            "entfernung": 12,
+            "alleBerufe": [
+                "Industriekaufmann/-frau",
+                "Mechatroniker/in",
+                "Industriemechaniker/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "System Engineer Linux (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-10-27"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "81377",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.110708713,
+                    "laenge": 11.492888359
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-27"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-27",
+            "aenderungsdatum": "2026-10-27T12:06:00.506",
+            "hauptberuf": "Fachinformatiker/in - Systemintegration",
+            "firma": "puro Personaldienstleistung GmbH",
+            "arbeitgeberKundennummerHash": "MPBvb1SpyZZ7M0jkMNBQ7L2i_1WAoTNpLVQ_jppPtsw=",
+            "referenznummer": "13669-RQ30HWQLO5P2NIUX-S",
+            "entfernung": 7,
+            "alleBerufe": [
+                "Fachinformatiker/in - Systemintegration"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "medizinisch-technischer Radiologieassistent (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitTeilzeitAbend": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "85221",
+                        "ort": "Dachau",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.267576661,
+                    "laenge": 11.439783886
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-24"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-27",
+            "aenderungsdatum": "2026-11-24T07:12:04.937",
+            "hauptberuf": "Medizinisch-technische/r Radiologieassistent/in",
+            "alternativBeruf1": "Medizinisch-technische/r Assistent/in - Nuklearmedizin",
+            "firma": "Zeitconcept private Arbeitsvermittlung",
+            "arbeitgeberKundennummerHash": "Ul-8qaNcaAmmNNHxtzXyZkT22yCBBY4coE5gWWl26qc=",
+            "referenznummer": "13247-44825-91870868215-0-S",
+            "entfernung": 16,
+            "alleBerufe": [
+                "Medizinisch-technische/r Radiologieassistent/in",
+                "Medizinisch-technische/r Assistent/in - Nuklearmedizin"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegedienstleitung (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2027-01-01"
+            },
+            "verguetungsangabe": "JAHRESGEHALT",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 67279.0,
+            "gehaltsspanneBis": 87304.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "82031",
+                        "ort": "Grünwald, Kreis München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.0437296,
+                    "laenge": 11.5369421
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-29"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-29",
+            "aenderungsdatum": "2026-11-04T14:42:27.503",
+            "hauptberuf": "Pflegedienstleiter/in",
+            "alternativBeruf1": "Pflegedirektor/in",
+            "firma": "Schwesternschaft München vom B Roten Kreuz e. V.",
+            "arbeitgeberKundennummerHash": "9ewnwJrQWByVPQbt2QcPu8Cq3Cn5LB03VIwAsnvbIgI=",
+            "referenznummer": "14388-0006ca02680001-S",
+            "entfernung": 12,
+            "alleBerufe": [
+                "Pflegedienstleiter/in",
+                "Pflegedirektor/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Servicetechniker (m/w/d) Außendienst",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-18"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "85649",
+                        "ort": "Brunnthal, Kreis München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.008025249,
+                    "laenge": 11.681880703
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-18"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-04",
+            "aenderungsdatum": "2026-11-18T07:14:12.320",
+            "hauptberuf": "Industriemechaniker/in - Geräte- und Feinwerktechnik",
+            "alternativBeruf1": "Mechatroniker/in",
+            "alternativBeruf2": "Kraftfahrzeugmechatroniker/in - Personenkraftwagentechnik",
+            "firma": "Zeitconcept private Arbeitsvermittlung",
+            "arbeitgeberKundennummerHash": "Ul-8qaNcaAmmNNHxtzXyZkT22yCBBY4coE5gWWl26qc=",
+            "referenznummer": "13247-44865-68505299149-0-S",
+            "entfernung": 18,
+            "alleBerufe": [
+                "Industriemechaniker/in - Geräte- und Feinwerktechnik",
+                "Mechatroniker/in",
+                "Kraftfahrzeugmechatroniker/in - Personenkraftwagentechnik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Zerspanungsmechaniker (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-11"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "82054",
+                        "ort": "Sauerlach",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 47.969006582,
+                    "laenge": 11.638467643
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-11"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-28",
+            "aenderungsdatum": "2026-11-11T07:12:44.285",
+            "hauptberuf": "Zerspanungsmechaniker/in",
+            "alternativBeruf1": "CNC-Fachkraft/NC-Anwendungsfachmann/-frau",
+            "alternativBeruf2": "Industriemechaniker/in",
+            "firma": "Zeitconcept private Arbeitsvermittlung",
+            "arbeitgeberKundennummerHash": "Ul-8qaNcaAmmNNHxtzXyZkT22yCBBY4coE5gWWl26qc=",
+            "referenznummer": "13247-43147-19052801504-0-S",
+            "entfernung": 21,
+            "alleBerufe": [
+                "Zerspanungsmechaniker/in",
+                "CNC-Fachkraft/NC-Anwendungsfachmann/-frau",
+                "Industriemechaniker/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 16,
+    "page": 1,
+    "size": 25,
+    "woOutput": {
+        "bereinigterOrt": "München",
+        "suchmodus": "UMKREISSUCHE",
+        "koordinaten": [
+            {
+                "lat": 48.1476759,
+                "lon": 11.5695622
+            }
+        ]
+    },
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 2,
+                "stunde": 3
+            },
+            "maxCount": 16
+        },
+        "befristung": {
+            "counts": {
+                "2": 13,
+                "3": 3
+            },
+            "maxCount": 16
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 16
+            },
+            "maxCount": 16
+        },
+        "behinderung": {
+            "counts": {
+                "false": 14
+            },
+            "maxCount": 16
+        },
+        "pav": {
+            "counts": {
+                "false": 12,
+                "true": 4
+            },
+            "maxCount": 16
+        },
+        "berufsfeld": {
+            "counts": {
+                "Bau- und Transportgeräteführung": 1,
+                "Feinwerk- und Werkzeugtechnik": 1,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Informatik": 1,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 3,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 1,
+                "Medizinisches Laboratorium": 1,
+                "Metallbearbeitung": 2,
+                "Softwareentwicklung und Programmierung": 4,
+                "Unternehmensorganisation und -strategie": 1
+            },
+            "maxCount": 16
+        },
+        "topberuf": {
+            "counts": {
+                "Fullstack-Entwickler/in": 3
+            },
+            "scores": {
+                "Fullstack-Entwickler/in": 1530503
+            },
+            "maxCount": 16
+        },
+        "arbeitsort": {
+            "counts": {
+                "Taufkirchen, Kreis München": 1,
+                "Sauerlach": 1,
+                "Brunnthal, Kreis München": 1,
+                "Grünwald, Kreis München": 1,
+                "Dachau": 1,
+                "München": 11
+            },
+            "maxCount": 16
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 2,
+                "14": 6,
+                "28": 16,
+                "7": 4,
+                "alle": 83
+            },
+            "maxCount": 83
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 16,
+                "1": 16,
+                "11": 16,
+                "12": 16,
+                "2": 16,
+                "3": 16,
+                "4": 16,
+                "5": 16,
+                "6": 16
+            },
+            "maxCount": 16
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "03044": 1,
+                "10553": 1,
+                "26655": 1,
+                "28307": 1,
+                "36043": 1,
+                "40468": 1,
+                "48268": 1,
+                "68219": 1,
+                "80339": 2,
+                "80804": 2,
+                "80807": 1,
+                "80997": 2,
+                "81377": 1,
+                "81673": 1,
+                "82024": 1,
+                "82031": 1,
+                "82054": 1,
+                "85221": 1,
+                "85649": 1
+            },
+            "maxCount": 16
+        },
+        "arbeitgeber": {
+            "counts": {
+                "AVENDIS GmbH": 1,
+                "Airbus Defence and Space GmbH": 1,
+                "CHECK24 Services Personal GmbH": 2,
+                "MPI für Psych. Klinik": 2,
+                "Peagle GmbH": 1,
+                "Schwesternschaft München vom B Roten Kreuz e. V.": 1,
+                "Wink Stanzwerkzeuge GmbH & Co.": 1,
+                "Zeitconcept private Arbeitsvermittlung": 3,
+                "puro Personaldienstleistung GmbH": 1,
+                "zeitconcept GmbH Landshut": 2,
+                "zeitconcept GmbH Personaldienstleistungen  ": 1
+            },
+            "maxCount": 16
+        },
+        "beruf": {
+            "counts": {
+                "Bachelor Professional - IT (Softwareentwicklung)": 1,
+                "Bachelor Professional - IT (Systemintegration und Vernetzung)": 1,
+                "CNC-Fachkraft/NC-Anwendungsfachmann/-frau": 1,
+                "Fachinformatiker/in - Anwendungsentwicklung": 1,
+                "Fachinformatiker/in - Systemintegration": 1,
+                "Fachkraft - Lagerlogistik": 1,
+                "Fachkraft - Lagerwirtschaft": 1,
+                "Fachlagerist/in": 1,
+                "Fullstack-Entwickler/in": 3,
+                "Gabelstaplerfahrer/in": 1,
+                "Industriekaufmann/-frau": 1,
+                "Industriemechaniker/in": 2,
+                "Industriemechaniker/in - Geräte- und Feinwerktechnik": 1,
+                "Kraftfahrzeugmechatroniker/in - Personenkraftwagentechnik": 1,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 1,
+                "Mechatroniker/in": 2,
+                "Medizinisch-technische/r Assistent/in - Nuklearmedizin": 1,
+                "Medizinisch-technische/r Radiologieassistent/in": 1,
+                "Pflegedienstleiter/in": 1,
+                "Pflegedirektor/in": 1,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 1,
+                "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)": 1,
+                "Softwareentwickler/in": 1,
+                "Zerspanungsmechaniker/in": 1
+            },
+            "maxCount": 16
+        },
+        "homeoffice": {
+            "counts": {
+                "prozentual": 1,
+                "nv_false": 1,
+                "nv_true": 1
+            },
+            "maxCount": 16
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 16,
+                "4": 2
+            },
+            "maxCount": 18
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 15,
+                "true": 1
+            },
+            "maxCount": 16
+        },
+        "branche": {
+            "counts": {
+                "11": 3,
+                "15": 1,
+                "26": 1,
+                "27": 4,
+                "28": 4,
+                "7": 3
+            },
+            "maxCount": 16
+        },
+        "arbeitszeit": {
+            "counts": {
+                "tz": 2,
+                "vz": 14
+            },
+            "maxCount": 16
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 13,
+                "26_11_01-26_12_01": 12,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 2
+            },
+            "maxCount": 16
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 12,
+                "true": 4
+            },
+            "maxCount": 16
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Softwareentwicklung und Programmierung": 4,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 3,
+                "Medizinisches Laboratorium": 1,
+                "Feinwerk- und Werkzeugtechnik": 1,
+                "Metallbearbeitung": 2,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Informatik": 1,
+                "Bau- und Transportgeräteführung": 1,
+                "Unternehmensorganisation und -strategie": 1,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 1
+            },
+            "scores": {
+                "Softwareentwicklung und Programmierung": 110940,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 10310,
+                "Medizinisches Laboratorium": 8955,
+                "Feinwerk- und Werkzeugtechnik": 8059,
+                "Metallbearbeitung": 4230,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 4189,
+                "Informatik": 3466,
+                "Bau- und Transportgeräteführung": 1541,
+                "Unternehmensorganisation und -strategie": 1486,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 206
+            },
+            "maxCount": 16
+        }
+    }
+}

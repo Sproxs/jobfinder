@@ -1,0 +1,1382 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior PHP Fullstack Developer (w/m/d)",
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "JAHRESGEHALT",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 48000,
+            "gehaltsspanneBis": 60000,
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Dingolfinger Straße",
+                        "hausnummer": "15",
+                        "plz": "81673",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.132639,
+                    "laenge": 11.615427
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-20",
+            "aenderungsdatum": "2026-11-20T12:17:00.355",
+            "hauptberuf": "Fachinformatiker/in - Anwendungsentwicklung",
+            "alternativBeruf1": "Fullstack-Entwickler/in",
+            "firma": "AVENDIS GmbH",
+            "arbeitgeberKundennummerHash": "qRazJuYO2clx9Y204lr753Gsuw3k1gJaKcTIOeMiBqQ=",
+            "referenznummer": "10001-1004048536-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Fachinformatiker/in - Anwendungsentwicklung",
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "(Junior) PHP Fullstack Entwickler (m/w/d) Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-21"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-22",
+            "aenderungsdatum": "2026-11-24T07:25:03.608",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-936886f00b3a4fcebc3-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachkraft (m/w/d) für unsere Tagklinik Transition (junge...",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2027-01-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173653683,
+                    "laenge": 11.575032692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-23",
+            "aenderungsdatum": "2026-11-24T11:57:29.531",
+            "hauptberuf": "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-6sa2fhdmcq-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Manager im Bereich Tax / Legal Innovation & Technology (m/w/d)",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-10-26"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Nymphenburgerstr.",
+                        "hausnummer": "3b",
+                        "plz": "80335",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1467529,
+                    "laenge": 11.5573356
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-26"
+            },
+            "datumErsteVeroeffentlichung": "2026-06-19",
+            "aenderungsdatum": "2026-10-26T08:17:04.771",
+            "hauptberuf": "Steuerberater/in",
+            "firma": "Baker Tilly Holding GmbH Wirtschaftsprüfungs- gesellschaft",
+            "arbeitgeberKundennummerHash": "pf6BsaFCO-4hti7byh16AK0cXHAZrIxhkU-G3gs5o_A=",
+            "referenznummer": "10001-1002928135-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Steuerberater/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Produktionsmitarbeiter (m/w/d) Montage",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80807",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1833287,
+                    "laenge": 11.5853607
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-20",
+            "aenderungsdatum": "2026-11-24T16:15:03.370",
+            "hauptberuf": "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik",
+            "firma": "Wink Stanzwerkzeuge GmbH & Co.",
+            "arbeitgeberKundennummerHash": "VyGjHrwr9mb012289Am7aSOk0Kq2Nv5W1afqEV9P8nc=",
+            "referenznummer": "18700-103790X356472-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "IT Cloud Engineer  (d/m/w)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-12-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1521044,
+                    "laenge": 11.5502024
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "ANGABE_IN_PROZENT",
+            "homeofficeprozent": 40,
+            "chiffrenummer": "JR10449365",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-12"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-28",
+            "aenderungsdatum": "2026-11-12T09:59:56.892",
+            "hauptberuf": "Bachelor Professional - IT (Systemintegration und Vernetzung)",
+            "alternativBeruf1": "Bachelor Professional - IT (Softwareentwicklung)",
+            "firma": "Airbus Defence and Space GmbH",
+            "arbeitgeberKundennummerHash": "2rF9dc2HwgkKVzmjrNI8YzrosEXxFepAyvzG2Mf95kk=",
+            "referenznummer": "16947-979710724-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Bachelor Professional - IT (Systemintegration und Vernetzung)",
+                "Bachelor Professional - IT (Softwareentwicklung)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Starte durch bei Praktikumsstellen.de: Technik-Talente für spannende Webprojekte gesucht",
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.152104426,
+                    "laenge": 11.55020237
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-01"
+            },
+            "datumErsteVeroeffentlichung": "2025-04-19",
+            "aenderungsdatum": "2026-11-01T20:26:38.864",
+            "hauptberuf": "Fachinformatiker/in - Anwendungsentwicklung",
+            "firma": "Ideenkraftwerk GmbH",
+            "arbeitgeberKundennummerHash": "CMd9DRudLCkm8B0PD6zozsZ114q13sQFOUzVKapaR9M=",
+            "referenznummer": "10000-1192229920-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Fachinformatiker/in - Anwendungsentwicklung"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Fachärztin/Facharzt für Laboratoriumsmedizin(m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-12"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "BEFRISTET",
+            "befristungInMonaten": 24,
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80636",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1508084,
+                    "laenge": 11.5441417
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-09-30"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-03",
+            "aenderungsdatum": "2026-11-12T13:26:51.665",
+            "hauptberuf": "Facharzt/-ärztin - Innere Medizin",
+            "firma": "Deutsches Herzzentrum München des Freistaates Bayern",
+            "arbeitgeberKundennummerHash": "bn5CwdYeYDrpmBNMlHKJ2z24od-Ojmq7n6YJLLoE-dQ=",
+            "referenznummer": "17378-107218X344861-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Facharzt/-ärztin - Innere Medizin"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior Systems Engineer – Business Applications - KI (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-16"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80331",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1355827,
+                    "laenge": 11.5739758
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "chiffrenummer": "69628",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-08-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-20",
+            "aenderungsdatum": "2026-11-16T09:51:12.066",
+            "hauptberuf": "Ingenieur/in - Technische Informatik",
+            "firma": "BWI GmbH",
+            "arbeitgeberKundennummerHash": "YllzIWAR0MdjVsi5dNGOXHuiLy55xF0e_EGmKFbGKr4=",
+            "referenznummer": "13509-00002111110001-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Ingenieur/in - Technische Informatik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior Systems Engineer – Business Applications (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-15"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80331",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1355827,
+                    "laenge": 11.5739758
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "chiffrenummer": "67843",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-08-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-20",
+            "aenderungsdatum": "2026-11-15T07:31:15.747",
+            "hauptberuf": "Informatiker/in",
+            "firma": "BWI GmbH",
+            "arbeitgeberKundennummerHash": "YllzIWAR0MdjVsi5dNGOXHuiLy55xF0e_EGmKFbGKr4=",
+            "referenznummer": "13509-00002110a0f002-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Informatiker/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior Systems Engineer – Business Applications (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-13"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80331",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1355827,
+                    "laenge": 11.5739758
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "chiffrenummer": "68996",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-07-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-07-20",
+            "aenderungsdatum": "2026-11-13T07:54:49.061",
+            "hauptberuf": "Fachinformatiker/in - Systemintegration",
+            "firma": "BWI GmbH",
+            "arbeitgeberKundennummerHash": "YllzIWAR0MdjVsi5dNGOXHuiLy55xF0e_EGmKFbGKr4=",
+            "referenznummer": "13509-00002110e9c001-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Fachinformatiker/in - Systemintegration"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "(Junior) Software Developer (m/w/d) Go / Golang – Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-13",
+            "aenderungsdatum": "2026-11-24T07:25:00.236",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-7893b1db22ca47d1859-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Junior Software Engineer (m/w/d) Fullstack Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-13",
+            "aenderungsdatum": "2026-11-24T07:24:59.922",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-8a22ea36e2f44c05acf-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "(Junior) Softwareentwickler (m/w/d) CTO Taskforce Team",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Erika-Mann-Straße 62-66",
+                        "plz": "80636",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.143741520001,
+                    "laenge": 11.536315005
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-08-31"
+            },
+            "datumErsteVeroeffentlichung": "2026-06-01",
+            "aenderungsdatum": "2026-11-24T07:25:17.589",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-63365f585a914d16a3a-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Software Architekt - Digital Health Excellence Center (w/m/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-17"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80636",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1508084,
+                    "laenge": 11.5441417
+                }
+            ],
+            "chiffrenummer": "1689106",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-03-03"
+            },
+            "datumErsteVeroeffentlichung": "2026-03-03",
+            "aenderungsdatum": "2026-11-17T09:13:43.626",
+            "hauptberuf": "Software-Architect",
+            "alternativBeruf1": "Informatiker/in",
+            "firma": "EY Consulting GmbH",
+            "arbeitgeberKundennummerHash": "r7U4b7H_6Ks3Nb3PT8UCxt3Bl3sbHV0BN1hc9_Ngoso=",
+            "referenznummer": "15548-1545060-1-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Software-Architect",
+                "Informatiker/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Personalsachbearbeiter / HR-Manager (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": false,
+            "eintrittszeitraum": {
+                "von": "2026-11-11"
+            },
+            "verguetungsangabe": "JAHRESGEHALT",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 54815.0,
+            "gehaltsspanneBis": 67718.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80634",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1504672,
+                    "laenge": 11.5298063
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-13",
+            "aenderungsdatum": "2026-11-11T07:17:37.691",
+            "hauptberuf": "Fachkaufmann/-frau - Personal",
+            "alternativBeruf1": "Personalsachbearbeiter/in",
+            "alternativBeruf2": "Personalreferent/in",
+            "firma": "Schwesternschaft München vom B Roten Kreuz e. V.",
+            "arbeitgeberKundennummerHash": "9ewnwJrQWByVPQbt2QcPu8Cq3Cn5LB03VIwAsnvbIgI=",
+            "referenznummer": "14388-0006ca0265b001-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fachkaufmann/-frau - Personal",
+                "Personalsachbearbeiter/in",
+                "Personalreferent/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachperson (m/w/d) für unsere Station 60+",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173653683,
+                    "laenge": 11.575032692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-23",
+            "aenderungsdatum": "2026-11-24T11:57:29.303",
+            "hauptberuf": "Pflegefachmann/-frau (Altenpflege)",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-8mhrmxezty-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Pflegefachmann/-frau (Altenpflege)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachperson (m/w/d) für unsere Transitionsstation (junge ...",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173653683,
+                    "laenge": 11.575032692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-27"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-27",
+            "aenderungsdatum": "2026-11-24T11:57:28.752",
+            "hauptberuf": "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-sdvtk259cf-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Bodenleger/Parkettleger (m/w/d)",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-09"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 19.0,
+            "gehaltsspanneBis": 22.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Silcherstr.",
+                        "hausnummer": "13",
+                        "plz": "80807",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1857594,
+                    "laenge": 11.5780117
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2025-08-18"
+            },
+            "datumErsteVeroeffentlichung": "2025-08-18",
+            "aenderungsdatum": "2026-11-09T10:26:23.099",
+            "hauptberuf": "Bodenleger/in",
+            "firma": "R & D GmbH Bodenleger und Malermeisterbetrieb",
+            "arbeitgeberKundennummerHash": "NBxdb1PurrBtNLVVcCoqhKPwgVh5dE91YyKydwzXmd8=",
+            "referenznummer": "10001-1001694783-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Bodenleger/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachperson (m/w/d) für unsere beschützte Station",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173653683,
+                    "laenge": 11.575032692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-23",
+            "aenderungsdatum": "2026-11-24T11:57:28.533",
+            "hauptberuf": "Gesundheits- und Krankenpflegehelfer/in",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-yuvzwpu8sy-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Gesundheits- und Krankenpflegehelfer/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachperson (m/w/d) für unsere Privatstation",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": true,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173652,
+                    "laenge": 11.5750305
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-15"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-15",
+            "aenderungsdatum": "2026-11-24T13:40:47.292",
+            "hauptberuf": "Altenpflegehelfer/in",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-anf3ownf7l-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Altenpflegehelfer/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Elektroniker für Energie- und Gebäudetechnik für süddeutsche Montagetätigkeit (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80807",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1840863,
+                    "laenge": 11.5858847
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-01-14"
+            },
+            "datumErsteVeroeffentlichung": "2026-01-14",
+            "aenderungsdatum": "2026-11-20T07:44:43.660",
+            "hauptberuf": "Elektroniker/in - Energie- und Gebäudetechnik",
+            "firma": "Gebrüder Peters VerwaltungsGmbH",
+            "arbeitgeberKundennummerHash": "gH8DycwriwKkKrPOAVGeoLzO3rw0fSrJyGbysVx72AM=",
+            "referenznummer": "19964-96879X323861-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Elektroniker/in - Energie- und Gebäudetechnik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Bauleiter Sanitär-, Heizungs- und Klimatechnik (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80807",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1840863,
+                    "laenge": 11.5858847
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-01-14"
+            },
+            "datumErsteVeroeffentlichung": "2026-01-14",
+            "aenderungsdatum": "2026-11-20T07:44:43.356",
+            "hauptberuf": "Anlagenmechaniker/in",
+            "firma": "Gebrüder Peters VerwaltungsGmbH",
+            "arbeitgeberKundennummerHash": "gH8DycwriwKkKrPOAVGeoLzO3rw0fSrJyGbysVx72AM=",
+            "referenznummer": "19964-93254X323875-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Anlagenmechaniker/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Obermonteur im Bereich Elektrotechnik (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80807",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1840863,
+                    "laenge": 11.5858847
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-01-14"
+            },
+            "datumErsteVeroeffentlichung": "2026-01-14",
+            "aenderungsdatum": "2026-11-20T07:44:43.056",
+            "hauptberuf": "Elektroniker/in - Energie- und Gebäudetechnik",
+            "firma": "Gebrüder Peters VerwaltungsGmbH",
+            "arbeitgeberKundennummerHash": "gH8DycwriwKkKrPOAVGeoLzO3rw0fSrJyGbysVx72AM=",
+            "referenznummer": "19964-92892X323870-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Elektroniker/in - Energie- und Gebäudetechnik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Full Stack Web Entwickler (w/m/d)",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-02-12"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Neumarkter Str.",
+                        "hausnummer": "41",
+                        "plz": "81673",
+                        "ort": "München",
+                        "ortsteil": "Berg am Laim",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1328167,
+                    "laenge": 11.6216307
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2024-10-16"
+            },
+            "datumErsteVeroeffentlichung": "2024-10-16",
+            "aenderungsdatum": "2026-02-12T15:26:18.903",
+            "hauptberuf": "Web Developer",
+            "alternativBeruf1": "Frontend-Entwickler/in",
+            "alternativBeruf2": "Backend-Entwickler/in",
+            "firma": "CONTENS Software GmbH",
+            "arbeitgeberKundennummerHash": "rOpNYhJ6ehnkBmOyhbK0EIjLD5aFCDv9Y2v8uMJOkC4=",
+            "referenznummer": "10001-1000762335-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Web Developer",
+                "Frontend-Entwickler/in",
+                "Backend-Entwickler/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 31,
+    "page": 1,
+    "size": 25,
+    "woOutput": {
+        "bereinigterOrt": "München",
+        "suchmodus": "UMKREISSUCHE",
+        "koordinaten": [
+            {
+                "lat": 48.1476759,
+                "lon": 11.5695622
+            }
+        ]
+    },
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 6,
+                "stunde": 1
+            },
+            "maxCount": 31
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 23,
+                "3": 7
+            },
+            "maxCount": 31
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 31
+            },
+            "maxCount": 31
+        },
+        "behinderung": {
+            "counts": {
+                "false": 25
+            },
+            "maxCount": 31
+        },
+        "pav": {
+            "counts": {
+                "false": 31,
+                "true": 17
+            },
+            "maxCount": 48
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 2,
+                "Bodenverlegung": 1,
+                "Energietechnik": 2,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 1,
+                "Human- und Zahnmedizin": 1,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Informatik": 4,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 5,
+                "Mechatronik und Automatisierungstechnik": 1,
+                "Metallbearbeitung": 1,
+                "Personalwesen und -dienstleistung": 1,
+                "Softwareentwicklung und Programmierung": 8,
+                "Steuerberatung": 1,
+                "Ver- und Entsorgung": 1,
+                "Verkauf (ohne Produktspezialisierung)": 1
+            },
+            "maxCount": 31
+        },
+        "topberuf": {
+            "counts": {
+                "Fullstack-Entwickler/in": 6
+            },
+            "scores": {
+                "Fullstack-Entwickler/in": 1758702
+            },
+            "maxCount": 31
+        },
+        "arbeitsort": {
+            "counts": {
+                "Grünwald, Kreis München": 2,
+                "Parsdorf": 1,
+                "Anzing bei München": 1,
+                "München": 27
+            },
+            "maxCount": 31
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "1": 1,
+                "14": 5,
+                "28": 8,
+                "7": 3,
+                "alle": 31
+            },
+            "maxCount": 31
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 31,
+                "1": 31,
+                "11": 31,
+                "12": 31,
+                "2": 31,
+                "3": 31,
+                "4": 31,
+                "5": 31,
+                "6": 31
+            },
+            "maxCount": 31
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "03044": 1,
+                "04109": 2,
+                "04317": 1,
+                "10115": 3,
+                "10117": 2,
+                "10553": 1,
+                "12489": 1,
+                "15344": 1,
+                "20148": 1,
+                "20355": 1,
+                "22587": 2,
+                "26655": 1,
+                "28307": 1,
+                "33602": 1,
+                "36043": 1,
+                "40213": 1,
+                "40468": 1,
+                "40474": 1,
+                "44139": 1,
+                "48268": 1,
+                "50667": 1,
+                "53119": 2,
+                "60327": 1,
+                "60486": 2,
+                "65760": 1,
+                "68159": 1,
+                "68219": 1,
+                "70173": 1,
+                "70629": 1,
+                "74388": 2,
+                "80331": 3,
+                "80335": 1,
+                "80339": 4,
+                "80634": 1,
+                "80636": 3,
+                "80804": 6,
+                "80807": 5,
+                "81673": 2,
+                "82031": 2,
+                "85055": 3,
+                "85599": 1,
+                "85646": 1,
+                "89075": 2,
+                "89231": 3,
+                "90402": 2,
+                "90425": 1,
+                "90471": 3,
+                "93059": 1
+            },
+            "maxCount": 31
+        },
+        "arbeitgeber": {
+            "counts": {
+                "AVENDIS GmbH": 1,
+                "Airbus Defence and Space GmbH": 1,
+                "BWI GmbH": 3,
+                "Baker Tilly Holding GmbH Wirtschaftsprüfungs- gesellschaft": 1,
+                "CHECK24 Services Personal GmbH": 5,
+                "CONTENS Software GmbH": 1,
+                "Deutsches Herzzentrum München des Freistaates Bayern": 1,
+                "EY Consulting GmbH": 1,
+                "Gebrüder Peters VerwaltungsGmbH": 3,
+                "Ideenkraftwerk GmbH": 1,
+                "MPI für Psych. Klinik": 6,
+                "R & D GmbH Bodenleger und Malermeisterbetrieb": 1,
+                "Schwesternschaft München vom B Roten Kreuz e. V.": 3,
+                "TKH Vertrieb IV GmbH & Co.KG": 1,
+                "Tesla Germany GmbH": 1,
+                "Wink Stanzwerkzeuge GmbH & Co.": 1
+            },
+            "maxCount": 31
+        },
+        "beruf": {
+            "counts": {
+                "Altenpflegehelfer/in": 1,
+                "Anlagenmechaniker/in": 1,
+                "Automobilmechaniker/in": 1,
+                "Bachelor Professional - IT (Softwareentwicklung)": 1,
+                "Bachelor Professional - IT (Systemintegration und Vernetzung)": 1,
+                "Backend-Entwickler/in": 1,
+                "Bodenleger/in": 1,
+                "Elektroniker/in - Automatisierungstechnik (Handwerk)": 1,
+                "Elektroniker/in - Energie- und Gebäudetechnik": 2,
+                "Facharzt/-ärztin - Innere Medizin": 1,
+                "Fachinformatiker/in - Anwendungsentwicklung": 2,
+                "Fachinformatiker/in - Systemintegration": 1,
+                "Fachkaufmann/-frau - Personal": 1,
+                "Frontend-Entwickler/in": 1,
+                "Fullstack-Entwickler/in": 6,
+                "Gesundheits- und Krankenpflegehelfer/in": 1,
+                "Informatiker/in": 2,
+                "Ingenieur/in - Technische Informatik": 1,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 1,
+                "Personalreferent/in": 1,
+                "Personalsachbearbeiter/in": 1,
+                "Pflegedienstleiter/in": 1,
+                "Pflegedirektor/in": 1,
+                "Pflegeexperte/-expertin - Stoma, Kontinenz und Wunde": 1,
+                "Pflegefachmann/-frau (Altenpflege)": 2,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 1,
+                "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)": 1,
+                "Software-Architect": 1,
+                "Stationsleiter/in - Kranken-/Alten-/Kinderkrankenpflege": 1,
+                "Steuerberater/in": 1,
+                "Verkaufsberater/in": 1,
+                "Verkaufsfahrer/in": 1,
+                "Verkäufer/in": 1,
+                "Web Developer": 1
+            },
+            "maxCount": 31
+        },
+        "homeoffice": {
+            "counts": {
+                "prozentual": 1,
+                "nv_false": 1,
+                "nv_true": 5
+            },
+            "maxCount": 31
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 31,
+                "2": 2,
+                "4": 6
+            },
+            "maxCount": 39
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 29,
+                "true": 2
+            },
+            "maxCount": 31
+        },
+        "branche": {
+            "counts": {
+                "1": 1,
+                "11": 11,
+                "13": 5,
+                "15": 1,
+                "26": 1,
+                "7": 10,
+                "9": 2
+            },
+            "maxCount": 31
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 2,
+                "tz": 7,
+                "vz": 29
+            },
+            "maxCount": 31
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 28,
+                "26_11_01-26_12_01": 24,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 2
+            },
+            "maxCount": 31
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 31,
+                "true": 35
+            },
+            "maxCount": 66
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Softwareentwicklung und Programmierung": 8,
+                "Informatik": 4,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 5,
+                "Bodenverlegung": 1,
+                "Altenpflege": 2,
+                "Personalwesen und -dienstleistung": 1,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Steuerberatung": 1,
+                "Ver- und Entsorgung": 1,
+                "Energietechnik": 2,
+                "Mechatronik und Automatisierungstechnik": 1,
+                "Human- und Zahnmedizin": 1,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 1,
+                "Metallbearbeitung": 1
+            },
+            "scores": {
+                "Softwareentwicklung und Programmierung": 117951,
+                "Informatik": 15959,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 7386,
+                "Bodenverlegung": 3170,
+                "Altenpflege": 1505,
+                "Personalwesen und -dienstleistung": 1165,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 988,
+                "Steuerberatung": 841,
+                "Ver- und Entsorgung": 839,
+                "Energietechnik": 614,
+                "Mechatronik und Automatisierungstechnik": 340,
+                "Human- und Zahnmedizin": 129,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 73,
+                "Metallbearbeitung": 34
+            },
+            "maxCount": 31
+        }
+    }
+}
