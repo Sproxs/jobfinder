@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Registrieren – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Registrieren</h2>
+
+        {{ form_start(formular, {attr: {class: 'formular', novalidate: 'novalidate'}}) }}
+            {{ form_row(formular.email) }}
+            {{ form_row(formular.passwort.first) }}
+            {{ form_row(formular.passwort.second) }}
+            {{ form_errors(formular.passwort) }}
+            <button type="submit">Registrieren</button>
+        {{ form_end(formular) }}
+
+        <p>Schon registriert? <a href="{{ path('anmelden') }}">Anmelden</a></p>
+    </section>
+{% endblock %}
