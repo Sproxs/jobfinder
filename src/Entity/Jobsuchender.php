@@ -12,7 +12,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * Ein angemeldeter Nutzer des Jobfinders. Weitere Felder aus dem Datenmodell
- * (Wohnort, Tagesmail, Funkstille) kommen mit den Tickets, die sie brauchen.
+ * (Tagesmail, Funkstille) kommen mit den Tickets, die sie brauchen.
  */
 #[ORM\Entity(repositoryClass: JobsuchenderRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_jobsuchender_email', columns: ['email'])]
@@ -35,6 +35,17 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $registriertAm;
+
+    /** Wohnort, wie der Jobsuchende ihn eingegeben hat (Ort oder PLZ). */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $wohnortLabel = null;
+
+    /** Koordinaten des Wohnorts; ohne sie ist die Entfernung unbekannt. */
+    #[ORM\Column(nullable: true)]
+    private ?float $wohnortLat = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?float $wohnortLon = null;
 
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
@@ -83,6 +94,36 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function getRegistriertAm(): \DateTimeImmutable
     {
         return $this->registriertAm;
+    }
+
+    public function getWohnortLabel(): ?string
+    {
+        return $this->wohnortLabel;
+    }
+
+    public function getWohnortLat(): ?float
+    {
+        return $this->wohnortLat;
+    }
+
+    public function getWohnortLon(): ?float
+    {
+        return $this->wohnortLon;
+    }
+
+    public function istWohnortBekannt(): bool
+    {
+        return null !== $this->wohnortLat && null !== $this->wohnortLon;
+    }
+
+    /**
+     * Ohne Label gibt es keinen Wohnort; Koordinaten ohne Label werden verworfen.
+     */
+    public function setWohnort(?string $label, ?float $lat, ?float $lon): void
+    {
+        $this->wohnortLabel = $label;
+        $this->wohnortLat = null === $label ? null : $lat;
+        $this->wohnortLon = null === $label ? null : $lon;
     }
 
     /**
