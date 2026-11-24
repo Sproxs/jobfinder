@@ -1,0 +1,77 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Suchprofile – Jobfinder{% endblock %}
+
+{% block body %}
+    <div class="kopfzeile">
+        <h1>Suchprofile</h1>
+        <a class="knopf" href="{{ path('suchprofil_anlegen') }}">Neues Suchprofil</a>
+    </div>
+    <p class="gedaempft">
+        Ein Suchprofil ist ein Bündel harter Kriterien. Eine Stelle wird Treffer, wenn sie alle Kriterien mindestens eines aktiven Suchprofils erfüllt. Was über eine Stelle nicht bekannt ist, schließt sie nicht aus.
+    </p>
+
+    {% for suchprofil in suchprofile %}
+        <article class="karte suchprofil{{ suchprofil.istAktiv() ? '' : ' inaktiv' }}" id="suchprofil-{{ suchprofil.id }}">
+            <h2>
+                {{ suchprofil.name }}
+                <span class="etikett">{{ suchprofil.istAktiv() ? 'aktiv' : 'inaktiv' }}</span>
+            </h2>
+
+            <dl class="angaben">
+                <dt>Keywords</dt>
+                <dd>{{ suchprofil.keywords|join(', ') }}</dd>
+
+                {% if suchprofil.ausschlussKeywords is not empty %}
+                    <dt>Ausschluss-Keywords</dt>
+                    <dd>{{ suchprofil.ausschlussKeywords|join(', ') }}</dd>
+                {% endif %}
+
+                <dt>Ort</dt>
+                <dd>
+                    {% if suchprofil.ortLabel %}
+                        {{ suchprofil.ortLabel }}, Umkreis {{ suchprofil.umkreisKm }} km
+                    {% else %}
+                        –
+                    {% endif %}
+                </dd>
+
+                <dt>Remote-Modus</dt>
+                <dd>{{ suchprofil.remoteModus.bezeichnung() }}</dd>
+
+                <dt>Mindestgehalt</dt>
+                <dd>{{ suchprofil.mindestgehalt is null ? 'keins' : suchprofil.mindestgehalt|number_format(0, ',', '.') ~ ' €' }}</dd>
+
+                <dt>Vermittlerstellen</dt>
+                <dd>{{ suchprofil.istVermittlerAusschliessen() ? 'ausgeschlossen' : 'erlaubt' }}</dd>
+
+                {% if suchprofil.ausgeschlosseneFirmen is not empty %}
+                    <dt>Ausgeschlossene Firmen</dt>
+                    <dd>{{ suchprofil.ausgeschlosseneFirmen|join(', ') }}</dd>
+                {% endif %}
+
+                {% if suchprofil.ausgeschlosseneBranchen is not empty %}
+                    <dt>Ausgeschlossene Branchen</dt>
+                    <dd>{{ suchprofil.ausgeschlosseneBranchen|join(', ') }}</dd>
+                {% endif %}
+            </dl>
+
+            {% include 'suchprofil/_ort_status.html.twig' %}
+
+            <div class="aktionen">
+                <a href="{{ path('suchprofil_bearbeiten', {id: suchprofil.id}) }}">Bearbeiten</a>
+                <form method="post" action="{{ path('suchprofil_umschalten', {id: suchprofil.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('suchprofil-umschalten-' ~ suchprofil.id) }}">
+                    <button type="submit" class="link">{{ suchprofil.istAktiv() ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                </form>
+                <form method="post" action="{{ path('suchprofil_loeschen', {id: suchprofil.id}) }}" data-turbo-confirm="Suchprofil „{{ suchprofil.name }}“ endgültig löschen?">
+                    <input type="hidden" name="_token" value="{{ csrf_token('suchprofil-loeschen-' ~ suchprofil.id) }}">
+                    <button type="submit" class="link gefaehrlich">Löschen</button>
+                </form>
+                <span class="gedaempft geaendert">geändert am {{ suchprofil.geaendertAm|date('d.m.Y, H:i') }} Uhr</span>
+            </div>
+        </article>
+    {% else %}
+        <p class="hinweis" id="keine-suchprofile">Du hast noch kein Suchprofil. Lege eines an, damit Stellen eingesammelt werden.</p>
+    {% endfor %}
+{% endblock %}

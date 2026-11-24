@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache sowie Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort laufen; noch keine Stellen, Quellen oder Suchprofile.
+Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen; noch keine Stellen oder Quellen, Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -28,6 +28,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 24.11.2026: #19 CI: Composer-Cache für den Docker-Smoke-Test (PR #21)
 - 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
 - 24.11.2026: #5 Lebenslauf als PDF hochladen (PR #23)
+- 24.11.2026: #6 Suchprofile verwalten (PR #25)
 
 ## Abweichungen vom Konzept
 
@@ -90,6 +91,16 @@ Kleine Entscheidungen aus PR #23 (#5):
 - Beschädigte oder verschlüsselte PDFs ergeben „konnte nicht gelesen werden“ und eine Warnung im Log
 - Synthetische Test-PDFs in `tests/Fixtures/lebenslauf/` (Text, nur Bild, kaputt), von Hand erzeugt, ohne echte Personendaten
 
+Kleine Entscheidungen aus PR #25 (#6):
+- Ort ist Pflicht, außer beim Remote-Modus „nur remote“; ein Umkreis (> 0 km) ist Pflicht, sobald ein Ort angegeben ist. Ohne Ort speichert das Suchprofil keinen Umkreis (auch wenn einer eingegeben war). Im Konzept § 4.2 nachgezogen.
+- Ein Ort, den der Geocoder nicht findet, wird trotzdem gespeichert (ohne Koordinaten, mit Warnung „Ort nicht gefunden“), wie beim Wohnort. Bei einem technischen Fehler kommt zusätzlich der Hinweis, später noch einmal zu speichern.
+- Ist der Ort unverändert und schon aufgelöst, fragt das Speichern den Geocoder nicht erneut, damit ein Ausfall die Koordinaten nicht löscht.
+- Listen (Keywords, Ausschluss-Keywords, ausgeschlossene Firmen und Branchen): ein Eintrag pro Zeile; Ränder abgeschnitten, Leerraum zusammengefasst, Leerzeilen und Dubletten (ohne Groß/klein, der erste bleibt) entfernt (`Listeneingabe`). Kommas gehören zum Eintrag. Gespeichert als JSON-Spalten, je Eintrag höchstens 255 Zeichen.
+- Neue Suchprofile sind aktiv, Remote-Modus „egal“, „Vermittlerstellen ausschließen“ aus. `remote_modus` als PHP-Enum `RemoteModus` (VARCHAR(20)); Mindestgehalt als ganze Euro (`INT`, leer = keins), Umkreis als ganze km.
+- Löschen ist endgültig, mit Rückfrage im Browser (`data-turbo-confirm`). (De)aktivieren setzt `geaendert_am` wie jede andere Änderung.
+- Routen: `/suchprofile` (Liste, nach Name sortiert), `/suchprofile/neu`, `/suchprofile/{id}/bearbeiten`, `POST /suchprofile/{id}/umschalten`, `POST /suchprofile/{id}/loeschen` (beide mit CSRF, ungültiges Token → 403). Fremde Suchprofile ergeben 404. Link „Suchprofile“ in der Navigation.
+- Formulardaten laufen über `SuchprofilAngaben` (Validierungsregeln), gespeichert über den Service `SuchprofilBearbeitung`
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -104,6 +115,7 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Der Wohnort wird beim Speichern synchron geocodiert. Ist der Ort nicht im Ortscache und hängt Nominatim, wartet das Speichern bis zu 10 s (Timeout).
 - Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.
 - Bei PDFs mit Spalten oder Tabellen kann der Text in anderer Reihenfolge ankommen (nur mit synthetischem PDF getestet); nachbessern geht von Hand auf der Bestätigungsseite.
+- Suchprofile wirken noch nicht: Abfragen an die Quellen (#12), Sichten und neues Sichten bei Änderungen sowie der Testlauf kommen in M2/M3.
 - `composer audit` meldet Sicherheitshinweise für `twig/twig` < 3.31.1 (überwiegend Sandbox, die die App nicht nutzt; einer zum Autoescaping). Das Update steht aus.
 
 ## Offene Fragen
