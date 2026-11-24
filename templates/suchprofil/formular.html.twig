@@ -1,0 +1,45 @@
+{% extends 'base.html.twig' %}
+
+{% set ueberschrift = suchprofil ? 'Suchprofil bearbeiten' : 'Neues Suchprofil' %}
+
+{% block title %}{{ ueberschrift }} – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>{{ ueberschrift }}</h1>
+    {% if suchprofil %}
+        <p class="gedaempft">Zuletzt geändert am {{ suchprofil.geaendertAm|date('d.m.Y, H:i') }} Uhr.</p>
+    {% endif %}
+
+    <section class="karte">
+        {{ form_start(formular, {attr: {class: 'formular', novalidate: 'novalidate'}}) }}
+            {{ form_row(formular.name) }}
+            {{ form_row(formular.keywords) }}
+            {{ form_row(formular.ausschlussKeywords) }}
+
+            <fieldset>
+                <legend>Ort und Arbeitsmodell</legend>
+                {{ form_row(formular.remoteModus) }}
+                {{ form_row(formular.ort) }}
+                {% if suchprofil %}
+                    {% include 'suchprofil/_ort_status.html.twig' %}
+                {% endif %}
+                {{ form_row(formular.umkreisKm) }}
+            </fieldset>
+
+            <fieldset>
+                <legend>Weitere Kriterien</legend>
+                {{ form_row(formular.mindestgehalt) }}
+                {{ form_row(formular.vermittlerAusschliessen) }}
+                {{ form_row(formular.ausgeschlosseneFirmen) }}
+                {{ form_row(formular.ausgeschlosseneBranchen) }}
+            </fieldset>
+
+            {{ form_row(formular.aktiv) }}
+
+            <div class="aktionen">
+                <button type="submit">Speichern</button>
+                <a href="{{ path('suchprofile') }}">Abbrechen</a>
+            </div>
+        {{ form_end(formular) }}
+    </section>
+{% endblock %}
