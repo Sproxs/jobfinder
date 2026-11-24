@@ -27,7 +27,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 23.11.2026: #2 Registrierung, Login und Admin-Schalter (PR #20)
 - 24.11.2026: #19 CI: Composer-Cache für den Docker-Smoke-Test (PR #21)
 - 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
-- 24.11.2026: #5 Lebenslauf als PDF hochladen (PR #PRNR)
+- 24.11.2026: #5 Lebenslauf als PDF hochladen (PR #23)
 
 ## Abweichungen vom Konzept
 
@@ -80,7 +80,7 @@ Kleine Entscheidungen aus PR #22 (#4):
 - Flash-Meldungen vom Typ `fehler` in `base.html.twig`; CSS für Textfelder und `.hinweis.warnung`
 - Test-Helfer `App\Tests\GeocoderAttrappe`; Controller-Tests ersetzen den `Geocoder` im Test-Container (Kernel ohne Neustart zwischen den Anfragen)
 
-Kleine Entscheidungen aus PR #PRNR (#5):
+Kleine Entscheidungen aus PR #23 (#5):
 - Ablauf: Formular „Lebenslauf als PDF“ als eigene Karte unter dem Kandidatenprofil → „PDF lesen“ zeigt die Seite „Lebenslauf aus PDF übernehmen“ mit dem Text in einem Textfeld → „Übernehmen“ ersetzt nur den Lebenslauf (`KandidatenprofilBearbeitung::lebenslaufErsetzen`), Prioritäten und Wohnort bleiben, kein neues Geocoding. „Abbrechen“ führt ohne Änderung zurück. Fehler (keine Datei, kein PDF, zu groß, kein Text, nicht lesbar) kommen als Flash-Meldung auf der Profilseite.
 - Routen `POST /kandidatenprofil/lebenslauf-pdf` und `POST /kandidatenprofil/lebenslauf-uebernehmen`; das Upload-Formular läuft ohne Turbo (`data-turbo="false"`), weil die Bestätigungsseite direkt auf den POST antwortet.
 - Der Text zwischen Upload und Übernehmen steckt nur im Formular der Bestätigungsseite, nicht in der Session. Die hochgeladene Datei bleibt die temporäre Datei von PHP und wird nie verschoben.
