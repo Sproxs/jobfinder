@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Form\KandidatenprofilType;
+use App\Form\LebenslaufPdfType;
 use App\Service\KandidatenprofilBearbeitung;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -56,6 +57,9 @@ final class KandidatenprofilController extends AbstractController
 
         return $this->render('kandidatenprofil/bearbeiten.html.twig', [
             'formular' => $formular,
+            'pdfFormular' => $this->createForm(LebenslaufPdfType::class, options: [
+                'action' => $this->generateUrl('lebenslauf_pdf_lesen'),
+            ]),
             'profil' => $profil,
             'jobsuchender' => $jobsuchender,
         ], new Response(status: $formular->isSubmitted() ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK));

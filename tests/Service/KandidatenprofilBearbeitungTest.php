@@ -142,6 +142,42 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         self::assertNull($gespeichert->getWohnortLon());
     }
 
+    public function testLebenslaufErsetzenLaesstPrioritaetenUndWohnortStehen(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->geocoder->ergebnis = Geocodierung::gefunden(47.7529, 11.3766);
+        $this->bearbeitung->speichern($jobsuchender, 'alter Lebenslauf', 'Hybrid', 'Penzberg');
+        $this->geocoder->anfragen = [];
+        $this->uhr->modify('+1 hour');
+
+        $this->bearbeitung->lebenslaufErsetzen($jobsuchender, 'Lebenslauf aus dem PDF');
+        $this->em->clear();
+
+        self::assertSame([], $this->geocoder->anfragen);
+        self::assertSame(1, $this->repository->count([]));
+        $gespeichert = $this->neuLaden($jobsuchender);
+        $profil = $this->bearbeitung->laden($gespeichert);
+        self::assertInstanceOf(Kandidatenprofil::class, $profil);
+        self::assertSame('Lebenslauf aus dem PDF', $profil->getLebenslauf());
+        self::assertSame('Hybrid', $profil->getPrioritaeten());
+        self::assertSame('2026-11-24 11:00:00', $profil->getGeaendertAm()->format('Y-m-d H:i:s'));
+        self::assertSame('Penzberg', $gespeichert->getWohnortLabel());
+        self::assertSame(47.7529, $gespeichert->getWohnortLat());
+    }
+
+    public function testLebenslaufErsetzenLegtFehlendesProfilAn(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+
+        $this->bearbeitung->lebenslaufErsetzen($jobsuchender, 'Lebenslauf aus dem PDF');
+        $this->em->clear();
+
+        $profil = $this->bearbeitung->laden($this->neuLaden($jobsuchender));
+        self::assertInstanceOf(Kandidatenprofil::class, $profil);
+        self::assertSame('Lebenslauf aus dem PDF', $profil->getLebenslauf());
+        self::assertSame('', $profil->getPrioritaeten());
+    }
+
     private function neuLaden(Jobsuchender $jobsuchender): Jobsuchender
     {
         $geladen = $this->em->find(Jobsuchender::class, $jobsuchender->getId());
