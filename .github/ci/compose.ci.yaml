@@ -1,0 +1,8 @@
+# Nur für die CI (Job „docker“ in .github/workflows/ci.yml), lokal wird diese Datei nicht geladen.
+# Hängt das von actions/cache wiederhergestellte Composer-Cache-Verzeichnis des Runners ein,
+# damit docker/entrypoint.sh die Pakete aus dem Cache statt von GitHub lädt.
+# /tmp/composer/cache ist der Standard-Cache von Composer bei COMPOSER_HOME=/tmp/composer (Dockerfile).
+services:
+  app:
+    volumes:
+      - ${COMPOSER_CACHE_HOST_DIR:?COMPOSER_CACHE_HOST_DIR fehlt}:/tmp/composer/cache
