@@ -96,6 +96,15 @@ final class AnonymisierungTest extends TestCase
             "Ansprechpartner: Jekaterina Spiridonova\nJekaterina freut sich auf Dich.",
             "Ansprechpartner: Erika Muster\nErika freut sich auf Dich.",
         ];
+        yield 'Bildnachweis mit @' => ['Bild in der Anzeige: @ Lena Beispielfrau', 'Bild in der Anzeige: @ Erika Muster'];
+        yield 'Foto mit ©' => ['Foto: © Jonas Probe', 'Foto: © Erika Muster'];
+        yield '© vor dem Namen' => ['© Jonas Probe 2025', '© Erika Muster 2025'];
+        yield 'Name aus Bildnachweis später allein' => [
+            'Bildnachweis: Lena Beispielfrau. Danke an Beispielfrau.',
+            'Bildnachweis: Erika Muster. Danke an Muster.',
+        ];
+        yield 'Firma mit Vor- und Nachname' => ['TP Personal Consult Thomas Beispiel', 'TP Personal Consult Erika Muster'];
+        yield 'bekannter Vorname mit Nachname im Text' => ['Bei Fragen hilft Sabine Probe-Muster gern.', 'Bei Fragen hilft Erika Muster gern.'];
     }
 
     #[DataProvider('namen')]
@@ -112,6 +121,11 @@ final class AnonymisierungTest extends TestCase
         yield 'Ansprechpartner ohne Namen' => ['Ansprechpartner für Fragen zum Ablauf ist das Team.'];
         yield 'Frau im Gendersternchen-Kontext' => ['Wir suchen Frau oder Mann (m/w/d).'];
         yield 'ich bin ohne Namen' => ['Ich bin Ihr Ansprechpartner. Ich bin Teil des Teams.'];
+        yield 'Vorname im Bindestrich-Namen' => ['Max-Planck-Institut für Psychiatrie'];
+        yield 'Firma mit Familienname' => ['Gebrüder Peters VerwaltungsGmbH'];
+        yield 'Vorname ohne Nachname' => ['Thomas, Sabine und das Team'];
+        yield '© mit Firma' => ['© Beispiel GmbH 2025'];
+        yield 'Bildung ist kein Bild' => ['Bildungsurlaub: Fünf Tage im Jahr'];
     }
 
     #[DataProvider('keineNamen')]
@@ -146,6 +160,18 @@ final class AnonymisierungTest extends TestCase
         self::assertInstanceOf(\stdClass::class, $lokation->adresse);
         self::assertSame('81673', $lokation->adresse->plz);
         self::assertSame('Mail an kontakt@example.org, Tel. '.Anonymisierung::TELEFON, $ergebnis->stellenangebotsBeschreibung);
+    }
+
+    public function testAnonymisiertAuchSchluesselVonObjekten(): void
+    {
+        $daten = json_decode('{"facetten": {"arbeitgeber": {"Consult Thomas Beispiel": 6, "Beispiel GmbH": 2}}}');
+
+        $ergebnis = (new Anonymisierung())->daten($daten);
+
+        self::assertInstanceOf(\stdClass::class, $ergebnis);
+        self::assertInstanceOf(\stdClass::class, $ergebnis->facetten);
+        self::assertInstanceOf(\stdClass::class, $ergebnis->facetten->arbeitgeber);
+        self::assertSame(['Consult Erika Muster' => 6, 'Beispiel GmbH' => 2], get_object_vars($ergebnis->facetten->arbeitgeber));
     }
 
     public function testIstIdempotent(): void
