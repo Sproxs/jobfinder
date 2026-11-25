@@ -369,3 +369,10 @@ button.link.gefaehrlich {
 .tabelle tr.mit-fehler .fehlertext {
     color: var(--fehler);
 }
+
+.karte > .fehlertext {
+    color: var(--fehler);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}

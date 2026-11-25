@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Status;
 
+use App\Entity\BackupLauf;
 use App\Entity\QuellenLauf;
 
 /**
@@ -19,6 +20,13 @@ final readonly class Status
         public int $fehlgeschlageneMessages,
         public ?\DateTimeImmutable $letzterHeartbeat,
         public bool $heartbeatUeberfaellig,
+        /** Die zuletzt gestartete Sicherung, erfolgreich oder nicht */
+        public ?BackupLauf $letztesBackup,
+        public ?BackupLauf $letztesErfolgreichesBackup,
+        /** Letzte Sicherung fehlgeschlagen oder älter als 8 Tage */
+        public bool $backupWarnung,
+        /** Nächster Termin laut BACKUP_ZEITPLAN */
+        public \DateTimeImmutable $naechstesBackup,
     ) {
     }
 }
