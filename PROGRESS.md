@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Aus den Vergütungsfeldern einer BA-Anzeige wird ein Gehalt gelesen (Spanne oder Festgehalt, Stundenlohn hochgerechnet, sonst unbekannt). Aus den aktiven Suchprofilen entstehen BA-Abfragen (eine pro Suchprofil und Keyword, identische zusammengelegt), und die BA-Suche blättert eine Abfrage seitenweise durch und meldet, ob das Ergebnis vollständig ist. Noch ruft kein Lauf die Suche auf, und noch kein Quellen-Adapter ruft Gehalt und Zuordnung auf.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Aus den Vergütungsfeldern einer BA-Anzeige wird ein Gehalt gelesen (Spanne oder Festgehalt, Stundenlohn hochgerechnet, sonst unbekannt). Aus den aktiven Suchprofilen entstehen BA-Abfragen (eine pro Suchprofil und Keyword, identische zusammengelegt), und die BA-Suche blättert eine Abfrage seitenweise durch und meldet, ob das Ergebnis vollständig ist. Für neue BA-Anzeigen werden die Details geholt (gedrosselt, nicht mehr vorhandene Anzeigen werden übersprungen und gezählt), und jede BA-Anzeige wird samt Gehalt, Arbeitsmodell, Vermittlerstelle und allen Orten in das gemeinsame Schema der Zuordnung übersetzt. Noch ruft kein Lauf Suche, Details und Zuordnung auf (#14).
 
 ## Meilensteine
 
@@ -36,6 +36,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 25.11.2026: #10 Zuordnen: Anzeige → Stelle, verschwundene Anzeigen (PR #31)
 - 25.11.2026: #11 Gehalt aus BA-Vergütung lesen (PR #32)
 - 25.11.2026: #12 BA-Abfragen aus Suchprofilen und Suche (PR #33)
+- 25.11.2026: #13 BA-Details holen und normalisieren (PR #35)
 
 ## Abweichungen vom Konzept
 
@@ -175,6 +176,18 @@ Kleine Entscheidungen aus PR #33 (#12):
 - Konfiguration in `.env`: `BA_SEITENGROESSE=100` (1–500), `BA_SEITENLIMIT=10` (pro Aufruf überschreibbar), `BA_ABSTAND_SEKUNDEN=1` (Drossel in `HttpBaJobsuche`, ≥ 0). Seiten mit `page × size` über 10.000 werden nicht abgefragt, das Ergebnis ist dann unvollständig.
 - Unvollständig mit Fehlertext „Seite n: …“ sind: Netzwerkfehler und Timeouts (Transport-Ausnahmen des HTTP-Clients), jeder HTTP-Status außer 200 (bei JSON-Fehlern der BA mit Code und Parameter, z. B. „HTTP 400 (EINGABEN_UNVOLLSTAENDIG_ODER_FEHLERHAFT: size)“), kein JSON und eine `ergebnisliste`, die keine Liste von Objekten ist. Seitenlimit und 10.000er-Grenze sind kein Fehler: unvollständig mit Grund, `fehler` bleibt leer. Die bis dahin gelesenen Anzeigen bleiben im Ergebnis.
 
+Kleine Entscheidungen aus PR #35 (#13):
+- `App\Service\Ba\BaNormalisierung::normalisieren(suche, ?details)` übersetzt eine BA-Anzeige in `NormalisierteAnzeige` (ohne Abhängigkeiten außer `BaGehalt`). Felder der Details haben Vorrang, fehlende kommen aus dem Eintrag der Suche. Ohne Referenznummer, Firma oder Titel wirft sie `UnbrauchbareBaAnzeige`. Texte bleiben unverändert, leere oder nur aus Leerraum bestehende gelten als fehlend.
+- `BaDetails::holen(einträge)` bekommt die Einträge eines Suchergebnisses und liefert ein `BaDetailergebnis` (normalisierte Anzeigen in der Reihenfolge der Suche, Zähler `detailsGeholt`, `bekannt`, `uebersprungen` und je ein Grund pro übersprungener Anzeige, auch als Info im Log). Ob eine Anzeige bekannt ist, fragt `AnzeigeRepository::vorhandeneExterneIds(quelle, ids)` in einer Abfrage pro 1.000 IDs ab.
+- Bekannte Anzeigen bekommen keinen Detail-Abruf, werden aber aus der Suche normalisiert und mitgeliefert (ohne Beschreibung, Vermittlerstelle unbekannt), damit #14 sie zuordnen und `zuletzt_gesehen` setzen kann.
+- Rohdaten: `{"suche": …, "details": …}`, bei bekannten Anzeigen nur `{"suche": …}`. Weil die Zuordnung Rohdaten auf oberster Ebene ersetzt, bleiben die Details einer bekannten Anzeige erhalten.
+- Orte: jede `stellenlokationen[]` mit `adresse.ort` als Label; ohne Ortsnamen fällt der Eintrag weg. PLZ nur als Text, Koordinaten nur, wenn `breite` und `laenge` beide Zahlen sind. Bei neuen Anzeigen kommen die Orte aus den Details, weil die Suche mit `wo` nur die Orte im Umkreis enthält.
+- URL: `externeURL`, sonst `https://www.arbeitsagentur.de/jobsuche/jobdetail/<referenznummer>`.
+- Veröffentlichung: `datumErsteVeroeffentlichung`, sonst `veroeffentlichungszeitraum.von`, als Datum um 0 Uhr; ein anderes Format als `YYYY-MM-DD` ergibt kein Datum.
+- Vermittlerstelle: ja, sobald eines der beiden Flags `true` ist; nein nur, wenn beide `false` sind; in allen anderen Fällen (beide fehlen, eins `false` und das andere fehlt, Werte ohne Wahrheitswert) unbekannt. Ohne Details unbekannt. Arbeitsmodell: nur `homeofficemoeglich: true` (als Wahrheitswert) ergibt „Homeoffice möglich“.
+- Übersprungen und gezählt wird bei jedem Fehler der Details: Netzwerkfehler und Timeout, jeder HTTP-Status außer 200 (mit Fehlercode der BA, z. B. „Details HTTP 404 (STELLENANGEBOT_NICHT_GEFUNDEN)“), kein JSON, JSON ohne Anzeige; ebenso Einträge ohne Referenznummer, Firma oder Titel. Kommt eine Referenznummer in einem Aufruf doppelt vor, zählt nur der erste Eintrag.
+- Keine eigene Drossel: Details laufen über `HttpBaJobsuche` mit demselben Abstand wie die Suche (`BA_ABSTAND_SEKUNDEN`).
+
 Vom PO entschieden (PR #31, #10), im Konzept § 4.4 und § 5 nachgezogen:
 - Neues Feld `Anzeige.verschwunden_seit` (nullable; null = aktiv) für den Status, den das Ticket verlangt. Es bleibt wie `Stelle.nicht_mehr_ausgeschrieben_seit` beim ersten Verschwinden stehen. Wird die Anzeige wieder geliefert, ist sie wieder aktiv.
 - Ein Ort ist schon da, wenn das Label ohne Groß/Kleinschreibung und überzähligen Leerraum gleich ist und die PLZ gleich ist; fehlt die PLZ auf einer Seite, entscheidet das Label. Ein bestehender Ort wird nicht geändert (auch keine Koordinaten nachgetragen).
@@ -201,14 +214,15 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.
 - Bei PDFs mit Spalten oder Tabellen kann der Text in anderer Reihenfolge ankommen (nur mit synthetischem PDF getestet); nachbessern geht von Hand auf der Bestätigungsseite.
 - Suchprofile wirken nur über die BA-Abfragen; Sichten und neues Sichten bei Änderungen sowie der Testlauf kommen in M3.
-- `BaAbfragen` und `BaSuche` werden noch von keinem Lauf aufgerufen (#14); Details und Normalisieren fehlen (#13).
+- `BaAbfragen`, `BaSuche` und `BaDetails` werden noch von keinem Lauf aufgerufen (#14).
+- Schlägt der Detail-Abruf einer neuen Anzeige vorübergehend fehl (Timeout, 5xx), wird sie in diesem Lauf übersprungen und erst wieder geholt, wenn eine spätere Suche sie liefert.
+- Bekannte BA-Anzeigen bekommen nie neue Details; Änderungen an Beschreibung oder Vermittler-Flags nach dem ersten Abruf kommen nicht an.
 - Das Standard-Seitenlimit (10 Seiten à 100, also 1.000 Anzeigen) macht Abfragen mit mehr Treffern unvollständig. Der Voll-Abgleich (#15) muss ein eigenes, höheres Limit übergeben, sonst markiert er bei solchen Abfragen nie etwas als verschwunden.
 - Verschieben sich Anzeigen zwischen zwei Seiten (neue oder gelöschte Anzeigen während des Blätterns), kann eine Anzeige doppelt kommen oder fehlen. Doppelte fängt die Zuordnung über Quelle und externe ID ab.
 - Die Normalisierung kennt keine Binnen-I-Formen („EntwicklerIn“), weil sie sich nicht sicher von Namen wie „LinkedIn“ unterscheiden lassen. Doppelformen wie „Kaufmann/-frau“ und Ortsangaben im Titel („Area Manager, München“) bleiben stehen; solche Stellen verschmelzen nicht mit Varianten ohne diese Angaben.
 - Klammerzusätze fallen ganz weg: „(Junior) Software Developer“ und „Software Developer“ derselben Firma werden eine Stelle (so im Konzept § 4.4 vorgesehen; Trennen kommt später).
 - Die Zuordnung beachtet noch keine Trennregel: Eine getrennte Stelle kann über den Fingerprint wieder Anzeigen bekommen (Trennen kommt in M5).
 - Die Zuordnung speichert jede Anzeige einzeln; bei großen Läufen (Voll-Abgleich) kann das langsam werden.
-- `BaGehalt` wird noch von keinem Adapter aufgerufen; das Gehalt landet erst mit #13 in `NormalisierteAnzeige` und an der Stelle.
 
 ## Offene Fragen
 
