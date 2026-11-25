@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Noch keine Stellen oder Quellen-Adapter, Suchprofile wirken noch nicht.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Noch keine Stellen oder Quellen-Adapter, Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -110,6 +110,14 @@ Kleine Entscheidungen aus PR #26 (#7):
 - Service `Testdaten\Anonymisierung` (für alle künftigen Fixtures aus echten Antworten und Mails): ersetzt Mailadressen durch `kontakt@example.org`, Telefonnummern (ab 7 Ziffern mit Vorwahl, auch über Zeilenumbrüche) durch `+49 000 0000000` und Namen nach „Frau/Herr“, „Ansprechpartner(in)/Ansprechperson/Kontaktperson“ und in „ich bin <Vorname>“ durch „Erika Muster“; ein so erkannter Name wird im ganzen Text ersetzt. Firmennamen und Firmenadressen bleiben.
 - `BaFixturesTest` prüft die abgelegten Dateien: Jede ist ein Fixpunkt der Anonymisierung, alle geforderten Abrufe sind da, mindestens 20 Vergütungsangaben.
 
+Vom PO entschieden (PR #26, #7), im Konzept § 4.3, § 4.5, § 5 und in `docs/quellen.md` nachgezogen:
+- BA-Details werden weiter für jede neue Anzeige geholt (Beschreibung, Vermittler-Flags), obwohl Titel, Firma, Orte, Vergütung und Homeoffice schon in der Suche stehen.
+- Gehalt aus den strukturierten Feldern statt Regex auf `verguetung`. Bei einer Spanne zählt gegen das Mindestgehalt der obere Wert. Stundenlöhne werden mit × 40 h × 52 Wochen hochgerechnet und gekennzeichnet (`Stelle.gehalt_hochgerechnet`).
+- Kein Homeoffice-Filter in der Abfrage (`arbeitszeit=ho` liefert nichts); `homeofficemoeglich: true` setzt „Homeoffice möglich“, sonst unbekannt. `nur remote` fragt deutschlandweit ab, mit Seitenlimit. `Anzeige.aus_homeoffice_abfrage` entfällt.
+- Branche ist bei BA-Anzeigen unbekannt und schließt nicht aus.
+- Die Vermittler-Flags der Details machen eine Anzeige zusätzlich zur Abfrage zur Vermittlerstelle (`Stelle.ist_vermittlerstelle`).
+- Abfragen mit mehr als 10.000 Treffern werden für den Voll-Abgleich aufgeteilt (#27).
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -134,10 +142,3 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Startwerte: Wohnort, Umkreis, Keywords, Mindestgehalt, Funkstille-Tage
 - Hosting (lokal vs. VPS) und externes Ziel für Backups
 - Postfach für Job-Alerts, SMTP-Anbieter für die Tagesmail
-- BA weicht vom Konzept § 4.3 ab (Befunde aus #7, Details in `docs/quellen.md`); betrifft #11, #12, #13:
-  - Titel, Firma, Orte und Vergütung stehen schon in der Suche (v6). Braucht noch jede neue Anzeige einen Detail-Call, oder nur Anzeigen, für die Beschreibung oder Vermittler-Flags gebraucht werden?
-  - Gehalt: `verguetung` ist kein Freitext mehr, sondern strukturiert (Jahresgehalt oder Stundenlohn, Spanne oder fest). Ersetzt das den Regex aus #11? Welcher Wert einer Spanne zählt gegen das Mindestgehalt, und werden Stundenlöhne hochgerechnet oder gelten sie als unbekannt?
-  - Homeoffice: `arbeitszeit=ho` liefert keine Treffer mehr. Wie fragen Suchprofile mit Remote-Modus ≠ `egal` die BA ab, und soll das Feld `homeofficemoeglich` das Arbeitsmodell „Homeoffice möglich“ setzen?
-  - Die BA liefert keine Branche. Gilt die Branche bei BA-Anzeigen als unbekannt (schließt also nicht aus)?
-  - Die Details haben Vermittler-Flags (`istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`). Sollen sie zusätzlich zur Abfrage `zeitarbeit=false&pav=false` Vermittlerstellen erkennen?
-  - Pro Abfrage sind höchstens 10.000 Anzeigen erreichbar. Ein Voll-Abgleich darüber gilt nach § 4.3 als unvollständig, das passt; reicht das?

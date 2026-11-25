@@ -1,6 +1,6 @@
 # Jobfinder – Quellen: Fakten & Folgen fürs Konzept
 
-Stand: 24.11.2026. Die BA ist live geprüft (#7, siehe unten), die übrigen Quellen beruhen noch auf der öffentlichen Doku und Specs (siehe „Noch nicht verifiziert“). Wie das Tool die Quellen nutzt, steht in `docs/konzept-phase-1.md` § 4.3.
+Stand: 25.11.2026. Die BA ist live geprüft (#7, siehe unten), die übrigen Quellen beruhen noch auf der öffentlichen Doku und Specs (siehe „Noch nicht verifiziert“). Wie das Tool die Quellen nutzt, steht in `docs/konzept-phase-1.md` § 4.3.
 
 ## Bundesagentur für Arbeit (Jobsuche-API, inoffiziell dokumentiert)
 
@@ -40,17 +40,18 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - **Blättern:** `page × size` höchstens 10.000 (z. B. `size=100&page=101` → 400). Mehr als 10.000 Anzeigen pro Abfrage sind nicht erreichbar. `page=0` → 400. Eine Seite hinter dem letzten Treffer, aber unter dem Limit → 200 ohne `ergebnisliste`.
 - **`zeitarbeit=false`/`pav=false` filtern zuverlässig.** PHP/München/25 km: 83 Anzeigen, mit `zeitarbeit=false` 48, mit `pav=false` 66, mit beiden 31; die Facetten zählen entsprechend. In den Details dieser 31 sind `istArbeitnehmerUeberlassung` und `istPrivateArbeitsvermittlung` immer `false` oder fehlen.
 - **`arbeitszeit=ho` liefert immer 0 Treffer**, auch wenn Anzeigen `homeofficemoeglich: true` haben. Die Facette `arbeitszeit` kennt nur noch `vz`, `tz`, `snw`. Einen Parameter `homeoffice` gibt es (unbekannte Parameter werden sonst ignoriert), er lehnt aber alle geprüften Werte mit 400 ab (`true`, `1`, `nv_true`, `prozentual`, `NACH_VEREINBARUNG` …).
+- **Facetten zum Aufteilen:** Bei `was=Entwickler` deutschlandweit (3.292 Treffer) ergeben die Zählungen von `befristung` (3 Werte) und `berufsfeld` (52 Werte) zusammen genau `maxErgebnisse`; jede Anzeige hat dort also genau einen Wert. Andere Facetten (`branche`, `arbeitszeit`, `arbeitsort`) decken nicht alle Treffer ab oder zählen doppelt. Ob sich die Werte als Parameter genauso filtern lassen, ist nicht geprüft.
 - **Ohne `veroeffentlichtseit` kommen alle aktiven Anzeigen:** gleiche Anzahl wie mit `veroeffentlichtseit=100` und wie die Facette `veroeffentlichtseit.alle` (83). Für den Voll-Abgleich taugt die Abfrage, solange sie unter 10.000 Treffern bleibt.
 - **Fehler:** ungültige Parameter → 400 mit `{"timestamp", "logref", "messages": [{"code": "EINGABEN_UNVOLLSTAENDIG_ODER_FEHLERHAFT", "path": "<parameter>", "detail": "Wert ungültig"}]}`. Unbekannte Anzeige in den Details → 404 mit `{"timestamp", "messages": [{"code": "STELLENANGEBOT_NICHT_GEFUNDEN"}]}`, vereinzelt auch mit leerem Inhalt.
 - **Rate-Limits:** keine beobachtet. Rund 150 Anfragen mit etwa 1–2 pro Sekunde liefen ohne 429. Jede Antwort trägt den Header `X-API-BLOCKED: 0`. `app:ba:probe` hält 1 Sekunde Abstand.
 
-**Folgen** (Abweichungen vom Konzept stehen als offene Fragen in `PROGRESS.md`)
-- **Titel, Firma, Orte, Vergütung und Homeoffice stehen schon in der Suche.** Für die Keyword-Prüfung auf den Titel und für das Mindestgehalt ist kein Detail-Call nötig, nur für Beschreibung und Vermittler-Flags.
-- **Es gibt ein Vermittler-Flag**, aber nur in den Details (`istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`). Ausschließen geht weiterhin über die Abfrage (`zeitarbeit=false&pav=false`).
-- **Das Gehalt ist strukturiert**, kein Freitext. Den Zeitraum nennt `verguetungsangabe`; für Stundenlöhne braucht die Hochrechnung aufs Jahresbrutto eine Annahme.
-- **Homeoffice lässt sich nicht per Abfrage filtern**, weil `arbeitszeit=ho` nichts liefert. Das Feld in der Anzeige fehlt meistens.
-- **Keine Branche** in Suche und Details, nur als Facette mit Zahlencodes. Der Branchenfilter greift bei der BA vorerst nicht.
-- **Inkrementelle Abfragen sehen alte Anzeigen nie wieder.** Ob eine Anzeige verschwunden ist, zeigt nur der wöchentliche Voll-Abgleich ohne Datumsgrenze; bei mehr als 10.000 Treffern bleibt er unvollständig.
+**Folgen** (vom Nutzer am 25.11.2026 entschieden, im Konzept § 4.3 und § 4.5 nachgezogen)
+- **Titel, Firma, Orte, Vergütung und Homeoffice stehen schon in der Suche.** Details werden trotzdem für jede neue Anzeige geholt, für Beschreibung und Vermittler-Flags.
+- **Vermittler-Flags aus den Details** (`istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`) machen eine Anzeige zur Vermittlerstelle, zusätzlich zum Ausschluss über die Abfrage (`zeitarbeit=false&pav=false`).
+- **Das Gehalt kommt aus den strukturierten Feldern**, kein Regex. Bei einer Spanne zählt gegen das Mindestgehalt der obere Wert. Stundenlöhne werden mit × 40 h × 52 Wochen aufs Jahr hochgerechnet und so gekennzeichnet.
+- **Homeoffice lässt sich nicht per Abfrage filtern**, weil `arbeitszeit=ho` nichts liefert. Abgefragt wird ohne Homeoffice-Filter; `homeofficemoeglich: true` ergibt „Homeoffice möglich“, sonst ist das Arbeitsmodell unbekannt. `nur remote` fragt deutschlandweit ab (ohne `wo`/`umkreis`), begrenzt durch das Seitenlimit.
+- **Keine Branche** in Suche und Details, nur als Facette mit Zahlencodes. Bei BA-Anzeigen ist die Branche unbekannt und schließt nicht aus.
+- **Inkrementelle Abfragen sehen alte Anzeigen nie wieder.** Ob eine Anzeige verschwunden ist, zeigt nur der wöchentliche Voll-Abgleich ohne Datumsgrenze. Hat eine Abfrage mehr als 10.000 Treffer, wird sie dafür in Teilabfragen aufgeteilt (siehe „Facetten zum Aufteilen“).
 - Mehrere Orte pro Anzeige liefert die BA direkt (`stellenlokationen[]`), samt Koordinaten.
 - `allianzpartnerName`/`allianzpartnerUrl` nennen die Börse, von der die Anzeige stammt (Hinweis auf Duplikate); bei direkt bei der BA eingestellten Anzeigen steht dort „arbeitsagentur.de“.
 
@@ -101,6 +102,6 @@ Umsetzung (#3):
 ## Noch nicht verifiziert
 
 Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
-- BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes
+- BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes, Filtern nach `befristung` und `berufsfeld` (zum Aufteilen großer Abfragen)
 - Kontingent und Parameter bei Adzuna für `de`
 - Seitenaufbau und Sortierung bei Arbeitnow
