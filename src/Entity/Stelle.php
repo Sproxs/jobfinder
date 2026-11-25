@@ -123,6 +123,55 @@ class Stelle
     }
 
     /**
+     * Fügt den Ort hinzu, wenn die Stelle ihn noch nicht hat (siehe StellenOrt::istGleicherOrt()).
+     *
+     * @return bool ob der Ort neu war
+     */
+    public function ortErgaenzen(string $label, ?string $plz, ?float $lat, ?float $lon): bool
+    {
+        foreach ($this->orte as $ort) {
+            if ($ort->istGleicherOrt($label, $plz)) {
+                return false;
+            }
+        }
+
+        $this->ortHinzufuegen($label, $plz, $lat, $lon);
+
+        return true;
+    }
+
+    /**
+     * Eine Quelle hat eine Anzeige zur Stelle geliefert: zuletzt gesehen setzen, die Stelle
+     * ist (wieder) ausgeschrieben (§ 4.4 Punkt 4).
+     */
+    public function gesehen(\DateTimeImmutable $am): void
+    {
+        if ($am > $this->zuletztGesehen) {
+            $this->zuletztGesehen = $am;
+        }
+        $this->nichtMehrAusgeschriebenSeit = null;
+    }
+
+    /**
+     * Keine Quelle liefert mehr eine Anzeige zur Stelle. Ein schon gesetzter Zeitpunkt bleibt stehen.
+     */
+    public function alsNichtMehrAusgeschriebenMarkieren(\DateTimeImmutable $am): void
+    {
+        $this->nichtMehrAusgeschriebenSeit ??= $am;
+    }
+
+    public function hatAktiveAnzeige(): bool
+    {
+        foreach ($this->anzeigen as $anzeige) {
+            if ($anzeige->istAktiv()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Wird von Anzeige aufgerufen, damit beide Seiten der Beziehung stimmen.
      *
      * @internal
