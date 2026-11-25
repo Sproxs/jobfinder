@@ -32,6 +32,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 24.11.2026: #7 BA-Testdaten gesichert (`app:ba:probe`, `tests/Fixtures/ba/`), BA in `docs/quellen.md` live geprüft (PR #26)
 - 25.11.2026: #8 Messenger, Scheduler und Statusseite (PR #28)
 - 25.11.2026: #9 Stelle, Anzeige, Ort und Normalisierung (Fingerprint) (PR #29)
+- 25.11.2026: #24 Twig auf 3.31.1 aktualisiert, `composer audit` ohne Hinweise (PR #30)
 
 ## Abweichungen vom Konzept
 
@@ -144,6 +145,10 @@ Kleine Entscheidungen aus PR #29 (#9):
 - `Stelle.ist_vermittlerstelle` ist nullable (null = unbekannt). `Stelle.arbeitsmodell` ist das Enum `Arbeitsmodell` (`remote`, `hybrid`, `homeoffice_moeglich`, `vor_ort`, `unbekannt`), Standard `unbekannt`. Gehalt als `gehalt_min`/`gehalt_max` (Festgehalt: beide gleich), Minimum über Maximum wird abgelehnt; `gehalt_hochgerechnet` ist ohne Betrag immer falsch.
 - `Anzeige.quelle` ist wie `QuellenLauf.quelle` ein String (höchstens 50 Zeichen), `externe_id` höchstens 255 Zeichen, `url` und `veroeffentlicht_am` nullable (manuell erfasste Anzeigen). `StellenOrt.plz`, `lat` und `lon` sind nullable; Orte werden mit der Stelle gelöscht (`ON DELETE CASCADE`), Anzeigen nicht.
 
+Kleine Entscheidungen aus PR #30 (#24):
+- Nur die Lock-Datei ist geändert (`twig/twig` v3.30.0 → v3.31.1). Die Versionsangabe `"twig/twig": "^2.12|^3.0"` in `composer.json` bleibt, obwohl `config.bump-after-update` sie beim Update auf `^2.12|^3.31.1` angehoben hätte; das Ticket verlangt nur ein Update der Lock-Datei.
+- Composer 2.11 ergänzt in `composer.lock` bei den mitaktualisierten Twig-Abhängigkeiten `symfony/deprecation-contracts` und `symfony/polyfill-mbstring` das Feld `published-time`; ihre Versionen bleiben gleich.
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -167,7 +172,6 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Suchprofile wirken noch nicht: Abfragen an die Quellen (#12), Sichten und neues Sichten bei Änderungen sowie der Testlauf kommen in M2/M3.
 - Die Normalisierung kennt keine Binnen-I-Formen („EntwicklerIn“), weil sie sich nicht sicher von Namen wie „LinkedIn“ unterscheiden lassen. Doppelformen wie „Kaufmann/-frau“ und Ortsangaben im Titel („Area Manager, München“) bleiben stehen; solche Stellen verschmelzen nicht mit Varianten ohne diese Angaben.
 - Klammerzusätze fallen ganz weg: „(Junior) Software Developer“ und „Software Developer“ derselben Firma werden eine Stelle (so im Konzept § 4.4 vorgesehen; Trennen kommt später).
-- `composer audit` meldet Sicherheitshinweise für `twig/twig` < 3.31.1 (überwiegend Sandbox, die die App nicht nutzt; einer zum Autoescaping). Das Update steht aus.
 
 ## Offene Fragen
 
