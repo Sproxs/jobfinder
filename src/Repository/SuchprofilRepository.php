@@ -39,6 +39,23 @@ class SuchprofilRepository extends ServiceEntityRepository
     }
 
     /**
+     * Aktive Suchprofile aller Jobsuchenden, für die Abfragen an die Quellen.
+     *
+     * @return list<Suchprofil> nach ID sortiert
+     */
+    public function aktive(): array
+    {
+        /** @var list<Suchprofil> $suchprofile */
+        $suchprofile = $this->createQueryBuilder('s')
+            ->andWhere('s.aktiv = true')
+            ->orderBy('s.id')
+            ->getQuery()
+            ->getResult();
+
+        return $suchprofile;
+    }
+
+    /**
      * Null, wenn es das Suchprofil nicht gibt oder es einem anderen Jobsuchenden gehört.
      */
     public function einesJobsuchenden(int $id, Jobsuchender $jobsuchender): ?Suchprofil
