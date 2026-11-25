@@ -68,4 +68,22 @@ class StellenOrt
     {
         return null !== $this->lat && null !== $this->lon;
     }
+
+    /**
+     * Gleicher Ort: gleiches Label (ohne Groß/Kleinschreibung und überzähligen Leerraum) und
+     * gleiche PLZ; fehlt die PLZ auf einer Seite, entscheidet das Label allein.
+     */
+    public function istGleicherOrt(string $label, ?string $plz): bool
+    {
+        if (self::labelVergleichen($this->label) !== self::labelVergleichen($label)) {
+            return false;
+        }
+
+        return null === $this->plz || null === $plz || trim($this->plz) === trim($plz);
+    }
+
+    private static function labelVergleichen(string $label): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $label)));
+    }
 }

@@ -46,6 +46,13 @@ class Anzeige
     #[ORM\Column]
     private bool $getrennt = false;
 
+    /**
+     * Seit wann die Quelle die Anzeige nicht mehr liefert (bei der BA festgestellt durch den
+     * Voll-Abgleich); null = aktiv. Bleibt beim ersten Verschwinden stehen (§ 4.4 Punkt 4).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $verschwundenSeit = null;
+
     public function __construct(
         Stelle $stelle,
         /** Kennung der Quelle, z. B. `ba` (wie in QuellenLauf) */
@@ -131,5 +138,32 @@ class Anzeige
     public function istGetrennt(): bool
     {
         return $this->getrennt;
+    }
+
+    public function getVerschwundenSeit(): ?\DateTimeImmutable
+    {
+        return $this->verschwundenSeit;
+    }
+
+    public function istAktiv(): bool
+    {
+        return null === $this->verschwundenSeit;
+    }
+
+    /**
+     * Die Quelle hat die Anzeige wieder geliefert: zuletzt gesehen setzen, sie ist wieder aktiv.
+     */
+    public function gesehen(\DateTimeImmutable $am): void
+    {
+        $this->zuletztGesehen = $am;
+        $this->verschwundenSeit = null;
+    }
+
+    /**
+     * Die Quelle liefert die Anzeige nicht mehr. Ein schon gesetzter Zeitpunkt bleibt stehen.
+     */
+    public function alsVerschwundenMarkieren(\DateTimeImmutable $am): void
+    {
+        $this->verschwundenSeit ??= $am;
     }
 }
