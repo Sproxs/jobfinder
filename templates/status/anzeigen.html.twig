@@ -1,0 +1,77 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Status – Jobfinder{% endblock %}
+
+{% block inhalt_klasse %}inhalt breit{% endblock %}
+
+{% block body %}
+    <h1>Status</h1>
+
+    <div class="statuskacheln">
+        <section class="karte" id="scheduler">
+            <h2>Scheduler</h2>
+            {% if status.letzterHeartbeat %}
+                {# false: in der Zeitzone anzeigen, mit der der Worker den Zeitpunkt gespeichert hat #}
+                <p>Letzter Heartbeat: {{ status.letzterHeartbeat|date('d.m.Y H:i', false) }} Uhr</p>
+            {% else %}
+                <p>Noch kein Heartbeat.</p>
+            {% endif %}
+            {% if status.heartbeatUeberfaellig %}
+                <p class="hinweis fehler">Seit mehr als {{ heartbeat_minuten }} Minuten kein Heartbeat. Laufen die Container <code>scheduler</code> und <code>worker</code>?</p>
+            {% endif %}
+        </section>
+
+        <section class="karte" id="fehlgeschlagen">
+            <h2>Fehlgeschlagene Messages</h2>
+            <p class="zahl{{ status.fehlgeschlageneMessages > 0 ? ' fehler' : '' }}">{{ status.fehlgeschlageneMessages }}</p>
+            <p class="gedaempft">Nach drei Wiederholungen im Failure-Transport. Ansehen mit <code>messenger:failed:show</code>, erneut ausführen mit <code>messenger:failed:retry</code> (siehe README).</p>
+        </section>
+    </div>
+
+    <section class="karte" id="quellenlaeufe">
+        <h2>Quellenläufe</h2>
+        {% if status.quellenlaeufe is empty %}
+            <p class="gedaempft">Noch keine Quellenläufe.</p>
+        {% else %}
+            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }}, neueste zuerst.</p>
+            <div class="tabelle-rahmen">
+                <table class="tabelle">
+                    <thead>
+                        <tr>
+                            <th>Quelle</th>
+                            <th>Art</th>
+                            <th>Abfrage</th>
+                            <th>Gestartet</th>
+                            <th>Beendet</th>
+                            <th class="zahlspalte">Abgerufen</th>
+                            <th class="zahlspalte">Neu</th>
+                            <th class="zahlspalte">Aktualisiert</th>
+                            <th>Vollständig</th>
+                            <th>Fehler</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for lauf in status.quellenlaeufe %}
+                            <tr{% if lauf.fehler %} class="mit-fehler"{% endif %}>
+                                <td>{{ lauf.quelle }}</td>
+                                <td>{{ lauf.art.bezeichnung() }}</td>
+                                <td>{{ lauf.abfrage ?? '–' }}</td>
+                                <td class="zeit">{{ lauf.gestartet|date('d.m.Y H:i') }}</td>
+                                {% if lauf.istBeendet() %}
+                                    <td class="zeit">{{ lauf.beendet|date('d.m.Y H:i') }}</td>
+                                    <td class="zahlspalte">{{ lauf.abgerufen }}</td>
+                                    <td class="zahlspalte">{{ lauf.neu }}</td>
+                                    <td class="zahlspalte">{{ lauf.aktualisiert }}</td>
+                                    <td>{{ lauf.istVollstaendig() ? 'ja' : 'nein' }}</td>
+                                {% else %}
+                                    <td colspan="5" class="gedaempft">läuft oder abgebrochen</td>
+                                {% endif %}
+                                <td class="fehlertext">{{ lauf.fehler ?? '' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}
