@@ -63,6 +63,12 @@ docker compose exec -u www-data app bin/console doctrine:migrations:migrate
 docker compose exec -u www-data app bin/console jobfinder:passwort-zuruecksetzen <email>
 ```
 
+Testdaten der BA neu abrufen (braucht Netz, legt anonymisierte Antworten unter `tests/Fixtures/ba/` ab; vor dem Commit von Hand auf Namen durchsehen):
+
+```bash
+docker compose exec -u www-data app bin/console app:ba:probe
+```
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.

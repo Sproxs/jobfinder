@@ -1,0 +1,477 @@
+{
+    "maxErgebnisse": 83,
+    "page": 99,
+    "size": 25,
+    "woOutput": {
+        "bereinigterOrt": "München",
+        "suchmodus": "UMKREISSUCHE",
+        "koordinaten": [
+            {
+                "lat": 48.1476759,
+                "lon": 11.5695622
+            }
+        ]
+    },
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 7,
+                "stunde": 32
+            },
+            "maxCount": 83
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 75,
+                "3": 7
+            },
+            "maxCount": 83
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 83
+            },
+            "maxCount": 83
+        },
+        "behinderung": {
+            "counts": {
+                "false": 71
+            },
+            "maxCount": 83
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 5,
+                "Bau- und Transportgeräteführung": 3,
+                "Bodenverlegung": 1,
+                "Elektrotechnik": 1,
+                "Energietechnik": 2,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 12,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 1,
+                "Feinwerk- und Werkzeugtechnik": 1,
+                "Holzbe- und -verarbeitung": 2,
+                "Human- und Zahnmedizin": 1,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Informatik": 5,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 1,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 6,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 4,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 2,
+                "Maler, Stuckateure, Bautenschutz": 1,
+                "Maschinenbau- und Betriebstechnik": 5,
+                "Mechatronik und Automatisierungstechnik": 1,
+                "Medizinisches Laboratorium": 1,
+                "Metallbau und Schweißtechnik": 1,
+                "Metallbearbeitung": 3,
+                "Nichtärztliche Therapie und Heilkunde": 1,
+                "Papier- und Verpackungstechnik": 1,
+                "Personalwesen und -dienstleistung": 6,
+                "Softwareentwicklung und Programmierung": 10,
+                "Steuerberatung": 1,
+                "Unternehmensorganisation und -strategie": 2,
+                "Ver- und Entsorgung": 1,
+                "Verkauf (ohne Produktspezialisierung)": 1
+            },
+            "maxCount": 83
+        },
+        "pav": {
+            "counts": {
+                "false": 66,
+                "true": 17
+            },
+            "maxCount": 83
+        },
+        "topberuf": {
+            "counts": {
+                "Fullstack-Entwickler/in": 6,
+                "Personaldienstleistungskaufmann/-frau": 6,
+                "Niederlassungsleiter/in": 3,
+                "Sozialpädagogische/r Assistent/in / Kinderpfleger/in": 5,
+                "Personaldisponent/in": 4,
+                "Personalberater/in": 3,
+                "Personalreferent/in": 3,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 3,
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin": 8,
+                "Erzieher/in": 8,
+                "Gesundheits- und Krankenpflegehelfer/in": 3,
+                "Pflegefachmann/-frau (Altenpflege)": 4,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 3,
+                "Altenpflegehelfer/in": 3,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 4,
+                "Fachlagerist/in": 3,
+                "Gabelstaplerfahrer/in": 3,
+                "Mechatroniker/in": 3,
+                "Industriemechaniker/in": 3
+            },
+            "scores": {
+                "Fullstack-Entwickler/in": 224572,
+                "Personaldienstleistungskaufmann/-frau": 33125,
+                "Niederlassungsleiter/in": 22009,
+                "Sozialpädagogische/r Assistent/in / Kinderpfleger/in": 17743,
+                "Personaldisponent/in": 15293,
+                "Personalberater/in": 11791,
+                "Personalreferent/in": 10525,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 10088,
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin": 9519,
+                "Erzieher/in": 7519,
+                "Gesundheits- und Krankenpflegehelfer/in": 3569,
+                "Pflegefachmann/-frau (Altenpflege)": 2107,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 1970,
+                "Altenpflegehelfer/in": 1800,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 1201,
+                "Fachlagerist/in": 807,
+                "Gabelstaplerfahrer/in": 430,
+                "Mechatroniker/in": 344,
+                "Industriemechaniker/in": 272
+            },
+            "maxCount": 83
+        },
+        "arbeitsort": {
+            "counts": {
+                "Sauerlach": 2,
+                "Oberhaching bei München": 2,
+                "Kirchheim bei München": 1,
+                "Anzing bei München": 1,
+                "Garching bei München": 2,
+                "München": 63,
+                "Starnberg": 2,
+                "Taufkirchen, Kreis München": 2,
+                "Brunnthal, Kreis München": 1,
+                "Grünwald, Kreis München": 2,
+                "Parsdorf": 1,
+                "Ottobrunn": 2,
+                "Dachau": 2
+            },
+            "maxCount": 83
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 2,
+                "14": 6,
+                "28": 16,
+                "7": 4,
+                "alle": 83
+            },
+            "maxCount": 83
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 83,
+                "1": 83,
+                "11": 83,
+                "12": 83,
+                "2": 83,
+                "3": 83,
+                "4": 83,
+                "5": 83,
+                "6": 83
+            },
+            "maxCount": 83
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "03044": 1,
+                "04109": 2,
+                "04317": 1,
+                "10115": 4,
+                "10117": 2,
+                "10553": 1,
+                "12489": 1,
+                "15344": 1,
+                "20148": 1,
+                "20355": 1,
+                "20459": 1,
+                "22587": 2,
+                "26655": 1,
+                "28307": 1,
+                "33602": 1,
+                "36043": 1,
+                "40213": 1,
+                "40468": 1,
+                "40474": 1,
+                "44139": 1,
+                "48268": 1,
+                "50667": 2,
+                "53119": 2,
+                "60311": 1,
+                "60327": 1,
+                "60486": 2,
+                "65760": 1,
+                "68159": 1,
+                "68219": 1,
+                "70173": 2,
+                "70629": 1,
+                "74388": 2,
+                "80331": 4,
+                "80333": 5,
+                "80335": 2,
+                "80337": 1,
+                "80339": 5,
+                "80634": 2,
+                "80636": 4,
+                "80686": 1,
+                "80796": 2,
+                "80804": 6,
+                "80807": 5,
+                "80939": 3,
+                "80997": 7,
+                "81369": 2,
+                "81377": 2,
+                "81477": 3,
+                "81673": 2,
+                "81737": 4,
+                "82024": 2,
+                "82031": 2,
+                "82041": 2,
+                "82054": 2,
+                "82319": 2,
+                "85055": 3,
+                "85221": 2,
+                "85521": 2,
+                "85551": 1,
+                "85599": 1,
+                "85646": 1,
+                "85649": 1,
+                "85748": 2,
+                "89075": 2,
+                "89231": 3,
+                "90402": 2,
+                "90425": 1,
+                "90471": 3,
+                "93059": 1
+            },
+            "maxCount": 83
+        },
+        "arbeitgeber": {
+            "counts": {
+                "AVENDIS GmbH": 1,
+                "Airbus Defence and Space GmbH": 1,
+                "BWI GmbH": 3,
+                "Baker Tilly Holding GmbH Wirtschaftsprüfungs- gesellschaft": 1,
+                "CHECK24 Services Personal GmbH": 5,
+                "CONTENS Software GmbH": 1,
+                "Deutsches Herzzentrum München des Freistaates Bayern": 1,
+                "EY Consulting GmbH": 1,
+                "Gebrüder Peters VerwaltungsGmbH": 3,
+                "Ideenkraftwerk GmbH": 1,
+                "MPI für Psych. Klinik": 6,
+                "Peagle GmbH": 1,
+                "R & D GmbH Bodenleger und Malermeisterbetrieb": 1,
+                "Schwesternschaft München vom B Roten Kreuz e. V.": 3,
+                "TKH Vertrieb IV GmbH & Co.KG": 1,
+                "TP Personal Consult Erika Muster": 6,
+                "Tesla Germany GmbH": 1,
+                "Wink Stanzwerkzeuge GmbH & Co.": 1,
+                "Zeitconcept private Arbeitsvermittlung": 9,
+                "puro Personaldienstleistung GmbH": 1,
+                "recruitIT Consulting": 1,
+                "zeitconcept GmbH Landshut": 18,
+                "zeitconcept GmbH München": 13,
+                "zeitconcept GmbH Personaldienstleistungen": 1,
+                "zeitconcept GmbH Personaldienstleistungen  ": 2
+            },
+            "maxCount": 83
+        },
+        "beruf": {
+            "counts": {
+                "Altenpflegehelfer/in": 3,
+                "Anlagenmechaniker/in": 2,
+                "Anlagenmechaniker/in - Sanitär-, Heizungs- und Klimatechnik": 1,
+                "Anlagenmechaniker/in - Versorgungstechnik": 1,
+                "Automobilmechaniker/in": 1,
+                "Bachelor Professional - IT (Softwareentwicklung)": 1,
+                "Bachelor Professional - IT (Systemintegration und Vernetzung)": 1,
+                "Backend-Entwickler/in": 1,
+                "Berufskraftfahrer/in": 1,
+                "Bodenleger/in": 1,
+                "CNC-Fachkraft/NC-Anwendungsfachmann/-frau": 2,
+                "Elektromechaniker/in": 1,
+                "Elektroniker/in - Automatisierungstechnik (Handwerk)": 1,
+                "Elektroniker/in - Energie- und Gebäudetechnik": 2,
+                "Elektroniker/in - Maschinen und Antriebstechnik (HwO)": 1,
+                "Entroster/in": 1,
+                "Ergotherapeut/in": 1,
+                "Erzieher/in": 8,
+                "Facharzt/-ärztin - Innere Medizin": 1,
+                "Fachinformatiker/in - Anwendungsentwicklung": 2,
+                "Fachinformatiker/in - Systemintegration": 2,
+                "Fachkaufmann/-frau - Personal": 1,
+                "Fachkraft - Lagerlogistik": 2,
+                "Fachkraft - Lagerwirtschaft": 1,
+                "Fachkraft - Metalltechnik - Konstruktionstechnik": 1,
+                "Fachlagerist/in": 3,
+                "Feinwerkmechaniker/in": 1,
+                "Fertigungsmechaniker/in": 1,
+                "Frontend-Entwickler/in": 1,
+                "Fullstack-Entwickler/in": 6,
+                "Gabelstaplerfahrer/in": 3,
+                "Gesundheits- und Krankenpflegehelfer/in": 3,
+                "Heilerziehungspfleger/in": 1,
+                "Helfer/in - Lagerwirtschaft, Transport": 2,
+                "Helfer/in - Malerei, Lackiererei": 1,
+                "Helfer/in - Metallbau": 1,
+                "Helfer/in - Metalloberflächenbearbeitung": 2,
+                "Helfer/in - stationäre Krankenpflege": 2,
+                "Holzmechaniker/in - Bauelemente, Holzpackmittel und Rahmen": 2,
+                "Holzmechaniker/in - Bauzubehörindustrie": 2,
+                "Industriekaufmann/-frau": 1,
+                "Industriemechaniker/in": 3,
+                "Industriemechaniker/in - Geräte- und Feinwerktechnik": 2,
+                "Industriemechaniker/in - Maschinen- und Systemtechnik": 1,
+                "Industriemechaniker/in - Produktionstechnik": 1,
+                "Informatiker/in": 2,
+                "Ingenieur/in - Technische Informatik": 1,
+                "Konstruktionsmechaniker/in": 1,
+                "Kraftfahrzeugmechatroniker/in - Personenkraftwagentechnik": 1,
+                "Lager- und Transportarbeiter/in": 2,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 4,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 3,
+                "Mechatroniker/in": 3,
+                "Medizinisch-technische/r Assistent/in - Nuklearmedizin": 1,
+                "Medizinisch-technische/r Radiologieassistent/in": 1,
+                "Metallbauer/in - Konstruktionstechnik": 1,
+                "Niederlassungsleiter/in": 3,
+                "Packmitteltechnologe/-technologin": 1,
+                "Personalberater/in": 3,
+                "Personaldienstleistungskaufmann/-frau": 6,
+                "Personaldisponent/in": 4,
+                "Personalreferent/in": 3,
+                "Personalsachbearbeiter/in": 1,
+                "Pflegedienstleiter/in": 1,
+                "Pflegedirektor/in": 1,
+                "Pflegeexperte/-expertin - Stoma, Kontinenz und Wunde": 1,
+                "Pflegefachmann/-frau (Altenpflege)": 4,
+                "Pflegefachmann/-frau (Ausbildung)": 2,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 3,
+                "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)": 1,
+                "Pädagogische/r Assistent/in": 2,
+                "Software-Architect": 1,
+                "Softwareentwickler/in": 2,
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin": 8,
+                "Sozialpädagogische/r Assistent/in / Kinderpfleger/in": 5,
+                "Stationsleiter/in - Kranken-/Alten-/Kinderkrankenpflege": 1,
+                "Steuerberater/in": 1,
+                "Tischler/in": 2,
+                "Transportgeräteführer/in": 1,
+                "Verkaufsberater/in": 1,
+                "Verkaufsfahrer/in": 1,
+                "Verkäufer/in": 1,
+                "Verpackungsmittelmechaniker/in": 1,
+                "Web Developer": 1,
+                "Zerspanungsmechaniker/in": 1,
+                "Zerspanungsmechaniker/in - Drehtechnik": 1
+            },
+            "maxCount": 83
+        },
+        "homeoffice": {
+            "counts": {
+                "prozentual": 1,
+                "nv_false": 1,
+                "nv_true": 5
+            },
+            "maxCount": 83
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 83,
+                "2": 2,
+                "4": 6
+            },
+            "maxCount": 91
+        },
+        "branche": {
+            "counts": {
+                "1": 1,
+                "11": 11,
+                "13": 5,
+                "15": 1,
+                "26": 1,
+                "27": 17,
+                "28": 35,
+                "7": 10,
+                "9": 2
+            },
+            "maxCount": 83
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 81,
+                "true": 2
+            },
+            "maxCount": 83
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 2,
+                "tz": 15,
+                "vz": 73
+            },
+            "maxCount": 83
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 80,
+                "26_11_01-26_12_01": 75,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 2
+            },
+            "maxCount": 83
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 48,
+                "true": 35
+            },
+            "maxCount": 83
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Softwareentwicklung und Programmierung": 10,
+                "Personalwesen und -dienstleistung": 6,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 12,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 2,
+                "Informatik": 5,
+                "Altenpflege": 5,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 6,
+                "Papier- und Verpackungstechnik": 1,
+                "Bodenverlegung": 1,
+                "Bau- und Transportgeräteführung": 3,
+                "Holzbe- und -verarbeitung": 2,
+                "Maschinenbau- und Betriebstechnik": 5,
+                "Medizinisches Laboratorium": 1,
+                "Feinwerk- und Werkzeugtechnik": 1,
+                "Metallbearbeitung": 3,
+                "Unternehmensorganisation und -strategie": 2,
+                "Maler, Stuckateure, Bautenschutz": 1,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Ver- und Entsorgung": 1,
+                "Steuerberatung": 1
+            },
+            "scores": {
+                "Softwareentwicklung und Programmierung": 25022,
+                "Personalwesen und -dienstleistung": 6526,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 6146,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 5443,
+                "Informatik": 3214,
+                "Altenpflege": 1308,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 1084,
+                "Papier- und Verpackungstechnik": 462,
+                "Bodenverlegung": 390,
+                "Bau- und Transportgeräteführung": 361,
+                "Holzbe- und -verarbeitung": 339,
+                "Maschinenbau- und Betriebstechnik": 255,
+                "Medizinisches Laboratorium": 229,
+                "Feinwerk- und Werkzeugtechnik": 204,
+                "Metallbearbeitung": 97,
+                "Unternehmensorganisation und -strategie": 73,
+                "Maler, Stuckateure, Bautenschutz": 62,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 58,
+                "Ver- und Entsorgung": 44,
+                "Steuerberatung": 42
+            },
+            "maxCount": 83
+        }
+    }
+}
