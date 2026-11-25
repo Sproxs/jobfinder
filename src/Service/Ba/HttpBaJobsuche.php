@@ -6,13 +6,14 @@ namespace App\Service\Ba;
 
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Jobsuche-API der BA über HTTP. Der API-Key ist öffentlich bekannt und kein Secret.
  *
- * Rate-Limits sind nicht dokumentiert, deshalb liegt zwischen zwei Anfragen mindestens eine Sekunde
- * (gilt pro Prozess).
+ * Rate-Limits sind nicht dokumentiert, deshalb liegt zwischen zwei Anfragen ein Mindestabstand
+ * (BA_ABSTAND_SEKUNDEN, Standard 1 Sekunde; gilt pro Prozess).
  */
 #[AsAlias(BaJobsuche::class)]
 final class HttpBaJobsuche implements BaJobsuche
@@ -20,14 +21,18 @@ final class HttpBaJobsuche implements BaJobsuche
     private const BASIS_URL = 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/';
     private const API_KEY = 'jobboerse-jobsuche';
     private const TIMEOUT_SEKUNDEN = 20;
-    private const ABSTAND_SEKUNDEN = 1.0;
 
     private ?float $letzteAnfrage = null;
 
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly ClockInterface $uhr,
+        #[Autowire(env: 'float:BA_ABSTAND_SEKUNDEN')]
+        private readonly float $abstandSekunden = 1.0,
     ) {
+        if ($abstandSekunden < 0) {
+            throw new \InvalidArgumentException(\sprintf('BA_ABSTAND_SEKUNDEN darf nicht negativ sein, nicht %s.', $abstandSekunden));
+        }
     }
 
     public function suche(array $parameter, string $version = 'v6'): BaAntwort
@@ -62,7 +67,7 @@ final class HttpBaJobsuche implements BaJobsuche
     private function warteAufFreigabe(): void
     {
         if (null !== $this->letzteAnfrage) {
-            $rest = self::ABSTAND_SEKUNDEN - ($this->jetzt() - $this->letzteAnfrage);
+            $rest = $this->abstandSekunden - ($this->jetzt() - $this->letzteAnfrage);
             if ($rest > 0) {
                 $this->uhr->sleep($rest);
             }
