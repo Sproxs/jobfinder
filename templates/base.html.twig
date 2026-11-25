@@ -20,6 +20,7 @@
                     <a href="{{ path('suchprofile') }}">Suchprofile</a>
                     <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil</a>
                     <a href="{{ path('einstellungen') }}">Einstellungen</a>
+                    <a href="{{ path('status') }}">Status</a>
                     <span class="nutzer">{{ app.user.userIdentifier }}</span>
                     <form method="post" action="{{ path('abmelden') }}">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}" data-controller="csrf-protection">
@@ -29,7 +30,7 @@
             {% endif %}
         </header>
 
-        <main class="inhalt">
+        <main class="{% block inhalt_klasse %}inhalt{% endblock %}">
             {% for nachricht in app.flashes('erfolg') %}
                 <p class="hinweis erfolg" role="status">{{ nachricht }}</p>
             {% endfor %}
