@@ -186,7 +186,7 @@ Morgens zur eingestellten Uhrzeit. Enthält Treffer ohne `gemeldet_am`, die den 
 
 ### 4.9 Backups
 
-Wöchentlicher `pg_dump` über den Scheduler (Sonntag nachts) in ein eigenes Volume. Die letzten 4 Dumps bleiben erhalten. Erfolg oder Fehler steht auf der Statusseite. Wiederherstellen per dokumentiertem Konsolenbefehl. Liegen die Dumps auf demselben Rechner, schützen sie vor Fehlbedienung, aber nicht vor Hardwareausfall. Ein externes Ziel wird mit der Hosting-Entscheidung festgelegt.
+Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Standard Sonntag 03:00, einstellbar über `BACKUP_ZEITPLAN`) in ein eigenes Volume, Dateiname mit Datum und Uhrzeit. Die letzten 4 Dumps bleiben erhalten; ältere löscht erst ein erfolgreiches Backup, ein fehlgeschlagenes löscht nichts. Jeder Lauf wird als `BackupLauf` protokolliert. Die Statusseite zeigt das letzte Backup und markiert es deutlich, wenn es fehlgeschlagen oder älter als 8 Tage ist. Sofort sichern mit `app:backup`, wiederherstellen mit `app:backup:wiederherstellen` (README). Liegen die Dumps auf demselben Rechner, schützen sie vor Fehlbedienung, aber nicht vor Hardwareausfall. Ein externes Ziel wird mit der Hosting-Entscheidung festgelegt.
 
 ## 5. Datenmodell (Doctrine)
 
