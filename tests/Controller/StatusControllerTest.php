@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\BackupLauf;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\Heartbeat;
@@ -59,6 +60,44 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorTextContains('#quellenlaeufe', 'Noch keine Quellenläufe');
         self::assertSelectorTextContains('#fehlgeschlagen', '0');
         self::assertSelectorTextContains('#scheduler', 'Noch kein Heartbeat');
+        self::assertSelectorTextContains('#backup', 'Noch kein Backup');
+        self::assertSelectorNotExists('#backup .fehler');
+    }
+
+    public function testZeigtDasLetzteBackup(): void
+    {
+        $this->backupAnlegen('2026-11-22 03:00:00', groesse: 3 * 1024 * 1024);
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#backup', '22.11.2026 03:00');
+        self::assertSelectorTextContains('#backup', 'jobfinder-2026-11-22-030000.dump');
+        self::assertSelectorTextContains('#backup', '3,0 MB');
+        self::assertSelectorNotExists('#backup .fehler');
+    }
+
+    public function testMarkiertEinFehlgeschlagenesBackup(): void
+    {
+        $this->backupAnlegen('2026-11-15 03:00:00');
+        $this->backupAnlegen('2026-11-22 03:00:00', fehler: 'pg_dump: error: connection refused');
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#backup .fehler', 'fehlgeschlagen');
+        self::assertSelectorTextContains('#backup', 'pg_dump: error: connection refused');
+        self::assertSelectorTextContains('#backup', 'Letztes erfolgreiches Backup: 15.11.2026 03:00');
+    }
+
+    public function testMarkiertEinBackupAelterAls8Tage(): void
+    {
+        $this->backupAnlegen('2026-11-15 03:00:00');
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#backup .fehler', 'älter als 8 Tage');
     }
 
     public function testZeigtQuellenlaeufeMitAllenAngaben(): void
@@ -130,5 +169,19 @@ final class StatusControllerTest extends WebTestCase
         self::mockTime(new \DateTimeImmutable('2026-11-25 10:30:00', new \DateTimeZone('Europe/Berlin')));
         $this->client->request('GET', '/status');
         self::assertSelectorExists('#scheduler .fehler');
+    }
+
+    private function backupAnlegen(string $gestartet, int $groesse = 1024, ?string $fehler = null): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $start = new \DateTimeImmutable($gestartet);
+        $lauf = new BackupLauf($start, 'jobfinder-'.$start->format('Y-m-d-His').'.dump');
+        if (null === $fehler) {
+            $lauf->erfolgreichBeenden($start->modify('+1 minute'), $groesse);
+        } else {
+            $lauf->fehlgeschlagenBeenden($start->modify('+1 minute'), $fehler);
+        }
+        $em->persist($lauf);
+        $em->flush();
     }
 }
