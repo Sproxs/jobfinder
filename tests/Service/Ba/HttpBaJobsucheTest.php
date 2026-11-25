@@ -73,4 +73,34 @@ final class HttpBaJobsucheTest extends TestCase
 
         self::assertSame('2026-11-24 12:00:01', $uhr->now()->format('Y-m-d H:i:s'));
     }
+
+    public function testAbstandZwischenAnfragenIstEinstellbar(): void
+    {
+        $uhr = new MockClock('2026-11-24 12:00:00');
+        $client = new HttpBaJobsuche(new MockHttpClient([new MockResponse('{}'), new MockResponse('{}'), new MockResponse('{}')]), $uhr, 2.5);
+
+        $client->suche(['was' => 'PHP'], 'v6');
+        $client->suche(['was' => 'PHP', 'page' => 2], 'v6');
+        $client->details('10001-1004048536-S');
+
+        self::assertSame('2026-11-24 12:00:05', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testOhneAbstandWirdNichtGewartet(): void
+    {
+        $uhr = new MockClock('2026-11-24 12:00:00');
+        $client = new HttpBaJobsuche(new MockHttpClient([new MockResponse('{}'), new MockResponse('{}')]), $uhr, 0.0);
+
+        $client->suche(['was' => 'PHP'], 'v6');
+        $client->suche(['was' => 'PHP', 'page' => 2], 'v6');
+
+        self::assertSame('2026-11-24 12:00:00', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testNegativerAbstandWirdAbgelehnt(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new HttpBaJobsuche(new MockHttpClient(), new MockClock(), -1.0);
+    }
 }
