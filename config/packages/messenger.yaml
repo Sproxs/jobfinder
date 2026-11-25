@@ -1,16 +1,20 @@
 framework:
     messenger:
+        # Nach den Wiederholungen landen Messages hier; ansehen und erneut ausführen mit
+        # messenger:failed:show / messenger:failed:retry (siehe README).
         failure_transport: failed
 
         transports:
             # https://symfony.com/doc/current/messenger.html#transport-configuration
+            # Doctrine-Transport, Tabelle messenger_messages (per Migration, daher auto_setup=0 in .env)
             async:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                # 3 Wiederholungen nach 1 s, 2 s und 4 s, danach Failure-Transport
                 retry_strategy:
                     max_retries: 3
+                    delay: 1000
                     multiplier: 2
             failed: 'doctrine://default?queue_name=failed'
-            # sync: 'sync://'
 
         default_bus: messenger.bus.default
 
@@ -22,5 +26,17 @@ framework:
             Symfony\Component\Notifier\Message\ChatMessage: async
             Symfony\Component\Notifier\Message\SmsMessage: async
 
-            # Route your messages to the transports
-            # 'App\Message\YourMessage': async
+            App\Message\Heartbeat: async
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                # Wie oben, aber ohne Wartezeit zwischen den Versuchen (tests/Messenger/WiederholungTest.php)
+                async:
+                    dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                    retry_strategy:
+                        max_retries: 3
+                        delay: 0
+            routing:
+                App\Tests\Messenger\ScheiterndeTestMessage: async
