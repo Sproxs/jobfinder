@@ -10,6 +10,8 @@ x-app: &app
   image: jobfinder-app
   volumes:
     - ./:/app
+    # Datenbank-Backups (app:backup, wöchentlich über den Scheduler); BACKUP_VERZEICHNIS in .env
+    - backups:/backups
 
 services:
   app:
@@ -68,3 +70,4 @@ services:
 
 volumes:
   db_data:
+  backups:

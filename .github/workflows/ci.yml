@@ -136,6 +136,26 @@ jobs:
           # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
           grep -q 'http://localhost:8080/_wdt/' anmelden.html
 
+      - name: Backup und Wiederherstellen
+        # Ablauf wie im README: sichern, Worker und Scheduler stoppen, wiederherstellen, migrieren, starten.
+        # Prüft pg_dump/pg_restore in der Version des Servers und das Volume backups.
+        run: |
+          sql() { docker compose exec -T -u www-data app bin/console dbal:run-sql "$1"; }
+          docker compose exec -T -u www-data app bin/console debug:scheduler | grep 'App\\Message\\BackupErstellen'
+          docker compose exec -T worker pg_dump --version | tee /dev/stderr | grep -q ' 18\.'
+          sql "INSERT INTO einstellung (schluessel, wert) VALUES ('ci_probe', 'vorher')"
+          docker compose exec -T -u www-data app bin/console app:backup
+          datei=$(docker compose exec -T app ls /backups | grep '^jobfinder-.*\.dump$' | head -n 1)
+          test -n "$datei"
+          # Der Worker, der die wöchentlichen Backups schreibt, sieht dasselbe Volume
+          docker compose exec -T -u www-data worker test -s "/backups/$datei"
+          sql "UPDATE einstellung SET wert = 'nachher' WHERE schluessel = 'ci_probe'"
+          docker compose stop worker scheduler
+          docker compose exec -T -u www-data app bin/console app:backup:wiederherstellen "$datei" --force
+          docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+          sql "SELECT wert FROM einstellung WHERE schluessel = 'ci_probe'" | grep -w vorher
+          docker compose start worker scheduler
+
       - name: composer check im Container
         run: docker compose exec -T -u www-data app composer check
 
