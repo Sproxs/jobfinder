@@ -16,13 +16,17 @@ use Symfony\Contracts\Cache\CacheInterface;
  * Zeitplan der Anwendung. Der Container `scheduler` arbeitet ihn ab
  * (`messenger:consume scheduler_default`).
  *
- * Aufgaben werden per RedispatchMessage über das Routing (config/packages/messenger.yaml)
- * an den Worker weitergereicht, statt im Scheduler-Prozess zu laufen. So bekommen sie die
- * Wiederholungen und den Failure-Transport des async-Transports.
+ * Aufgaben werden per RedispatchMessage an den Transport async weitergereicht und vom Worker
+ * verarbeitet, statt im Scheduler-Prozess zu laufen. So bekommen sie die Wiederholungen und den
+ * Failure-Transport von async. Der Transport muss ausdrücklich genannt werden: Ohne Namen
+ * verarbeitet der Scheduler die Message selbst, das Routing greift dann nicht.
  */
 #[AsSchedule]
 final readonly class Schedule implements ScheduleProviderInterface
 {
+    /** Transport, den der Container `worker` abarbeitet */
+    private const string WORKER = 'async';
+
     public function __construct(
         private CacheInterface $cache,
     ) {
@@ -35,7 +39,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             // verpasste Läufe werden nur einmal nachgeholt.
             ->stateful($this->cache)
             ->processOnlyLastMissedRun(true)
-            ->add(RecurringMessage::every('5 minutes', new RedispatchMessage(new Heartbeat())))
+            ->add(RecurringMessage::every('5 minutes', new RedispatchMessage(new Heartbeat(), self::WORKER)))
         ;
     }
 }
