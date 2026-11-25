@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Aus den Vergütungsfeldern einer BA-Anzeige wird ein Gehalt gelesen (Spanne oder Festgehalt, Stundenlohn hochgerechnet, sonst unbekannt). Noch keine Quellen-Adapter, die Gehalt und Zuordnung aufrufen; Suchprofile wirken noch nicht.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Aus den Vergütungsfeldern einer BA-Anzeige wird ein Gehalt gelesen (Spanne oder Festgehalt, Stundenlohn hochgerechnet, sonst unbekannt). Die Datenbank wird wöchentlich per `pg_dump` ins Volume `backups` gesichert (die letzten 4 bleiben, Protokoll als `BackupLauf`, letztes Backup auf der Statusseite); `app:backup` sichert sofort, `app:backup:wiederherstellen` spielt ein Backup zurück. Noch keine Quellen-Adapter, die Gehalt und Zuordnung aufrufen; Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -35,6 +35,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 25.11.2026: #24 Twig auf 3.31.1 aktualisiert, `composer audit` ohne Hinweise (PR #30)
 - 25.11.2026: #10 Zuordnen: Anzeige → Stelle, verschwundene Anzeigen (PR #31)
 - 25.11.2026: #11 Gehalt aus BA-Vergütung lesen (PR #32)
+- 25.11.2026: #16 Wöchentliches Datenbank-Backup (PR #34)
 
 ## Abweichungen vom Konzept
 
@@ -164,6 +165,19 @@ Kleine Entscheidungen aus PR #32 (#11):
 - Unbekannt sind außerdem: fehlende oder unbekannte `artDerVerguetung`, eine Spanne mit nur einem Wert, Beträge im falschen Feld (z. B. `festgehalt` bei `GEHALTSSPANNE`), Beträge als Text oder Wahrheitswert, Beträge, die auf 0 runden, eine verkehrte Spanne (von > bis) und Werte über 2.147.483.647 € (passen nicht in die INT-Spalte). Werte werden exakt verglichen (`JAHRESGEHALT`, nicht `jahresgehalt`).
 - Der Test liest alle 92 Kombinationen aus `verguetung.json` als eigene Testfälle und prüft zusätzlich, dass die Fixture genau die fünf bekannten Kombinationen enthält; kommt eine neue hinzu, schlägt er an.
 
+Kleine Entscheidungen aus PR #34 (#16):
+- Ablauf: Der Scheduler schickt `BackupErstellen` an den Worker (wie den Heartbeat). Der Service `Backup\Sicherung` schreibt den Dump über das Interface `Datenbankdump` (Implementierung `PostgresDatenbankdump`: `pg_dump --format=custom --no-owner --no-privileges`, Zugangsdaten aus der Doctrine-Verbindung als `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`, Timeout 1 h) und räumt danach über `BackupAblage` auf.
+- Zeitplan über `BACKUP_ZEITPLAN` als englischer Wochentag plus Uhrzeit (`sunday 03:00`) in der Zeitzone von PHP (im Container Europe/Berlin), statt eines Cron-Ausdrucks: Der bräuchte die zusätzliche Abhängigkeit `dragonmantank/cron-expression`. Eigener Trigger `App\Scheduler\Wochentermin`, der in Ortszeit rechnet; Symfonys `every('1 week')` würde sich bei der Zeitumstellung um eine Stunde verschieben.
+- Dateiname `jobfinder-JJJJ-MM-TT-HHMMSS.dump`; Verzeichnis über `BACKUP_VERZEICHNIS` (Standard `/backups`, in den Tests `var/test/backups`). Aufgeräumt werden nur Dateien nach diesem Muster, nach Namen sortiert; andere Dateien im Verzeichnis bleiben.
+- Volume `backups` in `app`, `worker` und `scheduler` (über den gemeinsamen Block in `compose.yaml`). Das Image legt `/backups` für `www-data` an.
+- `pg_dump`/`pg_restore` 18 kommen aus dem offiziellen PGDG-Apt-Repository (`postgresql-client-18`), weil Debian trixie nur Version 17 hat und pg_dump nicht älter als der Server sein darf.
+- Ein `BackupLauf` wird erst nach dem Dump gespeichert (Erfolg oder Fehler), damit der Dump keinen halben Lauf enthält. Bricht der Prozess mitten im Dump ab, gibt es keinen Eintrag; die Statusseite warnt dann nach 8 Tagen. Nach einem Wiederherstellen fehlen deshalb auch das Protokoll des eingespielten Backups und aller späteren.
+- `BackupLauf.groesse` in Bytes (`BIGINT`), nur bei Erfolg; `datei` ist der Dateiname ohne Verzeichnis. Ein Fehlschlag entfernt die halb geschriebene Datei und wirft nicht: Der Messenger wiederholt das Backup nicht sofort, der Fehler steht im Protokoll und auf der Statusseite. `app:backup` endet dann mit Fehlercode.
+- Ältere Dumps löscht nur ein erfolgreiches Backup.
+- Statusseite: Kachel „Backup“ mit Zeitpunkt, Datei und Größe des letzten Backups und dem nächsten Termin. Fehlgeschlagen: rote Meldung mit Fehlertext und Zeitpunkt des letzten erfolgreichen Backups. Älter als 8 Tage (gemessen am Ende des Laufs): rote Meldung. Ohne jedes Backup: „Noch kein Backup“ ohne Warnung, weil vor dem ersten Termin nichts versäumt ist. Twig-Filter `dateigroesse` (Basis 1024, „3,0 MB“).
+- `app:backup:wiederherstellen [datei] [--force]`: ohne Datei listet er die Backups; Datei als Name im Backup-Verzeichnis oder als Pfad. Rückfrage vor dem Einspielen, ohne Interaktion nur mit `--force`. `pg_restore --clean --if-exists --single-transaction --exit-on-error`: scheitert es, bleibt die Datenbank unverändert. Worker und Scheduler stoppt man vorher von Hand (README).
+- Der Docker-Smoke-Test der CI sichert, ändert, stellt wieder her und prüft den Wert (neuer Schritt „Backup und Wiederherstellen“), dazu die Version von pg_dump im Worker und den Eintrag im Zeitplan.
+
 Vom PO entschieden (PR #31, #10), im Konzept § 4.4 und § 5 nachgezogen:
 - Neues Feld `Anzeige.verschwunden_seit` (nullable; null = aktiv) für den Status, den das Ticket verlangt. Es bleibt wie `Stelle.nicht_mehr_ausgeschrieben_seit` beim ersten Verschwinden stehen. Wird die Anzeige wieder geliefert, ist sie wieder aktiv.
 - Ein Ort ist schon da, wenn das Label ohne Groß/Kleinschreibung und überzähligen Leerraum gleich ist und die PLZ gleich ist; fehlt die PLZ auf einer Seite, entscheidet das Label. Ein bestehender Ort wird nicht geändert (auch keine Koordinaten nachgetragen).
@@ -182,7 +196,10 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Einträge mit „kein Treffer“ im Ortscache werden nie neu angefragt.
 - Quellenläufe werden nie gelöscht; die Tabelle `quellen_lauf` wächst mit jedem Lauf.
 - Fehlgeschlagene Messages lassen sich nur per Konsole ansehen und erneut ausführen, nicht auf der Statusseite.
-- Auf der Statusseite fehlen noch letztes Backup (#16), LLM-Verbrauch (M4) und unverarbeitete Mails (M6).
+- Auf der Statusseite fehlen noch LLM-Verbrauch (M4) und unverarbeitete Mails (M6).
+- Backups liegen nur im Volume auf demselben Rechner (kein externes Ziel, Konzept § 4.9). `docker compose down -v` löscht sie mit der Datenbank.
+- Der Zustand des Zeitplans liegt in `cache.app`: Nach `cache:clear` zählt das Backup erst ab dem nächsten Termin, ein verpasstes wird dann nicht nachgeholt.
+- Wiederherstellen stoppt Worker und Scheduler nicht selbst; das steht nur im README und in der Rückfrage des Befehls.
 - Worker und Scheduler laden geänderten Code erst nach einem Neustart (`docker compose restart worker scheduler`) oder spätestens nach einer Stunde.
 - Der Zustand des Zeitplans liegt in `cache.app`; `cache:clear` setzt ihn zurück, der Zeitplan beginnt dann neu.
 - Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
