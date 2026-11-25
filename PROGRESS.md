@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Noch keine Stellen oder Quellen-Adapter, Suchprofile wirken noch nicht.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Noch keine Quellen-Adapter und keine Zuordnung, Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -31,6 +31,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 24.11.2026: #6 Suchprofile verwalten (PR #25)
 - 24.11.2026: #7 BA-Testdaten gesichert (`app:ba:probe`, `tests/Fixtures/ba/`), BA in `docs/quellen.md` live geprüft (PR #26)
 - 25.11.2026: #8 Messenger, Scheduler und Statusseite (PR #28)
+- 25.11.2026: #9 Stelle, Anzeige, Ort und Normalisierung (Fingerprint) (PR #29)
 
 ## Abweichungen vom Konzept
 
@@ -134,6 +135,15 @@ Kleine Entscheidungen aus PR #28 (#8):
 - Der Konsolen-Handler von Monolog (dev) zeigt keine Deprecations mehr, damit die Logs von `worker` und `scheduler` lesbar bleiben; in `var/log/dev.log` stehen sie weiter.
 - `TestzustandZuruecksetzen` leert zusätzlich `messenger_messages`. Ein Test-Handler, der immer scheitert, ist nur in der Testumgebung registriert (`config/services.yaml`, `when@test`).
 
+Kleine Entscheidungen aus PR #29 (#9):
+- `Stelle` speichert zusätzlich `firma_normalisiert` und `titel_normalisiert` (das Ticket verlangt die normalisierten Werte; Konzept § 5 nachgezogen). Fingerprint = SHA-256 (hex, 64 Zeichen) aus normalisierter Firma und normalisiertem Titel, mit Zeilenumbruch getrennt. Index auf `fingerprint`, nicht eindeutig, weil eine getrennte Anzeige eine eigene Stelle mit demselben Fingerprint bekommt.
+- Normalisierung in `App\Service\Zuordnung\Normalisierung` (ohne Abhängigkeiten). Die Stelle setzt normalisierte Werte und Fingerprint selbst, im Konstruktor und in `firmaUndTitelSetzen()`, also immer vor dem Speichern; keine Doctrine-Listener.
+- Firma: klein, Leerraum (auch geschützte Leerzeichen) vereinheitlicht, Satzzeichen weg. Lange Rechtsformen fallen überall im Namen weg (`GmbH`, `gGmbH`, `mbH`, `UG (haftungsbeschränkt)`, `e. V.`, `… & Co. KG/KGaA/OHG` und abgekürzt `… & Co.`), etwa „zeitconcept GmbH Landshut“ → „zeitconcept landshut“. Kurze (`AG`, `SE`, `KG`, `KGaA`, `OHG`, `GbR`, `eG`, `UG`, `Ltd`, `Inc`, `LLC`, `plc`, `B.V.` …) nur am Ende, damit z. B. „SE Consulting“ heil bleibt; besteht der Name nur aus einer Rechtsform, bleibt sie stehen.
+- Titel: klein, Leerraum vereinheitlicht; Gendersuffixe `*in`, `:in`, `_in`, `/in`, `/-in` (auch `-innen`) weg; Klammerzusätze in runden und eckigen Klammern weg, auch eine von der Quelle abgeschnittene offene Klammer am Ende („… (junge...“); „m/w/d“ und Varianten (`m|w|d`, `f`, `x`, `i`, `div`) und „all genders“ auch ohne Klammern; „...“ und „…“ weg; Gedankenstriche werden zu Bindestrichen. Satzzeichen innerhalb eines Wortes bleiben („C++“, „.NET“, „Node.js“, „Full-Stack“), Satzzeichen am Wortrand und Wörter nur aus Satzzeichen fallen weg.
+- `Stelle.firma` und `titel` (und die normalisierten Werte) sind `TEXT`, damit lange Titel einer Quelle nicht am Speichern scheitern.
+- `Stelle.ist_vermittlerstelle` ist nullable (null = unbekannt). `Stelle.arbeitsmodell` ist das Enum `Arbeitsmodell` (`remote`, `hybrid`, `homeoffice_moeglich`, `vor_ort`, `unbekannt`), Standard `unbekannt`. Gehalt als `gehalt_min`/`gehalt_max` (Festgehalt: beide gleich), Minimum über Maximum wird abgelehnt; `gehalt_hochgerechnet` ist ohne Betrag immer falsch.
+- `Anzeige.quelle` ist wie `QuellenLauf.quelle` ein String (höchstens 50 Zeichen), `externe_id` höchstens 255 Zeichen, `url` und `veroeffentlicht_am` nullable (manuell erfasste Anzeigen). `StellenOrt.plz`, `lat` und `lon` sind nullable; Orte werden mit der Stelle gelöscht (`ON DELETE CASCADE`), Anzeigen nicht.
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -155,6 +165,8 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.
 - Bei PDFs mit Spalten oder Tabellen kann der Text in anderer Reihenfolge ankommen (nur mit synthetischem PDF getestet); nachbessern geht von Hand auf der Bestätigungsseite.
 - Suchprofile wirken noch nicht: Abfragen an die Quellen (#12), Sichten und neues Sichten bei Änderungen sowie der Testlauf kommen in M2/M3.
+- Die Normalisierung kennt keine Binnen-I-Formen („EntwicklerIn“), weil sie sich nicht sicher von Namen wie „LinkedIn“ unterscheiden lassen. Doppelformen wie „Kaufmann/-frau“ und Ortsangaben im Titel („Area Manager, München“) bleiben stehen; solche Stellen verschmelzen nicht mit Varianten ohne diese Angaben.
+- Klammerzusätze fallen ganz weg: „(Junior) Software Developer“ und „Software Developer“ derselben Firma werden eine Stelle (so im Konzept § 4.4 vorgesehen; Trennen kommt später).
 - `composer audit` meldet Sicherheitshinweise für `twig/twig` < 3.31.1 (überwiegend Sandbox, die die App nicht nutzt; einer zum Autoescaping). Das Update steht aus.
 
 ## Offene Fragen
