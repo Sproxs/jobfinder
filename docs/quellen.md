@@ -1,30 +1,59 @@
 # Jobfinder – Quellen: Fakten & Folgen fürs Konzept
 
-Stand: 23.11.2026. Grundlage sind die öffentliche Doku und Specs, nicht live abgerufene Antworten (siehe „Noch nicht verifiziert“). Wie das Tool die Quellen nutzt, steht in `docs/konzept-phase-1.md` § 4.3.
+Stand: 25.11.2026. Die BA ist live geprüft (#7, siehe unten), die übrigen Quellen beruhen noch auf der öffentlichen Doku und Specs (siehe „Noch nicht verifiziert“). Wie das Tool die Quellen nutzt, steht in `docs/konzept-phase-1.md` § 4.3.
 
 ## Bundesagentur für Arbeit (Jobsuche-API, inoffiziell dokumentiert)
 
-**Zugang:** Header `X-API-Key: jobboerse-jobsuche`, kein Account nötig. Rate-Limits und Höchstwerte für `size`/`page` sind nicht dokumentiert. Die Doku nennt sowohl `/pc/v4/jobs` als auch `/pc/v6/jobs`, ohne den Unterschied zu erklären. Doku: https://github.com/bundesAPI/jobsuche-api
+Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen anonymisiert unter `tests/Fixtures/ba/`; `abrufe.json` listet jede Datei mit Pfad, HTTP-Status und Content-Type. Doku der Community: https://github.com/bundesAPI/jobsuche-api. Sie beschreibt noch die alte v4-Suche, vieles davon stimmt nicht mehr.
 
-**Ablauf:** zwei Stufen
-1. Suche `/pc/v6/jobs` (bzw. `v4`)
-2. Details pro Anzeige `/pc/v4/jobdetails/{base64(refnr)}`
+**Zugang:** `https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/…` mit Header `X-API-Key: jobboerse-jobsuche`, kein Account nötig. Ohne Key kommt 403. Der User-Agent spielt keine Rolle.
 
-**Suchparameter:** `was`, `wo`, `umkreis`, `berufsfeld`, `arbeitgeber`, `angebotsart` (1 = Arbeit), `befristung`, `arbeitszeit` (`vz`, `tz`, `ho` = Heim-/Telearbeit …), `zeitarbeit` (true/false), `pav` (private Arbeitsvermittlung, true/false), `veroeffentlichtseit` (0–100 Tage), `page`, `size`
+**Versionen: v6 für die Suche, v4 für Details.** Eine andere Wahl gibt es nicht:
+- Suche `/pc/v6/jobs`: funktioniert.
+- Suche `/pc/v4/jobs`: **abgeschaltet**, 403 mit `text/plain` und leerem Inhalt („No match found for request“ in der Statuszeile). `v3`, `v5` und `/pc/v4/app/jobs` ergeben ebenfalls 403.
+- Details `/pc/v4/jobdetails/{base64(refnr)}`: funktioniert (Base64 mit Padding, z. B. `…LVM=`). `v6/jobdetails` und andere Versionen ergeben 403, die Referenznummer ohne Base64 ergibt 404.
 
-**Suchergebnis pro Anzeige:** `refnr`, `hashId`, `beruf` (**kein Titel!**), `arbeitgeber`, `arbeitsort` (plz, ort, region, land, `koordinaten.lat/lon`), `aktuelleVeroeffentlichungsdatum`, `eintrittsdatum`, `modifikationsTimestamp`, `externeUrl`
+**Suchparameter (v6):** `was`, `wo`, `umkreis`, `angebotsart` (1 = Arbeit), `arbeitszeit`, `zeitarbeit` (true/false), `pav` (true/false), `veroeffentlichtseit` (Tage), `page` (ab 1), `size`. Laut Facetten außerdem (nicht geprüft): `berufsfeld`, `arbeitgeber`, `befristung`, `branche` (Zahlencodes).
 
-**Details pro Anzeige (u. a.):** `stellenangebotsTitel`/`titel`, `stellenbeschreibung`, `verguetung` (**Freitext**), `arbeitszeitmodelle`, `branche`, `branchengruppe`, `arbeitsorte[]` (mehrere Orte mit Koordinaten), `befristung`, `betriebsgroesse`, `ersteVeroeffentlichungsdatum`, `anzeigeAnonym`, `allianzpartner`/`allianzpartnerUrl`
+**Suchantwort:** `maxErgebnisse`, `page`, `size`, `woOutput` (bereinigter Ort, Suchmodus, Koordinaten; nur mit `wo`), `facetten` (Zählungen u. a. für `verguetung`, `zeitarbeit`, `pav`, `homeoffice`, `arbeitszeit`, `branche`, `veroeffentlichtseit`, `arbeitgeber`, `beruf`) und `ergebnisliste`. Ohne Treffer **fehlt `ergebnisliste` ganz**, es gibt keine leere Liste.
 
-**Folgen**
-- **Pro neuer Anzeige ist ein Detail-Call nötig.** Titel, Beschreibung, Branche und Gehalt gibt es nur in den Details. Die Keyword-Prüfung auf den Titel braucht sie also.
-- **Es gibt kein Vermittler-Flag in der Antwort.** Zeitarbeit und private Vermittlung lassen sich nur *über die Abfrage* ausschließen (`zeitarbeit=false`, `pav=false`).
-- **Es gibt kein Remote-Feld.** Homeoffice lässt sich nur über die Abfrage `arbeitszeit=ho` filtern. Zwischen „remote“ und „hybrid“ unterscheidet die BA nicht.
-- **Das Gehalt (`verguetung`) ist Freitext, kein Min/Max.** Nur eindeutige Angaben werden per Regex gelesen, alles andere gilt als unbekannt.
-- **Inkrementelle Abfragen sehen alte Anzeigen nie wieder.** Ob eine Anzeige verschwunden ist, zeigt nur der wöchentliche Voll-Abgleich ohne Datumsgrenze.
-- Die Branche ist vorhanden, der Branchenfilter funktioniert also für die BA.
-- Mehrere Orte pro Anzeige liefert die BA direkt (`arbeitsorte[]`), samt Koordinaten.
-- `allianzpartner` zeigt, dass die Anzeige von einer Partnerbörse kommt. Das ist ein Hinweis auf mögliche Duplikate.
+**Suchergebnis pro Anzeige (v6):**
+- `referenznummer` (statt `refnr`), `stellenangebotsTitel` (**der Titel ist da**), `firma` (statt `arbeitgeber`), `arbeitgeberKundennummerHash`, `chiffrenummer`
+- `stellenlokationen[]`: `adresse` (`strasse`, `hausnummer`, `plz`, `ort`, `region`, `land`), `breite`, `laenge`; mehrere Orte pro Anzeige möglich. Mit `wo` zusätzlich `entfernung` (km).
+- Vergütung strukturiert: `verguetungsangabe`, `artDerVerguetung`, `gehaltsspanneVon`, `gehaltsspanneBis`, `festgehalt` (siehe unten)
+- Homeoffice: `homeofficemoeglich` (bool), `homeofficetyp` (`NACH_VEREINBARUNG`, `ANGABE_IN_PROZENT`), `homeofficeprozent`. In den meisten Anzeigen fehlen alle drei (PHP/München: 68 von 83).
+- Arbeitszeit: `arbeitszeitVollzeit`, `arbeitszeitTeilzeitVormittag/Nachmittag/Abend/Flexibel`, `arbeitszeitSchichtNachtWochenende`; dazu `vertragsdauer` (`UNBEFRISTET`, `BEFRISTET`, `KEINE_ANGABE`), `befristungInMonaten`, `eintrittszeitraum.von`
+- Daten: `datumErsteVeroeffentlichung`, `veroeffentlichungszeitraum.von`, `aenderungsdatum`
+- `hauptberuf`, `alternativBeruf1/2`, `alleBerufe[]`, `weitereBerufe[]`, `externeURL`, `quereinstiegGeeignet`, `istGeringfuegigeBeschaeftigung`, `stellenangebotsart` (`ARBEIT`)
+- **Nicht** enthalten: Beschreibung, Branche, Vermittler-Flags
+
+**Details pro Anzeige (v4):** alle Felder der Suche (ohne `entfernung`), dazu `stellenangebotsBeschreibung` (Freitext mit Markdown), `istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`, `istBetreut`, `istBehinderungGefordert`, `allianzpartnerName`, `allianzpartnerUrl`. **Keine Branche**, in keiner der rund 30 geprüften Anzeigen. Die Vermittler-Flags fehlen bei manchen Anzeigen ganz. Kontaktdaten (Namen, Mail, Telefon) stehen nur im Freitext der Beschreibung.
+
+**Vergütung** (`tests/Fixtures/ba/verguetung.json`: 92 verschiedene Angaben aus 5 Suchen mit je 100 Anzeigen):
+- `verguetungsangabe`: `KEINE_ANGABEN` (342 der 500 Anzeigen), `JAHRESGEHALT`, `STUNDENLOHN`. `MONATSGEHALT` kam nicht vor, die Facette `verguetung` kennt auch nur `jahr` und `stunde`.
+- `artDerVerguetung`: `GEHALTSSPANNE` (dann `gehaltsspanneVon`/`gehaltsspanneBis`) oder `FESTGEHALT` (dann `festgehalt`)
+- Beträge in Euro für den genannten Zeitraum, mal ganze Zahl (`50000`), mal Kommazahl (`50000.0`, `15.67`)
+- Ein Freitextfeld `verguetung` gibt es nicht mehr. Gehaltsangaben als Text stehen höchstens in der Beschreibung.
+
+**Beobachtetes Verhalten**
+- **`size`:** höchstens 500, ab 501 kommt 400.
+- **Blättern:** `page × size` höchstens 10.000 (z. B. `size=100&page=101` → 400). Mehr als 10.000 Anzeigen pro Abfrage sind nicht erreichbar. `page=0` → 400. Eine Seite hinter dem letzten Treffer, aber unter dem Limit → 200 ohne `ergebnisliste`.
+- **`zeitarbeit=false`/`pav=false` filtern zuverlässig.** PHP/München/25 km: 83 Anzeigen, mit `zeitarbeit=false` 48, mit `pav=false` 66, mit beiden 31; die Facetten zählen entsprechend. In den Details dieser 31 sind `istArbeitnehmerUeberlassung` und `istPrivateArbeitsvermittlung` immer `false` oder fehlen.
+- **`arbeitszeit=ho` liefert immer 0 Treffer**, auch wenn Anzeigen `homeofficemoeglich: true` haben. Die Facette `arbeitszeit` kennt nur noch `vz`, `tz`, `snw`. Einen Parameter `homeoffice` gibt es (unbekannte Parameter werden sonst ignoriert), er lehnt aber alle geprüften Werte mit 400 ab (`true`, `1`, `nv_true`, `prozentual`, `NACH_VEREINBARUNG` …).
+- **Facetten zum Aufteilen:** Bei `was=Entwickler` deutschlandweit (3.292 Treffer) ergeben die Zählungen von `befristung` (3 Werte) und `berufsfeld` (52 Werte) zusammen genau `maxErgebnisse`; jede Anzeige hat dort also genau einen Wert. Andere Facetten (`branche`, `arbeitszeit`, `arbeitsort`) decken nicht alle Treffer ab oder zählen doppelt. Ob sich die Werte als Parameter genauso filtern lassen, ist nicht geprüft.
+- **Ohne `veroeffentlichtseit` kommen alle aktiven Anzeigen:** gleiche Anzahl wie mit `veroeffentlichtseit=100` und wie die Facette `veroeffentlichtseit.alle` (83). Für den Voll-Abgleich taugt die Abfrage, solange sie unter 10.000 Treffern bleibt.
+- **Fehler:** ungültige Parameter → 400 mit `{"timestamp", "logref", "messages": [{"code": "EINGABEN_UNVOLLSTAENDIG_ODER_FEHLERHAFT", "path": "<parameter>", "detail": "Wert ungültig"}]}`. Unbekannte Anzeige in den Details → 404 mit `{"timestamp", "messages": [{"code": "STELLENANGEBOT_NICHT_GEFUNDEN"}]}`, vereinzelt auch mit leerem Inhalt.
+- **Rate-Limits:** keine beobachtet. Rund 150 Anfragen mit etwa 1–2 pro Sekunde liefen ohne 429. Jede Antwort trägt den Header `X-API-BLOCKED: 0`. `app:ba:probe` hält 1 Sekunde Abstand.
+
+**Folgen** (vom Nutzer am 25.11.2026 entschieden, im Konzept § 4.3 und § 4.5 nachgezogen)
+- **Titel, Firma, Orte, Vergütung und Homeoffice stehen schon in der Suche.** Details werden trotzdem für jede neue Anzeige geholt, für Beschreibung und Vermittler-Flags.
+- **Vermittler-Flags aus den Details** (`istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`) machen eine Anzeige zur Vermittlerstelle, zusätzlich zum Ausschluss über die Abfrage (`zeitarbeit=false&pav=false`).
+- **Das Gehalt kommt aus den strukturierten Feldern**, kein Regex. Bei einer Spanne zählt gegen das Mindestgehalt der obere Wert. Stundenlöhne werden mit × 40 h × 52 Wochen aufs Jahr hochgerechnet und so gekennzeichnet.
+- **Homeoffice lässt sich nicht per Abfrage filtern**, weil `arbeitszeit=ho` nichts liefert. Abgefragt wird ohne Homeoffice-Filter; `homeofficemoeglich: true` ergibt „Homeoffice möglich“, sonst ist das Arbeitsmodell unbekannt. `nur remote` fragt deutschlandweit ab (ohne `wo`/`umkreis`), begrenzt durch das Seitenlimit.
+- **Keine Branche** in Suche und Details, nur als Facette mit Zahlencodes. Bei BA-Anzeigen ist die Branche unbekannt und schließt nicht aus.
+- **Inkrementelle Abfragen sehen alte Anzeigen nie wieder.** Ob eine Anzeige verschwunden ist, zeigt nur der wöchentliche Voll-Abgleich ohne Datumsgrenze. Hat eine Abfrage mehr als 10.000 Treffer, wird sie dafür in Teilabfragen aufgeteilt (siehe „Facetten zum Aufteilen“).
+- Mehrere Orte pro Anzeige liefert die BA direkt (`stellenlokationen[]`), samt Koordinaten.
+- `allianzpartnerName`/`allianzpartnerUrl` nennen die Börse, von der die Anzeige stammt (Hinweis auf Duplikate); bei direkt bei der BA eingestellten Anzeigen steht dort „arbeitsagentur.de“.
 
 ## Adzuna (offizielle API)
 
@@ -72,10 +101,7 @@ Umsetzung (#3):
 
 ## Noch nicht verifiziert
 
-Die Antworten sind noch nicht live geprüft. Zu Beginn von M2 werden echte Antworten der BA gespeichert (Ticket „BA-Testdaten sichern“), die der anderen Quellen in ihrem jeweiligen Meilenstein, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
-- v4 vs. v6 bei der BA, tatsächliche Feldnamen, Höchstwert für `size`
-- wie `verguetung` in der Praxis aussieht (wie oft befüllt, welche Formate)
-- ob `zeitarbeit=false`/`pav=false` zuverlässig filtert
-- ob eine Abfrage ohne `veroeffentlichtseit` alle aktiven Anzeigen liefert (für den Voll-Abgleich)
+Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
+- BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes, Filtern nach `befristung` und `berufsfeld` (zum Aufteilen großer Abfragen)
 - Kontingent und Parameter bei Adzuna für `de`
 - Seitenaufbau und Sortierung bei Arbeitnow
