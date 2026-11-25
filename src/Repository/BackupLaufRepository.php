@@ -27,8 +27,8 @@ class BackupLaufRepository extends ServiceEntityRepository
     }
 
     /**
-     * Die zuletzt gestartete erfolgreiche Sicherung. (Gespeichert wird ein BackupLauf erst, wenn er
-     * beendet ist; erfolgreich heißt also: ohne Fehler.)
+     * Die zuletzt gestartete erfolgreiche Sicherung. Gespeichert wird ein BackupLauf erst, wenn er
+     * beendet ist; erfolgreich heißt also: ohne Fehler.
      */
     public function letzterErfolgreicher(): ?BackupLauf
     {
