@@ -1,0 +1,1509 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior PHP Fullstack Developer (w/m/d)",
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "JAHRESGEHALT",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 48000,
+            "gehaltsspanneBis": 60000,
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Dingolfinger Straße",
+                        "hausnummer": "15",
+                        "plz": "81673",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.132639,
+                    "laenge": 11.615427
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-20",
+            "aenderungsdatum": "2026-11-20T12:17:00.355",
+            "hauptberuf": "Fachinformatiker/in - Anwendungsentwicklung",
+            "alternativBeruf1": "Fullstack-Entwickler/in",
+            "firma": "AVENDIS GmbH",
+            "arbeitgeberKundennummerHash": "qRazJuYO2clx9Y204lr753Gsuw3k1gJaKcTIOeMiBqQ=",
+            "referenznummer": "10001-1004048536-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Fachinformatiker/in - Anwendungsentwicklung",
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "(Junior) PHP Fullstack Entwickler (m/w/d) Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-21"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-22",
+            "aenderungsdatum": "2026-11-24T07:25:03.608",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-936886f00b3a4fcebc3-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Junior Software Engineer (m/w/d) Top Tier Team",
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.152104426,
+                    "laenge": 11.55020237
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-24"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-24",
+            "aenderungsdatum": "2026-11-24T17:21:55.070",
+            "hauptberuf": "Softwareentwickler/in",
+            "firma": "Peagle GmbH",
+            "arbeitgeberKundennummerHash": "HFhYGz9kqsKyaZeAv6oXDXrbqsCf590lYPKCxpQQjzc=",
+            "referenznummer": "10001-1004064778-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Softwareentwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Erzieher (m/w/d) Kinderkrippe",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "FESTGEHALT",
+            "festgehalt": 25.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80333",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1453175,
+                    "laenge": 11.5687857
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-12"
+            },
+            "datumErsteVeroeffentlichung": "2026-06-12",
+            "aenderungsdatum": "2026-11-20T14:32:10.125",
+            "hauptberuf": "Erzieher/in",
+            "alternativBeruf1": "Sozialarbeiter/in / Sozialpädagoge/-pädagogin",
+            "firma": "zeitconcept GmbH München",
+            "arbeitgeberKundennummerHash": "3pFaf0YHnJFSQyO-O2kgSqO5IsDb6bffcnRjxN230cI=",
+            "referenznummer": "13247-44146-65845560471-0-S",
+            "entfernung": 0,
+            "alleBerufe": [
+                "Erzieher/in",
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "pädagogische Fachkraft (m/w/d) Kinderkrippe",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-12"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "FESTGEHALT",
+            "festgehalt": 25.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80333",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.145317468,
+                    "laenge": 11.568785707
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-12"
+            },
+            "datumErsteVeroeffentlichung": "2026-06-11",
+            "aenderungsdatum": "2026-11-12T07:08:36.680",
+            "hauptberuf": "Erzieher/in",
+            "alternativBeruf1": "Sozialarbeiter/in / Sozialpädagoge/-pädagogin",
+            "firma": "zeitconcept GmbH München",
+            "arbeitgeberKundennummerHash": "3pFaf0YHnJFSQyO-O2kgSqO5IsDb6bffcnRjxN230cI=",
+            "referenznummer": "13247-44145-21413619700-0-S",
+            "entfernung": 0,
+            "alleBerufe": [
+                "Erzieher/in",
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachkraft (m/w/d) für unsere Tagklinik Transition (junge...",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2027-01-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kraepelinstr 2",
+                        "plz": "80804",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.173653683,
+                    "laenge": 11.575032692
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-23",
+            "aenderungsdatum": "2026-11-24T11:57:29.531",
+            "hauptberuf": "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)",
+            "firma": "MPI für Psych. Klinik",
+            "arbeitgeberKundennummerHash": "TLo_PXbl3mlIv4JLNY-mZIVvpZG6moQ27dxbByJzXi8=",
+            "referenznummer": "19157-6sa2fhdmcq-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Area Manager (m/w/d) , München",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-21"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80333",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.145317468,
+                    "laenge": 11.568785707
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-09-08"
+            },
+            "datumErsteVeroeffentlichung": "2026-09-08",
+            "aenderungsdatum": "2026-11-20T10:44:27.933",
+            "hauptberuf": "Personaldienstleistungskaufmann/-frau",
+            "alternativBeruf1": "Personalreferent/in",
+            "alternativBeruf2": "Niederlassungsleiter/in",
+            "firma": "TP Personal Consult Erika Muster",
+            "arbeitgeberKundennummerHash": "IUp-8J3FzBqTcfTTuUQuVlCT_uOAfzChFipDYdr5Vy8=",
+            "referenznummer": "19149-k11134.1832-S",
+            "entfernung": 0,
+            "alleBerufe": [
+                "Personaldienstleistungskaufmann/-frau",
+                "Personalreferent/in",
+                "Niederlassungsleiter/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Regionalleiter (m/w/d) MED & Care",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80333",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.145317468,
+                    "laenge": 11.568785707
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2025-07-04",
+            "aenderungsdatum": "2026-11-23T10:32:07.705",
+            "hauptberuf": "Personaldienstleistungskaufmann/-frau",
+            "alternativBeruf1": "Niederlassungsleiter/in",
+            "alternativBeruf2": "Personalreferent/in",
+            "firma": "TP Personal Consult Erika Muster",
+            "arbeitgeberKundennummerHash": "IUp-8J3FzBqTcfTTuUQuVlCT_uOAfzChFipDYdr5Vy8=",
+            "referenznummer": "19149-k11134.1595-S",
+            "entfernung": 0,
+            "alleBerufe": [
+                "Personaldienstleistungskaufmann/-frau",
+                "Niederlassungsleiter/in",
+                "Personalreferent/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Personaldisponent / Personalberater oder Vertriebsdisponent / Führungskraft (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80333",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.145317468,
+                    "laenge": 11.568785707
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-01"
+            },
+            "datumErsteVeroeffentlichung": "2025-09-18",
+            "aenderungsdatum": "2026-11-23T10:32:16.398",
+            "hauptberuf": "Personalberater/in",
+            "alternativBeruf1": "Personaldisponent/in",
+            "alternativBeruf2": "Personaldienstleistungskaufmann/-frau",
+            "firma": "TP Personal Consult Erika Muster",
+            "arbeitgeberKundennummerHash": "IUp-8J3FzBqTcfTTuUQuVlCT_uOAfzChFipDYdr5Vy8=",
+            "referenznummer": "19149-k11134.1640-S",
+            "entfernung": 0,
+            "alleBerufe": [
+                "Personalberater/in",
+                "Personaldisponent/in",
+                "Personaldienstleistungskaufmann/-frau"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Manager im Bereich Tax / Legal Innovation & Technology (m/w/d)",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-10-26"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Nymphenburgerstr.",
+                        "hausnummer": "3b",
+                        "plz": "80335",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1467529,
+                    "laenge": 11.5573356
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-26"
+            },
+            "datumErsteVeroeffentlichung": "2026-06-19",
+            "aenderungsdatum": "2026-10-26T08:17:04.771",
+            "hauptberuf": "Steuerberater/in",
+            "firma": "Baker Tilly Holding GmbH Wirtschaftsprüfungs- gesellschaft",
+            "arbeitgeberKundennummerHash": "pf6BsaFCO-4hti7byh16AK0cXHAZrIxhkU-G3gs5o_A=",
+            "referenznummer": "10001-1002928135-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Steuerberater/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Produktionsmitarbeiter (m/w/d) Montage",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80807",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1833287,
+                    "laenge": 11.5853607
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-20",
+            "aenderungsdatum": "2026-11-24T16:15:03.370",
+            "hauptberuf": "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik",
+            "firma": "Wink Stanzwerkzeuge GmbH & Co.",
+            "arbeitgeberKundennummerHash": "VyGjHrwr9mb012289Am7aSOk0Kq2Nv5W1afqEV9P8nc=",
+            "referenznummer": "18700-103790X356472-S",
+            "entfernung": 4,
+            "alleBerufe": [
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Kinderpfleger (m/w/d) Vollzeit / Teilzeit",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-16"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80796",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.162623787,
+                    "laenge": 11.569736593
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-16"
+            },
+            "datumErsteVeroeffentlichung": "2026-01-12",
+            "aenderungsdatum": "2026-11-16T07:11:01.869",
+            "hauptberuf": "Sozialpädagogische/r Assistent/in / Kinderpfleger/in",
+            "firma": "zeitconcept GmbH München",
+            "arbeitgeberKundennummerHash": "3pFaf0YHnJFSQyO-O2kgSqO5IsDb6bffcnRjxN230cI=",
+            "referenznummer": "13247-42888-69576305282-0-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Sozialpädagogische/r Assistent/in / Kinderpfleger/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "IT Cloud Engineer  (d/m/w)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-12-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1521044,
+                    "laenge": 11.5502024
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "ANGABE_IN_PROZENT",
+            "homeofficeprozent": 40,
+            "chiffrenummer": "JR10449365",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-12"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-28",
+            "aenderungsdatum": "2026-11-12T09:59:56.892",
+            "hauptberuf": "Bachelor Professional - IT (Systemintegration und Vernetzung)",
+            "alternativBeruf1": "Bachelor Professional - IT (Softwareentwicklung)",
+            "firma": "Airbus Defence and Space GmbH",
+            "arbeitgeberKundennummerHash": "2rF9dc2HwgkKVzmjrNI8YzrosEXxFepAyvzG2Mf95kk=",
+            "referenznummer": "16947-979710724-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Bachelor Professional - IT (Systemintegration und Vernetzung)",
+                "Bachelor Professional - IT (Softwareentwicklung)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Erzieher (m/w/d) Vollzeit / Teilzeit",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitTeilzeitAbend": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-16"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80796",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.162623787,
+                    "laenge": 11.569736593
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-16"
+            },
+            "datumErsteVeroeffentlichung": "2026-01-12",
+            "aenderungsdatum": "2026-11-16T07:11:01.669",
+            "hauptberuf": "Erzieher/in",
+            "alternativBeruf1": "Sozialarbeiter/in / Sozialpädagoge/-pädagogin",
+            "firma": "zeitconcept GmbH München",
+            "arbeitgeberKundennummerHash": "3pFaf0YHnJFSQyO-O2kgSqO5IsDb6bffcnRjxN230cI=",
+            "referenznummer": "13247-42887-56804933990-0-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Erzieher/in",
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Starte durch bei Praktikumsstellen.de: Technik-Talente für spannende Webprojekte gesucht",
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.152104426,
+                    "laenge": 11.55020237
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-01"
+            },
+            "datumErsteVeroeffentlichung": "2025-04-19",
+            "aenderungsdatum": "2026-11-01T20:26:38.864",
+            "hauptberuf": "Fachinformatiker/in - Anwendungsentwicklung",
+            "firma": "Ideenkraftwerk GmbH",
+            "arbeitgeberKundennummerHash": "CMd9DRudLCkm8B0PD6zozsZ114q13sQFOUzVKapaR9M=",
+            "referenznummer": "10000-1192229920-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Fachinformatiker/in - Anwendungsentwicklung"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Fachärztin/Facharzt für Laboratoriumsmedizin(m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-12"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "BEFRISTET",
+            "befristungInMonaten": 24,
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80636",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1508084,
+                    "laenge": 11.5441417
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-09-30"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-03",
+            "aenderungsdatum": "2026-11-12T13:26:51.665",
+            "hauptberuf": "Facharzt/-ärztin - Innere Medizin",
+            "firma": "Deutsches Herzzentrum München des Freistaates Bayern",
+            "arbeitgeberKundennummerHash": "bn5CwdYeYDrpmBNMlHKJ2z24od-Ojmq7n6YJLLoE-dQ=",
+            "referenznummer": "17378-107218X344861-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Facharzt/-ärztin - Innere Medizin"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior Typo3 Entwickler (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "JAHRESGEHALT",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 70000.0,
+            "gehaltsspanneBis": 90000.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Bahnhofstrasse",
+                        "plz": "80331",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.135582739,
+                    "laenge": 11.573975803
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-08-31"
+            },
+            "datumErsteVeroeffentlichung": "2026-02-12",
+            "aenderungsdatum": "2026-11-23T10:31:16.145",
+            "hauptberuf": "Softwareentwickler/in",
+            "firma": "recruitIT Consulting",
+            "arbeitgeberKundennummerHash": "xYjUznP9zwA9NK_HCB-YTcvl9M1p3McVDkgwXE57h4U=",
+            "referenznummer": "15240-k50661.3694-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Softwareentwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Pflegefachkraft (m/w/d) Hospiz",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 23.0,
+            "gehaltsspanneBis": 30.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80636",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.150808421,
+                    "laenge": 11.544141731
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2025-12-12",
+            "aenderungsdatum": "2026-11-20T07:27:55.026",
+            "hauptberuf": "Pflegefachmann/-frau (Altenpflege)",
+            "alternativBeruf1": "Pflegefachmann/-frau (Ausbildung)",
+            "alternativBeruf2": "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)",
+            "firma": "zeitconcept GmbH Personaldienstleistungen",
+            "arbeitgeberKundennummerHash": "-IesGoHdF054atnHh_mEpi97r5wKHNXBlendW6BoV_E=",
+            "referenznummer": "13247-42717-36186050176-0-S",
+            "entfernung": 2,
+            "alleBerufe": [
+                "Pflegefachmann/-frau (Altenpflege)",
+                "Pflegefachmann/-frau (Ausbildung)",
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior Systems Engineer – Business Applications - KI (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-16"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80331",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1355827,
+                    "laenge": 11.5739758
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "chiffrenummer": "69628",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-08-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-20",
+            "aenderungsdatum": "2026-11-16T09:51:12.066",
+            "hauptberuf": "Ingenieur/in - Technische Informatik",
+            "firma": "BWI GmbH",
+            "arbeitgeberKundennummerHash": "YllzIWAR0MdjVsi5dNGOXHuiLy55xF0e_EGmKFbGKr4=",
+            "referenznummer": "13509-00002111110001-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Ingenieur/in - Technische Informatik"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior Systems Engineer – Business Applications (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-15"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80331",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1355827,
+                    "laenge": 11.5739758
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "chiffrenummer": "67843",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-08-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-20",
+            "aenderungsdatum": "2026-11-15T07:31:15.747",
+            "hauptberuf": "Informatiker/in",
+            "firma": "BWI GmbH",
+            "arbeitgeberKundennummerHash": "YllzIWAR0MdjVsi5dNGOXHuiLy55xF0e_EGmKFbGKr4=",
+            "referenznummer": "13509-00002110a0f002-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Informatiker/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Personaldisponent (m/w/d) , München",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80335",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.145023722,
+                    "laenge": 11.554084596
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-08-31"
+            },
+            "datumErsteVeroeffentlichung": "2026-02-17",
+            "aenderungsdatum": "2026-11-23T10:32:08.975",
+            "hauptberuf": "Personaldienstleistungskaufmann/-frau",
+            "alternativBeruf1": "Personaldisponent/in",
+            "alternativBeruf2": "Personalberater/in",
+            "firma": "TP Personal Consult Erika Muster",
+            "arbeitgeberKundennummerHash": "IUp-8J3FzBqTcfTTuUQuVlCT_uOAfzChFipDYdr5Vy8=",
+            "referenznummer": "19149-k11134.1724-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Personaldienstleistungskaufmann/-frau",
+                "Personaldisponent/in",
+                "Personalberater/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Senior Systems Engineer – Business Applications (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-13"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80331",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.1355827,
+                    "laenge": 11.5739758
+                }
+            ],
+            "homeofficemoeglich": true,
+            "homeofficetyp": "NACH_VEREINBARUNG",
+            "chiffrenummer": "68996",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-07-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-07-20",
+            "aenderungsdatum": "2026-11-13T07:54:49.061",
+            "hauptberuf": "Fachinformatiker/in - Systemintegration",
+            "firma": "BWI GmbH",
+            "arbeitgeberKundennummerHash": "YllzIWAR0MdjVsi5dNGOXHuiLy55xF0e_EGmKFbGKr4=",
+            "referenznummer": "13509-00002110e9c001-S",
+            "entfernung": 1,
+            "alleBerufe": [
+                "Fachinformatiker/in - Systemintegration"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "(Junior) Software Developer (m/w/d) Go / Golang – Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-13",
+            "aenderungsdatum": "2026-11-24T07:25:00.236",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-7893b1db22ca47d1859-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Junior Software Engineer (m/w/d) Fullstack Mietwagen International",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Trappentreustraße 1-3",
+                        "plz": "80339",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.139692139,
+                    "laenge": 11.53500835
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-13"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-13",
+            "aenderungsdatum": "2026-11-24T07:24:59.922",
+            "hauptberuf": "Fullstack-Entwickler/in",
+            "firma": "CHECK24 Services Personal GmbH",
+            "arbeitgeberKundennummerHash": "ATlvyTemXbegu9lQNQ29igPMUF9O2QuFjimoEWazx40=",
+            "referenznummer": "20208-8a22ea36e2f44c05acf-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Fullstack-Entwickler/in"
+            ]
+        },
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Ergotherapeut (m/w/d) Teilzeit/Vollzeit",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-19"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "FESTGEHALT",
+            "festgehalt": 25.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "80634",
+                        "ort": "München",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.150467198,
+                    "laenge": 11.529806252
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-19"
+            },
+            "datumErsteVeroeffentlichung": "2026-03-26",
+            "aenderungsdatum": "2026-11-19T07:12:07.066",
+            "hauptberuf": "Ergotherapeut/in",
+            "firma": "zeitconcept GmbH München",
+            "arbeitgeberKundennummerHash": "3pFaf0YHnJFSQyO-O2kgSqO5IsDb6bffcnRjxN230cI=",
+            "referenznummer": "13247-43457-94956962615-0-S",
+            "entfernung": 3,
+            "alleBerufe": [
+                "Ergotherapeut/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 83,
+    "page": 1,
+    "size": 25,
+    "woOutput": {
+        "bereinigterOrt": "München",
+        "suchmodus": "UMKREISSUCHE",
+        "koordinaten": [
+            {
+                "lat": 48.1476759,
+                "lon": 11.5695622
+            }
+        ]
+    },
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 7,
+                "stunde": 32
+            },
+            "maxCount": 83
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 75,
+                "3": 7
+            },
+            "maxCount": 83
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 83
+            },
+            "maxCount": 83
+        },
+        "behinderung": {
+            "counts": {
+                "false": 71
+            },
+            "maxCount": 83
+        },
+        "pav": {
+            "counts": {
+                "false": 66,
+                "true": 17
+            },
+            "maxCount": 83
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 5,
+                "Bau- und Transportgeräteführung": 3,
+                "Bodenverlegung": 1,
+                "Elektrotechnik": 1,
+                "Energietechnik": 2,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 12,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 1,
+                "Feinwerk- und Werkzeugtechnik": 1,
+                "Holzbe- und -verarbeitung": 2,
+                "Human- und Zahnmedizin": 1,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Informatik": 5,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 1,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 6,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 4,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 2,
+                "Maler, Stuckateure, Bautenschutz": 1,
+                "Maschinenbau- und Betriebstechnik": 5,
+                "Mechatronik und Automatisierungstechnik": 1,
+                "Medizinisches Laboratorium": 1,
+                "Metallbau und Schweißtechnik": 1,
+                "Metallbearbeitung": 3,
+                "Nichtärztliche Therapie und Heilkunde": 1,
+                "Papier- und Verpackungstechnik": 1,
+                "Personalwesen und -dienstleistung": 6,
+                "Softwareentwicklung und Programmierung": 10,
+                "Steuerberatung": 1,
+                "Unternehmensorganisation und -strategie": 2,
+                "Ver- und Entsorgung": 1,
+                "Verkauf (ohne Produktspezialisierung)": 1
+            },
+            "maxCount": 83
+        },
+        "topberuf": {
+            "counts": {
+                "Fullstack-Entwickler/in": 6,
+                "Personaldienstleistungskaufmann/-frau": 6,
+                "Niederlassungsleiter/in": 3,
+                "Sozialpädagogische/r Assistent/in / Kinderpfleger/in": 5,
+                "Personaldisponent/in": 4,
+                "Personalberater/in": 3,
+                "Personalreferent/in": 3,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 3,
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin": 8,
+                "Erzieher/in": 8,
+                "Gesundheits- und Krankenpflegehelfer/in": 3,
+                "Pflegefachmann/-frau (Altenpflege)": 4,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 3,
+                "Altenpflegehelfer/in": 3,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 4,
+                "Fachlagerist/in": 3,
+                "Gabelstaplerfahrer/in": 3,
+                "Mechatroniker/in": 3,
+                "Industriemechaniker/in": 3
+            },
+            "scores": {
+                "Fullstack-Entwickler/in": 231810,
+                "Personaldienstleistungskaufmann/-frau": 32028,
+                "Niederlassungsleiter/in": 22299,
+                "Sozialpädagogische/r Assistent/in / Kinderpfleger/in": 17589,
+                "Personaldisponent/in": 14811,
+                "Personalberater/in": 11493,
+                "Personalreferent/in": 10591,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 10055,
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin": 9458,
+                "Erzieher/in": 7399,
+                "Gesundheits- und Krankenpflegehelfer/in": 3542,
+                "Pflegefachmann/-frau (Altenpflege)": 2054,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 1919,
+                "Altenpflegehelfer/in": 1766,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 1163,
+                "Fachlagerist/in": 785,
+                "Gabelstaplerfahrer/in": 428,
+                "Mechatroniker/in": 331,
+                "Industriemechaniker/in": 258
+            },
+            "maxCount": 83
+        },
+        "arbeitsort": {
+            "counts": {
+                "Sauerlach": 2,
+                "Oberhaching bei München": 2,
+                "Kirchheim bei München": 1,
+                "Anzing bei München": 1,
+                "Garching bei München": 2,
+                "München": 63,
+                "Starnberg": 2,
+                "Taufkirchen, Kreis München": 2,
+                "Brunnthal, Kreis München": 1,
+                "Grünwald, Kreis München": 2,
+                "Parsdorf": 1,
+                "Ottobrunn": 2,
+                "Dachau": 2
+            },
+            "maxCount": 83
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 2,
+                "14": 6,
+                "28": 16,
+                "7": 4,
+                "alle": 83
+            },
+            "maxCount": 83
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 83,
+                "1": 83,
+                "11": 83,
+                "12": 83,
+                "2": 83,
+                "3": 83,
+                "4": 83,
+                "5": 83,
+                "6": 83
+            },
+            "maxCount": 83
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "03044": 1,
+                "04109": 2,
+                "04317": 1,
+                "10115": 4,
+                "10117": 2,
+                "10553": 1,
+                "12489": 1,
+                "15344": 1,
+                "20148": 1,
+                "20355": 1,
+                "20459": 1,
+                "22587": 2,
+                "26655": 1,
+                "28307": 1,
+                "33602": 1,
+                "36043": 1,
+                "40213": 1,
+                "40468": 1,
+                "40474": 1,
+                "44139": 1,
+                "48268": 1,
+                "50667": 2,
+                "53119": 2,
+                "60311": 1,
+                "60327": 1,
+                "60486": 2,
+                "65760": 1,
+                "68159": 1,
+                "68219": 1,
+                "70173": 2,
+                "70629": 1,
+                "74388": 2,
+                "80331": 4,
+                "80333": 5,
+                "80335": 2,
+                "80337": 1,
+                "80339": 5,
+                "80634": 2,
+                "80636": 4,
+                "80686": 1,
+                "80796": 2,
+                "80804": 6,
+                "80807": 5,
+                "80939": 3,
+                "80997": 7,
+                "81369": 2,
+                "81377": 2,
+                "81477": 3,
+                "81673": 2,
+                "81737": 4,
+                "82024": 2,
+                "82031": 2,
+                "82041": 2,
+                "82054": 2,
+                "82319": 2,
+                "85055": 3,
+                "85221": 2,
+                "85521": 2,
+                "85551": 1,
+                "85599": 1,
+                "85646": 1,
+                "85649": 1,
+                "85748": 2,
+                "89075": 2,
+                "89231": 3,
+                "90402": 2,
+                "90425": 1,
+                "90471": 3,
+                "93059": 1
+            },
+            "maxCount": 83
+        },
+        "arbeitgeber": {
+            "counts": {
+                "AVENDIS GmbH": 1,
+                "Airbus Defence and Space GmbH": 1,
+                "BWI GmbH": 3,
+                "Baker Tilly Holding GmbH Wirtschaftsprüfungs- gesellschaft": 1,
+                "CHECK24 Services Personal GmbH": 5,
+                "CONTENS Software GmbH": 1,
+                "Deutsches Herzzentrum München des Freistaates Bayern": 1,
+                "EY Consulting GmbH": 1,
+                "Gebrüder Peters VerwaltungsGmbH": 3,
+                "Ideenkraftwerk GmbH": 1,
+                "MPI für Psych. Klinik": 6,
+                "Peagle GmbH": 1,
+                "R & D GmbH Bodenleger und Malermeisterbetrieb": 1,
+                "Schwesternschaft München vom B Roten Kreuz e. V.": 3,
+                "TKH Vertrieb IV GmbH & Co.KG": 1,
+                "TP Personal Consult Erika Muster": 6,
+                "Tesla Germany GmbH": 1,
+                "Wink Stanzwerkzeuge GmbH & Co.": 1,
+                "Zeitconcept private Arbeitsvermittlung": 9,
+                "puro Personaldienstleistung GmbH": 1,
+                "recruitIT Consulting": 1,
+                "zeitconcept GmbH Landshut": 18,
+                "zeitconcept GmbH München": 13,
+                "zeitconcept GmbH Personaldienstleistungen": 1,
+                "zeitconcept GmbH Personaldienstleistungen  ": 2
+            },
+            "maxCount": 83
+        },
+        "beruf": {
+            "counts": {
+                "Altenpflegehelfer/in": 3,
+                "Anlagenmechaniker/in": 2,
+                "Anlagenmechaniker/in - Sanitär-, Heizungs- und Klimatechnik": 1,
+                "Anlagenmechaniker/in - Versorgungstechnik": 1,
+                "Automobilmechaniker/in": 1,
+                "Bachelor Professional - IT (Softwareentwicklung)": 1,
+                "Bachelor Professional - IT (Systemintegration und Vernetzung)": 1,
+                "Backend-Entwickler/in": 1,
+                "Berufskraftfahrer/in": 1,
+                "Bodenleger/in": 1,
+                "CNC-Fachkraft/NC-Anwendungsfachmann/-frau": 2,
+                "Elektromechaniker/in": 1,
+                "Elektroniker/in - Automatisierungstechnik (Handwerk)": 1,
+                "Elektroniker/in - Energie- und Gebäudetechnik": 2,
+                "Elektroniker/in - Maschinen und Antriebstechnik (HwO)": 1,
+                "Entroster/in": 1,
+                "Ergotherapeut/in": 1,
+                "Erzieher/in": 8,
+                "Facharzt/-ärztin - Innere Medizin": 1,
+                "Fachinformatiker/in - Anwendungsentwicklung": 2,
+                "Fachinformatiker/in - Systemintegration": 2,
+                "Fachkaufmann/-frau - Personal": 1,
+                "Fachkraft - Lagerlogistik": 2,
+                "Fachkraft - Lagerwirtschaft": 1,
+                "Fachkraft - Metalltechnik - Konstruktionstechnik": 1,
+                "Fachlagerist/in": 3,
+                "Feinwerkmechaniker/in": 1,
+                "Fertigungsmechaniker/in": 1,
+                "Frontend-Entwickler/in": 1,
+                "Fullstack-Entwickler/in": 6,
+                "Gabelstaplerfahrer/in": 3,
+                "Gesundheits- und Krankenpflegehelfer/in": 3,
+                "Heilerziehungspfleger/in": 1,
+                "Helfer/in - Lagerwirtschaft, Transport": 2,
+                "Helfer/in - Malerei, Lackiererei": 1,
+                "Helfer/in - Metallbau": 1,
+                "Helfer/in - Metalloberflächenbearbeitung": 2,
+                "Helfer/in - stationäre Krankenpflege": 2,
+                "Holzmechaniker/in - Bauelemente, Holzpackmittel und Rahmen": 2,
+                "Holzmechaniker/in - Bauzubehörindustrie": 2,
+                "Industriekaufmann/-frau": 1,
+                "Industriemechaniker/in": 3,
+                "Industriemechaniker/in - Geräte- und Feinwerktechnik": 2,
+                "Industriemechaniker/in - Maschinen- und Systemtechnik": 1,
+                "Industriemechaniker/in - Produktionstechnik": 1,
+                "Informatiker/in": 2,
+                "Ingenieur/in - Technische Informatik": 1,
+                "Konstruktionsmechaniker/in": 1,
+                "Kraftfahrzeugmechatroniker/in - Personenkraftwagentechnik": 1,
+                "Lager- und Transportarbeiter/in": 2,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 4,
+                "Maschinen- und Anlagenführer/in - Metall-, Kunststofftechnik": 3,
+                "Mechatroniker/in": 3,
+                "Medizinisch-technische/r Assistent/in - Nuklearmedizin": 1,
+                "Medizinisch-technische/r Radiologieassistent/in": 1,
+                "Metallbauer/in - Konstruktionstechnik": 1,
+                "Niederlassungsleiter/in": 3,
+                "Packmitteltechnologe/-technologin": 1,
+                "Personalberater/in": 3,
+                "Personaldienstleistungskaufmann/-frau": 6,
+                "Personaldisponent/in": 4,
+                "Personalreferent/in": 3,
+                "Personalsachbearbeiter/in": 1,
+                "Pflegedienstleiter/in": 1,
+                "Pflegedirektor/in": 1,
+                "Pflegeexperte/-expertin - Stoma, Kontinenz und Wunde": 1,
+                "Pflegefachmann/-frau (Altenpflege)": 4,
+                "Pflegefachmann/-frau (Ausbildung)": 2,
+                "Pflegefachmann/-frau (Gesundheits- und Kinderkrankenpflege)": 3,
+                "Pflegefachmann/-frau (Gesundheits- und Krankenpflege)": 1,
+                "Pädagogische/r Assistent/in": 2,
+                "Software-Architect": 1,
+                "Softwareentwickler/in": 2,
+                "Sozialarbeiter/in / Sozialpädagoge/-pädagogin": 8,
+                "Sozialpädagogische/r Assistent/in / Kinderpfleger/in": 5,
+                "Stationsleiter/in - Kranken-/Alten-/Kinderkrankenpflege": 1,
+                "Steuerberater/in": 1,
+                "Tischler/in": 2,
+                "Transportgeräteführer/in": 1,
+                "Verkaufsberater/in": 1,
+                "Verkaufsfahrer/in": 1,
+                "Verkäufer/in": 1,
+                "Verpackungsmittelmechaniker/in": 1,
+                "Web Developer": 1,
+                "Zerspanungsmechaniker/in": 1,
+                "Zerspanungsmechaniker/in - Drehtechnik": 1
+            },
+            "maxCount": 83
+        },
+        "homeoffice": {
+            "counts": {
+                "prozentual": 1,
+                "nv_false": 1,
+                "nv_true": 5
+            },
+            "maxCount": 83
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 83,
+                "2": 2,
+                "4": 6
+            },
+            "maxCount": 91
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 81,
+                "true": 2
+            },
+            "maxCount": 83
+        },
+        "branche": {
+            "counts": {
+                "1": 1,
+                "11": 11,
+                "13": 5,
+                "15": 1,
+                "26": 1,
+                "27": 17,
+                "28": 35,
+                "7": 10,
+                "9": 2
+            },
+            "maxCount": 83
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 2,
+                "tz": 15,
+                "vz": 73
+            },
+            "maxCount": 83
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 80,
+                "26_11_01-26_12_01": 75,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 2
+            },
+            "maxCount": 83
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 48,
+                "true": 35
+            },
+            "maxCount": 83
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Softwareentwicklung und Programmierung": 10,
+                "Personalwesen und -dienstleistung": 6,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 12,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 2,
+                "Informatik": 5,
+                "Altenpflege": 5,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 6,
+                "Papier- und Verpackungstechnik": 1,
+                "Bodenverlegung": 1,
+                "Bau- und Transportgeräteführung": 3,
+                "Holzbe- und -verarbeitung": 2,
+                "Maschinenbau- und Betriebstechnik": 5,
+                "Medizinisches Laboratorium": 1,
+                "Feinwerk- und Werkzeugtechnik": 1,
+                "Metallbearbeitung": 3,
+                "Unternehmensorganisation und -strategie": 2,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 1,
+                "Maler, Stuckateure, Bautenschutz": 1,
+                "Ver- und Entsorgung": 1,
+                "Steuerberatung": 1
+            },
+            "scores": {
+                "Softwareentwicklung und Programmierung": 24849,
+                "Personalwesen und -dienstleistung": 6525,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 6111,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 5525,
+                "Informatik": 3145,
+                "Altenpflege": 1288,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 1081,
+                "Papier- und Verpackungstechnik": 454,
+                "Bodenverlegung": 377,
+                "Bau- und Transportgeräteführung": 357,
+                "Holzbe- und -verarbeitung": 330,
+                "Maschinenbau- und Betriebstechnik": 243,
+                "Medizinisches Laboratorium": 229,
+                "Feinwerk- und Werkzeugtechnik": 197,
+                "Metallbearbeitung": 90,
+                "Unternehmensorganisation und -strategie": 71,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 60,
+                "Maler, Stuckateure, Bautenschutz": 57,
+                "Ver- und Entsorgung": 42,
+                "Steuerberatung": 40
+            },
+            "maxCount": 83
+        }
+    }
+}
