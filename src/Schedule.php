@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Message\BackupErstellen;
+use App\Message\BaLaufStarten;
 use App\Message\Heartbeat;
 use App\Scheduler\Wochentermin;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -33,11 +34,17 @@ final readonly class Schedule implements ScheduleProviderInterface
     /** Standard für BACKUP_ZEITPLAN: Sonntag nachts (Konzept § 4.9) */
     public const string BACKUP_ZEITPLAN = 'sunday 03:00';
 
+    /** Standard für BA_LAUF_INTERVALL: regulärer BA-Lauf alle 3–4 Stunden (Konzept § 4.3) */
+    public const string BA_LAUF_INTERVALL = '4 hours';
+
     public function __construct(
         private CacheInterface $cache,
         /** Wochentag (englisch) und Uhrzeit des Backups in der Zeitzone von PHP, z. B. `sunday 03:00` */
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan = self::BACKUP_ZEITPLAN,
+        /** Abstand zwischen zwei regulären BA-Läufen als Angabe für DateInterval, z. B. `4 hours` */
+        #[Autowire(env: 'BA_LAUF_INTERVALL')]
+        private string $baLaufIntervall = self::BA_LAUF_INTERVALL,
     ) {
     }
 
@@ -50,6 +57,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->processOnlyLastMissedRun(true)
             ->add(RecurringMessage::every('5 minutes', new RedispatchMessage(new Heartbeat(), self::WORKER)))
             ->add(RecurringMessage::trigger(new Wochentermin($this->backupZeitplan), new RedispatchMessage(new BackupErstellen(), self::WORKER)))
+            ->add(RecurringMessage::every($this->baLaufIntervall, new RedispatchMessage(new BaLaufStarten(), self::WORKER)))
         ;
     }
 }

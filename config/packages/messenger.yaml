@@ -27,6 +27,10 @@ framework:
             Symfony\Component\Notifier\Message\SmsMessage: async
 
             App\Message\Heartbeat: async
+            # Regulärer BA-Lauf: jeder Schritt und jede Abfrage als eigene Message
+            App\Message\BaLaufStarten: async
+            App\Message\BaAbfrageSuchen: async
+            App\Message\BaAnzeigenZuordnen: async
 
 when@test:
     framework:

@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Message;
+
+/**
+ * Schritt 3 des regulären BA-Laufs: für die gefundenen Anzeigen einer Abfrage Details holen,
+ * normalisieren, Stellen zuordnen und den Quellenlauf abschließen.
+ */
+final readonly class BaAnzeigenZuordnen implements QuellenLaufNachricht
+{
+    /**
+     * @param list<array<mixed>> $eintraege    Einträge aus `ergebnisliste` der Suche, roh
+     * @param bool               $vollstaendig ob die Suche alle Treffer geliefert hat
+     * @param string|null        $fehler       Fehler der Suche (HTTP-Status, Timeout, kaputte Antwort)
+     */
+    public function __construct(
+        public int $quellenLaufId,
+        public array $eintraege,
+        public bool $vollstaendig,
+        public ?string $fehler,
+    ) {
+    }
+
+    public function quellenLaufId(): int
+    {
+        return $this->quellenLaufId;
+    }
+}
