@@ -26,6 +26,8 @@ Beim ersten Start installiert der `app`-Container die Composer-Abhängigkeiten, 
 | `scheduler` | Arbeitet den Zeitplan aus `src/Schedule.php` ab und reicht fällige Aufgaben an den Worker weiter |
 | `db` | PostgreSQL 18, Daten im Volume `db_data` |
 
+Die Datenbank-Backups liegen im Volume `backups` (in den Containern unter `/backups`), siehe „Backups“.
+
 `worker` und `scheduler` starten erst, wenn `app` mit `composer install` fertig ist, und warten dann, bis die Datenbank migriert ist (Log: „Warte auf die Datenbank-Migrationen …“).
 
 Anpassen per Umgebungsvariable beim Start:
@@ -33,7 +35,7 @@ Anpassen per Umgebungsvariable beim Start:
 - `APP_PORT`: Port auf dem Host (Standard `8080`)
 - `APP_UID` / `APP_GID`: deine Nutzer-ID, damit Dateien im Projektordner dir gehören (Standard `1000`). Weicht deine ab: `APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build`
 
-Stoppen mit `docker compose down`, Datenbank mitlöschen mit `docker compose down -v`.
+Stoppen mit `docker compose down`. `docker compose down -v` löscht die Datenbank **und die Backups** (beides sind Volumes).
 
 ## Konfiguration
 
@@ -45,6 +47,8 @@ APP_SECRET=<zufälliger Wert, z. B. aus: openssl rand -hex 16>
 
 Weitere Einstellungen in `.env`:
 
+- `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
+- `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
@@ -111,6 +115,42 @@ docker compose restart worker scheduler
 ```
 
 Sonst beenden sie sich nach einer Stunde (oder 256 MB Speicher) und Docker startet sie neu. Bei `docker compose stop` schließt der Worker die laufende Message noch ab.
+
+## Backups
+
+Der Scheduler sichert die Datenbank einmal pro Woche (Standard Sonntag 03:00, `BACKUP_ZEITPLAN`) mit `pg_dump` im komprimierten Custom-Format nach `/backups/jobfinder-<Datum>-<Uhrzeit>.dump` (Volume `backups`). Die letzten 4 Dumps bleiben, ältere löscht das nächste erfolgreiche Backup. Ein fehlgeschlagenes Backup löscht nichts. Die Statusseite zeigt das letzte Backup und warnt, wenn es fehlgeschlagen oder älter als 8 Tage ist.
+
+Die Dumps liegen auf demselben Rechner wie die Datenbank. Sie helfen gegen Fehlbedienung, nicht gegen einen Plattenschaden. Ein externes Ziel kommt mit der Hosting-Entscheidung.
+
+Sofort sichern (z. B. vor einem Update):
+
+```bash
+docker compose exec -u www-data app bin/console app:backup
+```
+
+Vorhandene Backups ansehen:
+
+```bash
+docker compose exec -u www-data app bin/console app:backup:wiederherstellen
+```
+
+Wiederherstellen ersetzt den **gesamten** Inhalt der Datenbank durch den Stand des Backups. Alles, was danach dazukam, ist weg, auch die Protokolle dieses und späterer Backups auf der Statusseite (die Dateien selbst bleiben):
+
+```bash
+docker compose stop worker scheduler
+docker compose exec -u www-data app bin/console app:backup:wiederherstellen jobfinder-2026-11-29-030000.dump
+docker compose exec -u www-data app bin/console doctrine:migrations:migrate
+docker compose start worker scheduler
+```
+
+Der Befehl fragt vorher nach (ohne Rückfrage: `--force`). Er spielt den Dump in einer Transaktion ein: Scheitert er, bleibt die Datenbank, wie sie war. `doctrine:migrations:migrate` danach bringt ein älteres Backup auf den Stand des Codes. Statt eines Namens aus `/backups` geht auch ein Pfad zu einer Dump-Datei im Container.
+
+Einen Dump vom Host holen oder dorthin kopieren:
+
+```bash
+docker compose cp app:/backups/jobfinder-2026-11-29-030000.dump .
+docker compose cp jobfinder-2026-11-29-030000.dump app:/backups/
+```
 
 ## Prüfen
 

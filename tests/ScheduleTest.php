@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Message\BackupErstellen;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
 use App\Schedule;
@@ -59,23 +60,75 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(Heartbeat::class, [...$async->all()][0]->getMessage());
     }
 
+    public function testBackupLaeuftStandardmaessigSonntagNachts(): void
+    {
+        $trigger = self::nachricht(BackupErstellen::class)->getTrigger();
+
+        // In der Zeitzone von PHP (im Container Europe/Berlin); 25.11.2026 ist ein Mittwoch
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-11-25 10:00:00'));
+        self::assertNotNull($erster);
+        self::assertSame('2026-11-29 03:00 Sun', $erster->format('Y-m-d H:i D'));
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame('2026-12-06 03:00', $zweiter->format('Y-m-d H:i'));
+    }
+
+    public function testBackupZeitplanIstEinstellbar(): void
+    {
+        $trigger = self::nachricht(BackupErstellen::class, new Schedule(new ArrayAdapter(), 'wednesday 22:30'))->getTrigger();
+
+        $naechster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-11-25 10:00:00'));
+
+        self::assertNotNull($naechster);
+        self::assertSame('2026-11-25 22:30', $naechster->format('Y-m-d H:i'));
+    }
+
+    public function testDerContainerNimmtDenBackupZeitplanAusDerUmgebung(): void
+    {
+        self::bootKernel();
+        $schedule = self::getContainer()->get(Schedule::class);
+
+        self::assertSame('wöchentlich, '.Schedule::BACKUP_ZEITPLAN, (string) self::nachricht(BackupErstellen::class, $schedule)->getTrigger());
+    }
+
+    public function testSchedulerReichtDasBackupAnDenWorkerWeiter(): void
+    {
+        $backup = self::nachricht(BackupErstellen::class);
+        $kontext = new MessageContext('default', $backup->getId(), $backup->getTrigger(), new \DateTimeImmutable());
+
+        $messages = [...$backup->getMessages($kontext)];
+
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(BackupErstellen::class, $messages[0]->envelope);
+    }
+
     private static function heartbeat(): RecurringMessage
     {
-        $nachrichten = (new Schedule(new ArrayAdapter()))->getSchedule()->getRecurringMessages();
+        return self::nachricht(Heartbeat::class);
+    }
 
-        $heartbeats = array_values(array_filter($nachrichten, static function (RecurringMessage $nachricht): bool {
+    /**
+     * @param class-string $klasse
+     */
+    private static function nachricht(string $klasse, ?Schedule $schedule = null): RecurringMessage
+    {
+        $nachrichten = ($schedule ?? new Schedule(new ArrayAdapter()))->getSchedule()->getRecurringMessages();
+
+        $treffer = array_values(array_filter($nachrichten, static function (RecurringMessage $nachricht) use ($klasse): bool {
             $kontext = new MessageContext('default', $nachricht->getId(), $nachricht->getTrigger(), new \DateTimeImmutable());
             foreach ($nachricht->getMessages($kontext) as $message) {
                 $inhalt = $message instanceof RedispatchMessage ? $message->envelope : $message;
-                if ($inhalt instanceof Heartbeat) {
+                if ($inhalt instanceof $klasse) {
                     return true;
                 }
             }
 
             return false;
         }));
-        self::assertCount(1, $heartbeats);
+        self::assertCount(1, $treffer);
 
-        return $heartbeats[0];
+        return $treffer[0];
     }
 }

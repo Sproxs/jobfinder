@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Message\BackupErstellen;
 use App\Message\Heartbeat;
+use App\Scheduler\Wochentermin;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
@@ -27,8 +30,14 @@ final readonly class Schedule implements ScheduleProviderInterface
     /** Transport, den der Container `worker` abarbeitet */
     private const string WORKER = 'async';
 
+    /** Standard für BACKUP_ZEITPLAN: Sonntag nachts (Konzept § 4.9) */
+    public const string BACKUP_ZEITPLAN = 'sunday 03:00';
+
     public function __construct(
         private CacheInterface $cache,
+        /** Wochentag (englisch) und Uhrzeit des Backups in der Zeitzone von PHP, z. B. `sunday 03:00` */
+        #[Autowire(env: 'BACKUP_ZEITPLAN')]
+        private string $backupZeitplan = self::BACKUP_ZEITPLAN,
     ) {
     }
 
@@ -40,6 +49,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->stateful($this->cache)
             ->processOnlyLastMissedRun(true)
             ->add(RecurringMessage::every('5 minutes', new RedispatchMessage(new Heartbeat(), self::WORKER)))
+            ->add(RecurringMessage::trigger(new Wochentermin($this->backupZeitplan), new RedispatchMessage(new BackupErstellen(), self::WORKER)))
         ;
     }
 }
