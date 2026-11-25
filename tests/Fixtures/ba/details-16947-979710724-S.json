@@ -1,0 +1,49 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "IT Cloud Engineer  (d/m/w)",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "#### Über uns\n\nAirbus pioneers sustainable aerospace for a safe and united world. The Company constantly innovates to provide efficient and technologically-advanced solutions in aerospace, defence, and connected services. In commercial aircraft, Airbus offers modern and fuel-efficient airliners and associated services. Airbus is also a European leader in defence and security and one of the world's leading space businesses. In helicopters, Airbus provides the most efficient civil and military rotorcraft solutions and services worldwide.\n\n#### Tätigkeitsbeschreibung\n\nFür Airbus Defence and Space in Ottobrunn suchen wir für den Bereich „Welfare Devops“ einen IT Cloud Engineer (d/m/w).\n\nWir betreiben weltweit IT-Infrastrukturen und sichere Kommunikationsnetze für unsere Kunden.\n\n**Dein Profil**\n\nDu bist Fachexperte für Softwareentwicklung im Fokus auf Web-Applikationen. Du hast Ideen zur Implementierung neuer Technologien und kannst diese anhand von technischen Anforderungen bewerten. Du bist kreativ und lösungsorientiert und findest auch zu komplexen Anforderungen funktionierende Lösungen. Du besitzt das übertragbare KnowHow über neu entstandene Technologien, sowie die Fähigkeit zukünftige IT Strategien mit zu entwickeln.\n\n## **Dein Standort**\n\nUnser Standort ist nur einen Katzensprung von München, der schönen Hauptstadt von Bayern, entfernt. Du magst Sport und andere Outdoor-Aktivitäten? Die Alpen und der Starnberger See sind in einer Stunde zu erreichen und bieten eine Vielzahl von Freizeitaktivitäten.\n\n\n## **Deine Vorteile**\n\n- Attraktive Vergütung und Sonderzahlungen\n- 30 Tage Urlaub und zusätzliche freie Tage für besondere Anlässe\n- Hervorragende Weiterbildungsmöglichkeiten und tolle Entwicklungsperspektiven\n- Sonderleistungen: arbeitgeberfinanzierte Altersvorsorge, Mitarbeiteraktienoptionen, vergünstigtes Auto Leasing, Sonderkonditionen bei Versicherungen, Fahrtkostenzuschuss, Mitarbeitervorteile bei kooperierenden Unternehmen\n- Vor-Ort-Einrichtungen: standortnaher Kindergarten, Vertrauensarzt für Vorsorgeuntersuchungen und andere gesundheitsbezogene Dienstleistungen, Kantine und Cafeteria, Reinigung, Fitness Studio\n\n**Deine Hauptaufgab**en\n\n- Betrieb und Weiterentwicklung der selbstgehosteten On-Prem-Kubernetes-Plattform (Rancher, Fleet, RKE2, GitOps)\n- Definition von Plattform-Standards, Best Practices für Deployment, Betrieb und Security\n- Konzeption und Betrieb von Storage-Anbindungen\n- Architektur und Betrieb von Secrets- und Identity-Management (OpenBao/Vault, Keycloak, External Secrets Operator)\n- Fachliche Steuerung der In-House-Softwareentwicklung: Design, Qualität und Deployment eigener Services\n- Aufbau und Governance von CI/CD-Pipelines sowie Artefakt-/Registry-Management (GitLab Runner, Nexus)\n- Betrieb und Weiterentwicklung für Backup/Restore/Disaster Recovery (Velero) und Security-Hardening\n\nDeine Kenntnisse und Qualifikationen\n\n- Abgeschlossenes Studium der Informatik oder vergleichbare Qualifikation bzw. gleichwertige berufliche Kenntnisse\n- Mehrjährige, Erfahrung im produktiven Betrieb von Kubernetes-Umgebungen notwendig (idealerweise selbstgehostet)\n- Fundierte Kenntnisse in GitOps (Fleet), Infrastructure as Code (Terraform) und CI/CD erforderlich\n- Kenntnisse in Secrets Management (Vault/OpenBao) und IAM (Keycloak, OIDC/OAuth) erforderlich\n- Sicherer Umgang mit mindestens einer Systemsprache (JavaScript, Python, PHP) sowie Scripting (Bash) von Vorteil\n- Verständnis von Storage-Architekturen und CSI-Anbindung\n- Erfahrung mit Security-Hardening und Netzwerksegmentierung\n- Sprachkenntnisse: Deutsch fließend, Englisch fortgeschritten\n- Du bringst Sinn für Humor mit und freust Dich auf die Zusammenarbeit in einem dynamischen und jungen Team\n\nFür diese Stelle ist eine Sicherheitsüberprüfung erforderlich oder es muss die Möglichkeit einer Überprüfung durch die anerkannten Behörden bestehen.\n\nBitte bewirb Dich für diese Stelle auf unserer Karriereseite ([www.airbus.com](https://www.google.com/search?q=https%3A%2F%2Fwww.airbus.com))\n\nDiese Stelle erfordert ein Bewusstsein für potenzielle Compliance-Risiken und eine Verpflichtung zu integrem Verhalten als Grundlage für den Erfolg, den Ruf und das nachhaltige Wachstum des Unternehmens.\n\nThis job requires an awareness of any potential compliance risks and a commitment to act with integrity, as the foundation for the Company’s success, reputation and sustainable growth\n\nBy submitting your CV or application you are consenting to Airbus using and storing information about you for monitoring purposes relating to your application or future employment. This information will only be used by Airbus.  \nAirbus is committed to achieving workforce diversity and creating an inclusive working environment. We welcome all applications irrespective of social and cultural background, age, gender, disability, sexual orientation or religious belief.\n\nAt Airbus, we support you to work, connect and collaborate more easily and flexibly. Wherever possible, we foster flexible working arrangements to stimulate innovative thinking.",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-01"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "ort": "München",
+                "region": "BAYERN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 48.1521044,
+            "laenge": 11.5502024
+        }
+    ],
+    "homeofficemoeglich": true,
+    "homeofficetyp": "ANGABE_IN_PROZENT",
+    "homeofficeprozent": 40,
+    "chiffrenummer": "JR10449365",
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-12"
+    },
+    "datumErsteVeroeffentlichung": "2026-10-28",
+    "aenderungsdatum": "2026-11-12T09:59:56.892",
+    "istBetreut": true,
+    "hauptberuf": "Bachelor Professional - IT (Systemintegration und Vernetzung)",
+    "alternativBeruf1": "Bachelor Professional - IT (Softwareentwicklung)",
+    "firma": "Airbus Defence and Space GmbH",
+    "arbeitgeberKundennummerHash": "2rF9dc2HwgkKVzmjrNI8YzrosEXxFepAyvzG2Mf95kk=",
+    "allianzpartnerUrl": "www.airbus.com",
+    "allianzpartnerName": "Airbus Defence and Space GmbH",
+    "referenznummer": "16947-979710724-S"
+}

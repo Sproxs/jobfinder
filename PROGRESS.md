@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Noch keine Stellen oder Quellen, Suchprofile wirken noch nicht.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Noch keine Stellen oder Quellen-Adapter, Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -29,6 +29,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
 - 24.11.2026: #5 Lebenslauf als PDF hochladen (PR #23)
 - 24.11.2026: #6 Suchprofile verwalten (PR #25)
+- 24.11.2026: #7 BA-Testdaten gesichert (`app:ba:probe`, `tests/Fixtures/ba/`), BA in `docs/quellen.md` live geprüft (PR #26)
 - 25.11.2026: #8 Messenger, Scheduler und Statusseite (PR #28)
 
 ## Abweichungen vom Konzept
@@ -102,6 +103,23 @@ Kleine Entscheidungen aus PR #25 (#6):
 - Routen: `/suchprofile` (Liste, nach Name sortiert), `/suchprofile/neu`, `/suchprofile/{id}/bearbeiten`, `POST /suchprofile/{id}/umschalten`, `POST /suchprofile/{id}/loeschen` (beide mit CSRF, ungültiges Token → 403). Fremde Suchprofile ergeben 404. Link „Suchprofile“ in der Navigation.
 - Formulardaten laufen über `SuchprofilAngaben` (Validierungsregeln), gespeichert über den Service `SuchprofilBearbeitung`
 
+Kleine Entscheidungen aus PR #26 (#7):
+- Zugriff auf die BA über das Interface `BaJobsuche` (`suche(parameter, version)`, `details(referenznummer)`), Implementierung `HttpBaJobsuche`. Sie liefert die Antwort roh zurück, auch bei 4xx/5xx; nur Netzwerkfehler werfen. 1 Sekunde Abstand zwischen Anfragen (pro Prozess, eigene Drossel, nicht die von Nominatim), Timeout 20 s. Der API-Key steht als Konstante im Code, weil er öffentlich bekannt ist.
+- `app:ba:probe [--ziel=…]` ruft eine feste Auswahl ab (Service `BaProbe`): 8 Suchen (darunter v4 und eine ungültige `size`), Details für die ersten 6 verschiedenen Referenznummern aus den Suchen, eine unbekannte Anzeige und 5 große Suchen (`size=100`) für `verguetung.json`. Er endet mit Fehler, wenn weniger als 5 Details oder 20 Vergütungsangaben zusammenkommen.
+- Fixtures: JSON-Antworten werden dekodiert, anonymisiert und neu formatiert abgelegt (eingerückt, Umlaute und `/` unmaskiert, `50000.0` bleibt Kommazahl, `{}` bleibt Objekt). Nicht-JSON-Antworten liegen roh als `.txt`. `abrufe.json` listet jede Datei mit Pfad, Status und Content-Type; ein neuer Lauf löscht nur die dort gelisteten Dateien.
+- `verguetung.json` zählt die verschiedenen Kombinationen der strukturierten Felder (`verguetungsangabe`, `artDerVerguetung`, `gehaltsspanneVon/Bis`, `festgehalt`), weil es das Freitextfeld `verguetung` aus dem Ticket nicht mehr gibt.
+- Service `Testdaten\Anonymisierung` (für alle künftigen Fixtures aus echten Antworten und Mails): ersetzt Mailadressen durch `kontakt@example.org`, Telefonnummern (ab 7 Ziffern mit Vorwahl, auch über Zeilenumbrüche) durch `+49 000 0000000` und Namen nach „Frau/Herr“, „Ansprechpartner(in)/Ansprechperson/Kontaktperson“, in Bildnachweisen („Bild …: @ <Name>“, „Foto: <Name>“, „© <Name>“) und in „ich bin <Vorname>“ durch „Erika Muster“; ein so erkannter Name wird im ganzen Text ersetzt. Dazu kommt eine feste Liste häufiger deutscher Vornamen: Vorname + großgeschriebener Nachname wird überall ersetzt, auch in Firmennamen, ein Vorname allein nicht. Ersetzt werden Werte und Objektschlüssel (die BA-Facetten zählen Arbeitgeber unter ihrem Namen). Firmennamen ohne Personennamen und Firmenadressen bleiben.
+- `BaFixturesTest` prüft die abgelegten Dateien: Jede ist ein Fixpunkt der Anonymisierung, alle geforderten Abrufe sind da, mindestens 20 Vergütungsangaben.
+
+Vom PO entschieden (PR #26, #7), im Konzept § 4.3, § 4.5, § 5 und in `docs/quellen.md` nachgezogen:
+- BA-Details werden weiter für jede neue Anzeige geholt (Beschreibung, Vermittler-Flags), obwohl Titel, Firma, Orte, Vergütung und Homeoffice schon in der Suche stehen.
+- Gehalt aus den strukturierten Feldern statt Regex auf `verguetung`. Bei einer Spanne zählt gegen das Mindestgehalt der obere Wert. Stundenlöhne werden mit × 40 h × 52 Wochen hochgerechnet und gekennzeichnet (`Stelle.gehalt_hochgerechnet`).
+- Kein Homeoffice-Filter in der Abfrage (`arbeitszeit=ho` liefert nichts); `homeofficemoeglich: true` setzt „Homeoffice möglich“, sonst unbekannt. `nur remote` fragt deutschlandweit ab, mit Seitenlimit. `Anzeige.aus_homeoffice_abfrage` entfällt.
+- Branche ist bei BA-Anzeigen unbekannt und schließt nicht aus.
+- Die Vermittler-Flags der Details machen eine Anzeige zusätzlich zur Abfrage zur Vermittlerstelle (`Stelle.ist_vermittlerstelle`).
+- Abfragen mit mehr als 10.000 Treffern werden für den Voll-Abgleich aufgeteilt (#27).
+- Firmennamen, die einen Personennamen enthalten (Einzelunternehmen wie „… Consult Vorname Nachname“), werden in Fixtures anonymisiert wie andere Namen (in `CLAUDE.md` nachgezogen).
+
 Kleine Entscheidungen aus PR #28 (#8):
 - Neue Produktions-Abhängigkeit `symfony/scheduler` (im Ticket genannt). Zeitplan in `src/Schedule.php` (`#[AsSchedule]`, Zeitplan `default`), zustandsbehaftet über `cache.app`; verpasste Läufe werden nur einmal nachgeholt.
 - Der Scheduler führt Aufgaben nicht selbst aus: Er reicht sie als `RedispatchMessage` ausdrücklich an den Transport `async` weiter, der Worker verarbeitet sie. So gelten Wiederholungen und Failure-Transport auch für zeitgesteuerte Aufgaben. (Ohne Transportnamen verarbeitet der Scheduler die Message selbst, das Routing greift dann nicht; `ScheduleTest` prüft das.)
@@ -121,7 +139,9 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 ## Bekannte Lücken
 
 - Das Docker-Setup ist nur für die Entwicklung gedacht (Quellcode eingebunden, `APP_ENV=dev`). Ein Produktions-Image fehlt noch.
-- Antworten der Quellen und Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Für die BA ist das das erste Ticket in M2.
+- Antworten von Arbeitnow, Adzuna und die Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Die BA ist geprüft (#7).
+- Die Anonymisierung erkennt Namen nur in typischen Wendungen. Neue Fixtures aus echten Antworten muss ein Mensch vor dem Commit durchsehen (`app:ba:probe` erinnert daran).
+- Unter Windows ohne Docker (PHP direkt auf dem Host) schlagen die beiden Tests von `PasswortZuruecksetzenCommandTest` fehl: Symfony liest verdeckte Eingaben dort nicht aus dem Test-Input. Im Container und in der CI laufen sie.
 - Tickets für M3–M6 sind noch nicht geschrieben.
 - Die Nominatim-Drossel gilt pro Prozess. Laufen Worker und Konsolenbefehl gleichzeitig, können es zusammen mehr als 1 Anfrage/s werden (wichtig ab asynchronem Geocoding).
 - Einträge mit „kein Treffer“ im Ortscache werden nie neu angefragt.

@@ -1,0 +1,25 @@
+{
+    "maxErgebnisse": 0,
+    "page": 1,
+    "size": 25,
+    "woOutput": {
+        "bereinigterOrt": "München",
+        "suchmodus": "UMKREISSUCHE",
+        "koordinaten": [
+            {
+                "lat": 48.1476759,
+                "lon": 11.5695622
+            }
+        ]
+    },
+    "facetten": {
+        "arbeitszeit": {
+            "counts": {
+                "snw": 2,
+                "tz": 15,
+                "vz": 73
+            },
+            "maxCount": 83
+        }
+    }
+}

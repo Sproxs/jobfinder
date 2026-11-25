@@ -66,7 +66,7 @@ Nach der Antwort ziehst du die Doku im selben PR nach.
 - **Schemaänderungen** ausschließlich über Doctrine-Migrations. Jede generierte Migration wird gelesen und bei Bedarf korrigiert.
 - **Externe Dienste** (Quellen, Nominatim, LLM) nur über ihren eigenen Service mit Interface. Tests laufen ohne Netz gegen Fixtures oder Test-Doubles. Drosselung und Limits laut `docs/quellen.md`.
 - **LLM-Prompts** liegen als Dateien unter `prompts/`. Jede inhaltliche Änderung erhöht die `prompt_version`.
-- **Fixtures** aus echten Antworten und Mails werden vor dem Commit anonymisiert: Namen, Mailadressen und Telefonnummern ersetzen.
+- **Fixtures** aus echten Antworten und Mails werden vor dem Commit anonymisiert: Namen (auch in Firmennamen und Bildnachweisen), Mailadressen und Telefonnummern ersetzen.
 - **Secrets** stehen nur in `.env.local`. `.env` enthält Platzhalter.
 
 ## Commits und PRs
