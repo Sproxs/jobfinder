@@ -26,6 +26,29 @@
             <p class="zahl{{ status.fehlgeschlageneMessages > 0 ? ' fehler' : '' }}">{{ status.fehlgeschlageneMessages }}</p>
             <p class="gedaempft">Nach drei Wiederholungen im Failure-Transport. Ansehen mit <code>messenger:failed:show</code>, erneut ausführen mit <code>messenger:failed:retry</code> (siehe README).</p>
         </section>
+
+        <section class="karte" id="backup">
+            <h2>Backup</h2>
+            {% set backup = status.letztesBackup %}
+            {% if backup is null %}
+                <p>Noch kein Backup.</p>
+            {% elseif backup.istErfolgreich() %}
+                <p>Letztes Backup: {{ backup.gestartet|date('d.m.Y H:i') }} Uhr</p>
+                <p class="gedaempft"><code>{{ backup.datei }}</code>, {{ backup.groesse|dateigroesse }}</p>
+            {% else %}
+                <p class="hinweis fehler">Letztes Backup am {{ backup.gestartet|date('d.m.Y H:i') }} Uhr fehlgeschlagen.</p>
+                <p class="fehlertext">{{ backup.fehler }}</p>
+                {% if status.letztesErfolgreichesBackup %}
+                    <p>Letztes erfolgreiches Backup: {{ status.letztesErfolgreichesBackup.gestartet|date('d.m.Y H:i') }} Uhr</p>
+                {% else %}
+                    <p>Noch kein erfolgreiches Backup.</p>
+                {% endif %}
+            {% endif %}
+            {% if backup and backup.istErfolgreich() and status.backupWarnung %}
+                <p class="hinweis fehler">Das letzte Backup ist älter als {{ backup_tage }} Tage. Laufen <code>scheduler</code> und <code>worker</code>?</p>
+            {% endif %}
+            <p class="gedaempft">Nächstes Backup: {{ status.naechstesBackup|date('d.m.Y H:i') }} Uhr. Sofort sichern mit <code>app:backup</code>, wiederherstellen mit <code>app:backup:wiederherstellen</code> (siehe README).</p>
+        </section>
     </div>
 
     <section class="karte" id="quellenlaeufe">
