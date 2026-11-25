@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen; noch keine Stellen oder Quellen, Suchprofile wirken noch nicht.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Noch keine Stellen oder Quellen, Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -8,7 +8,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 |---|---|
 | Konzept Phase 1 | fertig |
 | M1 – Fundament | in Arbeit |
-| M2 – Erste Quelle | offen |
+| M2 – Erste Quelle | in Arbeit |
 | M3 – Sichten & Liste | offen |
 | M4 – Bewerten | offen |
 | M5 – Mehr Quellen | offen |
@@ -29,6 +29,7 @@ Stand: 24.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 24.11.2026: #4 Kandidatenprofil und Wohnort (PR #22)
 - 24.11.2026: #5 Lebenslauf als PDF hochladen (PR #23)
 - 24.11.2026: #6 Suchprofile verwalten (PR #25)
+- 25.11.2026: #8 Messenger, Scheduler und Statusseite (PR #28)
 
 ## Abweichungen vom Konzept
 
@@ -101,6 +102,20 @@ Kleine Entscheidungen aus PR #25 (#6):
 - Routen: `/suchprofile` (Liste, nach Name sortiert), `/suchprofile/neu`, `/suchprofile/{id}/bearbeiten`, `POST /suchprofile/{id}/umschalten`, `POST /suchprofile/{id}/loeschen` (beide mit CSRF, ungültiges Token → 403). Fremde Suchprofile ergeben 404. Link „Suchprofile“ in der Navigation.
 - Formulardaten laufen über `SuchprofilAngaben` (Validierungsregeln), gespeichert über den Service `SuchprofilBearbeitung`
 
+Kleine Entscheidungen aus PR #28 (#8):
+- Neue Produktions-Abhängigkeit `symfony/scheduler` (im Ticket genannt). Zeitplan in `src/Schedule.php` (`#[AsSchedule]`, Zeitplan `default`), zustandsbehaftet über `cache.app`; verpasste Läufe werden nur einmal nachgeholt.
+- Der Scheduler führt Aufgaben nicht selbst aus: Er reicht sie als `RedispatchMessage` ausdrücklich an den Transport `async` weiter, der Worker verarbeitet sie. So gelten Wiederholungen und Failure-Transport auch für zeitgesteuerte Aufgaben. (Ohne Transportnamen verarbeitet der Scheduler die Message selbst, das Routing greift dann nicht; `ScheduleTest` prüft das.)
+- Heartbeat (`App\Message\Heartbeat`) alle 5 Minuten; der Worker schreibt den Zeitpunkt (ISO 8601 mit Zeitzone) in die Einstellung `scheduler_heartbeat`, statt in eine eigene Tabelle. Die Statusseite warnt, wenn er älter als 15 Minuten ist oder fehlt.
+- Wiederholungen: 3 Versuche nach 1 s, 2 s, 4 s (Werte aus dem Flex-Rezept, `delay` jetzt ausdrücklich), danach Transport `failed`. In der Testumgebung ohne Wartezeit.
+- Tabelle `messenger_messages` per Migration (zusammen mit `quellen_lauf`); `auto_setup=0` bleibt. Postgres LISTEN/NOTIFY braucht keinen Trigger, der Transport schickt `pg_notify` beim Senden selbst.
+- `QuellenLauf.quelle` ist vorerst ein String (höchstens 50 Zeichen, z. B. `ba`); ein Enum für Quellen kommt mit den Adaptern. `art` ist das Enum `QuellenLaufArt` (`regulaer`, `voll_abgleich`), `abfrage` ein lesbarer Text oder leer. Ein Lauf ist offen, bis `beenden()` ihn abschließt; ein Lauf mit Fehler ist nie vollständig. Index auf `gestartet`.
+- Statusseite `/status` für alle Angemeldeten (die Daten sind global), Link „Status“ in der Navigation. Sie zeigt die letzten 50 Quellenläufe, neueste zuerst; offene Läufe als „läuft oder abgebrochen“. Breiteres Layout über den Block `inhalt_klasse` in `base.html.twig`.
+- Container `worker` und `scheduler` nutzen das Image von `app` (`jobfinder-app`) und starten über `docker/consume.sh` (`jobfinder-consume <transport>`) als `www-data`: erst warten, bis `doctrine:migrations:up-to-date` passt, dann `messenger:consume -vv --time-limit=3600 --memory-limit=256M`, `restart: unless-stopped`. Sie starten erst, wenn `app` healthy ist; `app` hat dafür einen Healthcheck (Composer-Installation samt Skripten fertig).
+- PHP-Erweiterung `pcntl` im Image, damit der Worker bei `docker compose stop` die laufende Message noch abschließt.
+- CI-Smoke-Test: `--wait-timeout 600` (wartet jetzt auf den Healthcheck statt einer eigenen Schleife), neuer Schritt prüft, dass `worker` und `scheduler` konsumieren, ohne Neustart, und der Heartbeat im Zeitplan steht.
+- Der Konsolen-Handler von Monolog (dev) zeigt keine Deprecations mehr, damit die Logs von `worker` und `scheduler` lesbar bleiben; in `var/log/dev.log` stehen sie weiter.
+- `TestzustandZuruecksetzen` leert zusätzlich `messenger_messages`. Ein Test-Handler, der immer scheitert, ist nur in der Testumgebung registriert (`config/services.yaml`, `when@test`).
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -110,7 +125,11 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Tickets für M3–M6 sind noch nicht geschrieben.
 - Die Nominatim-Drossel gilt pro Prozess. Laufen Worker und Konsolenbefehl gleichzeitig, können es zusammen mehr als 1 Anfrage/s werden (wichtig ab asynchronem Geocoding).
 - Einträge mit „kein Treffer“ im Ortscache werden nie neu angefragt.
-- Die Tabelle `messenger_messages` für den Doctrine-Transport des Messengers fehlt noch (`auto_setup=0`). `doctrine:schema:validate` meldet deshalb „nicht synchron“, und `doctrine:migrations:diff` schlägt sie jedes Mal vor. Sie kommt mit dem ersten Ticket, das den Messenger nutzt.
+- Quellenläufe werden nie gelöscht; die Tabelle `quellen_lauf` wächst mit jedem Lauf.
+- Fehlgeschlagene Messages lassen sich nur per Konsole ansehen und erneut ausführen, nicht auf der Statusseite.
+- Auf der Statusseite fehlen noch letztes Backup (#16), LLM-Verbrauch (M4) und unverarbeitete Mails (M6).
+- Worker und Scheduler laden geänderten Code erst nach einem Neustart (`docker compose restart worker scheduler`) oder spätestens nach einer Stunde.
+- Der Zustand des Zeitplans liegt in `cache.app`; `cache:clear` setzt ihn zurück, der Zeitplan beginnt dann neu.
 - Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
 - Der Wohnort wird beim Speichern synchron geocodiert. Ist der Ort nicht im Ortscache und hängt Nominatim, wartet das Speichern bis zu 10 s (Timeout).
 - Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.

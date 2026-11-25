@@ -22,7 +22,11 @@ Beim ersten Start installiert der `app`-Container die Composer-Abhängigkeiten, 
 | Container | Inhalt |
 |---|---|
 | `app` | PHP 8.5 (FPM) und Nginx, gestartet von Supervisor; der Projektordner ist nach `/app` eingebunden |
+| `worker` | Messenger-Consumer für den Transport `async` (gleiches Image wie `app`) |
+| `scheduler` | Arbeitet den Zeitplan aus `src/Schedule.php` ab und reicht fällige Aufgaben an den Worker weiter |
 | `db` | PostgreSQL 18, Daten im Volume `db_data` |
+
+`worker` und `scheduler` starten erst, wenn `app` mit `composer install` fertig ist, und warten dann, bis die Datenbank migriert ist (Log: „Warte auf die Datenbank-Migrationen …“).
 
 Anpassen per Umgebungsvariable beim Start:
 
@@ -65,7 +69,42 @@ docker compose exec -u www-data app bin/console jobfinder:passwort-zuruecksetzen
 
 ## Erster Start
 
-Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
+Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
+
+## Worker und Scheduler
+
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen und der Zahl der fehlgeschlagenen Messages.
+
+Logs ansehen:
+
+```bash
+docker compose logs -f worker              # verarbeitete Messages, Fehler, Wiederholungen
+docker compose logs -f scheduler           # fällige Aufgaben aus dem Zeitplan
+docker compose exec -u www-data app bin/console debug:scheduler   # Zeitplan mit nächstem Lauf
+docker compose exec -u www-data app bin/console messenger:stats   # wartende Messages je Transport
+```
+
+Ausführlicher steht alles in `var/log/dev.log`.
+
+Scheitert eine Message, wiederholt der Worker sie dreimal (nach 1 s, 2 s und 4 s). Danach landet sie im Failure-Transport `failed`:
+
+```bash
+docker compose exec -u www-data app bin/console messenger:failed:show            # Liste
+docker compose exec -u www-data app bin/console messenger:failed:show <id> -vv   # eine Message mit Fehler und Stacktrace
+docker compose exec -u www-data app bin/console messenger:failed:retry           # alle erneut ausführen, mit Rückfrage je Message
+docker compose exec -u www-data app bin/console messenger:failed:retry <id> --force
+docker compose exec -u www-data app bin/console messenger:failed:remove <id>     # verwerfen
+```
+
+`messenger:failed:retry` führt die Message im aufrufenden Prozess aus, nicht im Worker. Scheitert sie wieder, bleibt sie im Failure-Transport.
+
+Worker und Scheduler halten den Code im Speicher. Nach Codeänderungen neu starten:
+
+```bash
+docker compose restart worker scheduler
+```
+
+Sonst beenden sie sich nach einer Stunde (oder 256 MB Speicher) und Docker startet sie neu. Bei `docker compose stop` schließt der Worker die laufende Message noch ab.
 
 ## Prüfen
 
