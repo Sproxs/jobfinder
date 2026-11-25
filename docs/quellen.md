@@ -53,7 +53,9 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - **Homeoffice lässt sich nicht per Abfrage filtern**, weil `arbeitszeit=ho` nichts liefert. Abgefragt wird ohne Homeoffice-Filter; `homeofficemoeglich: true` ergibt „Homeoffice möglich“, sonst ist das Arbeitsmodell unbekannt. `nur remote` fragt deutschlandweit ab (ohne `wo`/`umkreis`), begrenzt durch das Seitenlimit.
 - **Keine Branche** in Suche und Details, nur als Facette mit Zahlencodes. Bei BA-Anzeigen ist die Branche unbekannt und schließt nicht aus.
 - **Inkrementelle Abfragen sehen alte Anzeigen nie wieder.** Ob eine Anzeige verschwunden ist, zeigt nur der wöchentliche Voll-Abgleich ohne Datumsgrenze. Hat eine Abfrage mehr als 10.000 Treffer, wird sie dafür in Teilabfragen aufgeteilt (siehe „Facetten zum Aufteilen“).
-- Mehrere Orte pro Anzeige liefert die BA direkt (`stellenlokationen[]`), samt Koordinaten.
+- Mehrere Orte pro Anzeige liefert die BA direkt (`stellenlokationen[]`), samt Koordinaten. Die Suche mit `wo` enthält davon nur die Orte im Umkreis, die Details alle (z. B. 1 von 9 bei `10001-1004048536-S`); die Orte kommen deshalb aus den Details.
+- `externeURL` fehlt in allen gespeicherten Anzeigen. Ohne sie verlinkt der Jobfinder die Anzeige in der Jobbörse: `https://www.arbeitsagentur.de/jobsuche/jobdetail/<referenznummer>`.
+- `datumErsteVeroeffentlichung` und `veroeffentlichungszeitraum.von` können auseinanderliegen (wieder veröffentlichte Anzeige, z. B. 28.10. und 12.11.); als Veröffentlichungsdatum zählt die erste Veröffentlichung.
 - `allianzpartnerName`/`allianzpartnerUrl` nennen die Börse, von der die Anzeige stammt (Hinweis auf Duplikate); bei direkt bei der BA eingestellten Anzeigen steht dort „arbeitsagentur.de“.
 
 ## Adzuna (offizielle API)
