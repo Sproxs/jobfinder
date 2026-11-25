@@ -82,12 +82,15 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 ### 4.3 Quellen
 
 **Bundesagentur für Arbeit**
-- **Abfragen:** eine pro (Suchprofil, Keyword) mit `was`, `wo`, `umkreis`, `angebotsart=1`. Schließt das Profil Vermittler aus, kommt `zeitarbeit=false&pav=false` dazu. Profile mit Remote-Modus ≠ `egal` bekommen eine zusätzliche Abfrage mit `arbeitszeit=ho`, bei `nur remote` ohne `wo`/`umkreis`. Identische Abfragen mehrerer Profile werden zusammengelegt.
+- **Abfragen:** eine pro (Suchprofil, Keyword) über die v6-Suche mit `was`, `wo`, `umkreis`, `angebotsart=1`. Schließt das Profil Vermittler aus, kommt `zeitarbeit=false&pav=false` dazu. Einen Homeoffice-Filter gibt es nicht (`arbeitszeit=ho` liefert keine Treffer mehr, siehe `docs/quellen.md`). Profile mit `nur remote` fragen deshalb deutschlandweit ab, ohne `wo`/`umkreis`, und es greift das Seitenlimit; alle anderen Remote-Modi fragen nur mit Ort ab. Identische Abfragen mehrerer Profile werden zusammengelegt.
 - **Regulärer Lauf** (alle 3–4 h): `veroeffentlichtseit` = Tage seit dem letzten erfolgreichen Lauf + 1. Es wird geblättert, bis eine Seite leer ist oder ein Seitenlimit (konfigurierbar) erreicht ist.
-- **Voll-Abgleich** (wöchentlich): jede Abfrage ohne Datumsgrenze. Jede gefundene Anzeige bekommt `zuletzt_gesehen` aktualisiert. Anzeigen einer Abfrage, die dabei nicht mehr auftauchen, gelten als verschwunden, **aber nur, wenn der Abgleich dieser Abfrage vollständig war** (kein Seitenlimit erreicht, kein Fehler). Sonst bleibt alles unverändert, und der Lauf wird als unvollständig protokolliert.
-- **Details:** Für jede *neue* Anzeige gibt es einen Detail-Abruf (Titel, Beschreibung, `verguetung`, Branche, `arbeitsorte[]`). Die Abrufe werden gedrosselt, weil keine Rate-Limits dokumentiert sind.
-- **Gehalt:** Regex auf `verguetung`, nur eindeutige Muster (Betrag oder Spanne + €/EUR + Zeitraum), sonst unbekannt.
-- **Arbeitsmodell:** Anzeigen aus einer `ho`-Abfrage → „Homeoffice möglich“, sonst unbekannt.
+- **Voll-Abgleich** (wöchentlich): jede Abfrage ohne Datumsgrenze. Jede gefundene Anzeige bekommt `zuletzt_gesehen` aktualisiert. Anzeigen einer Abfrage, die dabei nicht mehr auftauchen, gelten als verschwunden, **aber nur, wenn der Abgleich dieser Abfrage vollständig war** (kein Seitenlimit erreicht, kein Fehler). Sonst bleibt alles unverändert, und der Lauf wird als unvollständig protokolliert. Die BA liefert pro Abfrage höchstens 10.000 Anzeigen; hat eine Abfrage mehr Treffer, wird sie für den Voll-Abgleich in Teilabfragen aufgeteilt, die zusammen alle Treffer abdecken (z. B. nach `befristung` oder `berufsfeld`). Erst wenn jede Teilabfrage vollständig war, gilt die Abfrage als vollständig.
+- **Suchergebnis:** Titel, Firma, alle Orte mit Koordinaten (`stellenlokationen[]`), Vergütung und Homeoffice-Angaben stehen schon in der Suche.
+- **Details:** Für jede *neue* Anzeige gibt es einen Detail-Abruf (v4) für Beschreibung und Vermittler-Flags. Die Abrufe werden gedrosselt, weil keine Rate-Limits dokumentiert sind.
+- **Gehalt:** aus den strukturierten Feldern, kein Regex. `JAHRESGEHALT` → Spanne (`gehaltsspanneVon/Bis`) oder Festgehalt. `STUNDENLOHN` → × 40 h × 52 Wochen aufs Jahr hochgerechnet und als „hochgerechnet“ gekennzeichnet. `KEINE_ANGABEN` oder fehlende Beträge → unbekannt.
+- **Arbeitsmodell:** `homeofficemoeglich: true` → „Homeoffice möglich“, sonst unbekannt.
+- **Vermittlerstelle:** Zusätzlich zur Abfrage gilt eine Anzeige als Vermittlerstelle, wenn die Details `istArbeitnehmerUeberlassung` oder `istPrivateArbeitsvermittlung` auf `true` setzen.
+- **Branche:** liefert die BA nicht; bei BA-Anzeigen ist sie unbekannt und schließt nicht aus.
 
 **Arbeitnow**
 - Feed ohne Filter: neueste Seiten holen, lokal filtern. Abbruch, sobald eine Seite nur bekannte `slug`s enthält, oder beim Seitenlimit.
@@ -126,8 +129,8 @@ Pro Jobsuchendem und Stelle gibt es genau eine Sichtung. Treffer = **alle** Krit
 |---|---|
 | Ort | Entfernung zum nächstgelegenen Ort ≤ Umkreis, **oder** das Arbeitsmodell passt zum Remote-Modus. „Homeoffice möglich“ und „unbekannt“ schließen nicht aus. |
 | Keywords | Mindestens ein Keyword trifft Titel oder Text (Wortanfang, ohne Groß/klein, Mehrwort als Phrase). Kein Ausschluss-Keyword im Titel. |
-| Gehalt | Nur ausschließen, wenn ein von der Quelle angegebenes Gehalt unter dem Minimum liegt |
-| Vermittlerstelle | BA: über die Abfrage. Alle Quellen: Textmuster („im Auftrag unseres Kunden“, „Personaldienstleister“, „Arbeitnehmerüberlassung“, „ANÜ“ …, konfigurierbar) |
+| Gehalt | Nur ausschließen, wenn ein von der Quelle angegebenes Gehalt unter dem Minimum liegt. Bei einer Spanne zählt der obere Wert. |
+| Vermittlerstelle | BA: über die Abfrage und die Vermittler-Flags der Details. Alle Quellen: Textmuster („im Auftrag unseres Kunden“, „Personaldienstleister“, „Arbeitnehmerüberlassung“, „ANÜ“ …, konfigurierbar) |
 | Firmen/Branchen | Ausschlusslisten. Ist die Branche unbekannt, wird durchgelassen. |
 
 Gespeichert werden: Treffer ja/nein, bestandene Suchprofile, Filtergründe pro gescheitertem Profil, Entfernung.
@@ -201,12 +204,12 @@ Suchprofil       (id, jobsuchender_id, name, aktiv, keywords[], ausschluss_keywo
 
 Stelle           (id, fingerprint, firma, titel, beschreibung, branche,
                   arbeitsmodell (Quelle), gehalt_min, gehalt_max (Quelle, eindeutig),
-                  erstmals_gesehen, zuletzt_gesehen, nicht_mehr_ausgeschrieben_seit)
+                  gehalt_hochgerechnet, ist_vermittlerstelle (Quelle), erstmals_gesehen, zuletzt_gesehen, nicht_mehr_ausgeschrieben_seit)
 
 StellenOrt       (id, stelle_id, label, plz, lat, lon)
 
 Anzeige          (id, stelle_id, quelle, externe_id, url, rohdaten JSON,
-                  aus_homeoffice_abfrage, veroeffentlicht_am, abgerufen_am,
+                  veroeffentlicht_am, abgerufen_am,
                   zuletzt_gesehen, getrennt)  -- UNIQUE(quelle, externe_id)
 
 Ortscache        (anfrage, lat, lon, abgefragt_am)   -- Nominatim-Cache
@@ -243,7 +246,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Meilenstein | Inhalt | Ergebnis |
 |---|---|---|
 | **M1 – Fundament** | Symfony, Docker Compose, Postgres, `composer check`, CI; Registrierung mit Admin + Schalter offen/zu; Nominatim-Geocoding; Kandidatenprofil inkl. PDF-Upload; Suchprofile | Lauffähiges Grundgerüst |
-| **M2 – Erste Quelle** | Messenger + Scheduler, Statusseite, echte BA-Antworten als Testdaten, Normalisieren, Zuordnen, BA-Adapter (Abfragen, Details, Gehalts-Regex, Homeoffice-Abfrage), regulärer Lauf, Voll-Abgleich, wöchentliches Backup | Stellen laufen automatisch ein |
+| **M2 – Erste Quelle** | Messenger + Scheduler, Statusseite, echte BA-Antworten als Testdaten, Normalisieren, Zuordnen, BA-Adapter (Abfragen, Details, Gehalt aus strukturierten Feldern), regulärer Lauf, Voll-Abgleich (mit Aufteilen über 10.000 Treffer), wöchentliches Backup | Stellen laufen automatisch ein |
 | **M3 – Sichten & Liste** | Harte Kriterien inkl. Keyword-Regeln und Vermittler-Textmuster, Entfernung, neues Sichten, Trefferliste, Detail, Sichtungen-Ansicht, Bewerbungsstand + Verlauf, Testlauf | Im Alltag nutzbar, ohne KI |
 | **M4 – Bewerten** | LLM-Bewertung, Versionierung, „Neu bewerten“, Tageslimit + Verbrauch, manuelle Stellen (URL/Text + Vorausfüllen) | Sortierung nach Score mit Begründung |
 | **M5 – Mehr Quellen** | Arbeitnow, Trennen von Stellen; danach Auswertung und ggf. Adzuna | Breitere Abdeckung |
@@ -253,7 +256,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 
 | Risiko | Gegenmaßnahme |
 |---|---|
-| BA-API ist inoffiziell, v4/v6 sind unklar, Limits undokumentiert | Adapter gekapselt, Drosselung, Testdaten aus echten Antworten, Fehler auf der Statusseite |
+| BA-API ist inoffiziell, Versionen ändern sich (v4-Suche schon abgeschaltet), Limits undokumentiert | Adapter gekapselt, Drosselung, Testdaten aus echten Antworten, Fehler auf der Statusseite |
 | Viele Detail-Abrufe bei der BA | Details nur für neue Anzeigen, Seitenlimit pro Abfrage |
 | Voll-Abgleich trifft das Seitenlimit, Stellen werden fälschlich als verschwunden markiert | Nur vollständige Abgleiche markieren; unvollständige werden protokolliert |
 | Filter unscharf, weil kein LLM vorgeschaltet ist (ADR 0002) | Unbekanntes lässt durch; die Bewertung sortiert nach unten |
