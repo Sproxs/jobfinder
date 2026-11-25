@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\QuellenLauf;
+use App\Entity\QuellenLaufArt;
+use App\Message\Heartbeat;
+use App\Repository\EinstellungRepository;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Transport\TransportInterface;
+
+final class StatusControllerTest extends WebTestCase
+{
+    use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
+    use ClockSensitiveTrait;
+
+    private KernelBrowser $client;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        self::mockTime(new \DateTimeImmutable('2026-11-25 10:00:00', new \DateTimeZone('Europe/Berlin')));
+    }
+
+    public function testOhneAnmeldungGehtEsZurAnmeldung(): void
+    {
+        $this->client->request('GET', '/status');
+
+        self::assertResponseRedirects('/anmelden');
+    }
+
+    public function testNavigationVerlinktDieStatusseite(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/');
+        $this->client->clickLink('Status');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'Status');
+    }
+
+    public function testOhneDatenGibtEsHinweise(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#quellenlaeufe', 'Noch keine Quellenläufe');
+        self::assertSelectorTextContains('#fehlgeschlagen', '0');
+        self::assertSelectorTextContains('#scheduler', 'Noch kein Heartbeat');
+    }
+
+    public function testZeigtQuellenlaeufeMitAllenAngaben(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $fertig = new QuellenLauf('ba', QuellenLaufArt::VollAbgleich, 'was=PHP wo=München', new \DateTimeImmutable('2026-11-25 08:00:00'));
+        $fertig->beenden(new \DateTimeImmutable('2026-11-25 08:03:00'), abgerufen: 120, neu: 7, aktualisiert: 113, vollstaendig: true);
+        $kaputt = new QuellenLauf('arbeitnow', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-11-25 09:00:00'));
+        $kaputt->beenden(new \DateTimeImmutable('2026-11-25 09:00:05'), abgerufen: 0, neu: 0, aktualisiert: 0, vollstaendig: false, fehler: 'HTTP 503');
+        $laufend = new QuellenLauf('ba', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-11-25 09:58:00'));
+        $em->persist($fertig);
+        $em->persist($kaputt);
+        $em->persist($laufend);
+        $em->flush();
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $crawler = $this->client->request('GET', '/status');
+
+        $zeilen = $crawler->filter('#quellenlaeufe tbody tr');
+        self::assertCount(3, $zeilen);
+
+        $erste = $zeilen->eq(0)->text();
+        self::assertStringContainsString('25.11.2026 09:58', $erste);
+        self::assertStringContainsString('läuft', $erste);
+
+        $zweite = $zeilen->eq(1)->text();
+        self::assertStringContainsString('arbeitnow', $zweite);
+        self::assertStringContainsString('regulär', $zweite);
+        self::assertStringContainsString('nein', $zweite);
+        self::assertStringContainsString('HTTP 503', $zweite);
+
+        $dritte = $zeilen->eq(2)->text();
+        self::assertStringContainsString('ba', $dritte);
+        self::assertStringContainsString('Voll-Abgleich', $dritte);
+        self::assertStringContainsString('was=PHP wo=München', $dritte);
+        self::assertStringContainsString('25.11.2026 08:00', $dritte);
+        self::assertStringContainsString('08:03', $dritte);
+        self::assertStringContainsString('120', $dritte);
+        self::assertStringContainsString('113', $dritte);
+        self::assertStringContainsString('ja', $dritte);
+    }
+
+    public function testZeigtDieZahlDerFehlgeschlagenenMessages(): void
+    {
+        /** @var TransportInterface $failed */
+        $failed = self::getContainer()->get('messenger.transport.failed');
+        $failed->send(new Envelope(new Heartbeat()));
+        $failed->send(new Envelope(new Heartbeat()));
+        $failed->send(new Envelope(new Heartbeat()));
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#fehlgeschlagen', '3');
+        self::assertSelectorTextContains('#fehlgeschlagen', 'messenger:failed:show');
+    }
+
+    public function testZeigtDenLetztenHeartbeatUndWarntWennErAusbleibt(): void
+    {
+        $einstellungen = self::getContainer()->get(EinstellungRepository::class);
+        $einstellungen->setzen(Heartbeat::EINSTELLUNG, '2026-11-25T09:57:00+01:00');
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+        self::assertSelectorTextContains('#scheduler', '25.11.2026 09:57');
+        self::assertSelectorNotExists('#scheduler .fehler');
+
+        self::mockTime(new \DateTimeImmutable('2026-11-25 10:30:00', new \DateTimeZone('Europe/Berlin')));
+        $this->client->request('GET', '/status');
+        self::assertSelectorExists('#scheduler .fehler');
+    }
+}

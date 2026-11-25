@@ -91,18 +91,25 @@ jobs:
 
       - name: Container bauen und starten
         # UID/GID des Runners, damit der Container in den ausgecheckten Ordner schreiben darf
-        run: APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 300
+        # --wait wartet, bis app healthy ist (composer install samt Skripten durch) und worker/scheduler laufen
+        run: APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 600
 
       - name: Datenbank migrieren
-        # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema.
-        # Erst warten, bis der Container composer install samt Skripten abgeschlossen hat;
-        # importmap:install ist das letzte davon.
+        # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema,
+        # worker und scheduler warten bis dahin. composer install ist durch, sobald app healthy ist.
+        run: docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+
+      - name: Worker und Scheduler laufen
         run: |
-          for i in $(seq 1 60); do
-            if docker compose exec -T app test -f vendor/autoload_runtime.php -a -d assets/vendor/@hotwired/turbo; then break; fi
-            sleep 5
+          for dienst in worker scheduler; do
+            for i in $(seq 1 30); do
+              if docker compose logs --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
+              sleep 2
+            done
+            docker compose logs --no-log-prefix "$dienst" | grep 'Consuming messages from transport'
+            test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q "$dienst")")" = "true 0"
           done
-          docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+          docker compose exec -T -u www-data app bin/console debug:scheduler | grep 'App\\Message\\Heartbeat'
 
       - name: Pakete kamen aus dem Cache
         # composer install im Container (docker/entrypoint.sh) darf bei exaktem Cache-Treffer

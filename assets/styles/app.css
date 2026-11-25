@@ -305,3 +305,67 @@ button.link.gefaehrlich {
     margin: 0 1.2rem 0 0;
     font-weight: 400;
 }
+
+/* Statusseite */
+
+.inhalt.breit {
+    max-width: 72rem;
+}
+
+.statuskacheln {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 0 1.5rem;
+}
+
+.inhalt.breit .karte h2 {
+    margin-top: 0;
+    font-size: 1.15rem;
+}
+
+.zahl {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+.zahl.fehler {
+    color: var(--fehler);
+}
+
+.tabelle-rahmen {
+    overflow-x: auto;
+}
+
+.tabelle {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.tabelle th,
+.tabelle td {
+    padding: 0.4rem 0.6rem;
+    border-bottom: 1px solid var(--rand);
+    text-align: left;
+    vertical-align: top;
+}
+
+.tabelle th {
+    color: var(--gedaempft);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.tabelle .zeit {
+    white-space: nowrap;
+}
+
+.tabelle .zahlspalte {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.tabelle tr.mit-fehler .fehlertext {
+    color: var(--fehler);
+}
