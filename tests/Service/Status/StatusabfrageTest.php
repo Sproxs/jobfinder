@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Status;
 
+use App\Entity\BackupLauf;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\Heartbeat;
@@ -54,6 +55,11 @@ final class StatusabfrageTest extends KernelTestCase
         self::assertSame(0, $status->fehlgeschlageneMessages);
         self::assertNull($status->letzterHeartbeat);
         self::assertTrue($status->heartbeatUeberfaellig);
+        self::assertNull($status->letztesBackup);
+        self::assertNull($status->letztesErfolgreichesBackup);
+        self::assertFalse($status->backupWarnung, 'vor dem ersten Termin ist noch nichts versäumt');
+        // nächster Sonntag 03:00 in der Zeitzone von PHP
+        self::assertSame('2026-11-29 03:00', $status->naechstesBackup->format('Y-m-d H:i'));
     }
 
     public function testQuellenlaeufeKommenNeuesteZuerst(): void
@@ -151,6 +157,60 @@ final class StatusabfrageTest extends KernelTestCase
 
         self::assertNull($status->letzterHeartbeat);
         self::assertTrue($status->heartbeatUeberfaellig);
+    }
+
+    public function testFrischesErfolgreichesBackupIstInOrdnung(): void
+    {
+        $this->backupAnlegen('2026-11-22 03:00:00');
+        $this->backupAnlegen('2026-11-15 03:00:00');
+        $this->em->clear();
+
+        $status = $this->abfrage()->abfragen();
+
+        self::assertNotNull($status->letztesBackup);
+        self::assertSame('jobfinder-2026-11-22-030000.dump', $status->letztesBackup->getDatei());
+        self::assertSame('jobfinder-2026-11-22-030000.dump', $status->letztesErfolgreichesBackup?->getDatei());
+        self::assertFalse($status->backupWarnung);
+    }
+
+    public function testFehlgeschlagenesBackupWirdMarkiert(): void
+    {
+        $this->backupAnlegen('2026-11-15 03:00:00');
+        $this->backupAnlegen('2026-11-22 03:00:00', fehler: 'pg_dump: error');
+        $this->em->clear();
+
+        $status = $this->abfrage()->abfragen();
+
+        self::assertSame('pg_dump: error', $status->letztesBackup?->getFehler());
+        self::assertSame('jobfinder-2026-11-15-030000.dump', $status->letztesErfolgreichesBackup?->getDatei());
+        self::assertTrue($status->backupWarnung);
+    }
+
+    public function testBackupAelterAls8TageWirdMarkiert(): void
+    {
+        $this->backupAnlegen($this->jetzt->modify('-8 days -1 minute')->format('Y-m-d H:i:s'));
+
+        self::assertTrue($this->abfrage()->abfragen()->backupWarnung);
+    }
+
+    public function testBackupGenau8TageAltIstNochInOrdnung(): void
+    {
+        $this->backupAnlegen($this->jetzt->modify('-8 days')->format('Y-m-d H:i:s'));
+
+        self::assertFalse($this->abfrage()->abfragen()->backupWarnung);
+    }
+
+    private function backupAnlegen(string $gestartet, ?string $fehler = null): void
+    {
+        $start = new \DateTimeImmutable($gestartet, new \DateTimeZone('Europe/Berlin'));
+        $lauf = new BackupLauf($start, 'jobfinder-'.$start->format('Y-m-d-His').'.dump');
+        if (null === $fehler) {
+            $lauf->erfolgreichBeenden($start, 1024);
+        } else {
+            $lauf->fehlgeschlagenBeenden($start, $fehler);
+        }
+        $this->em->persist($lauf);
+        $this->em->flush();
     }
 
     private function heartbeatSetzen(string $wert): void
