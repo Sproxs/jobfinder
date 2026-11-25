@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Noch keine Quellen-Adapter, die die Zuordnung aufrufen; Suchprofile wirken noch nicht.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Aus den Vergütungsfeldern einer BA-Anzeige wird ein Gehalt gelesen (Spanne oder Festgehalt, Stundenlohn hochgerechnet, sonst unbekannt). Noch keine Quellen-Adapter, die Gehalt und Zuordnung aufrufen; Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -34,6 +34,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 25.11.2026: #9 Stelle, Anzeige, Ort und Normalisierung (Fingerprint) (PR #29)
 - 25.11.2026: #24 Twig auf 3.31.1 aktualisiert, `composer audit` ohne Hinweise (PR #30)
 - 25.11.2026: #10 Zuordnen: Anzeige → Stelle, verschwundene Anzeigen (PR #31)
+- 25.11.2026: #11 Gehalt aus BA-Vergütung lesen (PR #32)
 
 ## Abweichungen vom Konzept
 
@@ -157,6 +158,12 @@ Kleine Entscheidungen aus PR #31 (#10):
 - Bestehende Anzeige (gleiche Quelle + externe ID): URL und Veröffentlichung werden übernommen, wenn die Quelle sie liefert; Rohdaten werden auf oberster Ebene ersetzt (`array_replace`), damit z. B. BA-Details erhalten bleiben, wenn nur das Suchergebnis neu kommt. `abgerufen_am` bleibt der erste Abruf.
 - Service `VerschwundeneAnzeigen::markieren()` bekommt Anzeige-Entitäten; welche verschwunden sind, entscheidet der Aufrufer (#15).
 
+Kleine Entscheidungen aus PR #32 (#11):
+- Service `App\Service\Ba\BaGehalt::lesen(array $anzeige): ?Gehalt`, ohne Abhängigkeiten; bekommt die Anzeige aus Suche oder Details und liest nur die Vergütungsfelder. Ergebnis ist das Wertobjekt `App\Service\Gehalt\Gehalt` (`min`, `max`, `hochgerechnet`, `wertFuerMindestgehalt()` = `max`) oder null für unbekannt. `Gehalt` lehnt Beträge ≤ 0 und min > max ab.
+- Beträge werden nach dem Hochrechnen kaufmännisch auf ganze Euro gerundet (15,33 €/h × 2080 = 31.886,40 → 31.886 €), weil `gehalt_min`/`gehalt_max` ganze Euro sind.
+- Unbekannt sind außerdem: fehlende oder unbekannte `artDerVerguetung`, eine Spanne mit nur einem Wert, Beträge im falschen Feld (z. B. `festgehalt` bei `GEHALTSSPANNE`), Beträge als Text oder Wahrheitswert, Beträge, die auf 0 runden, eine verkehrte Spanne (von > bis) und Werte über 2.147.483.647 € (passen nicht in die INT-Spalte). Werte werden exakt verglichen (`JAHRESGEHALT`, nicht `jahresgehalt`).
+- Der Test liest alle 92 Kombinationen aus `verguetung.json` als eigene Testfälle und prüft zusätzlich, dass die Fixture genau die fünf bekannten Kombinationen enthält; kommt eine neue hinzu, schlägt er an.
+
 Vom PO entschieden (PR #31, #10), im Konzept § 4.4 und § 5 nachgezogen:
 - Neues Feld `Anzeige.verschwunden_seit` (nullable; null = aktiv) für den Status, den das Ticket verlangt. Es bleibt wie `Stelle.nicht_mehr_ausgeschrieben_seit` beim ersten Verschwinden stehen. Wird die Anzeige wieder geliefert, ist sie wieder aktiv.
 - Ein Ort ist schon da, wenn das Label ohne Groß/Kleinschreibung und überzähligen Leerraum gleich ist und die PLZ gleich ist; fehlt die PLZ auf einer Seite, entscheidet das Label. Ein bestehender Ort wird nicht geändert (auch keine Koordinaten nachgetragen).
@@ -187,6 +194,7 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Klammerzusätze fallen ganz weg: „(Junior) Software Developer“ und „Software Developer“ derselben Firma werden eine Stelle (so im Konzept § 4.4 vorgesehen; Trennen kommt später).
 - Die Zuordnung beachtet noch keine Trennregel: Eine getrennte Stelle kann über den Fingerprint wieder Anzeigen bekommen (Trennen kommt in M5).
 - Die Zuordnung speichert jede Anzeige einzeln; bei großen Läufen (Voll-Abgleich) kann das langsam werden.
+- `BaGehalt` wird noch von keinem Adapter aufgerufen; das Gehalt landet erst mit #13 in `NormalisierteAnzeige` und an der Stelle.
 
 ## Offene Fragen
 
