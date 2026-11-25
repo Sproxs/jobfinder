@@ -119,7 +119,7 @@ Jeder Lauf wird als `QuellenLauf` protokolliert.
 3. **Trennen:** „ist eigene Stelle“ in der Detailansicht → die Anzeige bekommt eine eigene Stelle und eine Trennregel, damit sie beim nächsten Abruf nicht wieder verschmilzt
 4. Liefert keine Quelle mehr eine Anzeige zur Stelle (bei der BA festgestellt durch den Voll-Abgleich) → **nicht mehr ausgeschrieben** (Zeitpunkt merken, nichts löschen). Taucht später wieder eine Anzeige auf, wird die Markierung entfernt.
 
-Die Normalisierungsregeln werden mit echten Beispielpaaren aus den Quellen getestet (z. B. „Muster GmbH“ bei der BA vs. „Muster“ bei Arbeitnow).
+Die Normalisierungsregeln werden mit echten Beispielpaaren aus den Quellen getestet (z. B. „Muster GmbH“ bei der BA vs. „Muster“ bei Arbeitnow). Die genauen Regeln stehen in `PROGRESS.md` (Entscheidungen aus #9) und als Testfälle in `tests/Service/Zuordnung/NormalisierungTest.php`. Normalisierte Firma, normalisierter Titel und Fingerprint (SHA-256) werden an der Stelle gespeichert und bei jeder Änderung von Firma oder Titel neu berechnet.
 
 ### 4.5 Sichten (harte Kriterien, ohne LLM)
 
@@ -202,7 +202,8 @@ Suchprofil       (id, jobsuchender_id, name, aktiv, keywords[], ausschluss_keywo
                   mindestgehalt, vermittler_ausschliessen,
                   ausgeschlossene_firmen[], ausgeschlossene_branchen[], geaendert_am)
 
-Stelle           (id, fingerprint, firma, titel, beschreibung, branche,
+Stelle           (id, fingerprint, firma, titel, firma_normalisiert, titel_normalisiert,
+                  beschreibung, branche,
                   arbeitsmodell (Quelle), gehalt_min, gehalt_max (Quelle, eindeutig),
                   gehalt_hochgerechnet, ist_vermittlerstelle (Quelle), erstmals_gesehen, zuletzt_gesehen, nicht_mehr_ausgeschrieben_seit)
 
