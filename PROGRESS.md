@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Noch keine Quellen-Adapter und keine Zuordnung, Suchprofile wirken noch nicht.
+Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Noch keine Quellen-Adapter, die die Zuordnung aufrufen; Suchprofile wirken noch nicht.
 
 ## Meilensteine
 
@@ -32,6 +32,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 24.11.2026: #7 BA-Testdaten gesichert (`app:ba:probe`, `tests/Fixtures/ba/`), BA in `docs/quellen.md` live geprüft (PR #26)
 - 25.11.2026: #8 Messenger, Scheduler und Statusseite (PR #28)
 - 25.11.2026: #9 Stelle, Anzeige, Ort und Normalisierung (Fingerprint) (PR #29)
+- 25.11.2026: #10 Zuordnen: Anzeige → Stelle, verschwundene Anzeigen (PR #31)
 
 ## Abweichungen vom Konzept
 
@@ -144,6 +145,16 @@ Kleine Entscheidungen aus PR #29 (#9):
 - `Stelle.ist_vermittlerstelle` ist nullable (null = unbekannt). `Stelle.arbeitsmodell` ist das Enum `Arbeitsmodell` (`remote`, `hybrid`, `homeoffice_moeglich`, `vor_ort`, `unbekannt`), Standard `unbekannt`. Gehalt als `gehalt_min`/`gehalt_max` (Festgehalt: beide gleich), Minimum über Maximum wird abgelehnt; `gehalt_hochgerechnet` ist ohne Betrag immer falsch.
 - `Anzeige.quelle` ist wie `QuellenLauf.quelle` ein String (höchstens 50 Zeichen), `externe_id` höchstens 255 Zeichen, `url` und `veroeffentlicht_am` nullable (manuell erfasste Anzeigen). `StellenOrt.plz`, `lat` und `lon` sind nullable; Orte werden mit der Stelle gelöscht (`ON DELETE CASCADE`), Anzeigen nicht.
 
+Kleine Entscheidungen aus PR #31 (#10):
+- Neues Feld `Anzeige.verschwunden_seit` (nullable; null = aktiv) für den Status, den das Ticket verlangt; im Konzept § 5 nachgezogen. Es bleibt wie `Stelle.nicht_mehr_ausgeschrieben_seit` beim ersten Verschwinden stehen. Wird die Anzeige wieder geliefert, ist sie wieder aktiv.
+- Gemeinsames Schema der Quellen: `App\Service\Zuordnung\NormalisierteAnzeige` (Quelle, externe ID, Firma und Titel roh, Orte als `NormalisierterOrt`, URL, Rohdaten, Veröffentlichung, Beschreibung, Branche, Arbeitsmodell, Gehalt, Vermittlerstelle). Service `Zuordnung::zuordnen()` liefert die Anzeige und die gegriffene Regel (`ZuordnungsArt`: Anzeige aktualisiert, Stelle zugeordnet, neue Stelle) für die Zähler im Quellenlauf.
+- Die Zuordnung speichert nach jeder Anzeige (`flush`), damit eine zweite Anzeige derselben Stelle im selben Lauf die Stelle schon findet. Zeitpunkt aus der Uhr (`ClockInterface`), nicht aus der Anzeige.
+- 90 Tage: Die Stelle passt, wenn `zuletzt_gesehen` ≥ jetzt − 90 Tage. Passen mehrere Stellen, gewinnt die zuletzt gesehene (bei Gleichstand die neueste).
+- Ein Ort ist schon da, wenn das Label ohne Groß/Kleinschreibung und überzähligen Leerraum gleich ist und die PLZ gleich ist; fehlt die PLZ auf einer Seite, entscheidet das Label. Ein bestehender Ort wird nicht geändert (auch keine Koordinaten nachgetragen).
+- Bestehende Stelle: Angaben werden ergänzt, nicht überschrieben. Beschreibung, Branche, Arbeitsmodell, Gehalt und Vermittlerstelle kommen nur aus der Anzeige, wenn die Stelle sie noch nicht kennt; „Vermittlerstelle: ja“ einer Anzeige setzt sich immer durch. Firma und Titel der Stelle ändern sich durch die Zuordnung nie.
+- Bestehende Anzeige (gleiche Quelle + externe ID): URL und Veröffentlichung werden übernommen, wenn die Quelle sie liefert; Rohdaten werden auf oberster Ebene ersetzt (`array_replace`), damit z. B. BA-Details erhalten bleiben, wenn nur das Suchergebnis neu kommt. `abgerufen_am` bleibt der erste Abruf.
+- Service `VerschwundeneAnzeigen::markieren()` bekommt Anzeige-Entitäten; welche verschwunden sind, entscheidet der Aufrufer (#15).
+
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
 ## Bekannte Lücken
@@ -167,6 +178,8 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Suchprofile wirken noch nicht: Abfragen an die Quellen (#12), Sichten und neues Sichten bei Änderungen sowie der Testlauf kommen in M2/M3.
 - Die Normalisierung kennt keine Binnen-I-Formen („EntwicklerIn“), weil sie sich nicht sicher von Namen wie „LinkedIn“ unterscheiden lassen. Doppelformen wie „Kaufmann/-frau“ und Ortsangaben im Titel („Area Manager, München“) bleiben stehen; solche Stellen verschmelzen nicht mit Varianten ohne diese Angaben.
 - Klammerzusätze fallen ganz weg: „(Junior) Software Developer“ und „Software Developer“ derselben Firma werden eine Stelle (so im Konzept § 4.4 vorgesehen; Trennen kommt später).
+- Die Zuordnung beachtet noch keine Trennregel: Eine getrennte Stelle kann über den Fingerprint wieder Anzeigen bekommen (Trennen kommt in M5).
+- Die Zuordnung speichert jede Anzeige einzeln; bei großen Läufen (Voll-Abgleich) kann das langsam werden.
 - `composer audit` meldet Sicherheitshinweise für `twig/twig` < 3.31.1 (überwiegend Sandbox, die die App nicht nutzt; einer zum Autoescaping). Das Update steht aus.
 
 ## Offene Fragen
