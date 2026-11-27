@@ -77,13 +77,20 @@ Testdaten der BA neu abrufen (braucht Netz, legt anonymisierte Antworten unter `
 docker compose exec -u www-data app bin/console app:ba:probe
 ```
 
+Regulären BA-Lauf sofort starten (sonst alle 4 Stunden über den Scheduler, `BA_LAUF_INTERVALL`). Ohne Option übernimmt der Worker, mit `--sofort` läuft alles im Befehl und er zeigt pro Abfrage die Zahlen und die Gesamtzahl der Stellen:
+
+```bash
+docker compose exec -u www-data app bin/console app:ba:lauf
+docker compose exec -u www-data app bin/console app:ba:lauf --sofort
+```
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen und der Zahl der fehlgeschlagenen Messages.
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker und alle 4 Stunden einen regulären BA-Lauf; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen und der Zahl der fehlgeschlagenen Messages.
 
 Logs ansehen:
 

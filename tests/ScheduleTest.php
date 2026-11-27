@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Message\BackupErstellen;
+use App\Message\BaLaufStarten;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
 use App\Schedule;
@@ -102,6 +103,46 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(BackupErstellen::class, $messages[0]->envelope);
+    }
+
+    public function testRegulaererBaLaufLaeuftStandardmaessigAlle4Stunden(): void
+    {
+        $trigger = self::nachricht(BaLaufStarten::class)->getTrigger();
+
+        self::assertSame('every 4 hours', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-11-25 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(4 * 3600, $zweiter->getTimestamp() - $erster->getTimestamp());
+    }
+
+    public function testDasIntervallDesBaLaufsIstEinstellbar(): void
+    {
+        $trigger = self::nachricht(BaLaufStarten::class, new Schedule(new ArrayAdapter(), Schedule::BACKUP_ZEITPLAN, '3 hours'))->getTrigger();
+
+        self::assertSame('every 3 hours', (string) $trigger);
+    }
+
+    public function testDerContainerNimmtDasIntervallDesBaLaufsAusDerUmgebung(): void
+    {
+        self::bootKernel();
+        $schedule = self::getContainer()->get(Schedule::class);
+
+        self::assertSame('every 4 hours', (string) self::nachricht(BaLaufStarten::class, $schedule)->getTrigger());
+    }
+
+    public function testSchedulerReichtDenBaLaufAnDenWorkerWeiter(): void
+    {
+        $lauf = self::nachricht(BaLaufStarten::class);
+        $kontext = new MessageContext('default', $lauf->getId(), $lauf->getTrigger(), new \DateTimeImmutable());
+
+        $messages = [...$lauf->getMessages($kontext)];
+
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(BaLaufStarten::class, $messages[0]->envelope);
     }
 
     private static function heartbeat(): RecurringMessage

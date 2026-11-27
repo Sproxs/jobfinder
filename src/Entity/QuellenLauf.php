@@ -14,6 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity(repositoryClass: QuellenLaufRepository::class)]
 #[ORM\Index(name: 'idx_quellen_lauf_gestartet', columns: ['gestartet'])]
+#[ORM\Index(name: 'idx_quellen_lauf_abfrage_schluessel', columns: ['quelle', 'art', 'abfrage_schluessel'])]
 class QuellenLauf
 {
     #[ORM\Id]
@@ -51,6 +52,12 @@ class QuellenLauf
         private ?string $abfrage,
         #[ORM\Column]
         private \DateTimeImmutable $gestartet,
+        /**
+         * Technischer Schlüssel der Abfrage (z. B. BaAbfrage::schluessel()), unabhängig von der Schreibweise.
+         * Damit findet der nächste reguläre Lauf den letzten erfolgreichen Lauf derselben Abfrage.
+         */
+        #[ORM\Column(type: Types::TEXT, nullable: true)]
+        private ?string $abfrageSchluessel = null,
     ) {
     }
 
@@ -91,6 +98,11 @@ class QuellenLauf
     public function getAbfrage(): ?string
     {
         return $this->abfrage;
+    }
+
+    public function getAbfrageSchluessel(): ?string
+    {
+        return $this->abfrageSchluessel;
     }
 
     public function getGestartet(): \DateTimeImmutable

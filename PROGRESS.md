@@ -1,13 +1,13 @@
 # Jobfinder – Fortschritt
 
-Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Aus den Vergütungsfeldern einer BA-Anzeige wird ein Gehalt gelesen (Spanne oder Festgehalt, Stundenlohn hochgerechnet, sonst unbekannt). Aus den aktiven Suchprofilen entstehen BA-Abfragen (eine pro Suchprofil und Keyword, identische zusammengelegt), und die BA-Suche blättert eine Abfrage seitenweise durch und meldet, ob das Ergebnis vollständig ist. Für neue BA-Anzeigen werden die Details geholt (gedrosselt, nicht mehr vorhandene Anzeigen werden übersprungen und gezählt), und jede BA-Anzeige wird samt Gehalt, Arbeitsmodell, Vermittlerstelle und allen Orten in das gemeinsame Schema der Zuordnung übersetzt. Die Datenbank wird wöchentlich per `pg_dump` ins Volume `backups` gesichert (die letzten 4 bleiben, Protokoll als `BackupLauf`, letztes Backup auf der Statusseite); `app:backup` sichert sofort, `app:backup:wiederherstellen` spielt ein Backup zurück. Noch ruft kein Lauf Suche, Details und Zuordnung auf (#14).
+Stand: 27.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Registrierung, Login und Admin-Schalter „Registrierung offen/zu“, Geocoding über Nominatim mit Ortscache, Kandidatenprofil (Lebenslauf als Text oder aus einem PDF, Prioritäten als Text) mit geocodiertem Wohnort sowie Suchprofile (anlegen, bearbeiten, (de)aktivieren, löschen; Ort geocodiert) laufen. Die BA-Jobsuche ist live geprüft, echte Antworten liegen anonymisiert als Testdaten vor (`app:ba:probe`). Messenger (Doctrine-Transport, Wiederholungen, Failure-Transport) und Scheduler laufen in eigenen Containern `worker` und `scheduler`, mit Heartbeat alle 5 Minuten; die Statusseite zeigt Quellenläufe, fehlgeschlagene Messages und den letzten Heartbeat. Stellen, Orte von Stellen und Anzeigen sind im Datenmodell; Firma und Titel werden normalisiert und ergeben den Fingerprint. Eine normalisierte Anzeige wird einer Stelle zugeordnet (gleiche Quelle + externe ID, sonst Fingerprint innerhalb von 90 Tagen) oder legt eine neue an; verschwundene Anzeigen lassen sich markieren, eine Stelle ohne aktive Anzeige ist dann nicht mehr ausgeschrieben. Aus den Vergütungsfeldern einer BA-Anzeige wird ein Gehalt gelesen (Spanne oder Festgehalt, Stundenlohn hochgerechnet, sonst unbekannt). Aus den aktiven Suchprofilen entstehen BA-Abfragen (eine pro Suchprofil und Keyword, identische zusammengelegt), und die BA-Suche blättert eine Abfrage seitenweise durch und meldet, ob das Ergebnis vollständig ist. Für neue BA-Anzeigen werden die Details geholt (gedrosselt, nicht mehr vorhandene Anzeigen werden übersprungen und gezählt), und jede BA-Anzeige wird samt Gehalt, Arbeitsmodell, Vermittlerstelle und allen Orten in das gemeinsame Schema der Zuordnung übersetzt. Die Datenbank wird wöchentlich per `pg_dump` ins Volume `backups` gesichert (die letzten 4 bleiben, Protokoll als `BackupLauf`, letztes Backup auf der Statusseite); `app:backup` sichert sofort, `app:backup:wiederherstellen` spielt ein Backup zurück. Der reguläre BA-Lauf startet im Scheduler alle 4 Stunden (einstellbar) und läuft über Messages im Worker: Abfragen bauen, Suche je Abfrage, Details holen und normalisieren, Zuordnen; pro Abfrage entsteht ein `QuellenLauf` (Art „regulär“) mit Zählern, vollständig ja/nein und Fehler, und `veroeffentlichtseit` zählt ab dem letzten erfolgreichen Lauf derselben Abfrage. `app:ba:lauf` startet einen Lauf sofort (`--sofort` direkt im Befehl mit Ergebnistabelle); live gegen die BA geprüft.
 
 ## Meilensteine
 
 | Meilenstein | Status |
 |---|---|
 | Konzept Phase 1 | fertig |
-| M1 – Fundament | in Arbeit |
+| M1 – Fundament | fertig |
 | M2 – Erste Quelle | in Arbeit |
 | M3 – Sichten & Liste | offen |
 | M4 – Bewerten | offen |
@@ -38,6 +38,7 @@ Stand: 25.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 25.11.2026: #12 BA-Abfragen aus Suchprofilen und Suche (PR #33)
 - 25.11.2026: #13 BA-Details holen und normalisieren (PR #35)
 - 25.11.2026: #16 Wöchentliches Datenbank-Backup (PR #34)
+- 27.11.2026: #14 Regulärer BA-Lauf im Scheduler, `app:ba:lauf` (PR #36)
 
 ## Abweichungen vom Konzept
 
@@ -202,6 +203,21 @@ Kleine Entscheidungen aus PR #34 (#16):
 - `app:backup:wiederherstellen [datei] [--force]`: ohne Datei listet er die Backups; Datei als Name im Backup-Verzeichnis oder als Pfad. Rückfrage vor dem Einspielen, ohne Interaktion nur mit `--force`. `pg_restore --clean --if-exists --single-transaction --exit-on-error`: scheitert es, bleibt die Datenbank unverändert. Worker und Scheduler stoppt man vorher von Hand (README).
 - Der Docker-Smoke-Test der CI sichert, ändert, stellt wieder her und prüft den Wert (neuer Schritt „Backup und Wiederherstellen“), dazu die Version von pg_dump im Worker und den Eintrag im Zeitplan.
 
+Kleine Entscheidungen aus PR #36 (#14):
+- `veroeffentlichtseit` zählt Kalendertage in der Zeitzone von PHP (im Container Europe/Berlin): Lauf gestern 23:30, jetzt 00:15 → 2. Ein Zeitpunkt in der Zukunft zählt wie heute (1).
+- Drei Messages auf `async`: `BaLaufStarten` (Scheduler, `app:ba:lauf`) baut die Abfragen und legt pro Abfrage einen offenen `QuellenLauf` an → `BaAbfrageSuchen` (eine pro Abfrage) blättert → `BaAnzeigenZuordnen` holt Details, normalisiert, ordnet zu und schließt den Lauf ab. Die Logik steckt im Service `BaLauf`, die Handler reichen nur weiter.
+- Die Einträge der Suche reisen in `BaAnzeigenZuordnen` mit (bei 10 Seiten à 100 etwa 1–2 MB in `messenger_messages`), damit eine Wiederholung der Zuordnung die Suche nicht wiederholt.
+- Wird ein schon abgeschlossener Lauf erneut zugestellt, passiert nichts.
+- Scheitert ein Schritt endgültig (nach 3 Wiederholungen), schließt der Listener `QuellenLaufAbbrechen` (auf `WorkerMessageFailedEvent`) den Lauf mit „Abgebrochen: <Fehler>“ ab; ein durch einen Datenbankfehler geschlossener EntityManager wird vorher zurückgesetzt.
+- Zähler: `abgerufen` = Einträge der Suche (vor dem Entfernen doppelter Referenznummern), `neu` = neu angelegte Anzeigen, `aktualisiert` = bekannte Anzeigen.
+- `app:ba:lauf` gibt den Lauf an den Worker; `app:ba:lauf --sofort` ruft dieselben Schritte direkt auf, fängt Fehler pro Abfrage ab, zeigt eine Tabelle pro Abfrage und „Stellen insgesamt: n“ und endet mit Fehlercode, wenn eine Abfrage einen Fehler hatte.
+- Konfiguration in `.env`: `BA_LAUF_INTERVALL="4 hours"` (Angabe für `DateInterval`), `BA_VEROEFFENTLICHTSEIT_START=14` (≥ 1). Der erste Lauf nach dem Start des Schedulers kommt erst nach einem Intervall.
+- Test-Helfer `App\Tests\BaFixturesAttrappe` beantwortet Suche und Details aus `tests/Fixtures/ba/`. Der Pipeline-Test startet den Kernel vor jedem Lauf neu, weil der Postgres-Transport nach leerer Queue bis zu 60 s nur per LISTEN/NOTIFY nachfragt.
+
+Vom PO bestätigt (PR #36, #14), im Konzept § 4.3 und § 5 nachgezogen:
+- `veroeffentlichtseit` wird pro Abfrage berechnet (gleicher `BaAbfrage::schluessel()`, ohne Rücksicht auf Groß/Kleinschreibung), nicht global für den Lauf. Dafür speichert `QuellenLauf` das Feld `abfrage_schluessel` (nullable, Index auf `quelle, art, abfrage_schluessel`).
+- „Erfolgreich“ heißt abgeschlossen ohne Fehler, auch wenn Seitenlimit oder 10.000er-Grenze gegriffen haben. Offene und abgebrochene Läufe zählen nicht.
+
 Vom PO entschieden (PR #31, #10), im Konzept § 4.4 und § 5 nachgezogen:
 - Neues Feld `Anzeige.verschwunden_seit` (nullable; null = aktiv) für den Status, den das Ticket verlangt. Es bleibt wie `Stelle.nicht_mehr_ausgeschrieben_seit` beim ersten Verschwinden stehen. Wird die Anzeige wieder geliefert, ist sie wieder aktiv.
 - Ein Ort ist schon da, wenn das Label ohne Groß/Kleinschreibung und überzähligen Leerraum gleich ist und die PLZ gleich ist; fehlt die PLZ auf einer Seite, entscheidet das Label. Ein bestehender Ort wird nicht geändert (auch keine Koordinaten nachgetragen).
@@ -230,7 +246,9 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.
 - Bei PDFs mit Spalten oder Tabellen kann der Text in anderer Reihenfolge ankommen (nur mit synthetischem PDF getestet); nachbessern geht von Hand auf der Bestätigungsseite.
 - Suchprofile wirken nur über die BA-Abfragen; Sichten und neues Sichten bei Änderungen sowie der Testlauf kommen in M3.
-- `BaAbfragen`, `BaSuche` und `BaDetails` werden noch von keinem Lauf aufgerufen (#14).
+- Übersprungene Anzeigen (z. B. Details HTTP 404) und der Grund eines unvollständigen Laufs ohne Fehler (Seitenlimit) stehen nur im Log, nicht im `QuellenLauf`.
+- Wird die Zuordnung eines Laufs wiederholt, nachdem ein Teil schon gespeichert war, zählen die schon angelegten Anzeigen als aktualisiert statt neu.
+- `veroeffentlichtseit` hat keine Obergrenze; nach langer Pause wird das Zeitfenster entsprechend groß (begrenzt durch das Seitenlimit).
 - Schlägt der Detail-Abruf einer neuen Anzeige vorübergehend fehl (Timeout, 5xx), wird sie in diesem Lauf übersprungen und erst wieder geholt, wenn eine spätere Suche sie liefert.
 - Bekannte BA-Anzeigen bekommen nie neue Details; Änderungen an Beschreibung oder Vermittler-Flags nach dem ersten Abruf kommen nicht an.
 - Das Standard-Seitenlimit (10 Seiten à 100, also 1.000 Anzeigen) macht Abfragen mit mehr Treffern unvollständig. Der Voll-Abgleich (#15) muss ein eigenes, höheres Limit übergeben, sonst markiert er bei solchen Abfragen nie etwas als verschwunden.
