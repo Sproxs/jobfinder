@@ -25,13 +25,15 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * 1. starten(): Abfragen aus den aktiven Suchprofilen bauen, pro Abfrage einen offenen QuellenLauf anlegen
  * 2. suchen(): eine Abfrage durchblättern, regulär mit `veroeffentlichtseit`, im Voll-Abgleich ohne Datumsgrenze
+ *    und bei mehr als 10.000 Treffern in Teilabfragen zerlegt (BaAufteilung)
  * 3. zuordnen(): Details holen, normalisieren, Stellen zuordnen, merken, welche Anzeigen zur Abfrage gehören,
  *    im Voll-Abgleich fehlende Anzeigen verschwinden lassen, QuellenLauf abschließen
  *
  * `app:ba:lauf --sofort` und `app:ba:voll-abgleich --sofort` rufen dieselben Schritte direkt nacheinander auf.
  *
  * Voll-Abgleich: Eine Anzeige verschwindet, wenn
- * - der Abgleich ihrer Abfrage vollständig war (kein Seitenlimit, keine 10.000er-Grenze, kein Fehler),
+ * - der Abgleich ihrer Abfrage vollständig war (kein Seitenlimit, keine 10.000er-Grenze, kein Fehler; bei einer
+ *   aufgeteilten Abfrage jede Teilabfrage vollständig und zusammen alle Treffer),
  * - sie zu dieser Abfrage gehört (ein früherer Lauf dieser Abfrage hat sie gefunden, siehe AbfrageAnzeige),
  * - die Suche sie jetzt nicht geliefert hat und
  * - auch sonst kein Lauf sie seit dem Start des Voll-Abgleichs gesehen hat (`zuletzt_gesehen` davor).
@@ -41,6 +43,7 @@ final readonly class BaLauf
     public function __construct(
         private BaAbfragen $abfragen,
         private BaSuche $suche,
+        private BaAufteilung $aufteilung,
         private BaDetails $details,
         private Zuordnung $zuordnung,
         private VerschwundeneAnzeigen $verschwundeneAnzeigen,
@@ -105,14 +108,15 @@ final readonly class BaLauf
             return null;
         }
 
-        $seitenlimit = QuellenLaufArt::VollAbgleich === $lauf->getArt() ? $this->vollAbgleichSeitenlimit : null;
-        $ergebnis = $this->suche->suchen($auftrag->abfrage, $auftrag->veroeffentlichtseit, $seitenlimit);
+        $ergebnis = QuellenLaufArt::VollAbgleich === $lauf->getArt()
+            ? $this->aufteilung->suchen($auftrag->abfrage, $this->vollAbgleichSeitenlimit)
+            : $this->suche->suchen($auftrag->abfrage, $auftrag->veroeffentlichtseit);
         $grund = $ergebnis->unvollstaendigWeil();
         if (null !== $grund && null === $ergebnis->fehler) {
             $this->logger->info('BA-Abfrage {abfrage} unvollständig: {grund}', ['abfrage' => $auftrag->abfrage->bezeichnung(), 'grund' => $grund]);
         }
 
-        return new BaAnzeigenZuordnen($auftrag->quellenLaufId, $ergebnis->anzeigen, $ergebnis->vollstaendig, $ergebnis->fehler);
+        return new BaAnzeigenZuordnen($auftrag->quellenLaufId, $ergebnis->anzeigen, $ergebnis->vollstaendig, $ergebnis->fehler, $ergebnis->teilabfragen);
     }
 
     /**
@@ -149,7 +153,7 @@ final readonly class BaLauf
             }
         }
 
-        $lauf->beenden($this->uhr->now(), \count($auftrag->eintraege), $neu, $aktualisiert, $auftrag->vollstaendig, $auftrag->fehler, $verschwunden);
+        $lauf->beenden($this->uhr->now(), \count($auftrag->eintraege), $neu, $aktualisiert, $auftrag->vollstaendig, $auftrag->fehler, $verschwunden, $auftrag->teilabfragen);
         $this->entityManager->flush();
     }
 

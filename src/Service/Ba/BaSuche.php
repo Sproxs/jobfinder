@@ -39,47 +39,80 @@ final readonly class BaSuche
     }
 
     /**
-     * @param int|null $veroeffentlichtseit nur Anzeigen der letzten n Tage; null = alle aktiven (Voll-Abgleich)
-     * @param int|null $seitenlimit         höchstens so viele Seiten; null = BA_SEITENLIMIT
+     * @param int|null              $veroeffentlichtseit nur Anzeigen der letzten n Tage; null = alle aktiven (Voll-Abgleich)
+     * @param int|null              $seitenlimit         höchstens so viele Seiten; null = BA_SEITENLIMIT
+     * @param array<string, string> $filter              zusätzliche Suchparameter einer Teilabfrage, z. B. `['befristung' => '2']`
      */
-    public function suchen(BaAbfrage $abfrage, ?int $veroeffentlichtseit = null, ?int $seitenlimit = null): BaSuchergebnis
+    public function suchen(BaAbfrage $abfrage, ?int $veroeffentlichtseit = null, ?int $seitenlimit = null, array $filter = []): BaSuchergebnis
     {
-        $seitenlimit ??= $this->seitenlimit;
+        $parameter = $abfrage->parameter($veroeffentlichtseit) + $filter;
+
+        return $this->blaettern(new BaSuchergebnis($abfrage, [], null, 0, false, filter: $filter), $parameter, $seitenlimit ?? $this->seitenlimit);
+    }
+
+    /**
+     * Blättert ein unvollständiges Ergebnis ohne Datumsgrenze ab der nächsten Seite weiter, z. B. nachdem
+     * der Voll-Abgleich nur die erste Seite gelesen hat. Vollständige Ergebnisse und solche mit Fehler bleiben, wie sie sind.
+     *
+     * @param int $seitenlimit höchstens so viele Seiten insgesamt, die schon gelesenen eingerechnet
+     */
+    public function fortsetzen(BaSuchergebnis $bisher, int $seitenlimit): BaSuchergebnis
+    {
+        if ($bisher->vollstaendig || null !== $bisher->fehler) {
+            return $bisher;
+        }
+
+        return $this->blaettern($bisher, $bisher->abfrage->parameter() + $bisher->filter, $seitenlimit);
+    }
+
+    /**
+     * @param array<string, string|int> $parameter Suchparameter ohne `page` und `size`
+     */
+    private function blaettern(BaSuchergebnis $bisher, array $parameter, int $seitenlimit): BaSuchergebnis
+    {
         if ($seitenlimit < 1) {
             throw new \InvalidArgumentException(\sprintf('Das Seitenlimit muss mindestens 1 sein, nicht %d.', $seitenlimit));
         }
-        $parameter = $abfrage->parameter($veroeffentlichtseit);
 
-        $anzeigen = [];
-        $maxErgebnisse = null;
-        $gelesen = 0;
-        for ($seite = 1;; ++$seite) {
+        $abfrage = $bisher->abfrage;
+        $filter = $bisher->filter;
+        $anzeigen = $bisher->anzeigen;
+        $maxErgebnisse = $bisher->maxErgebnisse;
+        $facetten = $bisher->facetten;
+        $gelesen = $bisher->abgerufeneSeiten;
+        // Per Referenz, damit das Ergebnis den Stand beim Aufruf zeigt, nicht beim Anlegen der Funktion.
+        $ergebnis = static function (bool $vollstaendig, ?string $fehler = null, ?string $grund = null) use ($abfrage, $filter, &$anzeigen, &$maxErgebnisse, &$gelesen, &$facetten): BaSuchergebnis {
+            return new BaSuchergebnis($abfrage, $anzeigen, $maxErgebnisse, $gelesen, $vollstaendig, $fehler, $grund, $filter, $facetten);
+        };
+
+        for ($seite = $gelesen + 1;; ++$seite) {
             $grund = $this->blaetternEndet($seite, $seitenlimit);
             if (null !== $grund) {
-                $grund .= \sprintf(' (%d von %s Anzeigen)', \count($anzeigen), $maxErgebnisse ?? '?');
-
-                return new BaSuchergebnis($abfrage, $anzeigen, $maxErgebnisse, $gelesen, false, grund: $grund);
+                return $ergebnis(false, grund: $grund.\sprintf(' (%d von %s Anzeigen)', \count($anzeigen), $maxErgebnisse ?? '?'));
             }
 
             try {
                 $antwort = $this->jobsuche->suche($parameter + ['page' => $seite, 'size' => $this->seitengroesse]);
             } catch (TransportExceptionInterface $e) {
-                return new BaSuchergebnis($abfrage, $anzeigen, $maxErgebnisse, $gelesen, false, \sprintf('Seite %d: %s', $seite, $e->getMessage()));
+                return $ergebnis(false, \sprintf('Seite %d: %s', $seite, $e->getMessage()));
             }
 
             $daten = $this->lesen($antwort);
             if (\is_string($daten)) {
-                return new BaSuchergebnis($abfrage, $anzeigen, $maxErgebnisse, $gelesen, false, \sprintf('Seite %d: %s', $seite, $daten));
+                return $ergebnis(false, \sprintf('Seite %d: %s', $seite, $daten));
             }
             ++$gelesen;
-            [$maxErgebnisse, $liste] = $daten;
+            [$maxErgebnisse, $liste, $facettenDerSeite] = $daten;
+            if (1 === $seite) {
+                $facetten = $facettenDerSeite;
+            }
 
             if ([] === $liste) {
-                return new BaSuchergebnis($abfrage, $anzeigen, $maxErgebnisse, $gelesen, true);
+                return $ergebnis(true);
             }
             $anzeigen = [...$anzeigen, ...$liste];
             if (null !== $maxErgebnisse && \count($anzeigen) >= $maxErgebnisse) {
-                return new BaSuchergebnis($abfrage, $anzeigen, $maxErgebnisse, $gelesen, true);
+                return $ergebnis(true);
             }
         }
     }
@@ -97,7 +130,7 @@ final readonly class BaSuche
     }
 
     /**
-     * @return array{?int, list<array<mixed>>}|string Trefferzahl und Anzeigen der Seite oder ein Fehlertext
+     * @return array{?int, list<array<mixed>>, array<string, list<array{wert: string, anzahl: int}>>}|string Trefferzahl, Anzeigen und Facetten der Seite oder ein Fehlertext
      */
     private function lesen(BaAntwort $antwort): array|string
     {
@@ -129,7 +162,7 @@ final readonly class BaSuche
             $anzeigen[] = $anzeige;
         }
 
-        return [$maxErgebnisse, $anzeigen];
+        return [$maxErgebnisse, $anzeigen, BaFacetten::lesen($daten['facetten'] ?? null)];
     }
 
     /**

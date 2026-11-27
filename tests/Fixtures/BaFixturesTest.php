@@ -9,7 +9,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Prüft die mit `app:ba:probe` abgelegten echten BA-Antworten in tests/Fixtures/ba/.
+ * Prüft die mit `app:ba:probe` und `app:ba:probe-aufteilung` abgelegten echten BA-Antworten in
+ * tests/Fixtures/ba/ und tests/Fixtures/ba/aufteilung/.
  */
 final class BaFixturesTest extends TestCase
 {
@@ -20,8 +21,8 @@ final class BaFixturesTest extends TestCase
      */
     public static function dateien(): iterable
     {
-        foreach (glob(self::VERZEICHNIS.'/*.{json,txt}', \GLOB_BRACE) ?: [] as $datei) {
-            yield basename($datei) => [$datei];
+        foreach ([...glob(self::VERZEICHNIS.'/*.{json,txt}', \GLOB_BRACE) ?: [], ...glob(self::VERZEICHNIS.'/aufteilung/*.{json,txt}', \GLOB_BRACE) ?: []] as $datei) {
+            yield substr($datei, \strlen(self::VERZEICHNIS) + 1) => [$datei];
         }
     }
 

@@ -21,7 +21,7 @@ final class BaAufteilungTest extends TestCase
 {
     private BaJobsucheAttrappe $jobsuche;
 
-    /** @var array<string, array{int, array<string, array<string, int>>, list<string>}|array{int, string}> Filter → Trefferzahl, Facetten, Referenznummern; oder HTTP-Status und Inhalt */
+    /** @var array<string, array{int, array<string, array<int|string, int>>, list<string>}|array{int, string}> Filter → Trefferzahl, Facetten, Referenznummern; oder HTTP-Status und Inhalt */
     private array $welt = [];
 
     protected function setUp(): void
@@ -81,7 +81,7 @@ final class BaAufteilungTest extends TestCase
         self::assertTrue($ergebnis->vollstaendig);
         self::assertNull($ergebnis->unvollstaendigWeil());
         self::assertSame(3, $ergebnis->teilabfragen);
-        self::assertSame(self::abfrage(), $ergebnis->abfrage);
+        self::assertEquals(self::abfrage(), $ergebnis->abfrage);
         self::assertSame([], $ergebnis->filter);
     }
 

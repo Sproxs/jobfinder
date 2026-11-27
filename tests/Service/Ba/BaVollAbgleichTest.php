@@ -462,15 +462,12 @@ final class BaVollAbgleichTest extends KernelTestCase
     }
 
     /**
-     * @return array{int, int, int, bool, ?string, int}
-     */
-    /**
      * BA, bei der die Abfrage ohne Filter mehr als 10.000 Treffer meldet (Summe der Facette `befristung`)
      * und auf Seite 1 die sechs Anzeigen liefert; jede Teilabfrage `befristung=<wert>` liefert ihre Anzeigen
-     * mit eigener Trefferzahl. Weitere Seiten sind leer, Details wie in den Fixtures.
+     * mit eigener Trefferzahl. Weitere Seiten sind leer (mit derselben Trefferzahl), Details wie in den Fixtures.
      *
-     * @param array<string, int>                       $facette  Wert → Zählung der Facette `befristung`
-     * @param array<string, array{list<string>, int}> $teile    Wert → Referenznummern und Trefferzahl der Teilabfrage
+     * @param array<int|string, int>                      $facette Wert → Zählung der Facette `befristung`
+     * @param array<int|string, array{list<string>, int}> $teile   Wert → Referenznummern und Trefferzahl der Teilabfrage
      *
      * @return \Closure(string): array{int, string, ?string}
      */
@@ -481,14 +478,16 @@ final class BaVollAbgleichTest extends KernelTestCase
                 return BaFixturesAttrappe::antworten()($pfad);
             }
             parse_str((string) parse_url($pfad, \PHP_URL_QUERY), $parameter);
-            if ('1' !== ($parameter['page'] ?? null)) {
-                return [200, BaFixturesAttrappe::datei('suche-v6-leer.json'), 'application/json'];
-            }
+            $ersteSeite = '1' === ($parameter['page'] ?? null);
             $wert = $parameter['befristung'] ?? null;
             if (\is_string($wert)) {
                 [$nummern, $maxErgebnisse] = $teile[$wert] ?? throw new \LogicException('Unerwartete Teilabfrage: '.$pfad);
 
-                return BaFixturesAttrappe::sucheMit($nummern, $maxErgebnisse);
+                // Wie bei der BA: Hinter dem Ende fehlt die ergebnisliste, die Trefferzahl bleibt.
+                return BaFixturesAttrappe::sucheMit($ersteSeite ? $nummern : [], $maxErgebnisse);
+            }
+            if (!$ersteSeite) {
+                return BaFixturesAttrappe::sucheMit([], array_sum($facette));
             }
             [, $inhalt] = BaFixturesAttrappe::sucheMit(self::SECHS, array_sum($facette));
             $daten = json_decode($inhalt, true, flags: \JSON_THROW_ON_ERROR);
@@ -499,6 +498,9 @@ final class BaVollAbgleichTest extends KernelTestCase
         };
     }
 
+    /**
+     * @return array{int, int, int, bool, ?string, int}
+     */
     private static function zahlen(QuellenLauf $lauf): array
     {
         return [$lauf->getAbgerufen(), $lauf->getNeu(), $lauf->getAktualisiert(), $lauf->istVollstaendig(), $lauf->getFehler(), $lauf->getVerschwunden()];

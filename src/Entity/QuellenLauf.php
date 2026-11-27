@@ -38,6 +38,10 @@ class QuellenLauf
     #[ORM\Column(options: ['default' => 0])]
     private int $verschwunden = 0;
 
+    /** In wie viele Teilabfragen der Voll-Abgleich die Abfrage zerlegt hat (über 10.000 Treffer); 0 = nicht aufgeteilt */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $teilabfragen = 0;
+
     /** Kein Seitenlimit erreicht und kein Fehler; nur dann darf ein Voll-Abgleich Anzeigen als verschwunden markieren */
     #[ORM\Column]
     private bool $vollstaendig = false;
@@ -76,12 +80,14 @@ class QuellenLauf
         bool $vollstaendig,
         ?string $fehler = null,
         int $verschwunden = 0,
+        int $teilabfragen = 0,
     ): void {
         $this->beendet = $beendet;
         $this->abgerufen = $abgerufen;
         $this->neu = $neu;
         $this->aktualisiert = $aktualisiert;
         $this->verschwunden = $verschwunden;
+        $this->teilabfragen = $teilabfragen;
         $this->vollstaendig = $vollstaendig && null === $fehler;
         $this->fehler = $fehler;
     }
@@ -144,6 +150,11 @@ class QuellenLauf
     public function getVerschwunden(): int
     {
         return $this->verschwunden;
+    }
+
+    public function getTeilabfragen(): int
+    {
+        return $this->teilabfragen;
     }
 
     public function istVollstaendig(): bool

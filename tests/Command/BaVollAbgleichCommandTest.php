@@ -54,8 +54,9 @@ final class BaVollAbgleichCommandTest extends KernelTestCase
         $ausgabe = $befehl->getDisplay();
         self::assertStringContainsString('„PHP“ in München (25 km) (ohne Datumsgrenze)', $ausgabe);
         self::assertStringContainsString('Verschwunden', $ausgabe);
-        // Abgerufen, neu, aktualisiert, verschwunden, vollständig
-        self::assertMatchesRegularExpression('/„PHP“ in München \(25 km\)\s+16\s+6\s+0\s+0\s+ja/u', $ausgabe);
+        self::assertStringContainsString('Teilabfragen', $ausgabe);
+        // Abgerufen, neu, aktualisiert, verschwunden, Teilabfragen, vollständig
+        self::assertMatchesRegularExpression('/„PHP“ in München \(25 km\)\s+16\s+6\s+0\s+0\s+0\s+ja/u', $ausgabe);
         self::assertStringNotContainsString('veroeffentlichtseit=', implode("\n", $jobsuche->pfade));
         $laeufe = self::getContainer()->get(QuellenLaufRepository::class)->findAll();
         self::assertCount(1, $laeufe);
