@@ -78,6 +78,12 @@ Testdaten der BA neu abrufen (braucht Netz, legt anonymisierte Antworten unter `
 docker compose exec -u www-data app bin/console app:ba:probe
 ```
 
+Prüfen, ob sich eine deutschlandweite BA-Abfrage mit mehr als 10.000 Treffern nach den Facetten `befristung` und `berufsfeld` aufteilen lässt (braucht Netz, rund 70 Anfragen; legt die Antworten unter `tests/Fixtures/ba/aufteilung/` ab, `aufteilung.json` vergleicht die Trefferzahlen; `--was` wählt das Keyword):
+
+```bash
+docker compose exec -u www-data app bin/console app:ba:probe-aufteilung
+```
+
 Regulären BA-Lauf sofort starten (sonst alle 4 Stunden über den Scheduler, `BA_LAUF_INTERVALL`). Ohne Option übernimmt der Worker, mit `--sofort` läuft alles im Befehl und er zeigt pro Abfrage die Zahlen und die Gesamtzahl der Stellen:
 
 ```bash
@@ -85,7 +91,7 @@ docker compose exec -u www-data app bin/console app:ba:lauf
 docker compose exec -u www-data app bin/console app:ba:lauf --sofort
 ```
 
-Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. `--sofort` zeigt zusätzlich, wie viele verschwunden sind:
+Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. Abfragen mit mehr als 10.000 Treffern werden dafür in Teilabfragen zerlegt. `--sofort` zeigt zusätzlich, wie viele Anzeigen verschwunden sind und wie viele Teilabfragen es gab:
 
 ```bash
 docker compose exec -u www-data app bin/console app:ba:voll-abgleich
