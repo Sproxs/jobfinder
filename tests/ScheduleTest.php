@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Entity\QuellenLaufArt;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
 use App\Schedule;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Messenger\Envelope;
@@ -132,6 +134,83 @@ final class ScheduleTest extends KernelTestCase
         self::assertSame('every 4 hours', (string) self::nachricht(BaLaufStarten::class, $schedule)->getTrigger());
     }
 
+    public function testDerRegulaereLaufIstKeinVollAbgleich(): void
+    {
+        self::assertSame(QuellenLaufArt::Regulaer, self::baLaufStarten(self::nachricht(BaLaufStarten::class))->art);
+    }
+
+    public function testVollAbgleichLaeuftStandardmaessigSamstagNachts(): void
+    {
+        $trigger = self::vollAbgleich()->getTrigger();
+
+        // 25.11.2026 ist ein Mittwoch
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-11-25 10:00:00'));
+        self::assertNotNull($erster);
+        self::assertSame('2026-11-28 03:00 Sat', $erster->format('Y-m-d H:i D'));
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame('2026-12-05 03:00', $zweiter->format('Y-m-d H:i'));
+    }
+
+    public function testDerVollAbgleichZeitplanIstEinstellbar(): void
+    {
+        $schedule = new Schedule(new ArrayAdapter(), Schedule::BACKUP_ZEITPLAN, Schedule::BA_LAUF_INTERVALL, 'wednesday 22:30');
+
+        $naechster = self::vollAbgleich($schedule)->getTrigger()->getNextRunDate(new \DateTimeImmutable('2026-11-25 10:00:00'));
+
+        self::assertNotNull($naechster);
+        self::assertSame('2026-11-25 22:30', $naechster->format('Y-m-d H:i'));
+    }
+
+    public function testDerContainerNimmtDenVollAbgleichZeitplanAusDerUmgebung(): void
+    {
+        self::bootKernel();
+        $schedule = self::getContainer()->get(Schedule::class);
+
+        self::assertSame('wöchentlich, '.Schedule::BA_VOLL_ABGLEICH_ZEITPLAN, (string) self::vollAbgleich($schedule)->getTrigger());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function zuNahAmBackup(): iterable
+    {
+        yield 'zeitgleich' => ['sunday 03:00', 'sunday 03:00'];
+        yield 'kurz danach' => ['sunday 03:00', 'sunday 03:30'];
+        yield 'kurz davor' => ['sunday 03:00', 'sunday 02:01'];
+        yield 'über Mitternacht' => ['sunday 00:10', 'saturday 23:30'];
+    }
+
+    #[DataProvider('zuNahAmBackup')]
+    public function testDerVollAbgleichLaeuftNichtZeitgleichMitDemBackup(string $backup, string $vollAbgleich): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('mindestens eine Stunde');
+
+        new Schedule(new ArrayAdapter(), $backup, Schedule::BA_LAUF_INTERVALL, $vollAbgleich);
+    }
+
+    public function testEineStundeAbstandZumBackupReicht(): void
+    {
+        $schedule = new Schedule(new ArrayAdapter(), 'sunday 03:00', Schedule::BA_LAUF_INTERVALL, 'sunday 04:00');
+
+        self::assertSame('wöchentlich, sunday 04:00', (string) self::vollAbgleich($schedule)->getTrigger());
+    }
+
+    public function testSchedulerReichtDenVollAbgleichAnDenWorkerWeiter(): void
+    {
+        $vollAbgleich = self::vollAbgleich();
+        $kontext = new MessageContext('default', $vollAbgleich->getId(), $vollAbgleich->getTrigger(), new \DateTimeImmutable());
+
+        $messages = [...$vollAbgleich->getMessages($kontext)];
+
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(BaLaufStarten::class, $messages[0]->envelope);
+        self::assertSame(QuellenLaufArt::VollAbgleich, $messages[0]->envelope->art);
+    }
+
     public function testSchedulerReichtDenBaLaufAnDenWorkerWeiter(): void
     {
         $lauf = self::nachricht(BaLaufStarten::class);
@@ -145,23 +224,44 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(BaLaufStarten::class, $messages[0]->envelope);
     }
 
+    private static function vollAbgleich(?Schedule $schedule = null): RecurringMessage
+    {
+        return self::nachricht(BaLaufStarten::class, $schedule, QuellenLaufArt::VollAbgleich);
+    }
+
+    private static function baLaufStarten(RecurringMessage $nachricht): BaLaufStarten
+    {
+        $kontext = new MessageContext('default', $nachricht->getId(), $nachricht->getTrigger(), new \DateTimeImmutable());
+        foreach ($nachricht->getMessages($kontext) as $message) {
+            $inhalt = $message instanceof RedispatchMessage ? $message->envelope : $message;
+            if ($inhalt instanceof BaLaufStarten) {
+                return $inhalt;
+            }
+        }
+
+        self::fail('Keine BaLaufStarten');
+    }
+
     private static function heartbeat(): RecurringMessage
     {
         return self::nachricht(Heartbeat::class);
     }
 
     /**
+     * Die eine wiederkehrende Nachricht mit einer Message dieser Klasse; bei BaLaufStarten die mit der
+     * angegebenen Art (Standard: regulär).
+     *
      * @param class-string $klasse
      */
-    private static function nachricht(string $klasse, ?Schedule $schedule = null): RecurringMessage
+    private static function nachricht(string $klasse, ?Schedule $schedule = null, QuellenLaufArt $art = QuellenLaufArt::Regulaer): RecurringMessage
     {
         $nachrichten = ($schedule ?? new Schedule(new ArrayAdapter()))->getSchedule()->getRecurringMessages();
 
-        $treffer = array_values(array_filter($nachrichten, static function (RecurringMessage $nachricht) use ($klasse): bool {
+        $treffer = array_values(array_filter($nachrichten, static function (RecurringMessage $nachricht) use ($klasse, $art): bool {
             $kontext = new MessageContext('default', $nachricht->getId(), $nachricht->getTrigger(), new \DateTimeImmutable());
             foreach ($nachricht->getMessages($kontext) as $message) {
                 $inhalt = $message instanceof RedispatchMessage ? $message->envelope : $message;
-                if ($inhalt instanceof $klasse) {
+                if ($inhalt instanceof $klasse && (!$inhalt instanceof BaLaufStarten || $inhalt->art === $art)) {
                     return true;
                 }
             }

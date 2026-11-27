@@ -25,6 +25,7 @@ final class QuellenLaufTest extends TestCase
         self::assertSame(0, $lauf->getAktualisiert());
         self::assertFalse($lauf->istVollstaendig());
         self::assertNull($lauf->getFehler());
+        self::assertSame(0, $lauf->getVerschwunden());
     }
 
     public function testBeendenHaeltZahlenUndVollstaendigkeitFest(): void
@@ -50,6 +51,15 @@ final class QuellenLaufTest extends TestCase
 
         self::assertFalse($lauf->istVollstaendig());
         self::assertSame('HTTP 503 auf Seite 2', $lauf->getFehler());
+    }
+
+    public function testDerVollAbgleichHaeltFestWieVieleAnzeigenVerschwundenSind(): void
+    {
+        $lauf = new QuellenLauf('ba', QuellenLaufArt::VollAbgleich, null, new \DateTimeImmutable('2026-11-25 08:00:00'));
+
+        $lauf->beenden(new \DateTimeImmutable('2026-11-25 08:03:00'), abgerufen: 120, neu: 0, aktualisiert: 120, vollstaendig: true, verschwunden: 4);
+
+        self::assertSame(4, $lauf->getVerschwunden());
     }
 
     public function testArtHatEineBezeichnung(): void

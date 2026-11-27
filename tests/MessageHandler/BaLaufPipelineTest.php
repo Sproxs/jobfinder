@@ -7,6 +7,7 @@ namespace App\Tests\MessageHandler;
 use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\QuellenLauf;
+use App\Entity\QuellenLaufArt;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Message\BaAbfrageSuchen;
@@ -126,6 +127,27 @@ final class BaLaufPipelineTest extends KernelTestCase
         self::assertInstanceOf(BaAbfrageSuchen::class, $gescheitert[0]->getMessage());
     }
 
+    public function testVollAbgleichUeberDenWorkerLaesstVerschwundeneAnzeigenVerschwinden(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->suchprofilAnlegen($anna, ['PHP']);
+        $this->laufStarten();
+        // Eine Woche später findet die BA ohne Datumsgrenze nur noch vier der sechs Anzeigen
+        self::mockTime(new \DateTimeImmutable('2026-11-28 03:00:00'));
+        $this->jobsuche = BaFixturesAttrappe::jobsuche(['PHP' => BaFixturesAttrappe::sucheMit(\array_slice(self::ZUGEORDNET, 0, 4))]);
+
+        $this->laufStarten(QuellenLaufArt::VollAbgleich);
+
+        $laeufe = $this->laeufe();
+        self::assertCount(2, $laeufe);
+        self::assertSame(QuellenLaufArt::VollAbgleich, $laeufe[1]->getArt());
+        self::assertSame([['„PHP“ in München (25 km)', 4, 0, 4, true, null]], self::zusammenfassung([$laeufe[1]]));
+        self::assertSame(2, $laeufe[1]->getVerschwunden());
+        self::assertStringNotContainsString('veroeffentlichtseit', $this->jobsuche->pfade[0]);
+        $verschwunden = array_values(array_filter($this->anzeigen(), static fn (Anzeige $a): bool => !$a->istAktiv()));
+        self::assertEqualsCanonicalizing(\array_slice(self::ZUGEORDNET, 4), array_map(static fn (Anzeige $a): string => $a->getExterneId(), $verschwunden));
+    }
+
     public function testOhneAktiveSuchprofilePassiertNichts(): void
     {
         $this->laufStarten();
@@ -138,7 +160,7 @@ final class BaLaufPipelineTest extends KernelTestCase
      * Schickt BaLaufStarten wie der Scheduler an den Transport async und lässt den Worker laufen,
      * bis nichts mehr zu tun ist.
      */
-    private function laufStarten(): void
+    private function laufStarten(QuellenLaufArt $art = QuellenLaufArt::Regulaer): void
     {
         // Frischer Kernel wie nach einem Neustart des Workers: Der Postgres-Transport fragt nach einer leeren
         // Queue bis zu 60 s lang nur per LISTEN/NOTIFY nach (check_delayed_interval).
@@ -146,7 +168,7 @@ final class BaLaufPipelineTest extends KernelTestCase
         self::bootKernel();
         $container = self::getContainer();
         $container->set(BaJobsuche::class, $this->jobsuche);
-        $container->get(MessageBusInterface::class)->dispatch(new BaLaufStarten());
+        $container->get(MessageBusInterface::class)->dispatch(new BaLaufStarten($art));
         $async = $container->get('messenger.transport.async');
         self::assertInstanceOf(MessageCountAwareInterface::class, $async);
         self::assertSame(1, $async->getMessageCount());
