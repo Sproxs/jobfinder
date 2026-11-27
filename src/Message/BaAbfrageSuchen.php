@@ -7,7 +7,7 @@ namespace App\Message;
 use App\Service\Ba\BaAbfrage;
 
 /**
- * Schritt 2 des regulären BA-Laufs: eine Abfrage durchblättern. Jede Abfrage ist eine eigene Message,
+ * Schritt 2 eines BA-Laufs: eine Abfrage durchblättern. Jede Abfrage ist eine eigene Message,
  * damit eine fehlgeschlagene Abfrage die anderen nicht aufhält.
  */
 final readonly class BaAbfrageSuchen implements QuellenLaufNachricht
@@ -15,7 +15,8 @@ final readonly class BaAbfrageSuchen implements QuellenLaufNachricht
     public function __construct(
         public int $quellenLaufId,
         public BaAbfrage $abfrage,
-        public int $veroeffentlichtseit,
+        /** Tage; null = ohne Datumsgrenze (Voll-Abgleich) */
+        public ?int $veroeffentlichtseit,
     ) {
     }
 

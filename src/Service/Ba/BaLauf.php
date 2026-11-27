@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Service\Ba;
 
+use App\Entity\Anzeige;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\BaAbfrageSuchen;
 use App\Message\BaAnzeigenZuordnen;
+use App\Repository\AbfrageAnzeigeRepository;
+use App\Repository\AnzeigeRepository;
 use App\Repository\QuellenLaufRepository;
+use App\Service\Zuordnung\VerschwundeneAnzeigen;
 use App\Service\Zuordnung\Zuordnung;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -17,13 +21,20 @@ use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Regulärer BA-Lauf (Konzept § 3 Schritte 1–3, § 4.3) in drei Schritten, die als eigene Messages laufen:
+ * BA-Lauf (Konzept § 3 Schritte 1–3, § 4.3) in drei Schritten, die als eigene Messages laufen:
  *
  * 1. starten(): Abfragen aus den aktiven Suchprofilen bauen, pro Abfrage einen offenen QuellenLauf anlegen
- * 2. suchen(): eine Abfrage mit `veroeffentlichtseit` durchblättern
- * 3. zuordnen(): Details holen, normalisieren, Stellen zuordnen, QuellenLauf abschließen
+ * 2. suchen(): eine Abfrage durchblättern, regulär mit `veroeffentlichtseit`, im Voll-Abgleich ohne Datumsgrenze
+ * 3. zuordnen(): Details holen, normalisieren, Stellen zuordnen, merken, welche Anzeigen zur Abfrage gehören,
+ *    im Voll-Abgleich fehlende Anzeigen verschwinden lassen, QuellenLauf abschließen
  *
- * `app:ba:lauf --sofort` ruft dieselben Schritte direkt nacheinander auf.
+ * `app:ba:lauf --sofort` und `app:ba:voll-abgleich --sofort` rufen dieselben Schritte direkt nacheinander auf.
+ *
+ * Voll-Abgleich: Eine Anzeige verschwindet, wenn
+ * - der Abgleich ihrer Abfrage vollständig war (kein Seitenlimit, keine 10.000er-Grenze, kein Fehler),
+ * - sie zu dieser Abfrage gehört (ein früherer Lauf dieser Abfrage hat sie gefunden, siehe AbfrageAnzeige),
+ * - die Suche sie jetzt nicht geliefert hat und
+ * - auch sonst kein Lauf sie seit dem Start des Voll-Abgleichs gesehen hat (`zuletzt_gesehen` davor).
  */
 final readonly class BaLauf
 {
@@ -32,34 +43,47 @@ final readonly class BaLauf
         private BaSuche $suche,
         private BaDetails $details,
         private Zuordnung $zuordnung,
+        private VerschwundeneAnzeigen $verschwundeneAnzeigen,
         private QuellenLaufRepository $laeufe,
+        private AnzeigeRepository $anzeigen,
+        private AbfrageAnzeigeRepository $abfrageAnzeigen,
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         /** `veroeffentlichtseit` für eine Abfrage ohne erfolgreichen regulären Lauf */
         #[Autowire(env: 'int:BA_VEROEFFENTLICHTSEIT_START')]
         private int $startwert,
+        /** Seitenlimit im Voll-Abgleich; der reguläre Lauf nimmt BA_SEITENLIMIT */
+        #[Autowire(env: 'int:BA_VOLL_ABGLEICH_SEITENLIMIT')]
+        private int $vollAbgleichSeitenlimit,
         private LoggerInterface $logger = new NullLogger(),
     ) {
         if ($startwert < 1) {
             throw new \InvalidArgumentException(\sprintf('BA_VEROEFFENTLICHTSEIT_START muss mindestens 1 sein, nicht %d.', $startwert));
         }
+        if ($vollAbgleichSeitenlimit < 1) {
+            throw new \InvalidArgumentException(\sprintf('BA_VOLL_ABGLEICH_SEITENLIMIT muss mindestens 1 sein, nicht %d.', $vollAbgleichSeitenlimit));
+        }
     }
 
     /**
-     * Legt pro Abfrage einen offenen QuellenLauf an und liefert die Aufträge für die Suche.
+     * Legt pro Abfrage einen offenen QuellenLauf an und liefert die Aufträge für die Suche. Alle Läufe
+     * bekommen denselben Startzeitpunkt; der Voll-Abgleich misst daran, ob eine Anzeige noch gesehen wurde.
      *
      * @return list<BaAbfrageSuchen>
      */
-    public function starten(): array
+    public function starten(QuellenLaufArt $art = QuellenLaufArt::Regulaer): array
     {
         $jetzt = $this->uhr->now();
 
         $auftraege = [];
         foreach ($this->abfragen->fuerAktiveSuchprofile() as $abfrage) {
-            $letzterErfolg = $this->laeufe->letzterErfolgreicher(BaNormalisierung::QUELLE, QuellenLaufArt::Regulaer, $abfrage->schluessel());
-            $veroeffentlichtseit = Veroeffentlichtseit::berechnen($letzterErfolg?->getGestartet(), $jetzt, $this->startwert);
+            $veroeffentlichtseit = null;
+            if (QuellenLaufArt::Regulaer === $art) {
+                $letzterErfolg = $this->laeufe->letzterErfolgreicher(BaNormalisierung::QUELLE, QuellenLaufArt::Regulaer, $abfrage->schluessel());
+                $veroeffentlichtseit = Veroeffentlichtseit::berechnen($letzterErfolg?->getGestartet(), $jetzt, $this->startwert);
+            }
 
-            $lauf = new QuellenLauf(BaNormalisierung::QUELLE, QuellenLaufArt::Regulaer, $abfrage->bezeichnung(), $jetzt, $abfrage->schluessel());
+            $lauf = new QuellenLauf(BaNormalisierung::QUELLE, $art, $abfrage->bezeichnung(), $jetzt, $abfrage->schluessel());
             $this->entityManager->persist($lauf);
             $auftraege[] = [$lauf, $abfrage, $veroeffentlichtseit];
         }
@@ -76,11 +100,13 @@ final readonly class BaLauf
      */
     public function suchen(BaAbfrageSuchen $auftrag): ?BaAnzeigenZuordnen
     {
-        if (!$this->offenerLauf($auftrag->quellenLaufId) instanceof QuellenLauf) {
+        $lauf = $this->offenerLauf($auftrag->quellenLaufId);
+        if (!$lauf instanceof QuellenLauf) {
             return null;
         }
 
-        $ergebnis = $this->suche->suchen($auftrag->abfrage, $auftrag->veroeffentlichtseit);
+        $seitenlimit = QuellenLaufArt::VollAbgleich === $lauf->getArt() ? $this->vollAbgleichSeitenlimit : null;
+        $ergebnis = $this->suche->suchen($auftrag->abfrage, $auftrag->veroeffentlichtseit, $seitenlimit);
         $grund = $ergebnis->unvollstaendigWeil();
         if (null !== $grund && null === $ergebnis->fehler) {
             $this->logger->info('BA-Abfrage {abfrage} unvollständig: {grund}', ['abfrage' => $auftrag->abfrage->bezeichnung(), 'grund' => $grund]);
@@ -90,7 +116,8 @@ final readonly class BaLauf
     }
 
     /**
-     * Holt Details für neue Anzeigen, ordnet alle Anzeigen zu und schließt den Lauf ab.
+     * Holt Details für neue Anzeigen, ordnet alle Anzeigen zu, merkt sich, dass sie zur Abfrage gehören,
+     * lässt im Voll-Abgleich fehlende Anzeigen verschwinden und schließt den Lauf ab.
      */
     public function zuordnen(BaAnzeigenZuordnen $auftrag): void
     {
@@ -102,15 +129,27 @@ final readonly class BaLauf
         $detailergebnis = $this->details->holen($auftrag->eintraege);
         $neu = 0;
         $aktualisiert = 0;
+        $anzeigeIds = [];
         foreach ($detailergebnis->anzeigen as $anzeige) {
-            if ($this->zuordnung->zuordnen($anzeige)->istNeueAnzeige()) {
+            $ergebnis = $this->zuordnung->zuordnen($anzeige);
+            $anzeigeIds[] = (int) $ergebnis->anzeige->getId();
+            if ($ergebnis->istNeueAnzeige()) {
                 ++$neu;
             } else {
                 ++$aktualisiert;
             }
         }
 
-        $lauf->beenden($this->uhr->now(), \count($auftrag->eintraege), $neu, $aktualisiert, $auftrag->vollstaendig, $auftrag->fehler);
+        $verschwunden = 0;
+        $schluessel = $lauf->getAbfrageSchluessel();
+        if (null !== $schluessel) {
+            $this->abfrageAnzeigen->merken($schluessel, $anzeigeIds, $this->uhr->now());
+            if (QuellenLaufArt::VollAbgleich === $lauf->getArt() && $auftrag->vollstaendig && null === $auftrag->fehler) {
+                $verschwunden = $this->verschwundeneMarkieren($lauf, $schluessel, $auftrag->eintraege);
+            }
+        }
+
+        $lauf->beenden($this->uhr->now(), \count($auftrag->eintraege), $neu, $aktualisiert, $auftrag->vollstaendig, $auftrag->fehler, $verschwunden);
         $this->entityManager->flush();
     }
 
@@ -125,6 +164,40 @@ final readonly class BaLauf
         }
         $lauf->beenden($this->uhr->now(), $lauf->getAbgerufen(), $lauf->getNeu(), $lauf->getAktualisiert(), false, 'Abgebrochen: '.$fehler);
         $this->entityManager->flush();
+    }
+
+    /**
+     * Lässt die Anzeigen der Abfrage verschwinden, die der vollständige Abgleich nicht mehr geliefert hat und
+     * die seit seinem Start auch kein anderer Lauf gesehen hat.
+     *
+     * @param list<array<mixed>> $eintraege Einträge der Suche
+     *
+     * @return int Zahl der als verschwunden markierten Anzeigen
+     */
+    private function verschwundeneMarkieren(QuellenLauf $lauf, string $schluessel, array $eintraege): int
+    {
+        // Alles, was die Suche geliefert hat, gibt es noch, auch wenn es nicht zugeordnet wurde
+        // (z. B. weil Firma oder Titel fehlten).
+        $gefunden = [];
+        foreach ($eintraege as $eintrag) {
+            $nummer = $eintrag['referenznummer'] ?? null;
+            if (\is_string($nummer)) {
+                $gefunden[$nummer] = true;
+            }
+        }
+
+        $fehlend = array_values(array_filter(
+            $this->anzeigen->aktiveDerAbfrageNichtGesehenSeit(BaNormalisierung::QUELLE, $schluessel, $lauf->getGestartet()),
+            static fn (Anzeige $anzeige): bool => !isset($gefunden[$anzeige->getExterneId()]),
+        ));
+        if ([] === $fehlend) {
+            return 0;
+        }
+
+        $this->verschwundeneAnzeigen->markieren($fehlend);
+        $this->logger->info('BA-Voll-Abgleich {abfrage}: {anzahl} Anzeigen verschwunden', ['abfrage' => $lauf->getAbfrage(), 'anzahl' => \count($fehlend)]);
+
+        return \count($fehlend);
     }
 
     private function offenerLauf(int $id): ?QuellenLauf

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\AbfrageAnzeige;
 use App\Entity\Anzeige;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -47,5 +49,31 @@ class AnzeigeRepository extends ServiceEntityRepository
         }
 
         return $vorhanden;
+    }
+
+    /**
+     * Aktive Anzeigen der Quelle, die zur Abfrage gehören (AbfrageAnzeige) und seit $seit von keinem Lauf
+     * mehr gesehen wurden. Kandidaten für den Voll-Abgleich (Konzept § 4.3).
+     *
+     * @return list<Anzeige>
+     */
+    public function aktiveDerAbfrageNichtGesehenSeit(string $quelle, string $abfrageSchluessel, \DateTimeImmutable $seit): array
+    {
+        /** @var list<Anzeige> $anzeigen */
+        $anzeigen = $this->createQueryBuilder('a')
+            ->addSelect('s')
+            ->join('a.stelle', 's')
+            ->where('a.quelle = :quelle')
+            ->andWhere('a.verschwundenSeit IS NULL')
+            ->andWhere('a.zuletztGesehen < :seit')
+            ->andWhere('EXISTS (SELECT z.id FROM '.AbfrageAnzeige::class.' z WHERE z.anzeige = a AND z.abfrageSchluessel = :schluessel)')
+            ->setParameter('quelle', $quelle)
+            ->setParameter('seit', $seit, Types::DATETIME_IMMUTABLE)
+            ->setParameter('schluessel', $abfrageSchluessel)
+            ->orderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $anzeigen;
     }
 }
