@@ -1,0 +1,477 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiterin/Mitarbeiter (w/m/d) Softwareentwicklung",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-16"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "George-Mashall-Straße",
+                        "hausnummer": "20",
+                        "plz": "65197",
+                        "ort": "Wiesbaden",
+                        "region": "HESSEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 50.070933,
+                    "laenge": 8.2193445
+                }
+            ],
+            "chiffrenummer": "T-2026-72",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-09"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-09",
+            "aenderungsdatum": "2026-11-16T11:16:20.741",
+            "hauptberuf": "Softwareentwickler/in",
+            "firma": "Bundeskriminalamt",
+            "arbeitgeberKundennummerHash": "thuocsaZlt5nPjjyGvwfBDuQdsT9Jk8TArgKDzxc438=",
+            "referenznummer": "10001-1003982006-S",
+            "alleBerufe": [
+                "Softwareentwickler/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 32,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 3
+            },
+            "maxCount": 32
+        },
+        "befristung": {
+            "counts": {
+                "1": 2,
+                "2": 21,
+                "3": 9
+            },
+            "maxCount": 32
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 28,
+                "true": 4
+            },
+            "maxCount": 32
+        },
+        "behinderung": {
+            "counts": {
+                "false": 11,
+                "true": 1
+            },
+            "maxCount": 32
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "pav": {
+            "counts": {
+                "false": 31,
+                "true": 1
+            },
+            "maxCount": 32
+        },
+        "topberuf": {
+            "counts": {
+                "Fachinformatiker/in - Anwendungsentwicklung": 18,
+                "Anwendungsprogrammierer/in": 4,
+                "Softwareentwickler/in": 7,
+                "Fachinformatiker/in - Systemintegration": 5
+            },
+            "scores": {
+                "Fachinformatiker/in - Anwendungsentwicklung": 1850825,
+                "Anwendungsprogrammierer/in": 184109,
+                "Softwareentwickler/in": 167536,
+                "Fachinformatiker/in - Systemintegration": 48564
+            },
+            "maxCount": 32
+        },
+        "arbeitsort": {
+            "counts": {
+                "Berlin": 2,
+                "Bonn": 1,
+                "Chemnitz, Sachsen": 1,
+                "Dornstadt, Württemberg": 1,
+                "Dortmund": 2,
+                "Dresden": 3,
+                "Düren, Rheinland": 1,
+                "Flörsheim am Main": 1,
+                "Gießen, Lahn": 1,
+                "Gundelfingen, Breisgau": 1,
+                "Heidelberg, Neckar": 1,
+                "Hillscheid, Westerwald": 1,
+                "Kiel": 2,
+                "Koblenz am Rhein": 1,
+                "Magdeburg": 1,
+                "Markneukirchen": 2,
+                "Mindelheim": 1,
+                "Paderborn": 2,
+                "Parkstein": 2,
+                "Ravensburg, Württemberg": 1,
+                "Saterland": 2,
+                "Sottrum, Kreis Rotenburg, Wümme": 1,
+                "Stemwede": 1,
+                "Stockach, Baden": 1,
+                "Weiskirchen, Saar": 1,
+                "Weißwasser/Oberlausitz": 1,
+                "Wiesbaden": 1
+            },
+            "maxCount": 32
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "1": 2,
+                "14": 7,
+                "28": 13,
+                "7": 5,
+                "alle": 32
+            },
+            "maxCount": 32
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 32,
+                "1": 32,
+                "11": 32,
+                "12": 32,
+                "2": 32,
+                "3": 32,
+                "4": 32,
+                "5": 32,
+                "6": 32
+            },
+            "maxCount": 32
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01069": 1,
+                "01099": 1,
+                "01189": 1,
+                "02943": 1,
+                "08258": 2,
+                "09117": 1,
+                "10117": 1,
+                "14050": 1,
+                "24114": 2,
+                "26683": 2,
+                "27367": 1,
+                "32351": 1,
+                "33098": 1,
+                "33100": 1,
+                "35392": 1,
+                "39118": 1,
+                "44137": 1,
+                "44147": 1,
+                "52353": 1,
+                "53127": 1,
+                "56070": 1,
+                "56204": 1,
+                "65197": 1,
+                "65439": 1,
+                "66709": 1,
+                "69123": 1,
+                "78333": 1,
+                "79194": 1,
+                "87719": 1,
+                "88212": 1,
+                "89160": 1,
+                "92711": 2
+            },
+            "maxCount": 32
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 1033": 1,
+                "Arbeitgeber 1486": 1,
+                "Arbeitgeber 1489": 1,
+                "Arbeitgeber 1788": 1,
+                "Arbeitgeber 2858": 1,
+                "Arbeitgeber 2861": 1,
+                "Arbeitgeber 3146": 1,
+                "Arbeitgeber 3553": 1,
+                "Arbeitgeber 3600": 1,
+                "Arbeitgeber 3629": 1,
+                "Arbeitgeber 3707": 1,
+                "Arbeitgeber 3712": 1,
+                "Arbeitgeber 3723": 1,
+                "Arbeitgeber 3737": 1,
+                "Arbeitgeber 3994": 1,
+                "Arbeitgeber 4342": 1,
+                "Arbeitgeber 4824": 1,
+                "Arbeitgeber 4825": 1,
+                "Arbeitgeber 4932": 1,
+                "Arbeitgeber 5013": 1,
+                "Arbeitgeber 5075": 2,
+                "Arbeitgeber 5393": 1,
+                "Arbeitgeber 5491": 1,
+                "Arbeitgeber 5500": 1,
+                "Arbeitgeber 5501": 1,
+                "Arbeitgeber 5516": 1,
+                "Arbeitgeber 5535": 2,
+                "Arbeitgeber 5575": 1,
+                "Arbeitgeber 5678": 1,
+                "Arbeitgeber 5708": 1
+            },
+            "maxCount": 32
+        },
+        "beruf": {
+            "counts": {
+                "Anwendungsberater/in": 1,
+                "Anwendungsprogrammierer/in": 4,
+                "Assistent/in - Informatik (Softwaretechnik)": 1,
+                "Assistent/in - Informatik (allgemeine Informatik)": 1,
+                "Bachelor Professional - IT (Softwareentwicklung)": 1,
+                "Berufsspezialist/in - Softwareentwicklung": 1,
+                "ERP-Anwendungsentwickler/in": 2,
+                "Elektroniker/in - Automatisierungs- und Systemtechnik": 1,
+                "Fachberater/in - Softwaretechniken": 2,
+                "Fachinformatiker/in - Anwendungsentwicklung": 18,
+                "Fachinformatiker/in - Daten- und Prozessanalyse": 1,
+                "Fachinformatiker/in - Digitale Vernetzung": 1,
+                "Fachinformatiker/in - Systemintegration": 5,
+                "Fachwirt/in - Verwaltung": 1,
+                "First-Level-Supporter/in": 2,
+                "IT-System-Elektroniker/in": 1,
+                "IT-System-Kaufmann/-frau": 1,
+                "IT-Systemadministrator/in": 2,
+                "Informatiker/in": 2,
+                "Informatikkaufmann/-frau": 1,
+                "Ingenieur/in - Automatisierungstechnik": 1,
+                "Kaufmann/-frau - Groß- und Außenhandel (Großhandel)": 1,
+                "Kaufmann/-frau - IT-System-Management": 1,
+                "Mathematisch-technische/r Softwareentwickler/in": 1,
+                "Software-Architect": 1,
+                "Softwareentwickler/in": 7,
+                "Technische/r Assistent/in - Elektronik und Datentechnik": 1,
+                "Verwaltungsfachangestellte/r - Kommunalverwaltung": 1,
+                "Wirtschaftsinformatiker/in (Hochschule)": 2
+            },
+            "maxCount": 32
+        },
+        "homeoffice": {
+            "counts": {
+                "prozentual": 1,
+                "nv_false": 1,
+                "nv_true": 5
+            },
+            "maxCount": 32
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 32
+            },
+            "maxCount": 32
+        },
+        "branche": {
+            "counts": {
+                "11": 6,
+                "15": 2,
+                "17": 1,
+                "18": 3,
+                "23": 1,
+                "25": 2,
+                "28": 3,
+                "29": 1,
+                "3": 1,
+                "4": 3,
+                "6": 1,
+                "7": 1,
+                "8": 2,
+                "9": 1
+            },
+            "maxCount": 32
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 26,
+                "true": 6
+            },
+            "maxCount": 32
+        },
+        "arbeitszeit": {
+            "counts": {
+                "tz": 7,
+                "vz": 29
+            },
+            "maxCount": 32
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 29,
+                "26_11_01-26_12_01": 23,
+                "27_01_01-27_02_01": 2,
+                "27_04_01-27_05_01": 1
+            },
+            "maxCount": 32
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 30,
+                "true": 2
+            },
+            "maxCount": 32
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Softwareentwicklung und Programmierung": 32
+            },
+            "scores": {
+                "Softwareentwicklung und Programmierung": 1786053
+            },
+            "maxCount": 32
+        }
+    }
+}

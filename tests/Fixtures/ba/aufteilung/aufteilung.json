@@ -1,0 +1,1725 @@
+{
+    "abgerufenAm": "2026-11-27",
+    "basisUrl": "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/",
+    "was": "Mitarbeiter",
+    "maxErgebnisse": 39720,
+    "facetten": {
+        "befristung": {
+            "summeFacette": 39720,
+            "summeTeilabfragen": 39720,
+            "teiltGenau": true,
+            "werte": [
+                {
+                    "wert": "1",
+                    "facette": 2927,
+                    "teilabfrage": 2927,
+                    "datei": "teil-befristung-1.json"
+                },
+                {
+                    "wert": "2",
+                    "facette": 24519,
+                    "teilabfrage": 24519,
+                    "datei": "teil-befristung-2.json"
+                },
+                {
+                    "wert": "3",
+                    "facette": 12274,
+                    "teilabfrage": 12274,
+                    "datei": "teil-befristung-3.json"
+                }
+            ]
+        },
+        "berufsfeld": {
+            "summeFacette": 39720,
+            "summeTeilabfragen": 39719,
+            "teiltGenau": false,
+            "werte": [
+                {
+                    "wert": "Altenpflege",
+                    "facette": 110,
+                    "teilabfrage": 110,
+                    "datei": "teil-berufsfeld-1.json"
+                },
+                {
+                    "wert": "Arzt- und Praxishilfe",
+                    "facette": 331,
+                    "teilabfrage": 331,
+                    "datei": "teil-berufsfeld-2.json"
+                },
+                {
+                    "wert": "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei",
+                    "facette": 295,
+                    "teilabfrage": 295,
+                    "datei": "teil-berufsfeld-3.json"
+                },
+                {
+                    "wert": "Bau- und Transportgeräteführung",
+                    "facette": 235,
+                    "teilabfrage": 235,
+                    "datei": "teil-berufsfeld-4.json"
+                },
+                {
+                    "wert": "Bauplanung und -überwachung, Architektur",
+                    "facette": 117,
+                    "teilabfrage": 117,
+                    "datei": "teil-berufsfeld-5.json"
+                },
+                {
+                    "wert": "Berg-, Tagebau und Sprengtechnik",
+                    "facette": 8,
+                    "teilabfrage": 8,
+                    "datei": "teil-berufsfeld-6.json"
+                },
+                {
+                    "wert": "Bestattungswesen",
+                    "facette": 29,
+                    "teilabfrage": 29,
+                    "datei": "teil-berufsfeld-7.json"
+                },
+                {
+                    "wert": "Biologie",
+                    "facette": 57,
+                    "teilabfrage": 57,
+                    "datei": "teil-berufsfeld-8.json"
+                },
+                {
+                    "wert": "Bodenverlegung",
+                    "facette": 46,
+                    "teilabfrage": 46,
+                    "datei": "teil-berufsfeld-9.json"
+                },
+                {
+                    "wert": "Buch- und Kunstantiquitäten, Musikfachhandel",
+                    "facette": 5,
+                    "teilabfrage": 5,
+                    "datei": "teil-berufsfeld-10.json"
+                },
+                {
+                    "wert": "Bühnen- und Kostümbildnerei, Requisite",
+                    "facette": 2,
+                    "teilabfrage": 2,
+                    "datei": "teil-berufsfeld-11.json"
+                },
+                {
+                    "wert": "Büro und Sekretariat",
+                    "facette": 2797,
+                    "teilabfrage": 2797,
+                    "datei": "teil-berufsfeld-12.json"
+                },
+                {
+                    "wert": "Chemie",
+                    "facette": 295,
+                    "teilabfrage": 295,
+                    "datei": "teil-berufsfeld-13.json"
+                },
+                {
+                    "wert": "Drucktechnik, Buchbinderei",
+                    "facette": 112,
+                    "teilabfrage": 112,
+                    "datei": "teil-berufsfeld-14.json"
+                },
+                {
+                    "wert": "Einkauf und Vertrieb",
+                    "facette": 1628,
+                    "teilabfrage": 1628,
+                    "datei": "teil-berufsfeld-15.json"
+                },
+                {
+                    "wert": "Elektrotechnik",
+                    "facette": 643,
+                    "teilabfrage": 643,
+                    "datei": "teil-berufsfeld-16.json"
+                },
+                {
+                    "wert": "Energietechnik",
+                    "facette": 491,
+                    "teilabfrage": 491,
+                    "datei": "teil-berufsfeld-17.json"
+                },
+                {
+                    "wert": "Ernährungs- und Gesundheitsberatung",
+                    "facette": 47,
+                    "teilabfrage": 47,
+                    "datei": "teil-berufsfeld-18.json"
+                },
+                {
+                    "wert": "Erziehung, Sozialarbeit, Heilerziehungspflege",
+                    "facette": 667,
+                    "teilabfrage": 667,
+                    "datei": "teil-berufsfeld-19.json"
+                },
+                {
+                    "wert": "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen",
+                    "facette": 18,
+                    "teilabfrage": 18,
+                    "datei": "teil-berufsfeld-20.json"
+                },
+                {
+                    "wert": "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik",
+                    "facette": 507,
+                    "teilabfrage": 507,
+                    "datei": "teil-berufsfeld-21.json"
+                },
+                {
+                    "wert": "Fahrzeugführung im Eisenbahnverkehr",
+                    "facette": 2,
+                    "teilabfrage": 2,
+                    "datei": "teil-berufsfeld-22.json"
+                },
+                {
+                    "wert": "Fahrzeugführung im Schiffsverkehr",
+                    "facette": 3,
+                    "teilabfrage": 3,
+                    "datei": "teil-berufsfeld-23.json"
+                },
+                {
+                    "wert": "Fahrzeugführung im Straßenverkehr",
+                    "facette": 244,
+                    "teilabfrage": 244,
+                    "datei": "teil-berufsfeld-24.json"
+                },
+                {
+                    "wert": "Farb- und Lacktechnik",
+                    "facette": 127,
+                    "teilabfrage": 127,
+                    "datei": "teil-berufsfeld-25.json"
+                },
+                {
+                    "wert": "Feinwerk- und Werkzeugtechnik",
+                    "facette": 181,
+                    "teilabfrage": 181,
+                    "datei": "teil-berufsfeld-26.json"
+                },
+                {
+                    "wert": "Fischwirtschaft",
+                    "facette": 3,
+                    "teilabfrage": 3,
+                    "datei": "teil-berufsfeld-27.json"
+                },
+                {
+                    "wert": "Floristik",
+                    "facette": 9,
+                    "teilabfrage": 9,
+                    "datei": "teil-berufsfeld-28.json"
+                },
+                {
+                    "wert": "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege",
+                    "facette": 29,
+                    "teilabfrage": 29,
+                    "datei": "teil-berufsfeld-29.json"
+                },
+                {
+                    "wert": "Fototechnik und Fotografie",
+                    "facette": 1,
+                    "teilabfrage": 1,
+                    "datei": "teil-berufsfeld-30.json"
+                },
+                {
+                    "wert": "Gartenbau",
+                    "facette": 646,
+                    "teilabfrage": 646,
+                    "datei": "teil-berufsfeld-31.json"
+                },
+                {
+                    "wert": "Gastronomie",
+                    "facette": 1992,
+                    "teilabfrage": 1992,
+                    "datei": "teil-berufsfeld-32.json"
+                },
+                {
+                    "wert": "Gebäudetechnik",
+                    "facette": 348,
+                    "teilabfrage": 348,
+                    "datei": "teil-berufsfeld-33.json"
+                },
+                {
+                    "wert": "Geisteswissenschaften",
+                    "facette": 18,
+                    "teilabfrage": 18,
+                    "datei": "teil-berufsfeld-34.json"
+                },
+                {
+                    "wert": "Geologie, Geografie und Meteorologie",
+                    "facette": 17,
+                    "teilabfrage": 17,
+                    "datei": "teil-berufsfeld-35.json"
+                },
+                {
+                    "wert": "Geschäftsführung und Vorstand",
+                    "facette": 2,
+                    "teilabfrage": 2,
+                    "datei": "teil-berufsfeld-36.json"
+                },
+                {
+                    "wert": "Gesellschaftswissenschaften",
+                    "facette": 83,
+                    "teilabfrage": 83,
+                    "datei": "teil-berufsfeld-37.json"
+                },
+                {
+                    "wert": "Getränkeherstellung",
+                    "facette": 12,
+                    "teilabfrage": 12,
+                    "datei": "teil-berufsfeld-38.json"
+                },
+                {
+                    "wert": "Gewerbe, Gesundheitsaufsicht, Desinfektion",
+                    "facette": 20,
+                    "teilabfrage": 20,
+                    "datei": "teil-berufsfeld-39.json"
+                },
+                {
+                    "wert": "Handel",
+                    "facette": 391,
+                    "teilabfrage": 391,
+                    "datei": "teil-berufsfeld-40.json"
+                },
+                {
+                    "wert": "Hauswirtschaft und Verbraucherberatung",
+                    "facette": 373,
+                    "teilabfrage": 373,
+                    "datei": "teil-berufsfeld-41.json"
+                },
+                {
+                    "wert": "Hochbau",
+                    "facette": 316,
+                    "teilabfrage": 316,
+                    "datei": "teil-berufsfeld-42.json"
+                },
+                {
+                    "wert": "Holzbe- und -verarbeitung",
+                    "facette": 417,
+                    "teilabfrage": 417,
+                    "datei": "teil-berufsfeld-43.json"
+                },
+                {
+                    "wert": "Hotellerie",
+                    "facette": 679,
+                    "teilabfrage": 679,
+                    "datei": "teil-berufsfeld-44.json"
+                },
+                {
+                    "wert": "Human- und Zahnmedizin",
+                    "facette": 8,
+                    "teilabfrage": 8,
+                    "datei": "teil-berufsfeld-45.json"
+                },
+                {
+                    "wert": "IT-Netzwerktechnik, -Administration, -Organisation",
+                    "facette": 193,
+                    "teilabfrage": 193,
+                    "datei": "teil-berufsfeld-46.json"
+                },
+                {
+                    "wert": "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb",
+                    "facette": 322,
+                    "teilabfrage": 322,
+                    "datei": "teil-berufsfeld-47.json"
+                },
+                {
+                    "wert": "Immobilienwirtschaft und Facility-Management",
+                    "facette": 209,
+                    "teilabfrage": 209,
+                    "datei": "teil-berufsfeld-48.json"
+                },
+                {
+                    "wert": "Industrielle Glasherstellung",
+                    "facette": 79,
+                    "teilabfrage": 79,
+                    "datei": "teil-berufsfeld-49.json"
+                },
+                {
+                    "wert": "Industrielle Keramikherstellung",
+                    "facette": 25,
+                    "teilabfrage": 25,
+                    "datei": "teil-berufsfeld-50.json"
+                },
+                {
+                    "wert": "Informatik",
+                    "facette": 282,
+                    "teilabfrage": 282,
+                    "datei": "teil-berufsfeld-51.json"
+                },
+                {
+                    "wert": "Innenarchitektur, Raumausstattung",
+                    "facette": 13,
+                    "teilabfrage": 13,
+                    "datei": "teil-berufsfeld-52.json"
+                },
+                {
+                    "wert": "Kaufleute - Verkehr und Logistik",
+                    "facette": 639,
+                    "teilabfrage": 639,
+                    "datei": "teil-berufsfeld-53.json"
+                },
+                {
+                    "wert": "Klempnerei, Sanitär-, Heizungs- und Klimatechnik",
+                    "facette": 295,
+                    "teilabfrage": 295,
+                    "datei": "teil-berufsfeld-54.json"
+                },
+                {
+                    "wert": "Krankenpflege, Rettungsdienst und Geburtshilfe",
+                    "facette": 249,
+                    "teilabfrage": 249,
+                    "datei": "teil-berufsfeld-55.json"
+                },
+                {
+                    "wert": "Kunsthandwerk und bildende Kunst",
+                    "facette": 2,
+                    "teilabfrage": 2,
+                    "datei": "teil-berufsfeld-56.json"
+                },
+                {
+                    "wert": "Kunsthandwerkliche Keramik- und Glasgestaltung",
+                    "facette": 3,
+                    "teilabfrage": 3,
+                    "datei": "teil-berufsfeld-57.json"
+                },
+                {
+                    "wert": "Kunsthandwerkliche Metallgestaltung",
+                    "facette": 20,
+                    "teilabfrage": 20,
+                    "datei": "teil-berufsfeld-58.json"
+                },
+                {
+                    "wert": "Kunststoff- und Kautschukherstellung",
+                    "facette": 352,
+                    "teilabfrage": 352,
+                    "datei": "teil-berufsfeld-59.json"
+                },
+                {
+                    "wert": "Körperpflege",
+                    "facette": 47,
+                    "teilabfrage": 47,
+                    "datei": "teil-berufsfeld-60.json"
+                },
+                {
+                    "wert": "Lagerwirtschaft, Post und Zustellung, Güterumschlag",
+                    "facette": 3635,
+                    "teilabfrage": 3635,
+                    "datei": "teil-berufsfeld-61.json"
+                },
+                {
+                    "wert": "Landwirtschaft",
+                    "facette": 174,
+                    "teilabfrage": 174,
+                    "datei": "teil-berufsfeld-62.json"
+                },
+                {
+                    "wert": "Lebensmittel- und Genussmittelherstellung",
+                    "facette": 432,
+                    "teilabfrage": 432,
+                    "datei": "teil-berufsfeld-63.json"
+                },
+                {
+                    "wert": "Leder- und Pelzherstellung",
+                    "facette": 22,
+                    "teilabfrage": 22,
+                    "datei": "teil-berufsfeld-64.json"
+                },
+                {
+                    "wert": "Lehr- und Forschungstätigkeit an Hochschulen",
+                    "facette": 457,
+                    "teilabfrage": 457,
+                    "datei": "teil-berufsfeld-65.json"
+                },
+                {
+                    "wert": "Lehrtätigkeit an allgemeinbildenden Schulen",
+                    "facette": 17,
+                    "teilabfrage": 17,
+                    "datei": "teil-berufsfeld-66.json"
+                },
+                {
+                    "wert": "Lehrtätigkeit an außerschulischen Bildungseinrichtungen",
+                    "facette": 18,
+                    "teilabfrage": 18,
+                    "datei": "teil-berufsfeld-67.json"
+                },
+                {
+                    "wert": "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung",
+                    "facette": 19,
+                    "teilabfrage": 19,
+                    "datei": "teil-berufsfeld-68.json"
+                },
+                {
+                    "wert": "Maler, Stuckateure, Bautenschutz",
+                    "facette": 187,
+                    "teilabfrage": 187,
+                    "datei": "teil-berufsfeld-69.json"
+                },
+                {
+                    "wert": "Maschinenbau- und Betriebstechnik",
+                    "facette": 1449,
+                    "teilabfrage": 1449,
+                    "datei": "teil-berufsfeld-70.json"
+                },
+                {
+                    "wert": "Mathematik und Statistik",
+                    "facette": 10,
+                    "teilabfrage": 10,
+                    "datei": "teil-berufsfeld-71.json"
+                },
+                {
+                    "wert": "Mechatronik und Automatisierungstechnik",
+                    "facette": 299,
+                    "teilabfrage": 299,
+                    "datei": "teil-berufsfeld-72.json"
+                },
+                {
+                    "wert": "Medien-, Dokumentations- und Informationsdienste",
+                    "facette": 39,
+                    "teilabfrage": 39,
+                    "datei": "teil-berufsfeld-73.json"
+                },
+                {
+                    "wert": "Medizin-, Orthopädie- und Rehatechnik",
+                    "facette": 91,
+                    "teilabfrage": 91,
+                    "datei": "teil-berufsfeld-74.json"
+                },
+                {
+                    "wert": "Medizinisches Laboratorium",
+                    "facette": 33,
+                    "teilabfrage": 33,
+                    "datei": "teil-berufsfeld-75.json"
+                },
+                {
+                    "wert": "Metallbau und Schweißtechnik",
+                    "facette": 587,
+                    "teilabfrage": 587,
+                    "datei": "teil-berufsfeld-76.json"
+                },
+                {
+                    "wert": "Metallbearbeitung",
+                    "facette": 884,
+                    "teilabfrage": 884,
+                    "datei": "teil-berufsfeld-77.json"
+                },
+                {
+                    "wert": "Metallerzeugung",
+                    "facette": 101,
+                    "teilabfrage": 101,
+                    "datei": "teil-berufsfeld-78.json"
+                },
+                {
+                    "wert": "Metalloberflächenbehandlung",
+                    "facette": 170,
+                    "teilabfrage": 170,
+                    "datei": "teil-berufsfeld-79.json"
+                },
+                {
+                    "wert": "Moderation und Unterhaltung",
+                    "facette": 6,
+                    "teilabfrage": 6,
+                    "datei": "teil-berufsfeld-80.json"
+                },
+                {
+                    "wert": "Museumstechnik und -management",
+                    "facette": 3,
+                    "teilabfrage": 3,
+                    "datei": "teil-berufsfeld-81.json"
+                },
+                {
+                    "wert": "Musikinstrumentenbau",
+                    "facette": 2,
+                    "teilabfrage": 2,
+                    "datei": "teil-berufsfeld-82.json"
+                },
+                {
+                    "wert": "Naturstein- und Mineralaufbereitung, Baustoffherstellung",
+                    "facette": 70,
+                    "teilabfrage": 70,
+                    "datei": "teil-berufsfeld-83.json"
+                },
+                {
+                    "wert": "Nichtärztliche Therapie und Heilkunde",
+                    "facette": 94,
+                    "teilabfrage": 94,
+                    "datei": "teil-berufsfeld-84.json"
+                },
+                {
+                    "wert": "Objekt-, Personen-, Brandschutz, Arbeitssicherheit",
+                    "facette": 434,
+                    "teilabfrage": 434,
+                    "datei": "teil-berufsfeld-85.json"
+                },
+                {
+                    "wert": "Papier- und Verpackungstechnik",
+                    "facette": 178,
+                    "teilabfrage": 178,
+                    "datei": "teil-berufsfeld-86.json"
+                },
+                {
+                    "wert": "Personalwesen und -dienstleistung",
+                    "facette": 277,
+                    "teilabfrage": 277,
+                    "datei": "teil-berufsfeld-87.json"
+                },
+                {
+                    "wert": "Pferdewirtschaft",
+                    "facette": 23,
+                    "teilabfrage": 23,
+                    "datei": "teil-berufsfeld-88.json"
+                },
+                {
+                    "wert": "Pharmazie",
+                    "facette": 41,
+                    "teilabfrage": 41,
+                    "datei": "teil-berufsfeld-89.json"
+                },
+                {
+                    "wert": "Physik",
+                    "facette": 83,
+                    "teilabfrage": 83,
+                    "datei": "teil-berufsfeld-90.json"
+                },
+                {
+                    "wert": "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug",
+                    "facette": 2,
+                    "teilabfrage": 2,
+                    "datei": "teil-berufsfeld-91.json"
+                },
+                {
+                    "wert": "Produkt- und Industriedesign",
+                    "facette": 1,
+                    "teilabfrage": 1,
+                    "datei": "teil-berufsfeld-92.json"
+                },
+                {
+                    "wert": "Psychologie, nichtärztliche Psychotherapie",
+                    "facette": 24,
+                    "teilabfrage": 24,
+                    "datei": "teil-berufsfeld-93.json"
+                },
+                {
+                    "wert": "Rechnungswesen, Controlling und Revision",
+                    "facette": 1179,
+                    "teilabfrage": 1179,
+                    "datei": "teil-berufsfeld-94.json"
+                },
+                {
+                    "wert": "Rechtsberatung, -sprechung und -ordnung",
+                    "facette": 136,
+                    "teilabfrage": 136,
+                    "datei": "teil-berufsfeld-95.json"
+                },
+                {
+                    "wert": "Redaktion und Journalismus",
+                    "facette": 27,
+                    "teilabfrage": 27,
+                    "datei": "teil-berufsfeld-96.json"
+                },
+                {
+                    "wert": "Reinigung",
+                    "facette": 1017,
+                    "teilabfrage": 1017,
+                    "datei": "teil-berufsfeld-97.json"
+                },
+                {
+                    "wert": "Servicekräfte im Personenverkehr",
+                    "facette": 19,
+                    "teilabfrage": 19,
+                    "datei": "teil-berufsfeld-98.json"
+                },
+                {
+                    "wert": "Softwareentwicklung und Programmierung",
+                    "facette": 32,
+                    "teilabfrage": 32,
+                    "datei": "teil-berufsfeld-99.json"
+                },
+                {
+                    "wert": "Speisenzubereitung",
+                    "facette": 455,
+                    "teilabfrage": 455,
+                    "datei": "teil-berufsfeld-100.json"
+                },
+                {
+                    "wert": "Sprach- und Literaturwissenschaften",
+                    "facette": 9,
+                    "teilabfrage": 9,
+                    "datei": "teil-berufsfeld-101.json"
+                },
+                {
+                    "wert": "Steuerberatung",
+                    "facette": 186,
+                    "teilabfrage": 186,
+                    "datei": "teil-berufsfeld-102.json"
+                },
+                {
+                    "wert": "Technische Forschung und Entwicklung",
+                    "facette": 19,
+                    "teilabfrage": 19,
+                    "datei": "teil-berufsfeld-103.json"
+                },
+                {
+                    "wert": "Technische Mediengestaltung",
+                    "facette": 22,
+                    "teilabfrage": 22,
+                    "datei": "teil-berufsfeld-104.json"
+                },
+                {
+                    "wert": "Technische Produktionsplanung und -steuerung",
+                    "facette": 1198,
+                    "teilabfrage": 1198,
+                    "datei": "teil-berufsfeld-105.json"
+                },
+                {
+                    "wert": "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs",
+                    "facette": 13,
+                    "teilabfrage": 13,
+                    "datei": "teil-berufsfeld-106.json"
+                },
+                {
+                    "wert": "Technisches Zeichnen, Konstruktion und Modellbau",
+                    "facette": 94,
+                    "teilabfrage": 94,
+                    "datei": "teil-berufsfeld-107.json"
+                },
+                {
+                    "wert": "Textiltechnik und -produktion",
+                    "facette": 59,
+                    "teilabfrage": 59,
+                    "datei": "teil-berufsfeld-108.json"
+                },
+                {
+                    "wert": "Textilverarbeitung",
+                    "facette": 84,
+                    "teilabfrage": 84,
+                    "datei": "teil-berufsfeld-109.json"
+                },
+                {
+                    "wert": "Theater-, Film- und Fernsehproduktion",
+                    "facette": 2,
+                    "teilabfrage": 2,
+                    "datei": "teil-berufsfeld-110.json"
+                },
+                {
+                    "wert": "Theologie und Gemeindearbeit",
+                    "facette": 6,
+                    "teilabfrage": 6,
+                    "datei": "teil-berufsfeld-111.json"
+                },
+                {
+                    "wert": "Tiefbau",
+                    "facette": 293,
+                    "teilabfrage": 293,
+                    "datei": "teil-berufsfeld-112.json"
+                },
+                {
+                    "wert": "Tiermedizin und Tierheilkunde",
+                    "facette": 8,
+                    "teilabfrage": 8,
+                    "datei": "teil-berufsfeld-113.json"
+                },
+                {
+                    "wert": "Tierpflege",
+                    "facette": 20,
+                    "teilabfrage": 20,
+                    "datei": "teil-berufsfeld-114.json"
+                },
+                {
+                    "wert": "Tierwirtschaft",
+                    "facette": 59,
+                    "teilabfrage": 59,
+                    "datei": "teil-berufsfeld-115.json"
+                },
+                {
+                    "wert": "Tourismus und Sport",
+                    "facette": 81,
+                    "teilabfrage": 81,
+                    "datei": "teil-berufsfeld-116.json"
+                },
+                {
+                    "wert": "Umweltmanagement und -beratung",
+                    "facette": 42,
+                    "teilabfrage": 42,
+                    "datei": "teil-berufsfeld-117.json"
+                },
+                {
+                    "wert": "Umweltschutztechnik",
+                    "facette": 6,
+                    "teilabfrage": 6,
+                    "datei": "teil-berufsfeld-118.json"
+                },
+                {
+                    "wert": "Unternehmensorganisation und -strategie",
+                    "facette": 870,
+                    "teilabfrage": 870,
+                    "datei": "teil-berufsfeld-119.json"
+                },
+                {
+                    "wert": "Unteroffiziere ohne Portepee",
+                    "facette": 1,
+                    "teilabfrage": 1,
+                    "datei": "teil-berufsfeld-120.json"
+                },
+                {
+                    "wert": "Ver- und Entsorgung",
+                    "facette": 524,
+                    "teilabfrage": 524,
+                    "datei": "teil-berufsfeld-121.json"
+                },
+                {
+                    "wert": "Veranstaltungs-, Kamera-, Tontechnik",
+                    "facette": 16,
+                    "teilabfrage": 16,
+                    "datei": "teil-berufsfeld-122.json"
+                },
+                {
+                    "wert": "Veranstaltungsservice und -management",
+                    "facette": 51,
+                    "teilabfrage": 51,
+                    "datei": "teil-berufsfeld-123.json"
+                },
+                {
+                    "wert": "Verkauf (ohne Produktspezialisierung)",
+                    "facette": 3661,
+                    "teilabfrage": 3661,
+                    "datei": "teil-berufsfeld-124.json"
+                },
+                {
+                    "wert": "Verkauf Bekleidung, Elektro, KFZ, Hartwaren",
+                    "facette": 380,
+                    "teilabfrage": 379,
+                    "datei": "teil-berufsfeld-125.json"
+                },
+                {
+                    "wert": "Verkauf von Lebensmitteln",
+                    "facette": 374,
+                    "teilabfrage": 374,
+                    "datei": "teil-berufsfeld-126.json"
+                },
+                {
+                    "wert": "Verkauf von drogerie- und apothekenüblichen Waren",
+                    "facette": 58,
+                    "teilabfrage": 58,
+                    "datei": "teil-berufsfeld-127.json"
+                },
+                {
+                    "wert": "Verlags- und Medienwirtschaft",
+                    "facette": 12,
+                    "teilabfrage": 12,
+                    "datei": "teil-berufsfeld-128.json"
+                },
+                {
+                    "wert": "Vermessung und Kartografie",
+                    "facette": 21,
+                    "teilabfrage": 21,
+                    "datei": "teil-berufsfeld-129.json"
+                },
+                {
+                    "wert": "Versicherungs- und Finanzdienstleistungen",
+                    "facette": 701,
+                    "teilabfrage": 701,
+                    "datei": "teil-berufsfeld-130.json"
+                },
+                {
+                    "wert": "Verwaltung",
+                    "facette": 395,
+                    "teilabfrage": 395,
+                    "datei": "teil-berufsfeld-131.json"
+                },
+                {
+                    "wert": "Weinbau",
+                    "facette": 9,
+                    "teilabfrage": 9,
+                    "datei": "teil-berufsfeld-132.json"
+                },
+                {
+                    "wert": "Werbung und Marketing",
+                    "facette": 504,
+                    "teilabfrage": 504,
+                    "datei": "teil-berufsfeld-133.json"
+                },
+                {
+                    "wert": "Wirtschaftswissenschaften",
+                    "facette": 16,
+                    "teilabfrage": 16,
+                    "datei": "teil-berufsfeld-134.json"
+                },
+                {
+                    "wert": "Öffentlichkeitsarbeit",
+                    "facette": 13,
+                    "teilabfrage": 13,
+                    "datei": "teil-berufsfeld-135.json"
+                },
+                {
+                    "wert": "Überwachung und Steuerung des Verkehrsbetriebs",
+                    "facette": 30,
+                    "teilabfrage": 30,
+                    "datei": "teil-berufsfeld-136.json"
+                },
+                {
+                    "wert": "Überwachung, Wartung Verkehrsinfrastruktur",
+                    "facette": 65,
+                    "teilabfrage": 65,
+                    "datei": "teil-berufsfeld-137.json"
+                }
+            ]
+        }
+    },
+    "kombiniert": {
+        "filter": {
+            "befristung": "2",
+            "berufsfeld": "Lagerwirtschaft, Post und Zustellung, Güterumschlag"
+        },
+        "facette": 2355,
+        "teilabfrage": 2355,
+        "datei": "kombiniert.json"
+    },
+    "dateien": [
+        {
+            "datei": "gesamt.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-befristung-1.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&befristung=1",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-befristung-2.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&befristung=2",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-befristung-3.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&befristung=3",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-1.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Altenpflege",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-2.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Arzt-%20und%20Praxishilfe",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-3.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Aus-%20und%20Trockenbau%2C%20Isolierung%2C%20Zimmerei%2C%20Glaserei",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-4.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Bau-%20und%20Transportger%C3%A4tef%C3%BChrung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-5.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Bauplanung%20und%20-%C3%BCberwachung%2C%20Architektur",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-6.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Berg-%2C%20Tagebau%20und%20Sprengtechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-7.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Bestattungswesen",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-8.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Biologie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-9.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Bodenverlegung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-10.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Buch-%20und%20Kunstantiquit%C3%A4ten%2C%20Musikfachhandel",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-11.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=B%C3%BChnen-%20und%20Kost%C3%BCmbildnerei%2C%20Requisite",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-12.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=B%C3%BCro%20und%20Sekretariat",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-13.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Chemie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-14.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Drucktechnik%2C%20Buchbinderei",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-15.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Einkauf%20und%20Vertrieb",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-16.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Elektrotechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-17.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Energietechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-18.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Ern%C3%A4hrungs-%20und%20Gesundheitsberatung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-19.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Erziehung%2C%20Sozialarbeit%2C%20Heilerziehungspflege",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-20.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Fahr-%20und%20Sportunterricht%20an%20au%C3%9Ferschulischen%20Bildungseinrichtungen",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-21.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Fahrzeug-%2C%20Luft-%2C%20Raumfahrt-%20und%20Schiffbautechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-22.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Fahrzeugf%C3%BChrung%20im%20Eisenbahnverkehr",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-23.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Fahrzeugf%C3%BChrung%20im%20Schiffsverkehr",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-24.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Fahrzeugf%C3%BChrung%20im%20Stra%C3%9Fenverkehr",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-25.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Farb-%20und%20Lacktechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-26.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Feinwerk-%20und%20Werkzeugtechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-27.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Fischwirtschaft",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-28.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Floristik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-29.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Forstwirtschaft%2C%20Jagdwirtschaft%2C%20Landschaftspflege",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-30.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Fototechnik%20und%20Fotografie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-31.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Gartenbau",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-32.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Gastronomie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-33.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Geb%C3%A4udetechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-34.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Geisteswissenschaften",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-35.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Geologie%2C%20Geografie%20und%20Meteorologie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-36.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Gesch%C3%A4ftsf%C3%BChrung%20und%20Vorstand",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-37.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Gesellschaftswissenschaften",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-38.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Getr%C3%A4nkeherstellung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-39.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Gewerbe%2C%20Gesundheitsaufsicht%2C%20Desinfektion",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-40.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Handel",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-41.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Hauswirtschaft%20und%20Verbraucherberatung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-42.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Hochbau",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-43.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Holzbe-%20und%20-verarbeitung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-44.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Hotellerie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-45.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Human-%20und%20Zahnmedizin",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-46.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=IT-Netzwerktechnik%2C%20-Administration%2C%20-Organisation",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-47.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=IT-Systemanalyse%2C%20-Anwendungsberatung%20und%20-Vertrieb",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-48.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Immobilienwirtschaft%20und%20Facility-Management",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-49.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Industrielle%20Glasherstellung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-50.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Industrielle%20Keramikherstellung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-51.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Informatik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-52.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Innenarchitektur%2C%20Raumausstattung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-53.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Kaufleute%20-%20Verkehr%20und%20Logistik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-54.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Klempnerei%2C%20Sanit%C3%A4r-%2C%20Heizungs-%20und%20Klimatechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-55.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Krankenpflege%2C%20Rettungsdienst%20und%20Geburtshilfe",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-56.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Kunsthandwerk%20und%20bildende%20Kunst",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-57.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Kunsthandwerkliche%20Keramik-%20und%20Glasgestaltung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-58.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Kunsthandwerkliche%20Metallgestaltung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-59.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Kunststoff-%20und%20Kautschukherstellung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-60.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=K%C3%B6rperpflege",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-61.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Lagerwirtschaft%2C%20Post%20und%20Zustellung%2C%20G%C3%BCterumschlag",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-62.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Landwirtschaft",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-63.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Lebensmittel-%20und%20Genussmittelherstellung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-64.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Leder-%20und%20Pelzherstellung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-65.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Lehr-%20und%20Forschungst%C3%A4tigkeit%20an%20Hochschulen",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-66.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Lehrt%C3%A4tigkeit%20an%20allgemeinbildenden%20Schulen",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-67.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Lehrt%C3%A4tigkeit%20an%20au%C3%9Ferschulischen%20Bildungseinrichtungen",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-68.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Lehrt%C3%A4tigkeit%20berufsbildender%20F%C3%A4cher%20und%20betriebliche%20Ausbildung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-69.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Maler%2C%20Stuckateure%2C%20Bautenschutz",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-70.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Maschinenbau-%20und%20Betriebstechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-71.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Mathematik%20und%20Statistik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-72.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Mechatronik%20und%20Automatisierungstechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-73.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Medien-%2C%20Dokumentations-%20und%20Informationsdienste",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-74.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Medizin-%2C%20Orthop%C3%A4die-%20und%20Rehatechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-75.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Medizinisches%20Laboratorium",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-76.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Metallbau%20und%20Schwei%C3%9Ftechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-77.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Metallbearbeitung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-78.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Metallerzeugung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-79.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Metalloberfl%C3%A4chenbehandlung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-80.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Moderation%20und%20Unterhaltung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-81.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Museumstechnik%20und%20-management",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-82.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Musikinstrumentenbau",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-83.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Naturstein-%20und%20Mineralaufbereitung%2C%20Baustoffherstellung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-84.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Nicht%C3%A4rztliche%20Therapie%20und%20Heilkunde",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-85.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Objekt-%2C%20Personen-%2C%20Brandschutz%2C%20Arbeitssicherheit",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-86.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Papier-%20und%20Verpackungstechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-87.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Personalwesen%20und%20-dienstleistung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-88.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Pferdewirtschaft",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-89.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Pharmazie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-90.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Physik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-91.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Polizei-%20und%20Kriminaldienst%2C%20Gerichts-%20und%20Justizvollzug",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-92.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Produkt-%20und%20Industriedesign",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-93.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Psychologie%2C%20nicht%C3%A4rztliche%20Psychotherapie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-94.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Rechnungswesen%2C%20Controlling%20und%20Revision",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-95.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Rechtsberatung%2C%20-sprechung%20und%20-ordnung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-96.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Redaktion%20und%20Journalismus",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-97.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Reinigung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-98.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Servicekr%C3%A4fte%20im%20Personenverkehr",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-99.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Softwareentwicklung%20und%20Programmierung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-100.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Speisenzubereitung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-101.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Sprach-%20und%20Literaturwissenschaften",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-102.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Steuerberatung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-103.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Technische%20Forschung%20und%20Entwicklung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-104.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Technische%20Mediengestaltung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-105.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Technische%20Produktionsplanung%20und%20-steuerung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-106.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Technischer%20Betrieb%20des%20Eisenbahn-%2C%20Luft-%20und%20Schiffsverkehrs",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-107.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Technisches%20Zeichnen%2C%20Konstruktion%20und%20Modellbau",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-108.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Textiltechnik%20und%20-produktion",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-109.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Textilverarbeitung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-110.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Theater-%2C%20Film-%20und%20Fernsehproduktion",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-111.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Theologie%20und%20Gemeindearbeit",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-112.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Tiefbau",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-113.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Tiermedizin%20und%20Tierheilkunde",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-114.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Tierpflege",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-115.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Tierwirtschaft",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-116.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Tourismus%20und%20Sport",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-117.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Umweltmanagement%20und%20-beratung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-118.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Umweltschutztechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-119.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Unternehmensorganisation%20und%20-strategie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-120.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Unteroffiziere%20ohne%20Portepee",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-121.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Ver-%20und%20Entsorgung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-122.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Veranstaltungs-%2C%20Kamera-%2C%20Tontechnik",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-123.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Veranstaltungsservice%20und%20-management",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-124.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Verkauf%20%28ohne%20Produktspezialisierung%29",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-125.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Verkauf%20Bekleidung%2C%20Elektro%2C%20KFZ%2C%20Hartwaren",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-126.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Verkauf%20von%20Lebensmitteln",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-127.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Verkauf%20von%20drogerie-%20und%20apotheken%C3%BCblichen%20Waren",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-128.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Verlags-%20und%20Medienwirtschaft",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-129.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Vermessung%20und%20Kartografie",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-130.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Versicherungs-%20und%20Finanzdienstleistungen",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-131.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Verwaltung",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-132.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Weinbau",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-133.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Werbung%20und%20Marketing",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-134.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=Wirtschaftswissenschaften",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-135.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=%C3%96ffentlichkeitsarbeit",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-136.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=%C3%9Cberwachung%20und%20Steuerung%20des%20Verkehrsbetriebs",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "teil-berufsfeld-137.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&berufsfeld=%C3%9Cberwachung%2C%20Wartung%20Verkehrsinfrastruktur",
+            "status": 200,
+            "contentType": "application/json"
+        },
+        {
+            "datei": "kombiniert.json",
+            "pfad": "v6/jobs?was=Mitarbeiter&angebotsart=1&size=1&befristung=2&berufsfeld=Lagerwirtschaft%2C%20Post%20und%20Zustellung%2C%20G%C3%BCterumschlag",
+            "status": 200,
+            "contentType": "application/json"
+        }
+    ]
+}

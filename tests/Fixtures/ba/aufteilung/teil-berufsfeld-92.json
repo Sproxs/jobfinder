@@ -1,0 +1,318 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Künstlerische_r Mitarbeiter_in (m/w/d/x)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": false,
+            "eintrittszeitraum": {
+                "von": "2027-03-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "BEFRISTET",
+            "befristungInMonaten": 60,
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Bühringstr.",
+                        "hausnummer": "20",
+                        "plz": "13086",
+                        "ort": "Berlin",
+                        "region": "BERLIN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 52.558007,
+                    "laenge": 13.4393203
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-23",
+            "aenderungsdatum": "2026-11-23T13:26:46.432",
+            "hauptberuf": "Industrie-, Produktdesigner/in",
+            "alternativBeruf1": "Technische/r Produktdesigner/in (ohne Fachrichtungen)",
+            "alternativBeruf2": "Gestalter/in - Produktdesign/Bachelor Professional in Gestaltung",
+            "firma": "weißensee kunsthochschule berlin",
+            "arbeitgeberKundennummerHash": "TjuM7-TlNJHhvu9xJCJBO-pnKM0UCyJvVisDWCnnnc4=",
+            "referenznummer": "10000-1208760871-S",
+            "alleBerufe": [
+                "Industrie-, Produktdesigner/in",
+                "Technische/r Produktdesigner/in (ohne Fachrichtungen)",
+                "Gestalter/in - Produktdesign/Bachelor Professional in Gestaltung"
+            ]
+        }
+    ],
+    "maxErgebnisse": 1,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "befristung": {
+            "counts": {
+                "1": 1
+            },
+            "maxCount": 1
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 1
+            },
+            "maxCount": 1
+        },
+        "behinderung": {
+            "counts": {
+                "false": 1
+            },
+            "maxCount": 1
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39718
+        },
+        "pav": {
+            "counts": {
+                "false": 1
+            },
+            "maxCount": 1
+        },
+        "arbeitsort": {
+            "counts": {
+                "Berlin": 1
+            },
+            "maxCount": 1
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 1,
+                "28": 1,
+                "7": 1,
+                "alle": 1
+            },
+            "maxCount": 1
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 1,
+                "1": 1,
+                "11": 1,
+                "12": 1,
+                "2": 1,
+                "3": 1,
+                "4": 1,
+                "5": 1,
+                "6": 1
+            },
+            "maxCount": 1
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "13086": 1
+            },
+            "maxCount": 1
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 5829": 1
+            },
+            "maxCount": 1
+        },
+        "beruf": {
+            "counts": {
+                "Gestalter/in - Produktdesign/Bachelor Professional in Gestaltung": 1,
+                "Industrie-, Produktdesigner/in": 1,
+                "Technische/r Produktdesigner/in (ohne Fachrichtungen)": 1
+            },
+            "maxCount": 1
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 1
+            },
+            "maxCount": 1
+        },
+        "branche": {
+            "counts": {
+                "4": 1
+            },
+            "maxCount": 1
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 1
+            },
+            "maxCount": 1
+        },
+        "arbeitszeit": {
+            "counts": {
+                "tz": 1
+            },
+            "maxCount": 1
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "27_03_01-27_04_01": 1
+            },
+            "maxCount": 1
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 1
+            },
+            "maxCount": 1
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Produkt- und Industriedesign": 1
+            },
+            "scores": {
+                "Produkt- und Industriedesign": 187129219
+            },
+            "maxCount": 1
+        }
+    }
+}

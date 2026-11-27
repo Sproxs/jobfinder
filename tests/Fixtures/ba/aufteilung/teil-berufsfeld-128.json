@@ -1,0 +1,385 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Medientechnik (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-27"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "76344",
+                        "ort": "Eggenstein-Leopoldshafen",
+                        "region": "BADEN_WUERTTEMBERG",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 49.091090794,
+                    "laenge": 8.398579152
+                }
+            ],
+            "chiffrenummer": "8ae87be1-0a4a-477a-96db-3cd4d4",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-27"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-27",
+            "aenderungsdatum": "2026-11-27T08:29:08.579",
+            "hauptberuf": "Assistent/in - Medientechnik",
+            "firma": "DIS AG Industrie",
+            "arbeitgeberKundennummerHash": "GagO37xA6HG8teOatA9m2lFNCFqzg3avyzhMaawIMyw=",
+            "referenznummer": "12633-8ae87be1_JB5307540-S",
+            "alleBerufe": [
+                "Assistent/in - Medientechnik"
+            ]
+        }
+    ],
+    "maxErgebnisse": 12,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 1,
+                "stunde": 2
+            },
+            "maxCount": 12
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 9,
+                "3": 2
+            },
+            "maxCount": 12
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 9,
+                "true": 3
+            },
+            "maxCount": 12
+        },
+        "behinderung": {
+            "counts": {
+                "false": 5
+            },
+            "maxCount": 12
+        },
+        "pav": {
+            "counts": {
+                "false": 12
+            },
+            "maxCount": 12
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 680,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 278,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39721
+        },
+        "topberuf": {
+            "counts": {
+                "Anzeigenverkäufer/in": 3,
+                "Medienkaufmann/-frau Digital und Print": 3,
+                "Kaufmann/-frau - Marketingkommunikation": 3
+            },
+            "scores": {
+                "Anzeigenverkäufer/in": 12571797,
+                "Medienkaufmann/-frau Digital und Print": 3212845,
+                "Kaufmann/-frau - Marketingkommunikation": 1762314
+            },
+            "maxCount": 12
+        },
+        "arbeitsort": {
+            "counts": {
+                "Bad Neustadt an der Saale": 2,
+                "Berlin": 1,
+                "Bonn": 2,
+                "Eggenstein-Leopoldshafen": 1,
+                "Feucht": 1,
+                "Karlsruhe, Baden": 1,
+                "Lonnig": 1,
+                "Ludwigsburg, Württemberg": 1,
+                "München": 2,
+                "Weißenthurm, Rhein": 1,
+                "Würzburg": 2
+            },
+            "maxCount": 12
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 1,
+                "14": 7,
+                "28": 8,
+                "7": 4,
+                "alle": 12
+            },
+            "maxCount": 12
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 12,
+                "1": 12,
+                "11": 12,
+                "12": 12,
+                "2": 12,
+                "3": 12,
+                "4": 12,
+                "5": 12,
+                "6": 12
+            },
+            "maxCount": 12
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "10553": 1,
+                "53117": 1,
+                "53175": 1,
+                "56295": 1,
+                "56575": 1,
+                "71634": 1,
+                "76131": 1,
+                "76344": 1,
+                "80331": 2,
+                "90537": 1,
+                "97082": 2,
+                "97616": 2
+            },
+            "maxCount": 12
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 1903": 1,
+                "Arbeitgeber 2065": 1,
+                "Arbeitgeber 2833": 1,
+                "Arbeitgeber 3368": 1,
+                "Arbeitgeber 4151": 1,
+                "Arbeitgeber 4245": 1,
+                "Arbeitgeber 4246": 1,
+                "Arbeitgeber 5375": 1,
+                "Arbeitgeber 5599": 2,
+                "Arbeitgeber 5760": 2
+            },
+            "maxCount": 12
+        },
+        "beruf": {
+            "counts": {
+                "Anzeigenverkäufer/in": 3,
+                "Assistent/in - Medientechnik": 1,
+                "Betriebswirt/in (Hochschule) - Werbung, Marketingkommunikation": 1,
+                "Fachkaufmann/-frau - Marketing": 1,
+                "Fachwirt/in - Medien (Print)": 2,
+                "Fachwirt/in - Medien/Bachelor Professional in Media": 1,
+                "Kaufmann/-frau - Marketingkommunikation": 3,
+                "Marketingfachkraft/-assistent/in": 1,
+                "Mediengestalter/in Digital und Print - Designkonzeption": 1,
+                "Medienkaufmann/-frau Digital und Print": 3,
+                "Medienmanager/in": 2
+            },
+            "maxCount": 12
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 1
+            },
+            "maxCount": 12
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 12
+            },
+            "maxCount": 12
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 5,
+                "true": 7
+            },
+            "maxCount": 12
+        },
+        "branche": {
+            "counts": {
+                "19": 1,
+                "24": 2,
+                "27": 1,
+                "28": 1,
+                "29": 2,
+                "9": 2
+            },
+            "maxCount": 12
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 1,
+                "tz": 4,
+                "vz": 8
+            },
+            "maxCount": 12
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 12,
+                "26_11_01-26_12_01": 11
+            },
+            "maxCount": 12
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 10,
+                "true": 2
+            },
+            "maxCount": 12
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Verlags- und Medienwirtschaft": 12
+            },
+            "scores": {
+                "Verlags- und Medienwirtschaft": 52884695
+            },
+            "maxCount": 12
+        }
+    }
+}

@@ -1,0 +1,443 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Formenherstellung (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-10-30"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 14.53,
+            "gehaltsspanneBis": 15.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "09322",
+                        "ort": "Penig",
+                        "region": "SACHSEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 50.956227369,
+                    "laenge": 12.691645052
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-30"
+            },
+            "datumErsteVeroeffentlichung": "2026-10-30",
+            "aenderungsdatum": "2026-10-30T16:02:46.537",
+            "hauptberuf": "Gipsformengießer/in",
+            "firma": "IC TEAM GS Chemnitz IC TEAM Personaldienste GmbH Zeitarbeit",
+            "arbeitgeberKundennummerHash": "M33NGFGOLPAK0uJwCDG2U854O_bQ4lRqCVGyABc_6vw=",
+            "referenznummer": "12306-UAWYDG8ZNUPJ16SH-S",
+            "alleBerufe": [
+                "Gipsformengießer/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 25,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 2,
+                "stunde": 11
+            },
+            "maxCount": 25
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 15,
+                "3": 9
+            },
+            "maxCount": 25
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 23,
+                "true": 2
+            },
+            "maxCount": 25
+        },
+        "behinderung": {
+            "counts": {
+                "false": 16
+            },
+            "maxCount": 25
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "pav": {
+            "counts": {
+                "false": 24,
+                "true": 1
+            },
+            "maxCount": 25
+        },
+        "topberuf": {
+            "counts": {
+                "Gipsformengießer/in": 3,
+                "Helfer/in - Keramik": 18,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 3
+            },
+            "scores": {
+                "Gipsformengießer/in": 34490774,
+                "Helfer/in - Keramik": 20216107,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 9121
+            },
+            "maxCount": 25
+        },
+        "arbeitsort": {
+            "counts": {
+                "Auma-Weidatal": 1,
+                "Bonn": 2,
+                "Dillenburg": 2,
+                "Dommitzsch": 1,
+                "Düsseldorf": 1,
+                "Eschenbach in der Oberpfalz": 1,
+                "Gera": 1,
+                "Heideland bei Eisenberg, Thüringen": 1,
+                "Hermsdorf, Thüringen": 2,
+                "Hildburghausen": 1,
+                "Höhr-Grenzhausen": 2,
+                "Kaarst": 1,
+                "Kaiserslautern": 1,
+                "Kempten (Allgäu)": 1,
+                "Krefeld": 1,
+                "Küps": 1,
+                "Langenwetzendorf": 1,
+                "Lohmar, Rheinland": 1,
+                "Mayen": 1,
+                "Meerbusch": 1,
+                "Münchenbernsdorf": 1,
+                "Neuss": 2,
+                "Neustadt an der Orla": 1,
+                "Penig": 1,
+                "St. Gangloff": 1,
+                "Stadtroda": 1,
+                "Triptis": 1,
+                "Viersen": 1,
+                "Weida, Thüringen": 1
+            },
+            "maxCount": 25
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 1,
+                "14": 2,
+                "28": 7,
+                "7": 1,
+                "alle": 25
+            },
+            "maxCount": 25
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 25,
+                "1": 25,
+                "11": 25,
+                "12": 25,
+                "2": 25,
+                "3": 25,
+                "4": 25,
+                "5": 25,
+                "6": 25
+            },
+            "maxCount": 25
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "04880": 1,
+                "07545": 1,
+                "07570": 1,
+                "07589": 1,
+                "07613": 1,
+                "07629": 2,
+                "07646": 1,
+                "07806": 1,
+                "07819": 1,
+                "07955": 1,
+                "07957": 1,
+                "09322": 1,
+                "35683": 2,
+                "40549": 1,
+                "40670": 1,
+                "41460": 2,
+                "41564": 1,
+                "41751": 1,
+                "47798": 1,
+                "53227": 1,
+                "53229": 1,
+                "53797": 1,
+                "56203": 2,
+                "56727": 1,
+                "67661": 1,
+                "87437": 1,
+                "92676": 1,
+                "96328": 1,
+                "98646": 1
+            },
+            "maxCount": 25
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 230": 1,
+                "Arbeitgeber 460": 1,
+                "Arbeitgeber 898": 1,
+                "Arbeitgeber 1618": 1,
+                "Arbeitgeber 1723": 1,
+                "Arbeitgeber 1850": 1,
+                "Arbeitgeber 3408": 1,
+                "Arbeitgeber 3496": 1,
+                "Arbeitgeber 3513": 1,
+                "Arbeitgeber 3732": 1,
+                "Arbeitgeber 3956": 1,
+                "Arbeitgeber 4059": 1,
+                "Arbeitgeber 4404": 1,
+                "Arbeitgeber 4941": 1,
+                "Arbeitgeber 5208": 1,
+                "Arbeitgeber 5234": 1,
+                "Arbeitgeber 5372": 1,
+                "Arbeitgeber 5377": 3,
+                "Arbeitgeber 5380": 1,
+                "Arbeitgeber 5541": 1,
+                "Arbeitgeber 5552": 1,
+                "Arbeitgeber 5740": 1,
+                "Arbeitgeber 5766": 1
+            },
+            "maxCount": 25
+        },
+        "beruf": {
+            "counts": {
+                "Gipsformengießer/in": 3,
+                "Helfer/in - Ausbau": 1,
+                "Helfer/in - Bodenverlegung": 1,
+                "Helfer/in - Elektro": 1,
+                "Helfer/in - Feinmechanik, Werkzeugbau": 1,
+                "Helfer/in - Keramik": 18,
+                "Helfer/in - Klempnerei, Installation": 1,
+                "Helfer/in - Kunststoff, Kautschuk": 1,
+                "Helfer/in - Metallbau": 1,
+                "Helfer/in - Metallbearbeitung": 2,
+                "Industriekeramiker/in - Formgebung": 1,
+                "Industriekeramiker/in Anlagentechnik": 2,
+                "Industriekeramiker/in Modelltechnik": 1,
+                "Industriekeramiker/in Verfahrenstechnik": 2,
+                "Karosserie- und Fahrzeugbauer/in - Karosseriebau": 1,
+                "Maler/in und Lackierer/in - Ausbautechnik und Oberflächengestaltung": 1,
+                "Maler/in und Lackierer/in - Maler/in": 1,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 3,
+                "Montagemechaniker/in, Anlagenmonteur/in": 1,
+                "Montierer/in": 1,
+                "Oberflächenbeschichter/in": 1,
+                "Produktionsfachkraft Chemie": 1,
+                "Techniker/in - Keramiktechnik/Bachelor Professional in Technik": 1,
+                "Tischler/in": 1,
+                "Zerspanungsmechaniker/in - Schleiftechnik": 1
+            },
+            "maxCount": 25
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 25
+            },
+            "maxCount": 25
+        },
+        "branche": {
+            "counts": {
+                "13": 1,
+                "15": 1,
+                "27": 1,
+                "28": 17,
+                "8": 4
+            },
+            "maxCount": 25
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 19,
+                "true": 6
+            },
+            "maxCount": 25
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 8,
+                "tz": 2,
+                "vz": 24
+            },
+            "maxCount": 25
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 25,
+                "26_11_01-26_12_01": 15
+            },
+            "maxCount": 25
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 8,
+                "true": 17
+            },
+            "maxCount": 25
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Industrielle Keramikherstellung": 25
+            },
+            "scores": {
+                "Industrielle Keramikherstellung": 43226029
+            },
+            "maxCount": 25
+        }
+    }
+}

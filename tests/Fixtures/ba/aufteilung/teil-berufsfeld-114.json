@@ -1,0 +1,426 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter (m/w/d) Milchviehbetrieb",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": true,
+            "arbeitszeitTeilzeitAbend": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-09"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Westerengler Hauptstr.",
+                        "hausnummer": "1",
+                        "plz": "99718",
+                        "ort": "Greußen",
+                        "region": "THUERINGEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 51.284466,
+                    "laenge": 10.9063215
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-06"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-06",
+            "aenderungsdatum": "2026-11-09T13:54:32.166",
+            "hauptberuf": "Helfer/in - Tierpflege",
+            "alternativBeruf1": "Helfer/in - Landwirtschaft",
+            "firma": "Agrargenossenschaft \"Hainleite\" eG Westerengel",
+            "arbeitgeberKundennummerHash": "w3lxZxXu_O4mEjmQGsrbNukTYigYVgbpQF2_lbPxPno=",
+            "referenznummer": "10000-1208580243-S",
+            "alleBerufe": [
+                "Helfer/in - Tierpflege",
+                "Helfer/in - Landwirtschaft"
+            ]
+        }
+    ],
+    "maxErgebnisse": 20,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "stunde": 4
+            },
+            "maxCount": 20
+        },
+        "befristung": {
+            "counts": {
+                "2": 13,
+                "3": 7
+            },
+            "maxCount": 20
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 19,
+                "true": 1
+            },
+            "maxCount": 20
+        },
+        "behinderung": {
+            "counts": {
+                "false": 6
+            },
+            "maxCount": 20
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39718
+        },
+        "pav": {
+            "counts": {
+                "false": 19,
+                "true": 1
+            },
+            "maxCount": 20
+        },
+        "topberuf": {
+            "counts": {
+                "Helfer/in - Tierpflege": 13,
+                "Tierpfleger/in - Tierheim und Tierpension": 5,
+                "Tierarzthelfer/in": 4,
+                "Tierpfleger/in - Zoo": 3,
+                "Helfer/in - Landwirtschaft": 4,
+                "Tiermedizinische/r Fachangestellte/r": 3
+            },
+            "scores": {
+                "Helfer/in - Tierpflege": 30638548,
+                "Tierpfleger/in - Tierheim und Tierpension": 4992783,
+                "Tierarzthelfer/in": 4013408,
+                "Tierpfleger/in - Zoo": 3206834,
+                "Helfer/in - Landwirtschaft": 604191,
+                "Tiermedizinische/r Fachangestellte/r": 455350
+            },
+            "maxCount": 20
+        },
+        "arbeitsort": {
+            "counts": {
+                "Berlin": 1,
+                "Biberach an der Riß": 1,
+                "Bürstadt": 1,
+                "Dohren, Emsland": 1,
+                "Fellbach, Württemberg": 1,
+                "Greußen": 1,
+                "Hamburg": 2,
+                "Herzberg, Elster": 1,
+                "Hohenzieritz": 1,
+                "Horb am Neckar": 1,
+                "Hümmerich": 1,
+                "Leipzig": 1,
+                "Magdeburg": 1,
+                "Mainz am Rhein": 1,
+                "Natendorf": 1,
+                "Niebüll": 1,
+                "Sondershausen, Thüringen": 1,
+                "Steutz": 1,
+                "Waldshut-Tiengen": 1
+            },
+            "maxCount": 20
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 1,
+                "28": 4,
+                "7": 1,
+                "alle": 20
+            },
+            "maxCount": 20
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 20,
+                "1": 20,
+                "11": 20,
+                "12": 20,
+                "2": 20,
+                "3": 20,
+                "4": 20,
+                "5": 20,
+                "6": 20
+            },
+            "maxCount": 20
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "04158": 1,
+                "04916": 1,
+                "12247": 1,
+                "17237": 1,
+                "20537": 2,
+                "25899": 1,
+                "29587": 1,
+                "39114": 1,
+                "39264": 1,
+                "49770": 1,
+                "53547": 1,
+                "68642": 1,
+                "70736": 1,
+                "72160": 1,
+                "79761": 1,
+                "88400": 1,
+                "99706": 1,
+                "99718": 1
+            },
+            "maxCount": 20
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 436": 1,
+                "Arbeitgeber 534": 1,
+                "Arbeitgeber 698": 1,
+                "Arbeitgeber 2264": 1,
+                "Arbeitgeber 2756": 1,
+                "Arbeitgeber 3268": 2,
+                "Arbeitgeber 4056": 1,
+                "Arbeitgeber 4243": 1,
+                "Arbeitgeber 4398": 1,
+                "Arbeitgeber 4566": 1,
+                "Arbeitgeber 4791": 1,
+                "Arbeitgeber 4979": 1,
+                "Arbeitgeber 5021": 1,
+                "Arbeitgeber 5333": 1,
+                "Arbeitgeber 5335": 1,
+                "Arbeitgeber 5427": 1,
+                "Arbeitgeber 5447": 1,
+                "Arbeitgeber 5519": 1,
+                "Arbeitgeber 5647": 1
+            },
+            "maxCount": 20
+        },
+        "beruf": {
+            "counts": {
+                "Biologielaborant/in": 1,
+                "Fachkraft - Lagerlogistik": 1,
+                "Hausmeister/in": 1,
+                "Helfer/in - Landwirtschaft": 4,
+                "Helfer/in - Nutztierhaltung": 2,
+                "Helfer/in - Tierpflege": 13,
+                "Hundefriseur/in": 1,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 1,
+                "Pferdepfleger/in": 1,
+                "Pferdewirt/in (mit Schwerpunkten)": 1,
+                "Servicefahrer/in": 1,
+                "Tierarzthelfer/in": 4,
+                "Tiermedizinische/r Fachangestellte/r": 3,
+                "Tierpfleger/in - Forschung und Klinik": 2,
+                "Tierpfleger/in - Tierheim und Tierpension": 5,
+                "Tierpfleger/in - Zoo": 3,
+                "Tierwirt/in - Rinderhaltung": 1,
+                "Verkäufer/in": 1,
+                "Zytologieassistent/in": 1
+            },
+            "maxCount": 20
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 20,
+                "4": 1
+            },
+            "maxCount": 21
+        },
+        "branche": {
+            "counts": {
+                "10": 2,
+                "12": 4,
+                "13": 1,
+                "21": 1,
+                "28": 2,
+                "29": 7,
+                "4": 1,
+                "9": 1
+            },
+            "maxCount": 20
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 7,
+                "true": 13
+            },
+            "maxCount": 20
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 1,
+                "snw": 8,
+                "tz": 12,
+                "vz": 11
+            },
+            "maxCount": 20
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 19,
+                "26_11_01-26_12_01": 10,
+                "27_02_01-27_03_01": 1
+            },
+            "maxCount": 20
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 19,
+                "true": 1
+            },
+            "maxCount": 20
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Tierpflege": 20
+            },
+            "scores": {
+                "Tierpflege": 34181144
+            },
+            "maxCount": 20
+        }
+    }
+}

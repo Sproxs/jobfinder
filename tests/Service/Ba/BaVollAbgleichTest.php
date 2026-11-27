@@ -142,6 +142,64 @@ final class BaVollAbgleichTest extends KernelTestCase
         self::assertCount(100, $suchen);
     }
 
+    /**
+     * „PHP“ meldet 12.000 Treffer und wird nach `befristung` aufgeteilt. Die Anzeigen der Teilabfragen
+     * gehören zur ursprünglichen Abfrage: Sie werden unter ihrem Schlüssel gemerkt, und was fehlt, verschwindet.
+     */
+    public function testAnzeigenAusTeilabfragenGehoerenZurUrspruenglichenAbfrage(): void
+    {
+        $this->regulaererLauf(self::php(), '2026-11-20 10:00:00');
+        $this->antworten = self::aufgeteilt(
+            ['1' => 6000, '2' => 6000],
+            ['1' => [\array_slice(self::SECHS, 0, 3), 6000], '2' => [\array_slice(self::SECHS, 3, 2), 6000]],
+        );
+
+        $lauf = $this->vollAbgleich(self::php());
+
+        self::assertSame([5, 0, 5, true, null, 1], self::zahlen($lauf));
+        self::assertSame(2, $lauf->getTeilabfragen());
+        self::assertSame(self::php()->schluessel(), $lauf->getAbfrageSchluessel());
+        $anzeigen = $this->anzeigen();
+        self::assertFalse($anzeigen[self::SECHS[5]]->istAktiv());
+        foreach (\array_slice(self::SECHS, 0, 5) as $nummer) {
+            self::assertTrue($anzeigen[$nummer]->istAktiv(), $nummer);
+        }
+        $schluessel = array_unique(array_map(
+            static fn ($zuordnung): string => $zuordnung->getAbfrageSchluessel(),
+            self::getContainer()->get(AbfrageAnzeigeRepository::class)->findAll(),
+        ));
+        self::assertSame([self::php()->schluessel()], array_values($schluessel));
+    }
+
+    public function testDecktDieAufteilungNichtAlleTrefferAbVerschwindetNichts(): void
+    {
+        $this->regulaererLauf(self::php(), '2026-11-20 10:00:00');
+        // Die Facette verspricht 12.000, die Teilabfragen melden zusammen nur 11.999
+        $this->antworten = self::aufgeteilt(
+            ['1' => 6000, '2' => 6000],
+            ['1' => [\array_slice(self::SECHS, 0, 3), 6000], '2' => [\array_slice(self::SECHS, 3, 2), 5999]],
+        );
+
+        $lauf = $this->vollAbgleich(self::php());
+
+        self::assertSame([5, 0, 5, false, null, 0], self::zahlen($lauf));
+        self::assertSame(2, $lauf->getTeilabfragen());
+        foreach ($this->anzeigen() as $nummer => $anzeige) {
+            self::assertTrue($anzeige->istAktiv(), $nummer);
+        }
+    }
+
+    public function testDerRegulaereLaufTeiltNichtAuf(): void
+    {
+        $this->antworten = self::aufgeteilt(['1' => 6000, '2' => 6000], ['1' => [[], 6000], '2' => [[], 6000]]);
+        $this->jobsuche->pfade = [];
+
+        $lauf = $this->regulaererLauf(self::php(), self::JETZT);
+
+        self::assertSame(0, $lauf->getTeilabfragen());
+        self::assertSame([], array_filter($this->jobsuche->pfade, static fn (string $pfad): bool => str_contains($pfad, 'befristung=')));
+    }
+
     public function testNachEinemFehlerDerSucheWirdNichtsMarkiert(): void
     {
         $this->regulaererLauf(self::php(), '2026-11-20 10:00:00');
@@ -401,6 +459,43 @@ final class BaVollAbgleichTest extends KernelTestCase
         }
 
         return $anzeigen;
+    }
+
+    /**
+     * BA, bei der die Abfrage ohne Filter mehr als 10.000 Treffer meldet (Summe der Facette `befristung`)
+     * und auf Seite 1 die sechs Anzeigen liefert; jede Teilabfrage `befristung=<wert>` liefert ihre Anzeigen
+     * mit eigener Trefferzahl. Weitere Seiten sind leer (mit derselben Trefferzahl), Details wie in den Fixtures.
+     *
+     * @param array<int|string, int>                      $facette Wert → Zählung der Facette `befristung`
+     * @param array<int|string, array{list<string>, int}> $teile   Wert → Referenznummern und Trefferzahl der Teilabfrage
+     *
+     * @return \Closure(string): array{int, string, ?string}
+     */
+    private static function aufgeteilt(array $facette, array $teile): \Closure
+    {
+        return static function (string $pfad) use ($facette, $teile): array {
+            if (!str_starts_with($pfad, 'v6/jobs')) {
+                return BaFixturesAttrappe::antworten()($pfad);
+            }
+            parse_str((string) parse_url($pfad, \PHP_URL_QUERY), $parameter);
+            $ersteSeite = '1' === ($parameter['page'] ?? null);
+            $wert = $parameter['befristung'] ?? null;
+            if (\is_string($wert)) {
+                [$nummern, $maxErgebnisse] = $teile[$wert] ?? throw new \LogicException('Unerwartete Teilabfrage: '.$pfad);
+
+                // Wie bei der BA: Hinter dem Ende fehlt die ergebnisliste, die Trefferzahl bleibt.
+                return BaFixturesAttrappe::sucheMit($ersteSeite ? $nummern : [], $maxErgebnisse);
+            }
+            if (!$ersteSeite) {
+                return BaFixturesAttrappe::sucheMit([], array_sum($facette));
+            }
+            [, $inhalt] = BaFixturesAttrappe::sucheMit(self::SECHS, array_sum($facette));
+            $daten = json_decode($inhalt, true, flags: \JSON_THROW_ON_ERROR);
+            \assert(\is_array($daten));
+            $daten['facetten'] = ['befristung' => ['counts' => $facette, 'maxCount' => array_sum($facette)]];
+
+            return [200, json_encode($daten, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE), 'application/json'];
+        };
     }
 
     /**

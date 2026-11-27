@@ -1,0 +1,432 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter in der Orthopädieschuhtechnik (m/w/d)",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-10-14"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Martinistr.",
+                        "hausnummer": "64",
+                        "plz": "20251",
+                        "ort": "Hamburg",
+                        "region": "HAMBURG",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 53.590104,
+                    "laenge": 9.9734895
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-10-14"
+            },
+            "datumErsteVeroeffentlichung": "2026-08-25",
+            "aenderungsdatum": "2026-10-14T16:48:49.393",
+            "hauptberuf": "Orthopädieschuhmacher/in",
+            "alternativBeruf1": "Schuhmacher/in",
+            "alternativBeruf2": "Orthopädietechnik-Mechaniker/in",
+            "firma": "Carepoint GmbH & Co. KG",
+            "arbeitgeberKundennummerHash": "gA_3lNjz58hvHjJJgqO4IJ5VfePl1zOwUySb8u4hglE=",
+            "referenznummer": "10000-1207652382-S",
+            "alleBerufe": [
+                "Orthopädieschuhmacher/in",
+                "Schuhmacher/in",
+                "Orthopädietechnik-Mechaniker/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 22,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 1,
+                "stunde": 3
+            },
+            "maxCount": 22
+        },
+        "befristung": {
+            "counts": {
+                "2": 18,
+                "3": 4
+            },
+            "maxCount": 22
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 21,
+                "true": 1
+            },
+            "maxCount": 22
+        },
+        "behinderung": {
+            "counts": {
+                "false": 6
+            },
+            "maxCount": 22
+        },
+        "pav": {
+            "counts": {
+                "false": 22
+            },
+            "maxCount": 22
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Schuhmacher/in": 6,
+                "Sattler/in (ohne Fachrichtungen)": 5,
+                "Helfer/in - Pelz, Leder, Schuhe": 4,
+                "Orthopädieschuhmacher/in": 8,
+                "Sattler/in - Fahrzeugsattlerei": 3
+            },
+            "scores": {
+                "Schuhmacher/in": 13777497,
+                "Sattler/in (ohne Fachrichtungen)": 9721676,
+                "Helfer/in - Pelz, Leder, Schuhe": 8386144,
+                "Orthopädieschuhmacher/in": 3504057,
+                "Sattler/in - Fahrzeugsattlerei": 2931590
+            },
+            "maxCount": 22
+        },
+        "arbeitsort": {
+            "counts": {
+                "Bad Kreuznach": 1,
+                "Bayreuth": 1,
+                "Bedburg, Erft": 1,
+                "Belm": 1,
+                "Bünde": 1,
+                "Dinslaken": 1,
+                "Duisburg": 1,
+                "Geretsried": 1,
+                "Hagen, Westfalen": 1,
+                "Halberstadt": 2,
+                "Hamburg": 2,
+                "Jetzendorf": 1,
+                "Konradsreuth, Oberfranken": 1,
+                "Landau in der Pfalz": 1,
+                "Leipzig": 1,
+                "Machern bei Wurzen": 1,
+                "Rabenau, Sachsen": 1,
+                "Rehau, Oberfranken": 1,
+                "Rheine": 1,
+                "Rosenheim, Oberbayern": 1
+            },
+            "maxCount": 22
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 1,
+                "28": 2,
+                "alle": 22
+            },
+            "maxCount": 22
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 22,
+                "1": 22,
+                "11": 22,
+                "12": 22,
+                "2": 22,
+                "3": 22,
+                "4": 22,
+                "5": 22,
+                "6": 22
+            },
+            "maxCount": 22
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01734": 1,
+                "04103": 1,
+                "04827": 1,
+                "20251": 1,
+                "21079": 1,
+                "32257": 1,
+                "38820": 2,
+                "46539": 1,
+                "47051": 1,
+                "48432": 1,
+                "49191": 1,
+                "50181": 1,
+                "55543": 1,
+                "58095": 1,
+                "76829": 1,
+                "82538": 1,
+                "83026": 1,
+                "85305": 1,
+                "95111": 1,
+                "95176": 1,
+                "95444": 1
+            },
+            "maxCount": 22
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 154": 1,
+                "Arbeitgeber 555": 1,
+                "Arbeitgeber 1333": 1,
+                "Arbeitgeber 1674": 1,
+                "Arbeitgeber 3567": 1,
+                "Arbeitgeber 3579": 1,
+                "Arbeitgeber 3871": 1,
+                "Arbeitgeber 4079": 1,
+                "Arbeitgeber 4407": 1,
+                "Arbeitgeber 4454": 1,
+                "Arbeitgeber 4488": 2,
+                "Arbeitgeber 4604": 1,
+                "Arbeitgeber 4615": 1,
+                "Arbeitgeber 4930": 1,
+                "Arbeitgeber 4966": 1,
+                "Arbeitgeber 5199": 1,
+                "Arbeitgeber 5203": 1,
+                "Arbeitgeber 5222": 1,
+                "Arbeitgeber 5358": 1,
+                "Arbeitgeber 5655": 1,
+                "Arbeitgeber 5838": 1
+            },
+            "maxCount": 22
+        },
+        "beruf": {
+            "counts": {
+                "Anlagenmechaniker/in": 1,
+                "Feinmechaniker/in - Feingerätebau": 1,
+                "Feinwerkmechaniker/in - Feinmechanik": 1,
+                "Gerber/in": 1,
+                "Helfer/in - Feinmechanik, Werkzeugbau": 1,
+                "Helfer/in - Holz, Flechtwaren": 1,
+                "Helfer/in - Pelz, Leder, Schuhe": 4,
+                "Holzbearbeitungsmechaniker/in": 2,
+                "Industriemechaniker/in": 1,
+                "Lederbekleidungsnäher/in, -schneider/in": 1,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 1,
+                "Orthopädieschuhmacher/in": 8,
+                "Orthopädietechnik-Mechaniker/in": 2,
+                "Orthopädietechniker/in": 1,
+                "Polsterer/Polsterin": 1,
+                "Sattler/in (ohne Fachrichtungen)": 5,
+                "Sattler/in - Fahrzeugsattlerei": 3,
+                "Sattler/in - Feintäschnerei": 1,
+                "Schuhfertiger/in": 2,
+                "Schuhinstandsetzer/in": 2,
+                "Schuhmacher/in": 6,
+                "Technische/r Konfektionär/in": 1,
+                "Textil- und Modenäher/in": 1,
+                "Tischler/in": 1
+            },
+            "maxCount": 22
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 22
+            },
+            "maxCount": 22
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 7,
+                "true": 15
+            },
+            "maxCount": 22
+        },
+        "branche": {
+            "counts": {
+                "16": 3,
+                "23": 6,
+                "28": 1,
+                "3": 5,
+                "5": 1,
+                "8": 2,
+                "9": 3
+            },
+            "maxCount": 22
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 2,
+                "tz": 9,
+                "vz": 20
+            },
+            "maxCount": 22
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 22,
+                "26_11_01-26_12_01": 16
+            },
+            "maxCount": 22
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 21,
+                "true": 1
+            },
+            "maxCount": 22
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Leder- und Pelzherstellung": 22
+            },
+            "scores": {
+                "Leder- und Pelzherstellung": 18487385
+            },
+            "maxCount": 22
+        }
+    }
+}

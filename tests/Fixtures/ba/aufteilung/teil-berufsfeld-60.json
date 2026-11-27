@@ -1,0 +1,488 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiterin / Mitarbeiter",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": false,
+            "eintrittszeitraum": {
+                "von": "2026-11-12"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": true,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Elsavastraße",
+                        "hausnummer": "44",
+                        "plz": "63863",
+                        "ort": "Eschau, Unterfranken",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 49.817988,
+                    "laenge": 9.251901
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-12"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-12",
+            "aenderungsdatum": "2026-11-12T11:08:08.445",
+            "hauptberuf": "Friseur/in",
+            "firma": "Haarstudio Erika Muster",
+            "arbeitgeberKundennummerHash": "Wx_19Rs41C7-kOFoe8M5s2K8lYUBIjKjVDassFeIB30=",
+            "referenznummer": "10000-1208645213-S",
+            "alleBerufe": [
+                "Friseur/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 47,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "stunde": 5
+            },
+            "maxCount": 47
+        },
+        "befristung": {
+            "counts": {
+                "2": 23,
+                "3": 24
+            },
+            "maxCount": 47
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 46,
+                "true": 1
+            },
+            "maxCount": 47
+        },
+        "behinderung": {
+            "counts": {
+                "false": 17
+            },
+            "maxCount": 47
+        },
+        "pav": {
+            "counts": {
+                "false": 47
+            },
+            "maxCount": 47
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Nageldesigner/in": 9,
+                "Kosmetiker/in": 12,
+                "Friseur/in": 24,
+                "Fußpfleger/in (kosmetisch)": 7,
+                "Friseurmeister/in/Bachelor Professional im Friseur-Handwerk": 9,
+                "Helfer/in - Friseurgewerbe": 4,
+                "Damenfriseur/in": 3
+            },
+            "scores": {
+                "Nageldesigner/in": 2717828,
+                "Kosmetiker/in": 969907,
+                "Friseur/in": 712133,
+                "Fußpfleger/in (kosmetisch)": 617654,
+                "Friseurmeister/in/Bachelor Professional im Friseur-Handwerk": 459989,
+                "Helfer/in - Friseurgewerbe": 334626,
+                "Damenfriseur/in": 120408
+            },
+            "maxCount": 47
+        },
+        "arbeitsort": {
+            "counts": {
+                "Aachen": 2,
+                "Augsburg, Bayern": 2,
+                "Bad Sachsa": 1,
+                "Berlin": 1,
+                "Braunschweig": 1,
+                "Bönen": 1,
+                "Dasing": 1,
+                "Dortmund": 1,
+                "Emden, Ostfriesland": 1,
+                "Eschau, Unterfranken": 2,
+                "Frankfurt am Main": 5,
+                "Hamburg": 1,
+                "Hennef (Sieg)": 1,
+                "Herzebrock-Clarholz": 1,
+                "Ingelheim am Rhein": 1,
+                "Kaiserslautern": 1,
+                "Lehre": 1,
+                "Leipzig": 1,
+                "Merchweiler": 1,
+                "Moers": 1,
+                "München": 2,
+                "Neunkirchen, Saar": 1,
+                "Nobitz": 1,
+                "Nürnberg, Mittelfranken": 1,
+                "Oberhof, Thüringen": 1,
+                "Obernburg am Main": 1,
+                "Oberschleißheim": 1,
+                "Oldenburg (Oldb)": 2,
+                "Paderborn": 1,
+                "Saarbrücken": 1,
+                "Treuchtlingen": 1,
+                "Trier": 2,
+                "Tübingen": 1,
+                "Wegberg": 1,
+                "Weinsberg": 1,
+                "Wien": 1,
+                "Wildberg, Württemberg": 1,
+                "Wolfsburg": 1
+            },
+            "maxCount": 47
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 2,
+                "28": 6,
+                "7": 1,
+                "alle": 47
+            },
+            "maxCount": 47
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 47,
+                "1": 47,
+                "11": 47,
+                "12": 47,
+                "2": 47,
+                "3": 47,
+                "4": 47,
+                "5": 47,
+                "6": 47
+            },
+            "maxCount": 47
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "04155": 1,
+                "04603": 1,
+                "12049": 1,
+                "12099": 1,
+                "12163": 1,
+                "13349": 1,
+                "13353": 1,
+                "13595": 1,
+                "22041": 1,
+                "26131": 2,
+                "26725": 1,
+                "33102": 1,
+                "33442": 1,
+                "37441": 1,
+                "38100": 1,
+                "38165": 1,
+                "41844": 1,
+                "44139": 1,
+                "47441": 1,
+                "52062": 2,
+                "53773": 1,
+                "54290": 1,
+                "54294": 1,
+                "55218": 1,
+                "59199": 1,
+                "60313": 1,
+                "60316": 1,
+                "60318": 1,
+                "60487": 2,
+                "63785": 1,
+                "63863": 2,
+                "66121": 1,
+                "66538": 1,
+                "66589": 1,
+                "67655": 1,
+                "72072": 1,
+                "72218": 1,
+                "74189": 1,
+                "80469": 2,
+                "85764": 1,
+                "86150": 1,
+                "86169": 1,
+                "86453": 1,
+                "90441": 1,
+                "91757": 1,
+                "98559": 1
+            },
+            "maxCount": 47
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 667": 1,
+                "Arbeitgeber 907": 1,
+                "Arbeitgeber 982": 1,
+                "Arbeitgeber 1028": 1,
+                "Arbeitgeber 2496": 1,
+                "Arbeitgeber 2497": 1,
+                "Arbeitgeber 1236": 1,
+                "Arbeitgeber 1258": 1,
+                "Arbeitgeber 1262": 1,
+                "Arbeitgeber 1781": 2,
+                "Arbeitgeber 2471": 1,
+                "Arbeitgeber 2448": 1,
+                "Arbeitgeber 2618": 1,
+                "Arbeitgeber 2754": 1,
+                "Arbeitgeber 2884": 1,
+                "Arbeitgeber 2885": 1,
+                "Arbeitgeber 2955": 1,
+                "Arbeitgeber 3190": 1,
+                "Arbeitgeber 3245": 1,
+                "Arbeitgeber 3246": 2,
+                "Arbeitgeber 3260": 1,
+                "Arbeitgeber 3406": 1,
+                "Arbeitgeber 3621": 1,
+                "Arbeitgeber 3774": 1,
+                "Arbeitgeber 3820": 1,
+                "Arbeitgeber 4028": 1,
+                "Arbeitgeber 4099": 1,
+                "Arbeitgeber 4205": 1,
+                "Arbeitgeber 2498": 1,
+                "Arbeitgeber 2522": 2,
+                "Arbeitgeber 4418": 1,
+                "Arbeitgeber 4428": 1,
+                "Arbeitgeber 4608": 1,
+                "Arbeitgeber 4630": 1,
+                "Arbeitgeber 4742": 1,
+                "Arbeitgeber 4954": 1,
+                "Arbeitgeber 5063": 1,
+                "Arbeitgeber 5188": 1,
+                "Arbeitgeber 5315": 1,
+                "Arbeitgeber 2491": 1,
+                "Arbeitgeber 5345": 1,
+                "Arbeitgeber 5438": 1,
+                "Arbeitgeber 5515": 1
+            },
+            "maxCount": 47
+        },
+        "beruf": {
+            "counts": {
+                "Damenfriseur/in": 3,
+                "Friseur/in": 24,
+                "Friseurmeister/in/Bachelor Professional im Friseur-Handwerk": 9,
+                "Fußpfleger/in (kosmetisch)": 7,
+                "Helfer/in - Friseurgewerbe": 4,
+                "Herrenfriseur/in": 1,
+                "Kosmetiker/in": 12,
+                "Maskenbildner/in": 1,
+                "Masseur/in und medizinische/r Bademeister/in": 1,
+                "Medizinische/r Fachangestellte/r": 1,
+                "Nageldesigner/in": 9,
+                "Podologe/Podologin": 2,
+                "Servicemitarbeiter/in - Sonnenstudio": 2
+            },
+            "maxCount": 47
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 47,
+                "2": 1
+            },
+            "maxCount": 48
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 42,
+                "true": 5
+            },
+            "maxCount": 47
+        },
+        "branche": {
+            "counts": {
+                "10": 2,
+                "16": 1,
+                "29": 41,
+                "7": 1,
+                "9": 1
+            },
+            "maxCount": 47
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 8,
+                "snw": 1,
+                "tz": 40,
+                "vz": 30
+            },
+            "maxCount": 47
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 44,
+                "26_11_01-26_12_01": 28,
+                "27_01_01-27_02_01": 2,
+                "27_11_01-27_12_01": 1
+            },
+            "maxCount": 47
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 47
+            },
+            "maxCount": 47
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Körperpflege": 47
+            },
+            "scores": {
+                "Körperpflege": 2047928
+            },
+            "maxCount": 47
+        }
+    }
+}

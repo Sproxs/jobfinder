@@ -1,0 +1,402 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Wissenschaftliche:r Mitarbeiter:in (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2027-01-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "BEFRISTET",
+            "befristungInMonaten": 36,
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Adolph-Roemer-Straße 2a",
+                        "plz": "38678",
+                        "ort": "Clausthal-Zellerfeld",
+                        "region": "NIEDERSACHSEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 51.804837,
+                    "laenge": 10.3341105
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-05"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-05",
+            "aenderungsdatum": "2026-11-09T08:09:59.391",
+            "hauptberuf": "Volkswirt/in",
+            "firma": "Technische Universität Clausthal",
+            "arbeitgeberKundennummerHash": "vbf6sqAHFpLCpAsui87tWePxZejbvj17m5C79Iul9-U=",
+            "referenznummer": "19843-j053hjc612-S",
+            "alleBerufe": [
+                "Volkswirt/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 16,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 1
+            },
+            "maxCount": 16
+        },
+        "befristung": {
+            "counts": {
+                "1": 11,
+                "2": 3,
+                "3": 2
+            },
+            "maxCount": 16
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 13,
+                "true": 3
+            },
+            "maxCount": 16
+        },
+        "behinderung": {
+            "counts": {
+                "false": 9
+            },
+            "maxCount": 16
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1993,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 680,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 278,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39721
+        },
+        "pav": {
+            "counts": {
+                "false": 16
+            },
+            "maxCount": 16
+        },
+        "topberuf": {
+            "counts": {
+                "Volkswirt/in": 8,
+                "Wirtschaftswissenschaftler/in": 8,
+                "Sozialwissenschaftler/in": 3
+            },
+            "scores": {
+                "Volkswirt/in": 39930189,
+                "Wirtschaftswissenschaftler/in": 16468266,
+                "Sozialwissenschaftler/in": 1722071
+            },
+            "maxCount": 16
+        },
+        "arbeitsort": {
+            "counts": {
+                "Berlin": 1,
+                "Bremen": 1,
+                "Clausthal-Zellerfeld": 1,
+                "Dresden": 1,
+                "Göttingen": 1,
+                "Isny im Allgäu": 1,
+                "Magdeburg": 2,
+                "Marburg": 1,
+                "München": 1,
+                "Neubiberg": 1,
+                "Pforzheim": 1,
+                "Potsdam": 1,
+                "Stuttgart": 1,
+                "Witten": 1,
+                "Wuppertal": 1
+            },
+            "maxCount": 16
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "1": 1,
+                "14": 7,
+                "28": 12,
+                "7": 2,
+                "alle": 16
+            },
+            "maxCount": 16
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 16,
+                "1": 16,
+                "11": 16,
+                "12": 16,
+                "2": 16,
+                "3": 16,
+                "4": 16,
+                "5": 16,
+                "6": 16
+            },
+            "maxCount": 16
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01069": 1,
+                "10117": 1,
+                "14471": 1,
+                "28359": 1,
+                "35037": 1,
+                "37073": 1,
+                "38678": 1,
+                "39106": 2,
+                "42119": 1,
+                "58455": 1,
+                "70469": 1,
+                "75175": 1,
+                "80686": 1,
+                "85579": 1,
+                "88316": 1
+            },
+            "maxCount": 16
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 1075": 1,
+                "Arbeitgeber 1264": 1,
+                "Arbeitgeber 2085": 1,
+                "Arbeitgeber 2614": 1,
+                "Arbeitgeber 3059": 1,
+                "Arbeitgeber 3420": 1,
+                "Arbeitgeber 4463": 2,
+                "Arbeitgeber 4572": 1,
+                "Arbeitgeber 4640": 1,
+                "Arbeitgeber 5274": 1,
+                "Arbeitgeber 5277": 1,
+                "Arbeitgeber 5360": 1,
+                "Arbeitgeber 5385": 1,
+                "Arbeitgeber 5400": 1,
+                "Arbeitgeber 5415": 1
+            },
+            "maxCount": 16
+        },
+        "beruf": {
+            "counts": {
+                "Betriebswirt/in (Hochschule)": 1,
+                "Leiter/in - Unternehmensentwicklung": 1,
+                "Politologe/Politologin": 1,
+                "Psychologe/Psychologin": 1,
+                "Pädagoge/Pädagogin": 1,
+                "Sozialwissenschaftler/in": 3,
+                "Sozialökonom/in / Sozialwirt/in": 1,
+                "Volkswirt/in": 8,
+                "Wirtschaftswissenschaftler/in": 8,
+                "Wissenschaftliche/r Fachübersetzer/in": 1,
+                "Wissenschaftliche/r Mitarbeiter/in": 1
+            },
+            "maxCount": 16
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 1
+            },
+            "maxCount": 16
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 16,
+                "34": 1
+            },
+            "maxCount": 17
+        },
+        "branche": {
+            "counts": {
+                "2": 1,
+                "25": 1,
+                "4": 11
+            },
+            "maxCount": 16
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 16
+            },
+            "maxCount": 16
+        },
+        "arbeitszeit": {
+            "counts": {
+                "tz": 7,
+                "vz": 9
+            },
+            "maxCount": 16
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 8,
+                "26_11_01-26_12_01": 7,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 2,
+                "27_02_01-27_03_01": 1,
+                "27_03_01-27_04_01": 2,
+                "27_04_01-27_05_01": 2
+            },
+            "maxCount": 16
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 16
+            },
+            "maxCount": 16
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Wirtschaftswissenschaften": 16
+            },
+            "scores": {
+                "Wirtschaftswissenschaften": 76945401
+            },
+            "maxCount": 16
+        }
+    }
+}

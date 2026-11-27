@@ -6,7 +6,6 @@ namespace App\Service\Ba;
 
 use App\Service\Testdaten\Anonymisierung;
 use Symfony\Component\Clock\ClockInterface;
-use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Ruft eine feste Auswahl von Suchen und Details bei der BA ab und legt die Antworten anonymisiert
@@ -35,45 +34,43 @@ final class BaProbe
     /** Felder der Suchergebnisse, die zur Vergütung gehören (Reihenfolge = Reihenfolge in verguetung.json). */
     private const VERGUETUNG_FELDER = ['verguetungsangabe', 'artDerVerguetung', 'gehaltsspanneVon', 'gehaltsspanneBis', 'festgehalt'];
 
-    private const JSON_FLAGS = \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION;
-
-    private readonly Filesystem $dateisystem;
+    private readonly BaAntwortAblage $ablage;
 
     public function __construct(
         private readonly BaJobsuche $jobsuche,
-        private readonly Anonymisierung $anonymisierung,
+        Anonymisierung $anonymisierung,
         private readonly ClockInterface $uhr,
     ) {
-        $this->dateisystem = new Filesystem();
+        $this->ablage = new BaAntwortAblage($anonymisierung);
     }
 
     public function ausfuehren(string $zielverzeichnis): BaProbeErgebnis
     {
-        $this->letztenLaufEntfernen($zielverzeichnis);
+        $this->ablage->letztenLaufEntfernen($zielverzeichnis, self::VERZEICHNIS);
 
         $dateien = [];
         $referenznummern = [];
         foreach (self::suchen() as $name => [$version, $parameter]) {
             $antwort = $this->jobsuche->suche($parameter, $version);
-            $dateien[] = $this->speichern($zielverzeichnis, $name, $antwort);
+            $dateien[] = $this->ablage->speichern($zielverzeichnis, $name, $antwort);
             array_push($referenznummern, ...self::referenznummern($antwort));
         }
 
         $details = \array_slice(array_values(array_unique($referenznummern)), 0, self::ANZAHL_DETAILS);
         foreach ($details as $referenznummer) {
             $name = 'details-'.preg_replace('/[^A-Za-z0-9-]/', '_', $referenznummer);
-            $dateien[] = $this->speichern($zielverzeichnis, $name, $this->jobsuche->details($referenznummer));
+            $dateien[] = $this->ablage->speichern($zielverzeichnis, $name, $this->jobsuche->details($referenznummer));
         }
-        $dateien[] = $this->speichern($zielverzeichnis, 'details-unbekannt', $this->jobsuche->details(self::UNBEKANNTE_REFERENZNUMMER));
+        $dateien[] = $this->ablage->speichern($zielverzeichnis, 'details-unbekannt', $this->jobsuche->details(self::UNBEKANNTE_REFERENZNUMMER));
 
         $anzahlVerguetungswerte = $this->verguetungSammeln($zielverzeichnis);
 
-        $this->dateisystem->dumpFile($zielverzeichnis.'/'.self::VERZEICHNIS, json_encode([
+        $this->ablage->auswertungSpeichern($zielverzeichnis, self::VERZEICHNIS, [
             'abgerufenAm' => $this->uhr->now()->format('Y-m-d'),
             'basisUrl' => 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/',
             'dateien' => $dateien,
             'auswertungen' => [self::VERGUETUNG],
-        ], self::JSON_FLAGS)."\n");
+        ]);
 
         $warnungen = [];
         if (\count($details) < self::MIN_DETAILS) {
@@ -101,37 +98,6 @@ final class BaProbe
             'suche-v6-seite-hinter-ende' => ['v6', [...self::BASIS, 'page' => 99]],
             'fehler-size-zu-gross' => ['v6', ['was' => 'PHP', 'size' => 1000]],
         ];
-    }
-
-    /**
-     * @return array{datei: string, pfad: string, status: int, contentType: ?string}
-     */
-    private function speichern(string $zielverzeichnis, string $name, BaAntwort $antwort): array
-    {
-        $json = $antwort->istJson() ? $this->dekodieren($antwort->inhalt) : null;
-        if (null !== $json) {
-            $datei = $name.'.json';
-            $inhalt = json_encode($this->anonymisierung->daten($json), self::JSON_FLAGS)."\n";
-        } else {
-            $datei = $name.'.txt';
-            $inhalt = $this->anonymisierung->text($antwort->inhalt);
-        }
-
-        $this->dateisystem->dumpFile($zielverzeichnis.'/'.$datei, $inhalt);
-
-        return ['datei' => $datei, 'pfad' => $antwort->pfad, 'status' => $antwort->status, 'contentType' => $antwort->contentType];
-    }
-
-    /**
-     * Dekodiert mit Objekten statt Arrays, damit `{}` beim erneuten Kodieren nicht zu `[]` wird.
-     */
-    private function dekodieren(string $inhalt): mixed
-    {
-        try {
-            return json_decode($inhalt, false, flags: \JSON_THROW_ON_ERROR | \JSON_BIGINT_AS_STRING);
-        } catch (\JsonException) {
-            return null;
-        }
     }
 
     /**
@@ -211,44 +177,12 @@ final class BaProbe
         // Häufigste zuerst; bei Gleichstand bleibt die Reihenfolge des ersten Auftretens (usort ist stabil).
         usort($werte, static fn (array $a, array $b): int => $b['anzahl'] <=> $a['anzahl']);
 
-        $this->dateisystem->dumpFile($zielverzeichnis.'/'.self::VERGUETUNG, json_encode([
+        $this->ablage->auswertungSpeichern($zielverzeichnis, self::VERGUETUNG, [
             'felder' => self::VERGUETUNG_FELDER,
             'abfragen' => $abfragen,
             'werte' => $werte,
-        ], self::JSON_FLAGS)."\n");
+        ]);
 
         return \count($werte);
-    }
-
-    /**
-     * Löscht die Dateien, die der letzte Lauf laut abrufe.json angelegt hat. Andere Dateien bleiben.
-     */
-    private function letztenLaufEntfernen(string $zielverzeichnis): void
-    {
-        $verzeichnis = $zielverzeichnis.'/'.self::VERZEICHNIS;
-        if (!is_file($verzeichnis)) {
-            return;
-        }
-
-        try {
-            $letzterLauf = json_decode((string) file_get_contents($verzeichnis), true, flags: \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return;
-        }
-        if (!\is_array($letzterLauf)) {
-            return;
-        }
-
-        $dateien = [self::VERZEICHNIS];
-        foreach ([...(array) ($letzterLauf['dateien'] ?? []), ...(array) ($letzterLauf['auswertungen'] ?? [])] as $eintrag) {
-            $datei = \is_array($eintrag) ? ($eintrag['datei'] ?? null) : $eintrag;
-            if (\is_string($datei) && basename($datei) === $datei) {
-                $dateien[] = $datei;
-            }
-        }
-
-        foreach ($dateien as $datei) {
-            $this->dateisystem->remove($zielverzeichnis.'/'.$datei);
-        }
     }
 }

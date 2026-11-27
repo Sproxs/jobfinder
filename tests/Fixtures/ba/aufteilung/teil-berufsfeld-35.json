@@ -1,0 +1,400 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter*in Baugrunderkundung",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2027-02-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Am Fallturm",
+                        "hausnummer": "5",
+                        "adresszusatz": "Haus 1/2",
+                        "plz": "28359",
+                        "ort": "Bremen",
+                        "region": "BREMEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 53.110584,
+                    "laenge": 8.859078
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-24"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-24",
+            "aenderungsdatum": "2026-11-25T10:55:31.181",
+            "hauptberuf": "Geowissenschaftler/in",
+            "firma": "Ks, Consult GmbH",
+            "arbeitgeberKundennummerHash": "diFHLc2ehS8bKrIKkw3aGeDbr4dDbr-Vj_lw6MIZmL0=",
+            "referenznummer": "10001-1003898245-S",
+            "alleBerufe": [
+                "Geowissenschaftler/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 17,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "befristung": {
+            "counts": {
+                "1": 9,
+                "2": 6,
+                "3": 2
+            },
+            "maxCount": 17
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 15,
+                "true": 2
+            },
+            "maxCount": 17
+        },
+        "behinderung": {
+            "counts": {
+                "false": 7,
+                "true": 1
+            },
+            "maxCount": 17
+        },
+        "pav": {
+            "counts": {
+                "false": 17
+            },
+            "maxCount": 17
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Geowissenschaftler/in": 8,
+                "Geograf/in": 6,
+                "Ingenieur/in - Geotechnik": 3
+            },
+            "scores": {
+                "Geowissenschaftler/in": 18376510,
+                "Geograf/in": 14269385,
+                "Ingenieur/in - Geotechnik": 2172255
+            },
+            "maxCount": 17
+        },
+        "arbeitsort": {
+            "counts": {
+                "Bochum": 1,
+                "Brandenburg an der Havel": 1,
+                "Bremen": 1,
+                "Celle": 1,
+                "Essen, Ruhr": 1,
+                "Freiberg, Sachsen": 2,
+                "Halle (Saale)": 1,
+                "Hannover": 1,
+                "Hof, Saale": 1,
+                "Karlsruhe, Baden": 1,
+                "Krefeld": 1,
+                "Krumbach (Schwaben)": 1,
+                "Leipzig": 3,
+                "Nürnberg, Mittelfranken": 1,
+                "Offenbach am Main": 1,
+                "Rosdorf, Kreis Göttingen": 1
+            },
+            "maxCount": 17
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 7,
+                "28": 11,
+                "7": 3,
+                "alle": 17
+            },
+            "maxCount": 17
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 17,
+                "1": 17,
+                "11": 17,
+                "12": 17,
+                "2": 17,
+                "3": 17,
+                "4": 17,
+                "5": 17,
+                "6": 17
+            },
+            "maxCount": 17
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "04103": 1,
+                "04328": 2,
+                "06114": 1,
+                "09599": 2,
+                "14770": 1,
+                "28359": 1,
+                "29227": 1,
+                "30655": 1,
+                "37124": 1,
+                "44805": 1,
+                "45127": 1,
+                "47803": 1,
+                "63067": 1,
+                "76185": 1,
+                "86381": 1,
+                "90451": 1,
+                "95030": 1
+            },
+            "maxCount": 17
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 209": 1,
+                "Arbeitgeber 955": 1,
+                "Arbeitgeber 1217": 1,
+                "Arbeitgeber 3055": 1,
+                "Arbeitgeber 3524": 1,
+                "Arbeitgeber 3830": 1,
+                "Arbeitgeber 3915": 1,
+                "Arbeitgeber 3979": 1,
+                "Arbeitgeber 3983": 1,
+                "Arbeitgeber 4044": 2,
+                "Arbeitgeber 4909": 1,
+                "Arbeitgeber 5124": 1,
+                "Arbeitgeber 5256": 2,
+                "Arbeitgeber 5392": 1,
+                "Arbeitgeber 5614": 1
+            },
+            "maxCount": 17
+        },
+        "beruf": {
+            "counts": {
+                "Agrarwissenschaftler/in": 2,
+                "Bergbautechnologe/-technologin - Tiefbohrtechnik": 1,
+                "Geograf/in": 6,
+                "Geophysiker/in": 1,
+                "Geowissenschaftler/in": 8,
+                "Hydrologe/Hydrologin": 2,
+                "Ingenieur/in - Geotechnik": 3,
+                "Ingenieur/in - Umweltschutz, -technik": 1,
+                "Kulturwissenschaftler/in": 1,
+                "Meteorologe/Meteorologin": 1,
+                "Sozialwissenschaftler/in": 1,
+                "Soziologe/Soziologin": 1,
+                "Vermessungstechniker/in - Vermessung": 1
+            },
+            "maxCount": 17
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 4
+            },
+            "maxCount": 17
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 17
+            },
+            "maxCount": 17
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 17
+            },
+            "maxCount": 17
+        },
+        "branche": {
+            "counts": {
+                "1": 2,
+                "18": 6,
+                "22": 1,
+                "25": 2,
+                "29": 1,
+                "4": 3
+            },
+            "maxCount": 17
+        },
+        "arbeitszeit": {
+            "counts": {
+                "tz": 9,
+                "vz": 12
+            },
+            "maxCount": 17
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 10,
+                "26_11_01-26_12_01": 10,
+                "27_01_01-27_02_01": 1,
+                "27_02_01-27_03_01": 2,
+                "27_03_01-27_04_01": 3,
+                "27_10_01-27_11_01": 1
+            },
+            "maxCount": 17
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 17
+            },
+            "maxCount": 17
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Geologie, Geografie und Meteorologie": 17
+            },
+            "scores": {
+                "Geologie, Geografie und Meteorologie": 34326612
+            },
+            "maxCount": 17
+        }
+    }
+}

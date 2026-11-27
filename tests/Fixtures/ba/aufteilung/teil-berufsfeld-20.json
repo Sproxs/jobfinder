@@ -1,0 +1,426 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter (m/w/d) im Fitnessclub",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-25"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "land": "DEUTSCHLAND"
+                    }
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-25"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-25",
+            "aenderungsdatum": "2026-11-25T07:42:13.003",
+            "externeURL": "https://www.kalaydo.de/jobs/16013452/?utm_source=bundesagentur&utm_medium=unpaid-partner&utm_campaign=000",
+            "hauptberuf": "Fitnesstrainer/in",
+            "firma": "INJOY Quality GmbH",
+            "referenznummer": "12781-16013452-KAL-S",
+            "alleBerufe": [
+                "Fitnesstrainer/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 18,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 1,
+                "stunde": 2
+            },
+            "maxCount": 18
+        },
+        "befristung": {
+            "counts": {
+                "1": 4,
+                "2": 8,
+                "3": 6
+            },
+            "maxCount": 18
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 17,
+                "true": 1
+            },
+            "maxCount": 18
+        },
+        "behinderung": {
+            "counts": {
+                "false": 7
+            },
+            "maxCount": 18
+        },
+        "pav": {
+            "counts": {
+                "false": 18
+            },
+            "maxCount": 18
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Fitnesstrainer/in": 9,
+                "Sportwissenschaftler/in": 3,
+                "Sport- und Fitnesskaufmann/-frau": 3
+            },
+            "scores": {
+                "Fitnesstrainer/in": 5900573,
+                "Sportwissenschaftler/in": 1599543,
+                "Sport- und Fitnesskaufmann/-frau": 430331
+            },
+            "maxCount": 18
+        },
+        "arbeitsort": {
+            "counts": {
+                "Aalen, Württemberg": 1,
+                "Amt Wachsenburg": 1,
+                "Angermünde": 1,
+                "Arendsee (Altmark)": 1,
+                "Bad Sassendorf": 1,
+                "Bautzen, Sachsen": 1,
+                "Berlin": 1,
+                "Dülmen": 1,
+                "Erfurt": 1,
+                "Friedrichsdorf, Taunus": 1,
+                "Fulda": 1,
+                "Gotha, Thüringen": 1,
+                "Halle (Saale)": 1,
+                "Hildesheim": 1,
+                "Hockenheim": 1,
+                "Ilmenau, Thüringen": 1,
+                "Oberkochen": 1,
+                "Oberstdorf": 1,
+                "Obertrubach": 1,
+                "Paderborn": 1,
+                "Plankstadt": 1,
+                "Schwetzingen": 1,
+                "Usingen": 1,
+                "Walldorf, Baden": 1
+            },
+            "maxCount": 18
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 3,
+                "28": 5,
+                "7": 2,
+                "alle": 18
+            },
+            "maxCount": 18
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 18,
+                "1": 18,
+                "11": 18,
+                "12": 18,
+                "2": 18,
+                "3": 18,
+                "4": 18,
+                "5": 18,
+                "6": 18
+            },
+            "maxCount": 18
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "02625": 1,
+                "06108": 1,
+                "10555": 1,
+                "10999": 1,
+                "16278": 1,
+                "31141": 1,
+                "33102": 1,
+                "36037": 1,
+                "39619": 1,
+                "48249": 1,
+                "59505": 1,
+                "61250": 1,
+                "61381": 1,
+                "68723": 1,
+                "68766": 1,
+                "69190": 1,
+                "73433": 1,
+                "73447": 1,
+                "87561": 1,
+                "91286": 1,
+                "99334": 1,
+                "99867": 1
+            },
+            "maxCount": 18
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 84": 1,
+                "Arbeitgeber 344": 1,
+                "Arbeitgeber 667": 1,
+                "Arbeitgeber 1950": 1,
+                "Arbeitgeber 2029": 1,
+                "Arbeitgeber 2739": 1,
+                "Arbeitgeber 3075": 1,
+                "Arbeitgeber 3543": 1,
+                "Arbeitgeber 3831": 1,
+                "Arbeitgeber 4219": 1,
+                "Arbeitgeber 4343": 1,
+                "Arbeitgeber 4372": 1,
+                "Arbeitgeber 4598": 1,
+                "Arbeitgeber 4868": 1,
+                "Arbeitgeber 5192": 1,
+                "Arbeitgeber 5266": 1,
+                "Arbeitgeber 5550": 1,
+                "Arbeitgeber 5653": 1
+            },
+            "maxCount": 18
+        },
+        "beruf": {
+            "counts": {
+                "Animateur/in": 1,
+                "Berufstrainer/in - Sport": 1,
+                "Bürokaufmann/-frau": 1,
+                "Empfangskraft": 1,
+                "Fahrlehrer/in": 1,
+                "Fitnesstrainer/in": 9,
+                "Gesundheitstrainer/in": 1,
+                "Gymnastiklehrer/in": 1,
+                "Hotelfachmann/-frau": 1,
+                "Kinderbetreuer/in": 1,
+                "Meister/in - Kraftverkehr": 1,
+                "Neurowissenschaftler/in": 1,
+                "Physiotherapeut/in": 1,
+                "Reitlehrer/in": 1,
+                "Skilehrer/in": 1,
+                "Snowboardlehrer/in": 1,
+                "Sport- und Bewegungstherapeut/in": 1,
+                "Sport- und Fitnesskaufmann/-frau": 3,
+                "Sportassistent/in": 1,
+                "Sportlehrer/in": 2,
+                "Sporttauchlehrer/in": 1,
+                "Sportwissenschaftler/in": 3,
+                "Veranstaltungskaufmann/-frau": 1,
+                "Verkäufer/in": 1,
+                "Wassersportlehrer/in": 1,
+                "Übungsleiter/in - Breitensport": 1
+            },
+            "maxCount": 18
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 18
+            },
+            "maxCount": 18
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 10,
+                "true": 8
+            },
+            "maxCount": 18
+        },
+        "branche": {
+            "counts": {
+                "10": 7,
+                "13": 1,
+                "29": 1,
+                "4": 5,
+                "7": 2,
+                "9": 1
+            },
+            "maxCount": 18
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 2,
+                "snw": 3,
+                "tz": 17,
+                "vz": 11
+            },
+            "maxCount": 18
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 15,
+                "26_11_01-26_12_01": 12,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 1,
+                "27_02_01-27_03_01": 1
+            },
+            "maxCount": 18
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 18
+            },
+            "maxCount": 18
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18
+            },
+            "scores": {
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 7964744
+            },
+            "maxCount": 18
+        }
+    }
+}

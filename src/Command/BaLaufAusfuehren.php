@@ -89,14 +89,14 @@ abstract class BaLaufAusfuehren extends Command
         $laeufe = array_values(array_filter(array_map($this->laeufe->find(...), $ids)));
         $io->table(
             $vollAbgleich
-                ? ['Abfrage', 'Abgerufen', 'Neu', 'Aktualisiert', 'Verschwunden', 'Vollständig', 'Fehler']
+                ? ['Abfrage', 'Abgerufen', 'Neu', 'Aktualisiert', 'Verschwunden', 'Teilabfragen', 'Vollständig', 'Fehler']
                 : ['Abfrage', 'Abgerufen', 'Neu', 'Aktualisiert', 'Vollständig', 'Fehler'],
             array_map(static fn (QuellenLauf $lauf): array => [
                 $lauf->getAbfrage(),
                 $lauf->getAbgerufen(),
                 $lauf->getNeu(),
                 $lauf->getAktualisiert(),
-                ...($vollAbgleich ? [$lauf->getVerschwunden()] : []),
+                ...($vollAbgleich ? [$lauf->getVerschwunden(), $lauf->getTeilabfragen()] : []),
                 $lauf->istVollstaendig() ? 'ja' : 'nein',
                 $lauf->getFehler() ?? '',
             ], $laeufe),

@@ -1,0 +1,416 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Disposition (w/m/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-25"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "68159",
+                        "ort": "Mannheim",
+                        "region": "BADEN_WUERTTEMBERG",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 49.4942011,
+                    "laenge": 8.454464
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-25"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-25",
+            "aenderungsdatum": "2026-11-25T07:02:15.561",
+            "externeURL": "https://gute-jobs.de/viewjob-raadn?utm_source=jsba-premium&utm_medium=n-a&utm_campaign=jsba-premium&utm_term=mitarbeiter-disposition-w-m-d",
+            "hauptberuf": "Kaufmann/-frau - Verkehrsservice",
+            "firma": "Deutsche Bahn AG",
+            "referenznummer": "12336-a26f1308j0458160-S",
+            "alleBerufe": [
+                "Kaufmann/-frau - Verkehrsservice"
+            ]
+        }
+    ],
+    "maxErgebnisse": 19,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 1,
+                "stunde": 4
+            },
+            "maxCount": 19
+        },
+        "befristung": {
+            "counts": {
+                "1": 2,
+                "2": 10,
+                "3": 7
+            },
+            "maxCount": 19
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 16,
+                "true": 3
+            },
+            "maxCount": 19
+        },
+        "behinderung": {
+            "counts": {
+                "false": 14
+            },
+            "maxCount": 19
+        },
+        "pav": {
+            "counts": {
+                "false": 14,
+                "true": 5
+            },
+            "maxCount": 19
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Bodensteward/-stewardess": 7,
+                "Kaufmann/-frau - Verkehrsservice": 5,
+                "Reiseberater/in (Bahn)": 3
+            },
+            "scores": {
+                "Bodensteward/-stewardess": 31287318,
+                "Kaufmann/-frau - Verkehrsservice": 27807015,
+                "Reiseberater/in (Bahn)": 11082551
+            },
+            "maxCount": 19
+        },
+        "arbeitsort": {
+            "counts": {
+                "Bad Saarow": 1,
+                "Berlin": 5,
+                "Dortmund": 1,
+                "Dresden": 1,
+                "Erfurt": 1,
+                "Filderstadt": 1,
+                "Hamburg": 2,
+                "Köln": 1,
+                "Laage": 1,
+                "Lennestadt": 1,
+                "Lörrach": 1,
+                "Mannheim": 1,
+                "Rosenheim, Oberbayern": 1,
+                "Weil am Rhein": 1,
+                "Wiesloch": 1
+            },
+            "maxCount": 19
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 1,
+                "14": 7,
+                "28": 14,
+                "7": 6,
+                "alle": 19
+            },
+            "maxCount": 19
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 19,
+                "1": 19,
+                "11": 19,
+                "12": 19,
+                "2": 19,
+                "3": 19,
+                "4": 19,
+                "5": 19,
+                "6": 19
+            },
+            "maxCount": 19
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01129": 1,
+                "10178": 1,
+                "10587": 3,
+                "12681": 1,
+                "15526": 1,
+                "18299": 1,
+                "22335": 1,
+                "22767": 1,
+                "44135": 1,
+                "51149": 1,
+                "57368": 1,
+                "68159": 1,
+                "69168": 1,
+                "70794": 1,
+                "79539": 1,
+                "79576": 1,
+                "83022": 1,
+                "99092": 1
+            },
+            "maxCount": 19
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 1509": 1,
+                "Arbeitgeber 2063": 5,
+                "Arbeitgeber 2248": 1,
+                "Arbeitgeber 2412": 1,
+                "Arbeitgeber 2813": 1,
+                "Arbeitgeber 2816": 1,
+                "Arbeitgeber 2818": 1,
+                "Arbeitgeber 4080": 1,
+                "Arbeitgeber 4547": 4,
+                "Arbeitgeber 5080": 1,
+                "Arbeitgeber 5143": 1,
+                "Arbeitgeber 5703": 1
+            },
+            "maxCount": 19
+        },
+        "beruf": {
+            "counts": {
+                "Bodensteward/-stewardess": 7,
+                "Bürokaufmann/-frau": 1,
+                "Checkkapitän/in": 1,
+                "Helfer/in - Reinigung": 1,
+                "Helfer/in - Verkauf": 1,
+                "Industriekaufmann/-frau": 1,
+                "Internationale/r Luftverkehrsassistent/in": 1,
+                "Kassierer/in (Handel)": 1,
+                "Kaufmann/-frau - Büromanagement": 2,
+                "Kaufmann/-frau - Einzelhandel": 1,
+                "Kaufmann/-frau - Mobilität und Verkehrsservice": 1,
+                "Kaufmann/-frau - Tourismus und Freizeit": 1,
+                "Kaufmann/-frau - Verkehrsservice": 5,
+                "Kaufmann/-frau - Verkehrsservice - Verkauf und Service": 1,
+                "Kontrollkraft gemäß § 9a LuftSiG": 1,
+                "Reiseberater/in (Bahn)": 3,
+                "Reiseverkehrskaufmann/-frau": 1,
+                "Reiseverkehrskaufmann/-frau - Touristik": 1,
+                "Schiffssteward/-stewardess": 1,
+                "Servicekaufmann/-frau - Luftverkehr": 1,
+                "Servicekraft - Gastronomie und Gastgewerbe": 1,
+                "Sicherheitsmitarbeiter/in": 2
+            },
+            "maxCount": 19
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 1
+            },
+            "maxCount": 19
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 19
+            },
+            "maxCount": 19
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 18,
+                "true": 1
+            },
+            "maxCount": 19
+        },
+        "branche": {
+            "counts": {
+                "10": 1,
+                "13": 4,
+                "18": 1,
+                "21": 4,
+                "27": 4,
+                "9": 2
+            },
+            "maxCount": 19
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 5,
+                "tz": 6,
+                "vz": 16
+            },
+            "maxCount": 19
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 15,
+                "26_11_01-26_12_01": 15,
+                "27_01_01-27_02_01": 2,
+                "27_02_01-27_03_01": 1,
+                "27_03_01-27_04_01": 1
+            },
+            "maxCount": 19
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 19
+            },
+            "maxCount": 19
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Servicekräfte im Personenverkehr": 19
+            },
+            "scores": {
+                "Servicekräfte im Personenverkehr": 41210894
+            },
+            "maxCount": 19
+        }
+    }
+}

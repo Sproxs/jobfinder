@@ -1,0 +1,416 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Qualitätssicherung (m/w/d) – Lebensmittelindustrie",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": true,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-12-01"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 20.27,
+            "gehaltsspanneBis": 20.97,
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "19258",
+                        "ort": "Gallin bei Boizenburg",
+                        "region": "MECKLENBURG_VORPOMMERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 53.4977012,
+                    "laenge": 10.841627
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-26"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-26",
+            "aenderungsdatum": "2026-11-26T11:34:04.479",
+            "externeURL": "https://bewerbung.jobs/9efa151a-6df9-4e53-b9cc-a72e32864436?source=00119ac8-3a27-4400-916b-5fea8eefc2a6",
+            "hauptberuf": "Lebensmittelkontrolleur/in",
+            "firma": "Tempton Personaldienstleistungen GmbH - NL Gallin",
+            "referenznummer": "14751-373A146922-S",
+            "alleBerufe": [
+                "Lebensmittelkontrolleur/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 20,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 9,
+                "stunde": 2
+            },
+            "maxCount": 20
+        },
+        "befristung": {
+            "counts": {
+                "2": 17,
+                "3": 3
+            },
+            "maxCount": 20
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 18,
+                "true": 2
+            },
+            "maxCount": 20
+        },
+        "behinderung": {
+            "counts": {
+                "false": 7
+            },
+            "maxCount": 20
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39720
+        },
+        "pav": {
+            "counts": {
+                "false": 15,
+                "true": 5
+            },
+            "maxCount": 20
+        },
+        "topberuf": {
+            "counts": {
+                "Schädlingsbekämpfer/in": 11,
+                "Desinfektor/in": 5,
+                "Lebensmittelkontrolleur/in": 3,
+                "Hausmeister/in": 4
+            },
+            "scores": {
+                "Schädlingsbekämpfer/in": 19076543,
+                "Desinfektor/in": 11574891,
+                "Lebensmittelkontrolleur/in": 2852579,
+                "Hausmeister/in": 110374
+            },
+            "maxCount": 20
+        },
+        "arbeitsort": {
+            "counts": {
+                "Bad Münstereifel": 1,
+                "Bad Urach": 1,
+                "Berlin": 1,
+                "Dresden": 1,
+                "Ettlingen": 1,
+                "Gallin bei Boizenburg": 1,
+                "Georgsmarienhütte": 1,
+                "Köln": 1,
+                "Leipzig": 1,
+                "Magdeburg": 1,
+                "Merzig": 1,
+                "München": 1,
+                "Nördlingen": 1,
+                "Pilsach": 1,
+                "Tübingen": 1,
+                "Verden (Aller)": 1,
+                "Webling bei Pfaffenhofen an der Ilm": 1,
+                "Wiefelstede": 1,
+                "Willstätt": 1,
+                "Würselen": 1
+            },
+            "maxCount": 20
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 2,
+                "14": 6,
+                "28": 10,
+                "7": 2,
+                "alle": 20
+            },
+            "maxCount": 20
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 20,
+                "1": 20,
+                "11": 20,
+                "12": 20,
+                "2": 20,
+                "3": 20,
+                "4": 20,
+                "5": 20,
+                "6": 20
+            },
+            "maxCount": 20
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01159": 1,
+                "04109": 1,
+                "12101": 1,
+                "19258": 1,
+                "26215": 1,
+                "27283": 1,
+                "39104": 1,
+                "49124": 1,
+                "50825": 1,
+                "52146": 1,
+                "53902": 1,
+                "66663": 1,
+                "72070": 1,
+                "72574": 1,
+                "76275": 1,
+                "77731": 1,
+                "80637": 1,
+                "85276": 1,
+                "86720": 1,
+                "92367": 1
+            },
+            "maxCount": 20
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 531": 1,
+                "Arbeitgeber 669": 1,
+                "Arbeitgeber 1615": 1,
+                "Arbeitgeber 1869": 1,
+                "Arbeitgeber 2054": 1,
+                "Arbeitgeber 2233": 1,
+                "Arbeitgeber 2887": 4,
+                "Arbeitgeber 3378": 1,
+                "Arbeitgeber 4353": 1,
+                "Arbeitgeber 4945": 4,
+                "Arbeitgeber 5289": 1,
+                "Arbeitgeber 5320": 1,
+                "Arbeitgeber 5652": 1,
+                "Arbeitgeber 5815": 1
+            },
+            "maxCount": 20
+        },
+        "beruf": {
+            "counts": {
+                "Chemikant/in": 1,
+                "Desinfektor/in": 5,
+                "Fachkraft - Medizinprodukteaufbereitung": 1,
+                "Fachkrankenpfleger/in - Hygiene": 1,
+                "Gebäudereiniger/in": 2,
+                "Hausmeister/in": 4,
+                "Helfer/in - Reinigung": 1,
+                "Helfer/in - Tierpflege": 1,
+                "Holz- und Bautenschützer/in - Holzschutz": 1,
+                "Hygienebeauftragte/r": 2,
+                "Hygienekontrolleur/in": 2,
+                "Lebensmittelkontrolleur/in": 3,
+                "Qualitätsfachmann/-frau - Fertigungsprüftechnik": 1,
+                "Schädlingsbekämpfer/in": 11,
+                "Techniker/in - Lebensmitteltechnik (Produktentwicklung und Qualitätsmanagement)/Bachelor Professional in Technik": 1
+            },
+            "maxCount": 20
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 20
+            },
+            "maxCount": 20
+        },
+        "branche": {
+            "counts": {
+                "10": 1,
+                "17": 1,
+                "27": 5,
+                "28": 2,
+                "29": 7,
+                "7": 2,
+                "9": 1
+            },
+            "maxCount": 20
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 10,
+                "true": 10
+            },
+            "maxCount": 20
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 1,
+                "tz": 8,
+                "vz": 16
+            },
+            "maxCount": 20
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 17,
+                "26_11_01-26_12_01": 15,
+                "26_12_01-27_01_01": 3
+            },
+            "maxCount": 20
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 17,
+                "true": 3
+            },
+            "maxCount": 20
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20
+            },
+            "scores": {
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20792157
+            },
+            "maxCount": 20
+        }
+    }
+}

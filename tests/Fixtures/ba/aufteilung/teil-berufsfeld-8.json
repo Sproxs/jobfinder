@@ -1,0 +1,549 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Qualitätssicherung (m/w/d)",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-27"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "BEFRISTET",
+            "befristungInMonaten": 12,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Ziegelfeld",
+                        "hausnummer": "16",
+                        "plz": "53894",
+                        "ort": "Mechernich",
+                        "region": "NORDRHEIN_WESTFALEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 50.64246,
+                    "laenge": 6.692013
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-23",
+            "aenderungsdatum": "2026-11-27T09:23:28.769",
+            "hauptberuf": "Milchwirtschaftliche/r Laborant/in",
+            "firma": "Hochwald Foods GmbH",
+            "arbeitgeberKundennummerHash": "7xRIJl463-bcskHWfAY-A32K-zMS34qjSN2BiAjsUDg=",
+            "referenznummer": "10001-1004054845-S",
+            "alleBerufe": [
+                "Milchwirtschaftliche/r Laborant/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 57,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 6,
+                "stunde": 1
+            },
+            "maxCount": 57
+        },
+        "befristung": {
+            "counts": {
+                "1": 25,
+                "2": 16,
+                "3": 16
+            },
+            "maxCount": 57
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 50,
+                "true": 7
+            },
+            "maxCount": 57
+        },
+        "behinderung": {
+            "counts": {
+                "false": 31
+            },
+            "maxCount": 57
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39720
+        },
+        "pav": {
+            "counts": {
+                "false": 55,
+                "true": 2
+            },
+            "maxCount": 57
+        },
+        "topberuf": {
+            "counts": {
+                "Biologe/Biologin": 25,
+                "Biochemiker/in": 9,
+                "Biologielaborant/in": 11,
+                "Ingenieur/in - Biotechnologie": 5,
+                "Biologisch-technische/r Assistent/in": 6,
+                "Milchwirtschaftliche/r Laborant/in": 3,
+                "Chemisch-technische/r Assistent/in": 4,
+                "Wissenschaftliche/r Mitarbeiter/in": 3
+            },
+            "scores": {
+                "Biologe/Biologin": 7126377,
+                "Biochemiker/in": 3322949,
+                "Biologielaborant/in": 1139571,
+                "Ingenieur/in - Biotechnologie": 529384,
+                "Biologisch-technische/r Assistent/in": 353380,
+                "Milchwirtschaftliche/r Laborant/in": 302061,
+                "Chemisch-technische/r Assistent/in": 98253,
+                "Wissenschaftliche/r Mitarbeiter/in": 57168
+            },
+            "maxCount": 57
+        },
+        "arbeitsort": {
+            "counts": {
+                "Beelitz, Mark": 1,
+                "Berlin": 5,
+                "Biberach an der Riß": 1,
+                "Brake (Unterweser)": 1,
+                "Braunschweig": 2,
+                "Bremen": 1,
+                "Burglengenfeld": 1,
+                "Coburg": 1,
+                "Dessau-Roßlau": 2,
+                "Dresden": 3,
+                "Erlangen": 1,
+                "Frankfurt am Main": 1,
+                "Gescher": 1,
+                "Gifhorn": 1,
+                "Greifswald, Hansestadt": 3,
+                "Göttingen": 1,
+                "Halle (Saale)": 2,
+                "Hausham": 1,
+                "Kassel, Hessen": 1,
+                "Köln": 2,
+                "Köthen (Anhalt)": 1,
+                "Limburgerhof": 1,
+                "Mainz am Rhein": 1,
+                "Mannheim": 1,
+                "Marburg": 4,
+                "Mechernich": 1,
+                "Münster, Westfalen": 1,
+                "Ottersberg bei Bremen": 1,
+                "Penzberg": 1,
+                "Potsdam": 1,
+                "Quedlinburg": 1,
+                "Radebeul": 1,
+                "Ratzeburg": 1,
+                "Rheda-Wiedenbrück": 1,
+                "Rosdorf, Kreis Göttingen": 1,
+                "Rostock": 1,
+                "Schiffweiler": 2,
+                "Schwarzenfeld, Oberpfalz": 1,
+                "Senftenberg, Niederlausitz": 1,
+                "Tübingen": 1,
+                "Wasbek": 1,
+                "Zöllnitz bei Jena": 1
+            },
+            "maxCount": 57
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 2,
+                "1": 5,
+                "14": 21,
+                "28": 31,
+                "7": 14,
+                "alle": 57
+            },
+            "maxCount": 57
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 57,
+                "1": 57,
+                "11": 57,
+                "12": 57,
+                "2": 57,
+                "3": 57,
+                "4": 57,
+                "5": 57,
+                "6": 57
+            },
+            "maxCount": 57
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01069": 3,
+                "01445": 1,
+                "01968": 1,
+                "06108": 1,
+                "06120": 1,
+                "06366": 1,
+                "06484": 1,
+                "06861": 2,
+                "07751": 1,
+                "10117": 1,
+                "10589": 2,
+                "13088": 1,
+                "14167": 1,
+                "14476": 1,
+                "14547": 1,
+                "17489": 3,
+                "18147": 1,
+                "23909": 1,
+                "24647": 1,
+                "26919": 1,
+                "28359": 1,
+                "28870": 1,
+                "33378": 1,
+                "34125": 1,
+                "35037": 4,
+                "37077": 1,
+                "37124": 1,
+                "38124": 2,
+                "48165": 1,
+                "48712": 1,
+                "50677": 1,
+                "51069": 1,
+                "53894": 1,
+                "55131": 1,
+                "60323": 1,
+                "66578": 2,
+                "67117": 1,
+                "68161": 1,
+                "72076": 1,
+                "82377": 1,
+                "83734": 1,
+                "88400": 1,
+                "91054": 1,
+                "92521": 1,
+                "93133": 1,
+                "96450": 1
+            },
+            "maxCount": 57
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 947": 1,
+                "Arbeitgeber 948": 1,
+                "Arbeitgeber 1017": 1,
+                "Arbeitgeber 1088": 1,
+                "Arbeitgeber 1444": 1,
+                "Arbeitgeber 1482": 1,
+                "Arbeitgeber 1485": 1,
+                "Arbeitgeber 1725": 1,
+                "Arbeitgeber 1729": 1,
+                "Arbeitgeber 2213": 1,
+                "Arbeitgeber 2861": 1,
+                "Arbeitgeber 3059": 1,
+                "Arbeitgeber 3275": 1,
+                "Arbeitgeber 3315": 1,
+                "Arbeitgeber 3367": 1,
+                "Arbeitgeber 3428": 1,
+                "Arbeitgeber 3431": 1,
+                "Arbeitgeber 3518": 2,
+                "Arbeitgeber 3524": 1,
+                "Arbeitgeber 3594": 1,
+                "Arbeitgeber 3598": 1,
+                "Arbeitgeber 3683": 1,
+                "Arbeitgeber 3705": 1,
+                "Arbeitgeber 3828": 1,
+                "Arbeitgeber 3849": 1,
+                "Arbeitgeber 3878": 1,
+                "Arbeitgeber 3885": 1,
+                "Arbeitgeber 3971": 1,
+                "Arbeitgeber 3976": 1,
+                "Arbeitgeber 4219": 1,
+                "Arbeitgeber 4220": 1,
+                "Arbeitgeber 4344": 1,
+                "Arbeitgeber 4420": 1,
+                "Arbeitgeber 4502": 2,
+                "Arbeitgeber 4508": 2,
+                "Arbeitgeber 4555": 1,
+                "Arbeitgeber 4572": 4,
+                "Arbeitgeber 4583": 1,
+                "Arbeitgeber 4603": 1,
+                "Arbeitgeber 5277": 3,
+                "Arbeitgeber 5388": 3,
+                "Arbeitgeber 5395": 1,
+                "Arbeitgeber 5405": 1,
+                "Arbeitgeber 5615": 1,
+                "Arbeitgeber 5620": 1,
+                "Arbeitgeber 5755": 1,
+                "Arbeitgeber 5788": 1
+            },
+            "maxCount": 57
+        },
+        "beruf": {
+            "counts": {
+                "Agrarbiologe/-biologin": 1,
+                "Arzneimittelchemiker/in": 1,
+                "Biochemiker/in": 9,
+                "Bioinformatiker/in": 1,
+                "Biologe/Biologin": 25,
+                "Biologielaborant/in": 11,
+                "Biologisch-technische/r Assistent/in": 6,
+                "Biowissenschaftler/in": 1,
+                "Chemielaborant/in": 2,
+                "Chemiker/in": 1,
+                "Chemisch-technische/r Assistent/in": 4,
+                "Director Regulatory Affairs (Pharma/Life Science)": 1,
+                "Epidemiologe/Epidemiologin": 2,
+                "Genetiker/in": 1,
+                "Geoinformatiker/in": 1,
+                "Geowissenschaftler/in": 1,
+                "Gärtnermeister/in - Garten- und Landschaftsbau": 1,
+                "Humanbiologe/-biologin": 1,
+                "Industriemeister/in - Pharmazie": 1,
+                "Informatiker/in": 1,
+                "Ingenieur/in - Biotechnologie": 5,
+                "Ingenieur/in - Umweltschutz, -technik": 1,
+                "Ingenieur/in - Verfahrenstechnik": 1,
+                "Laborleiter/in": 2,
+                "Landschaftsarchitekt/in": 1,
+                "Landschaftsökologe/-ökologin": 1,
+                "Lebensmitteltechnische/r Assistent/in": 1,
+                "Mechatroniker/in": 1,
+                "Medizinisch-technische/r Assistent/in - Funktionsdiagnostik": 1,
+                "Medizinisch-technische/r Laboratoriumsassistent/in": 2,
+                "Medizinische/r Fachangestellte/r": 1,
+                "Mikrobiologe/-biologin": 2,
+                "Milchwirtschaftliche/r Laborant/in": 3,
+                "Molekularbiologe/-biologin": 1,
+                "Molekularmediziner/in": 2,
+                "Naturwissenschaftler/in": 1,
+                "Pharmazeutisch-technische/r Assistent/in": 2,
+                "Statistiker/in": 1,
+                "Techniker/in - Biotechnik/Bachelor Professional in Technik": 2,
+                "Techniker/in - Maschinentechnik (Verfahrenstechnik)/Bachelor Professional in Technik": 1,
+                "Techniker/in - Medizintechnik/Bachelor Professional in Technik": 1,
+                "Umweltschutztechnische/r Assistent/in": 1,
+                "Umweltwissenschaftler/in": 1,
+                "Veterinärmedizinisch-technische/r Assistent/in": 1,
+                "Wissenschaftliche/r Mitarbeiter/in": 3,
+                "Zoologe/Zoologin": 2
+            },
+            "maxCount": 57
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 3
+            },
+            "maxCount": 57
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 57
+            },
+            "maxCount": 57
+        },
+        "branche": {
+            "counts": {
+                "1": 1,
+                "17": 2,
+                "18": 1,
+                "2": 7,
+                "25": 7,
+                "28": 7,
+                "29": 1,
+                "3": 1,
+                "4": 16,
+                "7": 5,
+                "9": 3
+            },
+            "maxCount": 57
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 51,
+                "true": 6
+            },
+            "maxCount": 57
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 2,
+                "snw": 2,
+                "tz": 20,
+                "vz": 38
+            },
+            "maxCount": 57
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 43,
+                "26_11_01-26_12_01": 34,
+                "26_12_01-27_01_01": 3,
+                "27_01_01-27_02_01": 4,
+                "27_02_01-27_03_01": 3,
+                "27_03_01-27_04_01": 3,
+                "27_04_01-27_05_01": 1
+            },
+            "maxCount": 57
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 50,
+                "true": 7
+            },
+            "maxCount": 57
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Biologie": 57
+            },
+            "scores": {
+                "Biologie": 12242971
+            },
+            "maxCount": 57
+        }
+    }
+}

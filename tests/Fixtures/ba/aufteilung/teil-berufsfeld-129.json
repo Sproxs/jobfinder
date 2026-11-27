@@ -1,0 +1,438 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "MITARBEITER/IN IM AUßENDIENST (M/W/D)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2027-02-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "BEFRISTET",
+            "befristetBis": "2028-01-31",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Kapuzinerstr.",
+                        "hausnummer": "11",
+                        "plz": "94474",
+                        "ort": "Vilshofen an der Donau",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.6348913,
+                    "laenge": 13.1837109
+                },
+                {
+                    "adresse": {
+                        "strasse": "Giselastraße",
+                        "hausnummer": "14",
+                        "plz": "94032",
+                        "ort": "Passau",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.5704645,
+                    "laenge": 13.4478329
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-17"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-17",
+            "aenderungsdatum": "2026-11-17T15:04:29.045",
+            "hauptberuf": "Vermessungstechniker/in - Vermessung",
+            "firma": "Amt für Digitalisierung, Breitband und Vermessung Vilshofen a.d.Donau",
+            "arbeitgeberKundennummerHash": "5FN0xhS4yJI2SDx2qL5wbmQo7xXY6ba7lwA-19d-q74=",
+            "referenznummer": "10000-1208700666-S",
+            "alleBerufe": [
+                "Vermessungstechniker/in - Vermessung"
+            ]
+        }
+    ],
+    "maxErgebnisse": 21,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 1,
+                "stunde": 1
+            },
+            "maxCount": 21
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 15,
+                "3": 5
+            },
+            "maxCount": 21
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 16,
+                "true": 5
+            },
+            "maxCount": 21
+        },
+        "behinderung": {
+            "counts": {
+                "false": 9
+            },
+            "maxCount": 21
+        },
+        "pav": {
+            "counts": {
+                "false": 20,
+                "true": 1
+            },
+            "maxCount": 21
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 680,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 278,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39721
+        },
+        "topberuf": {
+            "counts": {
+                "Vermessungstechniker/in - Vermessung": 14,
+                "Vermessungsingenieur/in": 5,
+                "Geomatiker/in": 3,
+                "Bauabrechner/in": 3
+            },
+            "scores": {
+                "Vermessungstechniker/in - Vermessung": 6494007,
+                "Vermessungsingenieur/in": 1576797,
+                "Geomatiker/in": 1286157,
+                "Bauabrechner/in": 740638
+            },
+            "maxCount": 21
+        },
+        "arbeitsort": {
+            "counts": {
+                "Abenberg, Mittelfranken": 1,
+                "Aub, Unterfranken": 1,
+                "Cottbus": 1,
+                "Deggendorf": 1,
+                "Düsseldorf": 1,
+                "Ehingen (Donau)": 1,
+                "Erding": 1,
+                "Halle (Saale)": 1,
+                "Karlsruhe, Baden": 2,
+                "Messel": 1,
+                "Neustadt in Holstein": 1,
+                "Osterburken": 1,
+                "Passau": 1,
+                "Philippsburg, Baden": 1,
+                "Stendal": 2,
+                "Vilshofen an der Donau": 1,
+                "Wiesbaden": 1,
+                "Wildau bei Königs Wusterhausen": 1,
+                "Würselen": 1,
+                "Würzburg": 1
+            },
+            "maxCount": 21
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 4,
+                "28": 5,
+                "7": 1,
+                "alle": 21
+            },
+            "maxCount": 21
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 21,
+                "1": 21,
+                "11": 21,
+                "12": 21,
+                "2": 21,
+                "3": 21,
+                "4": 21,
+                "5": 21,
+                "6": 21
+            },
+            "maxCount": 21
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "06112": 1,
+                "15745": 1,
+                "23730": 1,
+                "39576": 2,
+                "40545": 1,
+                "52146": 1,
+                "64409": 1,
+                "65205": 1,
+                "74706": 1,
+                "76131": 1,
+                "76137": 1,
+                "76661": 1,
+                "85435": 1,
+                "89584": 1,
+                "91183": 1,
+                "94032": 1,
+                "94469": 1,
+                "94474": 1,
+                "97074": 1,
+                "97239": 1
+            },
+            "maxCount": 21
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 636": 1,
+                "Arbeitgeber 638": 1,
+                "Arbeitgeber 727": 1,
+                "Arbeitgeber 1089": 1,
+                "Arbeitgeber 2936": 2,
+                "Arbeitgeber 3121": 1,
+                "Arbeitgeber 3154": 1,
+                "Arbeitgeber 3520": 1,
+                "Arbeitgeber 3588": 1,
+                "Arbeitgeber 2483": 1,
+                "Arbeitgeber 4203": 1,
+                "Arbeitgeber 4335": 1,
+                "Arbeitgeber 4451": 1,
+                "Arbeitgeber 2500": 1,
+                "Arbeitgeber 4934": 1,
+                "Arbeitgeber 5151": 1,
+                "Arbeitgeber 5495": 1,
+                "Arbeitgeber 5654": 1,
+                "Arbeitgeber 5781": 1,
+                "Arbeitgeber 5826": 1
+            },
+            "maxCount": 21
+        },
+        "beruf": {
+            "counts": {
+                "Assistent/in - Geovisualisierung": 2,
+                "Bauabrechner/in": 3,
+                "Bauzeichner/in": 1,
+                "Bauzeichner/in - Tief-, Straßen- und Landschaftsbau": 1,
+                "Geomatiker/in": 3,
+                "Helfer/in - Tiefbau": 1,
+                "Kartograf/in": 2,
+                "Katastertechniker/in": 1,
+                "Maurer/in": 1,
+                "Polier/in - Tiefbau": 1,
+                "Techniker/in - Vermessungstechnik/Bachelor Professional in Technik": 2,
+                "Tischler/in": 1,
+                "Vermessungsingenieur/in": 5,
+                "Vermessungstechniker/in - Vermessung": 14
+            },
+            "maxCount": 21
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 2
+            },
+            "maxCount": 21
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 21
+            },
+            "maxCount": 21
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 18,
+                "true": 3
+            },
+            "maxCount": 21
+        },
+        "branche": {
+            "counts": {
+                "1": 7,
+                "11": 2,
+                "12": 1,
+                "13": 1,
+                "18": 2,
+                "2": 2,
+                "28": 1,
+                "29": 1
+            },
+            "maxCount": 21
+        },
+        "arbeitszeit": {
+            "counts": {
+                "tz": 4,
+                "vz": 19
+            },
+            "maxCount": 21
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 18,
+                "26_11_01-26_12_01": 10,
+                "27_01_01-27_02_01": 1,
+                "27_02_01-27_03_01": 1,
+                "27_03_01-27_04_01": 1
+            },
+            "maxCount": 21
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 20,
+                "true": 1
+            },
+            "maxCount": 21
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Vermessung und Kartografie": 21
+            },
+            "scores": {
+                "Vermessung und Kartografie": 10346664
+            },
+            "maxCount": 21
+        }
+    }
+}
