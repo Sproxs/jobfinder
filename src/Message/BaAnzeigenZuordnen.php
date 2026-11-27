@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Message;
 
 /**
- * Schritt 3 des regulären BA-Laufs: für die gefundenen Anzeigen einer Abfrage Details holen,
- * normalisieren, Stellen zuordnen und den Quellenlauf abschließen.
+ * Schritt 3 eines BA-Laufs: für die gefundenen Anzeigen einer Abfrage Details holen,
+ * normalisieren, Stellen zuordnen, beim Voll-Abgleich fehlende Anzeigen verschwinden lassen
+ * und den Quellenlauf abschließen.
  */
 final readonly class BaAnzeigenZuordnen implements QuellenLaufNachricht
 {

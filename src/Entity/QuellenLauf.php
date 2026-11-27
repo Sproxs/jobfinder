@@ -34,6 +34,10 @@ class QuellenLauf
     #[ORM\Column]
     private int $aktualisiert = 0;
 
+    /** Wie viele Anzeigen der Voll-Abgleich als verschwunden markiert hat; im regulären Lauf immer 0 */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $verschwunden = 0;
+
     /** Kein Seitenlimit erreicht und kein Fehler; nur dann darf ein Voll-Abgleich Anzeigen als verschwunden markieren */
     #[ORM\Column]
     private bool $vollstaendig = false;
@@ -71,11 +75,13 @@ class QuellenLauf
         int $aktualisiert,
         bool $vollstaendig,
         ?string $fehler = null,
+        int $verschwunden = 0,
     ): void {
         $this->beendet = $beendet;
         $this->abgerufen = $abgerufen;
         $this->neu = $neu;
         $this->aktualisiert = $aktualisiert;
+        $this->verschwunden = $verschwunden;
         $this->vollstaendig = $vollstaendig && null === $fehler;
         $this->fehler = $fehler;
     }
@@ -133,6 +139,11 @@ class QuellenLauf
     public function getAktualisiert(): int
     {
         return $this->aktualisiert;
+    }
+
+    public function getVerschwunden(): int
+    {
+        return $this->verschwunden;
     }
 
     public function istVollstaendig(): bool

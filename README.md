@@ -47,6 +47,7 @@ APP_SECRET=<zufälliger Wert, z. B. aus: openssl rand -hex 16>
 
 Weitere Einstellungen in `.env`:
 
+- `BA_VOLL_ABGLEICH_ZEITPLAN`: wann der wöchentliche BA-Voll-Abgleich läuft, englischer Wochentag und Uhrzeit (Standard `saturday 03:00`); muss mindestens eine Stunde vom Backup entfernt liegen, sonst startet der Scheduler nicht
 - `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
 - `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
@@ -84,13 +85,20 @@ docker compose exec -u www-data app bin/console app:ba:lauf
 docker compose exec -u www-data app bin/console app:ba:lauf --sofort
 ```
 
+Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. `--sofort` zeigt zusätzlich, wie viele verschwunden sind:
+
+```bash
+docker compose exec -u www-data app bin/console app:ba:voll-abgleich
+docker compose exec -u www-data app bin/console app:ba:voll-abgleich --sofort
+```
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker und alle 4 Stunden einen regulären BA-Lauf; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen und der Zahl der fehlgeschlagenen Messages.
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker alle 4 Stunden einen regulären BA-Lauf und samstags um 3 Uhr den BA-Voll-Abgleich; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen und der Zahl der fehlgeschlagenen Messages.
 
 Logs ansehen:
 

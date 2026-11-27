@@ -22,6 +22,27 @@ final class WochenterminTest extends TestCase
         return $naechster->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d H:i:s T');
     }
 
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function abstaende(): iterable
+    {
+        yield 'gleich' => ['sunday 03:00', 'sunday 03:00', 0];
+        yield 'Groß/Kleinschreibung egal' => ['Sunday 03:00', 'sunday 03:00', 0];
+        yield 'eine Stunde' => ['sunday 03:00', 'sunday 04:00', 60];
+        yield 'andersherum' => ['sunday 04:00', 'sunday 03:00', 60];
+        yield 'über Mitternacht' => ['saturday 23:30', 'sunday 00:15', 45];
+        yield 'über das Wochenende' => ['sunday 23:00', 'monday 01:00', 120];
+        yield 'halbe Woche' => ['monday 00:00', 'thursday 12:00', 3 * 24 * 60 + 12 * 60];
+        yield 'ein Tag' => ['saturday 03:00', 'sunday 03:00', 24 * 60];
+    }
+
+    #[DataProvider('abstaende')]
+    public function testAbstandInMinutenInnerhalbDerWoche(string $a, string $b, int $minuten): void
+    {
+        self::assertSame($minuten, (new Wochentermin($a))->abstandInMinuten(new Wochentermin($b)));
+    }
+
     public function testNaechsterSonntagNachts(): void
     {
         // 25.11.2026 ist ein Mittwoch

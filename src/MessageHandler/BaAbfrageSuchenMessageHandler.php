@@ -10,7 +10,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Schritt 2 des regulären BA-Laufs: eine Abfrage durchblättern und die Einträge zum Zuordnen weiterreichen.
+ * Schritt 2 eines BA-Laufs: eine Abfrage durchblättern und die Einträge zum Zuordnen weiterreichen.
  */
 #[AsMessageHandler]
 final readonly class BaAbfrageSuchenMessageHandler

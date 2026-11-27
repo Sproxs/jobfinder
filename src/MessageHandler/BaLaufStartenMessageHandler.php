@@ -10,8 +10,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Schritt 1 des regulären BA-Laufs: Abfragen bauen, pro Abfrage einen QuellenLauf anlegen
- * und eine eigene Message für die Suche schicken.
+ * Schritt 1 eines BA-Laufs (regulär oder Voll-Abgleich): Abfragen bauen, pro Abfrage einen QuellenLauf
+ * anlegen und eine eigene Message für die Suche schicken.
  */
 #[AsMessageHandler]
 final readonly class BaLaufStartenMessageHandler
@@ -24,7 +24,7 @@ final readonly class BaLaufStartenMessageHandler
 
     public function __invoke(BaLaufStarten $nachricht): void
     {
-        foreach ($this->baLauf->starten() as $auftrag) {
+        foreach ($this->baLauf->starten($nachricht->art) as $auftrag) {
             $this->bus->dispatch($auftrag);
         }
     }

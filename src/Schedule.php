@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Entity\QuellenLaufArt;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\Heartbeat;
@@ -37,15 +38,34 @@ final readonly class Schedule implements ScheduleProviderInterface
     /** Standard für BA_LAUF_INTERVALL: regulärer BA-Lauf alle 3–4 Stunden (Konzept § 4.3) */
     public const string BA_LAUF_INTERVALL = '4 hours';
 
+    /** Standard für BA_VOLL_ABGLEICH_ZEITPLAN: wöchentlich (Konzept § 4.3), einen Tag vor dem Backup */
+    public const string BA_VOLL_ABGLEICH_ZEITPLAN = 'saturday 03:00';
+
+    /** So viele Minuten liegen Voll-Abgleich und Backup mindestens auseinander */
+    public const int MINUTEN_ZWISCHEN_VOLL_ABGLEICH_UND_BACKUP = 60;
+
+    private Wochentermin $backup;
+    private Wochentermin $baVollAbgleich;
+
     public function __construct(
         private CacheInterface $cache,
-        /** Wochentag (englisch) und Uhrzeit des Backups in der Zeitzone von PHP, z. B. `sunday 03:00` */
+        /* Wochentag (englisch) und Uhrzeit des Backups in der Zeitzone von PHP, z. B. `sunday 03:00` */
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
-        private string $backupZeitplan = self::BACKUP_ZEITPLAN,
+        string $backupZeitplan = self::BACKUP_ZEITPLAN,
         /** Abstand zwischen zwei regulären BA-Läufen als Angabe für DateInterval, z. B. `4 hours` */
         #[Autowire(env: 'BA_LAUF_INTERVALL')]
         private string $baLaufIntervall = self::BA_LAUF_INTERVALL,
+        /* Wochentag (englisch) und Uhrzeit des BA-Voll-Abgleichs in der Zeitzone von PHP, z. B. `saturday 03:00` */
+        #[Autowire(env: 'BA_VOLL_ABGLEICH_ZEITPLAN')]
+        string $baVollAbgleichZeitplan = self::BA_VOLL_ABGLEICH_ZEITPLAN,
     ) {
+        $this->backup = new Wochentermin($backupZeitplan);
+        $this->baVollAbgleich = new Wochentermin($baVollAbgleichZeitplan);
+
+        // Der Voll-Abgleich schreibt viel; ein Dump mitten hinein wäre langsam und hielte einen halben Abgleich fest.
+        if ($this->baVollAbgleich->abstandInMinuten($this->backup) < self::MINUTEN_ZWISCHEN_VOLL_ABGLEICH_UND_BACKUP) {
+            throw new \InvalidArgumentException(\sprintf('BA_VOLL_ABGLEICH_ZEITPLAN („%s“) muss mindestens eine Stunde vor oder nach BACKUP_ZEITPLAN („%s“) liegen.', $baVollAbgleichZeitplan, $backupZeitplan));
+        }
     }
 
     public function getSchedule(): SymfonySchedule
@@ -56,8 +76,9 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->stateful($this->cache)
             ->processOnlyLastMissedRun(true)
             ->add(RecurringMessage::every('5 minutes', new RedispatchMessage(new Heartbeat(), self::WORKER)))
-            ->add(RecurringMessage::trigger(new Wochentermin($this->backupZeitplan), new RedispatchMessage(new BackupErstellen(), self::WORKER)))
+            ->add(RecurringMessage::trigger($this->backup, new RedispatchMessage(new BackupErstellen(), self::WORKER)))
             ->add(RecurringMessage::every($this->baLaufIntervall, new RedispatchMessage(new BaLaufStarten(), self::WORKER)))
+            ->add(RecurringMessage::trigger($this->baVollAbgleich, new RedispatchMessage(new BaLaufStarten(QuellenLaufArt::VollAbgleich), self::WORKER)))
         ;
     }
 }

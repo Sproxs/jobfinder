@@ -15,6 +15,8 @@ use Symfony\Component\Scheduler\Trigger\TriggerInterface;
  */
 final readonly class Wochentermin implements TriggerInterface
 {
+    private const array WOCHENTAGE = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    private const int MINUTEN_PRO_WOCHE = 7 * 24 * 60;
     private const string MUSTER = '/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday) ([01]\d|2[0-3]):([0-5]\d)$/i';
 
     private string $wochentag;
@@ -52,8 +54,30 @@ final readonly class Wochentermin implements TriggerInterface
         return $termin;
     }
 
+    /**
+     * Kürzester Abstand zwischen den beiden Terminen innerhalb einer Woche, in Minuten (0 bis 5.040),
+     * egal in welcher Richtung und über das Wochenende hinweg.
+     */
+    public function abstandInMinuten(self $anderer): int
+    {
+        $abstand = abs($this->minuteDerWoche() - $anderer->minuteDerWoche());
+
+        return min($abstand, self::MINUTEN_PRO_WOCHE - $abstand);
+    }
+
     public function __toString(): string
     {
         return 'wöchentlich, '.$this->termin;
+    }
+
+    /**
+     * Minuten seit Montag 0:00.
+     */
+    private function minuteDerWoche(): int
+    {
+        $tag = array_search($this->wochentag, self::WOCHENTAGE, true);
+        \assert(\is_int($tag));
+
+        return ($tag * 24 + $this->stunde) * 60 + $this->minute;
     }
 }
