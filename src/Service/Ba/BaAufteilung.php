@@ -27,8 +27,9 @@ use Psr\Log\NullLogger;
 final readonly class BaAufteilung
 {
     /**
-     * Facetten, nach denen zerlegt wird, in dieser Reihenfolge. Bei `was=Entwickler` deutschlandweit ergeben ihre
-     * Zählungen zusammen genau `maxErgebnisse`, jede Anzeige hat also genau einen Wert (docs/quellen.md).
+     * Facetten, nach denen zerlegt wird, in dieser Reihenfolge. Ihre Zählungen ergeben zusammen genau `maxErgebnisse`,
+     * und `<facette>=<wert>` filtert genau wie die Facette; live geprüft am 27.11.2026 mit `was=Mitarbeiter`
+     * deutschlandweit (docs/quellen.md, tests/Fixtures/ba/aufteilung/).
      */
     public const array FACETTEN = ['befristung', 'berufsfeld'];
 
