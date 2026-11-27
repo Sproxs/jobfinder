@@ -1,0 +1,475 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter (m/w/d) Fuhrparkmanagement",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-21"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "67069",
+                        "ort": "Ludwigshafen am Rhein",
+                        "region": "RHEINLAND_PFALZ",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 49.5285679,
+                    "laenge": 8.3966264
+                }
+            ],
+            "homeofficemoeglich": false,
+            "chiffrenummer": "35293107",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-20"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-20",
+            "aenderungsdatum": "2026-11-20T18:05:53.001",
+            "externeURL": "https://www.persy.jobs/persy/l/job-jwgzz-b",
+            "hauptberuf": "Fuhrparkleiter/in",
+            "firma": "DIS AG Germany",
+            "referenznummer": "12288-5006792310-S",
+            "alleBerufe": [
+                "Fuhrparkleiter/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 30,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 5,
+                "stunde": 1
+            },
+            "maxCount": 30
+        },
+        "befristung": {
+            "counts": {
+                "1": 4,
+                "2": 21,
+                "3": 5
+            },
+            "maxCount": 30
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 26,
+                "true": 4
+            },
+            "maxCount": 30
+        },
+        "behinderung": {
+            "counts": {
+                "false": 14
+            },
+            "maxCount": 30
+        },
+        "pav": {
+            "counts": {
+                "false": 27,
+                "true": 3
+            },
+            "maxCount": 30
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 668,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1993,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 680,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 278,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39723
+        },
+        "topberuf": {
+            "counts": {
+                "Fuhrparkleiter/in": 9,
+                "Rangierbegleiter/in": 5,
+                "Eisenbahner/in - Zugverkehrssteuerung": 4
+            },
+            "scores": {
+                "Fuhrparkleiter/in": 5858965,
+                "Rangierbegleiter/in": 2266449,
+                "Eisenbahner/in - Zugverkehrssteuerung": 603863
+            },
+            "maxCount": 30
+        },
+        "arbeitsort": {
+            "counts": {
+                "Altenau bei Mühlberg, Elbe": 1,
+                "Berlin": 2,
+                "Bismark (Altmark)": 1,
+                "Bitterfeld-Wolfen": 2,
+                "Borgholzhausen": 1,
+                "Cottbus": 1,
+                "Dessau-Roßlau": 1,
+                "Dortmund": 1,
+                "Euskirchen": 1,
+                "Freiburg im Breisgau": 1,
+                "Gersthofen": 1,
+                "Hamburg": 1,
+                "Herne, Westfalen": 1,
+                "Idstein": 1,
+                "Kempten (Allgäu)": 1,
+                "Langweid am Lech": 1,
+                "Ludwigshafen am Rhein": 1,
+                "Ludwigslust, Mecklenburg": 1,
+                "Lüdinghausen": 1,
+                "Mannheim": 1,
+                "Michelfeld, Kreis Schwäbisch Hall": 1,
+                "München": 2,
+                "Recklinghausen, Westfalen": 1,
+                "Rendsburg": 1,
+                "Speyer": 1,
+                "Stuttgart": 2,
+                "Sulzemoos": 1,
+                "Tettnang": 1,
+                "Wandlitz": 1
+            },
+            "maxCount": 30
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "1": 1,
+                "14": 7,
+                "28": 14,
+                "7": 3,
+                "alle": 30
+            },
+            "maxCount": 30
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 30,
+                "1": 30,
+                "11": 30,
+                "12": 30,
+                "2": 30,
+                "3": 30,
+                "4": 30,
+                "5": 30,
+                "6": 30
+            },
+            "maxCount": 30
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "03044": 1,
+                "04931": 1,
+                "06749": 2,
+                "06849": 1,
+                "10115": 1,
+                "12101": 1,
+                "16348": 1,
+                "19288": 1,
+                "22767": 1,
+                "24768": 1,
+                "33829": 1,
+                "39628": 1,
+                "44328": 1,
+                "45657": 1,
+                "59348": 1,
+                "65510": 1,
+                "67069": 1,
+                "67346": 1,
+                "68219": 1,
+                "70178": 1,
+                "70629": 1,
+                "74545": 1,
+                "80687": 1,
+                "80939": 1,
+                "85254": 1,
+                "86368": 1,
+                "86462": 1,
+                "87437": 1,
+                "88069": 1
+            },
+            "maxCount": 30
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 272": 1,
+                "Arbeitgeber 368": 1,
+                "Arbeitgeber 849": 1,
+                "Arbeitgeber 1070": 1,
+                "Arbeitgeber 1259": 1,
+                "Arbeitgeber 1261": 1,
+                "Arbeitgeber 1273": 1,
+                "Arbeitgeber 1443": 1,
+                "Arbeitgeber 1821": 1,
+                "Arbeitgeber 1902": 1,
+                "Arbeitgeber 2063": 1,
+                "Arbeitgeber 2366": 1,
+                "Arbeitgeber 2819": 1,
+                "Arbeitgeber 3167": 1,
+                "Arbeitgeber 3636": 2,
+                "Arbeitgeber 3960": 1,
+                "Arbeitgeber 4136": 1,
+                "Arbeitgeber 2552": 1,
+                "Arbeitgeber 4328": 1,
+                "Arbeitgeber 4345": 1,
+                "Arbeitgeber 4554": 1,
+                "Arbeitgeber 4557": 1,
+                "Arbeitgeber 4770": 1,
+                "Arbeitgeber 4857": 1,
+                "Arbeitgeber 4890": 1,
+                "Arbeitgeber 5064": 1,
+                "Arbeitgeber 5451": 1,
+                "Arbeitgeber 5573": 1,
+                "Arbeitgeber 5601": 1
+            },
+            "maxCount": 30
+        },
+        "beruf": {
+            "counts": {
+                "Automobilmechaniker/in": 1,
+                "Busfahrer/in": 1,
+                "Chemielaborant/in": 1,
+                "Disponent/in - Integrierte Leitstelle": 1,
+                "Eisenbahner/in - Betriebsdienst - Fahrweg": 1,
+                "Eisenbahner/in - Betriebsdienst - Lokführer und Transport (Ausbildung bis 2022)": 1,
+                "Eisenbahner/in - Betriebsdienst - Lokführer/in und Transport": 2,
+                "Eisenbahner/in - Zugverkehrssteuerung": 4,
+                "Fachkraft - Lagerlogistik": 1,
+                "Fachkraft Bodenverkehrsdienst im Luftverkehr": 1,
+                "Fachwirt/in - Güterverkehr und Logistik/Bachelor Professional in Transport Management and Logistics": 1,
+                "Fachwirt/in - Personenverkehr und Mobilität": 1,
+                "Facility-Manager/in": 1,
+                "Fahrbetriebsregler/in (Straßenverkehr)": 1,
+                "Flugdienstberater/in": 1,
+                "Fuhrparkleiter/in": 9,
+                "Gabelstaplerfahrer/in": 1,
+                "Gefahrgutbeauftragte/r": 1,
+                "Industriemeister/in - Elektrotechnik": 1,
+                "Ingenieur/in - Verkehrswesen": 2,
+                "Kaufmann/-frau - Spedition und Logistikdienstleistung": 2,
+                "Luftverkehrskaufmann/-frau": 1,
+                "Manager/in - Nachhaltige Mobilität": 1,
+                "Meister/in - Kraftverkehr": 1,
+                "Meister/in - Leit- und Sicherungstechnik (Eisenbahn)": 1,
+                "Organisator/in": 1,
+                "Ramp-Agent/in": 1,
+                "Rangierbegleiter/in": 5,
+                "Sachbearbeiter/in - Luftaufsicht": 2,
+                "Schienenfahrzeugführer/in": 1,
+                "Servicefahrer/in": 1,
+                "Servicetechniker/in - Sicherheits-/Alarmanlagen": 1,
+                "Techniker/in - Chemietechnik (ohne Schwerpunkt)/Bachelor Professional in Technik": 1,
+                "Techniker/in - Verkehrstechnik (Verkehrsmanagement)/Bachelor Professional in Technik": 2,
+                "Verkehrsplaner/in": 1
+            },
+            "maxCount": 30
+        },
+        "homeoffice": {
+            "counts": {
+                "prozentual": 1,
+                "nv_false": 1,
+                "nv_true": 1
+            },
+            "maxCount": 30
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 30
+            },
+            "maxCount": 30
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 24,
+                "true": 6
+            },
+            "maxCount": 30
+        },
+        "branche": {
+            "counts": {
+                "10": 1,
+                "13": 4,
+                "21": 8,
+                "23": 1,
+                "27": 1,
+                "28": 7,
+                "5": 1,
+                "9": 4
+            },
+            "maxCount": 30
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 6,
+                "tz": 4,
+                "vz": 24
+            },
+            "maxCount": 30
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 27,
+                "26_11_01-26_12_01": 23,
+                "26_12_01-27_01_01": 1,
+                "27_03_01-27_04_01": 1
+            },
+            "maxCount": 30
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 24,
+                "true": 6
+            },
+            "maxCount": 30
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30
+            },
+            "scores": {
+                "Überwachung und Steuerung des Verkehrsbetriebs": 11558789
+            },
+            "maxCount": 30
+        }
+    }
+}

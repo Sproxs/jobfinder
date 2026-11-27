@@ -1,0 +1,466 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter (m/w/d) Bankenregulatorik & Reporting",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-27"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "20097",
+                        "ort": "Hamburg",
+                        "region": "HAMBURG",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 53.5475044,
+                    "laenge": 10.019653
+                }
+            ],
+            "homeofficemoeglich": false,
+            "chiffrenummer": "35328074",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-27"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-27",
+            "aenderungsdatum": "2026-11-27T07:03:28.222",
+            "externeURL": "https://www.persy.jobs/persy/l/job-jx8fi-b",
+            "hauptberuf": "Regulatory-Affairs-Manager/in",
+            "firma": "DIS AG Germany",
+            "referenznummer": "12288-5012300025-S",
+            "alleBerufe": [
+                "Regulatory-Affairs-Manager/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 41,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 5,
+                "stunde": 3
+            },
+            "maxCount": 41
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 28,
+                "3": 12
+            },
+            "maxCount": 41
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 32,
+                "true": 9
+            },
+            "maxCount": 41
+        },
+        "behinderung": {
+            "counts": {
+                "false": 18
+            },
+            "maxCount": 41
+        },
+        "pav": {
+            "counts": {
+                "false": 39,
+                "true": 2
+            },
+            "maxCount": 41
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39718
+        },
+        "topberuf": {
+            "counts": {
+                "Pharmareferent/in": 13,
+                "Pharmazeutisch-technische/r Assistent/in": 25,
+                "Regulatory-Affairs-Manager/in": 6,
+                "Chemisch-technische/r Assistent/in": 13,
+                "Pharmazeut/in": 6,
+                "Pharmazeutisch-kaufmännische/r Angestellte/r": 5
+            },
+            "scores": {
+                "Pharmareferent/in": 9204947,
+                "Pharmazeutisch-technische/r Assistent/in": 5021225,
+                "Regulatory-Affairs-Manager/in": 2659175,
+                "Chemisch-technische/r Assistent/in": 2012024,
+                "Pharmazeut/in": 1086490,
+                "Pharmazeutisch-kaufmännische/r Angestellte/r": 428767
+            },
+            "maxCount": 41
+        },
+        "arbeitsort": {
+            "counts": {
+                "Augsburg, Bayern": 1,
+                "Augustdorf": 1,
+                "Bad Bramstedt": 1,
+                "Bergheim, Erft": 1,
+                "Berlin": 1,
+                "Bremen": 1,
+                "Düsseldorf": 1,
+                "Forchheim, Oberfranken": 1,
+                "Gotha, Thüringen": 1,
+                "Hamburg": 5,
+                "Ibbenbüren": 1,
+                "Ingolstadt, Donau": 1,
+                "Jena": 2,
+                "Köln": 2,
+                "Königstein im Taunus": 1,
+                "Leverkusen": 1,
+                "Mainz am Rhein": 1,
+                "Mannheim": 2,
+                "Münster, Westfalen": 1,
+                "Niederzier": 1,
+                "Oldenburg (Oldb)": 1,
+                "Pfaffenhofen an der Ilm": 1,
+                "Rheinfelden (Baden)": 1,
+                "Rostock": 1,
+                "Saarbrücken": 1,
+                "Schiffweiler": 2,
+                "Schwentinental": 1,
+                "Stralsund": 1,
+                "Stuttgart": 1,
+                "Ulm, Donau": 1,
+                "Warngau": 1,
+                "Webling bei Pfaffenhofen an der Ilm": 1,
+                "Wiesbaden": 2,
+                "Würzburg": 1
+            },
+            "maxCount": 41
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 2,
+                "14": 16,
+                "28": 24,
+                "7": 8,
+                "alle": 41
+            },
+            "maxCount": 41
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 41,
+                "1": 41,
+                "11": 41,
+                "12": 41,
+                "2": 41,
+                "3": 41,
+                "4": 41,
+                "5": 41,
+                "6": 41
+            },
+            "maxCount": 41
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "07743": 1,
+                "07745": 1,
+                "18055": 1,
+                "20097": 2,
+                "22045": 1,
+                "24222": 1,
+                "24576": 1,
+                "26122": 1,
+                "32832": 1,
+                "40212": 1,
+                "48143": 1,
+                "49479": 1,
+                "50126": 1,
+                "50667": 1,
+                "52382": 1,
+                "55118": 1,
+                "61462": 1,
+                "65205": 1,
+                "65207": 1,
+                "66578": 2,
+                "68159": 1,
+                "68163": 1,
+                "79618": 1,
+                "83627": 1,
+                "85276": 2,
+                "91301": 1,
+                "99867": 1
+            },
+            "maxCount": 41
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 695": 1,
+                "Arbeitgeber 938": 1,
+                "Arbeitgeber 1445": 1,
+                "Arbeitgeber 1869": 1,
+                "Arbeitgeber 1902": 1,
+                "Arbeitgeber 2287": 1,
+                "Arbeitgeber 2457": 1,
+                "Arbeitgeber 2601": 1,
+                "Arbeitgeber 2672": 2,
+                "Arbeitgeber 2682": 1,
+                "Arbeitgeber 2796": 1,
+                "Arbeitgeber 3115": 1,
+                "Arbeitgeber 3377": 1,
+                "Arbeitgeber 3561": 1,
+                "Arbeitgeber 3611": 1,
+                "Arbeitgeber 3737": 1,
+                "Arbeitgeber 4161": 1,
+                "Arbeitgeber 4411": 12,
+                "Arbeitgeber 4501": 1,
+                "Arbeitgeber 4503": 1,
+                "Arbeitgeber 4508": 2,
+                "Arbeitgeber 4745": 1,
+                "Arbeitgeber 5068": 1,
+                "Arbeitgeber 5152": 1,
+                "Arbeitgeber 5628": 1,
+                "Arbeitgeber 5649": 1,
+                "Arbeitgeber 5657": 2
+            },
+            "maxCount": 41
+        },
+        "beruf": {
+            "counts": {
+                "Apotheker/in": 1,
+                "Arzt/Ärztin": 1,
+                "Außendienstmitarbeiter/in": 2,
+                "Betriebswirt/in (Hochschule)": 1,
+                "Biologisch-technische/r Assistent/in": 1,
+                "Chemielaborant/in": 1,
+                "Chemisch-technische/r Assistent/in": 13,
+                "Controller/in": 1,
+                "Helfer/in - Chemie- und Pharmatechnik": 2,
+                "Industriemeister/in - allgemein": 1,
+                "Ingenieur/in - Biotechnologie": 2,
+                "Ingenieur/in - Medizintechnik": 1,
+                "Ingenieur/in - Verpackungstechnik": 1,
+                "Naturwissenschaftler/in": 1,
+                "Pharmareferent/in": 13,
+                "Pharmazeut/in": 6,
+                "Pharmazeutisch-kaufmännische/r Angestellte/r": 5,
+                "Pharmazeutisch-technische/r Assistent/in": 25,
+                "Referent/in - Klinische Studien (CRA)": 2,
+                "Regulatory-Affairs-Manager/in": 6,
+                "Wissenschaftliche/r Mitarbeiter/in": 1
+            },
+            "maxCount": 41
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 4
+            },
+            "maxCount": 41
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 41
+            },
+            "maxCount": 41
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 38,
+                "true": 3
+            },
+            "maxCount": 41
+        },
+        "branche": {
+            "counts": {
+                "13": 1,
+                "15": 1,
+                "17": 1,
+                "2": 6,
+                "27": 1,
+                "28": 6,
+                "29": 13,
+                "9": 3
+            },
+            "maxCount": 41
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 1,
+                "tz": 4,
+                "vz": 38
+            },
+            "maxCount": 41
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 30,
+                "26_11_01-26_12_01": 26,
+                "27_02_01-27_03_01": 11
+            },
+            "maxCount": 41
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 33,
+                "true": 8
+            },
+            "maxCount": 41
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Pharmazie": 41
+            },
+            "scores": {
+                "Pharmazie": 7135752
+            },
+            "maxCount": 41
+        }
+    }
+}

@@ -1,0 +1,372 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter auf der Halde (m/w/d)",
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-20"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "FESTGEHALT",
+            "festgehalt": 18.0,
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "36119",
+                        "ort": "Neuhof, Kreis Fulda",
+                        "region": "HESSEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 50.4674273,
+                    "laenge": 9.5753098
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2025-07-28"
+            },
+            "datumErsteVeroeffentlichung": "2025-07-28",
+            "aenderungsdatum": "2026-11-25T08:02:39.848",
+            "hauptberuf": "Helfer/in - Bergbau, Tagebau",
+            "alternativBeruf1": "Baugeräteführer/in",
+            "alternativBeruf2": "Baumaschinenführer/in",
+            "firma": "Hillert und Krack GmbH & Co. KG",
+            "arbeitgeberKundennummerHash": "nzHeiycxzYEHweFLCUHcg1qgb6yEbJVhl5N4SqqYICw=",
+            "referenznummer": "10001-1001627029-S",
+            "alleBerufe": [
+                "Helfer/in - Bergbau, Tagebau",
+                "Baugeräteführer/in",
+                "Baumaschinenführer/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 8,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "stunde": 2
+            },
+            "maxCount": 8
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 5,
+                "3": 2
+            },
+            "maxCount": 8
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 7,
+                "true": 1
+            },
+            "maxCount": 8
+        },
+        "behinderung": {
+            "counts": {
+                "false": 3
+            },
+            "maxCount": 8
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39720
+        },
+        "pav": {
+            "counts": {
+                "false": 8
+            },
+            "maxCount": 8
+        },
+        "topberuf": {
+            "counts": {
+                "Sprengberechtigte/r": 3,
+                "Helfer/in - Bergbau, Tagebau": 3
+            },
+            "scores": {
+                "Sprengberechtigte/r": 99000469,
+                "Helfer/in - Bergbau, Tagebau": 17794761
+            },
+            "maxCount": 8
+        },
+        "arbeitsort": {
+            "counts": {
+                "Edermünde": 1,
+                "Freiberg, Sachsen": 1,
+                "Halle (Westfalen)": 1,
+                "Heilbronn, Neckar": 1,
+                "Lehrte bei Hannover": 1,
+                "Magdeburg": 1,
+                "Neuhof, Kreis Fulda": 1,
+                "Schorfheide": 1,
+                "Schwedt/Oder": 1
+            },
+            "maxCount": 8
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "alle": 8
+            },
+            "maxCount": 8
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 8,
+                "1": 8,
+                "11": 8,
+                "12": 8,
+                "2": 8,
+                "3": 8,
+                "4": 8,
+                "5": 8,
+                "6": 8
+            },
+            "maxCount": 8
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "09599": 1,
+                "16244": 1,
+                "16303": 1,
+                "31275": 1,
+                "33790": 1,
+                "34295": 1,
+                "36119": 1,
+                "39106": 1,
+                "74076": 1
+            },
+            "maxCount": 8
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 51": 1,
+                "Arbeitgeber 1077": 1,
+                "Arbeitgeber 1187": 1,
+                "Arbeitgeber 2940": 1,
+                "Arbeitgeber 3410": 1,
+                "Arbeitgeber 3765": 1,
+                "Arbeitgeber 4838": 1,
+                "Arbeitgeber 5225": 1
+            },
+            "maxCount": 8
+        },
+        "beruf": {
+            "counts": {
+                "Baugeräteführer/in": 1,
+                "Baumaschinenführer/in": 2,
+                "Berg- und Maschinenmann/-frau - Transport und Instandhaltung": 1,
+                "Berg- und Maschinenmann/-frau - Vortrieb und Gewinnung": 2,
+                "Helfer/in - Bergbau, Tagebau": 3,
+                "Helfer/in - Elektro": 1,
+                "Helfer/in - Fahrzeugbau und -instandhaltung": 1,
+                "Helfer/in - Tiefbau": 1,
+                "Hochbaufacharbeiter/in (ohne Angabe des Schwerpunkts)": 1,
+                "Kampfmittelbeseitiger/in": 2,
+                "Sprengberechtigte/r": 3,
+                "Sprengmeistergehilfe/-gehilfin": 1,
+                "Tiefbaufacharbeiter/in (ohne Angabe des Schwerpunkts)": 1
+            },
+            "maxCount": 8
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 8
+            },
+            "maxCount": 8
+        },
+        "branche": {
+            "counts": {
+                "1": 1,
+                "20": 2,
+                "22": 2,
+                "28": 1,
+                "8": 1
+            },
+            "maxCount": 8
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 2,
+                "true": 6
+            },
+            "maxCount": 8
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 2,
+                "vz": 8
+            },
+            "maxCount": 8
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 8,
+                "26_11_01-26_12_01": 7
+            },
+            "maxCount": 8
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 7,
+                "true": 1
+            },
+            "maxCount": 8
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Berg-, Tagebau und Sprengtechnik": 8
+            },
+            "scores": {
+                "Berg-, Tagebau und Sprengtechnik": 48753983
+            },
+            "maxCount": 8
+        }
+    }
+}

@@ -1,0 +1,524 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Abfallmanagement (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-24"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Tabbertstraße 10",
+                        "plz": "12459",
+                        "ort": "Berlin",
+                        "region": "BERLIN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 52.466463,
+                    "laenge": 13.5033345
+                }
+            ],
+            "homeofficemoeglich": false,
+            "chiffrenummer": "192112",
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-05"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-05",
+            "aenderungsdatum": "2026-11-24T07:02:00.529",
+            "hauptberuf": "Abfallbeauftragte/r",
+            "firma": "innotec GmbH",
+            "arbeitgeberKundennummerHash": "pPmPwO0TTkMvMl2N6G_zTawI1WnD4HMjBLbsYx6Xg9c=",
+            "referenznummer": "14332-00002f2e270001-S",
+            "alleBerufe": [
+                "Abfallbeauftragte/r"
+            ]
+        }
+    ],
+    "maxErgebnisse": 42,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 5,
+                "stunde": 3
+            },
+            "maxCount": 42
+        },
+        "befristung": {
+            "counts": {
+                "1": 6,
+                "2": 27,
+                "3": 9
+            },
+            "maxCount": 42
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 33,
+                "true": 9
+            },
+            "maxCount": 42
+        },
+        "behinderung": {
+            "counts": {
+                "false": 23
+            },
+            "maxCount": 42
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "pav": {
+            "counts": {
+                "false": 39,
+                "true": 3
+            },
+            "maxCount": 42
+        },
+        "topberuf": {
+            "counts": {
+                "Abfallbeauftragte/r": 10,
+                "Umweltmanagementbeauftragte/r": 8,
+                "Dekontreiniger/in": 5,
+                "Fachwirt/in - Energiewirtschaft/Bachelor Professional in Energiewirtschaft": 6,
+                "Strahlenschutzfachkraft": 5,
+                "Umweltwissenschaftler/in": 4,
+                "Helfer/in - Ver- und Entsorgung": 4
+            },
+            "scores": {
+                "Abfallbeauftragte/r": 13229354,
+                "Umweltmanagementbeauftragte/r": 5496998,
+                "Dekontreiniger/in": 3179515,
+                "Fachwirt/in - Energiewirtschaft/Bachelor Professional in Energiewirtschaft": 2380284,
+                "Strahlenschutzfachkraft": 2204099,
+                "Umweltwissenschaftler/in": 961356,
+                "Helfer/in - Ver- und Entsorgung": 94240
+            },
+            "maxCount": 42
+        },
+        "arbeitsort": {
+            "counts": {
+                "Alsfeld": 1,
+                "Arnstadt": 1,
+                "Berlin": 3,
+                "Biberach an der Riß": 1,
+                "Brieselang": 1,
+                "Buseck": 1,
+                "Chemnitz, Sachsen": 1,
+                "Coesfeld": 1,
+                "Duisburg": 1,
+                "Eggenstein-Leopoldshafen": 3,
+                "Emmerthal, Niedersachsen": 1,
+                "Essen, Ruhr": 1,
+                "Frankfurt (Oder)": 1,
+                "Freiberg, Sachsen": 1,
+                "Fulda": 1,
+                "Germering, Oberbayern": 1,
+                "Griesheim, Hessen": 1,
+                "Hannover": 1,
+                "Heilbronn, Neckar": 1,
+                "Hof, Saale": 1,
+                "Ingolstadt, Donau": 2,
+                "Jülich": 1,
+                "Karlsruhe, Baden": 1,
+                "Kassel, Hessen": 1,
+                "Leipzig": 1,
+                "Markranstädt": 1,
+                "Menden (Sauerland)": 1,
+                "Offenbach am Main": 1,
+                "Olching": 1,
+                "Potsdam": 1,
+                "Reddeber": 1,
+                "Reutlingen": 1,
+                "Roding, Regen": 1,
+                "Schweinfurt": 1,
+                "Stadtroda": 1,
+                "Straelen": 1,
+                "Trippstadt": 1,
+                "Tuttlingen": 1,
+                "Wiesbaden": 1,
+                "Wildeshausen": 1
+            },
+            "maxCount": 42
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 1,
+                "14": 10,
+                "28": 20,
+                "7": 4,
+                "alle": 42
+            },
+            "maxCount": 42
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 42,
+                "1": 42,
+                "11": 42,
+                "12": 42,
+                "2": 42,
+                "3": 42,
+                "4": 42,
+                "5": 42,
+                "6": 42
+            },
+            "maxCount": 42
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "04155": 1,
+                "04420": 1,
+                "07646": 1,
+                "09111": 1,
+                "09599": 1,
+                "10719": 1,
+                "12459": 1,
+                "12681": 1,
+                "14473": 1,
+                "14656": 1,
+                "27793": 1,
+                "30159": 1,
+                "31860": 1,
+                "34125": 1,
+                "35418": 1,
+                "36039": 1,
+                "36304": 1,
+                "38855": 1,
+                "45127": 1,
+                "47638": 1,
+                "48653": 1,
+                "52428": 1,
+                "58710": 1,
+                "63071": 1,
+                "64347": 1,
+                "65183": 1,
+                "67705": 1,
+                "72760": 1,
+                "74076": 1,
+                "76135": 1,
+                "76344": 3,
+                "78532": 1,
+                "82110": 1,
+                "82140": 1,
+                "85051": 1,
+                "85053": 1,
+                "88400": 1,
+                "93426": 1,
+                "95030": 1,
+                "97421": 1,
+                "99310": 1
+            },
+            "maxCount": 42
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 432": 1,
+                "Arbeitgeber 1217": 1,
+                "Arbeitgeber 1282": 1,
+                "Arbeitgeber 1639": 3,
+                "Arbeitgeber 1819": 1,
+                "Arbeitgeber 1902": 1,
+                "Arbeitgeber 2669": 1,
+                "Arbeitgeber 2872": 1,
+                "Arbeitgeber 3023": 1,
+                "Arbeitgeber 3310": 1,
+                "Arbeitgeber 3501": 1,
+                "Arbeitgeber 3551": 1,
+                "Arbeitgeber 3647": 1,
+                "Arbeitgeber 3747": 1,
+                "Arbeitgeber 3773": 1,
+                "Arbeitgeber 3989": 1,
+                "Arbeitgeber 4000": 1,
+                "Arbeitgeber 4008": 1,
+                "Arbeitgeber 4113": 1,
+                "Arbeitgeber 4278": 1,
+                "Arbeitgeber 4356": 1,
+                "Arbeitgeber 4365": 1,
+                "Arbeitgeber 4391": 1,
+                "Arbeitgeber 4448": 1,
+                "Arbeitgeber 4491": 1,
+                "Arbeitgeber 4699": 1,
+                "Arbeitgeber 4910": 1,
+                "Arbeitgeber 4947": 1,
+                "Arbeitgeber 5124": 1,
+                "Arbeitgeber 5154": 1,
+                "Arbeitgeber 5256": 1,
+                "Arbeitgeber 5296": 1,
+                "Arbeitgeber 5338": 1,
+                "Arbeitgeber 5368": 1,
+                "Arbeitgeber 5389": 1,
+                "Arbeitgeber 5619": 1,
+                "Arbeitgeber 5714": 1,
+                "Arbeitgeber 5724": 2,
+                "Arbeitgeber 5794": 1
+            },
+            "maxCount": 42
+        },
+        "beruf": {
+            "counts": {
+                "Abfallbeauftragte/r": 10,
+                "Abfallberater/in": 2,
+                "Anlagenmechaniker/in": 1,
+                "Biologe/Biologin": 1,
+                "Bürokaufmann/-frau": 1,
+                "Dekontreiniger/in": 5,
+                "Energiemanager/in": 2,
+                "Fachinformatiker/in - Daten- und Prozessanalyse": 1,
+                "Fachkraft - Kreislauf- und Abfallwirtschaft": 2,
+                "Fachkraft - Kreislauf- und Abfallwirtschaft (Abfallverwertung und -behandlung)": 1,
+                "Fachkraft - Qualitätssicherung/-management": 2,
+                "Fachkraft - Umweltschutz": 1,
+                "Fachwirt/in - Energiewirtschaft/Bachelor Professional in Energiewirtschaft": 6,
+                "Fachwirt/in - Entsorgungswirtschaft": 2,
+                "Fachwirt/in - Handwerk/Bachelor Professional für Kaufmännisches Management nach der Handwerksordnung": 1,
+                "Förster/in (Hochschule)": 1,
+                "Garten-/Landschaftsgestalter/in": 1,
+                "Geowissenschaftler/in": 1,
+                "Geoökologe/-ökologin": 1,
+                "Helfer/in - Ver- und Entsorgung": 4,
+                "Ingenieur/in - Bau (Bauinformatik)": 1,
+                "Ingenieur/in - Umweltschutz, -technik": 2,
+                "Ingenieur/in - Verfahrenstechnik": 1,
+                "Kaufmann/-frau - Einzelhandel": 1,
+                "Kaufmännische/r Assistent/in/Wirtschaftsassistent/in - Umweltschutz": 2,
+                "Kommissionierer/in": 1,
+                "Landschaftsökologe/-ökologin": 1,
+                "Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts)": 1,
+                "Qualitätsmanager/in": 1,
+                "Strahlenschutzbeauftragte/r": 1,
+                "Strahlenschutzfachkraft": 5,
+                "Strahlenschutzingenieur/in": 2,
+                "Störfallbeauftragte/r": 1,
+                "Techniker/in - Produktionstechnik und Datenmanagement/Bachelor Professional in Technik": 1,
+                "Umweltmanagementbeauftragte/r": 8,
+                "Umweltschutztechnische/r Assistent/in": 1,
+                "Umweltwissenschaftler/in": 4,
+                "Wirtschaftsingenieur/in": 1
+            },
+            "maxCount": 42
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 1
+            },
+            "maxCount": 42
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 42
+            },
+            "maxCount": 42
+        },
+        "branche": {
+            "counts": {
+                "13": 5,
+                "15": 1,
+                "17": 1,
+                "18": 6,
+                "2": 1,
+                "21": 1,
+                "22": 4,
+                "23": 1,
+                "27": 1,
+                "28": 11,
+                "3": 2,
+                "4": 2
+            },
+            "maxCount": 42
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 36,
+                "true": 6
+            },
+            "maxCount": 42
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 5,
+                "tz": 7,
+                "vz": 34
+            },
+            "maxCount": 42
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 37,
+                "26_11_01-26_12_01": 28,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 3,
+                "27_03_01-27_04_01": 1
+            },
+            "maxCount": 42
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 32,
+                "true": 10
+            },
+            "maxCount": 42
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Umweltmanagement und -beratung": 42
+            },
+            "scores": {
+                "Umweltmanagement und -beratung": 21722570
+            },
+            "maxCount": 42
+        }
+    }
+}

@@ -1,0 +1,528 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Bauhof (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": false,
+            "eintrittszeitraum": {
+                "von": "2027-01-01"
+            },
+            "verguetungsangabe": "JAHRESGEHALT",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 37488.96,
+            "gehaltsspanneBis": 45399.96,
+            "vertragsdauer": "KEINE_ANGABE",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "01744",
+                        "ort": "Dippoldiswalde",
+                        "region": "SACHSEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 50.8570636,
+                    "laenge": 13.6626947
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-19"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-19",
+            "aenderungsdatum": "2026-11-19T17:44:38.160",
+            "externeURL": "https://www.interamt.de/koop/app/stelle?id=1514360",
+            "hauptberuf": "Straßenwärter/in",
+            "firma": "Stadtverwaltung Dippoldiswalde",
+            "referenznummer": "14089-01514360-S",
+            "alleBerufe": [
+                "Straßenwärter/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 65,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 4,
+                "stunde": 34
+            },
+            "maxCount": 65
+        },
+        "befristung": {
+            "counts": {
+                "1": 7,
+                "2": 44,
+                "3": 14
+            },
+            "maxCount": 65
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 60,
+                "true": 5
+            },
+            "maxCount": 65
+        },
+        "behinderung": {
+            "counts": {
+                "false": 19
+            },
+            "maxCount": 65
+        },
+        "pav": {
+            "counts": {
+                "false": 63,
+                "true": 2
+            },
+            "maxCount": 65
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 668,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1993,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 680,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 278,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39722
+        },
+        "topberuf": {
+            "counts": {
+                "Sicherungsposten": 38,
+                "Straßenwärter/in": 24,
+                "Fahrbahnmarkierer/in": 4,
+                "Helfer/in - Ausbau": 24,
+                "Straßenbauer/in": 5,
+                "Berufskraftfahrer/in": 7
+            },
+            "scores": {
+                "Sicherungsposten": 11470278,
+                "Straßenwärter/in": 3653835,
+                "Fahrbahnmarkierer/in": 1023180,
+                "Helfer/in - Ausbau": 444517,
+                "Straßenbauer/in": 22553,
+                "Berufskraftfahrer/in": 6268
+            },
+            "maxCount": 65
+        },
+        "arbeitsort": {
+            "counts": {
+                "Bad Homburg vor der Höhe": 1,
+                "Beeskow": 1,
+                "Bentwisch bei Rostock": 1,
+                "Berlin": 2,
+                "Birkenwerder": 1,
+                "Bockenem": 1,
+                "Boizenburg": 1,
+                "Braunschweig": 1,
+                "Bremerhaven": 2,
+                "Clausthal-Zellerfeld": 1,
+                "Dippoldiswalde": 1,
+                "Dreieich": 1,
+                "Dresden": 2,
+                "Erfurt": 1,
+                "Essen, Ruhr": 1,
+                "Falkensee": 1,
+                "Forchheim, Oberfranken": 1,
+                "Frankfurt (Oder)": 1,
+                "Frankfurt am Main": 1,
+                "Freital": 1,
+                "Fürstenwalde/Spree": 1,
+                "Garbsen": 1,
+                "Gelsenkirchen": 2,
+                "Greifswald, Hansestadt": 1,
+                "Großpösna": 1,
+                "Grünheide (Mark)": 1,
+                "Halle (Saale)": 1,
+                "Hamburg": 1,
+                "Hohenwarsleben": 2,
+                "Konstanz": 1,
+                "Köln": 1,
+                "Lampertheim, Hessen": 1,
+                "Lauenburg, Elbe": 1,
+                "Lohr am Main": 1,
+                "Magdeburg": 1,
+                "Marl, Westfalen": 1,
+                "Meißen, Sachsen": 1,
+                "Nesse-Apfelstädt": 1,
+                "Neubrandenburg, Mecklenburg": 1,
+                "Neukirchen/Pleiße": 1,
+                "Neustadt-Glewe": 1,
+                "Neustrelitz": 1,
+                "Northeim": 1,
+                "Oberweid": 1,
+                "Oranienburg": 1,
+                "Paderborn": 2,
+                "Plötzkau": 2,
+                "Prenzlau": 1,
+                "Rehau, Oberfranken": 1,
+                "Ribnitz-Damgarten": 1,
+                "Riesa": 1,
+                "Schwedt/Oder": 1,
+                "Schwerin, Mecklenburg": 1,
+                "Seelow": 1,
+                "Strausberg": 1,
+                "Vetschau/Spreewald": 1,
+                "Waren (Müritz)": 1,
+                "Werneuchen": 1,
+                "Wustermark": 1,
+                "Zella-Mehlis": 1
+            },
+            "maxCount": 65
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "1": 5,
+                "14": 16,
+                "28": 21,
+                "7": 6,
+                "alle": 65
+            },
+            "maxCount": 65
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 65,
+                "1": 65,
+                "11": 65,
+                "12": 65,
+                "2": 65,
+                "3": 65,
+                "4": 65,
+                "5": 65,
+                "6": 65
+            },
+            "maxCount": 65
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01069": 1,
+                "01237": 1,
+                "01662": 1,
+                "01705": 1,
+                "01744": 1,
+                "03226": 1,
+                "04463": 1,
+                "06425": 1,
+                "08459": 1,
+                "10117": 1,
+                "12619": 1,
+                "14612": 1,
+                "14641": 1,
+                "15230": 1,
+                "15306": 1,
+                "15344": 1,
+                "15517": 1,
+                "15537": 1,
+                "15848": 1,
+                "16303": 1,
+                "16356": 1,
+                "16515": 1,
+                "16547": 1,
+                "17033": 1,
+                "17192": 1,
+                "17235": 1,
+                "17291": 1,
+                "17489": 1,
+                "18182": 1,
+                "18311": 1,
+                "19053": 1,
+                "19258": 1,
+                "19306": 1,
+                "20095": 1,
+                "21481": 1,
+                "27568": 1,
+                "27572": 1,
+                "30823": 1,
+                "31167": 1,
+                "33102": 1,
+                "33106": 1,
+                "37154": 1,
+                "38100": 1,
+                "38678": 1,
+                "39326": 2,
+                "45139": 1,
+                "45770": 1,
+                "45884": 1,
+                "45896": 1,
+                "51149": 1,
+                "61352": 1,
+                "63303": 1,
+                "65931": 1,
+                "68623": 1,
+                "91301": 1,
+                "95111": 1,
+                "97816": 1,
+                "98544": 1,
+                "98634": 1,
+                "99098": 1,
+                "99192": 1
+            },
+            "maxCount": 65
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 230": 2,
+                "Arbeitgeber 367": 1,
+                "Arbeitgeber 369": 4,
+                "Arbeitgeber 968": 1,
+                "Arbeitgeber 1315": 1,
+                "Arbeitgeber 1413": 1,
+                "Arbeitgeber 1633": 1,
+                "Arbeitgeber 2128": 1,
+                "Arbeitgeber 2129": 6,
+                "Arbeitgeber 2693": 1,
+                "Arbeitgeber 2883": 1,
+                "Arbeitgeber 2974": 1,
+                "Arbeitgeber 3137": 1,
+                "Arbeitgeber 3216": 2,
+                "Arbeitgeber 3891": 2,
+                "Arbeitgeber 3967": 1,
+                "Arbeitgeber 3987": 1,
+                "Arbeitgeber 4001": 1,
+                "Arbeitgeber 4300": 1,
+                "Arbeitgeber 4439": 1,
+                "Arbeitgeber 4618": 24,
+                "Arbeitgeber 4687": 1,
+                "Arbeitgeber 4862": 1,
+                "Arbeitgeber 4906": 1,
+                "Arbeitgeber 5115": 1,
+                "Arbeitgeber 5125": 1,
+                "Arbeitgeber 5141": 1,
+                "Arbeitgeber 5142": 1,
+                "Arbeitgeber 5229": 1,
+                "Arbeitgeber 5425": 1,
+                "Arbeitgeber 5561": 1
+            },
+            "maxCount": 65
+        },
+        "beruf": {
+            "counts": {
+                "Baugeräteführer/in": 1,
+                "Berufskraftfahrer/in": 7,
+                "Brandschutzfachkraft": 1,
+                "Fachkraft - Qualitätssicherung/-management": 1,
+                "Fachkraft - Schutz und Sicherheit": 1,
+                "Fahrbahnmarkierer/in": 4,
+                "Garten-/Landschaftsgestalter/in": 1,
+                "Gemeindearbeiter/in": 1,
+                "Gärtner/in - Garten- und Landschaftsbau": 1,
+                "Helfer/in - Ausbau": 24,
+                "Helfer/in - Lagerwirtschaft, Transport": 1,
+                "Helfer/in - Malerei, Lackiererei": 1,
+                "Helfer/in - Tiefbau": 1,
+                "Industriemechaniker/in": 2,
+                "Kraftfahrzeugführer/in - Ver- und Entsorgung": 1,
+                "Landwirt/in": 1,
+                "Maurer/in": 1,
+                "Sicherheitsmitarbeiter/in": 2,
+                "Sicherungsposten": 38,
+                "Straßenbauer/in": 5,
+                "Straßenwärter/in": 24,
+                "Tiefbaufacharbeiter/in (ohne Angabe des Schwerpunkts)": 1,
+                "Tiefbaufacharbeiter/in - Gleisbauarbeiten": 1,
+                "Tiefbaufacharbeiter/in - Straßenbauarbeiten": 1,
+                "Wasserstraßenverkehrswart/in": 1
+            },
+            "maxCount": 65
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 65
+            },
+            "maxCount": 65
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 24,
+                "true": 41
+            },
+            "maxCount": 65
+        },
+        "branche": {
+            "counts": {
+                "1": 5,
+                "18": 8,
+                "21": 12,
+                "23": 25,
+                "27": 2,
+                "28": 9
+            },
+            "maxCount": 65
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 43,
+                "tz": 7,
+                "vz": 56
+            },
+            "maxCount": 65
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 59,
+                "26_11_01-26_12_01": 41,
+                "27_01_01-27_02_01": 5,
+                "27_06_01-27_07_01": 1
+            },
+            "maxCount": 65
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 56,
+                "true": 9
+            },
+            "maxCount": 65
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "scores": {
+                "Überwachung, Wartung Verkehrsinfrastruktur": 14945305
+            },
+            "maxCount": 65
+        }
+    }
+}

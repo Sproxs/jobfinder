@@ -1,0 +1,532 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter/in zum/zur Bodenleger/in (m/w/d)",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-23"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Gewerbepark",
+                        "hausnummer": "9",
+                        "plz": "86738",
+                        "ort": "Deiningen",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.8647494,
+                    "laenge": 10.5786162
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-23"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-23",
+            "aenderungsdatum": "2026-11-23T06:40:00.346",
+            "hauptberuf": "Bodenleger/in",
+            "firma": "Moll Parkett- und Fußbodentechnik",
+            "arbeitgeberKundennummerHash": "vbh7iDsfh0OmTP2oG3bDrZ8MfcpxsMF_LkmA0VaPn7U=",
+            "referenznummer": "10000-1208743141-S",
+            "alleBerufe": [
+                "Bodenleger/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 46,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "stunde": 11
+            },
+            "maxCount": 46
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 35,
+                "3": 10
+            },
+            "maxCount": 46
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 46
+            },
+            "maxCount": 46
+        },
+        "behinderung": {
+            "counts": {
+                "false": 18
+            },
+            "maxCount": 46
+        },
+        "pav": {
+            "counts": {
+                "false": 43,
+                "true": 3
+            },
+            "maxCount": 46
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Bodenleger/in": 24,
+                "Helfer/in - Bodenverlegung": 15,
+                "Estrichleger/in": 4,
+                "Fliesen-, Platten- und Mosaikleger/in": 10,
+                "Ausbaufacharbeiter/in - Fliesen-, Platten- und Mosaikarbeiten": 4,
+                "Helfer/in - Ausbau": 12,
+                "Parkettleger/in": 5,
+                "Trockenbaumonteur/in": 3,
+                "Helfer/in - Hochbau": 4,
+                "Maurer/in": 3,
+                "Tischler/in": 3
+            },
+            "scores": {
+                "Bodenleger/in": 2200344,
+                "Helfer/in - Bodenverlegung": 1618842,
+                "Estrichleger/in": 389849,
+                "Fliesen-, Platten- und Mosaikleger/in": 261685,
+                "Ausbaufacharbeiter/in - Fliesen-, Platten- und Mosaikarbeiten": 258761,
+                "Helfer/in - Ausbau": 221007,
+                "Parkettleger/in": 202412,
+                "Trockenbaumonteur/in": 26019,
+                "Helfer/in - Hochbau": 22888,
+                "Maurer/in": 8084,
+                "Tischler/in": 4214
+            },
+            "maxCount": 46
+        },
+        "arbeitsort": {
+            "counts": {
+                "Ahrensfelde bei Berlin": 1,
+                "Albstadt, Württemberg": 1,
+                "Amt Wachsenburg": 1,
+                "Augsburg, Bayern": 1,
+                "Bad Neuenahr-Ahrweiler": 1,
+                "Bad Schwartau": 1,
+                "Bentwisch bei Rostock": 1,
+                "Berlin": 1,
+                "Büsum": 1,
+                "Chemnitz, Sachsen": 1,
+                "Dachau": 1,
+                "Darmstadt": 1,
+                "Deiningen": 1,
+                "Dülmen": 1,
+                "Elmenhorst/Lichtenhagen": 1,
+                "Eslohe (Sauerland)": 1,
+                "Euskirchen": 1,
+                "Falkenberg, Elster": 1,
+                "Feuchtwangen": 1,
+                "Forstinning": 1,
+                "Frankfurt am Main": 1,
+                "Gerbstedt": 1,
+                "Göppingen": 1,
+                "Gütersloh": 1,
+                "Hamburg": 1,
+                "Hankensbüttel": 1,
+                "Hannover": 1,
+                "Heilbad Heiligenstadt": 1,
+                "Heilbronn, Neckar": 1,
+                "Hürth, Rheinland": 1,
+                "Kemmern": 1,
+                "Kitzingen": 1,
+                "Königsee": 1,
+                "Lohr am Main": 1,
+                "Lübeck": 1,
+                "Marl, Westfalen": 1,
+                "Monheim am Rhein": 1,
+                "Neusitz, Mittelfranken": 1,
+                "Norderstedt": 1,
+                "Oer-Erkenschwick": 1,
+                "Römerberg, Pfalz": 1,
+                "Rümpel": 1,
+                "Schöneiche bei Berlin": 1,
+                "Seulingen": 1,
+                "Straubing": 1,
+                "Waren (Müritz)": 1,
+                "Weilmünster": 1,
+                "Weimar, Thüringen": 1,
+                "Wolfenbüttel, Niedersachsen": 1,
+                "Würzburg": 1,
+                "Zerbst/Anhalt": 1
+            },
+            "maxCount": 46
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 3,
+                "28": 6,
+                "7": 3,
+                "alle": 46
+            },
+            "maxCount": 46
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 46,
+                "1": 46,
+                "11": 46,
+                "12": 46,
+                "2": 46,
+                "3": 46,
+                "4": 46,
+                "5": 46,
+                "6": 46
+            },
+            "maxCount": 46
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "04895": 1,
+                "06347": 1,
+                "07426": 1,
+                "09116": 1,
+                "13088": 1,
+                "15566": 1,
+                "16356": 1,
+                "17192": 1,
+                "18107": 1,
+                "18182": 1,
+                "21075": 1,
+                "22041": 1,
+                "22393": 1,
+                "22848": 1,
+                "23556": 1,
+                "23611": 1,
+                "23843": 1,
+                "25761": 1,
+                "29386": 1,
+                "30159": 1,
+                "30459": 1,
+                "33330": 1,
+                "35789": 1,
+                "37136": 1,
+                "37308": 1,
+                "38300": 1,
+                "39261": 1,
+                "40789": 1,
+                "45739": 1,
+                "45772": 1,
+                "48249": 1,
+                "50354": 1,
+                "53474": 1,
+                "53879": 1,
+                "59889": 1,
+                "60313": 1,
+                "64293": 1,
+                "67354": 1,
+                "72458": 1,
+                "73037": 1,
+                "74078": 1,
+                "85221": 1,
+                "85661": 1,
+                "86165": 1,
+                "86738": 1,
+                "91555": 1,
+                "91616": 1,
+                "96164": 1,
+                "97070": 1,
+                "97318": 1,
+                "97816": 1,
+                "99334": 1,
+                "99427": 1
+            },
+            "maxCount": 46
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 172": 1,
+                "Arbeitgeber 230": 3,
+                "Arbeitgeber 406": 1,
+                "Arbeitgeber 793": 1,
+                "Arbeitgeber 1202": 1,
+                "Arbeitgeber 1359": 1,
+                "Arbeitgeber 2136": 1,
+                "Arbeitgeber 2350": 1,
+                "Arbeitgeber 2394": 1,
+                "Arbeitgeber 2735": 1,
+                "Arbeitgeber 2870": 1,
+                "Arbeitgeber 2901": 1,
+                "Arbeitgeber 3126": 1,
+                "Arbeitgeber 3286": 1,
+                "Arbeitgeber 3304": 1,
+                "Arbeitgeber 3343": 5,
+                "Arbeitgeber 3563": 1,
+                "Arbeitgeber 3676": 3,
+                "Arbeitgeber 3710": 1,
+                "Arbeitgeber 4064": 1,
+                "Arbeitgeber 4187": 1,
+                "Arbeitgeber 4295": 1,
+                "Arbeitgeber 4533": 1,
+                "Arbeitgeber 4534": 1,
+                "Arbeitgeber 4659": 1,
+                "Arbeitgeber 4925": 1,
+                "Arbeitgeber 5024": 1,
+                "Arbeitgeber 5033": 1,
+                "Arbeitgeber 5065": 1,
+                "Arbeitgeber 5070": 1,
+                "Arbeitgeber 5164": 1,
+                "Arbeitgeber 5165": 1,
+                "Arbeitgeber 5235": 1,
+                "Arbeitgeber 5319": 1,
+                "Arbeitgeber 2471": 1,
+                "Arbeitgeber 5365": 1,
+                "Arbeitgeber 5669": 1,
+                "Arbeitgeber 5671": 1
+            },
+            "maxCount": 46
+        },
+        "beruf": {
+            "counts": {
+                "Ausbaufacharbeiter/in (ohne Angabe des Schwerpunkts)": 1,
+                "Ausbaufacharbeiter/in - Estricharbeiten": 1,
+                "Ausbaufacharbeiter/in - Fliesen-, Platten- und Mosaikarbeiten": 4,
+                "Ausbaufacharbeiter/in - Trockenbauarbeiten": 1,
+                "Bauten- und Objektbeschichter/in": 1,
+                "Betonsanierer/in": 2,
+                "Bodenleger/in": 24,
+                "Elektroinstallateur/in": 1,
+                "Estrichleger/in": 4,
+                "Fachkraft - Trockenbau": 1,
+                "Fliesen-, Platten- und Mosaikleger/in": 10,
+                "Fliesen-, Platten- und Mosaiklegermeister/in/Bachelor Professional im Fliesen-, Platten- und Mosaikleger-Handwerk": 1,
+                "Helfer/in - Ausbau": 12,
+                "Helfer/in - Bodenverlegung": 15,
+                "Helfer/in - Hochbau": 4,
+                "Helfer/in - Holz, Flechtwaren": 1,
+                "Helfer/in - Malerei, Lackiererei": 1,
+                "Helfer/in - Naturstein- und Mineralaufbereitung, Baustoffherstellung": 1,
+                "Helfer/in - Tiefbau": 2,
+                "Kundendienstmonteur/in, -techniker/in": 1,
+                "Lackierer/in - Holz und Metall": 1,
+                "Maler/in und Lackierer/in - Bauten- und Korrosionsschutz": 1,
+                "Maler/in und Lackierer/in - Maler/in": 2,
+                "Maler/in und Tapezierer/in": 1,
+                "Maurer/in": 3,
+                "Parkettleger/in": 5,
+                "Raumausstatter/in - Boden": 1,
+                "Steinmetz/in und Steinbildhauer/in - Steinmetzarbeiten": 1,
+                "Stuckateur/in": 1,
+                "Tischler/in": 3,
+                "Trockenbaumonteur/in": 3
+            },
+            "maxCount": 46
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 46
+            },
+            "maxCount": 46
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 31,
+                "true": 15
+            },
+            "maxCount": 46
+        },
+        "branche": {
+            "counts": {
+                "1": 28,
+                "15": 1,
+                "22": 1,
+                "23": 1,
+                "27": 3,
+                "28": 5,
+                "6": 1,
+                "8": 2,
+                "9": 4
+            },
+            "maxCount": 46
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 2,
+                "tz": 8,
+                "vz": 45
+            },
+            "maxCount": 46
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 43,
+                "26_11_01-26_12_01": 34,
+                "26_12_01-27_01_01": 3
+            },
+            "maxCount": 46
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 41,
+                "true": 5
+            },
+            "maxCount": 46
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Bodenverlegung": 46
+            },
+            "scores": {
+                "Bodenverlegung": 3336410
+            },
+            "maxCount": 46
+        }
+    }
+}

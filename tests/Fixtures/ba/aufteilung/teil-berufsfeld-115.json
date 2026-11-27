@@ -1,0 +1,524 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter Milchviehhaltung (m/w/d)",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitSchichtNachtWochenende": true,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": false,
+            "arbeitszeitTeilzeitVormittag": false,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-27"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Obere Str.",
+                        "hausnummer": "15",
+                        "plz": "02899",
+                        "ort": "Schönau-Berzdorf",
+                        "region": "SACHSEN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 51.0391889,
+                    "laenge": 14.8801703
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-27"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-27",
+            "aenderungsdatum": "2026-11-27T11:45:03.039",
+            "hauptberuf": "Tierwirt/in - Rinderhaltung",
+            "firma": "Milchland Schönau GbR OT Kiesdorf",
+            "arbeitgeberKundennummerHash": "l5Qh-ma9KQtb_INrdTiq2HimSFXHCw4F1R9n3dKhkjU=",
+            "referenznummer": "10001-1004080733-S",
+            "alleBerufe": [
+                "Tierwirt/in - Rinderhaltung"
+            ]
+        }
+    ],
+    "maxErgebnisse": 59,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "stunde": 8
+            },
+            "maxCount": 59
+        },
+        "befristung": {
+            "counts": {
+                "1": 1,
+                "2": 48,
+                "3": 10
+            },
+            "maxCount": 59
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 58,
+                "true": 1
+            },
+            "maxCount": 59
+        },
+        "behinderung": {
+            "counts": {
+                "false": 18
+            },
+            "maxCount": 59
+        },
+        "pav": {
+            "counts": {
+                "false": 59
+            },
+            "maxCount": 59
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Tierwirt/in - Rinderhaltung": 37,
+                "Helfer/in - Nutztierhaltung": 17,
+                "Melker/in": 11,
+                "Fütterer/Fütterin - Tierwirtschaft": 3,
+                "Tierwirt/in - Geflügelhaltung": 6,
+                "Helfer/in - Landwirtschaft": 17,
+                "Landwirt/in": 19,
+                "Tierwirt/in - Schweinehaltung": 4,
+                "Helfer/in - Tierpflege": 3
+            },
+            "scores": {
+                "Tierwirt/in - Rinderhaltung": 12644480,
+                "Helfer/in - Nutztierhaltung": 4990001,
+                "Melker/in": 4701638,
+                "Fütterer/Fütterin - Tierwirtschaft": 1462489,
+                "Tierwirt/in - Geflügelhaltung": 1413750,
+                "Helfer/in - Landwirtschaft": 1255982,
+                "Landwirt/in": 1059343,
+                "Tierwirt/in - Schweinehaltung": 805230,
+                "Helfer/in - Tierpflege": 186619
+            },
+            "maxCount": 59
+        },
+        "arbeitsort": {
+            "counts": {
+                "Althüttendorf": 1,
+                "Bad Lobenstein": 1,
+                "Bandenitz": 1,
+                "Bautzen, Sachsen": 1,
+                "Bengerstorf": 1,
+                "Biberach an der Riß": 1,
+                "Borkow": 1,
+                "Born am Darß": 1,
+                "Carmzow-Wallmow": 1,
+                "Domsühl": 1,
+                "Dummerstorf": 1,
+                "Ehra-Lessien": 1,
+                "Fintel": 1,
+                "Freyburg (Unstrut)": 1,
+                "Friedrichswalde bei Eberswalde": 1,
+                "Gadebusch": 1,
+                "Galenbeck bei Schönhausen, Mecklenb.": 1,
+                "Goldenstädt": 1,
+                "Golßen": 1,
+                "Grabfeld": 1,
+                "Grockstädt": 1,
+                "Großenkneten": 1,
+                "Hannover": 1,
+                "Harth-Pöllnitz": 4,
+                "Ilmenau, Thüringen": 1,
+                "Itzehoe": 1,
+                "Kaarßen": 1,
+                "Kammerstein": 1,
+                "Klein Zecher": 1,
+                "Könnern": 1,
+                "Leipzig": 1,
+                "Leutenberg, Thüringen": 1,
+                "Löbau": 1,
+                "Lübesse": 1,
+                "Mildenau": 1,
+                "Münchenbernsdorf": 1,
+                "Neuzelle": 1,
+                "Osterburg (Altmark)": 2,
+                "Parchim": 1,
+                "Parey, Elbe": 1,
+                "Rechenberg-Bienenmühle": 1,
+                "Roduchelstorf": 1,
+                "Schönau-Berzdorf": 1,
+                "Schönewalde bei Herzberg, Elster": 1,
+                "Steinfeld (Oldenburg)": 1,
+                "Theuma": 1,
+                "Torgau": 4,
+                "Trebbin": 2,
+                "Unterwellenborn": 1,
+                "Werne": 1,
+                "Wettin-Löbejün": 1,
+                "Wilsdruff": 1
+            },
+            "maxCount": 59
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 2,
+                "1": 2,
+                "14": 6,
+                "28": 10,
+                "7": 2,
+                "alle": 59
+            },
+            "maxCount": 59
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 59,
+                "1": 59,
+                "11": 59,
+                "12": 59,
+                "2": 59,
+                "3": 59,
+                "4": 59,
+                "5": 59,
+                "6": 59
+            },
+            "maxCount": 59
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01723": 1,
+                "02625": 1,
+                "02708": 1,
+                "02899": 1,
+                "04105": 1,
+                "04861": 4,
+                "04916": 1,
+                "06193": 1,
+                "06268": 1,
+                "06420": 1,
+                "06632": 1,
+                "07333": 1,
+                "07338": 1,
+                "07356": 1,
+                "07570": 4,
+                "07589": 1,
+                "08541": 1,
+                "09456": 1,
+                "09623": 1,
+                "14959": 2,
+                "15898": 1,
+                "15938": 1,
+                "16247": 1,
+                "17099": 1,
+                "17291": 1,
+                "18196": 1,
+                "18375": 1,
+                "19077": 1,
+                "19079": 1,
+                "19205": 1,
+                "19230": 1,
+                "19258": 1,
+                "19273": 1,
+                "19370": 1,
+                "19374": 1,
+                "19406": 1,
+                "23883": 1,
+                "23923": 1,
+                "25524": 1,
+                "26197": 1,
+                "27389": 1,
+                "30559": 1,
+                "38468": 1,
+                "39317": 1,
+                "39606": 2,
+                "49439": 1,
+                "59368": 1,
+                "88400": 1,
+                "91126": 1,
+                "98631": 1,
+                "98693": 1
+            },
+            "maxCount": 59
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 78": 1,
+                "Arbeitgeber 127": 1,
+                "Arbeitgeber 138": 1,
+                "Arbeitgeber 425": 2,
+                "Arbeitgeber 428": 1,
+                "Arbeitgeber 429": 1,
+                "Arbeitgeber 431": 2,
+                "Arbeitgeber 433": 4,
+                "Arbeitgeber 435": 1,
+                "Arbeitgeber 438": 1,
+                "Arbeitgeber 439": 1,
+                "Arbeitgeber 440": 1,
+                "Arbeitgeber 441": 1,
+                "Arbeitgeber 442": 1,
+                "Arbeitgeber 443": 1,
+                "Arbeitgeber 446": 1,
+                "Arbeitgeber 450": 1,
+                "Arbeitgeber 451": 1,
+                "Arbeitgeber 452": 1,
+                "Arbeitgeber 928": 1,
+                "Arbeitgeber 1345": 1,
+                "Arbeitgeber 1914": 4,
+                "Arbeitgeber 2066": 2,
+                "Arbeitgeber 2984": 1,
+                "Arbeitgeber 3017": 1,
+                "Arbeitgeber 3153": 1,
+                "Arbeitgeber 3249": 1,
+                "Arbeitgeber 3493": 1,
+                "Arbeitgeber 3663": 1,
+                "Arbeitgeber 3775": 1,
+                "Arbeitgeber 4015": 1,
+                "Arbeitgeber 4017": 1,
+                "Arbeitgeber 4087": 1,
+                "Arbeitgeber 4283": 1,
+                "Arbeitgeber 4736": 1,
+                "Arbeitgeber 4769": 1,
+                "Arbeitgeber 4775": 1,
+                "Arbeitgeber 4866": 1,
+                "Arbeitgeber 4902": 1,
+                "Arbeitgeber 5265": 1,
+                "Arbeitgeber 5287": 1,
+                "Arbeitgeber 5329": 1,
+                "Arbeitgeber 5334": 1,
+                "Arbeitgeber 5463": 1,
+                "Arbeitgeber 5540": 1,
+                "Arbeitgeber 5624": 1,
+                "Arbeitgeber 5643": 2,
+                "Arbeitgeber 5824": 1,
+                "Arbeitgeber 5837": 1
+            },
+            "maxCount": 59
+        },
+        "beruf": {
+            "counts": {
+                "Agrarwissenschaftler/in": 1,
+                "Futtermeister/in": 1,
+                "Fütterer/Fütterin - Tierwirtschaft": 3,
+                "Helfer/in - Landwirtschaft": 17,
+                "Helfer/in - Nutztierhaltung": 17,
+                "Helfer/in - Tierpflege": 3,
+                "Landwirt/in": 19,
+                "Melker/in": 11,
+                "Stall-/Herdenmanager/in": 1,
+                "Tierwirt/in - Geflügelhaltung": 6,
+                "Tierwirt/in - Rinderhaltung": 37,
+                "Tierwirt/in - Schweinehaltung": 4,
+                "Tierwirtschaftsmeister/in - Geflügelhaltung": 1
+            },
+            "maxCount": 59
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 1
+            },
+            "maxCount": 59
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 59
+            },
+            "maxCount": 59
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 30,
+                "true": 29
+            },
+            "maxCount": 59
+        },
+        "branche": {
+            "counts": {
+                "12": 51,
+                "13": 2,
+                "17": 1,
+                "25": 1,
+                "28": 1,
+                "7": 1,
+                "9": 1
+            },
+            "maxCount": 59
+        },
+        "arbeitszeit": {
+            "counts": {
+                "snw": 25,
+                "tz": 16,
+                "vz": 55
+            },
+            "maxCount": 59
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 57,
+                "26_11_01-26_12_01": 48,
+                "26_12_01-27_01_01": 2
+            },
+            "maxCount": 59
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 58,
+                "true": 1
+            },
+            "maxCount": 59
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Tierwirtschaft": 59
+            },
+            "scores": {
+                "Tierwirtschaft": 20703494
+            },
+            "maxCount": 59
+        }
+    }
+}

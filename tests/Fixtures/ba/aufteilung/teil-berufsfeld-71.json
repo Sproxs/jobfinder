@@ -1,0 +1,363 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Wissenschaftliche*n Mitarbeiter*in (m/w/d)",
+            "quereinstiegGeeignet": false,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": false,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": false,
+            "eintrittszeitraum": {
+                "von": "2027-01-01"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "BEFRISTET",
+            "befristungInMonaten": 12,
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "plz": "79106",
+                        "ort": "Freiburg im Breisgau",
+                        "region": "BADEN_WUERTTEMBERG",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.0050354,
+                    "laenge": 7.8394474
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-19"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-19",
+            "aenderungsdatum": "2026-11-23T12:40:26.055",
+            "hauptberuf": "Statistiker/in",
+            "firma": "Uniklinikum Freiburg",
+            "arbeitgeberKundennummerHash": "BJCHLJFT2cUxqtUuxPBddOnrcUcKEG9GVUb8AwNzJ2A=",
+            "referenznummer": "14036-0005680fef4001-S",
+            "alleBerufe": [
+                "Statistiker/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 10,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 2
+            },
+            "maxCount": 10
+        },
+        "befristung": {
+            "counts": {
+                "1": 7,
+                "2": 1,
+                "3": 2
+            },
+            "maxCount": 10
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 10
+            },
+            "maxCount": 10
+        },
+        "behinderung": {
+            "counts": {
+                "false": 8
+            },
+            "maxCount": 10
+        },
+        "pav": {
+            "counts": {
+                "false": 10
+            },
+            "maxCount": 10
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Mathematiker/in": 6
+            },
+            "scores": {
+                "Mathematiker/in": 22830385
+            },
+            "maxCount": 10
+        },
+        "arbeitsort": {
+            "counts": {
+                "Cottbus": 1,
+                "Freiburg im Breisgau": 1,
+                "Kassel, Hessen": 1,
+                "Magdeburg": 2,
+                "Paderborn": 1,
+                "Wiesbaden": 1,
+                "Wuppertal": 1
+            },
+            "maxCount": 10
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 6,
+                "28": 10,
+                "7": 3,
+                "alle": 10
+            },
+            "maxCount": 10
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 10,
+                "1": 10,
+                "11": 10,
+                "12": 10,
+                "2": 10,
+                "3": 10,
+                "4": 10,
+                "5": 10,
+                "6": 10
+            },
+            "maxCount": 10
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "03046": 1,
+                "33098": 1,
+                "34125": 1,
+                "39106": 2,
+                "42119": 1,
+                "65189": 1,
+                "79106": 1
+            },
+            "maxCount": 10
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 1088": 1,
+                "Arbeitgeber 1264": 1,
+                "Arbeitgeber 4016": 2,
+                "Arbeitgeber 4463": 2,
+                "Arbeitgeber 5163": 1,
+                "Arbeitgeber 5376": 1,
+                "Arbeitgeber 5389": 1,
+                "Arbeitgeber 5393": 1
+            },
+            "maxCount": 10
+        },
+        "beruf": {
+            "counts": {
+                "Mathematiker/in": 6,
+                "Risikoanalytiker/in (Versicherung)": 2,
+                "Statistiker/in": 2
+            },
+            "maxCount": 10
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 1
+            },
+            "maxCount": 10
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 10
+            },
+            "maxCount": 10
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 10
+            },
+            "maxCount": 10
+        },
+        "branche": {
+            "counts": {
+                "18": 1,
+                "4": 6,
+                "6": 2,
+                "7": 1
+            },
+            "maxCount": 10
+        },
+        "arbeitszeit": {
+            "counts": {
+                "tz": 4,
+                "vz": 5
+            },
+            "maxCount": 10
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 3,
+                "26_11_01-26_12_01": 3,
+                "27_01_01-27_02_01": 1,
+                "27_02_01-27_03_01": 3,
+                "27_03_01-27_04_01": 1,
+                "27_04_01-27_05_01": 2
+            },
+            "maxCount": 10
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 10
+            },
+            "maxCount": 10
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Mathematik und Statistik": 10
+            },
+            "scores": {
+                "Mathematik und Statistik": 53777696
+            },
+            "maxCount": 10
+        }
+    }
+}

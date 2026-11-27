@@ -230,6 +230,84 @@ final class BaAufteilungTest extends TestCase
         self::assertSame('Teilabfrage befristung=1: Seitenlimit von 1 Seiten erreicht (1 von 6000 Anzeigen)', $ergebnis->unvollstaendigWeil());
     }
 
+    /**
+     * „Mitarbeiter“ deutschlandweit mit den echten Antworten aus `app:ba:probe-aufteilung` (39.720 Treffer):
+     * Zerlegt wird nach `befristung`, die beiden Teilabfragen über 10.000 (`befristung=2` und `=3`) weiter nach
+     * `berufsfeld`. Abfragen ohne eigene Fixture (`befristung=<b>&berufsfeld=<f>`) antworten mit der Zählung der
+     * Facette `berufsfeld` in `teil-befristung-<b>.json`; die eine kombinierte Teilabfrage, die live abgefragt wurde,
+     * liefert `kombiniert.json`. Ab Seite 2 ist jede Seite leer, die Teilabfrage damit vollständig gelesen.
+     */
+    public function testZerlegtDieEchteAbfrageVollstaendig(): void
+    {
+        $verzeichnis = \dirname(__DIR__, 2).'/Fixtures/ba/aufteilung';
+        $json = static function (string $datei) use ($verzeichnis): array {
+            $daten = json_decode((string) file_get_contents($verzeichnis.'/'.$datei), true, flags: \JSON_THROW_ON_ERROR);
+            self::assertIsArray($daten);
+
+            return $daten;
+        };
+        $kombiniert = self::wert($json('aufteilung.json'), 'kombiniert', 'filter');
+        self::assertIsArray($kombiniert);
+
+        $this->jobsuche = new BaJobsucheAttrappe(static function (string $pfad) use ($json, $kombiniert): array {
+            parse_str((string) parse_url($pfad, \PHP_URL_QUERY), $parameter);
+            $befristung = $parameter['befristung'] ?? null;
+            $berufsfeld = $parameter['berufsfeld'] ?? null;
+
+            if (null === $befristung && null === $berufsfeld) {
+                $antwort = $json('gesamt.json');
+            } elseif (\is_string($befristung) && null === $berufsfeld) {
+                $antwort = $json('teil-befristung-'.$befristung.'.json');
+            } elseif (['befristung' => $befristung, 'berufsfeld' => $berufsfeld] === $kombiniert) {
+                $antwort = $json('kombiniert.json');
+            } elseif (\is_string($befristung) && \is_string($berufsfeld)) {
+                $zaehlung = self::wert($json('teil-befristung-'.$befristung.'.json'), 'facetten', 'berufsfeld', 'counts', $berufsfeld);
+                self::assertIsInt($zaehlung, $pfad);
+                $antwort = ['maxErgebnisse' => $zaehlung, 'ergebnisliste' => [['referenznummer' => $befristung.'/'.$berufsfeld]]];
+            } else {
+                throw new \LogicException('Unerwartete Abfrage: '.$pfad);
+            }
+            if ('1' !== ($parameter['page'] ?? null)) {
+                unset($antwort['ergebnisliste']);
+            }
+
+            return [200, json_encode($antwort, \JSON_THROW_ON_ERROR), 'application/json'];
+        });
+
+        $ergebnis = $this->aufteilung()->suchen(self::abfrage(), 100);
+
+        $berufsfelder = static fn (string $befristung): int => \count(array_filter(
+            (array) self::wert($json('teil-befristung-'.$befristung.'.json'), 'facetten', 'berufsfeld', 'counts'),
+            static fn (mixed $anzahl): bool => \is_int($anzahl) && $anzahl > 0,
+        ));
+        self::assertNull($ergebnis->unvollstaendigWeil());
+        self::assertTrue($ergebnis->vollstaendig);
+        self::assertSame(39720, $ergebnis->maxErgebnisse);
+        // 3 nach befristung, darunter befristung=2 und =3 je einmal pro Berufsfeld mit Treffern
+        self::assertSame(3 + $berufsfelder('2') + $berufsfelder('3'), $ergebnis->teilabfragen);
+        self::assertGreaterThan(200, $ergebnis->teilabfragen);
+        // Anzeigen kommen nur aus Teilabfragen bis 10.000 Treffer: befristung=1 und die Berufsfelder darunter
+        self::assertCount(1 + $berufsfelder('2') + $berufsfelder('3'), $ergebnis->anzeigen);
+        self::assertContains(self::wert($json('kombiniert.json'), 'ergebnisliste', 0, 'referenznummer'), self::nummern($ergebnis->anzeigen));
+        self::assertContains(self::wert($json('teil-befristung-1.json'), 'ergebnisliste', 0, 'referenznummer'), self::nummern($ergebnis->anzeigen));
+        self::assertNotContains(self::wert($json('gesamt.json'), 'ergebnisliste', 0, 'referenznummer'), self::nummern($ergebnis->anzeigen));
+    }
+
+    /**
+     * Wert an einem Pfad in verschachtelten Arrays, null wenn es ihn nicht gibt.
+     */
+    private static function wert(mixed $daten, int|string ...$pfad): mixed
+    {
+        foreach ($pfad as $schluessel) {
+            if (!\is_array($daten)) {
+                return null;
+            }
+            $daten = $daten[$schluessel] ?? null;
+        }
+
+        return $daten;
+    }
+
     private function aufteilung(): BaAufteilung
     {
         return new BaAufteilung(new BaSuche($this->jobsuche, 10, 100));

@@ -1,0 +1,469 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter für Trassenpflege- und Forstwirtschaft",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-25"
+            },
+            "verguetungsangabe": "STUNDENLOHN",
+            "artDerVerguetung": "GEHALTSSPANNE",
+            "gehaltsspanneVon": 18,
+            "gehaltsspanneBis": 20,
+            "vertragsdauer": "UNBEFRISTET",
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Braunauer Str.",
+                        "hausnummer": "1a",
+                        "plz": "84371",
+                        "ort": "Triftern",
+                        "region": "BAYERN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 48.377097979,
+                    "laenge": 12.956363043
+                }
+            ],
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-25"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-25",
+            "aenderungsdatum": "2026-11-25T08:36:26.171",
+            "hauptberuf": "Forstwirt/in",
+            "firma": "Maier Lohn- und Forstbetrieb GmbH & Co. KG",
+            "arbeitgeberKundennummerHash": "7gnS8zUhqls3BQi-dNu1gAGwxe2wNQPdS3kZW4I2svg=",
+            "referenznummer": "10001-1004065542-S",
+            "alleBerufe": [
+                "Forstwirt/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 29,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "verguetung": {
+            "counts": {
+                "jahr": 1,
+                "stunde": 1
+            },
+            "maxCount": 29
+        },
+        "befristung": {
+            "counts": {
+                "1": 5,
+                "2": 22,
+                "3": 2
+            },
+            "maxCount": 29
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 29
+            },
+            "maxCount": 29
+        },
+        "behinderung": {
+            "counts": {
+                "false": 13
+            },
+            "maxCount": 29
+        },
+        "pav": {
+            "counts": {
+                "false": 29
+            },
+            "maxCount": 29
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 248,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 380,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "topberuf": {
+            "counts": {
+                "Forstwirt/in": 16,
+                "Natur- und Landschaftspfleger/in": 5,
+                "Helfer/in - Forstwirtschaft": 6,
+                "Landschaftsökologe/-ökologin": 3,
+                "Baumpfleger/in": 3,
+                "Gärtner/in - Garten- und Landschaftsbau": 8,
+                "Garten-/Landschaftsgestalter/in": 3,
+                "Helfer/in - Gartenbau": 5
+            },
+            "scores": {
+                "Forstwirt/in": 7137204,
+                "Natur- und Landschaftspfleger/in": 5166869,
+                "Helfer/in - Forstwirtschaft": 2700367,
+                "Landschaftsökologe/-ökologin": 1745155,
+                "Baumpfleger/in": 357017,
+                "Gärtner/in - Garten- und Landschaftsbau": 162264,
+                "Garten-/Landschaftsgestalter/in": 121538,
+                "Helfer/in - Gartenbau": 113892
+            },
+            "maxCount": 29
+        },
+        "arbeitsort": {
+            "counts": {
+                "Bad Sülze": 1,
+                "Brandis bei Wurzen": 1,
+                "Böbingen an der Rems": 1,
+                "Cunewalde": 1,
+                "Darmstadt": 1,
+                "Dreieich": 1,
+                "Eppertshausen": 1,
+                "Erfurt": 1,
+                "Essen, Ruhr": 1,
+                "Gohrisch": 1,
+                "Grabow, Mecklenburg": 1,
+                "Großhansdorf": 1,
+                "Göttingen": 1,
+                "Hachenburg": 1,
+                "Hamburg": 1,
+                "Hamminkeln": 1,
+                "Henfenfeld": 1,
+                "Homburg, Saar": 1,
+                "Hungen": 1,
+                "Kappel-Grafenhausen": 1,
+                "Magdeburg": 1,
+                "Melchow": 1,
+                "Nordhausen, Thüringen": 1,
+                "Northeim": 2,
+                "Offenburg": 1,
+                "Ostseebad Binz": 1,
+                "Pirna": 1,
+                "Romrod": 1,
+                "Schildau, Gneisenaustadt": 1,
+                "Tornesch": 1,
+                "Triftern": 1,
+                "Wesendorf, Niedersachsen": 1
+            },
+            "maxCount": 29
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "0": 1,
+                "1": 1,
+                "14": 5,
+                "28": 11,
+                "7": 3,
+                "alle": 29
+            },
+            "maxCount": 29
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 29,
+                "1": 29,
+                "11": 29,
+                "12": 29,
+                "2": 29,
+                "3": 29,
+                "4": 29,
+                "5": 29,
+                "6": 29
+            },
+            "maxCount": 29
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "01796": 1,
+                "01824": 1,
+                "02733": 1,
+                "04821": 1,
+                "04889": 1,
+                "16230": 1,
+                "18334": 1,
+                "18609": 1,
+                "19300": 1,
+                "21031": 1,
+                "22927": 1,
+                "25436": 1,
+                "29392": 1,
+                "35410": 1,
+                "36329": 1,
+                "37073": 1,
+                "37154": 2,
+                "39114": 1,
+                "45127": 1,
+                "46499": 1,
+                "57627": 1,
+                "63303": 1,
+                "64289": 1,
+                "64859": 1,
+                "66424": 1,
+                "73560": 1,
+                "77652": 1,
+                "77966": 1,
+                "84371": 1,
+                "91239": 1,
+                "99085": 1,
+                "99734": 1
+            },
+            "maxCount": 29
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 146": 1,
+                "Arbeitgeber 664": 1,
+                "Arbeitgeber 1162": 1,
+                "Arbeitgeber 1163": 1,
+                "Arbeitgeber 2652": 1,
+                "Arbeitgeber 2787": 1,
+                "Arbeitgeber 2834": 1,
+                "Arbeitgeber 2837": 1,
+                "Arbeitgeber 3059": 1,
+                "Arbeitgeber 3119": 1,
+                "Arbeitgeber 3179": 1,
+                "Arbeitgeber 3684": 2,
+                "Arbeitgeber 4002": 2,
+                "Arbeitgeber 4177": 1,
+                "Arbeitgeber 2471": 1,
+                "Arbeitgeber 4214": 1,
+                "Arbeitgeber 2481": 1,
+                "Arbeitgeber 4417": 1,
+                "Arbeitgeber 4426": 1,
+                "Arbeitgeber 4692": 1,
+                "Arbeitgeber 5116": 3,
+                "Arbeitgeber 5124": 1,
+                "Arbeitgeber 5267": 1,
+                "Arbeitgeber 5696": 1
+            },
+            "maxCount": 29
+        },
+        "beruf": {
+            "counts": {
+                "Agrarwirtschaftlich-technische/r Assistent/in": 1,
+                "Auslieferungsfahrer/in (nicht Verkaufsfahrer/in)": 1,
+                "Baumpfleger/in": 3,
+                "Betriebsschlosser/in": 1,
+                "Forstwirt/in": 16,
+                "Forstwirtschaftsmeister/in": 2,
+                "Förster/in (Hochschule)": 1,
+                "Garten-/Landschaftsgestalter/in": 3,
+                "Gärtner/in - Baumschule": 1,
+                "Gärtner/in - Garten- und Landschaftsbau": 8,
+                "Gärtnermeister/in - Baumschule": 1,
+                "Hausmeister/in": 1,
+                "Helfer/in - Forstwirtschaft": 6,
+                "Helfer/in - Gartenbau": 5,
+                "Helfer/in - Tiefbau": 1,
+                "Holzbearbeitungsmechaniker/in - Sägeindustrie": 1,
+                "Ingenieur/in - Landschaftsbau": 1,
+                "Landmaschinenmechaniker/in": 1,
+                "Landschaftsökologe/-ökologin": 3,
+                "Landwirt/in": 1,
+                "Natur- und Landschaftspfleger/in": 5,
+                "Techniker/in - Forsttechnik/Bachelor Professional in Technik": 1,
+                "Tourismuskaufmann/-frau (Privat- und Geschäftsreisen)": 2,
+                "Veranstaltungskaufmann/-frau": 2
+            },
+            "maxCount": 29
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 3
+            },
+            "maxCount": 29
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 29
+            },
+            "maxCount": 29
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 19,
+                "true": 10
+            },
+            "maxCount": 29
+        },
+        "branche": {
+            "counts": {
+                "1": 2,
+                "12": 13,
+                "18": 6,
+                "23": 2,
+                "25": 2,
+                "28": 1,
+                "29": 1,
+                "4": 1,
+                "9": 1
+            },
+            "maxCount": 29
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 1,
+                "tz": 15,
+                "vz": 24
+            },
+            "maxCount": 29
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 27,
+                "26_11_01-26_12_01": 26,
+                "27_01_01-27_02_01": 1
+            },
+            "maxCount": 29
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 28,
+                "true": 1
+            },
+            "maxCount": 29
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29
+            },
+            "scores": {
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 23454956
+            },
+            "maxCount": 29
+        }
+    }
+}

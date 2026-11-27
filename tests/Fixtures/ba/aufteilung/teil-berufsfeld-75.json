@@ -1,0 +1,463 @@
+{
+    "ergebnisliste": [
+        {
+            "stellenangebotsart": "ARBEIT",
+            "stellenangebotsTitel": "Mitarbeiter für das Labor (m/w/d)",
+            "quereinstiegGeeignet": true,
+            "arbeitszeitSchichtNachtWochenende": false,
+            "arbeitszeitTeilzeitAbend": true,
+            "arbeitszeitTeilzeitNachmittag": true,
+            "arbeitszeitTeilzeitVormittag": true,
+            "arbeitszeitTeilzeitFlexibel": false,
+            "arbeitszeitVollzeit": true,
+            "eintrittszeitraum": {
+                "von": "2026-11-25"
+            },
+            "verguetungsangabe": "KEINE_ANGABEN",
+            "vertragsdauer": "UNBEFRISTET",
+            "istGeringfuegigeBeschaeftigung": false,
+            "stellenlokationen": [
+                {
+                    "adresse": {
+                        "strasse": "Wittestr.",
+                        "hausnummer": "30P",
+                        "plz": "13509",
+                        "ort": "Berlin",
+                        "region": "BERLIN",
+                        "land": "DEUTSCHLAND"
+                    },
+                    "breite": 52.580478,
+                    "laenge": 13.2946229
+                }
+            ],
+            "homeofficemoeglich": false,
+            "veroeffentlichungszeitraum": {
+                "von": "2026-11-25"
+            },
+            "datumErsteVeroeffentlichung": "2026-11-25",
+            "aenderungsdatum": "2026-11-25T13:11:16.126",
+            "hauptberuf": "Medizinisch-technische/r Laboratoriumsassistent/in",
+            "firma": "Kleintierspezialisten Dres. Muster",
+            "arbeitgeberKundennummerHash": "jJMk0JRNg1hKkJ1hFyFP2zPRNNZTPCmHhnSWv0T89FM=",
+            "referenznummer": "10000-1208791602-S",
+            "alleBerufe": [
+                "Medizinisch-technische/r Laboratoriumsassistent/in"
+            ]
+        }
+    ],
+    "maxErgebnisse": 33,
+    "page": 1,
+    "size": 1,
+    "facetten": {
+        "befristung": {
+            "counts": {
+                "1": 3,
+                "2": 20,
+                "3": 10
+            },
+            "maxCount": 33
+        },
+        "externestellenboersen": {
+            "counts": {
+                "false": 23,
+                "true": 10
+            },
+            "maxCount": 33
+        },
+        "behinderung": {
+            "counts": {
+                "false": 15
+            },
+            "maxCount": 33
+        },
+        "berufsfeld": {
+            "counts": {
+                "Altenpflege": 110,
+                "Arzt- und Praxishilfe": 331,
+                "Aus- und Trockenbau, Isolierung, Zimmerei, Glaserei": 295,
+                "Bau- und Transportgeräteführung": 235,
+                "Bauplanung und -überwachung, Architektur": 117,
+                "Berg-, Tagebau und Sprengtechnik": 8,
+                "Bestattungswesen": 29,
+                "Biologie": 57,
+                "Bodenverlegung": 46,
+                "Buch- und Kunstantiquitäten, Musikfachhandel": 5,
+                "Bühnen- und Kostümbildnerei, Requisite": 2,
+                "Büro und Sekretariat": 2797,
+                "Chemie": 295,
+                "Drucktechnik, Buchbinderei": 112,
+                "Einkauf und Vertrieb": 1628,
+                "Elektrotechnik": 643,
+                "Energietechnik": 491,
+                "Ernährungs- und Gesundheitsberatung": 47,
+                "Erziehung, Sozialarbeit, Heilerziehungspflege": 667,
+                "Fahr- und Sportunterricht an außerschulischen Bildungseinrichtungen": 18,
+                "Fahrzeug-, Luft-, Raumfahrt- und Schiffbautechnik": 507,
+                "Fahrzeugführung im Eisenbahnverkehr": 2,
+                "Fahrzeugführung im Schiffsverkehr": 3,
+                "Fahrzeugführung im Straßenverkehr": 244,
+                "Farb- und Lacktechnik": 127,
+                "Feinwerk- und Werkzeugtechnik": 181,
+                "Fischwirtschaft": 3,
+                "Floristik": 9,
+                "Forstwirtschaft, Jagdwirtschaft, Landschaftspflege": 29,
+                "Fototechnik und Fotografie": 1,
+                "Gartenbau": 646,
+                "Gastronomie": 1992,
+                "Gebäudetechnik": 348,
+                "Geisteswissenschaften": 18,
+                "Geologie, Geografie und Meteorologie": 17,
+                "Geschäftsführung und Vorstand": 2,
+                "Gesellschaftswissenschaften": 83,
+                "Getränkeherstellung": 12,
+                "Gewerbe, Gesundheitsaufsicht, Desinfektion": 20,
+                "Handel": 391,
+                "Hauswirtschaft und Verbraucherberatung": 373,
+                "Hochbau": 316,
+                "Holzbe- und -verarbeitung": 417,
+                "Hotellerie": 679,
+                "Human- und Zahnmedizin": 8,
+                "IT-Netzwerktechnik, -Administration, -Organisation": 193,
+                "IT-Systemanalyse, -Anwendungsberatung und -Vertrieb": 322,
+                "Immobilienwirtschaft und Facility-Management": 209,
+                "Industrielle Glasherstellung": 79,
+                "Industrielle Keramikherstellung": 25,
+                "Informatik": 282,
+                "Innenarchitektur, Raumausstattung": 13,
+                "Kaufleute - Verkehr und Logistik": 639,
+                "Klempnerei, Sanitär-, Heizungs- und Klimatechnik": 295,
+                "Krankenpflege, Rettungsdienst und Geburtshilfe": 249,
+                "Kunsthandwerk und bildende Kunst": 2,
+                "Kunsthandwerkliche Keramik- und Glasgestaltung": 3,
+                "Kunsthandwerkliche Metallgestaltung": 20,
+                "Kunststoff- und Kautschukherstellung": 352,
+                "Körperpflege": 47,
+                "Lagerwirtschaft, Post und Zustellung, Güterumschlag": 3635,
+                "Landwirtschaft": 174,
+                "Lebensmittel- und Genussmittelherstellung": 432,
+                "Leder- und Pelzherstellung": 22,
+                "Lehr- und Forschungstätigkeit an Hochschulen": 457,
+                "Lehrtätigkeit an allgemeinbildenden Schulen": 17,
+                "Lehrtätigkeit an außerschulischen Bildungseinrichtungen": 18,
+                "Lehrtätigkeit berufsbildender Fächer und betriebliche Ausbildung": 19,
+                "Maler, Stuckateure, Bautenschutz": 187,
+                "Maschinenbau- und Betriebstechnik": 1449,
+                "Mathematik und Statistik": 10,
+                "Mechatronik und Automatisierungstechnik": 299,
+                "Medien-, Dokumentations- und Informationsdienste": 39,
+                "Medizin-, Orthopädie- und Rehatechnik": 91,
+                "Medizinisches Laboratorium": 33,
+                "Metallbau und Schweißtechnik": 587,
+                "Metallbearbeitung": 884,
+                "Metallerzeugung": 101,
+                "Metalloberflächenbehandlung": 170,
+                "Moderation und Unterhaltung": 6,
+                "Museumstechnik und -management": 3,
+                "Musikinstrumentenbau": 2,
+                "Naturstein- und Mineralaufbereitung, Baustoffherstellung": 70,
+                "Nichtärztliche Therapie und Heilkunde": 94,
+                "Objekt-, Personen-, Brandschutz, Arbeitssicherheit": 434,
+                "Papier- und Verpackungstechnik": 178,
+                "Personalwesen und -dienstleistung": 277,
+                "Pferdewirtschaft": 23,
+                "Pharmazie": 41,
+                "Physik": 83,
+                "Polizei- und Kriminaldienst, Gerichts- und Justizvollzug": 2,
+                "Produkt- und Industriedesign": 1,
+                "Psychologie, nichtärztliche Psychotherapie": 24,
+                "Rechnungswesen, Controlling und Revision": 1179,
+                "Rechtsberatung, -sprechung und -ordnung": 136,
+                "Redaktion und Journalismus": 27,
+                "Reinigung": 1017,
+                "Servicekräfte im Personenverkehr": 19,
+                "Softwareentwicklung und Programmierung": 32,
+                "Speisenzubereitung": 455,
+                "Sprach- und Literaturwissenschaften": 9,
+                "Steuerberatung": 186,
+                "Technische Forschung und Entwicklung": 19,
+                "Technische Mediengestaltung": 22,
+                "Technische Produktionsplanung und -steuerung": 1198,
+                "Technischer Betrieb des Eisenbahn-, Luft- und Schiffsverkehrs": 13,
+                "Technisches Zeichnen, Konstruktion und Modellbau": 94,
+                "Textiltechnik und -produktion": 59,
+                "Textilverarbeitung": 84,
+                "Theater-, Film- und Fernsehproduktion": 2,
+                "Theologie und Gemeindearbeit": 6,
+                "Tiefbau": 293,
+                "Tiermedizin und Tierheilkunde": 8,
+                "Tierpflege": 20,
+                "Tierwirtschaft": 59,
+                "Tourismus und Sport": 81,
+                "Umweltmanagement und -beratung": 42,
+                "Umweltschutztechnik": 6,
+                "Unternehmensorganisation und -strategie": 870,
+                "Unteroffiziere ohne Portepee": 1,
+                "Ver- und Entsorgung": 524,
+                "Veranstaltungs-, Kamera-, Tontechnik": 16,
+                "Veranstaltungsservice und -management": 51,
+                "Verkauf (ohne Produktspezialisierung)": 3661,
+                "Verkauf Bekleidung, Elektro, KFZ, Hartwaren": 379,
+                "Verkauf von Lebensmitteln": 374,
+                "Verkauf von drogerie- und apothekenüblichen Waren": 58,
+                "Verlags- und Medienwirtschaft": 12,
+                "Vermessung und Kartografie": 21,
+                "Versicherungs- und Finanzdienstleistungen": 701,
+                "Verwaltung": 395,
+                "Weinbau": 9,
+                "Werbung und Marketing": 504,
+                "Wirtschaftswissenschaften": 16,
+                "Öffentlichkeitsarbeit": 13,
+                "Überwachung und Steuerung des Verkehrsbetriebs": 30,
+                "Überwachung, Wartung Verkehrsinfrastruktur": 65
+            },
+            "maxCount": 39719
+        },
+        "pav": {
+            "counts": {
+                "false": 31,
+                "true": 2
+            },
+            "maxCount": 33
+        },
+        "topberuf": {
+            "counts": {
+                "Medizinisch-technische/r Laboratoriumsassistent/in": 12,
+                "Medizinisch-technische/r Assistent/in - Funktionsdiagnostik": 6,
+                "Medizinische/r Technologe/Technologin - Funktionsdiagnostik": 4,
+                "Biologisch-technische/r Assistent/in": 4,
+                "Medizinische/r Technologe/Technologin - Laboratoriumsanalytik": 3,
+                "Medizinische/r Technologe/Technologin - Radiologie": 4,
+                "Medizinische/r Fachangestellte/r": 5
+            },
+            "scores": {
+                "Medizinisch-technische/r Laboratoriumsassistent/in": 3397274,
+                "Medizinisch-technische/r Assistent/in - Funktionsdiagnostik": 1814766,
+                "Medizinische/r Technologe/Technologin - Funktionsdiagnostik": 1560212,
+                "Biologisch-technische/r Assistent/in": 454741,
+                "Medizinische/r Technologe/Technologin - Laboratoriumsanalytik": 272914,
+                "Medizinische/r Technologe/Technologin - Radiologie": 197242,
+                "Medizinische/r Fachangestellte/r": 24169
+            },
+            "maxCount": 33
+        },
+        "arbeitsort": {
+            "counts": {
+                "Aachen": 1,
+                "Aalen, Württemberg": 1,
+                "Alzey": 1,
+                "Augsburg, Bayern": 1,
+                "Bad Ems": 1,
+                "Bad Griesbach im Rottal": 1,
+                "Bad Neustadt an der Saale": 1,
+                "Bad Oeynhausen": 1,
+                "Berlin": 4,
+                "Bochum": 1,
+                "Celle": 1,
+                "Cottbus": 1,
+                "Düsseldorf": 1,
+                "Essen, Ruhr": 1,
+                "Gauting": 1,
+                "Hamburg": 3,
+                "Hausham": 1,
+                "Konstanz": 1,
+                "Köln": 1,
+                "Münster, Westfalen": 1,
+                "Pfaffenhofen an der Ilm": 1,
+                "Potsdam": 1,
+                "Pulheim": 1,
+                "Rostock": 1,
+                "Rothenburg/Oberlausitz": 1,
+                "Schwentinental": 1,
+                "Stuttgart": 1,
+                "Viechtach": 1
+            },
+            "maxCount": 33
+        },
+        "veroeffentlichtseit": {
+            "counts": {
+                "14": 11,
+                "28": 16,
+                "7": 4,
+                "alle": 33
+            },
+            "maxCount": 33
+        },
+        "schulbildung": {
+            "counts": {
+                "0": 33,
+                "1": 33,
+                "11": 33,
+                "12": 33,
+                "2": 33,
+                "3": 33,
+                "4": 33,
+                "5": 33,
+                "6": 33
+            },
+            "maxCount": 33
+        },
+        "arbeitsort_plz": {
+            "counts": {
+                "02929": 1,
+                "03048": 1,
+                "13125": 1,
+                "13509": 1,
+                "14165": 1,
+                "14199": 1,
+                "14469": 1,
+                "18057": 1,
+                "20095": 3,
+                "24223": 1,
+                "29223": 1,
+                "32547": 1,
+                "40210": 1,
+                "44789": 1,
+                "45147": 1,
+                "48159": 1,
+                "50259": 1,
+                "50825": 1,
+                "52064": 1,
+                "55232": 1,
+                "56130": 1,
+                "70174": 1,
+                "73430": 1,
+                "78467": 1,
+                "82131": 1,
+                "83734": 1,
+                "86156": 1,
+                "94086": 1,
+                "94234": 1,
+                "97616": 1
+            },
+            "maxCount": 33
+        },
+        "arbeitgeber": {
+            "counts": {
+                "Arbeitgeber 215": 1,
+                "Arbeitgeber 748": 1,
+                "Arbeitgeber 1292": 1,
+                "Arbeitgeber 1350": 1,
+                "Arbeitgeber 2502": 1,
+                "Arbeitgeber 1881": 1,
+                "Arbeitgeber 1959": 1,
+                "Arbeitgeber 2229": 1,
+                "Arbeitgeber 2254": 1,
+                "Arbeitgeber 2622": 1,
+                "Arbeitgeber 3359": 1,
+                "Arbeitgeber 3361": 1,
+                "Arbeitgeber 3758": 1,
+                "Arbeitgeber 3805": 1,
+                "Arbeitgeber 3806": 2,
+                "Arbeitgeber 3829": 1,
+                "Arbeitgeber 3833": 1,
+                "Arbeitgeber 3839": 1,
+                "Arbeitgeber 3886": 1,
+                "Arbeitgeber 4088": 1,
+                "Arbeitgeber 4101": 1,
+                "Arbeitgeber 4170": 1,
+                "Arbeitgeber 4247": 1,
+                "Arbeitgeber 4536": 1,
+                "Arbeitgeber 4651": 1,
+                "Arbeitgeber 4716": 1,
+                "Arbeitgeber 4766": 1,
+                "Arbeitgeber 2533": 1,
+                "Arbeitgeber 5262": 1,
+                "Arbeitgeber 5402": 1,
+                "Arbeitgeber 5406": 1,
+                "Arbeitgeber 5414": 1
+            },
+            "maxCount": 33
+        },
+        "beruf": {
+            "counts": {
+                "Biologielaborant/in": 2,
+                "Biologisch-technische/r Assistent/in": 4,
+                "Biomedizinische/r Fachanalytiker/in - Histologie und Zytopathologie": 2,
+                "Biomedizinische/r Fachanalytiker/in - medizinische Mikrobiologie, Virologie und Hygiene": 2,
+                "Biomedizinische/r Fachanalytiker/in - molekulare Biologie und Diagnostik": 1,
+                "Chemisch-technische/r Assistent/in": 2,
+                "Facharzt/-ärztin - Pathologie": 1,
+                "Fachassistent/in - Mikrobiologie": 1,
+                "Fachkraft - Medizinprodukteaufbereitung": 1,
+                "Grabungsleiter/in": 1,
+                "Kinderkrankenschwester/-pfleger": 1,
+                "Medizin Laborant/in": 1,
+                "Medizinisch-technische/r Assistent/in - Funktionsdiagnostik": 6,
+                "Medizinisch-technische/r Laboratoriumsassistent/in": 12,
+                "Medizinisch-technische/r Radiologieassistent/in": 2,
+                "Medizinische/r Fachangestellte/r": 5,
+                "Medizinische/r Technologe/Technologin - Funktionsdiagnostik": 4,
+                "Medizinische/r Technologe/Technologin - Laboratoriumsanalytik": 3,
+                "Medizinische/r Technologe/Technologin - Radiologie": 4,
+                "Metallbauer/in - Anlagen- und Fördertechnik": 1,
+                "Operationstechnische/r Assistent/in": 1,
+                "Zytologieassistent/in": 1
+            },
+            "maxCount": 33
+        },
+        "homeoffice": {
+            "counts": {
+                "nv_true": 2
+            },
+            "maxCount": 33
+        },
+        "angebotsart": {
+            "counts": {
+                "1": 33
+            },
+            "maxCount": 33
+        },
+        "branche": {
+            "counts": {
+                "18": 1,
+                "23": 1,
+                "27": 1,
+                "28": 1,
+                "3": 1,
+                "7": 18
+            },
+            "maxCount": 33
+        },
+        "quereinstieg": {
+            "counts": {
+                "false": 31,
+                "true": 2
+            },
+            "maxCount": 33
+        },
+        "arbeitszeit": {
+            "counts": {
+                "mj": 1,
+                "snw": 3,
+                "tz": 15,
+                "vz": 26
+            },
+            "maxCount": 33
+        },
+        "eintrittsdatum": {
+            "counts": {
+                "10_01_01-now": 30,
+                "26_11_01-26_12_01": 28,
+                "26_12_01-27_01_01": 1,
+                "27_01_01-27_02_01": 2
+            },
+            "maxCount": 33
+        },
+        "zeitarbeit": {
+            "counts": {
+                "false": 32,
+                "true": 1
+            },
+            "maxCount": 33
+        },
+        "topberufsfeld": {
+            "counts": {
+                "Medizinisches Laboratorium": 33
+            },
+            "scores": {
+                "Medizinisches Laboratorium": 1831002
+            },
+            "maxCount": 33
+        }
+    }
+}
