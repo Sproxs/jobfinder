@@ -8,6 +8,7 @@ use App\Service\Ba\BaAbfrage;
 use App\Service\Ba\BaAntwort;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Ba\BaSuche;
+use App\Service\Ba\BaSuchergebnis;
 use App\Tests\BaJobsucheAttrappe;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Exception\TimeoutException;
@@ -211,6 +212,69 @@ final class BaSucheTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    public function testLiestDieFacettenDerErstenSeite(): void
+    {
+        $jobsuche = self::seiten(['suche-v6-ohne-datumsgrenze.json', 'suche-v6-seite-hinter-ende.json']);
+
+        $ergebnis = (new BaSuche($jobsuche, 10, 100))->suchen(new BaAbfrage('PHP', 'München', 25, false));
+
+        self::assertSame([['wert' => '1', 'anzahl' => 1], ['wert' => '2', 'anzahl' => 75], ['wert' => '3', 'anzahl' => 7]], $ergebnis->facetten['befristung'] ?? null);
+        self::assertCount(30, $ergebnis->facetten['berufsfeld'] ?? []);
+        self::assertSame(['wert' => 'Informatik', 'anzahl' => 5], ($ergebnis->facetten['berufsfeld'] ?? [])[11] ?? null);
+        self::assertSame(83, array_sum(array_column($ergebnis->facetten['berufsfeld'] ?? [], 'anzahl')));
+    }
+
+    public function testOhneFacettenSindDieFacettenLeer(): void
+    {
+        $jobsuche = new BaJobsucheAttrappe(static fn (): array => [200, '{"maxErgebnisse": 1, "facetten": {"befristung": {"counts": "kaputt"}}, "ergebnisliste": [{"referenznummer": "a"}]}', 'application/json']);
+
+        $ergebnis = (new BaSuche($jobsuche, 10, 100))->suchen(BaAbfrage::deutschlandweit('PHP', false));
+
+        self::assertSame([], $ergebnis->facetten);
+    }
+
+    public function testFilterKommenZuDenParameternDerAbfrage(): void
+    {
+        $jobsuche = self::seiten(['suche-v6-normal.json']);
+
+        $ergebnis = (new BaSuche($jobsuche, 10, 25))->suchen(BaAbfrage::deutschlandweit('PHP', true), filter: ['befristung' => '2', 'berufsfeld' => 'Informatik']);
+
+        self::assertSame(['v6/jobs?was=PHP&angebotsart=1&zeitarbeit=false&pav=false&befristung=2&berufsfeld=Informatik&page=1&size=25'], $jobsuche->pfade);
+        self::assertSame(['befristung' => '2', 'berufsfeld' => 'Informatik'], $ergebnis->filter);
+    }
+
+    public function testSetztEinUnvollstaendigesErgebnisFort(): void
+    {
+        $jobsuche = self::seiten(['suche-v6-ohne-datumsgrenze.json', 'suche-v6-ohne-datumsgrenze.json', 'suche-v6-seite-hinter-ende.json']);
+        $suche = new BaSuche($jobsuche, 10, 25);
+        $erste = $suche->suchen(BaAbfrage::deutschlandweit('PHP', false), seitenlimit: 1, filter: ['befristung' => '2']);
+        self::assertFalse($erste->vollstaendig);
+
+        $ergebnis = $suche->fortsetzen($erste, 10);
+
+        self::assertCount(3, $jobsuche->pfade);
+        self::assertStringEndsWith('&befristung=2&page=2&size=25', $jobsuche->pfade[1]);
+        self::assertStringEndsWith('&befristung=2&page=3&size=25', $jobsuche->pfade[2]);
+        self::assertCount(50, $ergebnis->anzeigen);
+        self::assertSame(3, $ergebnis->abgerufeneSeiten);
+        self::assertSame(83, $ergebnis->maxErgebnisse);
+        self::assertTrue($ergebnis->vollstaendig);
+        self::assertSame($erste->facetten, $ergebnis->facetten);
+        self::assertSame(['befristung' => '2'], $ergebnis->filter);
+    }
+
+    public function testEinVollstaendigesOderFehlerhaftesErgebnisWirdNichtFortgesetzt(): void
+    {
+        $jobsuche = self::seiten(['suche-v6-normal.json']);
+        $suche = new BaSuche($jobsuche, 10, 25);
+        $vollstaendig = $suche->suchen(BaAbfrage::deutschlandweit('PHP', false));
+        $fehler = new BaSuchergebnis(BaAbfrage::deutschlandweit('PHP', false), [], null, 0, false, 'Seite 1: HTTP 500');
+
+        self::assertSame($vollstaendig, $suche->fortsetzen($vollstaendig, 10));
+        self::assertSame($fehler, $suche->fortsetzen($fehler, 10));
+        self::assertCount(1, $jobsuche->pfade);
     }
 
     /**
