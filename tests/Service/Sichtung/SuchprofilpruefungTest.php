@@ -10,6 +10,7 @@ use App\Entity\RemoteModus;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Service\Sichtung\Suchprofilpruefung;
+use App\Service\Sichtung\Vermittlerregel;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use PHPUnit\Framework\TestCase;
 
@@ -78,7 +79,7 @@ final class SuchprofilpruefungTest extends TestCase
 
         self::assertSame(
             ['59 km entfernt (Umkreis 30 km), Arbeitsmodell unbekannt', 'Kein Keyword in Titel oder Beschreibung'],
-            (new Suchprofilpruefung())->gruende($suchprofil, $stelle),
+            self::pruefung()->gruende($suchprofil, $stelle),
         );
     }
 
@@ -86,20 +87,20 @@ final class SuchprofilpruefungTest extends TestCase
     {
         $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 30);
 
-        self::assertSame([], (new Suchprofilpruefung())->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Remote)));
+        self::assertSame([], self::pruefung()->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Remote)));
     }
 
     public function testImUmkreisBestehtAuchMitUnbekanntemArbeitsmodell(): void
     {
         $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 60);
 
-        self::assertSame([], (new Suchprofilpruefung())->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Unbekannt)));
+        self::assertSame([], self::pruefung()->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Unbekannt)));
     }
 
     public function testSichtungsergebnisEnthaeltDieEntfernungAuchOhneAktivesSuchprofil(): void
     {
         $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 30);
-        $pruefung = new Suchprofilpruefung();
+        $pruefung = self::pruefung();
         $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
 
         self::assertSame(59, $pruefung->sichtungsergebnis($suchprofil->getJobsuchender(), [], $stelle)->entfernungKm);
@@ -111,7 +112,100 @@ final class SuchprofilpruefungTest extends TestCase
         $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable('2026-11-28 10:00:00'));
         $stelle->ortHinzufuegen('München', null, null, null);
 
-        self::assertNull((new Suchprofilpruefung())->sichtungsergebnis($suchprofil->getJobsuchender(), [], $stelle)->entfernungKm);
+        self::assertNull(self::pruefung()->sichtungsergebnis($suchprofil->getJobsuchender(), [], $stelle)->entfernungKm);
+    }
+
+    public function testVermittlerstelleScheitertNurWennDasSuchprofilSieAusschliesst(): void
+    {
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        $stelle->setIstVermittlerstelle(true);
+
+        self::assertSame([], self::pruefung()->gruende(self::suchprofil(), $stelle));
+        self::assertSame(
+            ['Vermittlerstelle (laut Quelle)'],
+            self::pruefung()->gruende(self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+                $angaben->vermittlerAusschliessen = true;
+            }), $stelle),
+        );
+    }
+
+    public function testTextmusterGreiftNurWennDasSuchprofilVermittlerstellenAusschliesst(): void
+    {
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        $stelle->setBeschreibung('Wir sind eine Zeitarbeitsfirma.');
+
+        self::assertSame([], self::pruefung()->gruende(self::suchprofil(), $stelle));
+        self::assertSame(
+            ['Vermittlerstelle (Textmuster „Zeitarbeit“)'],
+            self::pruefung()->gruende(self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+                $angaben->vermittlerAusschliessen = true;
+            }), $stelle),
+        );
+    }
+
+    public function testNenntAlleGruendeInDerReihenfolgeDerTabelle(): void
+    {
+        $suchprofil = self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+            $angaben->umkreisKm = 30;
+            $angaben->keywords = ['Python'];
+            $angaben->ausschlussKeywords = ['Entwickler'];
+            $angaben->mindestgehalt = 60_000;
+            $angaben->vermittlerAusschliessen = true;
+            $angaben->ausgeschlosseneFirmen = ['Beispiel AG'];
+            $angaben->ausgeschlosseneBranchen = ['IT'];
+        });
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        $stelle->setGehalt(40_000, 55_000);
+        $stelle->setIstVermittlerstelle(true);
+        $stelle->setBranche('it');
+
+        self::assertSame(
+            [
+                '59 km entfernt (Umkreis 30 km), Arbeitsmodell unbekannt',
+                'Kein Keyword in Titel oder Beschreibung',
+                'Ausschluss-Keyword „Entwickler“ im Titel',
+                'Gehalt 40.000–55.000 € unter Minimum 60.000 €',
+                'Vermittlerstelle (laut Quelle)',
+                'Firma „Beispiel AG“ ausgeschlossen',
+                'Branche „IT“ ausgeschlossen',
+            ],
+            self::pruefung()->gruende($suchprofil, $stelle),
+        );
+    }
+
+    public function testUnbekannteAngabenLassenDurch(): void
+    {
+        $suchprofil = self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+            $angaben->mindestgehalt = 60_000;
+            $angaben->vermittlerAusschliessen = true;
+            $angaben->ausgeschlosseneBranchen = ['IT'];
+        });
+
+        self::assertSame([], self::pruefung()->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Unbekannt)));
+    }
+
+    private static function pruefung(): Suchprofilpruefung
+    {
+        return new Suchprofilpruefung(new Vermittlerregel(['Zeitarbeit', 'im Auftrag unseres Kunden']));
+    }
+
+    /**
+     * Suchprofil „PHP“ mit Umkreis 60 km um Augsburg (die Stelle aus stelleInMuenchen() liegt darin),
+     * mit Änderungen an den Angaben.
+     *
+     * @param (callable(SuchprofilAngaben): void)|null $aendern
+     */
+    private static function suchprofil(?callable $aendern = null): Suchprofil
+    {
+        $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 60);
+        if (null !== $aendern) {
+            $am = new \DateTimeImmutable('2026-11-28 10:00:00');
+            $angaben = SuchprofilAngaben::aus($suchprofil);
+            $aendern($angaben);
+            $suchprofil->aendern($angaben, $am);
+        }
+
+        return $suchprofil;
     }
 
     /**
@@ -164,6 +258,6 @@ final class SuchprofilpruefungTest extends TestCase
         $stelle = new Stelle('Beispiel GmbH', $titel, $am);
         $stelle->setBeschreibung($beschreibung);
 
-        return (new Suchprofilpruefung())->gruende($suchprofil, $stelle);
+        return self::pruefung()->gruende($suchprofil, $stelle);
     }
 }
