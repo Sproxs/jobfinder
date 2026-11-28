@@ -59,7 +59,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Sichten nach dem Zuordnen:** Jede Stelle, die eine Zuordnung neu angelegt oder geändert hat, wird für alle Jobsuchenden mit aktiven Suchprofilen gesichtet, als eigene Message. Es gelten die Regeln fürs neue Sichten (§ 4.5).
 
-**Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort: für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“. Neue Treffer werden danach bewertet.
+**Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort (Label oder Koordinaten): für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“, als eigene Message pro Änderung. Die Message trägt nur den Jobsuchenden; gesichtet wird mit dem Stand bei der Verarbeitung, deshalb ergeben mehrere Änderungen kurz hintereinander in jeder Reihenfolge denselben Endstand. Neue Treffer werden danach bewertet.
 
 **Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups. Mails über einen externen SMTP-Dienst.
 
