@@ -79,7 +79,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Suchprofil:** Name, aktiv ja/nein, Keywords und Ausschluss-Keywords, Umkreis um den Wohnort, Remote-Modus (`egal` / `nur remote` / `remote oder hybrid`), Mindestgehalt, Vermittlerstellen ausschließen ja/nein, ausgeschlossene Firmen und Branchen. Ein Suchprofil hat keinen eigenen Ort: Mittelpunkt ist immer der Wohnort aus dem Kandidatenprofil. Ein Umkreis > 0 km ist Pflicht, außer bei `nur remote` (dort gibt es keinen). Mindestens ein Keyword, Mindestgehalt ≥ 0 (leer = keins). Fehlt der Wohnort oder wurde er nicht gefunden, fragen alle Profile deutschlandweit ab und das Ortskriterium entfällt; die Seite Suchprofile weist darauf hin.
 
-**Testlauf:** Zeigt live für ein (auch ungespeichertes) Suchprofil, welche bekannten Stellen durchkämen und woran die anderen scheitern.
+**Testlauf:** Zeigt live für ein (auch ungespeichertes) Suchprofil, welche bekannten Stellen durchkämen und woran die anderen scheitern. Geprüft werden alle noch ausgeschriebenen Stellen mit derselben Prüflogik wie beim Sichten (§ 4.5); gespeichert wird nichts. Das Ergebnis nennt die Zahl der durchkommenden Stellen mit einer begrenzten Liste (Titel, Firma, Entfernung) und die Filtergründe der übrigen, gruppiert nach Kriterium mit Anzahl und Beispielen.
 
 ### 4.3 Quellen
 
