@@ -13,6 +13,7 @@ use App\Repository\SichtungRepository;
 use App\Repository\StelleRepository;
 use App\Repository\SuchprofilRepository;
 use App\Service\Sichtung\Sichten;
+use App\Service\Sichtung\Suchprofilpruefung;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
@@ -242,6 +243,44 @@ final class SichtenTest extends KernelTestCase
         );
     }
 
+    public function testPrueftGehaltVermittlerFirmenUndBranchenMitDenTextmusternAusDerKonfiguration(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $streng = $this->suchprofilAnlegen($jobsuchender, 'Streng', ['PHP']);
+        $angaben = SuchprofilAngaben::aus($streng);
+        $angaben->mindestgehalt = 50_000;
+        $angaben->vermittlerAusschliessen = true;
+        $angaben->ausgeschlosseneFirmen = ['Beispiel'];
+        $angaben->ausgeschlosseneBranchen = ['personaldienstleistungen'];
+        $streng->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        $locker = $this->suchprofilAnlegen($jobsuchender, 'Locker', ['PHP']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $stelle->setBeschreibung('Für unseren Kunden in Augsburg suchen wir dich.');
+        $stelle->setBranche('Personaldienstleistungen');
+        $stelle->setGehalt(38_000, 38_000);
+        $this->em()->flush();
+
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->em()->clear();
+
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+        self::assertTrue($sichtung->istTreffer());
+        self::assertSame([$locker->getId()], $sichtung->getBestandeneSuchprofile());
+        self::assertSame(
+            [[
+                'suchprofil_id' => $streng->getId(),
+                'suchprofil' => 'Streng',
+                'gruende' => [
+                    'Gehalt 38.000 € unter Minimum 50.000 €',
+                    'Vermittlerstelle (Textmuster „für unseren Kunden“)',
+                    'Firma „Beispiel“ ausgeschlossen',
+                    'Branche „personaldienstleistungen“ ausgeschlossen',
+                ],
+            ]],
+            $sichtung->getFiltergruende(),
+        );
+    }
+
     public function testStelleOhneKoordinatenGiltAlsImUmkreis(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
@@ -270,6 +309,7 @@ final class SichtenTest extends KernelTestCase
             $container->get(StelleRepository::class),
             $container->get(SuchprofilRepository::class),
             $this->uhr,
+            $container->get(Suchprofilpruefung::class),
         );
     }
 

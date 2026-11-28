@@ -23,16 +23,14 @@ final class Sichten
     /** So viele Stellen pro Portion; danach wird gespeichert und der EntityManager geleert. */
     private const int PORTION = 100;
 
-    private readonly Suchprofilpruefung $pruefung;
-
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly SichtungRepository $sichtungRepository,
         private readonly StelleRepository $stelleRepository,
         private readonly SuchprofilRepository $suchprofilRepository,
         private readonly ClockInterface $clock,
+        private readonly Suchprofilpruefung $pruefung,
     ) {
-        $this->pruefung = new Suchprofilpruefung();
     }
 
     /**

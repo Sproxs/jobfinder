@@ -10,20 +10,26 @@ use App\Entity\Suchprofil;
 
 /**
  * Prüft eine Stelle gegen die harten Kriterien eines Suchprofils (Konzept § 4.5), ohne LLM (ADR 0002).
- * Bisher Ort (Ortskriterium nach Remote-Modus) sowie Keywords und Ausschluss-Keywords; Gehalt,
- * Vermittlerstellen, Firmen und Branchen kommen mit #42 dazu.
+ * Geprüft werden Ort (Ortskriterium nach Remote-Modus), Keywords und Ausschluss-Keywords, Mindestgehalt,
+ * Vermittlerstellen (nur wenn das Suchprofil sie ausschließt) sowie ausgeschlossene Firmen und Branchen.
+ * Die Filtergründe stehen in dieser Reihenfolge, wie in der Tabelle in § 4.5.
  */
 final class Suchprofilpruefung
 {
     private readonly Keywordregel $keywordregel;
     private readonly Entfernungsmessung $entfernungsmessung;
     private readonly Ortsregel $ortsregel;
+    private readonly Gehaltsregel $gehaltsregel;
+    private readonly Ausschlusslisten $ausschlusslisten;
 
-    public function __construct()
-    {
+    public function __construct(
+        private readonly Vermittlerregel $vermittlerregel,
+    ) {
         $this->keywordregel = new Keywordregel();
         $this->entfernungsmessung = new Entfernungsmessung();
         $this->ortsregel = new Ortsregel();
+        $this->gehaltsregel = new Gehaltsregel();
+        $this->ausschlusslisten = new Ausschlusslisten();
     }
 
     /**
@@ -84,6 +90,13 @@ final class Suchprofilpruefung
             $gruende[] = \sprintf('Ausschluss-Keyword „%s“ im Titel', $ausschluss);
         }
 
-        return $gruende;
+        $weitere = [
+            $this->gehaltsregel->grund($suchprofil->getMindestgehalt(), $stelle),
+            $suchprofil->istVermittlerAusschliessen() ? $this->vermittlerregel->grund($stelle) : null,
+            $this->ausschlusslisten->firmengrund($suchprofil->getAusgeschlosseneFirmen(), $stelle),
+            $this->ausschlusslisten->branchengrund($suchprofil->getAusgeschlosseneBranchen(), $stelle),
+        ];
+
+        return [...$gruende, ...array_values(array_filter($weitere, static fn (?string $grund): bool => null !== $grund))];
     }
 }
