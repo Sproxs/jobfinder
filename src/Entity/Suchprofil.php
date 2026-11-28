@@ -10,8 +10,8 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Ein benanntes Bündel harter Kriterien eines Jobsuchenden. Ein unbekanntes Kriterium
- * schließt beim Sichten nie aus; den Score beeinflusst das Suchprofil nicht.
+ * Ein benanntes Bündel harter Kriterien eines Jobsuchenden. Einen eigenen Ort hat es nicht: Der Umkreis
+ * gilt um den Wohnort aus dem Kandidatenprofil (Konzept § 4.2). Den Score beeinflusst das Suchprofil nicht.
  */
 #[ORM\Entity(repositoryClass: SuchprofilRepository::class)]
 #[ORM\Index(name: 'idx_suchprofil_jobsuchender', columns: ['jobsuchender_id'])]
@@ -40,18 +40,7 @@ class Suchprofil
     #[ORM\Column(type: Types::JSON)]
     private array $ausschlussKeywords = [];
 
-    /** Ort, wie der Jobsuchende ihn eingegeben hat; null nur bei „nur remote“. */
-    #[ORM\Column(length: 255, nullable: true)]
-    private ?string $ortLabel = null;
-
-    /** Koordinaten des Orts; ohne sie ist die Entfernung unbekannt. */
-    #[ORM\Column(nullable: true)]
-    private ?float $ortLat = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?float $ortLon = null;
-
-    /** Gesetzt genau dann, wenn ein Ort gesetzt ist. */
+    /** Umkreis um den Wohnort des Jobsuchenden; null genau bei „nur remote“. */
     #[ORM\Column(nullable: true)]
     private ?int $umkreisKm = null;
 
@@ -118,26 +107,6 @@ class Suchprofil
         return $this->ausschlussKeywords;
     }
 
-    public function getOrtLabel(): ?string
-    {
-        return $this->ortLabel;
-    }
-
-    public function getOrtLat(): ?float
-    {
-        return $this->ortLat;
-    }
-
-    public function getOrtLon(): ?float
-    {
-        return $this->ortLon;
-    }
-
-    public function istOrtBekannt(): bool
-    {
-        return null !== $this->ortLat && null !== $this->ortLon;
-    }
-
     public function getUmkreisKm(): ?int
     {
         return $this->umkreisKm;
@@ -180,20 +149,15 @@ class Suchprofil
     }
 
     /**
-     * Übernimmt gültige Angaben. Ohne Ort gibt es weder Koordinaten noch Umkreis.
+     * Übernimmt gültige Angaben. Bei „nur remote“ gibt es keinen Umkreis.
      */
-    public function aendern(SuchprofilAngaben $angaben, ?float $ortLat, ?float $ortLon, \DateTimeImmutable $am): void
+    public function aendern(SuchprofilAngaben $angaben, \DateTimeImmutable $am): void
     {
-        $ortLabel = $angaben->ortLabel();
-
         $this->name = trim((string) $angaben->name);
         $this->aktiv = $angaben->aktiv;
         $this->keywords = $angaben->keywords;
         $this->ausschlussKeywords = $angaben->ausschlussKeywords;
-        $this->ortLabel = $ortLabel;
-        $this->ortLat = null === $ortLabel ? null : $ortLat;
-        $this->ortLon = null === $ortLabel ? null : $ortLon;
-        $this->umkreisKm = null === $ortLabel ? null : $angaben->umkreisKm;
+        $this->umkreisKm = $angaben->umkreisZumSpeichern();
         $this->remoteModus = $angaben->remoteModus;
         $this->mindestgehalt = $angaben->mindestgehalt;
         $this->vermittlerAusschliessen = $angaben->vermittlerAusschliessen;

@@ -44,12 +44,22 @@ final class SuchprofilAngabenTest extends KernelTestCase
     }
 
     #[DataProvider('ungueltigeUmkreise')]
-    public function testUmkreisMussBeiOrtGroesserNullSein(?int $umkreis): void
+    public function testUmkreisMussGroesserNullSein(?int $umkreis): void
     {
         $angaben = self::gueltig();
         $angaben->umkreisKm = $umkreis;
 
-        self::assertSame(['umkreisKm' => 'Gib zum Ort einen Umkreis größer als 0 km an.'], $this->fehler($angaben));
+        self::assertSame(['umkreisKm' => 'Gib einen Umkreis größer als 0 km an oder wähle „nur remote“.'], $this->fehler($angaben));
+    }
+
+    #[DataProvider('ungueltigeUmkreise')]
+    public function testUmkreisIstAuchBeiRemoteOderHybridPflicht(?int $umkreis): void
+    {
+        $angaben = self::gueltig();
+        $angaben->remoteModus = RemoteModus::RemoteOderHybrid;
+        $angaben->umkreisKm = $umkreis;
+
+        self::assertSame(['umkreisKm' => 'Gib einen Umkreis größer als 0 km an oder wähle „nur remote“.'], $this->fehler($angaben));
     }
 
     public function testMindestgehaltDarfNichtNegativSein(): void
@@ -72,55 +82,29 @@ final class SuchprofilAngabenTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{RemoteModus}>
+     * @return iterable<string, array{?int}>
      */
-    public static function modiMitOrt(): iterable
+    public static function beliebigeUmkreise(): iterable
     {
-        yield 'egal' => [RemoteModus::Egal];
-        yield 'remote oder hybrid' => [RemoteModus::RemoteOderHybrid];
-        yield 'vor Ort okay' => [RemoteModus::VorOrtOkay];
+        yield 'leer' => [null];
+        yield 'null km' => [0];
+        yield 'eingegeben' => [30];
     }
 
-    #[DataProvider('modiMitOrt')]
-    public function testOrtIstPflichtAusserBeiNurRemote(RemoteModus $modus): void
-    {
-        $angaben = self::gueltig();
-        $angaben->remoteModus = $modus;
-        $angaben->ort = ' ';
-        $angaben->umkreisKm = null;
-
-        self::assertSame(['ort' => 'Gib einen Ort an oder wähle „nur remote“.'], $this->fehler($angaben));
-    }
-
-    public function testBeiNurRemoteSindOrtUndUmkreisOptional(): void
+    #[DataProvider('beliebigeUmkreise')]
+    public function testBeiNurRemoteSpieltDerUmkreisKeineRolle(?int $umkreis): void
     {
         $angaben = self::gueltig();
         $angaben->remoteModus = RemoteModus::NurRemote;
-        $angaben->ort = null;
-        $angaben->umkreisKm = null;
+        $angaben->umkreisKm = $umkreis;
 
         self::assertSame([], $this->fehler($angaben));
+        self::assertNull($angaben->umkreisZumSpeichern(), 'Bei „nur remote“ gibt es keinen Umkreis.');
     }
 
-    public function testBeiNurRemoteMitOrtGiltDerUmkreisTrotzdem(): void
+    public function testUmkreisZumSpeichernOhneNurRemote(): void
     {
-        $angaben = self::gueltig();
-        $angaben->remoteModus = RemoteModus::NurRemote;
-        $angaben->umkreisKm = 0;
-
-        self::assertArrayHasKey('umkreisKm', $this->fehler($angaben));
-    }
-
-    public function testOrtLabelOhneRandUndMitEinfachemLeerraum(): void
-    {
-        $angaben = new SuchprofilAngaben();
-        self::assertNull($angaben->ortLabel());
-
-        $angaben->ort = "  Bad   Tölz\t";
-        self::assertSame('Bad Tölz', $angaben->ortLabel());
-
-        $angaben->ort = '   ';
-        self::assertNull($angaben->ortLabel());
+        self::assertSame(30, self::gueltig()->umkreisZumSpeichern());
     }
 
     private static function gueltig(): SuchprofilAngaben
@@ -128,7 +112,6 @@ final class SuchprofilAngabenTest extends KernelTestCase
         $angaben = new SuchprofilAngaben();
         $angaben->name = 'Symfony im Oberland';
         $angaben->keywords = ['Symfony', 'PHP Entwickler'];
-        $angaben->ort = 'Penzberg';
         $angaben->umkreisKm = 30;
         $angaben->remoteModus = RemoteModus::Egal;
         $angaben->mindestgehalt = 50000;

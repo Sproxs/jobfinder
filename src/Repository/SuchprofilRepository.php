@@ -39,7 +39,7 @@ class SuchprofilRepository extends ServiceEntityRepository
     }
 
     /**
-     * Aktive Suchprofile aller Jobsuchenden, für die Abfragen an die Quellen.
+     * Aktive Suchprofile aller Jobsuchenden samt Jobsuchendem (für den Wohnort), für die Abfragen an die Quellen.
      *
      * @return list<Suchprofil> nach ID sortiert
      */
@@ -47,6 +47,8 @@ class SuchprofilRepository extends ServiceEntityRepository
     {
         /** @var list<Suchprofil> $suchprofile */
         $suchprofile = $this->createQueryBuilder('s')
+            ->addSelect('j')
+            ->join('s.jobsuchender', 'j')
             ->andWhere('s.aktiv = true')
             ->orderBy('s.id')
             ->getQuery()

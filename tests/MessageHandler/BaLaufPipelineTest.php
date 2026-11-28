@@ -199,10 +199,10 @@ final class BaLaufPipelineTest extends KernelTestCase
         $angaben = new SuchprofilAngaben();
         $angaben->name = 'Profil';
         $angaben->keywords = $keywords;
-        $angaben->ort = 'München';
         $angaben->umkreisKm = 25;
         $suchprofil = new Suchprofil($jobsuchender, $am);
-        $suchprofil->aendern($angaben, 48.137, 11.575, $am);
+        $suchprofil->aendern($angaben, $am);
+        $jobsuchender->setWohnort('München', 48.137, 11.575);
 
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $em->persist($suchprofil);

@@ -232,18 +232,21 @@ final class BaLaufTest extends KernelTestCase
 
     /**
      * @param list<string> $keywords
+     * @param string|null  $wohnort  wird als (gefundener) Wohnort des Jobsuchenden gesetzt; null lässt ihn, wie er ist
      */
-    private function suchprofilAnlegen(array $keywords, ?string $ort, ?int $umkreisKm, RemoteModus $remoteModus = RemoteModus::Egal): void
+    private function suchprofilAnlegen(array $keywords, ?string $wohnort, ?int $umkreisKm, RemoteModus $remoteModus = RemoteModus::Egal): void
     {
+        if (null !== $wohnort) {
+            $this->jobsuchender->setWohnort($wohnort, 48.137, 11.575);
+        }
         $am = new \DateTimeImmutable(self::JETZT);
         $angaben = new SuchprofilAngaben();
         $angaben->name = implode(', ', $keywords);
         $angaben->keywords = $keywords;
-        $angaben->ort = $ort;
         $angaben->umkreisKm = $umkreisKm;
         $angaben->remoteModus = $remoteModus;
         $suchprofil = new Suchprofil($this->jobsuchender, $am);
-        $suchprofil->aendern($angaben, null, null, $am);
+        $suchprofil->aendern($angaben, $am);
 
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $em->persist($suchprofil);

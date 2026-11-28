@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 /**
- * Welche Arbeitsmodelle ein Suchprofil akzeptiert. Wie das beim Sichten gegen Ort und Umkreis
+ * Welche Arbeitsmodelle ein Suchprofil akzeptiert. Wie das beim Sichten gegen den Umkreis um den Wohnort
  * wirkt, regelt das Konzept (§ 4.5); hier wird es nur gespeichert.
  */
 enum RemoteModus: string
@@ -13,7 +13,6 @@ enum RemoteModus: string
     case Egal = 'egal';
     case NurRemote = 'nur_remote';
     case RemoteOderHybrid = 'remote_oder_hybrid';
-    case VorOrtOkay = 'vor_ort_okay';
 
     public function bezeichnung(): string
     {
@@ -21,14 +20,13 @@ enum RemoteModus: string
             self::Egal => 'egal',
             self::NurRemote => 'nur remote',
             self::RemoteOderHybrid => 'remote oder hybrid',
-            self::VorOrtOkay => 'vor Ort okay',
         };
     }
 
     /**
-     * Nur bei „nur remote“ darf ein Suchprofil ohne Ort auskommen.
+     * Bei „nur remote“ gibt es keinen Umkreis, bei allen anderen Modi ist er Pflicht.
      */
-    public function brauchtOrt(): bool
+    public function hatUmkreis(): bool
     {
         return self::NurRemote !== $this;
     }

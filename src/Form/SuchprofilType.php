@@ -55,15 +55,11 @@ final class SuchprofilType extends AbstractType
                 'attr' => ['class' => 'auswahl'],
                 'choice_label' => static fn (RemoteModus $modus): string => $modus->bezeichnung(),
             ])
-            ->add('ort', TextType::class, [
-                'label' => 'Ort',
-                'required' => false,
-                'help' => 'Ort oder PLZ in Deutschland. Bei „nur remote“ optional.',
-            ])
             ->add('umkreisKm', IntegerType::class, [
                 'label' => 'Umkreis in km',
                 'required' => false,
                 'invalid_message' => 'Gib den Umkreis als ganze Zahl an.',
+                'help' => 'Um deinen Wohnort aus dem Kandidatenprofil. Bei „nur remote“ gibt es keinen Umkreis.',
                 'attr' => ['min' => 1, 'inputmode' => 'numeric'],
             ])
             ->add('mindestgehalt', IntegerType::class, [
