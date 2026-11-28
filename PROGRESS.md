@@ -47,7 +47,7 @@ Stand: 28.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 28.11.2026: #41 Sichtung prüft Ortskriterium nach Remote-Modus und speichert die Entfernung (PR #53)
 - 28.11.2026: Nachtrag zu den M3-Entscheidungen: „Homeoffice möglich“ bei „nur remote“ in Konzept § 2, kein Umkreis bei „nur remote“ im Glossar (PR #50)
 - 28.11.2026: #42 Sichtung prüft Mindestgehalt, Vermittlerstellen (Kennzeichen und Textmuster), ausgeschlossene Firmen und Branchen (PR #54)
-- 28.11.2026: #43 Sichten nach dem Zuordnen: angelegte oder geänderte Stellen werden für alle Jobsuchenden mit aktivem Suchprofil gesichtet (PR #PRNR)
+- 28.11.2026: #43 Sichten nach dem Zuordnen: angelegte oder geänderte Stellen werden für alle Jobsuchenden mit aktivem Suchprofil gesichtet (PR #55)
 
 ## Abweichungen vom Konzept
 
@@ -280,7 +280,7 @@ Kleine Entscheidungen aus PR #54 (#42):
 - Filtergründe (nach Ort und Keywords, in der Reihenfolge der Tabelle in § 4.5): „Gehalt 38.000 € unter Minimum 50.000 €“, bei einer Spanne „Gehalt 35.000–45.000 € …“, nur Obergrenze „Gehalt bis 45.000 € …“, hochgerechnet „Gehalt 31.200 € (hochgerechnet) …“; „Vermittlerstelle (laut Quelle)“ (geht einem Textmuster vor) bzw. „Vermittlerstelle (Textmuster „…“)“ mit dem ersten treffenden Muster (Beschreibung vor Firma); „Firma „X“ ausgeschlossen“ und „Branche „X“ ausgeschlossen“ mit dem ersten treffenden Eintrag, wie im Suchprofil geschrieben.
 - Firmen: Ein Eintrag, der normalisiert leer ist (z. B. nur „GmbH“), trifft nie. Branchen: gleich nach Case-Folding und mit überzähligem Leerraum entfernt.
 
-Kleine Entscheidungen aus PR #PRNR (#43):
+Kleine Entscheidungen aus PR #55 (#43):
 - `Zuordnungsergebnis.stelleGeaendert`: wahr bei neuer Stelle und bei jeder neuen Anzeige an einer bestehenden Stelle; bei einer bekannten Anzeige nur, wenn ein Ort dazukam, eine unbekannte Angabe (Beschreibung, Branche, Arbeitsmodell, Gehalt, Vermittlerstelle) einen Wert bekam, „Vermittlerstelle: ja“ ein „nein“ ersetzte oder die Stelle wieder ausgeschrieben ist. `zuletzt_gesehen`, URL, Veröffentlichung und Rohdaten der Anzeige zählen nicht. Eine bekannte BA-Anzeige, die nur aus der Suche kommt, ändert die Stelle deshalb in der Regel nicht.
 - Eine Message `StellenSichten` (Liste von Stellen-IDs, ohne Dubletten) pro Abfrage: `BaLauf::zuordnen()` liefert sie, der Handler von `BaAnzeigenZuordnen` schickt sie an `async`, nachdem der Quellenlauf abgeschlossen ist. Ohne geänderte Stelle gibt es keine Message. Der Voll-Abgleich sichtet genauso; das Verschwinden von Anzeigen löst kein Sichten aus.
 - `Sichten::stellenSichten()` sichtet die Stellen für jeden Jobsuchenden mit mindestens einem aktiven Suchprofil (`SuchprofilRepository::jobsuchendeMitAktivemSuchprofil()`), in Portionen zu 100 wie `alleSichten()`, auch nicht mehr ausgeschriebene. Unbekannte Stellen-IDs werden übersprungen. Wiederholt zugestellt berechnet sie die vorhandenen Sichtungen neu (neues `gesichtet_am`), legt aber keine Sichtung und keinen Verlaufseintrag doppelt an.
