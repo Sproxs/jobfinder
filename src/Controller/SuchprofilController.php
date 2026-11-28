@@ -23,6 +23,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[Route('/suchprofile')]
 final class SuchprofilController extends AbstractController
 {
+    /** Jede gespeicherte Änderung stößt ein neues Sichten an (SuchprofilBearbeitung). */
+    private const string NEU_GESICHTET = 'Deine Stellen werden neu gesichtet.';
+
     public function __construct(
         private readonly SuchprofilRepository $suchprofile,
         private readonly SuchprofilBearbeitung $bearbeitung,
@@ -83,7 +86,7 @@ final class SuchprofilController extends AbstractController
         $this->csrfPruefen('suchprofil-umschalten-'.$id, $request);
 
         $this->bearbeitung->umschalten($suchprofil);
-        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist jetzt %s.', $suchprofil->getName(), $suchprofil->istAktiv() ? 'aktiv' : 'inaktiv'));
+        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist jetzt %s. %s', $suchprofil->getName(), $suchprofil->istAktiv() ? 'aktiv' : 'inaktiv', self::NEU_GESICHTET));
 
         return $this->redirectToRoute('suchprofile', status: Response::HTTP_SEE_OTHER);
     }
@@ -96,7 +99,7 @@ final class SuchprofilController extends AbstractController
 
         $name = $suchprofil->getName();
         $this->bearbeitung->loeschen($suchprofil);
-        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist gelöscht.', $name));
+        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist gelöscht. %s', $name, self::NEU_GESICHTET));
 
         return $this->redirectToRoute('suchprofile', status: Response::HTTP_SEE_OTHER);
     }
@@ -116,7 +119,7 @@ final class SuchprofilController extends AbstractController
 
     private function nachDemSpeichern(Suchprofil $suchprofil, string $wie): Response
     {
-        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist %s.', $suchprofil->getName(), $wie));
+        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist %s. %s', $suchprofil->getName(), $wie, self::NEU_GESICHTET));
 
         return $this->redirectToRoute('suchprofile', status: Response::HTTP_SEE_OTHER);
     }
