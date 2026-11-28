@@ -57,7 +57,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 
 Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message mit automatischen Wiederholungen (3×, danach Failure-Transport). Der Scheduler führt nichts selbst aus, sondern reicht fällige Aufgaben an den Worker weiter; ein Heartbeat alle 5 Minuten zeigt auf der Statusseite, dass beide laufen.
 
-**Sichten nach dem Zuordnen:** Jede Stelle, die eine Zuordnung neu angelegt oder geändert hat, wird für alle Jobsuchenden mit aktiven Suchprofilen gesichtet, als eigene Message. Es gelten die Regeln fürs neue Sichten (§ 4.5).
+**Sichten nach dem Zuordnen:** Jede Stelle, die eine Zuordnung neu angelegt oder geändert hat, wird für alle Jobsuchenden mit aktiven Suchprofilen gesichtet, als eigene Message. Geändert heißt: eine Anzeige zugeordnet, einen Ort oder eine bisher unbekannte Angabe ergänzt oder die Stelle wieder ausgeschrieben; nur wieder gesehen zu werden zählt nicht. Es gelten die Regeln fürs neue Sichten (§ 4.5); eine wiederholte Message ändert nichts mehr.
 
 **Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort: für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“. Neue Treffer werden danach bewertet.
 

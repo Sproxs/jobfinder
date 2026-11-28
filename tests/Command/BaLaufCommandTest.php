@@ -7,6 +7,8 @@ namespace App\Tests\Command;
 use App\Entity\Suchprofil;
 use App\Message\BaLaufStarten;
 use App\Repository\QuellenLaufRepository;
+use App\Repository\SichtungRepository;
+use App\Repository\StelleRepository;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\BaFixturesAttrappe;
@@ -53,6 +55,14 @@ final class BaLaufCommandTest extends KernelTestCase
         self::assertMatchesRegularExpression('/„PHP“ in München \(25 km\)\s+16\s+6\s+0\s+ja/u', $ausgabe);
         self::assertMatchesRegularExpression('/Stellen insgesamt: \d+/', $ausgabe);
         self::assertNotEmpty($jobsuche->pfade);
+        // Sichten nach dem Zuordnen läuft im Befehl mit: jede Stelle eine Sichtung für Anna
+        $stellen = self::getContainer()->get(StelleRepository::class)->count();
+        $sichtungen = self::getContainer()->get(SichtungRepository::class);
+        $treffer = $sichtungen->count(['istTreffer' => true]);
+        self::assertGreaterThan(0, $stellen);
+        self::assertSame($stellen, $sichtungen->count());
+        self::assertGreaterThan(0, $treffer);
+        self::assertStringContainsString(\sprintf('Gesichtet: %d Sichtungen, %d neue Treffer, 0 zurückgefallen', $stellen, $treffer), $ausgabe);
         $laeufe = self::getContainer()->get(QuellenLaufRepository::class)->findAll();
         self::assertCount(1, $laeufe);
         self::assertTrue($laeufe[0]->istBeendet());

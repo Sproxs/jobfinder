@@ -15,6 +15,7 @@ use App\Service\Zuordnung\Zuordnung;
 use App\Service\Zuordnung\ZuordnungsArt;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -291,6 +292,108 @@ final class ZuordnungTest extends KernelTestCase
         $this->em->clear();
 
         self::assertCount(4, $this->einzigeStelle()->getAnzeigen());
+    }
+
+    public function testNeueStelleUndZugeordneteAnzeigeAendernDieStelle(): void
+    {
+        $neu = $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1'));
+        $zugeordnet = $this->zuordnung->zuordnen(self::anzeige(quelle: 'arbeitnow', externeId: 'B-1'));
+
+        self::assertSame(ZuordnungsArt::NeueStelle, $neu->art);
+        self::assertTrue($neu->stelleGeaendert);
+        self::assertSame(ZuordnungsArt::StelleZugeordnet, $zugeordnet->art);
+        self::assertTrue($zugeordnet->stelleGeaendert);
+        self::assertSame($neu->stelle()->getId(), $zugeordnet->stelle()->getId());
+    }
+
+    public function testUnveraenderteAnzeigeAendertDieStelleNicht(): void
+    {
+        $anzeige = self::anzeige(
+            externeId: 'A-1',
+            orte: [new NormalisierterOrt('München', '81673', 48.13, 11.61)],
+            beschreibung: 'Wir suchen …',
+            branche: 'IT',
+            arbeitsmodell: Arbeitsmodell::HomeofficeMoeglich,
+            gehaltMin: 50000,
+            gehaltMax: 60000,
+            istVermittlerstelle: false,
+        );
+        $this->zuordnung->zuordnen($anzeige);
+        $this->uhr->modify('+1 day');
+
+        $ergebnis = $this->zuordnung->zuordnen($anzeige);
+
+        self::assertSame(ZuordnungsArt::AnzeigeAktualisiert, $ergebnis->art);
+        self::assertFalse($ergebnis->stelleGeaendert);
+    }
+
+    public function testBekannteAnzeigeOhneNeueAngabenAendertDieStelleNicht(): void
+    {
+        // Wie bei der BA: Bekannte Anzeigen kommen nur aus der Suche, ohne Beschreibung und Vermittler-Flags.
+        // Fehlende Angaben überschreiben die bekannten nicht, also ändert sich nichts.
+        $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1', beschreibung: 'Wir suchen …', istVermittlerstelle: true));
+
+        $ergebnis = $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1'));
+
+        self::assertFalse($ergebnis->stelleGeaendert);
+    }
+
+    public function testErgaenzterOrtAendertDieStelle(): void
+    {
+        $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1', orte: [new NormalisierterOrt('München', '81673', 48.13, 11.61)]));
+
+        $gleicherOrt = $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1', orte: [new NormalisierterOrt(' münchen ', '81673', 48.13, 11.61)]));
+        $neuerOrt = $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1', orte: [new NormalisierterOrt('Augsburg', '86150', 48.37, 10.89)]));
+
+        self::assertFalse($gleicherOrt->stelleGeaendert);
+        self::assertTrue($neuerOrt->stelleGeaendert);
+    }
+
+    /**
+     * @return iterable<string, array{NormalisierteAnzeige}>
+     */
+    public static function ergaenzteAngaben(): iterable
+    {
+        yield 'Beschreibung' => [self::anzeige(externeId: 'A-1', beschreibung: 'Wir suchen …')];
+        yield 'Branche' => [self::anzeige(externeId: 'A-1', branche: 'IT')];
+        yield 'Arbeitsmodell' => [self::anzeige(externeId: 'A-1', arbeitsmodell: Arbeitsmodell::Remote)];
+        yield 'Gehalt' => [self::anzeige(externeId: 'A-1', gehaltMin: 50000, gehaltMax: 60000)];
+        yield 'Vermittlerstelle: nein' => [self::anzeige(externeId: 'A-1', istVermittlerstelle: false)];
+        yield 'Vermittlerstelle: ja' => [self::anzeige(externeId: 'A-1', istVermittlerstelle: true)];
+    }
+
+    #[DataProvider('ergaenzteAngaben')]
+    public function testErgaenzteAngabeAendertDieStelle(NormalisierteAnzeige $anzeige): void
+    {
+        $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1'));
+
+        $ergebnis = $this->zuordnung->zuordnen($anzeige);
+
+        self::assertSame(ZuordnungsArt::AnzeigeAktualisiert, $ergebnis->art);
+        self::assertTrue($ergebnis->stelleGeaendert);
+    }
+
+    public function testVermittlerstelleJaUeberNeinAendertDieStelle(): void
+    {
+        $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1', istVermittlerstelle: false));
+
+        $nein = $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1', istVermittlerstelle: false));
+        $ja = $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1', istVermittlerstelle: true));
+
+        self::assertFalse($nein->stelleGeaendert);
+        self::assertTrue($ja->stelleGeaendert);
+    }
+
+    public function testWiederAusgeschriebeneStelleIstGeaendert(): void
+    {
+        $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1'));
+        $this->stelleNichtMehrAusgeschrieben();
+        $this->uhr->modify('+10 days');
+
+        $ergebnis = $this->zuordnung->zuordnen(self::anzeige(externeId: 'A-1'));
+
+        self::assertSame(ZuordnungsArt::AnzeigeAktualisiert, $ergebnis->art);
+        self::assertTrue($ergebnis->stelleGeaendert);
     }
 
     /**

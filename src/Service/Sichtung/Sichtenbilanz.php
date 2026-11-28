@@ -24,4 +24,11 @@ final class Sichtenbilanz
             Sichtungsaenderung::Keine => null,
         };
     }
+
+    public function addieren(self $andere): void
+    {
+        $this->sichtungen += $andere->sichtungen;
+        $this->neueTreffer += $andere->neueTreffer;
+        $this->zurueckgefallen += $andere->zurueckgefallen;
+    }
 }

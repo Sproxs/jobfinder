@@ -42,16 +42,48 @@ final class Sichten
     {
         $jobsuchenderId = $jobsuchender->getId() ?? throw new \LogicException('Nur gespeicherte Jobsuchende können sichten.');
         $bilanz = new Sichtenbilanz();
-        $am = $this->clock->now();
+        $this->portionsweiseSichten($jobsuchenderId, $this->stelleRepository->idsZumNeuenSichten($jobsuchender), $bilanz, $this->clock->now());
 
-        foreach (array_chunk($this->stelleRepository->idsZumNeuenSichten($jobsuchender), self::PORTION) as $stellenIds) {
+        return $bilanz;
+    }
+
+    /**
+     * Sichten nach dem Zuordnen (Konzept § 3): diese Stellen für alle Jobsuchenden mit mindestens einem aktiven
+     * Suchprofil, nach den Regeln beim neuen Sichten. Unbekannte Stellen-IDs werden übersprungen. Mehrfach
+     * aufgerufen ändert sich nichts mehr: Die Sichtung wird neu berechnet, nicht neu angelegt. Speichert
+     * portionsweise und leert dabei den EntityManager.
+     *
+     * @param list<int> $stellenIds
+     */
+    public function stellenSichten(array $stellenIds): Sichtenbilanz
+    {
+        $bilanz = new Sichtenbilanz();
+        $stellenIds = array_values(array_unique($stellenIds));
+        if ([] === $stellenIds) {
+            return $bilanz;
+        }
+
+        $am = $this->clock->now();
+        foreach ($this->suchprofilRepository->jobsuchendeMitAktivemSuchprofil() as $jobsuchenderId) {
+            $this->portionsweiseSichten($jobsuchenderId, $stellenIds, $bilanz, $am);
+        }
+
+        return $bilanz;
+    }
+
+    /**
+     * @param list<int> $stellenIds
+     */
+    private function portionsweiseSichten(int $jobsuchenderId, array $stellenIds, Sichtenbilanz $bilanz, \DateTimeImmutable $am): void
+    {
+        foreach (array_chunk($stellenIds, self::PORTION) as $portion) {
             $jobsuchender = $this->entityManager->find(Jobsuchender::class, $jobsuchenderId)
                 ?? throw new \RuntimeException(\sprintf('Jobsuchender %d gibt es nicht mehr.', $jobsuchenderId));
             $suchprofile = $this->suchprofilRepository->aktiveVon($jobsuchender);
-            $vorhandene = $this->sichtungRepository->vonJobsuchendemZuStellen($jobsuchender, $stellenIds);
+            $vorhandene = $this->sichtungRepository->vonJobsuchendemZuStellen($jobsuchender, $portion);
 
             /** @var list<Stelle> $stellen */
-            $stellen = $this->stelleRepository->findBy(['id' => $stellenIds], ['id' => 'ASC']);
+            $stellen = $this->stelleRepository->findBy(['id' => $portion], ['id' => 'ASC']);
             foreach ($stellen as $stelle) {
                 $bilanz->zaehlen($this->stelleSichten($jobsuchender, $stelle, $suchprofile, $vorhandene[(int) $stelle->getId()] ?? null, $am));
             }
@@ -59,8 +91,6 @@ final class Sichten
             $this->entityManager->flush();
             $this->entityManager->clear();
         }
-
-        return $bilanz;
     }
 
     /**

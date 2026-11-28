@@ -58,6 +58,24 @@ class SuchprofilRepository extends ServiceEntityRepository
     }
 
     /**
+     * IDs der Jobsuchenden mit mindestens einem aktiven Suchprofil, für das Sichten nach dem Zuordnen.
+     *
+     * @return list<int> aufsteigend
+     */
+    public function jobsuchendeMitAktivemSuchprofil(): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('s')
+            ->select('DISTINCT IDENTITY(s.jobsuchender) AS id')
+            ->andWhere('s.aktiv = true')
+            ->orderBy('id')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
      * Die aktiven Suchprofile eines Jobsuchenden, gegen die seine Stellen gesichtet werden.
      *
      * @return list<Suchprofil> nach ID sortiert

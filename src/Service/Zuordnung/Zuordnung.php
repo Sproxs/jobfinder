@@ -38,10 +38,10 @@ final readonly class Zuordnung
         $anzeige = $this->anzeigen->findOneBy(['quelle' => $neu->quelle, 'externeId' => $neu->externeId]);
         if ($anzeige instanceof Anzeige) {
             $this->anzeigeAktualisieren($anzeige, $neu, $jetzt);
-            $this->stelleAktualisieren($anzeige->getStelle(), $neu, $jetzt);
+            $stelleGeaendert = $this->stelleAktualisieren($anzeige->getStelle(), $neu, $jetzt);
             $this->entityManager->flush();
 
-            return new Zuordnungsergebnis($anzeige, ZuordnungsArt::AnzeigeAktualisiert);
+            return new Zuordnungsergebnis($anzeige, ZuordnungsArt::AnzeigeAktualisiert, $stelleGeaendert);
         }
 
         // Punkt 2: gleicher Fingerprint, zuletzt vor höchstens 90 Tagen gesehen → zuordnen, sonst neue Stelle
@@ -63,7 +63,8 @@ final readonly class Zuordnung
         $this->stelleAktualisieren($stelle, $neu, $jetzt);
         $this->entityManager->flush();
 
-        return new Zuordnungsergebnis($anzeige, $art);
+        // Neue Stelle oder neue Anzeige an einer bestehenden: Die Stelle hat sich in jedem Fall geändert.
+        return new Zuordnungsergebnis($anzeige, $art, true);
     }
 
     private function anzeigeAktualisieren(Anzeige $anzeige, NormalisierteAnzeige $neu, \DateTimeImmutable $jetzt): void
@@ -78,29 +79,41 @@ final readonly class Zuordnung
     /**
      * Orte ergänzen, unbekannte Angaben der Stelle aus der Anzeige füllen; bekannte bleiben.
      * Ausnahme: Ist eine Anzeige laut Quelle eine Vermittlerstelle, ist es die Stelle auch.
+     *
+     * @return bool ob sich an der Stelle etwas geändert hat, das fürs Sichten zählt: wieder ausgeschrieben,
+     *              Ort ergänzt oder Angabe ergänzt (`zuletzt_gesehen` allein zählt nicht)
      */
-    private function stelleAktualisieren(Stelle $stelle, NormalisierteAnzeige $neu, \DateTimeImmutable $jetzt): void
+    private function stelleAktualisieren(Stelle $stelle, NormalisierteAnzeige $neu, \DateTimeImmutable $jetzt): bool
     {
+        $geaendert = null !== $stelle->getNichtMehrAusgeschriebenSeit();
         $stelle->gesehen($jetzt);
 
         foreach ($neu->orte as $ort) {
-            $stelle->ortErgaenzen($ort->label, $ort->plz, $ort->lat, $ort->lon);
+            $geaendert = $stelle->ortErgaenzen($ort->label, $ort->plz, $ort->lat, $ort->lon) || $geaendert;
         }
 
-        if (null === $stelle->getBeschreibung()) {
+        if (null === $stelle->getBeschreibung() && null !== $neu->beschreibung) {
             $stelle->setBeschreibung($neu->beschreibung);
+            $geaendert = true;
         }
-        if (null === $stelle->getBranche()) {
+        if (null === $stelle->getBranche() && null !== $neu->branche) {
             $stelle->setBranche($neu->branche);
+            $geaendert = true;
         }
-        if (Arbeitsmodell::Unbekannt === $stelle->getArbeitsmodell()) {
+        if (Arbeitsmodell::Unbekannt === $stelle->getArbeitsmodell() && Arbeitsmodell::Unbekannt !== $neu->arbeitsmodell) {
             $stelle->setArbeitsmodell($neu->arbeitsmodell);
+            $geaendert = true;
         }
-        if (null === $stelle->getGehaltMin() && null === $stelle->getGehaltMax()) {
+        if (null === $stelle->getGehaltMin() && null === $stelle->getGehaltMax() && (null !== $neu->gehaltMin || null !== $neu->gehaltMax)) {
             $stelle->setGehalt($neu->gehaltMin, $neu->gehaltMax, $neu->gehaltHochgerechnet);
+            $geaendert = true;
         }
-        if (null === $stelle->istVermittlerstelle() || true === $neu->istVermittlerstelle) {
-            $stelle->setIstVermittlerstelle($neu->istVermittlerstelle ?? $stelle->istVermittlerstelle());
+        $vermittlerstelle = true === $neu->istVermittlerstelle ? true : ($stelle->istVermittlerstelle() ?? $neu->istVermittlerstelle);
+        if ($vermittlerstelle !== $stelle->istVermittlerstelle()) {
+            $stelle->setIstVermittlerstelle($vermittlerstelle);
+            $geaendert = true;
         }
+
+        return $geaendert;
     }
 }
