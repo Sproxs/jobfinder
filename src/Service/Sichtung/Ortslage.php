@@ -22,10 +22,12 @@ final readonly class Ortslage
     ) {
         $messbar = $wohnortBekannt && $stelleHatKoordinaten;
 
-        if ($messbar !== (null !== $entfernungKm)) {
-            throw new \InvalidArgumentException($messbar
-                ? 'Mit Wohnort und Koordinaten braucht die Ortslage eine Entfernung.'
-                : 'Ohne Wohnort oder Koordinaten gibt es keine Entfernung.');
+        if ($messbar && null === $entfernungKm) {
+            throw new \InvalidArgumentException('Mit Wohnort und Koordinaten braucht die Ortslage eine Entfernung.');
+        }
+
+        if (!$messbar && null !== $entfernungKm) {
+            throw new \InvalidArgumentException('Ohne Wohnort oder Koordinaten gibt es keine Entfernung.');
         }
 
         if (null !== $entfernungKm && $entfernungKm < 0) {
