@@ -7,7 +7,8 @@ namespace App\Service\Ba;
 /**
  * Eine Abfrage an die BA-Jobsuche (v6), gebaut aus einem Keyword eines Suchprofils (Konzept § 4.3).
  *
- * Mit Ort fragt sie im Umkreis ab, ohne Ort deutschlandweit (Suchprofile mit „nur remote“). Einen
+ * Mit Ort (dem Wohnort) fragt sie im Umkreis ab, ohne Ort deutschlandweit („nur remote“ oder kein gefundener
+ * Wohnort). Einen
  * Homeoffice-Filter gibt es nicht, weil `arbeitszeit=ho` bei der BA nichts mehr liefert (docs/quellen.md).
  */
 final readonly class BaAbfrage

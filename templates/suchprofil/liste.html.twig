@@ -11,6 +11,18 @@
         Ein Suchprofil ist ein Bündel harter Kriterien. Eine Stelle wird Treffer, wenn sie alle Kriterien mindestens eines aktiven Suchprofils erfüllt. Was über eine Stelle nicht bekannt ist, schließt sie nicht aus.
     </p>
 
+    {% if not jobsuchender.istWohnortBekannt() %}
+        <p class="hinweis warnung" id="wohnort-fehlt">
+            {% if jobsuchender.wohnortLabel %}
+                Dein Wohnort „{{ jobsuchender.wohnortLabel }}“ wurde nicht gefunden.
+            {% else %}
+                Du hast noch keinen Wohnort eingetragen.
+            {% endif %}
+            Die Abfragen laufen deshalb deutschlandweit, der Umkreis deiner Suchprofile wirkt nicht.
+            <a href="{{ path('kandidatenprofil') }}">Wohnort im Kandidatenprofil eintragen</a>
+        </p>
+    {% endif %}
+
     {% for suchprofil in suchprofile %}
         <article class="karte suchprofil{{ suchprofil.istAktiv() ? '' : ' inaktiv' }}" id="suchprofil-{{ suchprofil.id }}">
             <h2>
@@ -27,12 +39,14 @@
                     <dd>{{ suchprofil.ausschlussKeywords|join(', ') }}</dd>
                 {% endif %}
 
-                <dt>Ort</dt>
+                <dt>Umkreis</dt>
                 <dd>
-                    {% if suchprofil.ortLabel %}
-                        {{ suchprofil.ortLabel }}, Umkreis {{ suchprofil.umkreisKm }} km
-                    {% else %}
+                    {% if suchprofil.umkreisKm is null %}
                         –
+                    {% elseif jobsuchender.istWohnortBekannt() %}
+                        {{ suchprofil.umkreisKm }} km um {{ jobsuchender.wohnortLabel }}
+                    {% else %}
+                        {{ suchprofil.umkreisKm }} km um den Wohnort
                     {% endif %}
                 </dd>
 
@@ -55,8 +69,6 @@
                     <dd>{{ suchprofil.ausgeschlosseneBranchen|join(', ') }}</dd>
                 {% endif %}
             </dl>
-
-            {% include 'suchprofil/_ort_status.html.twig' %}
 
             <div class="aktionen">
                 <a href="{{ path('suchprofil_bearbeiten', {id: suchprofil.id}) }}">Bearbeiten</a>

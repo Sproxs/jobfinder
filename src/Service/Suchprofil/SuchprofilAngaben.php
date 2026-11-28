@@ -10,7 +10,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Was der Jobsuchende für ein Suchprofil eingibt, vor dem Speichern und Geocodieren.
+ * Was der Jobsuchende für ein Suchprofil eingibt, vor dem Speichern.
  * Hier stehen auch die Regeln, wann die Eingabe gültig ist.
  */
 final class SuchprofilAngaben
@@ -30,10 +30,7 @@ final class SuchprofilAngaben
     #[Assert\All([new Assert\Length(max: 255)])]
     public array $ausschlussKeywords = [];
 
-    /** Ort oder PLZ, wie eingegeben; wird beim Speichern geocodiert. */
-    #[Assert\Length(max: 255)]
-    public ?string $ort = null;
-
+    /** Umkreis um den Wohnort; bei „nur remote“ ohne Bedeutung. */
     public ?int $umkreisKm = null;
 
     public RemoteModus $remoteModus = RemoteModus::Egal;
@@ -59,7 +56,6 @@ final class SuchprofilAngaben
         $angaben->aktiv = $suchprofil->istAktiv();
         $angaben->keywords = $suchprofil->getKeywords();
         $angaben->ausschlussKeywords = $suchprofil->getAusschlussKeywords();
-        $angaben->ort = $suchprofil->getOrtLabel();
         $angaben->umkreisKm = $suchprofil->getUmkreisKm();
         $angaben->remoteModus = $suchprofil->getRemoteModus();
         $angaben->mindestgehalt = $suchprofil->getMindestgehalt();
@@ -71,30 +67,18 @@ final class SuchprofilAngaben
     }
 
     /**
-     * Ort ohne Rand und mit einfachem Leerraum; null, wenn keiner angegeben ist.
+     * Der Umkreis, wie er gespeichert wird: bei „nur remote“ keiner.
      */
-    public function ortLabel(): ?string
+    public function umkreisZumSpeichern(): ?int
     {
-        $label = trim((string) preg_replace('/\s+/u', ' ', (string) $this->ort));
-
-        return '' === $label ? null : $label;
+        return $this->remoteModus->hatUmkreis() ? $this->umkreisKm : null;
     }
 
     #[Assert\Callback]
-    public function ortUndUmkreisPruefen(ExecutionContextInterface $kontext): void
+    public function umkreisPruefen(ExecutionContextInterface $kontext): void
     {
-        if (null === $this->ortLabel()) {
-            if ($this->remoteModus->brauchtOrt()) {
-                $kontext->buildViolation('Gib einen Ort an oder wähle „nur remote“.')
-                    ->atPath('ort')
-                    ->addViolation();
-            }
-
-            return;
-        }
-
-        if (null === $this->umkreisKm || $this->umkreisKm <= 0) {
-            $kontext->buildViolation('Gib zum Ort einen Umkreis größer als 0 km an.')
+        if ($this->remoteModus->hatUmkreis() && (null === $this->umkreisKm || $this->umkreisKm <= 0)) {
+            $kontext->buildViolation('Gib einen Umkreis größer als 0 km an oder wähle „nur remote“.')
                 ->atPath('umkreisKm')
                 ->addViolation();
         }

@@ -8,9 +8,6 @@ use App\Entity\Jobsuchender;
 use App\Entity\RemoteModus;
 use App\Entity\Suchprofil;
 use App\Repository\SuchprofilRepository;
-use App\Service\Geocoding\Geocoder;
-use App\Service\Geocoding\Geocodierung;
-use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -24,12 +21,10 @@ final class SuchprofilControllerTest extends WebTestCase
     use JobsuchendeAnlegen;
 
     private KernelBrowser $client;
-    private GeocoderAttrappe $geocoder;
 
     protected function setUp(): void
     {
         $this->client = static::createClient();
-        $this->geocoder = new GeocoderAttrappe(Geocodierung::gefunden(47.7529, 11.3766));
     }
 
     public function testOhneAnmeldungGehtEsZurAnmeldung(): void
@@ -54,14 +49,14 @@ final class SuchprofilControllerTest extends WebTestCase
 
     public function testAnlegenMitAllenFeldernZeigtDasSuchprofilInDerListe(): void
     {
-        $this->anmelden('nutzer@example.org');
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $this->wohnortSetzen($jobsuchender, 'Penzberg', 47.7529, 11.3766);
 
         $this->absenden('/suchprofile/neu', [
             'name' => 'Symfony im Oberland',
             'keywords' => "Symfony\n  PHP   Entwickler \n\nsymfony",
             'ausschlussKeywords' => "Senior\nLead",
             'remoteModus' => 'remote_oder_hybrid',
-            'ort' => 'Penzberg',
             'umkreisKm' => '30',
             'mindestgehalt' => '52000',
             'vermittlerAusschliessen' => true,
@@ -77,20 +72,19 @@ final class SuchprofilControllerTest extends WebTestCase
         self::assertSelectorTextContains($karte.' .etikett', 'aktiv');
         self::assertSelectorTextContains($karte, 'Symfony, PHP Entwickler');
         self::assertSelectorTextContains($karte, 'Senior, Lead');
-        self::assertSelectorTextContains($karte, 'Penzberg, Umkreis 30 km');
+        self::assertSelectorTextContains($karte, '30 km um Penzberg');
         self::assertSelectorTextContains($karte, 'remote oder hybrid');
         self::assertSelectorTextContains($karte, '52.000 €');
         self::assertSelectorTextContains($karte, 'ausgeschlossen');
         self::assertSelectorTextContains($karte, 'Muster GmbH, Beispiel AG');
         self::assertSelectorTextContains($karte, 'Zeitarbeit');
-        self::assertSelectorTextContains($karte.' .ort-status', 'Gefunden: Penzberg');
-        self::assertSelectorTextContains($karte.' .ort-status', '47.7529');
-        self::assertSame(['Penzberg'], $this->geocoder->anfragen);
+        self::assertSelectorNotExists('#wohnort-fehlt');
 
         $profil = $this->einziges();
         self::assertSame(['Symfony', 'PHP Entwickler'], $profil->getKeywords());
         self::assertSame(['Muster GmbH', 'Beispiel AG'], $profil->getAusgeschlosseneFirmen());
         self::assertSame(RemoteModus::RemoteOderHybrid, $profil->getRemoteModus());
+        self::assertSame(30, $profil->getUmkreisKm());
     }
 
     public function testNeuesFormularIstAktivUndOhneVermittlerausschluss(): void
@@ -103,46 +97,102 @@ final class SuchprofilControllerTest extends WebTestCase
         self::assertSame('checked', $crawler->filter('input[name="suchprofil[aktiv]"]')->attr('checked'));
         self::assertNull($crawler->filter('input[name="suchprofil[vermittlerAusschliessen]"]')->attr('checked'));
         self::assertSame('egal', $crawler->filter('input[name="suchprofil[remoteModus]"][checked]')->attr('value'));
-        self::assertCount(4, $crawler->filter('input[name="suchprofil[remoteModus]"]'));
+        self::assertSame(
+            ['egal', 'nur_remote', 'remote_oder_hybrid'],
+            $crawler->filter('input[name="suchprofil[remoteModus]"]')->each(static fn ($eingabe): string => (string) $eingabe->attr('value')),
+        );
     }
 
-    public function testNurRemoteOhneOrt(): void
+    public function testFormularHatKeinOrtsfeld(): void
     {
         $this->anmelden('nutzer@example.org');
+
+        $crawler = $this->client->request('GET', '/suchprofile/neu');
+
+        self::assertCount(0, $crawler->filter('[name="suchprofil[ort]"]'));
+        self::assertCount(1, $crawler->filter('input[name="suchprofil[umkreisKm]"]'));
+        self::assertSelectorTextContains('form.formular', 'Um deinen Wohnort');
+    }
+
+    public function testEinGesendetesOrtsfeldWirdAbgelehnt(): void
+    {
+        $this->anmelden('nutzer@example.org');
+        $crawler = $this->client->request('GET', '/suchprofile/neu');
+        $token = (string) $crawler->filter('input[name="suchprofil[_token]"]')->attr('value');
+
+        $this->client->request('POST', '/suchprofile/neu', ['suchprofil' => self::gueltig(['ort' => 'Penzberg', '_token' => $token])]);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('form.formular', 'zusätzlichen Felder');
+        self::assertSame(0, $this->anzahl());
+    }
+
+    public function testNurRemoteSpeichertKeinenUmkreis(): void
+    {
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $this->wohnortSetzen($jobsuchender, 'Penzberg', 47.7529, 11.3766);
 
         $this->absenden('/suchprofile/neu', [
-            'name' => 'Remote', 'keywords' => 'Symfony', 'remoteModus' => 'nur_remote',
+            'name' => 'Remote', 'keywords' => 'Symfony', 'remoteModus' => 'nur_remote', 'umkreisKm' => '30',
         ]);
+        self::assertResponseRedirects('/suchprofile', 303);
         $this->client->followRedirect();
 
-        self::assertSame([], $this->geocoder->anfragen);
         self::assertSelectorTextContains('#suchprofil-1', 'nur remote');
-        self::assertSelectorNotExists('#suchprofil-1 .ort-status');
-        self::assertNull($this->einziges()->getOrtLabel());
+        self::assertSelectorTextNotContains('#suchprofil-1', 'km um');
+        self::assertNull($this->einziges()->getUmkreisKm());
     }
 
-    public function testNichtGefundenerOrtWirdGespeichertUndAngezeigt(): void
+    public function testNurRemoteGehtAuchOhneUmkreis(): void
     {
         $this->anmelden('nutzer@example.org');
-        $this->geocoder->ergebnis = Geocodierung::keinTreffer();
 
-        $this->absenden('/suchprofile/neu', self::gueltig(['ort' => 'Xyzzy']));
-        $this->client->followRedirect();
+        $this->absenden('/suchprofile/neu', self::gueltig(['remoteModus' => 'nur_remote', 'umkreisKm' => '']));
 
-        self::assertSelectorTextContains('#suchprofil-1 .ort-status.warnung', 'Ort nicht gefunden: „Xyzzy“');
-        self::assertSelectorNotExists('.hinweis.fehler');
+        self::assertResponseRedirects('/suchprofile', 303);
+        self::assertNull($this->einziges()->getUmkreisKm());
     }
 
-    public function testTechnischerFehlerBittetUmErneutesSpeichern(): void
+    /**
+     * @return iterable<string, array{?string, ?float, string}>
+     */
+    public static function wohnortOhneKoordinaten(): iterable
+    {
+        yield 'kein Wohnort eingetragen' => [null, null, 'Du hast noch keinen Wohnort eingetragen.'];
+        yield 'Wohnort nicht gefunden' => ['Xyzzy', null, 'Dein Wohnort „Xyzzy“ wurde nicht gefunden.'];
+    }
+
+    #[DataProvider('wohnortOhneKoordinaten')]
+    public function testOhneGefundenenWohnortWeistDieSeiteAufDeutschlandweiteAbfragenHin(?string $wohnort, ?float $lat, string $grund): void
+    {
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $this->wohnortSetzen($jobsuchender, $wohnort, $lat, $lat);
+
+        $this->client->request('GET', '/suchprofile');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#wohnort-fehlt', $grund);
+        self::assertSelectorTextContains('#wohnort-fehlt', 'deutschlandweit');
+        self::assertSelectorExists('#wohnort-fehlt a[href="/kandidatenprofil"]');
+    }
+
+    public function testMitGefundenemWohnortGibtEsKeinenHinweis(): void
+    {
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $this->wohnortSetzen($jobsuchender, 'Penzberg', 47.7529, 11.3766);
+
+        $this->client->request('GET', '/suchprofile');
+
+        self::assertSelectorNotExists('#wohnort-fehlt');
+    }
+
+    public function testUmkreisOhneGefundenenWohnort(): void
     {
         $this->anmelden('nutzer@example.org');
-        $this->geocoder->ergebnis = Geocodierung::fehler();
-
         $this->absenden('/suchprofile/neu', self::gueltig());
         $this->client->followRedirect();
 
-        self::assertSelectorTextContains('.hinweis.fehler', 'später noch einmal');
-        self::assertSame(1, $this->anzahl());
+        self::assertSelectorTextContains('#suchprofil-1', '30 km um den Wohnort');
     }
 
     /**
@@ -152,8 +202,9 @@ final class SuchprofilControllerTest extends WebTestCase
     {
         yield 'Name fehlt' => [['name' => ''], 'name', 'Gib dem Suchprofil einen Namen.'];
         yield 'kein Keyword' => [['keywords' => " \n "], 'keywords', 'Gib mindestens ein Keyword an.'];
-        yield 'Ort fehlt' => [['ort' => '', 'umkreisKm' => ''], 'ort', 'Gib einen Ort an oder wähle „nur remote“.'];
-        yield 'Umkreis 0' => [['umkreisKm' => '0'], 'umkreisKm', 'Gib zum Ort einen Umkreis größer als 0 km an.'];
+        yield 'Umkreis fehlt' => [['umkreisKm' => ''], 'umkreisKm', 'Gib einen Umkreis größer als 0 km an oder wähle „nur remote“.'];
+        yield 'Umkreis 0' => [['umkreisKm' => '0'], 'umkreisKm', 'Gib einen Umkreis größer als 0 km an oder wähle „nur remote“.'];
+        yield 'Umkreis fehlt bei remote oder hybrid' => [['remoteModus' => 'remote_oder_hybrid', 'umkreisKm' => ''], 'umkreisKm', 'Gib einen Umkreis größer als 0 km an oder wähle „nur remote“.'];
         yield 'Umkreis keine Zahl' => [['umkreisKm' => 'weit'], 'umkreisKm', 'Gib den Umkreis als ganze Zahl an.'];
         yield 'Mindestgehalt negativ' => [['mindestgehalt' => '-100'], 'mindestgehalt', 'Das Mindestgehalt darf nicht negativ sein.'];
     }
@@ -184,8 +235,7 @@ final class SuchprofilControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Suchprofil bearbeiten');
         self::assertSame("Senior\nLead", $crawler->filter('textarea[name="suchprofil[ausschlussKeywords]"]')->text(normalizeWhitespace: false));
-        self::assertSame('Penzberg', $crawler->filter('input[name="suchprofil[ort]"]')->attr('value'));
-        self::assertSelectorTextContains('.ort-status', 'Gefunden: Penzberg');
+        self::assertSame('30', $crawler->filter('input[name="suchprofil[umkreisKm]"]')->attr('value'));
 
         $this->client->submitForm('Speichern', [
             'suchprofil[name]' => 'Umbenannt',
@@ -296,7 +346,6 @@ final class SuchprofilControllerTest extends WebTestCase
             'name' => 'Symfony im Oberland',
             'keywords' => 'Symfony',
             'remoteModus' => 'egal',
-            'ort' => 'Penzberg',
             'umkreisKm' => '30',
             'mindestgehalt' => '',
         ], $aenderung);
@@ -325,16 +374,13 @@ final class SuchprofilControllerTest extends WebTestCase
     }
 
     /**
-     * Meldet einen neuen Jobsuchenden an und ersetzt den Geocoder durch die Attrappe.
+     * Meldet einen neuen Jobsuchenden an.
      */
     private function anmelden(string $email): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email);
         $this->client->disableReboot();
         $this->client->loginUser($jobsuchender);
-        if (!self::getContainer()->initialized(Geocoder::class)) {
-            self::getContainer()->set(Geocoder::class, $this->geocoder);
-        }
 
         return $jobsuchender;
     }
