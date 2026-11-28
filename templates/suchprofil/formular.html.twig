@@ -35,8 +35,16 @@
 
             <div class="aktionen">
                 <button type="submit">Speichern</button>
+                {# Ohne Turbo: Die Antwort auf den Testlauf ist die Seite selbst, keine Weiterleitung. #}
+                <button type="submit" name="testlauf" value="1" class="zweitrangig" data-turbo="false"
+                        formaction="{{ app.request.baseUrl ~ app.request.pathInfo }}#testlauf">Testlauf</button>
                 <a href="{{ path('suchprofile') }}">Abbrechen</a>
             </div>
+            <p class="help-text">Der Testlauf prüft die Angaben im Formular gegen alle noch ausgeschriebenen Stellen, ohne zu speichern.</p>
         {{ form_end(formular) }}
     </section>
+
+    {% if testlauf %}
+        {{ include('suchprofil/_testlauf.html.twig') }}
+    {% endif %}
 {% endblock %}

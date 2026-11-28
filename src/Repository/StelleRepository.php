@@ -43,6 +43,50 @@ class StelleRepository extends ServiceEntityRepository
     }
 
     /**
+     * Alle noch ausgeschriebenen Stellen (Testlauf, Konzept § 4.2).
+     *
+     * @return list<int> IDs, aufsteigend
+     */
+    public function idsNochAusgeschrieben(): array
+    {
+        /** @var list<int> $ids */
+        $ids = $this->createQueryBuilder('s')
+            ->select('s.id')
+            ->where('s.nichtMehrAusgeschriebenSeit IS NULL')
+            ->orderBy('s.id')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
+     * Die Stellen mit diesen IDs samt ihren Orten in einer Abfrage, nach ID.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<Stelle>
+     */
+    public function mitOrten(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        /** @var list<Stelle> $stellen */
+        $stellen = $this->createQueryBuilder('s')
+            ->addSelect('o')
+            ->leftJoin('s.orte', 'o')
+            ->where('s.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->orderBy('s.id')
+            ->getQuery()
+            ->getResult();
+
+        return $stellen;
+    }
+
+    /**
      * Die Stellen, die neues Sichten für den Jobsuchenden prüft (Konzept § 3, § 4.5): alle noch
      * ausgeschriebenen Stellen plus alle seine Treffer ab „Interessant“.
      *
