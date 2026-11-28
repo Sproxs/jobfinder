@@ -78,6 +78,6 @@ final class Sichten
             $this->entityManager->persist($sichtung);
         }
 
-        return $sichtung->ergebnisUebernehmen($this->pruefung->sichtungsergebnis($suchprofile, $stelle), $am);
+        return $sichtung->ergebnisUebernehmen($this->pruefung->sichtungsergebnis($jobsuchender, $suchprofile, $stelle), $am);
     }
 }

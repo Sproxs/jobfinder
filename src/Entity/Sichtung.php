@@ -52,6 +52,10 @@ class Sichtung
     #[ORM\Column(type: Types::JSON)]
     private array $filtergruende = [];
 
+    /** Luftlinie vom Wohnort zum nächstgelegenen Ort der Stelle in ganzen km; null ohne Wohnort oder Koordinaten */
+    #[ORM\Column(nullable: true)]
+    private ?int $entfernungKm = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $gesichtetAm;
 
@@ -91,6 +95,7 @@ class Sichtung
     {
         $this->bestandeneSuchprofile = $ergebnis->bestandeneSuchprofile;
         $this->filtergruende = $ergebnis->filtergruende;
+        $this->entfernungKm = $ergebnis->entfernungKm;
         $this->gesichtetAm = $am;
 
         if ($ergebnis->istBestanden() && !$this->istTreffer) {
@@ -199,6 +204,20 @@ class Sichtung
     public function getFiltergruende(): array
     {
         return $this->filtergruende;
+    }
+
+    public function getEntfernungKm(): ?int
+    {
+        return $this->entfernungKm;
+    }
+
+    /**
+     * Kein Ort der Stelle hat Koordinaten: Die Entfernung ist unbekannt, und die Stelle gilt beim Sichten als
+     * im Umkreis (Konzept § 4.5).
+     */
+    public function istOrtOhneKoordinaten(): bool
+    {
+        return !$this->stelle->hatOrtMitKoordinaten();
     }
 
     public function getGesichtetAm(): \DateTimeImmutable
