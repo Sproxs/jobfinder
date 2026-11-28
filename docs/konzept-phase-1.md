@@ -239,9 +239,12 @@ Sichtung         (id, jobsuchender_id, stelle_id, ist_treffer, manuell_aufgenomm
                   bestandene_suchprofile[], filtergruende JSON, entfernung_km,
                   gesichtet_am, treffer_seit, gemeldet_am,
                   bewerbungsstand, stand_geaendert_am, verwerfgrund, notizen)
-                                              -- UNIQUE(jobsuchender_id, stelle_id)
+                                              -- UNIQUE(jobsuchender_id, stelle_id); bestandene_suchprofile
+                                              -- = IDs, filtergruende = pro gescheitertem Suchprofil
+                                              -- ID, Name und Gründe; treffer_seit = seit wann (zuletzt)
+                                              -- Treffer, null ohne Treffer
 
-StandVerlauf     (id, sichtung_id, von, nach, am)
+StandVerlauf     (id, sichtung_id, von, nach, am)   -- erster Eintrag eines Treffers: von = null
 
 Bewertung        (id, sichtung_id, score, begruendung, pro[], contra[], konfidenz,
                   aus_text JSON, modell, prompt_version, erstellt_am)

@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use App\Repository\SichtungRepository;
+use App\Service\Sichtung\Sichtungsaenderung;
+use App\Service\Sichtung\Sichtungsergebnis;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Ergebnis der Prüfung einer Stelle gegen die aktiven Suchprofile eines Jobsuchenden, mit den Gründen, an
+ * denen sie gescheitert ist (Konzept § 4.5, § 5). Genau eine pro Jobsuchendem und Stelle. Ein Treffer trägt
+ * den Bewerbungsstand; die Regeln beim neuen Sichten stecken in ergebnisUebernehmen().
+ *
+ * @phpstan-import-type Filtergrund from Sichtungsergebnis
+ */
+#[ORM\Entity(repositoryClass: SichtungRepository::class)]
+#[ORM\UniqueConstraint(name: 'uniq_sichtung_jobsuchender_stelle', columns: ['jobsuchender_id', 'stelle_id'])]
+#[ORM\Index(name: 'idx_sichtung_stelle', columns: ['stelle_id'])]
+class Sichtung
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Jobsuchender $jobsuchender;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Stelle $stelle;
+
+    #[ORM\Column]
+    private bool $istTreffer = false;
+
+    /** Per „trotzdem aufnehmen“ dauerhaft Treffer, egal was das Sichten ergibt */
+    #[ORM\Column]
+    private bool $manuellAufgenommen = false;
+
+    /** @var list<int> IDs der Suchprofile, die die Stelle beim letzten Sichten bestanden hat */
+    #[ORM\Column(type: Types::JSON)]
+    private array $bestandeneSuchprofile = [];
+
+    /** @var list<Filtergrund> pro gescheitertem Suchprofil */
+    #[ORM\Column(type: Types::JSON)]
+    private array $filtergruende = [];
+
+    #[ORM\Column]
+    private \DateTimeImmutable $gesichtetAm;
+
+    /** Seit wann die Sichtung (zuletzt) Treffer ist; null = kein Treffer */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $trefferSeit = null;
+
+    /** Null, solange die Sichtung nie Treffer war. Bleibt stehen, wenn ein Treffer zurückfällt. */
+    #[ORM\Column(length: 20, nullable: true, enumType: Bewerbungsstand::class)]
+    private ?Bewerbungsstand $bewerbungsstand = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $standGeaendertAm = null;
+
+    /** @var Collection<int, StandVerlauf> */
+    #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
+    #[ORM\OrderBy(['am' => 'ASC', 'id' => 'ASC'])]
+    private Collection $verlauf;
+
+    public function __construct(Jobsuchender $jobsuchender, Stelle $stelle, \DateTimeImmutable $gesichtetAm)
+    {
+        $this->jobsuchender = $jobsuchender;
+        $this->stelle = $stelle;
+        $this->gesichtetAm = $gesichtetAm;
+        $this->verlauf = new ArrayCollection();
+    }
+
+    /**
+     * Übernimmt das Ergebnis eines (neuen) Sichtens nach den Regeln aus Konzept § 4.5:
+     * - Bestanden und noch kein Treffer: neuer Treffer auf „Neu“, mit Treffer-seit und Verlaufseintrag.
+     * - Nicht bestanden, Treffer bei „Neu“ und nicht manuell aufgenommen: fällt zur Sichtung zurück,
+     *   Stand und Verlauf bleiben.
+     * - Ein Treffer ab „Interessant“ oder ein manuell aufgenommener bleibt Treffer; erfuelltSuchprofile()
+     *   zeigt dann, dass er die Suchprofile nicht mehr erfüllt.
+     */
+    public function ergebnisUebernehmen(Sichtungsergebnis $ergebnis, \DateTimeImmutable $am): Sichtungsaenderung
+    {
+        $this->bestandeneSuchprofile = $ergebnis->bestandeneSuchprofile;
+        $this->filtergruende = $ergebnis->filtergruende;
+        $this->gesichtetAm = $am;
+
+        if ($ergebnis->istBestanden() && !$this->istTreffer) {
+            $this->zumTrefferMachen($am);
+
+            return Sichtungsaenderung::NeuerTreffer;
+        }
+
+        if (!$ergebnis->istBestanden() && $this->istTreffer && !$this->manuellAufgenommen && Bewerbungsstand::Neu === $this->bewerbungsstand) {
+            $this->istTreffer = false;
+            $this->trefferSeit = null;
+
+            return Sichtungsaenderung::Zurueckgefallen;
+        }
+
+        return Sichtungsaenderung::Keine;
+    }
+
+    /**
+     * „Trotzdem aufnehmen“: Die Sichtung wird dauerhaft Treffer. Ein neuer Treffer startet bei „Neu“.
+     */
+    public function manuellAufnehmen(\DateTimeImmutable $am): void
+    {
+        $this->manuellAufgenommen = true;
+
+        if (!$this->istTreffer) {
+            $this->zumTrefferMachen($am);
+        }
+    }
+
+    /**
+     * Frei wechselbar zwischen allen Ständen; jeder Wechsel kommt in den Verlauf. Nur für Treffer.
+     */
+    public function standWechseln(Bewerbungsstand $nach, \DateTimeImmutable $am): void
+    {
+        if (!$this->istTreffer) {
+            throw new \LogicException('Nur ein Treffer hat einen Bewerbungsstand.');
+        }
+
+        $this->standSetzen($nach, $am);
+    }
+
+    /**
+     * Ob die Stelle beim letzten Sichten mindestens ein aktives Suchprofil bestanden hat. Bei einem Treffer
+     * heißt false: „erfüllt Suchprofile nicht mehr“ (oder nie, wenn manuell aufgenommen).
+     */
+    public function erfuelltSuchprofile(): bool
+    {
+        return [] !== $this->bestandeneSuchprofile;
+    }
+
+    private function zumTrefferMachen(\DateTimeImmutable $am): void
+    {
+        $this->istTreffer = true;
+        $this->trefferSeit = $am;
+        $this->standSetzen(Bewerbungsstand::Neu, $am);
+    }
+
+    private function standSetzen(Bewerbungsstand $nach, \DateTimeImmutable $am): void
+    {
+        if ($nach === $this->bewerbungsstand) {
+            return;
+        }
+
+        $this->verlauf->add(new StandVerlauf($this, $this->bewerbungsstand, $nach, $am));
+        $this->bewerbungsstand = $nach;
+        $this->standGeaendertAm = $am;
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getJobsuchender(): Jobsuchender
+    {
+        return $this->jobsuchender;
+    }
+
+    public function getStelle(): Stelle
+    {
+        return $this->stelle;
+    }
+
+    public function istTreffer(): bool
+    {
+        return $this->istTreffer;
+    }
+
+    public function istManuellAufgenommen(): bool
+    {
+        return $this->manuellAufgenommen;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function getBestandeneSuchprofile(): array
+    {
+        return $this->bestandeneSuchprofile;
+    }
+
+    /**
+     * @return list<Filtergrund>
+     */
+    public function getFiltergruende(): array
+    {
+        return $this->filtergruende;
+    }
+
+    public function getGesichtetAm(): \DateTimeImmutable
+    {
+        return $this->gesichtetAm;
+    }
+
+    public function getTrefferSeit(): ?\DateTimeImmutable
+    {
+        return $this->trefferSeit;
+    }
+
+    public function getBewerbungsstand(): ?Bewerbungsstand
+    {
+        return $this->bewerbungsstand;
+    }
+
+    public function getStandGeaendertAm(): ?\DateTimeImmutable
+    {
+        return $this->standGeaendertAm;
+    }
+
+    /**
+     * @return list<StandVerlauf> ältester zuerst
+     */
+    public function getVerlauf(): array
+    {
+        return array_values($this->verlauf->toArray());
+    }
+}

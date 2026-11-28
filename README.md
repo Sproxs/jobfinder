@@ -100,6 +100,13 @@ docker compose exec -u www-data app bin/console app:ba:voll-abgleich
 docker compose exec -u www-data app bin/console app:ba:voll-abgleich --sofort
 ```
 
+Stellen neu sichten: alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“ gegen die aktiven Suchprofile prüfen (bisher nur Keywords und Ausschluss-Keywords). Ohne Option für alle Jobsuchenden, mit `--email` für einen; die Tabelle zeigt pro Jobsuchendem die Zahl der Sichtungen, neuen Treffer und zurückgefallenen Treffer:
+
+```bash
+docker compose exec -u www-data app bin/console app:sichten
+docker compose exec -u www-data app bin/console app:sichten --email=du@example.org
+```
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
