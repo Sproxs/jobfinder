@@ -1,0 +1,293 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Sichtung;
+
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Entity\Suchprofil;
+use App\Repository\SichtungRepository;
+use App\Repository\StelleRepository;
+use App\Repository\SuchprofilRepository;
+use App\Service\Sichtung\Sichten;
+use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
+
+final class SichtenTest extends KernelTestCase
+{
+    use JobsuchendeAnlegen;
+    use TestzustandZuruecksetzen;
+
+    private const string JETZT = '2026-11-28 10:00:00';
+
+    private MockClock $uhr;
+
+    protected function setUp(): void
+    {
+        $this->uhr = new MockClock(self::JETZT);
+    }
+
+    public function testSpeichertBestandeneSuchprofileUndFiltergruendeProGescheitertemSuchprofil(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $php = $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $java = $this->suchprofilAnlegen($jobsuchender, 'Java', ['Java']);
+        $ohneSenior = $this->suchprofilAnlegen($jobsuchender, 'PHP ohne Senior', ['PHP'], ['Senior']);
+        $this->suchprofilAnlegen($jobsuchender, 'Inaktiv', ['Go'], [], aktiv: false);
+        $stelle = $this->stelleAnlegen('Senior PHP Developer');
+
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([1, 1, 0], [$bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen]);
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+        self::assertTrue($sichtung->istTreffer());
+        self::assertSame([$php->getId()], $sichtung->getBestandeneSuchprofile());
+        self::assertSame(
+            [
+                ['suchprofil_id' => $java->getId(), 'suchprofil' => 'Java', 'gruende' => ['Kein Keyword in Titel oder Beschreibung']],
+                ['suchprofil_id' => $ohneSenior->getId(), 'suchprofil' => 'PHP ohne Senior', 'gruende' => ['Ausschluss-Keyword „Senior“ im Titel']],
+            ],
+            $sichtung->getFiltergruende(),
+        );
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $sichtung->getTrefferSeit());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $sichtung->getGesichtetAm());
+        self::assertCount(1, $sichtung->getVerlauf());
+        self::assertNull($sichtung->getVerlauf()[0]->getVon());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getVerlauf()[0]->getNach());
+    }
+
+    public function testOhneBestandenesAktivesSuchprofilKeinTreffer(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->suchprofilAnlegen($jobsuchender, 'Java', ['Java']);
+        $this->suchprofilAnlegen($jobsuchender, 'Inaktiv', ['PHP'], [], aktiv: false);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([1, 0, 0], [$bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen]);
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+        self::assertFalse($sichtung->istTreffer());
+        self::assertSame([], $sichtung->getBestandeneSuchprofile());
+        self::assertCount(1, $sichtung->getFiltergruende());
+        self::assertNull($sichtung->getBewerbungsstand());
+        self::assertSame([], $sichtung->getVerlauf());
+    }
+
+    public function testJobsuchenderOhneAktiveSuchprofileBekommtSichtungenOhneTreffer(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([1, 0, 0], [$bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen]);
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+        self::assertFalse($sichtung->istTreffer());
+        self::assertSame([], $sichtung->getFiltergruende());
+    }
+
+    public function testSichtetJedenJobsuchendenGetrenntUndNurMitEigenenSuchprofilen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->suchprofilAnlegen($anna, 'PHP', ['PHP']);
+        $this->suchprofilAnlegen($bert, 'Java', ['Java']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+
+        $this->sichten()->alleSichten($anna);
+        $this->sichten()->alleSichten($bert);
+
+        self::assertTrue($this->sichtungVon($anna, $stelle)->istTreffer());
+        self::assertFalse($this->sichtungVon($bert, $stelle)->istTreffer());
+        self::assertCount(2, $this->em()->getRepository(Sichtung::class)->findAll());
+    }
+
+    public function testNeuesSichtenAendertDieVorhandeneSichtungStattEineZweiteAnzulegen(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $suchprofil = $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $this->sichten()->alleSichten($jobsuchender);
+
+        $this->keywordsAendern($suchprofil, ['Java']);
+        $this->uhr->modify('+1 day');
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([1, 0, 1], [$bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen]);
+        self::assertCount(1, $this->em()->getRepository(Sichtung::class)->findAll());
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+        self::assertFalse($sichtung->istTreffer());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertCount(1, $sichtung->getVerlauf());
+        self::assertEquals(new \DateTimeImmutable('2026-11-29 10:00:00'), $sichtung->getGesichtetAm());
+
+        $this->keywordsAendern($suchprofil, ['PHP']);
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([1, 1, 0], [$bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen]);
+        self::assertTrue($this->sichtungVon($jobsuchender, $stelle)->istTreffer());
+    }
+
+    public function testSichtetNichtMehrAusgeschriebeneStellenNurAlsTrefferAbInteressant(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $suchprofil = $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $ausgeschrieben = $this->stelleAnlegen('PHP-Entwickler');
+        $wegNeu = $this->stelleAnlegen('PHP-Entwickler Neu');
+        $wegInteressant = $this->stelleAnlegen('PHP-Entwickler Interessant');
+        $wegNieGesichtet = $this->stelleAnlegen('PHP-Entwickler nie gesichtet', ausgeschrieben: false);
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->sichtungVon($jobsuchender, $wegInteressant)->standWechseln(Bewerbungsstand::Interessant, new \DateTimeImmutable(self::JETZT));
+        foreach ([$wegNeu, $wegInteressant] as $stelle) {
+            $this->em()->find(Stelle::class, $stelle->getId())?->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable(self::JETZT));
+        }
+        $this->em()->flush();
+
+        $this->keywordsAendern($suchprofil, ['Java']);
+        $this->uhr->modify('+1 day');
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        // Gesichtet: die ausgeschriebene Stelle (fällt zurück) und der Treffer ab „Interessant“ (bleibt)
+        self::assertSame([2, 0, 1], [$bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen]);
+        self::assertFalse($this->sichtungVon($jobsuchender, $ausgeschrieben)->istTreffer());
+        $interessant = $this->sichtungVon($jobsuchender, $wegInteressant);
+        self::assertTrue($interessant->istTreffer());
+        self::assertFalse($interessant->erfuelltSuchprofile());
+        self::assertEquals(new \DateTimeImmutable('2026-11-29 10:00:00'), $interessant->getGesichtetAm());
+        // Nicht gesichtet: der Treffer bei „Neu“ einer nicht mehr ausgeschriebenen Stelle bleibt, wie er war
+        $neu = $this->sichtungVon($jobsuchender, $wegNeu);
+        self::assertTrue($neu->istTreffer());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $neu->getGesichtetAm());
+        self::assertNull($this->em()->getRepository(Sichtung::class)->findOneBy(['stelle' => $wegNieGesichtet->getId()]));
+    }
+
+    public function testVieleStellenInMehrerenPortionen(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        for ($i = 1; $i <= 250; ++$i) {
+            $stelle = new Stelle('Firma '.$i, 0 === $i % 2 ? 'PHP-Entwickler' : 'Java-Entwickler', new \DateTimeImmutable(self::JETZT));
+            $this->em()->persist($stelle);
+        }
+        $this->em()->flush();
+
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([250, 125, 0], [$bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen]);
+        self::assertSame(250, $this->em()->getRepository(Sichtung::class)->count([]));
+        self::assertSame(125, $this->em()->getRepository(Sichtung::class)->count(['istTreffer' => true]));
+    }
+
+    public function testEineSichtungProJobsuchendemUndStelle(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $am = new \DateTimeImmutable(self::JETZT);
+        $this->em()->persist(new Sichtung($jobsuchender, $stelle, $am));
+        $this->em()->persist(new Sichtung($jobsuchender, $stelle, $am));
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        $this->em()->flush();
+    }
+
+    public function testVerlaufWirdMitGespeichertUndGeladen(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->sichtungVon($jobsuchender, $stelle)->standWechseln(Bewerbungsstand::Gespraech, new \DateTimeImmutable('2026-11-29 08:00:00'));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+
+        self::assertSame(Bewerbungsstand::Gespraech, $sichtung->getBewerbungsstand());
+        self::assertEquals(new \DateTimeImmutable('2026-11-29 08:00:00'), $sichtung->getStandGeaendertAm());
+        self::assertSame(
+            [[null, Bewerbungsstand::Neu], [Bewerbungsstand::Neu, Bewerbungsstand::Gespraech]],
+            array_map(static fn ($e): array => [$e->getVon(), $e->getNach()], $sichtung->getVerlauf()),
+        );
+    }
+
+    private function sichten(): Sichten
+    {
+        $container = self::getContainer();
+
+        return new Sichten(
+            $this->em(),
+            $container->get(SichtungRepository::class),
+            $container->get(StelleRepository::class),
+            $container->get(SuchprofilRepository::class),
+            $this->uhr,
+        );
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    private function sichtungVon(Jobsuchender $jobsuchender, Stelle $stelle): Sichtung
+    {
+        $sichtung = self::getContainer()->get(SichtungRepository::class)->findOneBy(['jobsuchender' => $jobsuchender->getId(), 'stelle' => $stelle->getId()]);
+        self::assertInstanceOf(Sichtung::class, $sichtung);
+
+        return $sichtung;
+    }
+
+    /**
+     * @param list<string> $keywords
+     * @param list<string> $ausschlussKeywords
+     */
+    private function suchprofilAnlegen(Jobsuchender $jobsuchender, string $name, array $keywords, array $ausschlussKeywords = [], bool $aktiv = true): Suchprofil
+    {
+        $angaben = new SuchprofilAngaben();
+        $angaben->name = $name;
+        $angaben->aktiv = $aktiv;
+        $angaben->keywords = $keywords;
+        $angaben->ausschlussKeywords = $ausschlussKeywords;
+        $angaben->umkreisKm = 30;
+        $suchprofil = new Suchprofil($jobsuchender, new \DateTimeImmutable(self::JETZT));
+        $suchprofil->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($suchprofil);
+        $this->em()->flush();
+
+        return $suchprofil;
+    }
+
+    /**
+     * @param list<string> $keywords
+     */
+    private function keywordsAendern(Suchprofil $suchprofil, array $keywords): void
+    {
+        $geladen = $this->em()->find(Suchprofil::class, $suchprofil->getId());
+        self::assertInstanceOf(Suchprofil::class, $geladen);
+        $angaben = SuchprofilAngaben::aus($geladen);
+        $angaben->keywords = $keywords;
+        $geladen->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+    }
+
+    private function stelleAnlegen(string $titel, bool $ausgeschrieben = true): Stelle
+    {
+        $stelle = new Stelle('Beispiel GmbH', $titel, new \DateTimeImmutable(self::JETZT));
+        if (!$ausgeschrieben) {
+            $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable(self::JETZT));
+        }
+        $this->em()->persist($stelle);
+        $this->em()->flush();
+
+        return $stelle;
+    }
+}

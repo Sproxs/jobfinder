@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
@@ -37,5 +40,35 @@ class StelleRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
 
         return $stelle instanceof Stelle ? $stelle : null;
+    }
+
+    /**
+     * Die Stellen, die neues Sichten für den Jobsuchenden prüft (Konzept § 3, § 4.5): alle noch
+     * ausgeschriebenen Stellen plus alle seine Treffer ab „Interessant“.
+     *
+     * @return list<int> IDs, aufsteigend
+     */
+    public function idsZumNeuenSichten(Jobsuchender $jobsuchender): array
+    {
+        $treffer = $this->getEntityManager()->createQueryBuilder()
+            ->select('1')
+            ->from(Sichtung::class, 'si')
+            ->andWhere('si.stelle = s')
+            ->andWhere('si.jobsuchender = :jobsuchender')
+            ->andWhere('si.istTreffer = true')
+            ->andWhere('si.bewerbungsstand <> :neu');
+
+        /** @var list<int> $ids */
+        $ids = $this->createQueryBuilder('s')
+            ->select('s.id')
+            ->where('s.nichtMehrAusgeschriebenSeit IS NULL')
+            ->orWhere(\sprintf('EXISTS (%s)', $treffer->getDQL()))
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setParameter('neu', Bewerbungsstand::Neu->value)
+            ->orderBy('s.id')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
     }
 }
