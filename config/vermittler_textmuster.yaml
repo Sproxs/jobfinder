@@ -1,0 +1,20 @@
+# Vermittler-Textmuster (Konzept § 4.5): Trifft eines davon in der Beschreibung oder der Firma einer
+# Stelle, gilt sie beim Sichten als Vermittlerstelle, sofern das Suchprofil Vermittlerstellen ausschließt.
+#
+# Ein Muster trifft am Wortanfang (davor Textanfang oder ein Zeichen, das weder Buchstabe noch Ziffer ist;
+# danach darf das Wort weitergehen), ohne Groß/klein, Mehrwort als Phrase. So trifft „Zeitarbeit“ auch
+# „Zeitarbeitsfirma“, „ANÜ“ aber nicht „Planübersicht“.
+#
+# Die Liste gilt für alle Jobsuchenden. Eine Änderung wirkt beim nächsten neuen Sichten (`app:sichten`);
+# Worker und Scheduler brauchen dafür einen Neustart.
+parameters:
+    vermittler_textmuster:
+        - 'im Auftrag unseres Kunden'
+        - 'für unseren Kunden'
+        - 'Personaldienstleister'
+        - 'Personaldienstleistung'
+        - 'Arbeitnehmerüberlassung'
+        - 'ANÜ'
+        - 'Zeitarbeit'
+        - 'Personalvermittlung'
+        - 'Direktvermittlung'
