@@ -131,7 +131,7 @@ Pro Jobsuchendem und Stelle gibt es genau eine Sichtung. Treffer = **alle** Krit
 
 | Kriterium | Regel |
 |---|---|
-| Ort | Gemessen wird vom Wohnort zum nächstgelegenen Ort der Stelle. Was durchkommt, hängt vom Remote-Modus ab (siehe unten, [ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)). |
+| Ort | Gemessen wird die Luftlinie vom Wohnort zum nächstgelegenen Ort der Stelle mit Koordinaten, in ganzen km; die Grenze gehört zum Umkreis. Was durchkommt, hängt vom Remote-Modus ab (siehe unten, [ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)). |
 | Keywords | Mindestens ein Keyword trifft Titel oder Beschreibung, auch mitten im Wort, ohne Groß/klein, Mehrwort als Phrase. Kein Ausschluss-Keyword im Titel (gleiche Regel). |
 | Gehalt | Nur ausschließen, wenn ein von der Quelle angegebenes Gehalt unter dem Minimum liegt. Bei einer Spanne zählt der obere Wert. Ein hochgerechneter Stundenlohn zählt. |
 | Vermittlerstelle | Nur bei „Vermittlerstellen ausschließen“. Schließt aus, wenn die Stelle als Vermittlerstelle gekennzeichnet ist (BA: Abfrage und Vermittler-Flags der Details) oder ein Textmuster in Beschreibung oder Firma trifft. Unbekannt lässt durch. |

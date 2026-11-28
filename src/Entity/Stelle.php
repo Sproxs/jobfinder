@@ -298,6 +298,14 @@ class Stelle
     }
 
     /**
+     * Ob mindestens ein Ort Koordinaten hat; nur dann lässt sich eine Entfernung messen.
+     */
+    public function hatOrtMitKoordinaten(): bool
+    {
+        return $this->orte->exists(static fn (int $schluessel, StellenOrt $ort): bool => $ort->hatKoordinaten());
+    }
+
+    /**
      * @return list<StellenOrt>
      */
     public function getOrte(): array
