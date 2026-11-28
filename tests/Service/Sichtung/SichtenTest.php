@@ -220,6 +220,46 @@ final class SichtenTest extends KernelTestCase
         );
     }
 
+    public function testSpeichertEntfernungUndOrtsgrund(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->wohnortSetzen($jobsuchender, 'Augsburg', 48.3705449, 10.8979522);
+        $nah = $this->suchprofilAnlegen($jobsuchender, 'Nah', ['PHP']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $stelle->ortHinzufuegen('München', '81673', 48.132639, 11.615427);
+        $this->em()->flush();
+
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->em()->clear();
+
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+        self::assertFalse($sichtung->istTreffer());
+        self::assertSame(59, $sichtung->getEntfernungKm());
+        self::assertFalse($sichtung->istOrtOhneKoordinaten());
+        self::assertSame(
+            [['suchprofil_id' => $nah->getId(), 'suchprofil' => 'Nah', 'gruende' => ['59 km entfernt (Umkreis 30 km), Arbeitsmodell unbekannt']]],
+            $sichtung->getFiltergruende(),
+        );
+    }
+
+    public function testStelleOhneKoordinatenGiltAlsImUmkreis(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->wohnortSetzen($jobsuchender, 'Augsburg', 48.3705449, 10.8979522);
+        $this->suchprofilAnlegen($jobsuchender, 'Nah', ['PHP']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $stelle->ortHinzufuegen('Hamburg', null, null, null);
+        $this->em()->flush();
+
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->em()->clear();
+
+        $sichtung = $this->sichtungVon($jobsuchender, $stelle);
+        self::assertTrue($sichtung->istTreffer());
+        self::assertNull($sichtung->getEntfernungKm());
+        self::assertTrue($sichtung->istOrtOhneKoordinaten());
+    }
+
     private function sichten(): Sichten
     {
         $container = self::getContainer();

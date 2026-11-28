@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Sichtung;
 
+use App\Entity\Arbeitsmodell;
 use App\Entity\Jobsuchender;
+use App\Entity\RemoteModus;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Service\Sichtung\Suchprofilpruefung;
@@ -67,6 +69,79 @@ final class SuchprofilpruefungTest extends TestCase
             ],
             self::pruefen(['Python'], ['Senior', 'Werkstudent', 'Lead'], 'Senior Lead Java Developer', null),
         );
+    }
+
+    public function testOrtsgrundStehtVorDenKeywordGruenden(): void
+    {
+        $suchprofil = self::suchprofilMitWohnortAugsburg(['Python'], RemoteModus::Egal, 30);
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+
+        self::assertSame(
+            ['59 km entfernt (Umkreis 30 km), Arbeitsmodell unbekannt', 'Kein Keyword in Titel oder Beschreibung'],
+            (new Suchprofilpruefung())->gruende($suchprofil, $stelle),
+        );
+    }
+
+    public function testRemoteStelleAusserhalbDesUmkreisesBesteht(): void
+    {
+        $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 30);
+
+        self::assertSame([], (new Suchprofilpruefung())->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Remote)));
+    }
+
+    public function testImUmkreisBestehtAuchMitUnbekanntemArbeitsmodell(): void
+    {
+        $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 60);
+
+        self::assertSame([], (new Suchprofilpruefung())->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Unbekannt)));
+    }
+
+    public function testSichtungsergebnisEnthaeltDieEntfernungAuchOhneAktivesSuchprofil(): void
+    {
+        $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 30);
+        $pruefung = new Suchprofilpruefung();
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+
+        self::assertSame(59, $pruefung->sichtungsergebnis($suchprofil->getJobsuchender(), [], $stelle)->entfernungKm);
+    }
+
+    public function testSichtungsergebnisOhneKoordinatenHatKeineEntfernung(): void
+    {
+        $suchprofil = self::suchprofilMitWohnortAugsburg(['PHP'], RemoteModus::Egal, 30);
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable('2026-11-28 10:00:00'));
+        $stelle->ortHinzufuegen('München', null, null, null);
+
+        self::assertNull((new Suchprofilpruefung())->sichtungsergebnis($suchprofil->getJobsuchender(), [], $stelle)->entfernungKm);
+    }
+
+    /**
+     * Suchprofil eines Jobsuchenden mit Wohnort Augsburg (59 km bis zur Stelle aus stelleInMuenchen()).
+     *
+     * @param list<string> $keywords
+     */
+    private static function suchprofilMitWohnortAugsburg(array $keywords, RemoteModus $modus, ?int $umkreisKm): Suchprofil
+    {
+        $am = new \DateTimeImmutable('2026-11-28 10:00:00');
+        $jobsuchender = new Jobsuchender('a@example.org', $am);
+        $jobsuchender->setWohnort('Augsburg', 48.3705449, 10.8979522);
+        $angaben = new SuchprofilAngaben();
+        $angaben->name = 'Test';
+        $angaben->keywords = $keywords;
+        $angaben->remoteModus = $modus;
+        $angaben->umkreisKm = $umkreisKm;
+        $suchprofil = new Suchprofil($jobsuchender, $am);
+        $suchprofil->aendern($angaben, $am);
+
+        return $suchprofil;
+    }
+
+    private static function stelleInMuenchen(Arbeitsmodell $arbeitsmodell): Stelle
+    {
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable('2026-11-28 10:00:00'));
+        $stelle->ortHinzufuegen('München', '81673', 48.132639, 11.615427);
+        $stelle->setArbeitsmodell($arbeitsmodell);
+
+        return $stelle;
     }
 
     /**

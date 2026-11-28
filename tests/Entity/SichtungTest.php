@@ -212,6 +212,30 @@ final class SichtungTest extends TestCase
         $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T2));
     }
 
+    public function testUebernimmtDieEntfernungBeiJedemSichten(): void
+    {
+        $sichtung = self::sichtung();
+
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([7], [], 59), self::zeit(self::T1));
+        self::assertSame(59, $sichtung->getEntfernungKm());
+
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([7], [], null), self::zeit(self::T2));
+        self::assertNull($sichtung->getEntfernungKm());
+    }
+
+    public function testVermerktOrtOhneKoordinaten(): void
+    {
+        $am = self::zeit(self::T1);
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', $am);
+        $stelle->ortHinzufuegen('München', null, null, null);
+        $sichtung = new Sichtung(new Jobsuchender('a@example.org', $am), $stelle, $am);
+
+        self::assertTrue($sichtung->istOrtOhneKoordinaten());
+
+        $stelle->ortHinzufuegen('Augsburg', '86150', 48.3705449, 10.8979522);
+        self::assertFalse($sichtung->istOrtOhneKoordinaten());
+    }
+
     private static function sichtung(): Sichtung
     {
         $am = self::zeit(self::T1);
