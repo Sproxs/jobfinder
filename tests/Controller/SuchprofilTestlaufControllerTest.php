@@ -7,9 +7,11 @@ namespace App\Tests\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
+use App\Message\NeuesSichten;
 use App\Repository\SuchprofilRepository;
 use App\Service\Sichtung\Testlauf;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,6 +27,7 @@ final class SuchprofilTestlaufControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use AsyncNachrichten;
 
     private KernelBrowser $client;
 
@@ -50,6 +53,7 @@ final class SuchprofilTestlaufControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(0, $this->anzahlSuchprofile(), 'Der Testlauf speichert nichts.');
+        self::assertSame([], $this->asyncNachrichten(NeuesSichten::class), 'Der Testlauf stößt kein neues Sichten an.');
         self::assertSelectorTextContains('#testlauf', '1 von 3 noch ausgeschriebenen Stellen');
 
         $zeilen = $crawler->filter('#testlauf-durchkommende tbody tr');
@@ -90,6 +94,7 @@ final class SuchprofilTestlaufControllerTest extends WebTestCase
         self::assertInstanceOf(Suchprofil::class, $gespeichert);
         self::assertSame(['Java'], $gespeichert->getKeywords());
         self::assertEquals($geaendertAm, $gespeichert->getGeaendertAm());
+        self::assertSame([], $this->asyncNachrichten(NeuesSichten::class), 'Der Testlauf stößt kein neues Sichten an.');
     }
 
     public function testUngueltigeAngabenZeigenDieFormularfehlerStattEinesErgebnisses(): void

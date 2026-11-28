@@ -6,18 +6,23 @@ namespace App\Tests\Service;
 
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
+use App\Message\NeuesSichten;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Geocoding\Geocodierung;
 use App\Service\KandidatenprofilBearbeitung;
+use App\Tests\AsyncNachrichten;
 use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final class KandidatenprofilBearbeitungTest extends KernelTestCase
 {
+    use AsyncNachrichten;
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
 
@@ -34,7 +39,7 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         $this->repository = self::getContainer()->get(KandidatenprofilRepository::class);
         $this->geocoder = new GeocoderAttrappe();
         $this->uhr = new MockClock('2026-11-24 10:00:00');
-        $this->bearbeitung = new KandidatenprofilBearbeitung($this->repository, $this->geocoder, $this->em, $this->uhr);
+        $this->bearbeitung = new KandidatenprofilBearbeitung($this->repository, $this->geocoder, $this->em, $this->uhr, self::getContainer()->get(MessageBusInterface::class));
     }
 
     public function testOhneGespeichertesProfilGibtEsKeines(): void
@@ -84,7 +89,7 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         $this->em->clear();
 
         self::assertSame(['Penzberg'], $this->geocoder->anfragen);
-        self::assertTrue($ergebnis?->istBekannt());
+        self::assertTrue($ergebnis->wohnort?->istBekannt());
         $gespeichert = $this->neuLaden($jobsuchender);
         self::assertSame('Penzberg', $gespeichert->getWohnortLabel());
         self::assertSame(47.7529, $gespeichert->getWohnortLat());
@@ -102,7 +107,7 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         $ergebnis = $this->bearbeitung->speichern($jobsuchender, '', '', 'Xyzzy');
         $this->em->clear();
 
-        self::assertFalse($ergebnis?->istBekannt());
+        self::assertFalse($ergebnis->wohnort?->istBekannt());
         $gespeichert = $this->neuLaden($jobsuchender);
         self::assertSame('Xyzzy', $gespeichert->getWohnortLabel());
         self::assertNull($gespeichert->getWohnortLat());
@@ -118,7 +123,7 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         $ergebnis = $this->bearbeitung->speichern($jobsuchender, '', '', 'Penzberg');
         $this->em->clear();
 
-        self::assertTrue($ergebnis?->istFehler);
+        self::assertTrue($ergebnis->wohnort?->istFehler);
         $gespeichert = $this->neuLaden($jobsuchender);
         self::assertSame('Penzberg', $gespeichert->getWohnortLabel());
         self::assertFalse($gespeichert->istWohnortBekannt());
@@ -134,7 +139,7 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         $ergebnis = $this->bearbeitung->speichern($jobsuchender, '', '', '   ');
         $this->em->clear();
 
-        self::assertNull($ergebnis);
+        self::assertNull($ergebnis->wohnort);
         self::assertSame([], $this->geocoder->anfragen);
         $gespeichert = $this->neuLaden($jobsuchender);
         self::assertNull($gespeichert->getWohnortLabel());
@@ -176,6 +181,54 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         self::assertInstanceOf(Kandidatenprofil::class, $profil);
         self::assertSame('Lebenslauf aus dem PDF', $profil->getLebenslauf());
         self::assertSame('', $profil->getPrioritaeten());
+    }
+
+    /**
+     * @return iterable<string, array{0: string|null, 1: Geocodierung, 2: string, 3: Geocodierung, 4: bool}>
+     */
+    public static function wohnortAenderungen(): iterable
+    {
+        $penzberg = Geocodierung::gefunden(47.7529, 11.3766);
+        yield 'erster Wohnort' => [null, $penzberg, 'Penzberg', $penzberg, true];
+        yield 'gleicher Wohnort' => ['Penzberg', $penzberg, 'Penzberg', $penzberg, false];
+        yield 'gleicher Wohnort mit anderem Leerraum' => ['Penzberg', $penzberg, "  Penzberg\t", $penzberg, false];
+        yield 'anderes Label, gleiche Koordinaten' => ['Penzberg', $penzberg, '82377 Penzberg', $penzberg, true];
+        yield 'gleiches Label, andere Koordinaten' => ['Penzberg', $penzberg, 'Penzberg', Geocodierung::gefunden(47.76, 11.38), true];
+        yield 'gleiches Label, nicht mehr gefunden' => ['Penzberg', $penzberg, 'Penzberg', Geocodierung::fehler(), true];
+        yield 'nicht gefundener Wohnort bleibt nicht gefunden' => ['Xyzzy', Geocodierung::keinTreffer(), 'Xyzzy', Geocodierung::keinTreffer(), false];
+        yield 'Wohnort gelöscht' => ['Penzberg', $penzberg, '', $penzberg, true];
+        yield 'kein Wohnort vorher und nachher' => [null, $penzberg, '', $penzberg, false];
+    }
+
+    #[DataProvider('wohnortAenderungen')]
+    public function testEinGeaenderterWohnortStoesstNeuesSichtenAn(?string $vorher, Geocodierung $alt, string $eingabe, Geocodierung $neu, bool $geaendert): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->jobsuchendenAnlegen('andere@example.org');
+        if (null !== $vorher) {
+            $this->geocoder->ergebnis = $alt;
+            $this->bearbeitung->speichern($jobsuchender, '', '', $vorher);
+        }
+        $vorherGeschickt = \count($this->asyncNachrichten(NeuesSichten::class));
+        $this->geocoder->ergebnis = $neu;
+
+        $ergebnis = $this->bearbeitung->speichern($jobsuchender, 'neuer Lebenslauf', 'neue Prioritäten', $eingabe);
+
+        self::assertSame($geaendert, $ergebnis->wohnortGeaendert);
+        $nachrichten = $this->asyncNachrichten(NeuesSichten::class);
+        self::assertCount($vorherGeschickt + ($geaendert ? 1 : 0), $nachrichten);
+        foreach ($nachrichten as $nachricht) {
+            self::assertSame($jobsuchender->getId(), $nachricht->jobsuchenderId);
+        }
+    }
+
+    public function testLebenslaufErsetzenStoesstKeinNeuesSichtenAn(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+
+        $this->bearbeitung->lebenslaufErsetzen($jobsuchender, 'aus dem PDF');
+
+        self::assertSame([], $this->asyncNachrichten(NeuesSichten::class));
     }
 
     private function neuLaden(Jobsuchender $jobsuchender): Jobsuchender
