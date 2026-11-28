@@ -1,0 +1,250 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Entity;
+
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\StandVerlauf;
+use App\Entity\Stelle;
+use App\Service\Sichtung\Sichtungsaenderung;
+use App\Service\Sichtung\Sichtungsergebnis;
+use PHPUnit\Framework\TestCase;
+
+final class SichtungTest extends TestCase
+{
+    private const string T1 = '2026-11-28 10:00:00';
+    private const string T2 = '2026-11-29 10:00:00';
+    private const string T3 = '2026-11-30 10:00:00';
+    private const string T4 = '2026-12-01 10:00:00';
+
+    public function testBewerbungsstandHatDieSiebenStaendeAusDemGlossar(): void
+    {
+        self::assertSame(
+            ['Neu', 'Interessant', 'Beworben', 'Gespräch', 'Angebot', 'Verworfen', 'Absage'],
+            array_map(static fn (Bewerbungsstand $s): string => $s->bezeichnung(), Bewerbungsstand::cases()),
+        );
+    }
+
+    public function testNeueSichtungOhneBestandenesSuchprofilIstKeinTreffer(): void
+    {
+        $sichtung = self::sichtung();
+
+        $aenderung = $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T1));
+
+        self::assertSame(Sichtungsaenderung::Keine, $aenderung);
+        self::assertFalse($sichtung->istTreffer());
+        self::assertNull($sichtung->getBewerbungsstand());
+        self::assertNull($sichtung->getTrefferSeit());
+        self::assertSame([], $sichtung->getVerlauf());
+        self::assertSame([], $sichtung->getBestandeneSuchprofile());
+        self::assertSame(self::gescheitert()->filtergruende, $sichtung->getFiltergruende());
+        self::assertEquals(self::zeit(self::T1), $sichtung->getGesichtetAm());
+    }
+
+    public function testNeuerTrefferStehtAufNeuMitTrefferSeitUndErstemVerlaufseintrag(): void
+    {
+        $sichtung = self::sichtung();
+
+        $aenderung = $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+
+        self::assertSame(Sichtungsaenderung::NeuerTreffer, $aenderung);
+        self::assertTrue($sichtung->istTreffer());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertEquals(self::zeit(self::T1), $sichtung->getTrefferSeit());
+        self::assertEquals(self::zeit(self::T1), $sichtung->getStandGeaendertAm());
+        self::assertSame([[null, Bewerbungsstand::Neu, self::T1]], self::verlauf($sichtung));
+        self::assertSame([7], $sichtung->getBestandeneSuchprofile());
+        self::assertTrue($sichtung->erfuelltSuchprofile());
+    }
+
+    public function testBleibtTrefferOhneNeuenVerlaufseintrag(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+
+        $aenderung = $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([7, 8], []), self::zeit(self::T2));
+
+        self::assertSame(Sichtungsaenderung::Keine, $aenderung);
+        self::assertEquals(self::zeit(self::T1), $sichtung->getTrefferSeit());
+        self::assertCount(1, $sichtung->getVerlauf());
+        self::assertSame([7, 8], $sichtung->getBestandeneSuchprofile());
+        self::assertEquals(self::zeit(self::T2), $sichtung->getGesichtetAm());
+    }
+
+    public function testTrefferBeiNeuFaelltZurueckStandUndVerlaufBleiben(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+
+        $aenderung = $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T2));
+
+        self::assertSame(Sichtungsaenderung::Zurueckgefallen, $aenderung);
+        self::assertFalse($sichtung->istTreffer());
+        self::assertNull($sichtung->getTrefferSeit());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertSame([[null, Bewerbungsstand::Neu, self::T1]], self::verlauf($sichtung));
+        self::assertSame([], $sichtung->getBestandeneSuchprofile());
+        self::assertSame(self::gescheitert()->filtergruende, $sichtung->getFiltergruende());
+    }
+
+    public function testZurueckgefallenerTrefferStehtWiederAufNeuWennErWiederTrefferWird(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T2));
+
+        $aenderung = $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T3));
+
+        self::assertSame(Sichtungsaenderung::NeuerTreffer, $aenderung);
+        self::assertTrue($sichtung->istTreffer());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertEquals(self::zeit(self::T3), $sichtung->getTrefferSeit());
+        // Der Stand war die ganze Zeit „Neu“, also kein Wechsel im Verlauf
+        self::assertSame([[null, Bewerbungsstand::Neu, self::T1]], self::verlauf($sichtung));
+    }
+
+    public function testTrefferAbInteressantBleibtTrefferUndErfuelltDieSuchprofileNichtMehr(): void
+    {
+        foreach ([Bewerbungsstand::Interessant, Bewerbungsstand::Beworben, Bewerbungsstand::Gespraech, Bewerbungsstand::Angebot, Bewerbungsstand::Verworfen, Bewerbungsstand::Absage] as $stand) {
+            $sichtung = self::sichtung();
+            $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+            $sichtung->standWechseln($stand, self::zeit(self::T2));
+
+            $aenderung = $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T3));
+
+            self::assertSame(Sichtungsaenderung::Keine, $aenderung, $stand->value);
+            self::assertTrue($sichtung->istTreffer(), $stand->value);
+            self::assertFalse($sichtung->erfuelltSuchprofile(), $stand->value);
+            self::assertSame($stand, $sichtung->getBewerbungsstand());
+            self::assertEquals(self::zeit(self::T1), $sichtung->getTrefferSeit());
+            self::assertSame(self::gescheitert()->filtergruende, $sichtung->getFiltergruende());
+        }
+    }
+
+    public function testTrefferAbInteressantErfuelltDieSuchprofileWiederWennErWiederBesteht(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T3));
+
+        $aenderung = $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T4));
+
+        self::assertSame(Sichtungsaenderung::Keine, $aenderung);
+        self::assertTrue($sichtung->erfuelltSuchprofile());
+        self::assertSame(Bewerbungsstand::Beworben, $sichtung->getBewerbungsstand());
+    }
+
+    public function testManuellAufgenommenerTrefferStartetBeiNeuUndBleibtTreffer(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T1));
+
+        $sichtung->manuellAufnehmen(self::zeit(self::T2));
+
+        self::assertTrue($sichtung->istTreffer());
+        self::assertTrue($sichtung->istManuellAufgenommen());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertEquals(self::zeit(self::T2), $sichtung->getTrefferSeit());
+        self::assertSame([[null, Bewerbungsstand::Neu, self::T2]], self::verlauf($sichtung));
+
+        $aenderung = $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T3));
+
+        self::assertSame(Sichtungsaenderung::Keine, $aenderung);
+        self::assertTrue($sichtung->istTreffer());
+        self::assertFalse($sichtung->erfuelltSuchprofile());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+    }
+
+    public function testManuellAufnehmenEinesTreffersAendertStandUndTrefferSeitNicht(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T2));
+
+        $sichtung->manuellAufnehmen(self::zeit(self::T3));
+
+        self::assertTrue($sichtung->istManuellAufgenommen());
+        self::assertSame(Bewerbungsstand::Interessant, $sichtung->getBewerbungsstand());
+        self::assertEquals(self::zeit(self::T1), $sichtung->getTrefferSeit());
+        self::assertCount(2, $sichtung->getVerlauf());
+    }
+
+    public function testJederStandwechselKommtInDenVerlauf(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T3));
+        $sichtung->standWechseln(Bewerbungsstand::Neu, self::zeit(self::T4));
+
+        self::assertSame(
+            [
+                [null, Bewerbungsstand::Neu, self::T1],
+                [Bewerbungsstand::Neu, Bewerbungsstand::Beworben, self::T2],
+                [Bewerbungsstand::Beworben, Bewerbungsstand::Neu, self::T4],
+            ],
+            self::verlauf($sichtung),
+        );
+        self::assertEquals(self::zeit(self::T4), $sichtung->getStandGeaendertAm());
+    }
+
+    public function testZurueckAufNeuGesetzterTrefferKannWiederZurueckfallen(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T2));
+        $sichtung->standWechseln(Bewerbungsstand::Neu, self::zeit(self::T3));
+
+        self::assertSame(Sichtungsaenderung::Zurueckgefallen, $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T4)));
+    }
+
+    public function testStandWechselnGehtNurBeiTreffern(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::gescheitert(), self::zeit(self::T1));
+
+        $this->expectException(\LogicException::class);
+        $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T2));
+    }
+
+    private static function sichtung(): Sichtung
+    {
+        $am = self::zeit(self::T1);
+
+        return new Sichtung(new Jobsuchender('a@example.org', $am), new Stelle('Beispiel GmbH', 'PHP-Entwickler', $am), $am);
+    }
+
+    private static function bestanden(): Sichtungsergebnis
+    {
+        return new Sichtungsergebnis([7], [['suchprofil_id' => 8, 'suchprofil' => 'Java', 'gruende' => ['Kein Keyword in Titel oder Beschreibung']]]);
+    }
+
+    private static function gescheitert(): Sichtungsergebnis
+    {
+        return new Sichtungsergebnis([], [
+            ['suchprofil_id' => 7, 'suchprofil' => 'PHP', 'gruende' => ['Ausschluss-Keyword „Senior“ im Titel']],
+            ['suchprofil_id' => 8, 'suchprofil' => 'Java', 'gruende' => ['Kein Keyword in Titel oder Beschreibung']],
+        ]);
+    }
+
+    private static function zeit(string $zeit): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($zeit);
+    }
+
+    /**
+     * @return list<array{?Bewerbungsstand, Bewerbungsstand, string}>
+     */
+    private static function verlauf(Sichtung $sichtung): array
+    {
+        return array_map(
+            static fn (StandVerlauf $eintrag): array => [$eintrag->getVon(), $eintrag->getNach(), $eintrag->getAm()->format('Y-m-d H:i:s')],
+            $sichtung->getVerlauf(),
+        );
+    }
+}
