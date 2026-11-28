@@ -41,10 +41,11 @@ Stand: 28.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 27.11.2026: #14 Regulärer BA-Lauf im Scheduler, `app:ba:lauf` (PR #36)
 - 27.11.2026: #15 Wöchentlicher BA-Voll-Abgleich, `app:ba:voll-abgleich` (PR #37)
 - 27.11.2026: #27 BA-Voll-Abgleich teilt Abfragen über 10.000 Treffer nach Facetten auf, `app:ba:probe-aufteilung` (PR #38)
-- 28.11.2026: Entscheidungen für M3 (ADR 0003, Konzept § 4.2, § 4.3, § 4.5, § 4.7, Glossar), Tickets für M3 als GitHub Issues #39–#48 (PR #49)
+- 28.11.2026: Entscheidungen für M3 (ADR 0003, Konzept § 2, § 3, § 4.2, § 4.3, § 4.5, § 4.7, § 5, § 6, § 7, § 8, Glossar), Tickets für M3 als GitHub Issues #39–#48 (PR #49)
 - 28.11.2026: #39 Suchprofil ohne eigenen Ort: Umkreis um den Wohnort, „vor Ort okay“ entfällt (PR #51)
 - 28.11.2026: #40 Sichtung mit Keywords und Ausschluss-Keywords, Bewerbungsstand und Verlauf, `app:sichten` (PR #52)
 - 28.11.2026: #41 Sichtung prüft Ortskriterium nach Remote-Modus und speichert die Entfernung (PR #53)
+- 28.11.2026: Nachtrag zu den M3-Entscheidungen: „Homeoffice möglich“ bei „nur remote“ in Konzept § 2, kein Umkreis bei „nur remote“ im Glossar (PR #50)
 
 ## Abweichungen vom Konzept
 

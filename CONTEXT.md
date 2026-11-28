@@ -49,7 +49,7 @@ Lebenslauf und Prioritäten des Jobsuchenden. Maßstab für jede Bewertung.
 _Avoid_: Profil, CV, Nutzerprofil
 
 **Suchprofil**:
-Ein benanntes Bündel harter Kriterien, das festlegt, welche Stellen eingesammelt und durchgelassen werden. Hat keinen eigenen Ort, sondern einen Umkreis um den Wohnort. Ist ein Kriterium für eine Stelle unbekannt, schließt es sie nicht aus; einzige Ausnahme ist ein unbekanntes Arbeitsmodell außerhalb des Umkreises. Beeinflusst den Score nicht.
+Ein benanntes Bündel harter Kriterien, das festlegt, welche Stellen eingesammelt und durchgelassen werden. Hat keinen eigenen Ort, sondern einen Umkreis um den Wohnort; bei „nur remote“ gibt es keinen Umkreis. Ist ein Kriterium für eine Stelle unbekannt, schließt es sie nicht aus; einzige Ausnahme ist ein unbekanntes Arbeitsmodell außerhalb des Umkreises. Beeinflusst den Score nicht.
 _Avoid_: Suche, Filter, Suchauftrag
 
 **Keyword**:

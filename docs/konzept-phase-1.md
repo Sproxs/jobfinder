@@ -18,7 +18,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Quellen | BA, Arbeitnow, Job-Alert-Mails (IMAP), manuell; Adzuna zuletzt und nur, wenn es sich lohnt |
 | Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); kleines Modell, per Konfiguration austauschbar; Qualität im Alltag beobachten |
 | Filtern | Nur Quellfelder, Abfrageparameter und Textmuster, kein LLM ([ADR 0002](adr/0002-kein-llm-vor-den-harten-filtern.md)) |
-| Unbekannte Werte | Schließen nie aus (Gehalt, Arbeitsmodell, Branche, Vermittlerstelle). Ausnahme: Außerhalb des Umkreises lässt nur „remote“ durch ([ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)) |
+| Unbekannte Werte | Schließen nie aus (Gehalt, Arbeitsmodell, Branche, Vermittlerstelle). Ausnahme: Außerhalb des Umkreises lässt nur „remote“ durch, bei „nur remote“ auch „Homeoffice möglich“ ([ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)) |
 | Stellen-Identität | Firma + Titel; mehrere Orte pro Stelle; manuell trennbar; Wiederveröffentlichung: gleiche Firma + Titel innerhalb von 90 Tagen |
 | Nicht mehr ausgeschrieben | BA: wöchentlicher Voll-Abgleich ohne Datumsgrenze |
 | Keywords | Treffen auch mitten im Wort, ohne Groß/klein; Mehrwort = Phrase; keine Synonyme. Ausschluss-Keywords genauso, aber nur im Titel |
