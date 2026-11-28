@@ -7,7 +7,9 @@ namespace App\Tests\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\RemoteModus;
 use App\Entity\Suchprofil;
+use App\Message\NeuesSichten;
 use App\Repository\SuchprofilRepository;
+use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,6 +19,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 final class SuchprofilControllerTest extends WebTestCase
 {
+    use AsyncNachrichten;
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
 
@@ -287,6 +290,55 @@ final class SuchprofilControllerTest extends WebTestCase
         self::assertSame(0, $this->anzahl());
     }
 
+    public function testJedeAenderungStoesstNeuesSichtenAnUndSagtEsInDerMeldung(): void
+    {
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $anderer = $this->jobsuchendenAnlegen('andere@example.org');
+        $neuesSichten = fn (): array => array_map(static fn (NeuesSichten $n): int => $n->jobsuchenderId, $this->asyncNachrichten(NeuesSichten::class));
+
+        $this->absenden('/suchprofile/neu', self::gueltig());
+        self::assertSame([$jobsuchender->getId()], $neuesSichten());
+        $this->meldungZeigtNeuesSichten('„Symfony im Oberland“ ist angelegt');
+
+        $this->absenden('/suchprofile/'.$this->einziges()->getId().'/bearbeiten', ['keywords' => 'Java']);
+        self::assertResponseRedirects('/suchprofile', 303);
+        self::assertCount(2, $neuesSichten());
+        $this->meldungZeigtNeuesSichten('„Symfony im Oberland“ ist gespeichert');
+
+        $this->client->submitForm('Deaktivieren');
+        self::assertCount(3, $neuesSichten());
+        $this->meldungZeigtNeuesSichten('ist jetzt inaktiv');
+
+        $this->client->submitForm('Aktivieren');
+        self::assertCount(4, $neuesSichten());
+        $this->meldungZeigtNeuesSichten('ist jetzt aktiv');
+
+        $this->client->submitForm('Löschen');
+        self::assertCount(5, $neuesSichten());
+        $this->meldungZeigtNeuesSichten('ist gelöscht');
+
+        self::assertNotContains($anderer->getId(), $neuesSichten());
+        self::assertSame([$jobsuchender->getId()], array_values(array_unique($neuesSichten())));
+    }
+
+    public function testOhneGespeicherteAenderungKeinNeuesSichten(): void
+    {
+        $this->anmelden('nutzer@example.org');
+        $this->absenden('/suchprofile/neu', self::gueltig(['keywords' => '']));
+        self::assertResponseStatusCodeSame(422);
+        $this->absenden('/suchprofile/neu', self::gueltig());
+        $id = $this->einziges()->getId();
+        $vorher = \count($this->asyncNachrichten(NeuesSichten::class));
+
+        $this->client->request('GET', '/suchprofile/'.$id.'/bearbeiten');
+        $this->absenden('/suchprofile/'.$id.'/bearbeiten', ['umkreisKm' => '0']);
+        self::assertResponseStatusCodeSame(422);
+        $this->client->request('POST', '/suchprofile/'.$id.'/umschalten', ['_token' => 'falsch']);
+        $this->client->request('POST', '/suchprofile/'.$id.'/loeschen', ['_token' => 'falsch']);
+
+        self::assertCount($vorher, $this->asyncNachrichten(NeuesSichten::class));
+    }
+
     public function testUmschaltenUndLoeschenBrauchenGueltigesCsrfToken(): void
     {
         $this->anmelden('nutzer@example.org');
@@ -383,6 +435,17 @@ final class SuchprofilControllerTest extends WebTestCase
         $this->client->loginUser($jobsuchender);
 
         return $jobsuchender;
+    }
+
+    /**
+     * Folgt der Weiterleitung nach dem Speichern und prüft, dass die Meldung das neue Sichten ankündigt.
+     */
+    private function meldungZeigtNeuesSichten(string $meldung): void
+    {
+        self::assertResponseRedirects('/suchprofile', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', $meldung);
+        self::assertSelectorTextContains('.hinweis.erfolg', 'Deine Stellen werden neu gesichtet.');
     }
 
     private function einziges(): Suchprofil

@@ -14,6 +14,7 @@ use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final class SuchprofilBearbeitungTest extends KernelTestCase
 {
@@ -31,7 +32,7 @@ final class SuchprofilBearbeitungTest extends KernelTestCase
         $this->em = self::getContainer()->get(EntityManagerInterface::class);
         $this->repository = self::getContainer()->get(SuchprofilRepository::class);
         $this->uhr = new MockClock('2026-11-24 10:00:00');
-        $this->bearbeitung = new SuchprofilBearbeitung($this->em, $this->uhr);
+        $this->bearbeitung = new SuchprofilBearbeitung($this->em, $this->uhr, self::getContainer()->get(MessageBusInterface::class));
     }
 
     public function testAnlegenSpeichertAlleAngaben(): void
