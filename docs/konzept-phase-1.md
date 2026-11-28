@@ -1,6 +1,6 @@
 # Jobfinder – Konzept Phase 1: Stellen finden, prüfen, bewerten
 
-Stand: 23.11.2026. Begriffe gemäß `CONTEXT.md`, Grundsatzentscheidungen in `docs/adr/`, Fakten zu den Quellen in `docs/quellen.md`.
+Stand: 28.11.2026. Begriffe gemäß `CONTEXT.md`, Grundsatzentscheidungen in `docs/adr/`, Fakten zu den Quellen in `docs/quellen.md`.
 
 ## 1. Ziel
 
@@ -18,12 +18,12 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Quellen | BA, Arbeitnow, Job-Alert-Mails (IMAP), manuell; Adzuna zuletzt und nur, wenn es sich lohnt |
 | Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); kleines Modell, per Konfiguration austauschbar; Qualität im Alltag beobachten |
 | Filtern | Nur Quellfelder, Abfrageparameter und Textmuster, kein LLM ([ADR 0002](adr/0002-kein-llm-vor-den-harten-filtern.md)) |
-| Unbekannte Werte | Schließen nie aus (Gehalt, Arbeitsmodell, Branche) |
+| Unbekannte Werte | Schließen nie aus (Gehalt, Arbeitsmodell, Branche, Vermittlerstelle). Ausnahme: Außerhalb des Umkreises lässt nur „remote“ durch ([ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)) |
 | Stellen-Identität | Firma + Titel; mehrere Orte pro Stelle; manuell trennbar; Wiederveröffentlichung: gleiche Firma + Titel innerhalb von 90 Tagen |
 | Nicht mehr ausgeschrieben | BA: wöchentlicher Voll-Abgleich ohne Datumsgrenze |
-| Keywords | Treffen am Wortanfang, ohne Groß/klein; Mehrwort = Phrase; keine Synonyme |
-| Entfernung | Zum nächstgelegenen Ort der Stelle; Geocoding per Nominatim (gecacht, max. 1 Anfrage/s) |
-| Gehalt | Jahresbrutto Vollzeit. Filter nur mit eindeutiger Quellangabe (BA: Regex auf `verguetung`; Adzuna: nur wenn nicht geschätzt). Gehalt aus dem Text nur zur Anzeige |
+| Keywords | Treffen auch mitten im Wort, ohne Groß/klein; Mehrwort = Phrase; keine Synonyme. Ausschluss-Keywords genauso, aber nur im Titel |
+| Entfernung | Vom Wohnort zum nächstgelegenen Ort der Stelle; der Umkreis eines Suchprofils gilt um den Wohnort. Geocoding per Nominatim (gecacht, max. 1 Anfrage/s) |
+| Gehalt | Jahresbrutto Vollzeit. Filter nur mit eindeutiger Quellangabe (BA: strukturierte Vergütungsfelder, Stundenlohn hochgerechnet; Adzuna: nur wenn nicht geschätzt). Gehalt aus dem Text nur zur Anzeige |
 | Lebenslauf | Als Text oder PDF-Upload (Textextraktion mit `smalot/pdfparser`) |
 | Bewerbungsstand | Frei wechselbar, jeder Wechsel im Verlauf |
 | Neue Bewertung | Nur manuell per Button |
@@ -57,7 +57,9 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 
 Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message mit automatischen Wiederholungen (3×, danach Failure-Transport). Der Scheduler führt nichts selbst aus, sondern reicht fällige Aufgaben an den Worker weiter; ein Heartbeat alle 5 Minuten zeigt auf der Statusseite, dass beide laufen.
 
-**Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren): für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“. Neue Treffer werden danach bewertet.
+**Sichten nach dem Zuordnen:** Jede Stelle, die eine Zuordnung neu angelegt oder geändert hat, wird für alle Jobsuchenden mit aktiven Suchprofilen gesichtet, als eigene Message. Es gelten die Regeln fürs neue Sichten (§ 4.5).
+
+**Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort: für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“. Neue Treffer werden danach bewertet.
 
 **Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups. Mails über einen externen SMTP-Dienst.
 
@@ -75,14 +77,14 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Kandidatenprofil:** Lebenslauf als Text, alternativ PDF-Upload (Text wird mit `smalot/pdfparser` extrahiert, ersetzt nach Bestätigung den Lebenslauf und bleibt editierbar; die Datei selbst wird nicht gespeichert, gescannte PDFs ohne Text werden abgelehnt, kein OCR), Prioritäten als Freitext, Wohnort (per Nominatim geocodiert).
 
-**Suchprofil:** Name, aktiv ja/nein, Keywords und Ausschluss-Keywords, Ort + Umkreis, Remote-Modus (`egal` / `nur remote` / `remote oder hybrid` / `vor Ort okay`), Mindestgehalt, Vermittlerstellen ausschließen ja/nein, ausgeschlossene Firmen und Branchen. Ein Ort ist Pflicht, außer bei `nur remote`; zu einem Ort gehört ein Umkreis > 0 km. Mindestens ein Keyword, Mindestgehalt ≥ 0 (leer = keins).
+**Suchprofil:** Name, aktiv ja/nein, Keywords und Ausschluss-Keywords, Umkreis um den Wohnort, Remote-Modus (`egal` / `nur remote` / `remote oder hybrid`), Mindestgehalt, Vermittlerstellen ausschließen ja/nein, ausgeschlossene Firmen und Branchen. Ein Suchprofil hat keinen eigenen Ort: Mittelpunkt ist immer der Wohnort aus dem Kandidatenprofil. Ein Umkreis > 0 km ist Pflicht, außer bei `nur remote` (dort gibt es keinen). Mindestens ein Keyword, Mindestgehalt ≥ 0 (leer = keins). Fehlt der Wohnort oder wurde er nicht gefunden, fragen alle Profile deutschlandweit ab und das Ortskriterium entfällt; die Seite Suchprofile weist darauf hin.
 
 **Testlauf:** Zeigt live für ein (auch ungespeichertes) Suchprofil, welche bekannten Stellen durchkämen und woran die anderen scheitern.
 
 ### 4.3 Quellen
 
 **Bundesagentur für Arbeit**
-- **Abfragen:** eine pro (Suchprofil, Keyword) über die v6-Suche mit `was`, `wo`, `umkreis`, `angebotsart=1`. Schließt das Profil Vermittler aus, kommt `zeitarbeit=false&pav=false` dazu. Einen Homeoffice-Filter gibt es nicht (`arbeitszeit=ho` liefert keine Treffer mehr, siehe `docs/quellen.md`). Profile mit `nur remote` fragen deshalb deutschlandweit ab, ohne `wo`/`umkreis`, und es greift das Seitenlimit; alle anderen Remote-Modi fragen nur mit Ort ab. Identische Abfragen mehrerer Profile werden zusammengelegt.
+- **Abfragen:** eine pro (Suchprofil, Keyword) über die v6-Suche mit `was`, `wo` (Wohnort aus dem Kandidatenprofil), `umkreis` (aus dem Suchprofil), `angebotsart=1`. Schließt das Profil Vermittler aus, kommt `zeitarbeit=false&pav=false` dazu. Einen Homeoffice-Filter gibt es nicht (`arbeitszeit=ho` liefert keine Treffer mehr, siehe `docs/quellen.md`). Profile mit `nur remote` fragen deshalb deutschlandweit ab, ohne `wo`/`umkreis`, und es greift das Seitenlimit; alle anderen Remote-Modi fragen mit Wohnort und Umkreis ab, ohne gefundenen Wohnort ebenfalls deutschlandweit. Identische Abfragen mehrerer Profile werden zusammengelegt.
 - **Regulärer Lauf** (alle 3–4 h, Standard 4 h über `BA_LAUF_INTERVALL`; sofort per `app:ba:lauf`): `veroeffentlichtseit` = Kalendertage seit dem letzten erfolgreichen regulären Lauf **derselben Abfrage** + 1; erfolgreich ist ein abgeschlossener Lauf ohne Fehler, auch wenn er wegen Seitenlimit oder 10.000er-Grenze unvollständig war. Hatte eine Abfrage noch keinen erfolgreichen Lauf, gilt ein Startwert (`BA_VEROEFFENTLICHTSEIT_START`, Standard 14). Jede Abfrage läuft als eigene Message (Suche, dann Details/Normalisieren/Zuordnen) mit eigenem `QuellenLauf`; scheitert eine endgültig, wird ihr Lauf mit Fehler abgeschlossen, die anderen laufen weiter. Es wird geblättert, bis eine Seite leer ist, alle Treffer (`maxErgebnisse`) da sind oder ein Seitenlimit (konfigurierbar) erreicht ist. Unvollständig ist eine Abfrage, wenn das Seitenlimit oder die 10.000er-Grenze der BA greift oder ein Fehler (HTTP-Status, Timeout, kaputte Antwort) das Blättern abbricht; die bis dahin gelesenen Anzeigen bleiben. Umgesetzt in `BaAbfragen` (Abfragen bauen), `BaSuche` (Blättern) und `BaLauf` (Ablauf und Quellenläufe).
 - **Voll-Abgleich** (wöchentlich, Standard Samstag 03:00 über `BA_VOLL_ABGLEICH_ZEITPLAN`, mindestens eine Stunde Abstand zum Backup; sofort per `app:ba:voll-abgleich`): jede Abfrage ohne Datumsgrenze, mit eigenem Seitenlimit (`BA_VOLL_ABGLEICH_SEITENLIMIT`, Standard 100 Seiten, also bis zur 10.000er-Grenze), sonst wie der reguläre Lauf: eigene Message und eigener `QuellenLauf` (Art „voll-abgleich“) pro Abfrage, neue Anzeigen bekommen Details und werden zugeordnet. Jede gefundene Anzeige bekommt `zuletzt_gesehen` aktualisiert. Anzeigen einer Abfrage, die dabei nicht mehr auftauchen, gelten als verschwunden, **aber nur, wenn der Abgleich dieser Abfrage vollständig war** (kein Seitenlimit erreicht, kein Fehler). Sonst bleibt alles unverändert, und der Lauf wird als unvollständig protokolliert. Zu einer Abfrage gehört eine Anzeige, wenn ein regulärer Lauf oder Voll-Abgleich dieser Abfrage (gleicher `abfrage_schluessel`) sie gefunden hat (`AbfrageAnzeige`); Anzeigen aus gelöschten oder geänderten Suchprofilen gehören zu Abfragen, die nicht mehr laufen, und verschwinden deshalb nicht. Hat irgendein Lauf eine Anzeige seit dem Start des Voll-Abgleichs gesehen, verschwindet sie auch nicht. Der `QuellenLauf` zählt die verschwundenen Anzeigen. Die BA liefert pro Abfrage höchstens 10.000 Anzeigen; meldet die erste Seite mehr Treffer (`maxErgebnisse`), wird die Abfrage für den Voll-Abgleich in Teilabfragen zerlegt: eine pro Wert der ersten Facette aus `befristung`, `berufsfeld`, die mindestens zwei Werte mit Treffern hat (Wert als zusätzlicher Parameter). Ist eine Teilabfrage selbst noch zu groß, wird sie nach der nächsten Facette zerlegt; geht das nicht, wird sie wie bisher bis zur 10.000er-Grenze gelesen und die Abfrage bleibt unvollständig. Vollständig ist die Abfrage nur, wenn jede Teilabfrage vollständig war und die Trefferzahlen der Teilabfragen zusammen `maxErgebnisse` erreichen. Anzeigen aus Teilabfragen gehören zur ursprünglichen Abfrage (gleicher `abfrage_schluessel`), der `QuellenLauf` zählt die Teilabfragen. Der reguläre Lauf teilt nicht auf. Umgesetzt in `BaAufteilung`.
 - **Suchergebnis:** Titel, Firma, alle Orte mit Koordinaten (`stellenlokationen[]`), Vergütung und Homeoffice-Angaben stehen schon in der Suche.
@@ -129,18 +131,33 @@ Pro Jobsuchendem und Stelle gibt es genau eine Sichtung. Treffer = **alle** Krit
 
 | Kriterium | Regel |
 |---|---|
-| Ort | Entfernung zum nächstgelegenen Ort ≤ Umkreis, **oder** das Arbeitsmodell passt zum Remote-Modus. „Homeoffice möglich“ und „unbekannt“ schließen nicht aus. |
-| Keywords | Mindestens ein Keyword trifft Titel oder Text (Wortanfang, ohne Groß/klein, Mehrwort als Phrase). Kein Ausschluss-Keyword im Titel. |
-| Gehalt | Nur ausschließen, wenn ein von der Quelle angegebenes Gehalt unter dem Minimum liegt. Bei einer Spanne zählt der obere Wert. |
-| Vermittlerstelle | BA: über die Abfrage und die Vermittler-Flags der Details. Alle Quellen: Textmuster („im Auftrag unseres Kunden“, „Personaldienstleister“, „Arbeitnehmerüberlassung“, „ANÜ“ …, konfigurierbar) |
+| Ort | Gemessen wird vom Wohnort zum nächstgelegenen Ort der Stelle. Was durchkommt, hängt vom Remote-Modus ab (siehe unten, [ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)). |
+| Keywords | Mindestens ein Keyword trifft Titel oder Beschreibung, auch mitten im Wort, ohne Groß/klein, Mehrwort als Phrase. Kein Ausschluss-Keyword im Titel (gleiche Regel). |
+| Gehalt | Nur ausschließen, wenn ein von der Quelle angegebenes Gehalt unter dem Minimum liegt. Bei einer Spanne zählt der obere Wert. Ein hochgerechneter Stundenlohn zählt. |
+| Vermittlerstelle | Nur bei „Vermittlerstellen ausschließen“. Schließt aus, wenn die Stelle als Vermittlerstelle gekennzeichnet ist (BA: Abfrage und Vermittler-Flags der Details) oder ein Textmuster in Beschreibung oder Firma trifft. Unbekannt lässt durch. |
 | Firmen/Branchen | Ausschlusslisten. Ist die Branche unbekannt, wird durchgelassen. |
 
-Gespeichert werden: Treffer ja/nein, bestandene Suchprofile, Filtergründe pro gescheitertem Profil, Entfernung.
+**Ortskriterium nach Remote-Modus**
+
+| Remote-Modus | im Umkreis | außerhalb des Umkreises |
+|---|---|---|
+| `egal` | alles | nur „remote“ |
+| `remote oder hybrid` | alles außer „vor Ort“ | nur „remote“ |
+| `nur remote` | – (kein Umkreis) | „remote“ und „Homeoffice möglich“ |
+
+- Ohne Wohnort mit Koordinaten entfällt das Ortskriterium bei `egal` und `remote oder hybrid`; `nur remote` gilt weiter.
+- Hat kein Ort der Stelle Koordinaten, ist die Entfernung unbekannt und die Stelle gilt als im Umkreis; die Filtergründe vermerken „Ort ohne Koordinaten“. Orte ohne Koordinaten werden ab M5 (Arbeitnow) beim Normalisieren geocodiert.
+
+**Vermittler-Textmuster:** eine globale Liste in `config/`, Startwerte: „im Auftrag unseres Kunden“, „für unseren Kunden“, „Personaldienstleister“, „Personaldienstleistung“, „Arbeitnehmerüberlassung“, „ANÜ“, „Zeitarbeit“, „Personalvermittlung“, „Direktvermittlung“. Ein Muster trifft am Wortanfang (davor Textanfang oder ein Zeichen, das weder Buchstabe noch Ziffer ist; danach darf das Wort weitergehen), ohne Groß/klein, Mehrwort als Phrase. Geprüft wird beim Sichten, nicht beim Zuordnen; eine geänderte Liste wirkt beim nächsten neuen Sichten.
+
+Gespeichert werden: Treffer ja/nein, bestandene Suchprofile, Filtergründe pro gescheitertem Profil, Entfernung vom Wohnort.
 
 **Regeln beim neuen Sichten**
-- Ein Treffer im Stand **Neu** kann wieder zur bloßen Sichtung werden.
+- Ein Treffer im Stand **Neu** kann wieder zur bloßen Sichtung werden. Stand und Verlauf bleiben gespeichert; wird die Sichtung wieder Treffer, steht sie wieder auf **Neu**.
 - Ein Treffer ab **Interessant** oder ein manuell aufgenommener bleibt Treffer. Die UI zeigt dann „erfüllt Suchprofile nicht mehr“.
 - **Manuell aufnehmen:** Eine gescheiterte Sichtung wird per „trotzdem aufnehmen“ dauerhaft Treffer.
+
+**Bewerbungsstand:** Ein neuer Treffer, auch ein manuell aufgenommener, startet bei **Neu**; das ist der erste Eintrag im Verlauf. Jeder Wechsel kommt in den Verlauf. Einen Verwerfgrund gibt es nur beim Wechsel auf **Verworfen**, er ist optional. Notizen sind ein Freitextfeld ohne Verlauf.
 
 ### 4.6 Bewerten (LLM, nur für Treffer)
 
@@ -170,7 +187,7 @@ Output (JSON):
 ### 4.7 Weboberfläche
 
 1. **Trefferliste (Start):** Score · Titel · Firma · nächster Ort + Entfernung / Arbeitsmodell · Gehalt (Quelle bzw. „aus Text“) · Tech-Stack · Kurzbegründung · Datum · Quellen · Link
-   - Filter: Suchprofil, Bewerbungsstand, Mindest-Score, Arbeitsmodell, „neu seit letztem Besuch“, „nicht mehr ausgeschrieben“ einblenden
+   - Filter: Suchprofil, Bewerbungsstand (Standard: Neu), Mindest-Score, Arbeitsmodell, „nicht mehr ausgeschrieben“ einblenden
    - Schnellaktionen: Interessant · Verwerfen (optionaler Verwerfgrund)
    - Nicht mehr ausgeschriebene Treffer im Stand Neu oder Interessant sind standardmäßig ausgeblendet. Ab „Beworben“ bleiben sie sichtbar.
 2. **Detailansicht:** Beschreibung, alle Orte und Anzeigen, Bewertung inkl. Pro/Contra, Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. Der Stand ist frei wählbar.
@@ -200,7 +217,7 @@ Einstellung      (schluessel, wert)          -- u. a. registrierung_offen
 Kandidatenprofil (id, jobsuchender_id, lebenslauf, prioritaeten, geaendert_am)
 
 Suchprofil       (id, jobsuchender_id, name, aktiv, keywords[], ausschluss_keywords[],
-                  ort_label, ort_lat, ort_lon, umkreis_km, remote_modus,
+                  umkreis_km, remote_modus,
                   mindestgehalt, vermittler_ausschliessen,
                   ausgeschlossene_firmen[], ausgeschlossene_branchen[], geaendert_am)
 
@@ -255,7 +272,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 |---|---|---|
 | **M1 – Fundament** | Symfony, Docker Compose, Postgres, `composer check`, CI; Registrierung mit Admin + Schalter offen/zu; Nominatim-Geocoding; Kandidatenprofil inkl. PDF-Upload; Suchprofile | Lauffähiges Grundgerüst |
 | **M2 – Erste Quelle** | Messenger + Scheduler, Statusseite, echte BA-Antworten als Testdaten, Normalisieren, Zuordnen, BA-Adapter (Abfragen, Details, Gehalt aus strukturierten Feldern), regulärer Lauf, Voll-Abgleich (mit Aufteilen über 10.000 Treffer), wöchentliches Backup | Stellen laufen automatisch ein |
-| **M3 – Sichten & Liste** | Harte Kriterien inkl. Keyword-Regeln und Vermittler-Textmuster, Entfernung, neues Sichten, Trefferliste, Detail, Sichtungen-Ansicht, Bewerbungsstand + Verlauf, Testlauf | Im Alltag nutzbar, ohne KI |
+| **M3 – Sichten & Liste** | Suchprofile ohne eigenen Ort (Umkreis um den Wohnort), harte Kriterien inkl. Keyword-Regeln und Vermittler-Textmuster, Entfernung, Sichten nach dem Zuordnen, neues Sichten, Trefferliste, Detail, Sichtungen-Ansicht, Bewerbungsstand + Verlauf, Testlauf | Im Alltag nutzbar, ohne KI |
 | **M4 – Bewerten** | LLM-Bewertung, Versionierung, „Neu bewerten“, Tageslimit + Verbrauch, manuelle Stellen (URL/Text + Vorausfüllen) | Sortierung nach Score mit Begründung |
 | **M5 – Mehr Quellen** | Arbeitnow, Trennen von Stellen; danach Auswertung und ggf. Adzuna | Breitere Abdeckung |
 | **M6 – Mails** | IMAP-Import der Job-Alerts (echte Mails als Testdaten), unverarbeitete Mails, Tagesmail, Funkstille-Hinweis | Phase 1 komplett |
@@ -268,7 +285,8 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Viele Detail-Abrufe bei der BA | Details nur für neue Anzeigen, Seitenlimit pro Abfrage |
 | Voll-Abgleich trifft das Seitenlimit, Stellen werden fälschlich als verschwunden markiert | Nur vollständige Abgleiche markieren; unvollständige werden protokolliert |
 | Filter unscharf, weil kein LLM vorgeschaltet ist (ADR 0002) | Unbekanntes lässt durch; die Bewertung sortiert nach unten |
-| Keywords am Wortanfang verpassen Komposita („Softwareentwickler“ bei „Entwickler“) | Testlauf zeigt das; zusätzliche Keywords anlegen |
+| Keywords mitten im Wort treffen zu viel („Java“ in „JavaScript“, Ausschluss „Lead“ in „Leader“) | Testlauf zeigt das; Keywords genauer fassen, Sichtungen einsehbar und manuell aufnehmbar |
+| Außerhalb des Umkreises fehlen Remote-Stellen ohne Angabe zum Arbeitsmodell (ADR 0003) | Sichtungen einsehbar, „trotzdem aufnehmen“ |
 | Vermittler-Textmuster ungenau | Musterliste konfigurierbar; Sichtungen einsehbar, manuell aufnehmbar |
 | Firma + Titel verschmilzt verschiedene Positionen | Manuelles Trennen mit Trennregel |
 | Nominatim-Limit (1 Anfrage/s) | Cache, Geocoding asynchron im Worker |
@@ -280,6 +298,6 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 
 ## 8. Noch zu klären
 
-- Startwerte: Wohnort, Umkreis, Keywords, Mindestgehalt, Funkstille-Tage
+- Startwert für die Funkstille-Tage (Wohnort, Umkreis, Keywords und Mindestgehalt trägt der Jobsuchende selbst ein)
 - Hosting (lokal vs. VPS) und externes Ziel für Backups, spätestens bei M6
 - Postfach für Job-Alerts, SMTP-Anbieter für die Tagesmail
