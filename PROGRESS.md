@@ -43,7 +43,7 @@ Stand: 28.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 27.11.2026: #27 BA-Voll-Abgleich teilt Abfragen über 10.000 Treffer nach Facetten auf, `app:ba:probe-aufteilung` (PR #38)
 - 28.11.2026: Entscheidungen für M3 (ADR 0003, Konzept § 4.2, § 4.3, § 4.5, § 4.7, Glossar), Tickets für M3 als GitHub Issues #39–#48 (PR #49)
 - 28.11.2026: #39 Suchprofil ohne eigenen Ort: Umkreis um den Wohnort, „vor Ort okay“ entfällt (PR #51)
-- 28.11.2026: #40 Sichtung mit Keywords und Ausschluss-Keywords, Bewerbungsstand und Verlauf, `app:sichten` (PR #PRNR)
+- 28.11.2026: #40 Sichtung mit Keywords und Ausschluss-Keywords, Bewerbungsstand und Verlauf, `app:sichten` (PR #52)
 
 ## Abweichungen vom Konzept
 
@@ -249,7 +249,7 @@ Kleine Entscheidungen aus PR #51 (#39):
 - Liste: Zeile „Umkreis“ statt „Ort“: „30 km um <Wohnort>“, ohne gefundenen Wohnort „30 km um den Wohnort“, bei „nur remote“ „–“.
 - `SuchprofilRepository::aktive()` lädt die Jobsuchenden mit (ein JOIN statt einer Abfrage pro Jobsuchendem).
 
-Kleine Entscheidungen aus PR #PRNR (#40):
+Kleine Entscheidungen aus PR #52 (#40):
 - Keyword-Regel in `App\Service\Sichtung\Keywordregel`: Vergleich nach Case-Folding (`mb_convert_case(…, MB_CASE_FOLD)`, so trifft „Straßenbau“ auch „STRASSENBAU“); Leerraum (auch geschützte Leerzeichen und Zeilenumbrüche) zählt als ein Leerzeichen, ein Bindestrich nicht („Software Engineer“ trifft „Software-Engineer“ nicht). Titel und Beschreibung werden getrennt geprüft, eine Phrase trifft nicht über die Grenze. Sonderzeichen gelten wörtlich („C++“, „.NET“).
 - Filtergründe als Text: „Kein Keyword in Titel oder Beschreibung“, „Ausschluss-Keyword „X“ im Titel“ (eine Zeile pro treffendem Ausschluss-Keyword); alle Gründe eines Suchprofils werden gesammelt. `filtergruende` (JSON) ist eine Liste `{suchprofil_id, suchprofil, gruende}` mit dem Namen zum Zeitpunkt des Sichtens, `bestandene_suchprofile` (JSON) eine Liste von IDs.
 - Jeder Jobsuchende bekommt Sichtungen, auch ohne aktives Suchprofil (dann ohne Treffer und ohne Filtergründe), wie im Glossar („jede bekannte Stelle hat pro Jobsuchendem genau eine Sichtung“). So fallen Treffer bei „Neu“ auch zurück, wenn das letzte Suchprofil deaktiviert wird.
