@@ -39,7 +39,7 @@ Jahresbrutto auf Vollzeit hochgerechnet, entweder von der Quelle eindeutig angeg
 _Avoid_: Vergütung, Salary, Gehaltsschätzung
 
 **Entfernung**:
-Distanz vom Wohnort des Jobsuchenden zum nächstgelegenen Ort einer Stelle. Auch der Umkreis eines Suchprofils wird vom Wohnort aus gemessen.
+Luftlinie vom Wohnort des Jobsuchenden zum nächstgelegenen Ort einer Stelle, der Koordinaten hat, in ganzen km. Auch der Umkreis eines Suchprofils wird vom Wohnort aus gemessen.
 _Avoid_: Distanz, Pendelweg
 
 ### Jobsuchender
