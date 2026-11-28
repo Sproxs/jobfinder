@@ -47,7 +47,7 @@ Stand: 28.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 28.11.2026: #41 Sichtung prüft Ortskriterium nach Remote-Modus und speichert die Entfernung (PR #53)
 - 28.11.2026: Nachtrag zu den M3-Entscheidungen: „Homeoffice möglich“ bei „nur remote“ in Konzept § 2, kein Umkreis bei „nur remote“ im Glossar (PR #50)
 - 28.11.2026: #42 Sichtung prüft Mindestgehalt, Vermittlerstellen (Kennzeichen und Textmuster), ausgeschlossene Firmen und Branchen (PR #54)
-- 28.11.2026: #44 Neues Sichten bei Änderungen an Suchprofil und Wohnort (PR #PRNR)
+- 28.11.2026: #44 Neues Sichten bei Änderungen an Suchprofil und Wohnort (PR #56)
 
 ## Abweichungen vom Konzept
 
@@ -280,7 +280,7 @@ Kleine Entscheidungen aus PR #54 (#42):
 - Filtergründe (nach Ort und Keywords, in der Reihenfolge der Tabelle in § 4.5): „Gehalt 38.000 € unter Minimum 50.000 €“, bei einer Spanne „Gehalt 35.000–45.000 € …“, nur Obergrenze „Gehalt bis 45.000 € …“, hochgerechnet „Gehalt 31.200 € (hochgerechnet) …“; „Vermittlerstelle (laut Quelle)“ (geht einem Textmuster vor) bzw. „Vermittlerstelle (Textmuster „…“)“ mit dem ersten treffenden Muster (Beschreibung vor Firma); „Firma „X“ ausgeschlossen“ und „Branche „X“ ausgeschlossen“ mit dem ersten treffenden Eintrag, wie im Suchprofil geschrieben.
 - Firmen: Ein Eintrag, der normalisiert leer ist (z. B. nur „GmbH“), trifft nie. Branchen: gleich nach Case-Folding und mit überzähligem Leerraum entfernt.
 
-Kleine Entscheidungen aus PR #PRNR (#44):
+Kleine Entscheidungen aus PR #56 (#44):
 - Message `NeuesSichten` (nur die ID des Jobsuchenden) an den Transport `async`; `NeuesSichtenMessageHandler` ruft `Sichten::alleSichten()` auf, wie `app:sichten`. Gibt es den Jobsuchenden nicht mehr, wird die Message ohne Fehler übersprungen (Info im Log). Der Handler schreibt die Zähler als Info ins Log.
 - Geschickt wird in den Services nach dem Speichern, nicht im Controller: `SuchprofilBearbeitung` bei `anlegen`, `aendern`, `umschalten` und `loeschen` (immer, auch wenn sich beim Ändern nichts geändert hat), `KandidatenprofilBearbeitung::speichern()` nur, wenn sich Label oder Koordinaten des Wohnorts geändert haben (verglichen nach dem Zusammenfassen des Leerraums; ein Geocoder-Fehler, der die Koordinaten verliert, zählt als Änderung). `lebenslaufErsetzen()` schickt nichts.
 - `KandidatenprofilBearbeitung::speichern()` liefert jetzt `KandidatenprofilGespeichert` (Geocodierung des Wohnorts und `wohnortGeaendert`) statt nur der Geocodierung.
