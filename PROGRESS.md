@@ -46,7 +46,7 @@ Stand: 28.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 28.11.2026: #40 Sichtung mit Keywords und Ausschluss-Keywords, Bewerbungsstand und Verlauf, `app:sichten` (PR #52)
 - 28.11.2026: #41 Sichtung prüft Ortskriterium nach Remote-Modus und speichert die Entfernung (PR #53)
 - 28.11.2026: Nachtrag zu den M3-Entscheidungen: „Homeoffice möglich“ bei „nur remote“ in Konzept § 2, kein Umkreis bei „nur remote“ im Glossar (PR #50)
-- 28.11.2026: #42 Sichtung prüft Mindestgehalt, Vermittlerstellen (Kennzeichen und Textmuster), ausgeschlossene Firmen und Branchen (PR #PRNR)
+- 28.11.2026: #42 Sichtung prüft Mindestgehalt, Vermittlerstellen (Kennzeichen und Textmuster), ausgeschlossene Firmen und Branchen (PR #54)
 
 ## Abweichungen vom Konzept
 
@@ -272,7 +272,7 @@ Kleine Entscheidungen aus PR #53 (#41):
 - Ein Suchprofil mit Umkreis-Pflicht, aber ohne Umkreis (über das Formular nicht möglich), zählt mit 0 km Umkreis.
 - Migration `Version20261128060000`: Spalte `entfernung_km`; bestehende Sichtungen bleiben ohne Entfernung bis zum nächsten `app:sichten`.
 
-Kleine Entscheidungen aus PR #PRNR (#42):
+Kleine Entscheidungen aus PR #54 (#42):
 - Aufteilung: `Gehaltsregel`, `Vermittlerregel` und `Ausschlusslisten` (Firmen, Branchen) neben `Ortsregel` und `Keywordregel`; `Suchprofilpruefung` ist jetzt ein Service (bekommt die `Vermittlerregel` mit den Textmustern) und wird in `Sichten` injiziert.
 - Textmuster als Parameter `vermittler_textmuster` in `config/vermittler_textmuster.yaml`, eingebunden über `config/services.yaml`. Vergleich nach Case-Folding und mit Leerraum als einem Leerzeichen (wie bei den Keywords); „davor kein Buchstabe und keine Ziffer“ prüft ein Lookbehind auf `\p{L}\p{N}`. Leere Muster werden ignoriert. Geprüft werden Beschreibung und Firma (wie geschrieben, nicht normalisiert) getrennt, der Titel nicht.
 - Gehalt: Der obere Wert ist `gehalt_max`. Ist nur eine Untergrenze bekannt („ab …“), lässt die Stelle durch, weil kein angegebenes Gehalt unter dem Minimum liegt (die BA liefert immer beide Werte). Ein Gehalt gleich dem Minimum besteht; Mindestgehalt 0 oder leer prüft nichts.
