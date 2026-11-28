@@ -39,7 +39,7 @@ Jahresbrutto auf Vollzeit hochgerechnet, entweder von der Quelle eindeutig angeg
 _Avoid_: Vergütung, Salary, Gehaltsschätzung
 
 **Entfernung**:
-Distanz vom Wohnort des Jobsuchenden zum nächstgelegenen Ort einer Stelle.
+Distanz vom Wohnort des Jobsuchenden zum nächstgelegenen Ort einer Stelle. Auch der Umkreis eines Suchprofils wird vom Wohnort aus gemessen.
 _Avoid_: Distanz, Pendelweg
 
 ### Jobsuchender
@@ -49,15 +49,15 @@ Lebenslauf und Prioritäten des Jobsuchenden. Maßstab für jede Bewertung.
 _Avoid_: Profil, CV, Nutzerprofil
 
 **Suchprofil**:
-Ein benanntes Bündel harter Kriterien, das festlegt, welche Stellen eingesammelt und durchgelassen werden. Ist ein Kriterium für eine Stelle unbekannt, schließt es sie nicht aus. Beeinflusst den Score nicht.
+Ein benanntes Bündel harter Kriterien, das festlegt, welche Stellen eingesammelt und durchgelassen werden. Hat keinen eigenen Ort, sondern einen Umkreis um den Wohnort. Ist ein Kriterium für eine Stelle unbekannt, schließt es sie nicht aus; einzige Ausnahme ist ein unbekanntes Arbeitsmodell außerhalb des Umkreises. Beeinflusst den Score nicht.
 _Avoid_: Suche, Filter, Suchauftrag
 
 **Keyword**:
-Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn ein Wort in Titel oder Text mit ihm beginnt (ohne Rücksicht auf Groß/Kleinschreibung). Ein Keyword aus mehreren Wörtern muss als Phrase vorkommen. Synonyme gibt es nicht.
+Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn er irgendwo in Titel oder Text vorkommt, auch mitten im Wort (ohne Rücksicht auf Groß/Kleinschreibung). Ein Keyword aus mehreren Wörtern muss als Phrase vorkommen. Synonyme gibt es nicht.
 _Avoid_: Suchbegriff, Tag, Stichwort
 
 **Sichtung**:
-Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Jede bekannte Stelle hat pro Jobsuchendem genau eine Sichtung. Ändert sich ein Suchprofil, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
+Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Jede bekannte Stelle hat pro Jobsuchendem genau eine Sichtung. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
 _Avoid_: Prüfung, Match, Filterergebnis
 
 **Treffer**:
