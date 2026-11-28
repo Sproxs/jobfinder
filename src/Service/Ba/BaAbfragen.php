@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Service\Ba;
 
-use App\Entity\RemoteModus;
 use App\Entity\Suchprofil;
 use App\Repository\SuchprofilRepository;
 
 /**
  * Baut aus den aktiven Suchprofilen aller Jobsuchenden die BA-Abfragen (Konzept § 4.3).
  *
- * Eine Abfrage pro (Suchprofil, Keyword). „Nur remote“ fragt deutschlandweit ab, auch wenn das Suchprofil
- * einen Ort hat; alle anderen Remote-Modi fragen nur mit Ort und Umkreis ab. Identische Abfragen
- * mehrerer Suchprofile oder Jobsuchender werden zusammengelegt.
+ * Eine Abfrage pro (Suchprofil, Keyword). `wo` ist der Wohnort des Jobsuchenden aus dem Kandidatenprofil,
+ * `umkreis` der des Suchprofils. „Nur remote“ fragt deutschlandweit ab, ohne `wo` und `umkreis`. Ohne
+ * gefundenen Wohnort (keiner eingetragen oder nicht geocodiert) fragen alle Suchprofile des Jobsuchenden
+ * deutschlandweit ab. Identische Abfragen mehrerer Suchprofile oder Jobsuchender werden zusammengelegt.
  */
 final readonly class BaAbfragen
 {
@@ -61,17 +61,23 @@ final readonly class BaAbfragen
             return null;
         }
 
-        if (RemoteModus::NurRemote === $suchprofil->getRemoteModus()) {
-            return BaAbfrage::deutschlandweit($keyword, $suchprofil->istVermittlerAusschliessen());
+        $vermittlerAusschliessen = $suchprofil->istVermittlerAusschliessen();
+        if (!$suchprofil->getRemoteModus()->hatUmkreis()) {
+            return BaAbfrage::deutschlandweit($keyword, $vermittlerAusschliessen);
         }
 
-        $ort = $suchprofil->getOrtLabel();
         $umkreisKm = $suchprofil->getUmkreisKm();
-        if (null === $ort || null === $umkreisKm || $umkreisKm <= 0) {
-            // Ohne Ort darf nur „nur remote“ abfragen; das Formular lässt so ein Suchprofil gar nicht zu.
+        if (null === $umkreisKm || $umkreisKm <= 0) {
+            // Ohne Umkreis darf nur „nur remote“ abfragen; das Formular lässt so ein Suchprofil gar nicht zu.
             return null;
         }
 
-        return new BaAbfrage($keyword, $ort, $umkreisKm, $suchprofil->istVermittlerAusschliessen());
+        $jobsuchender = $suchprofil->getJobsuchender();
+        $wohnort = $jobsuchender->getWohnortLabel();
+        if (null === $wohnort || '' === trim($wohnort) || !$jobsuchender->istWohnortBekannt()) {
+            return BaAbfrage::deutschlandweit($keyword, $vermittlerAusschliessen);
+        }
+
+        return new BaAbfrage($keyword, $wohnort, $umkreisKm, $vermittlerAusschliessen);
     }
 }

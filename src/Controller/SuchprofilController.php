@@ -10,7 +10,6 @@ use App\Form\SuchprofilType;
 use App\Repository\SuchprofilRepository;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Service\Suchprofil\SuchprofilBearbeitung;
-use App\Service\Suchprofil\SuchprofilGespeichert;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -35,6 +34,7 @@ final class SuchprofilController extends AbstractController
     {
         return $this->render('suchprofil/liste.html.twig', [
             'suchprofile' => $this->suchprofile->vonJobsuchendem($jobsuchender),
+            'jobsuchender' => $jobsuchender,
         ]);
     }
 
@@ -45,9 +45,9 @@ final class SuchprofilController extends AbstractController
         $formular->handleRequest($request);
 
         if ($formular->isSubmitted() && $formular->isValid()) {
-            $ergebnis = $this->bearbeitung->anlegen($jobsuchender, $formular->getData());
+            $suchprofil = $this->bearbeitung->anlegen($jobsuchender, $formular->getData());
 
-            return $this->nachDemSpeichern($ergebnis, 'angelegt');
+            return $this->nachDemSpeichern($suchprofil, 'angelegt');
         }
 
         return $this->render('suchprofil/formular.html.twig', [
@@ -65,9 +65,9 @@ final class SuchprofilController extends AbstractController
         $formular->handleRequest($request);
 
         if ($formular->isSubmitted() && $formular->isValid()) {
-            $ergebnis = $this->bearbeitung->aendern($suchprofil, $formular->getData());
+            $this->bearbeitung->aendern($suchprofil, $formular->getData());
 
-            return $this->nachDemSpeichern($ergebnis, 'gespeichert');
+            return $this->nachDemSpeichern($suchprofil, 'gespeichert');
         }
 
         return $this->render('suchprofil/formular.html.twig', [
@@ -114,13 +114,9 @@ final class SuchprofilController extends AbstractController
         }
     }
 
-    private function nachDemSpeichern(SuchprofilGespeichert $ergebnis, string $wie): Response
+    private function nachDemSpeichern(Suchprofil $suchprofil, string $wie): Response
     {
-        $suchprofil = $ergebnis->suchprofil;
         $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist %s.', $suchprofil->getName(), $wie));
-        if ($ergebnis->ortFehler) {
-            $this->addFlash('fehler', 'Der Ort konnte gerade nicht aufgelöst werden, weil der Ortsdienst nicht erreichbar war. Speichere das Suchprofil später noch einmal.');
-        }
 
         return $this->redirectToRoute('suchprofile', status: Response::HTTP_SEE_OTHER);
     }

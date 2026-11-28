@@ -28,4 +28,13 @@ trait JobsuchendeAnlegen
 
         return $jobsuchender;
     }
+
+    /**
+     * Setzt den Wohnort wie nach dem Speichern des Kandidatenprofils; ohne Koordinaten gilt er als nicht gefunden.
+     */
+    protected function wohnortSetzen(Jobsuchender $jobsuchender, ?string $label, ?float $lat = null, ?float $lon = null): void
+    {
+        $jobsuchender->setWohnort($label, $lat, $lon);
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+    }
 }
