@@ -503,6 +503,11 @@ button.zweitrangig {
     margin: 0;
 }
 
+.filter button,
+.treffer .aktionen button {
+    margin-top: 0;
+}
+
 .treffer .aktionen input[type="text"] {
     font: inherit;
     width: 16rem;
