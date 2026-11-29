@@ -23,7 +23,7 @@ final class Bewerbungsstandwechsel
     }
 
     /**
-     * @throws \LogicException            wenn die Sichtung kein Treffer ist
+     * @throws \LogicException           wenn die Sichtung kein Treffer ist
      * @throws \InvalidArgumentException wenn ein Verwerfgrund für einen anderen Stand als „Verworfen“ kommt
      */
     public function wechseln(Sichtung $sichtung, Bewerbungsstand $nach, ?string $verwerfgrund = null): void

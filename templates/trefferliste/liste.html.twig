@@ -1,0 +1,155 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Treffer – Jobfinder{% endblock %}
+
+{% block inhalt_klasse %}inhalt breit{% endblock %}
+
+{% block body %}
+    {# Filter und Seite, die die Formulare der Schnellaktionen mitschicken, damit die Liste danach gleich bleibt #}
+    {% set zurueck = filter.parameter()|merge(seite.seite > 1 ? {seite: seite.seite} : {}) %}
+
+    <div class="kopfzeile">
+        <h1>Treffer</h1>
+        <span class="gedaempft" id="trefferzahl">{{ seite.gesamt|number_format(0, ',', '.') }} Treffer</span>
+    </div>
+
+    <form method="get" action="{{ path('startseite') }}" class="filter karte" id="trefferfilter">
+        <div>
+            <label for="filter-suchprofil">Suchprofil</label>
+            <select name="suchprofil" id="filter-suchprofil">
+                <option value="">Alle Suchprofile</option>
+                {% for suchprofil in suchprofile %}
+                    <option value="{{ suchprofil.id }}"{{ filter.suchprofilId == suchprofil.id ? ' selected' }}>{{ suchprofil.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="filter-stand">Bewerbungsstand</label>
+            <select name="stand" id="filter-stand">
+                {% for stand in staende %}
+                    <option value="{{ stand.value }}"{{ filter.stand == stand ? ' selected' }}>{{ stand.bezeichnung() }}</option>
+                {% endfor %}
+                <option value="{{ constant('App\\Service\\Trefferliste\\Trefferfilter::ALLE_STAENDE') }}"{{ filter.stand is null ? ' selected' }}>Alle Stände</option>
+            </select>
+        </div>
+        <div>
+            <label for="filter-arbeitsmodell">Arbeitsmodell</label>
+            <select name="arbeitsmodell" id="filter-arbeitsmodell">
+                <option value="">Alle Arbeitsmodelle</option>
+                {% for arbeitsmodell in arbeitsmodelle %}
+                    <option value="{{ arbeitsmodell.value }}"{{ filter.arbeitsmodell == arbeitsmodell ? ' selected' }}>{{ arbeitsmodell.bezeichnung() }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="ankreuzen">
+            <input type="checkbox" name="nicht_mehr_ausgeschrieben" id="filter-nicht-mehr-ausgeschrieben" value="1"{{ filter.nichtMehrAusgeschriebeneEinblenden ? ' checked' }}>
+            <label for="filter-nicht-mehr-ausgeschrieben">nicht mehr ausgeschriebene einblenden</label>
+        </div>
+        <div class="filter-aktionen">
+            <button type="submit">Filtern</button>
+            <a href="{{ path('startseite') }}">zurücksetzen</a>
+        </div>
+    </form>
+
+    {% if not filter.nichtMehrAusgeschriebeneEinblenden %}
+        <p class="gedaempft">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Interessant“ sind ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
+    {% endif %}
+
+    {% for zeile in seite.treffer %}
+        {% set sichtung = zeile.sichtung %}
+        {% set stelle = sichtung.stelle %}
+        <article class="karte treffer" id="treffer-{{ sichtung.id }}">
+            <div class="treffer-kopf">
+                <div>
+                    <h2 class="treffer-titel">{{ stelle.titel }}</h2>
+                    <div class="treffer-firma">{{ stelle.firma }}</div>
+                </div>
+                <div class="treffer-etiketten">
+                    <span class="etikett">{{ sichtung.bewerbungsstand.bezeichnung() }}</span>
+                    {% if stelle.nichtMehrAusgeschriebenSeit %}
+                        <span class="etikett warnung treffer-nicht-mehr-ausgeschrieben">nicht mehr ausgeschrieben</span>
+                    {% endif %}
+                    {% if not sichtung.erfuelltSuchprofile() %}
+                        <span class="etikett warnung treffer-erfuellt-nicht-mehr">erfüllt Suchprofile nicht mehr</span>
+                    {% endif %}
+                    {% if sichtung.istManuellAufgenommen() %}
+                        <span class="etikett">manuell aufgenommen</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <dl class="angaben">
+                <dt>Ort</dt>
+                <dd class="treffer-ort">
+                    {%- if zeile.naechsterOrt -%}
+                        {{ zeile.naechsterOrt.label }}
+                        {%- if sichtung.entfernungKm is not null %} · {{ sichtung.entfernungKm|number_format(0, ',', '.') }} km{% endif %}
+                        {%- if zeile.weitereOrte > 0 %} <span class="gedaempft">+ {{ zeile.weitereOrte }} {{ zeile.weitereOrte == 1 ? 'weiterer Ort' : 'weitere Orte' }}</span>{% endif %}
+                    {%- else -%}
+                        –
+                    {%- endif -%}
+                </dd>
+
+                <dt>Arbeitsmodell</dt>
+                <dd class="treffer-arbeitsmodell">{{ stelle.arbeitsmodell.bezeichnung() }}</dd>
+
+                <dt>Gehalt</dt>
+                <dd class="treffer-gehalt">{{ stelle|gehalt }}</dd>
+
+                <dt>Treffer seit</dt>
+                <dd class="treffer-seit">{{ sichtung.trefferSeit ? sichtung.trefferSeit|date('d.m.Y') : '–' }}</dd>
+
+                <dt>Quellen</dt>
+                <dd class="treffer-quellen">
+                    {%- for anzeige in zeile.anzeigen -%}
+                        <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{{ not loop.last ? ' · ' }}
+                    {%- else -%}
+                        –
+                    {%- endfor -%}
+                </dd>
+            </dl>
+
+            <div class="aktionen">
+                {% if sichtung.bewerbungsstand.value != 'interessant' %}
+                    <form method="post" action="{{ path('treffer_interessant', {id: sichtung.id}) }}" class="aktion-interessant">
+                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-interessant-' ~ sichtung.id) }}">
+                        {% for name, wert in zurueck %}
+                            <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                        {% endfor %}
+                        <button type="submit">Interessant</button>
+                    </form>
+                {% endif %}
+                {% if sichtung.bewerbungsstand.value != 'verworfen' %}
+                    <form method="post" action="{{ path('treffer_verwerfen', {id: sichtung.id}) }}" class="aktion-verwerfen">
+                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-verwerfen-' ~ sichtung.id) }}">
+                        {% for name, wert in zurueck %}
+                            <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                        {% endfor %}
+                        <label class="unsichtbar" for="verwerfgrund-{{ sichtung.id }}">Verwerfgrund</label>
+                        <input type="text" name="verwerfgrund" id="verwerfgrund-{{ sichtung.id }}" maxlength="500" placeholder="Verwerfgrund (optional)">
+                        <button type="submit" class="zweitrangig">Verwerfen</button>
+                    </form>
+                {% endif %}
+            </div>
+        </article>
+    {% else %}
+        <p class="hinweis" id="keine-treffer">
+            Keine Treffer mit diesen Filtern.
+            {% if suchprofile is empty %}
+                <a href="{{ path('suchprofil_anlegen') }}">Lege ein Suchprofil an</a>, damit Stellen eingesammelt und gesichtet werden.
+            {% endif %}
+        </p>
+    {% endfor %}
+
+    {% if seite.seiten > 1 %}
+        <nav class="seiten" aria-label="Seiten">
+            {% if seite.seite > 1 %}
+                <a href="{{ path('startseite', filter.parameter()|merge({seite: seite.seite - 1})) }}" rel="prev">← zurück</a>
+            {% endif %}
+            <span>Seite {{ seite.seite }} von {{ seite.seiten }}</span>
+            {% if seite.seite < seite.seiten %}
+                <a href="{{ path('startseite', filter.parameter()|merge({seite: seite.seite + 1})) }}" rel="next">weiter →</a>
+            {% endif %}
+        </nav>
+    {% endif %}
+{% endblock %}

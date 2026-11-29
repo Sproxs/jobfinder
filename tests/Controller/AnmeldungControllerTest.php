@@ -53,7 +53,7 @@ final class AnmeldungControllerTest extends WebTestCase
         $this->anmelden('Nutzer@Example.org', self::TEST_PASSWORT);
         self::assertResponseRedirects('/');
         $this->client->followRedirect();
-        self::assertSelectorTextContains('h1', 'Jobfinder');
+        self::assertSelectorTextContains('h1', 'Treffer');
         self::assertSelectorTextContains('.nutzer', 'nutzer@example.org');
 
         $this->client->submitForm('Abmelden');

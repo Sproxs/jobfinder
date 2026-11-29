@@ -160,5 +160,4 @@ final class BewerbungsstandwechselTest extends KernelTestCase
             $sichtung->getVerlauf(),
         );
     }
-
 }

@@ -6,6 +6,7 @@ namespace App\Service\Sichtung;
 
 use App\Entity\Jobsuchender;
 use App\Entity\Stelle;
+use App\Entity\StellenOrt;
 
 /**
  * Entfernung (Glossar): Luftlinie vom Wohnort zum nächstgelegenen Ort der Stelle, der Koordinaten hat.
@@ -39,6 +40,37 @@ final class Entfernungsmessung
         }
 
         return new Ortslage($wohnortBekannt, $stelleHatKoordinaten, null === $kuerzeste ? null : (int) round($kuerzeste));
+    }
+
+    /**
+     * Der Ort, der in der Trefferliste neben der Entfernung steht: der nächstgelegene mit Koordinaten, ohne
+     * Wohnort oder ohne Koordinaten der erste Ort der Stelle; null, wenn die Stelle keinen Ort hat.
+     */
+    public function naechsterOrt(Jobsuchender $jobsuchender, Stelle $stelle): ?StellenOrt
+    {
+        $orte = $stelle->getOrte();
+        $wohnortLat = $jobsuchender->getWohnortLat();
+        $wohnortLon = $jobsuchender->getWohnortLon();
+        $naechster = null;
+        $kuerzeste = null;
+
+        if (null !== $wohnortLat && null !== $wohnortLon) {
+            foreach ($orte as $ort) {
+                $lat = $ort->getLat();
+                $lon = $ort->getLon();
+                if (null === $lat || null === $lon) {
+                    continue;
+                }
+
+                $km = self::luftlinieKm($wohnortLat, $wohnortLon, $lat, $lon);
+                if (null === $kuerzeste || $km < $kuerzeste) {
+                    $kuerzeste = $km;
+                    $naechster = $ort;
+                }
+            }
+        }
+
+        return $naechster ?? $orte[0] ?? null;
     }
 
     private static function luftlinieKm(float $lat1, float $lon1, float $lat2, float $lon2): float

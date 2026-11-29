@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Entity\Arbeitsmodell;
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Suchprofil;
+use App\Repository\SichtungRepository;
+use App\Repository\SuchprofilRepository;
+use App\Service\Sichtung\Bewerbungsstandwechsel;
+use App\Service\Trefferliste\Trefferfilter;
+use App\Service\Trefferliste\Trefferliste;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\InputBag;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Requirement\Requirement;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+
+/**
+ * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit den Schnellaktionen „Interessant“ und „Verwerfen“.
+ * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
+ */
+final class TrefferlisteController extends AbstractController
+{
+    public function __construct(
+        private readonly Trefferliste $trefferliste,
+        private readonly SichtungRepository $sichtungen,
+        private readonly SuchprofilRepository $suchprofile,
+        private readonly Bewerbungsstandwechsel $wechsel,
+    ) {
+    }
+
+    #[Route('/', name: 'startseite', methods: ['GET'])]
+    public function liste(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $suchprofile = $this->suchprofile->vonJobsuchendem($jobsuchender);
+        $filter = self::filter($request->query, $suchprofile);
+        $seite = $this->trefferliste->seite($jobsuchender, $filter, max(1, $request->query->getInt('seite', 1)));
+
+        return $this->render('trefferliste/liste.html.twig', [
+            'seite' => $seite,
+            'filter' => $filter,
+            'suchprofile' => $suchprofile,
+            'staende' => Bewerbungsstand::cases(),
+            'arbeitsmodelle' => Arbeitsmodell::cases(),
+            'jobsuchender' => $jobsuchender,
+        ]);
+    }
+
+    #[Route('/treffer/{id}/interessant', name: 'treffer_interessant', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function interessant(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $this->csrfPruefen('treffer-interessant-'.$id, $request);
+
+        $this->wechsel->wechseln($sichtung, Bewerbungsstand::Interessant);
+        $this->addFlash('erfolg', \sprintf('%s ist jetzt interessant.', self::bezeichnung($sichtung)));
+
+        return $this->zurueckZurListe($request, $jobsuchender);
+    }
+
+    #[Route('/treffer/{id}/verwerfen', name: 'treffer_verwerfen', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function verwerfen(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $this->csrfPruefen('treffer-verwerfen-'.$id, $request);
+
+        $this->wechsel->wechseln($sichtung, Bewerbungsstand::Verworfen, $request->request->getString('verwerfgrund'));
+        $this->addFlash('erfolg', \sprintf('%s ist verworfen.', self::bezeichnung($sichtung)));
+
+        return $this->zurueckZurListe($request, $jobsuchender);
+    }
+
+    /**
+     * @param InputBag<string> $parameter
+     * @param list<Suchprofil> $suchprofile die eigenen Suchprofile; nur nach ihnen lässt sich filtern
+     */
+    private static function filter(InputBag $parameter, array $suchprofile): Trefferfilter
+    {
+        $eigene = array_map(static fn (Suchprofil $suchprofil): int => (int) $suchprofil->getId(), $suchprofile);
+
+        return Trefferfilter::ausParametern($parameter->all(), $eigene);
+    }
+
+    /**
+     * Zurück zur Liste mit denselben Filtern und derselben Seite; die Formulare der Schnellaktionen tragen sie mit.
+     */
+    private function zurueckZurListe(Request $request, Jobsuchender $jobsuchender): RedirectResponse
+    {
+        $parameter = self::filter($request->request, $this->suchprofile->vonJobsuchendem($jobsuchender))->parameter();
+        $seite = $request->request->getInt('seite', 1);
+        if ($seite > 1) {
+            $parameter['seite'] = (string) $seite;
+        }
+
+        return $this->redirectToRoute('startseite', $parameter, Response::HTTP_SEE_OTHER);
+    }
+
+    private function eigenerTreffer(int $id, Jobsuchender $jobsuchender): Sichtung
+    {
+        return $this->sichtungen->trefferDes($id, $jobsuchender)
+            ?? throw $this->createNotFoundException('Treffer nicht gefunden.');
+    }
+
+    private function csrfPruefen(string $id, Request $request): void
+    {
+        if (!$this->isCsrfTokenValid($id, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+    }
+
+    private static function bezeichnung(Sichtung $sichtung): string
+    {
+        return \sprintf('„%s“ bei %s', $sichtung->getStelle()->getTitel(), $sichtung->getStelle()->getFirma());
+    }
+}
