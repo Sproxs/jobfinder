@@ -25,11 +25,11 @@ final readonly class StellenSichtenMessageHandler
     public function __invoke(StellenSichten $nachricht): void
     {
         $bilanz = $this->sichten->stellenSichten($nachricht->stellenIds);
-        $this->logger->info('{stellen} Stellen gesichtet: {sichtungen} Sichtungen, {neu} neue Treffer, {zurueck} zurückgefallen', [
+        $this->logger->info('{stellen} Stellen nach dem Zuordnen gesichtet: {sichtungen} Sichtungen, {neueTreffer} neue Treffer, {zurueckgefallen} zurückgefallen.', [
             'stellen' => \count($nachricht->stellenIds),
             'sichtungen' => $bilanz->sichtungen,
-            'neu' => $bilanz->neueTreffer,
-            'zurueck' => $bilanz->zurueckgefallen,
+            'neueTreffer' => $bilanz->neueTreffer,
+            'zurueckgefallen' => $bilanz->zurueckgefallen,
         ]);
     }
 }
