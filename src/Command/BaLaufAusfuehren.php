@@ -10,6 +10,8 @@ use App\Message\BaLaufStarten;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\StelleRepository;
 use App\Service\Ba\BaLauf;
+use App\Service\Sichtung\Sichten;
+use App\Service\Sichtung\Sichtenbilanz;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -20,7 +22,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Gemeinsamer Ablauf von `app:ba:lauf` und `app:ba:voll-abgleich`: ohne Option den Lauf an den Worker geben,
- * mit `--sofort` alle Schritte im Befehl ausführen und pro Abfrage das Ergebnis zeigen.
+ * mit `--sofort` alle Schritte im Befehl ausführen (auch das Sichten nach dem Zuordnen) und pro Abfrage das
+ * Ergebnis zeigen.
  */
 abstract class BaLaufAusfuehren extends Command
 {
@@ -30,6 +33,7 @@ abstract class BaLaufAusfuehren extends Command
         private readonly QuellenLaufRepository $laeufe,
         private readonly StelleRepository $stellen,
         private readonly EntityManagerInterface $entityManager,
+        private readonly Sichten $sichten,
     ) {
         parent::__construct();
     }
@@ -62,6 +66,7 @@ abstract class BaLaufAusfuehren extends Command
         }
 
         $ids = [];
+        $gesichtet = new Sichtenbilanz();
         foreach ($auftraege as $auftrag) {
             $ids[] = $auftrag->quellenLaufId;
             $io->writeln(\sprintf(
@@ -72,8 +77,9 @@ abstract class BaLaufAusfuehren extends Command
             // Wie im Worker: Eine gescheiterte Abfrage hält die anderen nicht auf.
             try {
                 $folge = $this->baLauf->suchen($auftrag);
-                if (null !== $folge) {
-                    $this->baLauf->zuordnen($folge);
+                $sichten = null === $folge ? null : $this->baLauf->zuordnen($folge);
+                if (null !== $sichten) {
+                    $gesichtet->addieren($this->sichten->stellenSichten($sichten->stellenIds));
                 }
             } catch (\Throwable $e) {
                 if (!$this->entityManager->isOpen()) {
@@ -102,6 +108,7 @@ abstract class BaLaufAusfuehren extends Command
             ], $laeufe),
         );
         $io->writeln(\sprintf('Stellen insgesamt: %d', $this->stellen->count()));
+        $io->writeln(\sprintf('Gesichtet: %d Sichtungen, %d neue Treffer, %d zurückgefallen', $gesichtet->sichtungen, $gesichtet->neueTreffer, $gesichtet->zurueckgefallen));
 
         $mitFehler = array_filter($laeufe, static fn (QuellenLauf $lauf): bool => null !== $lauf->getFehler());
         if ([] !== $mitFehler) {

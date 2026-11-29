@@ -31,6 +31,8 @@ framework:
             App\Message\BaLaufStarten: async
             App\Message\BaAbfrageSuchen: async
             App\Message\BaAnzeigenZuordnen: async
+            # Sichten nach dem Zuordnen
+            App\Message\StellenSichten: async
             # Neues Sichten nach Änderungen an Suchprofilen oder Wohnort
             App\Message\NeuesSichten: async
 

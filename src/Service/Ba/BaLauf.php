@@ -9,6 +9,7 @@ use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\BaAbfrageSuchen;
 use App\Message\BaAnzeigenZuordnen;
+use App\Message\StellenSichten;
 use App\Repository\AbfrageAnzeigeRepository;
 use App\Repository\AnzeigeRepository;
 use App\Repository\QuellenLaufRepository;
@@ -27,7 +28,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * 2. suchen(): eine Abfrage durchblättern, regulär mit `veroeffentlichtseit`, im Voll-Abgleich ohne Datumsgrenze
  *    und bei mehr als 10.000 Treffern in Teilabfragen zerlegt (BaAufteilung)
  * 3. zuordnen(): Details holen, normalisieren, Stellen zuordnen, merken, welche Anzeigen zur Abfrage gehören,
- *    im Voll-Abgleich fehlende Anzeigen verschwinden lassen, QuellenLauf abschließen
+ *    im Voll-Abgleich fehlende Anzeigen verschwinden lassen, QuellenLauf abschließen; die angelegten oder
+ *    geänderten Stellen gehen zum Sichten weiter (StellenSichten, Konzept § 3)
  *
  * `app:ba:lauf --sofort` und `app:ba:voll-abgleich --sofort` rufen dieselben Schritte direkt nacheinander auf.
  *
@@ -122,21 +124,28 @@ final readonly class BaLauf
     /**
      * Holt Details für neue Anzeigen, ordnet alle Anzeigen zu, merkt sich, dass sie zur Abfrage gehören,
      * lässt im Voll-Abgleich fehlende Anzeigen verschwinden und schließt den Lauf ab.
+     *
+     * @return StellenSichten|null die Stellen, die die Zuordnung angelegt oder geändert hat; null, wenn es keine
+     *                             gibt oder der Lauf nicht (mehr) offen ist
      */
-    public function zuordnen(BaAnzeigenZuordnen $auftrag): void
+    public function zuordnen(BaAnzeigenZuordnen $auftrag): ?StellenSichten
     {
         $lauf = $this->offenerLauf($auftrag->quellenLaufId);
         if (!$lauf instanceof QuellenLauf) {
-            return;
+            return null;
         }
 
         $detailergebnis = $this->details->holen($auftrag->eintraege);
         $neu = 0;
         $aktualisiert = 0;
         $anzeigeIds = [];
+        $geaenderteStellen = [];
         foreach ($detailergebnis->anzeigen as $anzeige) {
             $ergebnis = $this->zuordnung->zuordnen($anzeige);
             $anzeigeIds[] = (int) $ergebnis->anzeige->getId();
+            if ($ergebnis->stelleGeaendert) {
+                $geaenderteStellen[(int) $ergebnis->stelle()->getId()] = true;
+            }
             if ($ergebnis->istNeueAnzeige()) {
                 ++$neu;
             } else {
@@ -155,6 +164,8 @@ final readonly class BaLauf
 
         $lauf->beenden($this->uhr->now(), \count($auftrag->eintraege), $neu, $aktualisiert, $auftrag->vollstaendig, $auftrag->fehler, $verschwunden, $auftrag->teilabfragen);
         $this->entityManager->flush();
+
+        return [] === $geaenderteStellen ? null : new StellenSichten(array_keys($geaenderteStellen));
     }
 
     /**

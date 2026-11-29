@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\MessageHandler;
 
 use App\Entity\Anzeige;
+use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
+use App\Entity\Sichtung;
+use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Message\BaAbfrageSuchen;
 use App\Message\BaLaufStarten;
 use App\Repository\AnzeigeRepository;
 use App\Repository\QuellenLaufRepository;
+use App\Repository\SichtungRepository;
 use App\Repository\StelleRepository;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Suchprofil\SuchprofilAngaben;
@@ -32,7 +36,7 @@ use Symfony\Component\Messenger\Worker;
 
 /**
  * Kompletter regulärer BA-Lauf über den Messenger: Die Messages laufen wie im Container `worker`
- * durch den Transport async (Doctrine), mit Wiederholungen und Failure-Transport.
+ * durch den Transport async (Doctrine), mit Wiederholungen und Failure-Transport, bis zum Sichten.
  * Die BA antwortet mit den gespeicherten echten Antworten aus tests/Fixtures/ba/.
  */
 final class BaLaufPipelineTest extends KernelTestCase
@@ -97,6 +101,47 @@ final class BaLaufPipelineTest extends KernelTestCase
         foreach ($this->anzeigen() as $anzeige) {
             self::assertEquals(new \DateTimeImmutable('2026-11-25 09:00:00'), $anzeige->getZuletztGesehen());
         }
+    }
+
+    public function testNachDemZuordnenWerdenDieStellenUeberDenWorkerGesichtet(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->suchprofilAnlegen($anna, ['PHP']);
+        $this->suchprofilAnlegen($bert, ['PHP'], aktiv: false);
+
+        $this->laufStarten();
+
+        // Anna hat für jede Stelle eine Sichtung, Bert ohne aktives Suchprofil keine
+        $stellen = $this->stellen();
+        self::assertNotEmpty($stellen);
+        $sichtungen = $this->sichtungen();
+        self::assertEqualsCanonicalizing(
+            array_map(static fn (Stelle $s): ?int => $s->getId(), $stellen),
+            array_map(static fn (Sichtung $s): ?int => $s->getStelle()->getId(), $sichtungen),
+        );
+        foreach ($sichtungen as $sichtung) {
+            self::assertSame($anna->getId(), $sichtung->getJobsuchender()->getId());
+            self::assertEquals(new \DateTimeImmutable('2026-11-24 10:00:00'), $sichtung->getGesichtetAm());
+        }
+        $treffer = array_values(array_filter($sichtungen, static fn (Sichtung $s): bool => $s->istTreffer()));
+        self::assertNotEmpty($treffer);
+        foreach ($treffer as $sichtung) {
+            self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        }
+        $verlauf = self::getContainer()->get(EntityManagerInterface::class)->getRepository(StandVerlauf::class)->count([]);
+        self::assertSame(\count($treffer), $verlauf);
+
+        // Zweiter Lauf mit denselben Antworten: Die Stellen ändern sich nicht, also wird nichts neu gesichtet
+        self::mockTime(new \DateTimeImmutable('2026-11-25 09:00:00'));
+        $this->laufStarten();
+
+        $nachher = $this->sichtungen();
+        self::assertCount(\count($sichtungen), $nachher);
+        foreach ($nachher as $sichtung) {
+            self::assertEquals(new \DateTimeImmutable('2026-11-24 10:00:00'), $sichtung->getGesichtetAm());
+        }
+        self::assertSame($verlauf, self::getContainer()->get(EntityManagerInterface::class)->getRepository(StandVerlauf::class)->count([]));
     }
 
     public function testEineFehlgeschlageneAbfrageBlockiertDieAnderenNicht(): void
@@ -193,11 +238,12 @@ final class BaLaufPipelineTest extends KernelTestCase
     /**
      * @param list<string> $keywords
      */
-    private function suchprofilAnlegen(Jobsuchender $jobsuchender, array $keywords): void
+    private function suchprofilAnlegen(Jobsuchender $jobsuchender, array $keywords, bool $aktiv = true): void
     {
         $am = new \DateTimeImmutable('2026-11-20 10:00:00');
         $angaben = new SuchprofilAngaben();
         $angaben->name = 'Profil';
+        $angaben->aktiv = $aktiv;
         $angaben->keywords = $keywords;
         $angaben->umkreisKm = 25;
         $suchprofil = new Suchprofil($jobsuchender, $am);
@@ -223,6 +269,14 @@ final class BaLaufPipelineTest extends KernelTestCase
     private function stellen(): array
     {
         return self::getContainer()->get(StelleRepository::class)->findAll();
+    }
+
+    /**
+     * @return list<Sichtung>
+     */
+    private function sichtungen(): array
+    {
+        return self::getContainer()->get(SichtungRepository::class)->findBy([], ['id' => 'ASC']);
     }
 
     /**

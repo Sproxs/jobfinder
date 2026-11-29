@@ -8,10 +8,13 @@ use App\Entity\Jobsuchender;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Entity\RemoteModus;
+use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Message\BaAbfrageSuchen;
 use App\Message\BaAnzeigenZuordnen;
+use App\Message\StellenSichten;
 use App\Repository\QuellenLaufRepository;
+use App\Repository\StelleRepository;
 use App\Service\Ba\BaAbfrage;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Ba\BaLauf;
@@ -160,6 +163,56 @@ final class BaLaufTest extends KernelTestCase
         self::assertSame([16, 0, 6], [$lauf->getAbgerufen(), $lauf->getNeu(), $lauf->getAktualisiert()]);
     }
 
+    public function testZuordnenMeldetDieAngelegtenStellenZumSichten(): void
+    {
+        $abfrage = new BaAbfrage('PHP', 'München', 25, false);
+        $lauf = $this->offenerLauf($abfrage, self::JETZT);
+        $baLauf = $this->baLauf();
+
+        $sichten = $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $lauf->getId(), $abfrage, 14)) ?? self::fail());
+
+        self::assertInstanceOf(StellenSichten::class, $sichten);
+        $stellenIds = array_map(static fn (Stelle $s): int => (int) $s->getId(), self::getContainer()->get(StelleRepository::class)->findAll());
+        self::assertNotEmpty($stellenIds);
+        self::assertEqualsCanonicalizing($stellenIds, $sichten->stellenIds);
+        self::assertSame($sichten->stellenIds, array_values(array_unique($sichten->stellenIds)));
+    }
+
+    public function testUnveraenderteBekannteAnzeigenLoesenKeinSichtenAus(): void
+    {
+        $abfrage = new BaAbfrage('PHP', 'München', 25, false);
+        $baLauf = $this->baLauf();
+        $erster = $this->offenerLauf($abfrage, self::JETZT);
+        $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $erster->getId(), $abfrage, 14)) ?? self::fail());
+        $zweiter = $this->offenerLauf($abfrage, self::JETZT);
+
+        $sichten = $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $zweiter->getId(), $abfrage, 1)) ?? self::fail());
+
+        self::assertNull($sichten);
+        self::assertTrue($this->lauf((int) $zweiter->getId())->istBeendet());
+    }
+
+    public function testWiederAusgeschriebeneStelleWirdGesichtet(): void
+    {
+        $abfrage = new BaAbfrage('PHP', 'München', 25, false);
+        $baLauf = $this->baLauf();
+        $erster = $this->offenerLauf($abfrage, self::JETZT);
+        $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $erster->getId(), $abfrage, 14)) ?? self::fail());
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $stelle = self::getContainer()->get(StelleRepository::class)->findOneBy([], ['id' => 'ASC']) ?? self::fail();
+        foreach ($stelle->getAnzeigen() as $anzeige) {
+            $anzeige->alsVerschwundenMarkieren(new \DateTimeImmutable(self::JETZT));
+        }
+        $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable(self::JETZT));
+        $em->flush();
+        $zweiter = $this->offenerLauf($abfrage, self::JETZT);
+
+        $sichten = $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $zweiter->getId(), $abfrage, 1)) ?? self::fail());
+
+        self::assertInstanceOf(StellenSichten::class, $sichten);
+        self::assertSame([(int) $stelle->getId()], $sichten->stellenIds);
+    }
+
     public function testEinFehlerDerSucheStehtImQuellenLauf(): void
     {
         $this->jobsuche = BaFixturesAttrappe::jobsuche(['PHP' => [500, 'Interner Fehler', 'text/plain']]);
@@ -167,7 +220,7 @@ final class BaLaufTest extends KernelTestCase
         $lauf = $this->offenerLauf($abfrage, self::JETZT);
         $baLauf = $this->baLauf();
 
-        $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $lauf->getId(), $abfrage, 14)) ?? self::fail());
+        self::assertNull($baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $lauf->getId(), $abfrage, 14)) ?? self::fail()));
 
         $lauf = $this->lauf((int) $lauf->getId());
         self::assertTrue($lauf->istBeendet());
@@ -184,7 +237,7 @@ final class BaLaufTest extends KernelTestCase
         $baLauf = $this->baLauf();
 
         self::assertNull($baLauf->suchen(new BaAbfrageSuchen((int) $lauf->getId(), $abfrage, 14)));
-        $baLauf->zuordnen(new BaAnzeigenZuordnen((int) $lauf->getId(), [['referenznummer' => 'x']], true, null));
+        self::assertNull($baLauf->zuordnen(new BaAnzeigenZuordnen((int) $lauf->getId(), [['referenznummer' => 'x']], true, null)));
 
         self::assertSame([], $this->jobsuche->pfade);
         self::assertSame(0, $this->lauf((int) $lauf->getId())->getAbgerufen());

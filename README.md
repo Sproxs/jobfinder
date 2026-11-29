@@ -100,7 +100,7 @@ docker compose exec -u www-data app bin/console app:ba:voll-abgleich
 docker compose exec -u www-data app bin/console app:ba:voll-abgleich --sofort
 ```
 
-Stellen neu sichten: alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“ gegen die aktiven Suchprofile prüfen (bisher nur Keywords und Ausschluss-Keywords). Ohne Option für alle Jobsuchenden, mit `--email` für einen; die Tabelle zeigt pro Jobsuchendem die Zahl der Sichtungen, neuen Treffer und zurückgefallenen Treffer:
+Stellen neu sichten: alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“ gegen die aktiven Suchprofile prüfen. Automatisch passiert das im Worker nach Änderungen an Suchprofil oder Wohnort; nach dem Zuordnen eines BA-Laufs werden die angelegten oder geänderten Stellen gesichtet (bei `--sofort` im Befehl, Zeile „Gesichtet: …“). Ohne Option für alle Jobsuchenden, mit `--email` für einen; die Tabelle zeigt pro Jobsuchendem die Zahl der Sichtungen, neuen Treffer und zurückgefallenen Treffer:
 
 ```bash
 docker compose exec -u www-data app bin/console app:sichten
