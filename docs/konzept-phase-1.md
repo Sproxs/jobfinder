@@ -59,7 +59,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Sichten nach dem Zuordnen:** Jede Stelle, die eine Zuordnung neu angelegt oder geändert hat, wird für alle Jobsuchenden mit aktiven Suchprofilen gesichtet, als eigene Message. Geändert heißt: eine Anzeige zugeordnet, einen Ort oder eine bisher unbekannte Angabe ergänzt oder die Stelle wieder ausgeschrieben; nur wieder gesehen zu werden zählt nicht. Es gelten die Regeln fürs neue Sichten (§ 4.5); eine wiederholte Message ändert nichts mehr.
 
-**Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort: für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“. Neue Treffer werden danach bewertet.
+**Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort (Label oder Koordinaten): für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“, als eigene Message pro Änderung. Die Message trägt nur den Jobsuchenden; gesichtet wird mit dem Stand bei der Verarbeitung, deshalb ergeben mehrere Änderungen kurz hintereinander in jeder Reihenfolge denselben Endstand. Neue Treffer werden danach bewertet.
 
 **Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups. Mails über einen externen SMTP-Dienst.
 
@@ -79,7 +79,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Suchprofil:** Name, aktiv ja/nein, Keywords und Ausschluss-Keywords, Umkreis um den Wohnort, Remote-Modus (`egal` / `nur remote` / `remote oder hybrid`), Mindestgehalt, Vermittlerstellen ausschließen ja/nein, ausgeschlossene Firmen und Branchen. Ein Suchprofil hat keinen eigenen Ort: Mittelpunkt ist immer der Wohnort aus dem Kandidatenprofil. Ein Umkreis > 0 km ist Pflicht, außer bei `nur remote` (dort gibt es keinen). Mindestens ein Keyword, Mindestgehalt ≥ 0 (leer = keins). Fehlt der Wohnort oder wurde er nicht gefunden, fragen alle Profile deutschlandweit ab und das Ortskriterium entfällt; die Seite Suchprofile weist darauf hin.
 
-**Testlauf:** Zeigt live für ein (auch ungespeichertes) Suchprofil, welche bekannten Stellen durchkämen und woran die anderen scheitern.
+**Testlauf:** Zeigt live für ein (auch ungespeichertes) Suchprofil, welche bekannten Stellen durchkämen und woran die anderen scheitern. Geprüft werden alle noch ausgeschriebenen Stellen mit derselben Prüflogik wie beim Sichten (§ 4.5); gespeichert wird nichts. Das Ergebnis nennt die Zahl der durchkommenden Stellen mit einer begrenzten Liste (Titel, Firma, Entfernung) und die Filtergründe der übrigen, gruppiert nach Kriterium mit Anzahl und Beispielen.
 
 ### 4.3 Quellen
 

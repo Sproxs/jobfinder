@@ -41,13 +41,13 @@ final class Suchprofilpruefung
      */
     public function sichtungsergebnis(Jobsuchender $jobsuchender, array $suchprofile, Stelle $stelle): Sichtungsergebnis
     {
-        $lage = $this->entfernungsmessung->ortslage($jobsuchender, $stelle);
+        $lage = $this->ortslage($jobsuchender, $stelle);
         $bestanden = [];
         $filtergruende = [];
 
         foreach ($suchprofile as $suchprofil) {
             $id = $suchprofil->getId() ?? throw new \LogicException('Nur gespeicherte Suchprofile können gesichtet werden.');
-            $gruende = $this->gruendeBei($suchprofil, $stelle, $lage);
+            $gruende = self::texte($this->gescheiterteKriterien($suchprofil, $stelle, $lage));
 
             if ([] === $gruende) {
                 $bestanden[] = $id;
@@ -67,36 +67,60 @@ final class Suchprofilpruefung
      */
     public function gruende(Suchprofil $suchprofil, Stelle $stelle): array
     {
-        return $this->gruendeBei($suchprofil, $stelle, $this->entfernungsmessung->ortslage($suchprofil->getJobsuchender(), $stelle));
+        return self::texte($this->gescheiterteKriterien($suchprofil, $stelle, $this->ortslage($suchprofil->getJobsuchender(), $stelle)));
     }
 
     /**
-     * @return list<string>
+     * Wo die Stelle vom Wohnort des Jobsuchenden aus liegt (Entfernung, Koordinaten).
      */
-    private function gruendeBei(Suchprofil $suchprofil, Stelle $stelle, Ortslage $lage): array
+    public function ortslage(Jobsuchender $jobsuchender, Stelle $stelle): Ortslage
     {
-        $gruende = [];
+        return $this->entfernungsmessung->ortslage($jobsuchender, $stelle);
+    }
 
-        $ortsgrund = $this->ortsregel->grund($suchprofil->getRemoteModus(), $suchprofil->getUmkreisKm(), $stelle->getArbeitsmodell(), $lage);
-        if (null !== $ortsgrund) {
-            $gruende[] = $ortsgrund;
-        }
+    /**
+     * Die Kriterien, an denen die Stelle scheitert, jeweils mit Filtergrund; leer = bestanden. Ein Kriterium
+     * kann mehrfach vorkommen (ein Grund pro treffendem Ausschluss-Keyword). Das Suchprofil muss nicht
+     * gespeichert sein (Testlauf).
+     *
+     * @param Ortslage $lage die Ortslage der Stelle vom Wohnort des Jobsuchenden aus, siehe ortslage()
+     *
+     * @return list<GescheitertesKriterium>
+     */
+    public function gescheiterteKriterien(Suchprofil $suchprofil, Stelle $stelle, Ortslage $lage): array
+    {
+        $gruende = [[Kriterium::Ort, $this->ortsregel->grund($suchprofil->getRemoteModus(), $suchprofil->getUmkreisKm(), $stelle->getArbeitsmodell(), $lage)]];
 
         if (null === $this->keywordregel->erstesTreffendes($suchprofil->getKeywords(), $stelle->getTitel(), $stelle->getBeschreibung())) {
-            $gruende[] = 'Kein Keyword in Titel oder Beschreibung';
+            $gruende[] = [Kriterium::Keywords, 'Kein Keyword in Titel oder Beschreibung'];
         }
 
         foreach ($this->keywordregel->treffende($suchprofil->getAusschlussKeywords(), $stelle->getTitel()) as $ausschluss) {
-            $gruende[] = \sprintf('Ausschluss-Keyword „%s“ im Titel', $ausschluss);
+            $gruende[] = [Kriterium::AusschlussKeywords, \sprintf('Ausschluss-Keyword „%s“ im Titel', $ausschluss)];
         }
 
-        $weitere = [
-            $this->gehaltsregel->grund($suchprofil->getMindestgehalt(), $stelle),
-            $suchprofil->istVermittlerAusschliessen() ? $this->vermittlerregel->grund($stelle) : null,
-            $this->ausschlusslisten->firmengrund($suchprofil->getAusgeschlosseneFirmen(), $stelle),
-            $this->ausschlusslisten->branchengrund($suchprofil->getAusgeschlosseneBranchen(), $stelle),
-        ];
+        $gruende[] = [Kriterium::Gehalt, $this->gehaltsregel->grund($suchprofil->getMindestgehalt(), $stelle)];
+        $gruende[] = [Kriterium::Vermittlerstelle, $suchprofil->istVermittlerAusschliessen() ? $this->vermittlerregel->grund($stelle) : null];
+        $gruende[] = [Kriterium::Firma, $this->ausschlusslisten->firmengrund($suchprofil->getAusgeschlosseneFirmen(), $stelle)];
+        $gruende[] = [Kriterium::Branche, $this->ausschlusslisten->branchengrund($suchprofil->getAusgeschlosseneBranchen(), $stelle)];
 
-        return [...$gruende, ...array_values(array_filter($weitere, static fn (?string $grund): bool => null !== $grund))];
+        $gescheitert = [];
+        foreach ($gruende as [$kriterium, $grund]) {
+            if (null !== $grund) {
+                $gescheitert[] = new GescheitertesKriterium($kriterium, $grund);
+            }
+        }
+
+        return $gescheitert;
+    }
+
+    /**
+     * @param list<GescheitertesKriterium> $gescheitert
+     *
+     * @return list<string>
+     */
+    public static function texte(array $gescheitert): array
+    {
+        return array_map(static fn (GescheitertesKriterium $kriterium): string => $kriterium->grund, $gescheitert);
     }
 }

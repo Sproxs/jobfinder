@@ -1,0 +1,60 @@
+{# Ergebnis des Testlaufs (Konzept § 4.2); erwartet `testlauf` (Testlaufergebnis) und `jobsuchender`. #}
+{% set stellen = testlauf.geprueft == 1 ? 'Stelle' : 'Stellen' %}
+<section class="karte testlauf" id="testlauf">
+    <h2>Testlauf</h2>
+    <p>
+        <strong>{{ testlauf.durchkommend|number_format(0, ',', '.') }} von {{ testlauf.geprueft|number_format(0, ',', '.') }} noch ausgeschriebenen {{ stellen }}</strong>
+        {{ testlauf.durchkommend == 1 ? 'käme' : 'kämen' }} mit diesen Angaben durch. Gespeichert ist nichts.
+    </p>
+    {% if not jobsuchender.istWohnortBekannt() %}
+        <p class="hinweis warnung">Ohne gefundenen Wohnort entfällt das Ortskriterium (außer bei „nur remote“), und es gibt keine Entfernungen.</p>
+    {% endif %}
+
+    {% if testlauf.durchkommende is not empty %}
+        <div class="tabelle-rahmen">
+            <table class="tabelle" id="testlauf-durchkommende">
+                <thead>
+                    <tr>
+                        <th>Titel</th>
+                        <th>Firma</th>
+                        <th class="zahlspalte">Entfernung</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stelle in testlauf.durchkommende %}
+                        <tr>
+                            <td>{{ stelle.titel }}</td>
+                            <td>{{ stelle.firma }}</td>
+                            <td class="zahlspalte">{{ stelle.entfernungKm is null ? '–' : stelle.entfernungKm|number_format(0, ',', '.') ~ ' km' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if testlauf.weitereDurchkommende > 0 %}
+            <p class="gedaempft">… und {{ testlauf.weitereDurchkommende|number_format(0, ',', '.') }} weitere. Die {{ testlauf.durchkommende|length }} nächstgelegenen stehen oben.</p>
+        {% endif %}
+    {% endif %}
+
+    {% if testlauf.gescheitert > 0 %}
+        <div id="testlauf-gescheitert">
+            <p>
+                <strong>{{ testlauf.gescheitert|number_format(0, ',', '.') }} {{ testlauf.gescheitert == 1 ? 'Stelle kommt' : 'Stellen kommen' }} nicht durch.</strong>
+                <span class="gedaempft">Eine Stelle kann an mehreren Kriterien scheitern; pro Kriterium stehen bis zu {{ constant('App\\Service\\Sichtung\\Testlauf::MAX_BEISPIELE') }} Beispiele.</span>
+            </p>
+            {% for gruppe in testlauf.kriterien %}
+                <div class="testlauf-kriterium" id="testlauf-kriterium-{{ gruppe.kriterium.value }}">
+                    <h3>{{ gruppe.kriterium.bezeichnung }}: {{ gruppe.anzahl|number_format(0, ',', '.') }} {{ gruppe.anzahl == 1 ? 'Stelle' : 'Stellen' }}</h3>
+                    <ul>
+                        {% for beispiel in gruppe.beispiele %}
+                            <li>
+                                <strong>{{ beispiel.titel }}</strong> · {{ beispiel.firma }}
+                                <span class="gedaempft">{{ beispiel.gruendeZu(gruppe.kriterium)|join(' · ') }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

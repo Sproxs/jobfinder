@@ -8,9 +8,11 @@ use App\Entity\Jobsuchender;
 use App\Entity\Suchprofil;
 use App\Form\SuchprofilType;
 use App\Repository\SuchprofilRepository;
+use App\Service\Sichtung\Testlauf;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Service\Suchprofil\SuchprofilBearbeitung;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -19,13 +21,21 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * Suchprofile des angemeldeten Jobsuchenden. Fremde Suchprofile gibt es für ihn nicht (404).
+ *
+ * Im Formular gibt es neben „Speichern“ den Knopf „Testlauf“ (Feld `testlauf` in der Anfrage): Er prüft die
+ * Angaben im Formular gegen die noch ausgeschriebenen Stellen und zeigt das Ergebnis unter dem Formular,
+ * ohne zu speichern (Konzept § 4.2).
  */
 #[Route('/suchprofile')]
 final class SuchprofilController extends AbstractController
 {
+    /** Jede gespeicherte Änderung stößt ein neues Sichten an (SuchprofilBearbeitung). */
+    private const string NEU_GESICHTET = 'Deine Stellen werden neu gesichtet.';
+
     public function __construct(
         private readonly SuchprofilRepository $suchprofile,
         private readonly SuchprofilBearbeitung $bearbeitung,
+        private readonly Testlauf $testlauf,
     ) {
     }
 
@@ -44,16 +54,13 @@ final class SuchprofilController extends AbstractController
         $formular = $this->createForm(SuchprofilType::class, new SuchprofilAngaben());
         $formular->handleRequest($request);
 
-        if ($formular->isSubmitted() && $formular->isValid()) {
+        if ($formular->isSubmitted() && $formular->isValid() && !self::istTestlauf($request)) {
             $suchprofil = $this->bearbeitung->anlegen($jobsuchender, $formular->getData());
 
             return $this->nachDemSpeichern($suchprofil, 'angelegt');
         }
 
-        return $this->render('suchprofil/formular.html.twig', [
-            'formular' => $formular,
-            'suchprofil' => null,
-        ], new Response(status: $formular->isSubmitted() ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK));
+        return $this->formularZeigen($formular, null, $request, $jobsuchender);
     }
 
     #[Route('/{id}/bearbeiten', name: 'suchprofil_bearbeiten', requirements: ['id' => Requirement::DIGITS], methods: ['GET', 'POST'])]
@@ -64,16 +71,13 @@ final class SuchprofilController extends AbstractController
         $formular = $this->createForm(SuchprofilType::class, SuchprofilAngaben::aus($suchprofil));
         $formular->handleRequest($request);
 
-        if ($formular->isSubmitted() && $formular->isValid()) {
+        if ($formular->isSubmitted() && $formular->isValid() && !self::istTestlauf($request)) {
             $this->bearbeitung->aendern($suchprofil, $formular->getData());
 
             return $this->nachDemSpeichern($suchprofil, 'gespeichert');
         }
 
-        return $this->render('suchprofil/formular.html.twig', [
-            'formular' => $formular,
-            'suchprofil' => $suchprofil,
-        ], new Response(status: $formular->isSubmitted() ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK));
+        return $this->formularZeigen($formular, $suchprofil, $request, $jobsuchender);
     }
 
     #[Route('/{id}/umschalten', name: 'suchprofil_umschalten', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
@@ -83,7 +87,7 @@ final class SuchprofilController extends AbstractController
         $this->csrfPruefen('suchprofil-umschalten-'.$id, $request);
 
         $this->bearbeitung->umschalten($suchprofil);
-        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist jetzt %s.', $suchprofil->getName(), $suchprofil->istAktiv() ? 'aktiv' : 'inaktiv'));
+        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist jetzt %s. %s', $suchprofil->getName(), $suchprofil->istAktiv() ? 'aktiv' : 'inaktiv', self::NEU_GESICHTET));
 
         return $this->redirectToRoute('suchprofile', status: Response::HTTP_SEE_OTHER);
     }
@@ -96,9 +100,35 @@ final class SuchprofilController extends AbstractController
 
         $name = $suchprofil->getName();
         $this->bearbeitung->loeschen($suchprofil);
-        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist gelöscht.', $name));
+        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist gelöscht. %s', $name, self::NEU_GESICHTET));
 
         return $this->redirectToRoute('suchprofile', status: Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Zeigt das Formular: beim ersten Aufruf leer bzw. mit den gespeicherten Werten, nach einem Testlauf mit
+     * gültigen Angaben samt Ergebnis, sonst mit den Formularfehlern (422).
+     *
+     * @param FormInterface<SuchprofilAngaben> $formular
+     */
+    private function formularZeigen(FormInterface $formular, ?Suchprofil $suchprofil, Request $request, Jobsuchender $jobsuchender): Response
+    {
+        $gueltig = $formular->isSubmitted() && $formular->isValid();
+        $testlauf = $gueltig && self::istTestlauf($request)
+            ? $this->testlauf->durchfuehren($jobsuchender, $formular->getData())
+            : null;
+
+        return $this->render('suchprofil/formular.html.twig', [
+            'formular' => $formular,
+            'suchprofil' => $suchprofil,
+            'testlauf' => $testlauf,
+            'jobsuchender' => $jobsuchender,
+        ], new Response(status: $formular->isSubmitted() && !$gueltig ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK));
+    }
+
+    private static function istTestlauf(Request $request): bool
+    {
+        return $request->request->has('testlauf');
     }
 
     private function eigenes(int $id, Jobsuchender $jobsuchender): Suchprofil
@@ -116,7 +146,7 @@ final class SuchprofilController extends AbstractController
 
     private function nachDemSpeichern(Suchprofil $suchprofil, string $wie): Response
     {
-        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist %s.', $suchprofil->getName(), $wie));
+        $this->addFlash('erfolg', \sprintf('Das Suchprofil „%s“ ist %s. %s', $suchprofil->getName(), $wie, self::NEU_GESICHTET));
 
         return $this->redirectToRoute('suchprofile', status: Response::HTTP_SEE_OTHER);
     }

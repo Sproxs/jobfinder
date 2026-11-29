@@ -40,15 +40,17 @@ final class KandidatenprofilController extends AbstractController
             /** @var array{lebenslauf: ?string, prioritaeten: ?string, wohnort: ?string} $daten */
             $daten = $formular->getData();
 
-            $wohnort = $this->bearbeitung->speichern(
+            $gespeichert = $this->bearbeitung->speichern(
                 $jobsuchender,
                 $daten['lebenslauf'] ?? '',
                 $daten['prioritaeten'] ?? '',
                 $daten['wohnort'] ?? '',
             );
 
-            $this->addFlash('erfolg', 'Das Kandidatenprofil ist gespeichert.');
-            if (true === $wohnort?->istFehler) {
+            $this->addFlash('erfolg', $gespeichert->wohnortGeaendert
+                ? 'Das Kandidatenprofil ist gespeichert. Weil sich der Wohnort geändert hat, werden deine Stellen neu gesichtet.'
+                : 'Das Kandidatenprofil ist gespeichert.');
+            if (true === $gespeichert->wohnort?->istFehler) {
                 $this->addFlash('fehler', 'Der Wohnort konnte gerade nicht aufgelöst werden, weil der Ortsdienst nicht erreichbar war. Speichere später noch einmal.');
             }
 
