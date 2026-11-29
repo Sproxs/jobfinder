@@ -50,7 +50,7 @@ Stand: 29.11.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 28.11.2026: #44 Neues Sichten bei Änderungen an Suchprofil und Wohnort (PR #56)
 - 28.11.2026: #48 Testlauf für Suchprofile (PR #57)
 - 29.11.2026: #43 Sichten nach dem Zuordnen: angelegte oder geänderte Stellen werden für alle Jobsuchenden mit aktivem Suchprofil gesichtet (PR #55)
-- 29.11.2026: #45 Trefferliste als Startseite mit Filtern und den Schnellaktionen „Interessant“ und „Verwerfen“ (PR #PRNR)
+- 29.11.2026: #45 Trefferliste als Startseite mit Filtern und den Schnellaktionen „Interessant“ und „Verwerfen“ (PR #58)
 
 ## Abweichungen vom Konzept
 
@@ -305,7 +305,7 @@ Kleine Entscheidungen aus PR #57 (#48):
 - Kriterien als Enum `Kriterium` in der Reihenfolge der Tabelle in § 4.5, mit Keywords und Ausschluss-Keywords sowie Firmen und Branchen getrennt: Ort, Keywords, Ausschluss-Keywords, Mindestgehalt, Vermittlerstelle, Ausgeschlossene Firmen, Ausgeschlossene Branchen. Eine Stelle zählt bei jedem Kriterium, an dem sie scheitert; pro Kriterium stehen die ersten 5 Stellen (nach ID) mit ihren Gründen zu diesem Kriterium.
 - Feste Höchstzahlen: 50 durchkommende Stellen (`Testlauf::MAX_DURCHKOMMENDE`), nächstgelegene zuerst, ohne Entfernung am Ende, darunter „… und n weitere“; 5 Beispiele pro Kriterium (`Testlauf::MAX_BEISPIELE`). Entfernung ohne Wohnort oder Koordinaten: „–“; ohne gefundenen Wohnort ein Hinweis, dass das Ortskriterium entfällt.
 
-Kleine Entscheidungen aus PR #PRNR (#45):
+Kleine Entscheidungen aus PR #58 (#45):
 - `sichtung.verwerfgrund` (TEXT, nullable) kommt schon mit diesem Ticket statt mit #46, weil „Verwerfen“ ihn braucht (Feld steht im Datenmodell § 5). Migration `Version20261129150000`.
 - Verwerfgrund: `Sichtung::standWechseln(nach, am, ?verwerfgrund)`; Ränder abgeschnitten, leer = keiner. Ein Verwerfgrund bei einem anderen Stand als „Verworfen“ wird abgelehnt (`InvalidArgumentException`, nichts geändert). Erneutes Verwerfen ersetzt den Grund ohne Verlaufseintrag; ein Wechsel weg von „Verworfen“ löscht ihn. Der Verwerfgrund steht nur an der Sichtung, nicht im Verlauf (wie im Datenmodell).
 - Service `App\Service\Sichtung\Bewerbungsstandwechsel::wechseln()` setzt die Zeit aus der Uhr und speichert; ob der Treffer dem Jobsuchenden gehört, prüft der Controller.
