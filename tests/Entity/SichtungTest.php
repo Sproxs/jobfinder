@@ -212,6 +212,71 @@ final class SichtungTest extends TestCase
         $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T2));
     }
 
+    public function testVerwerfenMitVerwerfgrund(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        self::assertNull($sichtung->getVerwerfgrund());
+
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T2), '  Zu weit weg  ');
+
+        self::assertSame(Bewerbungsstand::Verworfen, $sichtung->getBewerbungsstand());
+        self::assertSame('Zu weit weg', $sichtung->getVerwerfgrund());
+        self::assertSame([[null, Bewerbungsstand::Neu, self::T1], [Bewerbungsstand::Neu, Bewerbungsstand::Verworfen, self::T2]], self::verlauf($sichtung));
+    }
+
+    public function testVerwerfgrundIstOptional(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T2), " \n ");
+
+        self::assertSame(Bewerbungsstand::Verworfen, $sichtung->getBewerbungsstand());
+        self::assertNull($sichtung->getVerwerfgrund());
+    }
+
+    public function testVerwerfgrundGibtEsNurBeiVerworfen(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+
+        try {
+            $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T2), 'Zu weit weg');
+            self::fail('Ein Verwerfgrund bei „Interessant“ wurde angenommen.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertNull($sichtung->getVerwerfgrund());
+        self::assertCount(1, $sichtung->getVerlauf());
+    }
+
+    public function testWechselWegVonVerworfenEntferntDenVerwerfgrund(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T2), 'Zu weit weg');
+
+        $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T3));
+
+        self::assertNull($sichtung->getVerwerfgrund());
+        self::assertCount(3, $sichtung->getVerlauf());
+    }
+
+    public function testErneutesVerwerfenErsetztDenVerwerfgrundOhneVerlaufseintrag(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T2), 'Zu weit weg');
+
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T3), 'Gehalt zu niedrig');
+
+        self::assertSame('Gehalt zu niedrig', $sichtung->getVerwerfgrund());
+        self::assertCount(2, $sichtung->getVerlauf());
+        self::assertEquals(self::zeit(self::T2), $sichtung->getStandGeaendertAm());
+    }
+
     public function testUebernimmtDieEntfernungBeiJedemSichten(): void
     {
         $sichtung = self::sichtung();
