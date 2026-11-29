@@ -1,0 +1,495 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\Anzeige;
+use App\Entity\Arbeitsmodell;
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Entity\Suchprofil;
+use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
+
+/**
+ * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Filtern und den Schnellaktionen „Interessant“ und
+ * „Verwerfen“.
+ */
+final class TrefferlisteControllerTest extends WebTestCase
+{
+    use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
+
+    private const string TAG1 = '2026-11-27 09:00:00';
+    private const string TAG2 = '2026-11-28 09:00:00';
+    private const string TAG3 = '2026-11-29 09:00:00';
+
+    private KernelBrowser $client;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+    }
+
+    public function testOhneAnmeldungGehtEsZurAnmeldung(): void
+    {
+        $this->client->request('GET', '/');
+
+        self::assertResponseRedirects('/anmelden');
+    }
+
+    public function testOhneTrefferEinHinweis(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'Treffer');
+        self::assertSelectorExists('#keine-treffer');
+    }
+
+    public function testZeigtDieAngabenEinesTreffers(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->wohnortSetzen($anna, 'Augsburg', 48.3705449, 10.8979522);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler (m/w/d)', 'Beispiel GmbH', function (Stelle $stelle): void {
+            $stelle->ortHinzufuegen('Mannheim', '68161', 49.4874592, 8.4660395);
+            $stelle->ortHinzufuegen('München', '81673', 48.132639, 11.615427);
+            $stelle->setArbeitsmodell(Arbeitsmodell::HomeofficeMoeglich);
+            $stelle->setGehalt(31200, 41600, true);
+        });
+        $this->anzeigeAnlegen($stelle, 'ba', '10001-1', 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1');
+        $sichtung = $this->trefferAnlegen($anna, $stelle, self::TAG3, entfernungKm: 59);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        $treffer = $crawler->filter('#treffer-'.$sichtung->getId());
+        self::assertCount(1, $treffer);
+        self::assertSame('PHP-Entwickler (m/w/d)', trim($treffer->filter('.treffer-titel')->text()));
+        self::assertSame('Beispiel GmbH', trim($treffer->filter('.treffer-firma')->text()));
+        self::assertStringContainsString('München', $treffer->filter('.treffer-ort')->text());
+        self::assertStringContainsString('59 km', $treffer->filter('.treffer-ort')->text());
+        self::assertStringContainsString('+ 1 weiterer Ort', $treffer->filter('.treffer-ort')->text());
+        self::assertStringContainsString('Homeoffice möglich', $treffer->filter('.treffer-arbeitsmodell')->text());
+        self::assertSame('31.200–41.600 € (hochgerechnet)', trim($treffer->filter('.treffer-gehalt')->text()));
+        self::assertStringContainsString('29.11.2026', $treffer->filter('.treffer-seit')->text());
+        $link = $treffer->filter('.treffer-quellen a');
+        self::assertSame('BA', trim($link->text()));
+        self::assertSame('https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1', $link->attr('href'));
+    }
+
+    public function testOhneEntfernungUndGehaltStehenPlatzhalter(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $stelle = $this->stelleAnlegen('Backend-Entwickler', 'Beispiel GmbH', static function (Stelle $stelle): void {
+            $stelle->ortHinzufuegen('Hamburg', null, null, null);
+        });
+        $sichtung = $this->trefferAnlegen($anna, $stelle, self::TAG3);
+
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+
+        self::assertSame('Hamburg', trim($treffer->filter('.treffer-ort')->text()));
+        self::assertStringContainsString('unbekannt', $treffer->filter('.treffer-arbeitsmodell')->text());
+        self::assertSame('–', trim($treffer->filter('.treffer-gehalt')->text()));
+    }
+
+    public function testJedeQuelleMitLinkZurAnzeige(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $stelle = $this->stelleAnlegen('PHP-Entwickler', 'Beispiel GmbH');
+        $this->anzeigeAnlegen($stelle, 'ba', '10001-1', 'https://ba.example.org/1');
+        $this->anzeigeAnlegen($stelle, 'arbeitnow', 'php-entwickler', 'https://arbeitnow.example.org/php');
+        $this->anzeigeAnlegen($stelle, 'ba', '10001-2', 'https://ba.example.org/2', verschwunden: true);
+        $sichtung = $this->trefferAnlegen($anna, $stelle, self::TAG3);
+
+        $links = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId().' .treffer-quellen a');
+
+        self::assertSame(
+            [['BA', 'https://ba.example.org/1'], ['Arbeitnow', 'https://arbeitnow.example.org/php']],
+            $links->each(static fn (Crawler $a): array => [trim($a->text()), (string) $a->attr('href')]),
+        );
+    }
+
+    public function testNeuesteTrefferZuerst(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Mittlerer'), self::TAG2);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Neuester'), self::TAG3);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Ältester'), self::TAG1);
+
+        self::assertSame(['Neuester', 'Mittlerer', 'Ältester'], $this->titel('/'));
+    }
+
+    public function testFremdeTrefferUndSichtungenOhneTrefferSindNieZuSehen(): void
+    {
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $berndsSuchprofil = $this->suchprofilAnlegen($bernd, 'Bernds Suche');
+        $stelle = $this->stelleAnlegen('Gemeinsame Stelle');
+        $this->trefferAnlegen($bernd, $this->stelleAnlegen('Bernds Treffer'), self::TAG3, [(int) $berndsSuchprofil->getId()]);
+        $this->trefferAnlegen($bernd, $stelle, self::TAG3, [(int) $berndsSuchprofil->getId()]);
+
+        $anna = $this->anmelden('anna@example.org');
+        $this->trefferAnlegen($anna, $stelle, self::TAG2);
+        $this->sichtungAnlegen($anna, $this->stelleAnlegen('Gescheitert'), self::TAG3, new Sichtungsergebnis([], []));
+
+        self::assertSame(['Gemeinsame Stelle'], $this->titel('/'));
+        self::assertSame(['Gemeinsame Stelle'], $this->titel('/?stand=alle&nicht_mehr_ausgeschrieben=1'));
+        self::assertSame(['Gemeinsame Stelle'], $this->titel('/?stand=alle&suchprofil='.$berndsSuchprofil->getId()));
+    }
+
+    public function testStandardfilterIstNeu(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Neu'), self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Interessant'), self::TAG2, stand: Bewerbungsstand::Interessant);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Beworben'), self::TAG3, stand: Bewerbungsstand::Beworben);
+
+        self::assertSame(['Neu'], $this->titel('/'));
+        self::assertSame('neu', $this->client->getCrawler()->filter('select[name="stand"] option[selected]')->attr('value'));
+        self::assertSame(['Interessant'], $this->titel('/?stand=interessant'));
+        self::assertSame(['Beworben', 'Interessant', 'Neu'], $this->titel('/?stand=alle'));
+        self::assertSame(['Neu'], $this->titel('/?stand=unsinn'));
+    }
+
+    public function testFilterSuchprofil(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $php = $this->suchprofilAnlegen($anna, 'PHP');
+        $java = $this->suchprofilAnlegen($anna, 'Java');
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Stelle'), self::TAG1, [(int) $php->getId()]);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Java-Stelle'), self::TAG2, [(int) $java->getId()]);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Beides'), self::TAG3, [(int) $php->getId(), (int) $java->getId()]);
+
+        self::assertSame(['Beides', 'Java-Stelle', 'PHP-Stelle'], $this->titel('/'));
+        self::assertSame(['Beides', 'PHP-Stelle'], $this->titel('/?suchprofil='.$php->getId()));
+        self::assertSame(
+            ['' => 'Alle Suchprofile', (string) $java->getId() => 'Java', (string) $php->getId() => 'PHP'],
+            $this->optionen('suchprofil'),
+        );
+        self::assertSame(['Beides', 'Java-Stelle'], $this->titel('/?suchprofil='.$java->getId()));
+        self::assertSame(['Beides', 'Java-Stelle', 'PHP-Stelle'], $this->titel('/?suchprofil=999999'));
+    }
+
+    public function testFilterArbeitsmodell(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Remote', arbeitsmodell: Arbeitsmodell::Remote), self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Homeoffice', arbeitsmodell: Arbeitsmodell::HomeofficeMoeglich), self::TAG2);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Unbekannt'), self::TAG3);
+
+        self::assertSame(['Unbekannt', 'Homeoffice', 'Remote'], $this->titel('/'));
+        self::assertSame(['Homeoffice'], $this->titel('/?arbeitsmodell=homeoffice_moeglich'));
+        self::assertSame(['Remote'], $this->titel('/?arbeitsmodell=remote'));
+        self::assertSame(['Unbekannt'], $this->titel('/?arbeitsmodell=unbekannt'));
+        self::assertSame([], $this->titel('/?arbeitsmodell=hybrid'));
+    }
+
+    public function testNichtMehrAusgeschriebeneTrefferBeiNeuUndInteressantStandardmaessigAusgeblendet(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, ausgeschrieben'), self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, weg', nichtMehrAusgeschrieben: true), self::TAG2);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Interessant, weg', nichtMehrAusgeschrieben: true), self::TAG2, stand: Bewerbungsstand::Interessant);
+        foreach ([Bewerbungsstand::Beworben, Bewerbungsstand::Gespraech, Bewerbungsstand::Angebot, Bewerbungsstand::Verworfen, Bewerbungsstand::Absage] as $stand) {
+            $this->trefferAnlegen($anna, $this->stelleAnlegen($stand->bezeichnung().', weg', nichtMehrAusgeschrieben: true), self::TAG3, stand: $stand);
+        }
+
+        self::assertSame(['Neu, ausgeschrieben'], $this->titel('/'));
+        self::assertSame([], $this->titel('/?stand=interessant'));
+        self::assertSame(['Beworben, weg'], $this->titel('/?stand=beworben'));
+        self::assertSame(['Absage, weg', 'Verworfen, weg', 'Angebot, weg', 'Gespräch, weg', 'Beworben, weg', 'Neu, ausgeschrieben'], $this->titel('/?stand=alle'));
+
+        self::assertSame(['Neu, weg', 'Neu, ausgeschrieben'], $this->titel('/?nicht_mehr_ausgeschrieben=1'));
+        self::assertSame(['Interessant, weg'], $this->titel('/?stand=interessant&nicht_mehr_ausgeschrieben=1'));
+        self::assertCount(8, $this->titel('/?stand=alle&nicht_mehr_ausgeschrieben=1'));
+        self::assertStringContainsString('nicht mehr ausgeschrieben', $this->client->getCrawler()->filter('article.treffer')->eq(6)->text());
+    }
+
+    public function testHinweisWennDerTrefferDieSuchprofileNichtMehrErfuellt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $erfuellt = $this->trefferAnlegen($anna, $this->stelleAnlegen('Erfüllt'), self::TAG1, stand: Bewerbungsstand::Interessant);
+        $nichtMehr = $this->trefferAnlegen($anna, $this->stelleAnlegen('Erfüllt nicht mehr'), self::TAG2, stand: Bewerbungsstand::Interessant);
+        $nichtMehr->ergebnisUebernehmen(new Sichtungsergebnis([], []), new \DateTimeImmutable(self::TAG3));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/?stand=interessant');
+
+        self::assertCount(2, $crawler->filter('article.treffer'));
+        self::assertCount(1, $crawler->filter('#treffer-'.$nichtMehr->getId().' .treffer-erfuellt-nicht-mehr'));
+        self::assertStringContainsString('erfüllt Suchprofile nicht mehr', $crawler->filter('#treffer-'.$nichtMehr->getId())->text());
+        self::assertCount(0, $crawler->filter('#treffer-'.$erfuellt->getId().' .treffer-erfuellt-nicht-mehr'));
+    }
+
+    public function testBlaettertNachFuenfzigTreffern(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        for ($i = 1; $i <= 51; ++$i) {
+            $this->trefferAnlegen($anna, $this->stelleAnlegen(\sprintf('Stelle %02d', $i)), \sprintf('2026-11-29 %02d:%02d:00', intdiv($i, 60), $i % 60));
+        }
+
+        $erste = $this->titel('/');
+        self::assertCount(50, $erste);
+        self::assertSame('Stelle 51', $erste[0]);
+        self::assertStringContainsString('51 Treffer', $this->client->getCrawler()->filter('#trefferzahl')->text());
+        self::assertSame(['Stelle 01'], $this->titel('/?seite=2'));
+        self::assertSame(['Stelle 01'], $this->titel('/?seite=99'));
+    }
+
+    public function testInteressant(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler', 'Beispiel GmbH'), self::TAG3);
+        $this->client->request('GET', '/');
+
+        $this->client->submit($this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-interessant')->form());
+
+        self::assertResponseRedirects('/', 303);
+        $gespeichert = $this->neuGeladen($sichtung);
+        self::assertSame(Bewerbungsstand::Interessant, $gespeichert->getBewerbungsstand());
+        self::assertSame(
+            [[null, Bewerbungsstand::Neu], [Bewerbungsstand::Neu, Bewerbungsstand::Interessant]],
+            array_map(static fn ($e): array => [$e->getVon(), $e->getNach()], $gespeichert->getVerlauf()),
+        );
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', '„PHP-Entwickler“ bei Beispiel GmbH ist jetzt interessant.');
+        self::assertSame([], $this->titel('/'));
+    }
+
+    public function testVerwerfenMitVerwerfgrund(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler', 'Beispiel GmbH'), self::TAG3);
+        $this->client->request('GET', '/');
+
+        $formular = $this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-verwerfen')->form();
+        $this->client->submit($formular, ['verwerfgrund' => '  Zu weit weg ']);
+
+        self::assertResponseRedirects('/', 303);
+        $gespeichert = $this->neuGeladen($sichtung);
+        self::assertSame(Bewerbungsstand::Verworfen, $gespeichert->getBewerbungsstand());
+        self::assertSame('Zu weit weg', $gespeichert->getVerwerfgrund());
+        self::assertCount(2, $gespeichert->getVerlauf());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', '„PHP-Entwickler“ bei Beispiel GmbH ist verworfen.');
+    }
+
+    public function testVerwerfenOhneVerwerfgrund(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+        $this->client->request('GET', '/');
+
+        $this->client->submit($this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-verwerfen')->form());
+
+        self::assertResponseRedirects('/', 303);
+        $gespeichert = $this->neuGeladen($sichtung);
+        self::assertSame(Bewerbungsstand::Verworfen, $gespeichert->getBewerbungsstand());
+        self::assertNull($gespeichert->getVerwerfgrund());
+    }
+
+    public function testNachDerSchnellaktionBleibenDieFilter(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $php = $this->suchprofilAnlegen($anna, 'PHP');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler', arbeitsmodell: Arbeitsmodell::Remote), self::TAG3, [(int) $php->getId()]);
+        $this->client->request('GET', '/?stand=neu&suchprofil='.$php->getId().'&arbeitsmodell=remote&nicht_mehr_ausgeschrieben=1&seite=1');
+
+        $this->client->submit($this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-interessant')->form());
+
+        self::assertResponseRedirects('/?suchprofil='.$php->getId().'&arbeitsmodell=remote&nicht_mehr_ausgeschrieben=1', 303);
+    }
+
+    public function testSchnellaktionenBrauchenEinGueltigesCsrfToken(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+
+        $this->client->request('POST', '/treffer/'.$sichtung->getId().'/interessant', ['_token' => 'falsch']);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('POST', '/treffer/'.$sichtung->getId().'/verwerfen', ['_token' => 'falsch', 'verwerfgrund' => 'egal']);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('POST', '/treffer/'.$sichtung->getId().'/verwerfen');
+        self::assertResponseStatusCodeSame(403);
+
+        $gespeichert = $this->neuGeladen($sichtung);
+        self::assertSame(Bewerbungsstand::Neu, $gespeichert->getBewerbungsstand());
+        self::assertCount(1, $gespeichert->getVerlauf());
+    }
+
+    public function testFremderTrefferErgibt404(): void
+    {
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $berndsTreffer = $this->trefferAnlegen($bernd, $this->stelleAnlegen('Bernds Treffer'), self::TAG3);
+        $anna = $this->anmelden('anna@example.org');
+        $annasTreffer = $this->trefferAnlegen($anna, $this->stelleAnlegen('Annas Treffer'), self::TAG3);
+        $crawler = $this->client->request('GET', '/');
+        $interessantToken = (string) $crawler->filter('#treffer-'.$annasTreffer->getId().' form.aktion-interessant input[name="_token"]')->attr('value');
+        $verwerfenToken = (string) $crawler->filter('#treffer-'.$annasTreffer->getId().' form.aktion-verwerfen input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/treffer/'.$berndsTreffer->getId().'/interessant', ['_token' => $interessantToken]);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('POST', '/treffer/'.$berndsTreffer->getId().'/verwerfen', ['_token' => $verwerfenToken]);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('POST', '/treffer/999999/interessant', ['_token' => $interessantToken]);
+        self::assertResponseStatusCodeSame(404);
+
+        self::assertSame(Bewerbungsstand::Neu, $this->neuGeladen($berndsTreffer)->getBewerbungsstand());
+    }
+
+    public function testSichtungOhneTrefferErgibt404(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, $this->stelleAnlegen('Treffer'), self::TAG3);
+        $gescheitert = $this->sichtungAnlegen($anna, $this->stelleAnlegen('Gescheitert'), self::TAG3, new Sichtungsergebnis([], []));
+        $token = (string) $this->client->request('GET', '/')->filter('#treffer-'.$treffer->getId().' form.aktion-interessant input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/treffer/'.$gescheitert->getId().'/interessant', ['_token' => $token]);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertNull($this->neuGeladen($gescheitert)->getBewerbungsstand());
+    }
+
+    private function anmelden(string $email): Jobsuchender
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        $this->client->disableReboot();
+        $this->client->loginUser($jobsuchender);
+
+        return $jobsuchender;
+    }
+
+    /**
+     * @param (callable(Stelle): void)|null $einrichten
+     */
+    private function stelleAnlegen(
+        string $titel,
+        string $firma = 'Beispiel GmbH',
+        ?callable $einrichten = null,
+        Arbeitsmodell $arbeitsmodell = Arbeitsmodell::Unbekannt,
+        bool $nichtMehrAusgeschrieben = false,
+    ): Stelle {
+        $stelle = new Stelle($firma, $titel, new \DateTimeImmutable(self::TAG1));
+        $stelle->setArbeitsmodell($arbeitsmodell);
+        if (null !== $einrichten) {
+            $einrichten($stelle);
+        }
+        if ($nichtMehrAusgeschrieben) {
+            $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable(self::TAG2));
+        }
+
+        $this->em()->persist($stelle);
+        $this->em()->flush();
+
+        return $stelle;
+    }
+
+    private function anzeigeAnlegen(Stelle $stelle, string $quelle, string $externeId, string $url, bool $verschwunden = false): Anzeige
+    {
+        $anzeige = new Anzeige($stelle, $quelle, $externeId, new \DateTimeImmutable(self::TAG1));
+        $anzeige->setUrl($url);
+        if ($verschwunden) {
+            $anzeige->alsVerschwundenMarkieren(new \DateTimeImmutable(self::TAG2));
+        }
+
+        $this->em()->persist($anzeige);
+        $this->em()->flush();
+
+        return $anzeige;
+    }
+
+    /**
+     * @param list<int>|null $bestandeneSuchprofile ohne Angabe ein Suchprofil mit ID 1 (gibt es nicht wirklich)
+     */
+    private function trefferAnlegen(
+        Jobsuchender $jobsuchender,
+        Stelle $stelle,
+        string $trefferSeit,
+        ?array $bestandeneSuchprofile = null,
+        Bewerbungsstand $stand = Bewerbungsstand::Neu,
+        ?int $entfernungKm = null,
+    ): Sichtung {
+        $sichtung = $this->sichtungAnlegen($jobsuchender, $stelle, $trefferSeit, new Sichtungsergebnis($bestandeneSuchprofile ?? [1], [], $entfernungKm));
+        if (Bewerbungsstand::Neu !== $stand) {
+            $sichtung->standWechseln($stand, new \DateTimeImmutable($trefferSeit));
+            $this->em()->flush();
+        }
+
+        return $sichtung;
+    }
+
+    private function sichtungAnlegen(Jobsuchender $jobsuchender, Stelle $stelle, string $am, Sichtungsergebnis $ergebnis): Sichtung
+    {
+        $sichtung = new Sichtung($jobsuchender, $stelle, new \DateTimeImmutable($am));
+        $sichtung->ergebnisUebernehmen($ergebnis, new \DateTimeImmutable($am));
+        $this->em()->persist($sichtung);
+        $this->em()->flush();
+
+        return $sichtung;
+    }
+
+    private function suchprofilAnlegen(Jobsuchender $jobsuchender, string $name): Suchprofil
+    {
+        $angaben = new SuchprofilAngaben();
+        $angaben->name = $name;
+        $angaben->keywords = [$name];
+        $angaben->umkreisKm = 30;
+        $suchprofil = new Suchprofil($jobsuchender, new \DateTimeImmutable(self::TAG1));
+        $suchprofil->aendern($angaben, new \DateTimeImmutable(self::TAG1));
+        $this->em()->persist($suchprofil);
+        $this->em()->flush();
+
+        return $suchprofil;
+    }
+
+    /**
+     * Titel der Treffer auf der Seite, in Reihenfolge.
+     *
+     * @return list<string>
+     */
+    private function titel(string $url): array
+    {
+        $crawler = $this->client->request('GET', $url);
+        self::assertResponseIsSuccessful();
+
+        return $crawler->filter('article.treffer .treffer-titel')->each(static fn (Crawler $titel): string => trim($titel->text()));
+    }
+
+    /**
+     * @return array<string, string> Wert => Beschriftung der Auswahl im Filter
+     */
+    private function optionen(string $name): array
+    {
+        $optionen = [];
+        $this->client->getCrawler()->filter('select[name="'.$name.'"] option')->each(static function (Crawler $option) use (&$optionen): void {
+            $optionen[(string) $option->attr('value')] = trim($option->text());
+        });
+
+        return $optionen;
+    }
+
+    private function neuGeladen(Sichtung $sichtung): Sichtung
+    {
+        $this->em()->clear();
+        $geladen = $this->em()->find(Sichtung::class, $sichtung->getId());
+        self::assertInstanceOf(Sichtung::class, $geladen);
+
+        return $geladen;
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}

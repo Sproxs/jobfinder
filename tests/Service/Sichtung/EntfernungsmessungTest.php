@@ -107,6 +107,43 @@ final class EntfernungsmessungTest extends TestCase
         self::assertFalse($lage->istOrtOhneKoordinaten());
     }
 
+    public function testNaechsterOrtIstDerNaechstgelegeneMitKoordinaten(): void
+    {
+        $stelle = self::stelle();
+        $stelle->ortHinzufuegen('Ohne Koordinaten', null, null, null);
+        $stelle->ortHinzufuegen('Mannheim', '68161', 49.4874592, 8.4660395);
+        $stelle->ortHinzufuegen('München', '81673', 48.132639, 11.615427);
+
+        $ort = (new Entfernungsmessung())->naechsterOrt(self::jobsuchender(48.3705449, 10.8979522), $stelle);
+
+        self::assertSame('München', $ort?->getLabel());
+    }
+
+    public function testNaechsterOrtOhneWohnortIstDerErsteOrt(): void
+    {
+        $stelle = self::stelle();
+        $stelle->ortHinzufuegen('Mannheim', '68161', 49.4874592, 8.4660395);
+        $stelle->ortHinzufuegen('München', '81673', 48.132639, 11.615427);
+
+        $ort = (new Entfernungsmessung())->naechsterOrt(new Jobsuchender('a@example.org', new \DateTimeImmutable()), $stelle);
+
+        self::assertSame('Mannheim', $ort?->getLabel());
+    }
+
+    public function testNaechsterOrtOhneKoordinatenIstDerErsteOrt(): void
+    {
+        $stelle = self::stelle();
+        $stelle->ortHinzufuegen('Mannheim', null, null, null);
+        $stelle->ortHinzufuegen('München', null, null, null);
+
+        self::assertSame('Mannheim', (new Entfernungsmessung())->naechsterOrt(self::jobsuchender(48.3705449, 10.8979522), $stelle)?->getLabel());
+    }
+
+    public function testStelleOhneOrtHatKeinenNaechstenOrt(): void
+    {
+        self::assertNull((new Entfernungsmessung())->naechsterOrt(self::jobsuchender(48.3705449, 10.8979522), self::stelle()));
+    }
+
     private static function jobsuchender(float $lat, float $lon): Jobsuchender
     {
         $jobsuchender = new Jobsuchender('a@example.org', new \DateTimeImmutable('2026-11-28 10:00:00'));

@@ -70,6 +70,10 @@ class Sichtung
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $standGeaendertAm = null;
 
+    /** Optional und nur im Stand „Verworfen“ (Konzept § 4.5) */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $verwerfgrund = null;
+
     /** @var Collection<int, StandVerlauf> */
     #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
     #[ORM\OrderBy(['am' => 'ASC', 'id' => 'ASC'])]
@@ -128,14 +132,23 @@ class Sichtung
 
     /**
      * Frei wechselbar zwischen allen Ständen; jeder Wechsel kommt in den Verlauf. Nur für Treffer.
+     *
+     * Einen Verwerfgrund gibt es nur beim Wechsel auf „Verworfen“, er ist optional (Ränder abgeschnitten, leer =
+     * keiner). Erneutes Verwerfen ersetzt ihn ohne Verlaufseintrag; ein Wechsel weg von „Verworfen“ entfernt ihn.
      */
-    public function standWechseln(Bewerbungsstand $nach, \DateTimeImmutable $am): void
+    public function standWechseln(Bewerbungsstand $nach, \DateTimeImmutable $am, ?string $verwerfgrund = null): void
     {
         if (!$this->istTreffer) {
             throw new \LogicException('Nur ein Treffer hat einen Bewerbungsstand.');
         }
 
+        $verwerfgrund = null === $verwerfgrund ? '' : trim($verwerfgrund);
+        if ('' !== $verwerfgrund && Bewerbungsstand::Verworfen !== $nach) {
+            throw new \InvalidArgumentException('Einen Verwerfgrund gibt es nur beim Wechsel auf „Verworfen“.');
+        }
+
         $this->standSetzen($nach, $am);
+        $this->verwerfgrund = '' === $verwerfgrund ? null : $verwerfgrund;
     }
 
     /**
@@ -238,6 +251,11 @@ class Sichtung
     public function getStandGeaendertAm(): ?\DateTimeImmutable
     {
         return $this->standGeaendertAm;
+    }
+
+    public function getVerwerfgrund(): ?string
+    {
+        return $this->verwerfgrund;
     }
 
     /**
