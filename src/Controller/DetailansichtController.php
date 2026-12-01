@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Suchprofil;
+use App\Repository\SichtungRepository;
+use App\Repository\SuchprofilRepository;
+use App\Service\Sichtung\Bewerbungsstandwechsel;
+use App\Service\Sichtung\Entfernungsmessung;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Requirement\Requirement;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+
+/**
+ * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen,
+ * frei wählbarer Bewerbungsstand mit Verlauf und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * für den Jobsuchenden nicht (404).
+ */
+final class DetailansichtController extends AbstractController
+{
+    public function __construct(
+        private readonly SichtungRepository $sichtungen,
+        private readonly SuchprofilRepository $suchprofile,
+        private readonly Entfernungsmessung $entfernungsmessung,
+        private readonly Bewerbungsstandwechsel $wechsel,
+        private readonly EntityManagerInterface $entityManager,
+    ) {
+    }
+
+    #[Route('/treffer/{id}', name: 'treffer_detail', requirements: ['id' => Requirement::DIGITS], methods: ['GET'])]
+    public function anzeigen(int $id, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $stelle = $sichtung->getStelle();
+
+        return $this->render('detailansicht/anzeigen.html.twig', [
+            'sichtung' => $sichtung,
+            'stelle' => $stelle,
+            'orte' => $this->entfernungsmessung->orteMitEntfernung($jobsuchender, $stelle),
+            'bestandeneSuchprofile' => $this->bestandeneSuchprofile($sichtung, $jobsuchender),
+            'verlauf' => array_reverse($sichtung->getVerlauf()),
+            'staende' => Bewerbungsstand::cases(),
+        ]);
+    }
+
+    #[Route('/treffer/{id}/stand', name: 'treffer_stand', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function stand(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $this->csrfPruefen('treffer-stand-'.$id, $request);
+
+        $nach = Bewerbungsstand::tryFrom($request->request->getString('stand'))
+            ?? throw new BadRequestHttpException('Unbekannter Bewerbungsstand.');
+        $verwerfgrund = trim($request->request->getString('verwerfgrund'));
+
+        if ('' !== $verwerfgrund && Bewerbungsstand::Verworfen !== $nach) {
+            $this->addFlash('fehler', 'Einen Verwerfgrund gibt es nur bei „Verworfen“. Der Stand ist unverändert.');
+
+            return $this->zurueck($sichtung);
+        }
+
+        $this->wechsel->wechseln($sichtung, $nach, $verwerfgrund);
+        $this->addFlash('erfolg', \sprintf('„%s“ bei %s steht jetzt auf „%s“.', $sichtung->getStelle()->getTitel(), $sichtung->getStelle()->getFirma(), $nach->bezeichnung()));
+
+        return $this->zurueck($sichtung);
+    }
+
+    #[Route('/treffer/{id}/notizen', name: 'treffer_notizen', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function notizen(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $this->csrfPruefen('treffer-notizen-'.$id, $request);
+
+        $sichtung->notizenSetzen($request->request->getString('notizen'));
+        $this->entityManager->flush();
+        $this->addFlash('erfolg', 'Notizen gespeichert.');
+
+        return $this->zurueck($sichtung);
+    }
+
+    /**
+     * Die eigenen Suchprofile, die die Stelle beim letzten Sichten bestanden hat, nach Namen. Gelöschte
+     * Suchprofile fehlen.
+     *
+     * @return list<Suchprofil>
+     */
+    private function bestandeneSuchprofile(Sichtung $sichtung, Jobsuchender $jobsuchender): array
+    {
+        $bestanden = $sichtung->getBestandeneSuchprofile();
+
+        return array_values(array_filter(
+            $this->suchprofile->vonJobsuchendem($jobsuchender),
+            static fn (Suchprofil $suchprofil): bool => \in_array($suchprofil->getId(), $bestanden, true),
+        ));
+    }
+
+    private function zurueck(Sichtung $sichtung): RedirectResponse
+    {
+        return $this->redirectToRoute('treffer_detail', ['id' => $sichtung->getId()], Response::HTTP_SEE_OTHER);
+    }
+
+    private function eigenerTreffer(int $id, Jobsuchender $jobsuchender): Sichtung
+    {
+        return $this->sichtungen->trefferDes($id, $jobsuchender)
+            ?? throw $this->createNotFoundException('Treffer nicht gefunden.');
+    }
+
+    private function csrfPruefen(string $id, Request $request): void
+    {
+        if (!$this->isCsrfTokenValid($id, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+    }
+}

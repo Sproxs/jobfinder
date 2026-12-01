@@ -74,6 +74,10 @@ class Sichtung
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $verwerfgrund = null;
 
+    /** Freitext des Jobsuchenden zum Treffer, ohne Verlauf (Konzept § 4.5) */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $notizen = null;
+
     /** @var Collection<int, StandVerlauf> */
     #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
     #[ORM\OrderBy(['am' => 'ASC', 'id' => 'ASC'])]
@@ -149,6 +153,16 @@ class Sichtung
 
         $this->standSetzen($nach, $am);
         $this->verwerfgrund = '' === $verwerfgrund ? null : $verwerfgrund;
+    }
+
+    /**
+     * Notizen sind ein Freitextfeld ohne Verlauf (Konzept § 4.5): Der neue Text ersetzt den bisherigen. Ränder
+     * werden abgeschnitten, leer = keine Notizen.
+     */
+    public function notizenSetzen(?string $notizen): void
+    {
+        $notizen = null === $notizen ? '' : trim($notizen);
+        $this->notizen = '' === $notizen ? null : $notizen;
     }
 
     /**
@@ -256,6 +270,11 @@ class Sichtung
     public function getVerwerfgrund(): ?string
     {
         return $this->verwerfgrund;
+    }
+
+    public function getNotizen(): ?string
+    {
+        return $this->notizen;
     }
 
     /**

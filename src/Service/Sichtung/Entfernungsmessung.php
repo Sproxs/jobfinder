@@ -73,6 +73,36 @@ final class Entfernungsmessung
         return $naechster ?? $orte[0] ?? null;
     }
 
+    /**
+     * Alle Orte der Stelle mit ihrer Entfernung für die Detailansicht: nächstgelegener zuerst, Orte ohne
+     * Entfernung (kein Wohnort, keine Koordinaten) danach in ihrer Reihenfolge an der Stelle. Gerundet wie die
+     * Entfernung der Sichtung, gleich weite Orte behalten ihre Reihenfolge.
+     *
+     * @return list<OrtMitEntfernung>
+     */
+    public function orteMitEntfernung(Jobsuchender $jobsuchender, Stelle $stelle): array
+    {
+        $wohnortLat = $jobsuchender->getWohnortLat();
+        $wohnortLon = $jobsuchender->getWohnortLon();
+        $mitEntfernung = [];
+        $ohneEntfernung = [];
+
+        foreach ($stelle->getOrte() as $ort) {
+            $lat = $ort->getLat();
+            $lon = $ort->getLon();
+            if (null === $wohnortLat || null === $wohnortLon || null === $lat || null === $lon) {
+                $ohneEntfernung[] = new OrtMitEntfernung($ort, null);
+                continue;
+            }
+
+            $mitEntfernung[] = new OrtMitEntfernung($ort, (int) round(self::luftlinieKm($wohnortLat, $wohnortLon, $lat, $lon)));
+        }
+
+        usort($mitEntfernung, static fn (OrtMitEntfernung $a, OrtMitEntfernung $b): int => $a->entfernungKm <=> $b->entfernungKm);
+
+        return [...$mitEntfernung, ...$ohneEntfernung];
+    }
+
     private static function luftlinieKm(float $lat1, float $lon1, float $lat2, float $lon2): float
     {
         $phi1 = deg2rad($lat1);
