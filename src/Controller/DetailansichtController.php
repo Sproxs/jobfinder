@@ -64,6 +64,12 @@ final class DetailansichtController extends AbstractController
             ?? throw new BadRequestHttpException('Unbekannter Bewerbungsstand.');
         $verwerfgrund = trim($request->request->getString('verwerfgrund'));
 
+        // Das Feld ist mit dem bisherigen Verwerfgrund vorbelegt; beim Wechsel weg von „Verworfen“ zählt nur ein
+        // neu eingegebener Grund als Fehler, der unveränderte verfällt mit dem Wechsel.
+        if (Bewerbungsstand::Verworfen !== $nach && $verwerfgrund === $sichtung->getVerwerfgrund()) {
+            $verwerfgrund = '';
+        }
+
         if ('' !== $verwerfgrund && Bewerbungsstand::Verworfen !== $nach) {
             $this->addFlash('fehler', 'Einen Verwerfgrund gibt es nur bei „Verworfen“. Der Stand ist unverändert.');
 

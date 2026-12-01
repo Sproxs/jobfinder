@@ -231,6 +231,24 @@ final class DetailansichtControllerTest extends WebTestCase
         self::assertSelectorTextContains('.hinweis.fehler', 'Einen Verwerfgrund gibt es nur bei „Verworfen“.');
     }
 
+    public function testWechselWegVonVerworfenMitVorbelegtemVerwerfgrund(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+        $this->standWaehlen($sichtung, Bewerbungsstand::Verworfen, 'Zu weit weg');
+
+        // Das Formular trägt den bisherigen Grund noch im Feld; der Wechsel klappt trotzdem und entfernt ihn.
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        $formular = $crawler->filter('form.detail-stand')->form();
+        self::assertSame('Zu weit weg', $formular->getValues()['verwerfgrund'] ?? null);
+        $this->client->submit($formular, ['stand' => Bewerbungsstand::Beworben->value]);
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId(), 303);
+        $gespeichert = $this->neuGeladen($sichtung);
+        self::assertSame(Bewerbungsstand::Beworben, $gespeichert->getBewerbungsstand());
+        self::assertNull($gespeichert->getVerwerfgrund());
+    }
+
     public function testUnbekannterStandErgibt400(): void
     {
         $anna = $this->anmelden('anna@example.org');
