@@ -9,6 +9,7 @@ use App\Entity\Stelle;
 use App\Service\Ba\BaGehalt;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Sichtung\Entfernungsmessung;
+use App\Service\Sichtung\OrtMitEntfernung;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -142,6 +143,60 @@ final class EntfernungsmessungTest extends TestCase
     public function testStelleOhneOrtHatKeinenNaechstenOrt(): void
     {
         self::assertNull((new Entfernungsmessung())->naechsterOrt(self::jobsuchender(48.3705449, 10.8979522), self::stelle()));
+    }
+
+    public function testAlleOrteMitEntfernungNaechstgelegenerZuerst(): void
+    {
+        $stelle = self::stelleAusFixture(self::NEUN_ORTE);
+
+        $orte = (new Entfernungsmessung())->orteMitEntfernung(self::jobsuchender(48.3705449, 10.8979522), $stelle);
+
+        self::assertCount(9, $orte);
+        // von Augsburg: München 59,34 km, Mannheim 211 km (siehe wohnorte())
+        self::assertSame('München', $orte[0]->ort->getLabel());
+        self::assertSame(59, $orte[0]->entfernungKm);
+        self::assertSame('Mannheim', $orte[1]->ort->getLabel());
+        $entfernungen = array_map(static fn (OrtMitEntfernung $ort): ?int => $ort->entfernungKm, $orte);
+        self::assertNotContains(null, $entfernungen);
+        $sortiert = $entfernungen;
+        sort($sortiert);
+        self::assertSame($sortiert, $entfernungen);
+    }
+
+    public function testOrteOhneKoordinatenStehenOhneEntfernungAmEnde(): void
+    {
+        $stelle = self::stelle();
+        $stelle->ortHinzufuegen('Hamburg', null, null, null);
+        $stelle->ortHinzufuegen('Mannheim', '68161', 49.4874592, 8.4660395);
+        $stelle->ortHinzufuegen('Berlin', null, null, null);
+        $stelle->ortHinzufuegen('München', '81673', 48.132639, 11.615427);
+
+        $orte = (new Entfernungsmessung())->orteMitEntfernung(self::jobsuchender(48.3705449, 10.8979522), $stelle);
+
+        self::assertSame(
+            // Mannheim mit diesen Koordinaten 216,75 km
+            [['München', 59], ['Mannheim', 217], ['Hamburg', null], ['Berlin', null]],
+            array_map(static fn (OrtMitEntfernung $ort): array => [$ort->ort->getLabel(), $ort->entfernungKm], $orte),
+        );
+    }
+
+    public function testOhneWohnortAlleOrteOhneEntfernungInIhrerReihenfolge(): void
+    {
+        $stelle = self::stelle();
+        $stelle->ortHinzufuegen('Mannheim', '68161', 49.4874592, 8.4660395);
+        $stelle->ortHinzufuegen('München', '81673', 48.132639, 11.615427);
+
+        $orte = (new Entfernungsmessung())->orteMitEntfernung(new Jobsuchender('a@example.org', new \DateTimeImmutable()), $stelle);
+
+        self::assertSame(
+            [['Mannheim', null], ['München', null]],
+            array_map(static fn (OrtMitEntfernung $ort): array => [$ort->ort->getLabel(), $ort->entfernungKm], $orte),
+        );
+    }
+
+    public function testStelleOhneOrtHatKeineOrteMitEntfernung(): void
+    {
+        self::assertSame([], (new Entfernungsmessung())->orteMitEntfernung(self::jobsuchender(48.3705449, 10.8979522), self::stelle()));
     }
 
     private static function jobsuchender(float $lat, float $lon): Jobsuchender

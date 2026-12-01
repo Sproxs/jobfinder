@@ -61,7 +61,7 @@
         <article class="karte treffer" id="treffer-{{ sichtung.id }}">
             <div class="treffer-kopf">
                 <div>
-                    <h2 class="treffer-titel">{{ stelle.titel }}</h2>
+                    <h2 class="treffer-titel"><a href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ stelle.titel }}</a></h2>
                     <div class="treffer-firma">{{ stelle.firma }}</div>
                 </div>
                 <div class="treffer-etiketten">

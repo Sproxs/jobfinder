@@ -301,6 +301,44 @@ final class SichtungTest extends TestCase
         self::assertFalse($sichtung->istOrtOhneKoordinaten());
     }
 
+    public function testNotizenSindEinFreitextOhneVerlauf(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        self::assertNull($sichtung->getNotizen());
+
+        $sichtung->notizenSetzen("Ansprechpartnerin anrufen.\n\nGehalt im Gespräch klären.");
+
+        self::assertSame("Ansprechpartnerin anrufen.\n\nGehalt im Gespräch klären.", $sichtung->getNotizen());
+        self::assertCount(1, $sichtung->getVerlauf());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+    }
+
+    public function testNotizenErsetzenDieBisherigen(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->notizenSetzen('Erste Notiz');
+
+        $sichtung->notizenSetzen('Zweite Notiz');
+
+        self::assertSame('Zweite Notiz', $sichtung->getNotizen());
+    }
+
+    public function testNotizenOhneRaenderUndLeerSindKeine(): void
+    {
+        $sichtung = self::sichtung();
+
+        $sichtung->notizenSetzen("  \n Notiz mit Rand \n ");
+        self::assertSame('Notiz mit Rand', $sichtung->getNotizen());
+
+        $sichtung->notizenSetzen(" \n\t ");
+        self::assertNull($sichtung->getNotizen());
+
+        $sichtung->notizenSetzen('Wieder eine');
+        $sichtung->notizenSetzen(null);
+        self::assertNull($sichtung->getNotizen());
+    }
+
     private static function sichtung(): Sichtung
     {
         $am = self::zeit(self::T1);

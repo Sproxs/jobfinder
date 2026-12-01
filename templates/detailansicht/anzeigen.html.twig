@@ -1,0 +1,175 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ stelle.titel }} – Jobfinder{% endblock %}
+
+{% block inhalt_klasse %}inhalt breit{% endblock %}
+
+{% block body %}
+    <p><a href="{{ path('startseite') }}" class="zurueck">← zur Trefferliste</a></p>
+
+    <div class="detail-kopf">
+        <div>
+            <h1>{{ stelle.titel }}</h1>
+            <div class="detail-firma">{{ stelle.firma }}</div>
+        </div>
+        <div class="treffer-etiketten">
+            <span class="etikett">{{ sichtung.bewerbungsstand.bezeichnung() }}</span>
+            {% if stelle.nichtMehrAusgeschriebenSeit %}
+                <span class="etikett warnung">nicht mehr ausgeschrieben seit {{ stelle.nichtMehrAusgeschriebenSeit|date('d.m.Y') }}</span>
+            {% endif %}
+            {% if sichtung.istManuellAufgenommen() %}
+                <span class="etikett">manuell aufgenommen</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="detail">
+        <div class="detail-haupt">
+            <section class="karte">
+                <dl class="angaben">
+                    <dt>Arbeitsmodell</dt>
+                    <dd class="detail-arbeitsmodell">{{ stelle.arbeitsmodell.bezeichnung() }}</dd>
+
+                    <dt>Gehalt</dt>
+                    <dd class="detail-gehalt">{{ stelle|gehalt }}</dd>
+
+                    <dt>Suchprofile</dt>
+                    <dd>
+                        {% if bestandeneSuchprofile is empty %}
+                            <span class="etikett warnung detail-erfuellt-nicht-mehr">erfüllt Suchprofile nicht mehr</span>
+                        {% else %}
+                            <ul class="detail-suchprofile kommaliste">
+                                {% for suchprofil in bestandeneSuchprofile %}
+                                    <li>{{ suchprofil.name }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                    </dd>
+
+                    <dt>Treffer seit</dt>
+                    <dd>{{ sichtung.trefferSeit ? sichtung.trefferSeit|date('d.m.Y') : '–' }}</dd>
+                </dl>
+            </section>
+
+            <section class="karte">
+                <h2>{{ orte|length == 1 ? 'Ort' : 'Orte' }}</h2>
+                <div class="detail-orte">
+                    {% if orte is empty %}
+                        <p class="gedaempft">Kein Ort bekannt.</p>
+                    {% else %}
+                        <ul class="liste">
+                            {% for eintrag in orte %}
+                                <li>
+                                    {%- if eintrag.ort.plz %}{{ eintrag.ort.plz }} {% endif %}{{ eintrag.ort.label }}
+                                    <span class="gedaempft">·
+                                        {% if eintrag.entfernungKm is not null %}{{ eintrag.entfernungKm|number_format(0, ',', '.') }} km{% else %}Entfernung unbekannt{% endif %}
+                                    </span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="karte">
+                <h2>{{ stelle.anzeigen|length == 1 ? 'Anzeige' : 'Anzeigen' }}</h2>
+                <ul class="liste detail-anzeigen">
+                    {% for anzeige in stelle.anzeigen %}
+                        <li>
+                            {% if anzeige.url %}
+                                <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>
+                            {% else %}
+                                {{ anzeige.quelle|quelle }} <span class="gedaempft">(ohne Link)</span>
+                            {% endif %}
+                            <span class="gedaempft">·</span>
+                            <span class="anzeige-veroeffentlicht gedaempft">
+                                {%- if anzeige.veroeffentlichtAm %}veröffentlicht {{ anzeige.veroeffentlichtAm|date('d.m.Y') }}{% else %}Veröffentlichung unbekannt{% endif -%}
+                            </span>
+                            {% if anzeige.verschwundenSeit %}
+                                <span class="etikett warnung">verschwunden seit {{ anzeige.verschwundenSeit|date('d.m.Y') }}</span>
+                            {% endif %}
+                        </li>
+                    {% else %}
+                        <li class="gedaempft">Keine Anzeige.</li>
+                    {% endfor %}
+                </ul>
+            </section>
+
+            <section class="karte">
+                <h2>Beschreibung</h2>
+                <div class="detail-beschreibung">
+                    {%- if stelle.beschreibung -%}
+                        {{ stelle.beschreibung }}
+                    {%- else -%}
+                        <p class="gedaempft">Keine Beschreibung von der Quelle.</p>
+                    {%- endif -%}
+                </div>
+            </section>
+        </div>
+
+        <div class="detail-seite">
+            <section class="karte">
+                <h2>Bewerbungsstand</h2>
+                <form method="post" action="{{ path('treffer_stand', {id: sichtung.id}) }}" class="formular detail-stand">
+                    <input type="hidden" name="_token" value="{{ csrf_token('treffer-stand-' ~ sichtung.id) }}">
+                    <div>
+                        <label for="stand">Stand</label>
+                        <select name="stand" id="stand">
+                            {% for stand in staende %}
+                                <option value="{{ stand.value }}"{{ sichtung.bewerbungsstand == stand ? ' selected' }}>{{ stand.bezeichnung() }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="verwerfgrund">Verwerfgrund</label>
+                        <input type="text" name="verwerfgrund" id="verwerfgrund" maxlength="500" value="{{ sichtung.verwerfgrund }}">
+                        <div class="help-text">Optional, nur bei „Verworfen“.</div>
+                    </div>
+                    <div class="aktionen">
+                        <button type="submit">Stand speichern</button>
+                    </div>
+                </form>
+
+                {% if sichtung.verwerfgrund %}
+                    <p>Verwerfgrund: <span class="detail-verwerfgrund">{{ sichtung.verwerfgrund }}</span></p>
+                {% endif %}
+
+                <h3>Verlauf</h3>
+                <div class="tabelle-rahmen">
+                    <table class="tabelle detail-verlauf">
+                        <thead>
+                            <tr>
+                                <th>Zeitpunkt</th>
+                                <th>von</th>
+                                <th>nach</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for eintrag in verlauf %}
+                                <tr>
+                                    <td class="zeit">{{ eintrag.am|date('d.m.Y H:i') }}</td>
+                                    <td>{{ eintrag.von ? eintrag.von.bezeichnung() : '–' }}</td>
+                                    <td>{{ eintrag.nach.bezeichnung() }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="karte">
+                <h2>Notizen</h2>
+                <form method="post" action="{{ path('treffer_notizen', {id: sichtung.id}) }}" class="formular detail-notizen">
+                    <input type="hidden" name="_token" value="{{ csrf_token('treffer-notizen-' ~ sichtung.id) }}">
+                    <div>
+                        <label for="notizen" class="unsichtbar">Notizen</label>
+                        <textarea name="notizen" id="notizen" rows="8">{{ sichtung.notizen }}</textarea>
+                    </div>
+                    <div class="aktionen">
+                        <button type="submit">Notizen speichern</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
+{% endblock %}

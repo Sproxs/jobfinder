@@ -531,3 +531,82 @@ button.zweitrangig {
     gap: 1.5rem;
     margin: 1.5rem 0;
 }
+
+a.zurueck {
+    text-decoration: none;
+}
+
+.detail-kopf {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.detail-kopf h1 {
+    margin: 0 0 0.25rem;
+    font-size: 1.5rem;
+}
+
+.detail-firma {
+    color: var(--gedaempft);
+}
+
+.detail {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+    gap: 0 1.5rem;
+    align-items: start;
+}
+
+@media (max-width: 52rem) {
+    .detail {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.detail .angaben {
+    grid-template-columns: 8rem 1fr;
+}
+
+.liste {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+.liste li {
+    margin-bottom: 0.3rem;
+}
+
+.kommaliste {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.kommaliste li {
+    display: inline;
+}
+
+.kommaliste li:not(:last-child)::after {
+    content: ", ";
+}
+
+.detail-beschreibung {
+    white-space: pre-line;
+    line-height: 1.5;
+}
+
+.detail-seite h3 {
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1rem;
+}
+
+.detail-seite select {
+    font: inherit;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+}
