@@ -191,7 +191,8 @@ Output (JSON):
    - Schnellaktionen: Interessant · Verwerfen (optionaler Verwerfgrund)
    - Nicht mehr ausgeschriebene Treffer im Stand Neu oder Interessant sind standardmäßig ausgeblendet. Ab „Beworben“ bleiben sie sichtbar.
 2. **Detailansicht:** Beschreibung, alle Orte und Anzeigen, Bewertung inkl. Pro/Contra, Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. Der Stand ist frei wählbar.
-3. **Sichtungen:** gescheiterte Stellen mit Filtergründen, Aktion „trotzdem aufnehmen“
+3. **Sichtungen:** gescheiterte Sichtungen noch ausgeschriebener Stellen, neueste zuerst, mit Filtergründen pro Suchprofil, Aktion „trotzdem aufnehmen“
+   - Filter: Suchprofil, an dem die Stelle gescheitert ist
 4. **Stelle hinzufügen:** URL oder Text → vorausgefülltes Formular → bestätigen
 5. **Suchprofile** inkl. Testlauf · **Kandidatenprofil** · **Einstellungen** (Tagesmail, Funkstille-Tage; für Admins: Registrierung offen/zu) · **Status** (Quellenläufe, Fehler, LLM-Verbrauch, letztes Backup, unverarbeitete Mails)
 

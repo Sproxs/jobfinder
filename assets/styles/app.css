@@ -450,12 +450,14 @@ button.zweitrangig {
     gap: 1rem;
 }
 
-.treffer {
+.treffer,
+.sichtung {
     padding: 1.1rem 1.5rem;
     margin-bottom: 1rem;
 }
 
-.treffer-kopf {
+.treffer-kopf,
+.sichtung-kopf {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -463,12 +465,14 @@ button.zweitrangig {
     margin-bottom: 0.8rem;
 }
 
-.inhalt.breit .treffer .treffer-titel {
+.inhalt.breit .treffer .treffer-titel,
+.inhalt.breit .sichtung .sichtung-titel {
     margin: 0;
     font-size: 1.1rem;
 }
 
-.treffer-firma {
+.treffer-firma,
+.sichtung-firma {
     color: var(--gedaempft);
 }
 
@@ -484,19 +488,22 @@ button.zweitrangig {
     color: #8a5300;
 }
 
-.treffer .angaben {
+.treffer .angaben,
+.sichtung .angaben {
     grid-template-columns: 8rem 1fr;
     margin-bottom: 0.8rem;
 }
 
-.treffer .aktionen {
+.treffer .aktionen,
+.sichtung .aktionen {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem;
 }
 
-.treffer .aktionen form {
+.treffer .aktionen form,
+.sichtung .aktionen form {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -504,7 +511,8 @@ button.zweitrangig {
 }
 
 .filter button,
-.treffer .aktionen button {
+.treffer .aktionen button,
+.sichtung .aktionen button {
     margin-top: 0;
 }
 
@@ -514,6 +522,15 @@ button.zweitrangig {
     padding: 0.35rem 0.5rem;
     border: 1px solid var(--rand);
     border-radius: 6px;
+}
+
+.sichtung-filtergruende {
+    margin: 0;
+    padding-left: 1.1rem;
+}
+
+.sichtung-filtergruende li + li {
+    margin-top: 0.2rem;
 }
 
 .unsichtbar {
