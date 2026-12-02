@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
+use App\Service\Sichtungsliste\Sichtungsfilter;
 use App\Service\Trefferliste\Trefferfilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -94,6 +95,50 @@ class SichtungRepository extends ServiceEntityRepository
             $typen['ausblendbar'] = ArrayParameterType::STRING;
         }
 
+        return $this->seiteLaden($bedingungen, $parameter, $typen, 'si.treffer_seit DESC, si.id DESC', $anzahl, $ab);
+    }
+
+    /**
+     * Eine Sichtung des Jobsuchenden; null, wenn es sie nicht gibt oder sie einem anderen gehört.
+     */
+    public function sichtungDes(int $id, Jobsuchender $jobsuchender): ?Sichtung
+    {
+        return $this->findOneBy(['id' => $id, 'jobsuchender' => $jobsuchender]);
+    }
+
+    /**
+     * Die gescheiterten Sichtungen (kein Treffer) noch ausgeschriebener Stellen des Jobsuchenden nach den
+     * Filtern der Sichtungen, neueste Stellen zuerst (erstmals gesehen, bei Gleichstand die zuletzt angelegte
+     * Sichtung), samt Stelle, Orten und Anzeigen.
+     *
+     * @return array{list<Sichtung>, int} Sichtungen dieser Seite und Zahl aller gescheiterten Sichtungen
+     */
+    public function gescheiterte(Jobsuchender $jobsuchender, Sichtungsfilter $filter, int $anzahl, int $ab): array
+    {
+        $bedingungen = ['si.jobsuchender_id = :jobsuchender', 'si.ist_treffer = false', 'st.nicht_mehr_ausgeschrieben_seit IS NULL'];
+        $parameter = ['jobsuchender' => $jobsuchender->getId()];
+
+        if (null !== $filter->suchprofilId) {
+            // Gescheitert ist die Stelle an jedem Suchprofil, für das Filtergründe gespeichert sind.
+            $bedingungen[] = 'si.filtergruende::jsonb @> jsonb_build_array(jsonb_build_object(\'suchprofil_id\', CAST(:suchprofil AS INT)))';
+            $parameter['suchprofil'] = $filter->suchprofilId;
+        }
+
+        return $this->seiteLaden($bedingungen, $parameter, [], 'st.erstmals_gesehen DESC, si.id DESC', $anzahl, $ab);
+    }
+
+    /**
+     * Lädt eine Seite Sichtungen: erst die IDs per SQL (Bedingungen auf sichtung `si` und stelle `st`), dann die
+     * Sichtungen samt Stelle, Orten und Anzeigen in derselben Reihenfolge.
+     *
+     * @param list<string>                      $bedingungen
+     * @param array<string, mixed>              $parameter
+     * @param array<string, ArrayParameterType> $typen
+     *
+     * @return array{list<Sichtung>, int} Sichtungen dieser Seite und Zahl aller passenden
+     */
+    private function seiteLaden(array $bedingungen, array $parameter, array $typen, string $reihenfolge, int $anzahl, int $ab): array
+    {
         $von = 'FROM sichtung si JOIN stelle st ON st.id = si.stelle_id WHERE '.implode(' AND ', $bedingungen);
         $verbindung = $this->getEntityManager()->getConnection();
 
@@ -101,7 +146,7 @@ class SichtungRepository extends ServiceEntityRepository
         $gesamt = $verbindung->fetchOne('SELECT COUNT(*) '.$von, $parameter, $typen);
         /** @var list<int|string> $gefunden */
         $gefunden = $verbindung->fetchFirstColumn(
-            \sprintf('SELECT si.id %s ORDER BY si.treffer_seit DESC, si.id DESC LIMIT %d OFFSET %d', $von, $anzahl, $ab),
+            \sprintf('SELECT si.id %s ORDER BY %s LIMIT %d OFFSET %d', $von, $reihenfolge, $anzahl, $ab),
             $parameter,
             $typen,
         );

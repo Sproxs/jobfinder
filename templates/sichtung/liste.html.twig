@@ -1,0 +1,109 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Sichtungen – Jobfinder{% endblock %}
+
+{% block inhalt_klasse %}inhalt breit{% endblock %}
+
+{% block body %}
+    {# Filter und Seite, die das Formular „trotzdem aufnehmen“ mitschickt, damit die Liste danach gleich bleibt #}
+    {% set zurueck = filter.parameter()|merge(seite.seite > 1 ? {seite: seite.seite} : {}) %}
+
+    <div class="kopfzeile">
+        <h1>Sichtungen</h1>
+        <span class="gedaempft" id="sichtungszahl">{{ seite.gesamt|number_format(0, ',', '.') }} {{ seite.gesamt == 1 ? 'Sichtung' : 'Sichtungen' }}</span>
+    </div>
+
+    <p class="gedaempft">Noch ausgeschriebene Stellen, die an allen aktiven Suchprofilen gescheitert sind, mit den Gründen pro Suchprofil. „Trotzdem aufnehmen“ macht eine Stelle dauerhaft zum Treffer.</p>
+
+    <form method="get" action="{{ path('sichtungen') }}" class="filter karte" id="sichtungsfilter">
+        <div>
+            <label for="filter-suchprofil">Gescheitert an Suchprofil</label>
+            <select name="suchprofil" id="filter-suchprofil">
+                <option value="">Alle Suchprofile</option>
+                {% for suchprofil in suchprofile %}
+                    <option value="{{ suchprofil.id }}"{{ filter.suchprofilId == suchprofil.id ? ' selected' }}>{{ suchprofil.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-aktionen">
+            <button type="submit">Filtern</button>
+            <a href="{{ path('sichtungen') }}">zurücksetzen</a>
+        </div>
+    </form>
+
+    {% for zeile in seite.sichtungen %}
+        {% set sichtung = zeile.sichtung %}
+        {% set stelle = sichtung.stelle %}
+        <article class="karte sichtung" id="sichtung-{{ sichtung.id }}">
+            <div class="sichtung-kopf">
+                <div>
+                    <h2 class="sichtung-titel">{{ stelle.titel }}</h2>
+                    <div class="sichtung-firma">{{ stelle.firma }}</div>
+                </div>
+            </div>
+
+            <dl class="angaben">
+                <dt>Gescheitert an</dt>
+                <dd>
+                    <ul class="sichtung-filtergruende">
+                        {% for filtergrund in sichtung.filtergruende %}
+                            <li>
+                                <strong class="sichtung-suchprofil">{{ filtergrund.suchprofil }}</strong>:
+                                <span class="sichtung-gruende">{{ filtergrund.gruende|join(' · ') }}</span>
+                            </li>
+                        {% else %}
+                            <li class="gedaempft">kein aktives Suchprofil</li>
+                        {% endfor %}
+                    </ul>
+                </dd>
+
+                <dt>Ort</dt>
+                <dd class="sichtung-ort">
+                    {%- if zeile.naechsterOrt -%}
+                        {{ zeile.naechsterOrt.label }}
+                        {%- if sichtung.entfernungKm is not null %} · {{ sichtung.entfernungKm|number_format(0, ',', '.') }} km{% endif %}
+                        {%- if zeile.weitereOrte > 0 %} <span class="gedaempft">+ {{ zeile.weitereOrte }} {{ zeile.weitereOrte == 1 ? 'weiterer Ort' : 'weitere Orte' }}</span>{% endif %}
+                    {%- else -%}
+                        –
+                    {%- endif -%}
+                </dd>
+
+                <dt>Gehalt</dt>
+                <dd class="sichtung-gehalt">{{ stelle|gehalt }}</dd>
+
+                <dt>Quellen</dt>
+                <dd class="sichtung-quellen">
+                    {%- for anzeige in zeile.anzeigen -%}
+                        <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{{ not loop.last ? ' · ' }}
+                    {%- else -%}
+                        –
+                    {%- endfor -%}
+                </dd>
+            </dl>
+
+            <div class="aktionen">
+                <form method="post" action="{{ path('sichtung_aufnehmen', {id: sichtung.id}) }}" class="aktion-aufnehmen">
+                    <input type="hidden" name="_token" value="{{ csrf_token('sichtung-aufnehmen-' ~ sichtung.id) }}">
+                    {% for name, wert in zurueck %}
+                        <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                    {% endfor %}
+                    <button type="submit">trotzdem aufnehmen</button>
+                </form>
+            </div>
+        </article>
+    {% else %}
+        <p class="hinweis" id="keine-sichtungen">Keine gescheiterten Sichtungen mit diesem Filter.</p>
+    {% endfor %}
+
+    {% if seite.seiten > 1 %}
+        <nav class="seiten" aria-label="Seiten">
+            {% if seite.seite > 1 %}
+                <a href="{{ path('sichtungen', filter.parameter()|merge({seite: seite.seite - 1})) }}" rel="prev">← zurück</a>
+            {% endif %}
+            <span>Seite {{ seite.seite }} von {{ seite.seiten }}</span>
+            {% if seite.seite < seite.seiten %}
+                <a href="{{ path('sichtungen', filter.parameter()|merge({seite: seite.seite + 1})) }}" rel="next">weiter →</a>
+            {% endif %}
+        </nav>
+    {% endif %}
+{% endblock %}

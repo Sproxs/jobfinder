@@ -320,4 +320,27 @@ class Stelle
     {
         return array_values($this->anzeigen->toArray());
     }
+
+    /**
+     * Pro Quelle die zuletzt gesehene aktive Anzeige mit Link, in der Reihenfolge, in der die Quellen zur
+     * Stelle kamen (Links in Trefferliste und Sichtungen).
+     *
+     * @return list<Anzeige>
+     */
+    public function anzeigenZumVerlinken(): array
+    {
+        $proQuelle = [];
+        foreach ($this->anzeigen as $anzeige) {
+            if (!$anzeige->istAktiv() || null === $anzeige->getUrl()) {
+                continue;
+            }
+
+            $bisher = $proQuelle[$anzeige->getQuelle()] ?? null;
+            if (null === $bisher || $anzeige->getZuletztGesehen() > $bisher->getZuletztGesehen()) {
+                $proQuelle[$anzeige->getQuelle()] = $anzeige;
+            }
+        }
+
+        return array_values($proQuelle);
+    }
 }

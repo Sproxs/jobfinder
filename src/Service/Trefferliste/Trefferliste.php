@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Trefferliste;
 
-use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Repository\SichtungRepository;
 use App\Service\Sichtung\Entfernungsmessung;
@@ -45,35 +44,10 @@ final class Trefferliste
                 $sichtung,
                 $naechsterOrt,
                 max(0, \count($stelle->getOrte()) - 1),
-                self::eineAnzeigeProQuelle($stelle->getAnzeigen()),
+                $stelle->anzeigenZumVerlinken(),
             );
         }
 
         return new Trefferseite($zeilen, $gesamt, $seite, $seiten);
-    }
-
-    /**
-     * Pro Quelle die zuletzt gesehene aktive Anzeige mit Link, in der Reihenfolge, in der die Quellen zur
-     * Stelle kamen.
-     *
-     * @param list<Anzeige> $anzeigen
-     *
-     * @return list<Anzeige>
-     */
-    private static function eineAnzeigeProQuelle(array $anzeigen): array
-    {
-        $proQuelle = [];
-        foreach ($anzeigen as $anzeige) {
-            if (!$anzeige->istAktiv() || null === $anzeige->getUrl()) {
-                continue;
-            }
-
-            $bisher = $proQuelle[$anzeige->getQuelle()] ?? null;
-            if (null === $bisher || $anzeige->getZuletztGesehen() > $bisher->getZuletztGesehen()) {
-                $proQuelle[$anzeige->getQuelle()] = $anzeige;
-            }
-        }
-
-        return array_values($proQuelle);
     }
 }
