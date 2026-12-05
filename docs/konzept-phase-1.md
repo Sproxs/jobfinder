@@ -14,7 +14,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 |---|---|
 | Nutzer | Registrierungsseite, per Admin-Schalter offen/zu; Datenmodell mehrbenutzerfähig |
 | Stack | Symfony 7.4 (LTS), PostgreSQL, Docker Compose; UI mit Twig + Symfony UX/Turbo |
-| Hosting | Offen. Docker Compose läuft lokal und auf einem VPS gleich |
+| Hosting | Eigener VPS (z. B. Hetzner). Docker Compose läuft lokal und auf dem VPS gleich |
 | Quellen | BA, Arbeitnow, Job-Alert-Mails (IMAP), manuell; Adzuna zuletzt und nur, wenn es sich lohnt |
 | Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); kleines Modell, per Konfiguration austauschbar; Qualität im Alltag beobachten |
 | Filtern | Nur Quellfelder, Abfrageparameter und Textmuster, kein LLM ([ADR 0002](adr/0002-kein-llm-vor-den-harten-filtern.md)) |
@@ -28,7 +28,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Bewerbungsstand | Frei wechselbar, jeder Wechsel im Verlauf |
 | Neue Bewertung | Nur manuell per Button |
 | Tagesmail | Neue Treffer seit der letzten Mail; jeder Treffer höchstens einmal |
-| Backups | Wöchentlicher `pg_dump`, die letzten 4 werden behalten |
+| Backups | Wöchentlicher `pg_dump`, die letzten 4 werden behalten; zusätzlich extern in Google Drive |
 | Code-Namen | Domänenbegriffe aus `CONTEXT.md` als Klassen- und Tabellennamen (Regeln in `CLAUDE.md`) |
 
 ## 3. Pipeline
@@ -61,7 +61,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort (Label oder Koordinaten): für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“, als eigene Message pro Änderung. Die Message trägt nur den Jobsuchenden; gesichtet wird mit dem Stand bei der Verarbeitung, deshalb ergeben mehrere Änderungen kurz hintereinander in jeder Reihenfolge denselben Endstand. Neue Treffer werden danach bewertet.
 
-**Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups. Mails über einen externen SMTP-Dienst.
+**Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups. Die Tagesmail geht über Gmail SMTP mit App-Passwort.
 
 ## 4. Module im Detail
 
@@ -100,7 +100,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 - **Intervall:** 2× täglich
 
 **Job-Alert-Mails (IMAP)**
-- Eigenes Postfach, ein Parser pro Anbieter (StepStone, LinkedIn, Indeed). Meist gibt es nur Titel, Firma, Ort, Snippet und Link, deshalb bekommt die Bewertung `konfidenz: niedrig`.
+- Eigenes Postfach (eine neue Gmail-Adresse nur für Job-Alerts), ein Parser pro Anbieter (StepStone, LinkedIn, Indeed). Meist gibt es nur Titel, Firma, Ort, Snippet und Link, deshalb bekommt die Bewertung `konfidenz: niedrig`.
 - Mails, die sich nicht parsen lassen, landen in einer Liste „unverarbeitet“.
 - **Intervall:** alle 30 min
 
@@ -204,7 +204,7 @@ Morgens zur eingestellten Uhrzeit. Enthält Treffer ohne `gemeldet_am`, die den 
 
 ### 4.9 Backups
 
-Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Standard Sonntag 03:00, einstellbar über `BACKUP_ZEITPLAN`) in ein eigenes Volume, Dateiname mit Datum und Uhrzeit. Die letzten 4 Dumps bleiben erhalten; ältere löscht erst ein erfolgreiches Backup, ein fehlgeschlagenes löscht nichts. Jeder Lauf wird als `BackupLauf` protokolliert. Die Statusseite zeigt das letzte Backup und markiert es deutlich, wenn es fehlgeschlagen oder älter als 8 Tage ist. Sofort sichern mit `app:backup`, wiederherstellen mit `app:backup:wiederherstellen` (README). Liegen die Dumps auf demselben Rechner, schützen sie vor Fehlbedienung, aber nicht vor Hardwareausfall. Ein externes Ziel wird mit der Hosting-Entscheidung festgelegt.
+Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Standard Sonntag 03:00, einstellbar über `BACKUP_ZEITPLAN`) in ein eigenes Volume, Dateiname mit Datum und Uhrzeit. Die letzten 4 Dumps bleiben erhalten; ältere löscht erst ein erfolgreiches Backup, ein fehlgeschlagenes löscht nichts. Jeder Lauf wird als `BackupLauf` protokolliert. Die Statusseite zeigt das letzte Backup und markiert es deutlich, wenn es fehlgeschlagen oder älter als 8 Tage ist. Sofort sichern mit `app:backup`, wiederherstellen mit `app:backup:wiederherstellen` (README). Liegen die Dumps auf demselben Rechner, schützen sie vor Fehlbedienung, aber nicht vor Hardwareausfall. Externes Ziel ist Google Drive, zusätzlich zu den 4 Dumps im Volume. Das Ticket, das Google Drive anbindet, nennt den Dienst ausdrücklich.
 
 ## 5. Datenmodell (Doctrine)
 
@@ -297,11 +297,14 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Mail-Layouts ändern sich | Parser pro Anbieter, Liste „unverarbeitet“ |
 | Bewertungen veralten | Datum sichtbar, „alle neu bewerten“ |
 | Offene Registrierung bei öffentlichem Hosting | Schließt sich nach dem ersten Nutzer automatisch; Admin-Schalter |
-| Backups auf demselben Rechner | Externes Ziel bei der Hosting-Entscheidung festlegen |
+| Backups auf demselben Rechner | Zusätzlich extern in Google Drive |
 | Datenschutz bei mehreren Nutzern | Ab dem zweiten Nutzer: Verschlüsselung sensibler Felder, Löschfunktion, AVV mit LLM-Anbieter |
 
 ## 8. Noch zu klären
 
-- Startwert für die Funkstille-Tage (Wohnort, Umkreis, Keywords und Mindestgehalt trägt der Jobsuchende selbst ein)
-- Hosting (lokal vs. VPS) und externes Ziel für Backups, spätestens bei M6
-- Postfach für Job-Alerts, SMTP-Anbieter für die Tagesmail
+Nichts. Vom PO am 29.11.2026 entschieden:
+
+- Startwert der Funkstille-Tage: 14 (änderbar in den Einstellungen). Wohnort, Umkreis, Keywords und Mindestgehalt trägt der Jobsuchende selbst ein.
+- Hosting auf einem eigenen VPS, externes Backup-Ziel Google Drive (§ 4.9)
+- Job-Alerts in einer neuen Gmail-Adresse nur dafür (IMAP), Tagesmail über Gmail SMTP mit App-Passwort
+- Zugangsdaten (Gmail-App-Passwort, Drive-Zugang) stehen nur in `.env.local`
