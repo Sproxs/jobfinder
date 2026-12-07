@@ -3,7 +3,7 @@
 # Aufruf immer mit beiden Dateien, z. B.:
 #   export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
 #   docker compose up -d
-# COMPOSE_ENV_FILES (oder --env-file) liefert die Werte für $${…} in dieser Datei,
+# COMPOSE_ENV_FILES (oder --env-file) liefert die Werte für ${…} in dieser Datei,
 # env_file reicht sie an app, worker und scheduler weiter.
 
 name: jobfinder
