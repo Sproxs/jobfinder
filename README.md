@@ -47,7 +47,9 @@ APP_SECRET=<zufälliger Wert, z. B. aus: openssl rand -hex 16>
 
 Weitere Einstellungen in `.env`:
 
+- `REGISTRIERUNG_SETUP_TOKEN`: Setup-Token für die erste Registrierung. Ist es gesetzt, zeigt die Registrierung, solange es noch keinen Nutzer gibt, ein Feld „Setup-Token“; nur wer das Token kennt, wird der erste Nutzer und damit Admin. Fehlversuche werden gedrosselt (5 pro Minute je IP). Ab dem zweiten Nutzer spielt es keine Rolle mehr. Leer (Standard) = ohne Token, wie lokal üblich. Auf einem öffentlich erreichbaren Server immer in `.env.local` setzen, z. B. mit `openssl rand -hex 24`.
 - `BA_VOLL_ABGLEICH_ZEITPLAN`: wann der wöchentliche BA-Voll-Abgleich läuft, englischer Wochentag und Uhrzeit (Standard `saturday 03:00`); muss mindestens eine Stunde vom Backup entfernt liegen, sonst startet der Scheduler nicht
+- `HEARTBEAT_PING_URL`: Ping-URL eines Checks bei healthchecks.io (z. B. `https://hc-ping.com/<check-id>`). Der Heartbeat ruft sie alle 5 Minuten per GET auf (Timeout 5 s); bleibt der Ping aus, schickt healthchecks.io eine Mail. Ein fehlgeschlagener Ping wird nicht wiederholt, nur im Log gewarnt (ohne die geheime Check-ID). Leer (Standard) = kein Ping. Die URL ist ein Secret und gehört nur in `.env.local`. Die Statusseite zeigt, ob der Ping eingerichtet ist.
 - `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
 - `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
@@ -210,6 +212,9 @@ JOBFINDER_DOMAIN=jobfinder.dedyn.io
 APP_SECRET=<openssl rand -hex 32>
 # Nur Buchstaben und Ziffern, es steht unverändert in der Datenbank-URL
 POSTGRES_PASSWORD=<openssl rand -hex 32>
+# Dringend empfohlen: Setup-Token für die erste Registrierung und Ping-URL für healthchecks.io
+REGISTRIERUNG_SETUP_TOKEN=<openssl rand -hex 24>
+HEARTBEAT_PING_URL=https://hc-ping.com/<check-id>
 
 # Optional: ein fester Stand statt des neuesten von main (Standard: main)
 # JOBFINDER_IMAGE_TAG=sha-<kurzer SHA>
@@ -223,9 +228,10 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `POSTGRES_PASSWORD` | Passwort der Datenbank; `POSTGRES_USER` und `POSTGRES_DB` sind optional (Standard `jobfinder`) |
 | `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`) |
 | `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
+| `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
 
-`DATABASE_URL`, `DEFAULT_URI` und `TRUSTED_PROXIES` setzt `compose.prod.yaml` selbst; Einträge dafür in `.env.local` gelten nicht. Spätere Tickets ergänzen weitere Secrets (Setup-Token, Drive-Zugang, Ping-URL), sie kommen ebenfalls in `.env.local`.
+`DATABASE_URL`, `DEFAULT_URI` und `TRUSTED_PROXIES` setzt `compose.prod.yaml` selbst; Einträge dafür in `.env.local` gelten nicht. Der Drive-Zugang für Backups kommt mit #65 dazu, ebenfalls in `.env.local`.
 
 Docker Compose braucht beide Dateien bei jedem Befehl. Am einfachsten einmal pro Shell setzen:
 

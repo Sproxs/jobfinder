@@ -9,6 +9,8 @@ use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
+use App\Service\Heartbeat\HeartbeatPing;
+use App\Tests\HeartbeatPingAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -169,6 +171,36 @@ final class StatusControllerTest extends WebTestCase
         self::mockTime(new \DateTimeImmutable('2026-11-25 10:30:00', new \DateTimeZone('Europe/Berlin')));
         $this->client->request('GET', '/status');
         self::assertSelectorExists('#scheduler .fehler');
+    }
+
+    public function testZeigtObDerPingAnHealthchecksEingerichtetIst(): void
+    {
+        self::getContainer()->set(HeartbeatPing::class, new HeartbeatPingAttrappe(eingerichtet: true));
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#scheduler .ping', 'Ping an healthchecks.io: eingerichtet');
+    }
+
+    public function testZeigtWennDerPingAnHealthchecksNichtEingerichtetIst(): void
+    {
+        self::getContainer()->set(HeartbeatPing::class, new HeartbeatPingAttrappe(eingerichtet: false));
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#scheduler .ping', 'Ping an healthchecks.io: nicht eingerichtet');
+        self::assertSelectorTextContains('#scheduler .ping', 'HEARTBEAT_PING_URL');
+    }
+
+    public function testOhnePingUrlInDerUmgebungIstDerPingNichtEingerichtet(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#scheduler .ping', 'nicht eingerichtet');
     }
 
     private function backupAnlegen(string $gestartet, int $groesse = 1024, ?string $fehler = null): void

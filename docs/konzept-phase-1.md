@@ -69,7 +69,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 ### 4.1 Zugang & Einstellungen
 
 - **Registrierung** per E-Mail + Passwort. Der **erste registrierte Nutzer wird Admin**. Danach schließt sich die Registrierung automatisch.
-- **Setup-Token:** Ist in der Server-Konfiguration ein Setup-Token gesetzt (`REGISTRIERUNG_SETUP_TOKEN`), verlangt die erste Registrierung dieses Token. So kann auf einer frischen öffentlichen Instanz niemand dem Betreiber zuvorkommen. Ab dem zweiten Nutzer spielt das Token keine Rolle mehr. Ohne Token (lokal) bleibt alles wie oben.
+- **Setup-Token:** Ist in der Server-Konfiguration ein Setup-Token gesetzt (`REGISTRIERUNG_SETUP_TOKEN`), verlangt die erste Registrierung dieses Token. So kann auf einer frischen öffentlichen Instanz niemand dem Betreiber zuvorkommen. Fehlversuche mit falschem Token werden gedrosselt: höchstens 5 pro Minute je IP. Ab dem zweiten Nutzer spielt das Token keine Rolle mehr. Ohne Token (lokal) bleibt alles wie oben.
 - **Admin-Schalter „Registrierung offen/zu“** in den Einstellungen. Ist sie zu, zeigt die Registrierungsseite nur einen Hinweis.
 - Kein E-Mail-Versand für die Bestätigung in Phase 1. Passwort-Reset gibt es per Konsolenbefehl (`jobfinder:passwort-zuruecksetzen <email>`).
 - **Passwort:** mindestens 12 Zeichen, sonst keine Regeln. Gilt für Registrierung und Reset.
