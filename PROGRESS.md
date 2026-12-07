@@ -57,7 +57,7 @@ Stand: 07.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 05.12.2026: Entscheidungen des PO zu Hosting, Backups und Mails im Konzept nachgezogen (§ 2, § 3, § 4.3, § 4.9, § 7, § 8)
 - 07.12.2026: #62 Entscheidungen zum Betrieb (ADR 0004, Konzept § 2, § 3, § 4.1, § 4.9, § 4.10, § 6, § 7, § 8), neuer Meilenstein „M3b – Betrieb“ vor M4, Tickets #63–#69 und `po`-Tickets #70–#74 als GitHub Issues (PR #75)
 - 07.12.2026: #64 Setup-Token für die erste Registrierung (PR #77)
-- 07.12.2026: #67 Kopfnavigation auf schmalen Bildschirmen: bei 390 px ist jede Seite ohne seitliches Scrollen bedienbar (PR #NN)
+- 07.12.2026: #67 Kopfnavigation auf schmalen Bildschirmen: bei 390 px ist jede Seite ohne seitliches Scrollen bedienbar (PR #79)
 
 ## Abweichungen vom Konzept
 
@@ -337,7 +337,7 @@ Kleine Entscheidungen aus PR #77 (#64):
 - Feld „Setup-Token“ als Passwortfeld (`autocomplete=off`) unter den Passwörtern. Fehlermeldungen am Feld: leer „Bitte das Setup-Token angeben.“ (422), falsch „Das Setup-Token stimmt nicht.“ (422), gedrosselt „Zu viele Fehlversuche mit dem Setup-Token. Bitte in einer Minute erneut versuchen.“ (429).
 - Drosselung mit eigenem Limiter `setup_token` (`fixed_window`, 5 pro Minute, Schlüssel ist die Client-IP aus `Request::getClientIp()`). Jeder abgeschickte Versuch mit Token zählt, ein Erfolg setzt den Zähler zurück; leere Eingaben scheitern schon an der Prüfung des Formulars und zählen nicht. Ist der Zähler voll, wird auch das richtige Token abgewiesen, bis die Minute um ist.
 
-Kleine Entscheidungen aus PR #NN (#67):
+Kleine Entscheidungen aus PR #79 (#67):
 - Kopfnavigation nur per CSS, ohne Menüknopf und ohne JavaScript: Passt die Navigation nicht neben „Jobfinder“, rutscht sie in eine eigene Zeile und bricht selbst um (`flex-wrap`, Zeilenabstand 0,5rem). Lange E-Mail-Adressen brechen um (`overflow-wrap: anywhere`). Unter 40rem ist der seitliche Innenabstand der Kopfzeile 1rem statt 1,5rem. Bei 1280 px Breite ist jede Seite pixelgleich wie vorher (alle Seiten vorher und nachher verglichen).
 - Zwei Stellen im Inhalt ragten bei 390 px ebenfalls über den Rand und sind mit behoben, weil das Ziel des Tickets jede Seite ohne seitliches Scrollen ist: Beim „Verwerfen“ in Trefferliste und Sichtungen rutscht der Knopf unter das Feld für den Verwerfgrund, und das Dateifeld für den Lebenslauf (Kandidatenprofil) hat keine Mindestbreite mehr. Sonst ist an den Seiten nichts umgestaltet.
 
