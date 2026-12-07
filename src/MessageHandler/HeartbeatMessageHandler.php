@@ -6,6 +6,7 @@ namespace App\MessageHandler;
 
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
+use App\Service\Heartbeat\HeartbeatPing;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -19,6 +20,7 @@ final readonly class HeartbeatMessageHandler
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
+        private HeartbeatPing $ping,
     ) {
     }
 
@@ -30,5 +32,8 @@ final readonly class HeartbeatMessageHandler
         $this->entityManager->flush();
 
         $this->logger->info('Heartbeat vom Scheduler: {zeitpunkt}', ['zeitpunkt' => $jetzt]);
+
+        // Erst nach dem Speichern: healthchecks.io soll nur hören, was auch die Statusseite zeigt
+        $this->ping->pingen();
     }
 }

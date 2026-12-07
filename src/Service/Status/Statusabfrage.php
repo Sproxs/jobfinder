@@ -10,6 +10,7 @@ use App\Repository\BackupLaufRepository;
 use App\Repository\EinstellungRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Scheduler\Wochentermin;
+use App\Service\Heartbeat\HeartbeatPing;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
@@ -33,6 +34,7 @@ final readonly class Statusabfrage
         private EinstellungRepository $einstellungen,
         #[Autowire(service: 'messenger.transport.failed')]
         private MessageCountAwareInterface $failureTransport,
+        private HeartbeatPing $heartbeatPing,
         private ClockInterface $uhr,
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan,
@@ -50,6 +52,7 @@ final readonly class Statusabfrage
             $letzterHeartbeat,
             null === $letzterHeartbeat
                 || $letzterHeartbeat < $this->uhr->now()->modify(\sprintf('-%d minutes', self::HEARTBEAT_UEBERFAELLIG_NACH_MINUTEN)),
+            $this->heartbeatPing->istEingerichtet(),
             $letztesBackup,
             null === $letztesBackup || $letztesBackup->istErfolgreich() ? $letztesBackup : $this->backuplaeufe->letzterErfolgreicher(),
             null !== $letztesBackup && $this->backupWarnung($letztesBackup),
