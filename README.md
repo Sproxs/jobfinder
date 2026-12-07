@@ -211,8 +211,8 @@ APP_SECRET=<openssl rand -hex 32>
 # Nur Buchstaben und Ziffern, es steht unverändert in der Datenbank-URL
 POSTGRES_PASSWORD=<openssl rand -hex 32>
 
-# Optional: ein fester Stand statt des neuesten von main
-JOBFINDER_IMAGE_TAG=sha-0614146
+# Optional: ein fester Stand statt des neuesten von main (Standard: main)
+# JOBFINDER_IMAGE_TAG=sha-<kurzer SHA>
 NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@example.org)"
 ```
 
