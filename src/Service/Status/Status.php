@@ -20,6 +20,8 @@ final readonly class Status
         public int $fehlgeschlageneMessages,
         public ?\DateTimeImmutable $letzterHeartbeat,
         public bool $heartbeatUeberfaellig,
+        /** HEARTBEAT_PING_URL gesetzt: Der Heartbeat pingt healthchecks.io */
+        public bool $heartbeatPingEingerichtet,
         /** Die zuletzt gestartete Sicherung, erfolgreich oder nicht */
         public ?BackupLauf $letztesBackup,
         public ?BackupLauf $letztesErfolgreichesBackup,

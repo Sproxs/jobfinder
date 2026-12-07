@@ -19,6 +19,11 @@
             {% if status.heartbeatUeberfaellig %}
                 <p class="hinweis fehler">Seit mehr als {{ heartbeat_minuten }} Minuten kein Heartbeat. Laufen die Container <code>scheduler</code> und <code>worker</code>?</p>
             {% endif %}
+            {% if status.heartbeatPingEingerichtet %}
+                <p class="ping gedaempft">Ping an healthchecks.io: eingerichtet. Bleibt er aus, kommt eine Mail.</p>
+            {% else %}
+                <p class="ping gedaempft">Ping an healthchecks.io: nicht eingerichtet (<code>HEARTBEAT_PING_URL</code> ist leer, siehe README).</p>
+            {% endif %}
         </section>
 
         <section class="karte" id="fehlgeschlagen">
