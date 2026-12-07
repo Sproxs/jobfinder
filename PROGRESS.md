@@ -57,6 +57,7 @@ Stand: 07.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 05.12.2026: Entscheidungen des PO zu Hosting, Backups und Mails im Konzept nachgezogen (§ 2, § 3, § 4.3, § 4.9, § 7, § 8)
 - 07.12.2026: #62 Entscheidungen zum Betrieb (ADR 0004, Konzept § 2, § 3, § 4.1, § 4.9, § 4.10, § 6, § 7, § 8), neuer Meilenstein „M3b – Betrieb“ vor M4, Tickets #63–#69 und `po`-Tickets #70–#74 als GitHub Issues (PR #75)
 - 07.12.2026: #64 Setup-Token für die erste Registrierung (PR #77)
+- 07.12.2026: #67 Kopfnavigation auf schmalen Bildschirmen: bei 390 px ist jede Seite ohne seitliches Scrollen bedienbar (PR #NN)
 
 ## Abweichungen vom Konzept
 
@@ -336,6 +337,10 @@ Kleine Entscheidungen aus PR #77 (#64):
 - Feld „Setup-Token“ als Passwortfeld (`autocomplete=off`) unter den Passwörtern. Fehlermeldungen am Feld: leer „Bitte das Setup-Token angeben.“ (422), falsch „Das Setup-Token stimmt nicht.“ (422), gedrosselt „Zu viele Fehlversuche mit dem Setup-Token. Bitte in einer Minute erneut versuchen.“ (429).
 - Drosselung mit eigenem Limiter `setup_token` (`fixed_window`, 5 pro Minute, Schlüssel ist die Client-IP aus `Request::getClientIp()`). Jeder abgeschickte Versuch mit Token zählt, ein Erfolg setzt den Zähler zurück; leere Eingaben scheitern schon an der Prüfung des Formulars und zählen nicht. Ist der Zähler voll, wird auch das richtige Token abgewiesen, bis die Minute um ist.
 
+Kleine Entscheidungen aus PR #NN (#67):
+- Kopfnavigation nur per CSS, ohne Menüknopf und ohne JavaScript: Passt die Navigation nicht neben „Jobfinder“, rutscht sie in eine eigene Zeile und bricht selbst um (`flex-wrap`, Zeilenabstand 0,5rem). Lange E-Mail-Adressen brechen um (`overflow-wrap: anywhere`). Unter 40rem ist der seitliche Innenabstand der Kopfzeile 1rem statt 1,5rem. Bei 1280 px Breite ist jede Seite pixelgleich wie vorher (alle Seiten vorher und nachher verglichen).
+- Zwei Stellen im Inhalt ragten bei 390 px ebenfalls über den Rand und sind mit behoben, weil das Ziel des Tickets jede Seite ohne seitliches Scrollen ist: Beim „Verwerfen“ in Trefferliste und Sichtungen rutscht der Knopf unter das Feld für den Verwerfgrund, und das Dateifeld für den Lebenslauf (Kandidatenprofil) hat keine Mindestbreite mehr. Sonst ist an den Seiten nichts umgestaltet.
+
 Kleine Entscheidungen aus PR #59 (#46):
 - `DetailansichtController` mit `GET /treffer/{id}` (`treffer_detail`), `POST /treffer/{id}/stand` und `POST /treffer/{id}/notizen` (beide mit CSRF, eigenes Token je Formular). Fremde Sichtungen und Sichtungen ohne Treffer → 404 (auch beim Anzeigen), ungültiges Token → 403, ein unbekannter Stand → 400. Nach dem Speichern Weiterleitung (303) zurück auf die Detailansicht mit Meldung („„Titel“ bei Firma steht jetzt auf „Beworben“.“ bzw. „Notizen gespeichert.“).
 - Stand: ein Auswahlfeld mit allen sieben Ständen und ein Textfeld „Verwerfgrund“ (vorbelegt mit dem bisherigen Grund). Ein neu eingegebener Verwerfgrund bei einem anderen Stand als „Verworfen“ ändert nichts und ergibt eine Fehlermeldung; der unveränderte vorbelegte Grund verfällt beim Wechsel weg von „Verworfen“ ohne Fehler. Erneut „Verworfen“ ohne Grund entfernt den Grund (wie bei `Sichtung::standWechseln()`).
@@ -388,7 +393,6 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Der Testlauf läuft synchron in der Anfrage und braucht etwa 0,25 ms pro noch ausgeschriebener Stelle (gemessen mit vervielfältigten echten BA-Antworten aus `tests/Fixtures/ba/`: 10.000 Stellen 2,5 s, 30.000 Stellen 7,5 s, Speicher gleichbleibend um 35 MB). Bei sehr vielen Stellen wird er entsprechend langsam; einen Fortschritt oder Abbruch gibt es nicht.
 - Die Sichtungen lassen sich nur nach dem gescheiterten Suchprofil filtern; eine Volltextsuche gibt es nicht (#47, nicht im Umfang). Ein manuell aufgenommener Treffer lässt sich nicht wieder zur bloßen Sichtung machen.
 - Die Detailansicht zeigt weder Bewertung noch „Neu bewerten“ (M4) noch „ist eigene Stelle“ (M5).
-- Auf schmalen Bildschirmen (z. B. 390 px) ragt die Kopfnavigation aus `base.html.twig` rechts über den Rand; der Inhalt der Seiten passt (#67).
 - Die Trefferliste lädt pro Seite zwei Abfragen (IDs per SQL, dann Treffer samt Stelle, Orten und Anzeigen); bei Stellen mit sehr vielen Orten und Anzeigen wird die zweite groß. Gemessen ist das noch nicht.
 - Jede Änderung an Suchprofil oder Wohnort sichtet alle noch ausgeschriebenen Stellen des Jobsuchenden neu, auch mehrere Änderungen kurz hintereinander je einmal (keine Entdoppelung). Bei vielen Stellen kostet das Worker-Zeit; gemessen ist es noch nicht.
 - Jobsuchende ohne aktives Suchprofil bekommen beim Sichten nach dem Zuordnen keine Sichtung. Legen sie ein Suchprofil an oder aktivieren eines, holt das neue Sichten (#44) das für alle noch ausgeschriebenen Stellen nach; Stellen, die bis dahin nicht mehr ausgeschrieben sind, bekommen nie eine.
