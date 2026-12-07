@@ -1,6 +1,6 @@
 # Jobfinder – Konzept Phase 1: Stellen finden, prüfen, bewerten
 
-Stand: 28.11.2026. Begriffe gemäß `CONTEXT.md`, Grundsatzentscheidungen in `docs/adr/`, Fakten zu den Quellen in `docs/quellen.md`.
+Stand: 07.12.2026. Begriffe gemäß `CONTEXT.md`, Grundsatzentscheidungen in `docs/adr/`, Fakten zu den Quellen in `docs/quellen.md`.
 
 ## 1. Ziel
 
@@ -12,9 +12,9 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 
 | Thema | Entscheidung |
 |---|---|
-| Nutzer | Registrierungsseite, per Admin-Schalter offen/zu; Datenmodell mehrbenutzerfähig |
+| Nutzer | Registrierungsseite, per Admin-Schalter offen/zu; die erste Registrierung verlangt ein Setup-Token aus der Server-Konfiguration; Datenmodell mehrbenutzerfähig |
 | Stack | Symfony 7.4 (LTS), PostgreSQL, Docker Compose; UI mit Twig + Symfony UX/Turbo |
-| Hosting | Eigener VPS (z. B. Hetzner). Docker Compose läuft lokal und auf dem VPS gleich |
+| Hosting | Eigener VPS (netcup VPS Lite 1: x86, 4 GB RAM, Debian 13), öffentlich per HTTPS unter einer kostenlosen deSEC-Subdomain (`…dedyn.io`). Lokal das Dev-Setup (`compose.yaml`), auf dem VPS ein Produktions-Image (`compose.prod.yaml`) mit Caddy für Let's Encrypt. Nach jedem Merge auf `main` geht der neue Stand automatisch online ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)) |
 | Quellen | BA, Arbeitnow, Job-Alert-Mails (IMAP), manuell; Adzuna zuletzt und nur, wenn es sich lohnt |
 | Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); kleines Modell, per Konfiguration austauschbar; Qualität im Alltag beobachten |
 | Filtern | Nur Quellfelder, Abfrageparameter und Textmuster, kein LLM ([ADR 0002](adr/0002-kein-llm-vor-den-harten-filtern.md)) |
@@ -28,7 +28,8 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Bewerbungsstand | Frei wechselbar, jeder Wechsel im Verlauf |
 | Neue Bewertung | Nur manuell per Button |
 | Tagesmail | Neue Treffer seit der letzten Mail; jeder Treffer höchstens einmal |
-| Backups | Wöchentlicher `pg_dump`, die letzten 4 werden behalten; zusätzlich extern in Google Drive |
+| Backups | Wöchentlicher `pg_dump`, die letzten 4 werden behalten; zusätzlich verschlüsselt (rclone crypt) in Google Drive |
+| Überwachung | Statusseite; zusätzlich pingt der Heartbeat healthchecks.io, das bei Ausfall eine Mail schickt |
 | Code-Namen | Domänenbegriffe aus `CONTEXT.md` als Klassen- und Tabellennamen (Regeln in `CLAUDE.md`) |
 
 ## 3. Pipeline
@@ -61,13 +62,14 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort (Label oder Koordinaten): für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“, als eigene Message pro Änderung. Die Message trägt nur den Jobsuchenden; gesichtet wird mit dem Stand bei der Verarbeitung, deshalb ergeben mehrere Änderungen kurz hintereinander in jeder Reihenfolge denselben Endstand. Neue Treffer werden danach bewertet.
 
-**Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups. Die Tagesmail geht über Gmail SMTP mit App-Passwort.
+**Container:** `app` (PHP-FPM + Nginx), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups; in Produktion zusätzlich `caddy` (HTTPS, § 4.10). Die Tagesmail geht über Gmail SMTP mit App-Passwort.
 
 ## 4. Module im Detail
 
 ### 4.1 Zugang & Einstellungen
 
 - **Registrierung** per E-Mail + Passwort. Der **erste registrierte Nutzer wird Admin**. Danach schließt sich die Registrierung automatisch.
+- **Setup-Token:** Ist in der Server-Konfiguration ein Setup-Token gesetzt (`REGISTRIERUNG_SETUP_TOKEN`), verlangt die erste Registrierung dieses Token. So kann auf einer frischen öffentlichen Instanz niemand dem Betreiber zuvorkommen. Ab dem zweiten Nutzer spielt das Token keine Rolle mehr. Ohne Token (lokal) bleibt alles wie oben.
 - **Admin-Schalter „Registrierung offen/zu“** in den Einstellungen. Ist sie zu, zeigt die Registrierungsseite nur einen Hinweis.
 - Kein E-Mail-Versand für die Bestätigung in Phase 1. Passwort-Reset gibt es per Konsolenbefehl (`jobfinder:passwort-zuruecksetzen <email>`).
 - **Passwort:** mindestens 12 Zeichen, sonst keine Regeln. Gilt für Registrierung und Reset.
@@ -204,7 +206,17 @@ Morgens zur eingestellten Uhrzeit. Enthält Treffer ohne `gemeldet_am`, die den 
 
 ### 4.9 Backups
 
-Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Standard Sonntag 03:00, einstellbar über `BACKUP_ZEITPLAN`) in ein eigenes Volume, Dateiname mit Datum und Uhrzeit. Die letzten 4 Dumps bleiben erhalten; ältere löscht erst ein erfolgreiches Backup, ein fehlgeschlagenes löscht nichts. Jeder Lauf wird als `BackupLauf` protokolliert. Die Statusseite zeigt das letzte Backup und markiert es deutlich, wenn es fehlgeschlagen oder älter als 8 Tage ist. Sofort sichern mit `app:backup`, wiederherstellen mit `app:backup:wiederherstellen` (README). Liegen die Dumps auf demselben Rechner, schützen sie vor Fehlbedienung, aber nicht vor Hardwareausfall. Externes Ziel ist Google Drive, zusätzlich zu den 4 Dumps im Volume. Das Ticket, das Google Drive anbindet, nennt den Dienst ausdrücklich.
+Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Standard Sonntag 03:00, einstellbar über `BACKUP_ZEITPLAN`) in ein eigenes Volume, Dateiname mit Datum und Uhrzeit. Die letzten 4 Dumps bleiben erhalten; ältere löscht erst ein erfolgreiches Backup, ein fehlgeschlagenes löscht nichts. Jeder Lauf wird als `BackupLauf` protokolliert. Die Statusseite zeigt das letzte Backup und markiert es deutlich, wenn es fehlgeschlagen oder älter als 8 Tage ist. Sofort sichern mit `app:backup`, wiederherstellen mit `app:backup:wiederherstellen` (README). Liegen die Dumps auf demselben Rechner, schützen sie vor Fehlbedienung, aber nicht vor Hardwareausfall. Externes Ziel ist Google Drive, zusätzlich zu den 4 Dumps im Volume: Nach jedem erfolgreichen Backup spiegelt rclone die Dumps in einen eigenen Drive-Ordner, in Drive bleiben wie lokal die letzten 4. Die Dumps enthalten Lebenslauf und Bewerbungsstände, deshalb sind Inhalt und Dateinamen mit rclone crypt verschlüsselt; Passwort und Salt stehen nur in der Server-Konfiguration und im Passwortmanager des Betreibers. Ohne sie sind die Drive-Backups unbrauchbar. Ein fehlgeschlagener Upload löscht nichts und steht auf der Statusseite. Das Ticket, das Google Drive anbindet, nennt den Dienst ausdrücklich.
+
+### 4.10 Betrieb
+
+- **Server:** netcup VPS Lite 1 (x86, 2 vCores, 4 GB RAM) mit Debian 13. Ein Wizard richtet ihn ein: Nutzer `deploy`, Anmeldung nur per SSH-Key, Firewall nur für 22/80/443, automatische Sicherheitsupdates, Swap, Docker. Die Datenbank auf dem Server startet leer.
+- **Erreichbarkeit:** öffentlich per HTTPS unter einer Subdomain von deSEC (`…dedyn.io`). Der VPS hat eine feste IP, deshalb reicht ein einmal gesetzter DNS-Eintrag. Caddy holt und erneuert das Zertifikat (Let's Encrypt) und leitet an `app` weiter; nur Caddy veröffentlicht Ports.
+- **Produktions-Image:** Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets im Image, `APP_ENV=prod`, kein eingebundener Projektordner. Die CI baut es und legt es bei jedem Push auf `main` in der GitHub Container Registry ab (Tag pro Commit).
+- **Deployment** ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)): Nach grüner CI auf `main` verbindet sich ein Workflow per SSH mit dem Server und ruft dort das Deploy-Skript auf: Dump vor dem Deploy (eigenes Namensmuster, die letzten 3 bleiben, zählt nicht zu den wöchentlichen Backups), Image ziehen, Migrations, `app`, `worker` und `scheduler` neu starten, Anmeldeseite prüfen. Scheitert ein Schritt, bricht es ab und der Workflow ist rot. Rollback: das Skript mit einem älteren Image-Tag aufrufen; Migrations laufen dabei nicht zurück, dafür gibt es den Dump vor dem Deploy.
+- **Zugangsdaten:** Alle Secrets der App (`APP_SECRET`, Datenbank, Setup-Token, Drive, Ping-URL) stehen nur in `.env.local` auf dem Server (Rechte 600). GitHub kennt nur den SSH-Zugang für das Deployment.
+- **Überwachung:** Die Statusseite bleibt die Übersicht. Zusätzlich pingt der Heartbeat (alle 5 Minuten) eine URL bei healthchecks.io; bleibt der Ping aus, schickt healthchecks.io eine Mail. Ohne Ping-URL wird nicht gepingt.
+- **Aufgaben des Betreibers** (VPS bestellen, DNS, Drive-Zugang, healthchecks.io, Secrets) sind eigene Tickets mit Label `po`; mehrstufige Einrichtungen führt ein Wizard-Skript im Repo.
 
 ## 5. Datenmodell (Doctrine)
 
@@ -277,6 +289,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | **M1 – Fundament** | Symfony, Docker Compose, Postgres, `composer check`, CI; Registrierung mit Admin + Schalter offen/zu; Nominatim-Geocoding; Kandidatenprofil inkl. PDF-Upload; Suchprofile | Lauffähiges Grundgerüst |
 | **M2 – Erste Quelle** | Messenger + Scheduler, Statusseite, echte BA-Antworten als Testdaten, Normalisieren, Zuordnen, BA-Adapter (Abfragen, Details, Gehalt aus strukturierten Feldern), regulärer Lauf, Voll-Abgleich (mit Aufteilen über 10.000 Treffer), wöchentliches Backup | Stellen laufen automatisch ein |
 | **M3 – Sichten & Liste** | Suchprofile ohne eigenen Ort (Umkreis um den Wohnort), harte Kriterien inkl. Keyword-Regeln und Vermittler-Textmuster, Entfernung, Sichten nach dem Zuordnen, neues Sichten, Trefferliste, Detail, Sichtungen-Ansicht, Bewerbungsstand + Verlauf, Testlauf | Im Alltag nutzbar, ohne KI |
+| **M3b – Betrieb** | Produktions-Image, `compose.prod.yaml` mit Caddy, Setup-Token, verschlüsseltes Backup nach Google Drive, Heartbeat-Ping, Kopfnavigation auf dem Handy, Server-Wizard, automatisches Deployment; Aufgaben des Betreibers als `po`-Tickets | Läuft dauerhaft auf dem VPS, auch am Handy erreichbar |
 | **M4 – Bewerten** | LLM-Bewertung, Versionierung, „Neu bewerten“, Tageslimit + Verbrauch, manuelle Stellen (URL/Text + Vorausfüllen) | Sortierung nach Score mit Begründung |
 | **M5 – Mehr Quellen** | Arbeitnow, Trennen von Stellen; danach Auswertung und ggf. Adzuna | Breitere Abdeckung |
 | **M6 – Mails** | IMAP-Import der Job-Alerts (echte Mails als Testdaten), unverarbeitete Mails, Tagesmail, Funkstille-Hinweis | Phase 1 komplett |
@@ -296,8 +309,12 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Nominatim-Limit (1 Anfrage/s) | Cache, Geocoding asynchron im Worker |
 | Mail-Layouts ändern sich | Parser pro Anbieter, Liste „unverarbeitet“ |
 | Bewertungen veralten | Datum sichtbar, „alle neu bewerten“ |
-| Offene Registrierung bei öffentlichem Hosting | Schließt sich nach dem ersten Nutzer automatisch; Admin-Schalter |
-| Backups auf demselben Rechner | Zusätzlich extern in Google Drive |
+| Offene Registrierung bei öffentlichem Hosting | Setup-Token für die erste Registrierung; schließt sich nach dem ersten Nutzer automatisch; Admin-Schalter |
+| Backups auf demselben Rechner | Zusätzlich verschlüsselt in Google Drive |
+| Crypt-Passwort der Drive-Backups geht verloren | Passwort und Salt im Passwortmanager des Betreibers, nicht nur auf dem Server |
+| Automatisches Deployment bringt fehlerhaften Code online | Nur nach grüner CI und Prüfung des PRs; Dump vor jedem Deploy; Rollback per Image-Tag |
+| Server ist öffentlich erreichbar | Nur Caddy offen, SSH nur per Key, automatische Sicherheitsupdates, Login-Drosselung |
+| Ausfall fällt erst spät auf | Heartbeat-Ping an healthchecks.io mit Mail |
 | Datenschutz bei mehreren Nutzern | Ab dem zweiten Nutzer: Verschlüsselung sensibler Felder, Löschfunktion, AVV mit LLM-Anbieter |
 
 ## 8. Noch zu klären
@@ -308,3 +325,13 @@ Nichts. Vom PO am 29.11.2026 entschieden:
 - Hosting auf einem eigenen VPS, externes Backup-Ziel Google Drive (§ 4.9)
 - Job-Alerts in einer neuen Gmail-Adresse nur dafür (IMAP), Tagesmail über Gmail SMTP mit App-Passwort
 - Zugangsdaten (Gmail-App-Passwort, Drive-Zugang) stehen nur in `.env.local`
+
+Vom PO am 07.12.2026 für den Betrieb entschieden (§ 2, § 4.1, § 4.9, § 4.10, § 6):
+
+- Vor M4 kommt der Meilenstein **M3b – Betrieb**, damit der Jobfinder dauerhaft sammelt und M4 an echten Treffern beurteilt werden kann
+- Server: netcup VPS Lite 1 (x86, 4 GB, 6 Monate Laufzeit) mit Debian 13; Hetzner CX23 war nicht bestellbar
+- Öffentlich per HTTPS unter einer deSEC-Subdomain, erste Registrierung nur mit Setup-Token
+- Automatisches Deployment nach Merge ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md))
+- Google-Drive-Backup per rclone, verschlüsselt mit rclone crypt
+- Externer Heartbeat-Ping an healthchecks.io
+- Aufgaben, die nur der PO erledigen kann, werden eigene Tickets mit Label `po`; die geplante Aufgabe für Tickets überspringt sie. Mehrstufige Einrichtungen bekommen ein Wizard-Skript
