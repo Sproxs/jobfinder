@@ -21,7 +21,7 @@ Beim ersten Start installiert der `app`-Container die Composer-Abhängigkeiten, 
 
 | Container | Inhalt |
 |---|---|
-| `app` | PHP 8.5 (FPM) und Nginx, gestartet von Supervisor; der Projektordner ist nach `/app` eingebunden |
+| `app` | PHP 8.5 (FPM) und Nginx, gestartet von Supervisor (Stufe `dev` im `Dockerfile`); der Projektordner ist nach `/app` eingebunden |
 | `worker` | Messenger-Consumer für den Transport `async` (gleiches Image wie `app`) |
 | `scheduler` | Arbeitet den Zeitplan aus `src/Schedule.php` ab und reicht fällige Aufgaben an den Worker weiter |
 | `db` | PostgreSQL 18, Daten im Volume `db_data` |
@@ -182,6 +182,70 @@ docker compose cp app:/backups/jobfinder-2026-11-29-030000.dump .
 docker compose cp jobfinder-2026-11-29-030000.dump app:/backups/
 ```
 
+## Produktion
+
+Auf dem Server läuft statt des Dev-Setups das fertige Produktions-Image (Stufe `prod` im `Dockerfile`): Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets stecken im Image, `APP_ENV=prod`, kein eingebundener Projektordner, kein `composer install` beim Start. Die CI baut es bei jedem PR und Push und legt es nach jedem Push auf `main` mit grüner CI in der GitHub Container Registry ab:
+
+- `ghcr.io/sproxs/jobfinder:sha-<kurzer SHA>`: ein Tag pro Commit auf `main`
+- `ghcr.io/sproxs/jobfinder:main`: immer der neueste Stand von `main`
+
+Das Paket ist privat wie das Repo. Zum Ziehen meldet sich der Server einmal mit einem Token an, das `read:packages` darf: `docker login ghcr.io -u <github-name>`.
+
+`compose.prod.yaml` startet:
+
+| Container | Inhalt |
+|---|---|
+| `caddy` | Reverse-Proxy, holt und erneuert das Zertifikat von Let's Encrypt für `JOBFINDER_DOMAIN`, leitet http auf https um. Einziger Container mit veröffentlichten Ports (80, 443) |
+| `app` | PHP-FPM und Nginx aus dem Produktions-Image |
+| `worker`, `scheduler` | wie im Dev-Setup, aus demselben Image |
+| `db` | PostgreSQL 18 |
+
+Volumes: `db_data` (Datenbank), `backups` (Dumps), `caddy_data` und `caddy_config` (Zertifikate). Die Docker-Logs aller Container werden rotiert (je höchstens 3 Dateien à 10 MB).
+
+Auf dem Server liegen nur `compose.prod.yaml` und `.env.local` nebeneinander. `.env.local` enthält alle Werte und Secrets, gehört dem Betreiber und hat die Rechte 600 (`chmod 600 .env.local`). Im Image stecken keine Secrets, dort steht nur `.env` mit Platzhaltern.
+
+```dotenv
+# Pflicht
+JOBFINDER_DOMAIN=jobfinder.dedyn.io
+APP_SECRET=<openssl rand -hex 32>
+# Nur Buchstaben und Ziffern, es steht unverändert in der Datenbank-URL
+POSTGRES_PASSWORD=<openssl rand -hex 32>
+
+# Optional: ein fester Stand statt des neuesten von main
+JOBFINDER_IMAGE_TAG=sha-0614146
+NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@example.org)"
+```
+
+| Variable | Bedeutung |
+|---|---|
+| `JOBFINDER_DOMAIN` | Domain, unter der der Jobfinder erreichbar ist; der DNS-Eintrag muss auf den Server zeigen, sonst bekommt Caddy kein Zertifikat |
+| `APP_SECRET` | Symfony-Secret (Sessions, CSRF) |
+| `POSTGRES_PASSWORD` | Passwort der Datenbank; `POSTGRES_USER` und `POSTGRES_DB` sind optional (Standard `jobfinder`) |
+| `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`) |
+| `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
+| alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
+
+`DATABASE_URL`, `DEFAULT_URI` und `TRUSTED_PROXIES` setzt `compose.prod.yaml` selbst; Einträge dafür in `.env.local` gelten nicht. Spätere Tickets ergänzen weitere Secrets (Setup-Token, Drive-Zugang, Ping-URL), sie kommen ebenfalls in `.env.local`.
+
+Docker Compose braucht beide Dateien bei jedem Befehl. Am einfachsten einmal pro Shell setzen:
+
+```bash
+export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
+docker compose pull
+docker compose up -d
+docker compose exec -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+```
+
+`worker` und `scheduler` warten, bis die Datenbank migriert ist. Konsolenbefehle laufen auch hier als `www-data` (sonst gehören neue Cache-Dateien root), die Befehle aus „Konsolenbefehle im Container“ und „Backups“ gelten unverändert. Logs: `docker compose logs -f app worker scheduler caddy`.
+
+Das Produktions-Image lokal ausprobieren: `compose.prod.yaml` und ein eigenes `.env.local` in einen leeren Ordner legen (das `.env.local` im Projektordner gehört dem Dev-Setup) und dort starten. Für `localhost` nimmt Caddy von selbst eine interne CA, der Browser warnt also. Der Projektname `jobfinder-prod` trennt Container und Volumes vom Dev-Setup, das ebenfalls `jobfinder` heißt; die Ports 80 und 443 müssen frei sein.
+
+```bash
+docker build --target prod -t jobfinder:lokal .
+# im leeren Ordner, .env.local mit: JOBFINDER_DOMAIN=localhost, JOBFINDER_IMAGE=jobfinder, JOBFINDER_IMAGE_TAG=lokal, APP_SECRET, POSTGRES_PASSWORD
+docker compose -p jobfinder-prod -f compose.prod.yaml --env-file .env.local up -d
+```
+
 ## Prüfen
 
 ```bash
@@ -196,4 +260,4 @@ Die Tests legen beim Start die Test-Datenbank (`jobfinder_test`) an und migriere
 - `composer phpstan`: PHPStan, Level max, mit Symfony- und Doctrine-Extension
 - `composer cs`: PHP-CS-Fixer mit `@Symfony` (nur prüfen; beheben mit `composer cs:fix`)
 
-Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` aus, einmal direkt auf PHP 8.5 mit Postgres-Service und einmal im gebauten Docker-Compose-Setup.
+Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` aus, einmal direkt auf PHP 8.5 mit Postgres-Service und einmal im gebauten Docker-Compose-Setup. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).

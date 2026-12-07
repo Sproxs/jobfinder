@@ -1,13 +1,11 @@
-# App-Container: PHP-FPM und Nginx, gestartet von Supervisor.
+# Ein Dockerfile, drei Stufen:
+# - base:  PHP-FPM und Nginx, gestartet von Supervisor, samt Erweiterungen und PostgreSQL-Client
+# - prod:  Produktions-Image mit Code, vendor ohne Dev-Pakete und kompilierten Assets (compose.prod.yaml)
+# - dev:   Entwicklung mit eingebundenem Projektordner, composer install beim ersten Start (compose.yaml)
 # OPcache ist ab PHP 8.5 fest eingebaut und wird nicht extra installiert.
 # Dasselbe Image startet auch die Container `worker` und `scheduler` (jobfinder-consume);
 # pcntl braucht der Messenger, um bei `docker compose stop` die laufende Message noch abzuschließen.
-FROM php:8.5-fpm-trixie
-
-# UID/GID des Host-Nutzers, damit Dateien im eingebundenen Projektordner
-# dem Host-Nutzer gehören (siehe README).
-ARG UID=1000
-ARG GID=1000
+FROM php:8.5-fpm-trixie AS base
 
 # PostgreSQL-Client (pg_dump/pg_restore für die Backups) aus dem offiziellen PGDG-Repository,
 # weil er mindestens die Version des Servers (postgres:18 in compose.yaml) haben muss;
@@ -26,23 +24,79 @@ RUN install -d /usr/share/postgresql-common/pgdg \
         postgresql-client-${POSTGRES_CLIENT_VERSION} \
     && docker-php-ext-install -j"$(nproc)" intl pcntl pdo_pgsql zip \
     && rm -rf /var/lib/apt/lists/* \
-    && groupmod -o -g "${GID}" www-data \
-    && usermod -o -u "${UID}" -g "${GID}" www-data \
     && install -d -o www-data -g www-data /backups
-
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-jobfinder.ini
 COPY docker/nginx/default.conf /etc/nginx/sites-available/default
 COPY docker/supervisor/supervisord.conf /etc/supervisor/conf.d/jobfinder.conf
-COPY docker/entrypoint.sh /usr/local/bin/jobfinder-entrypoint
 COPY docker/consume.sh /usr/local/bin/jobfinder-consume
-
-ENV COMPOSER_HOME=/tmp/composer
 
 WORKDIR /app
 
 EXPOSE 80
+
+CMD ["supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]
+
+
+# Baut den Code für das Produktions-Image: Abhängigkeiten ohne Dev-Pakete, optimierter
+# Autoloader, aufgewärmter Cache und kompilierte Assets. Composer bleibt in dieser Stufe.
+FROM base AS build
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+ENV APP_ENV=prod \
+    APP_DEBUG=0 \
+    COMPOSER_HOME=/tmp/composer
+
+# Erst nur die Abhängigkeiten, damit diese Schicht bei reinen Codeänderungen aus dem Cache kommt
+COPY composer.json composer.lock symfony.lock ./
+RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader
+
+COPY . .
+# auto-scripts: cache:clear (wärmt den Prod-Cache auf), assets:install, importmap:install.
+# asset-map:compile schreibt die Assets mit Versions-Hash nach public/assets.
+RUN composer dump-autoload --no-dev --classmap-authoritative \
+    && composer run-script --no-dev post-install-cmd \
+    && bin/console asset-map:compile \
+    && rm -rf var/log/*
+
+
+# Produktions-Image: kein eingebundener Projektordner, kein Composer, kein composer install beim Start.
+# Secrets kommen zur Laufzeit als Umgebungsvariablen (env_file in compose.prod.yaml), .env im
+# Image enthält nur Platzhalter.
+FROM base AS prod
+
+LABEL org.opencontainers.image.source="https://github.com/Sproxs/jobfinder" \
+      org.opencontainers.image.description="Jobfinder"
+
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+COPY docker/php/prod.ini /usr/local/etc/php/conf.d/zzz-jobfinder-prod.ini
+
+ENV APP_ENV=prod \
+    APP_DEBUG=0
+
+# Der Code gehört root; schreiben darf www-data nur in var/ (Cache, Logs, var/share).
+COPY --from=build /app /app
+RUN chown -R www-data:www-data /app/var
+
+
+# Entwicklung: Projektordner eingebunden (compose.yaml), composer install beim ersten Start.
+# Muss die letzte Stufe bleiben oder in compose.yaml als target stehen.
+FROM base AS dev
+
+# UID/GID des Host-Nutzers, damit Dateien im eingebundenen Projektordner
+# dem Host-Nutzer gehören (siehe README).
+ARG UID=1000
+ARG GID=1000
+
+RUN groupmod -o -g "${GID}" www-data \
+    && usermod -o -u "${UID}" -g "${GID}" www-data \
+    && chown www-data:www-data /backups
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY docker/entrypoint.sh /usr/local/bin/jobfinder-entrypoint
+
+ENV COMPOSER_HOME=/tmp/composer
 
 ENTRYPOINT ["jobfinder-entrypoint"]
 CMD ["supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]
