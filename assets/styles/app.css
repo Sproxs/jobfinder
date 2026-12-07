@@ -19,7 +19,10 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    /* Passt die Navigation nicht neben die Marke, rutscht sie in eine eigene Zeile und bricht selbst um,
+       statt rechts über den Rand zu ragen. Der Zeilenabstand wirkt nur beim Umbruch. */
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
     padding: 0.75rem 1.5rem;
     background: #fff;
     border-bottom: 1px solid var(--rand);
@@ -33,8 +36,10 @@ body {
 
 .navigation {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
+    gap: 0.5rem 1rem;
+    min-width: 0;
 }
 
 .navigation form {
@@ -44,6 +49,14 @@ body {
 .nutzer {
     color: var(--gedaempft);
     font-size: 0.9rem;
+    /* Lange E-Mail-Adressen brechen um, statt die Zeile zu verbreitern. */
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+    .kopf {
+        padding: 0.75rem 1rem;
+    }
 }
 
 .inhalt {
@@ -160,6 +173,8 @@ a {
 }
 
 .formular input[type="file"] {
+    /* Ohne Mindestbreite passt sich das Feld schmalen Bildschirmen an, statt das Formular zu verbreitern. */
+    min-width: 0;
     padding: 0.4rem;
     background: var(--hintergrund);
 }
@@ -505,6 +520,8 @@ button.zweitrangig {
 .treffer .aktionen form,
 .sichtung .aktionen form {
     display: flex;
+    /* Auf schmalen Bildschirmen rutscht der Knopf unter das Eingabefeld. */
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     margin: 0;
