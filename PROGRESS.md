@@ -56,7 +56,7 @@ Stand: 07.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 02.12.2026: #47 Sichtungen-Ansicht mit Filtergründen und „trotzdem aufnehmen“ (PR #60)
 - 05.12.2026: Entscheidungen des PO zu Hosting, Backups und Mails im Konzept nachgezogen (§ 2, § 3, § 4.3, § 4.9, § 7, § 8)
 - 07.12.2026: #62 Entscheidungen zum Betrieb (ADR 0004, Konzept § 2, § 3, § 4.1, § 4.9, § 4.10, § 6, § 7, § 8), neuer Meilenstein „M3b – Betrieb“ vor M4, Tickets #63–#69 und `po`-Tickets #70–#74 als GitHub Issues (PR #75)
-- 07.12.2026: #64 Setup-Token für die erste Registrierung (PR #PRNR)
+- 07.12.2026: #64 Setup-Token für die erste Registrierung (PR #77)
 
 ## Abweichungen vom Konzept
 
@@ -330,7 +330,7 @@ Kleine Entscheidungen aus PR #60 (#47):
 - Ein zurückgefallener Treffer steht noch auf „Neu“ und hat diesen Eintrag schon im Verlauf; „trotzdem aufnehmen“ fügt dann keinen weiteren hinzu, weil sich der Stand nicht ändert (wie beim automatischen Wieder-Treffer, `Sichtung::manuellAufnehmen()` aus #40).
 - „Pro Quelle die zuletzt gesehene aktive Anzeige mit Link“ ist von `Trefferliste` nach `Stelle::anzeigenZumVerlinken()` gewandert und wird von Trefferliste und Sichtungen genutzt.
 
-Kleine Entscheidungen aus PR #PRNR (#64):
+Kleine Entscheidungen aus PR #77 (#64):
 - `SetupToken` liest `REGISTRIERUNG_SETUP_TOKEN` (fehlt die Variable, gilt sie als leer) und schneidet Leerraum am Rand ab, beim konfigurierten Wert wie bei der Eingabe; verglichen wird mit `hash_equals`.
 - Ob das Token nötig ist, entscheidet `Registrierung::registrieren()` unter der Tabellensperre (erster Jobsuchender); das Feld zeigt der Controller nach `Registrierung::verlangtSetupToken()`. Ein falsches Token wirft `SetupTokenFalsch` und legt niemanden an; die Registrierung bleibt offen.
 - Feld „Setup-Token“ als Passwortfeld (`autocomplete=off`) unter den Passwörtern. Fehlermeldungen am Feld: leer „Bitte das Setup-Token angeben.“ (422), falsch „Das Setup-Token stimmt nicht.“ (422), gedrosselt „Zu viele Fehlversuche mit dem Setup-Token. Bitte in einer Minute erneut versuchen.“ (429).
