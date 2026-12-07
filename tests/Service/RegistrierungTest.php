@@ -10,7 +10,12 @@ use App\Repository\JobsuchenderRepository;
 use App\Service\EmailBereitsRegistriert;
 use App\Service\Registrierung;
 use App\Service\RegistrierungGeschlossen;
+use App\Service\SetupToken;
+use App\Service\SetupTokenFalsch;
 use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -90,6 +95,77 @@ final class RegistrierungTest extends KernelTestCase
         self::assertNotNull($gespeichert);
         self::assertSame('erste@example.org', $gespeichert->getEmail());
         self::assertTrue($gespeichert->istAdmin());
+    }
+
+    private function registrierungMitSetupToken(string $token): Registrierung
+    {
+        $container = self::getContainer();
+
+        return new Registrierung(
+            $container->get(EntityManagerInterface::class),
+            $container->get(JobsuchenderRepository::class),
+            $container->get(EinstellungRepository::class),
+            $container->get(UserPasswordHasherInterface::class),
+            $container->get(ClockInterface::class),
+            new SetupToken($token),
+        );
+    }
+
+    public function testOhneKonfiguriertesSetupTokenWirdKeinsVerlangt(): void
+    {
+        self::assertFalse($this->registrierung()->verlangtSetupToken());
+
+        $jobsuchender = $this->registrierung()->registrieren('erste@example.org', self::PASSWORT);
+
+        self::assertTrue($jobsuchender->istAdmin());
+    }
+
+    public function testMitSetupTokenVerlangtDieErsteRegistrierungDasToken(): void
+    {
+        self::assertTrue($this->registrierungMitSetupToken('geheim')->verlangtSetupToken());
+    }
+
+    /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function falscheSetupTokens(): iterable
+    {
+        yield 'ohne Token' => [null];
+        yield 'leeres Token' => [''];
+        yield 'falsches Token' => ['falsch'];
+    }
+
+    #[DataProvider('falscheSetupTokens')]
+    public function testErsteRegistrierungOhneRichtigesSetupTokenNimmtNiemandenAn(?string $eingabe): void
+    {
+        try {
+            $this->registrierungMitSetupToken('geheim')->registrieren('erste@example.org', self::PASSWORT, $eingabe);
+            self::fail('Registrierung ohne richtiges Setup-Token angenommen.');
+        } catch (SetupTokenFalsch) {
+        }
+
+        self::assertSame(0, self::getContainer()->get(JobsuchenderRepository::class)->count());
+        self::assertTrue($this->registrierung()->istOffen());
+    }
+
+    public function testErsteRegistrierungMitRichtigemSetupTokenWirdAdmin(): void
+    {
+        $jobsuchender = $this->registrierungMitSetupToken('geheim')->registrieren('erste@example.org', self::PASSWORT, 'geheim');
+
+        self::assertTrue($jobsuchender->istAdmin());
+        self::assertFalse($this->registrierung()->istOffen());
+    }
+
+    public function testAbDemZweitenNutzerSpieltDasSetupTokenKeineRolle(): void
+    {
+        $registrierung = $this->registrierungMitSetupToken('geheim');
+        $registrierung->registrieren('erste@example.org', self::PASSWORT, 'geheim');
+        $registrierung->oeffnen();
+
+        self::assertFalse($registrierung->verlangtSetupToken());
+        $zweiter = $registrierung->registrieren('zweite@example.org', self::PASSWORT);
+
+        self::assertFalse($zweiter->istAdmin());
     }
 
     public function testAdminKannDieRegistrierungOeffnenUndSchliessen(): void

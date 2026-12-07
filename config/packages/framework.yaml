@@ -5,6 +5,13 @@ framework:
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 
+    rate_limiter:
+        # Fehlversuche mit dem Setup-Token bei der ersten Registrierung: 5 pro Minute je IP
+        setup_token:
+            policy: fixed_window
+            limit: 5
+            interval: '1 minute'
+
     #esi: true
     #fragments: true
 
