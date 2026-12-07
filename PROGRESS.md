@@ -57,7 +57,7 @@ Stand: 07.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 - 05.12.2026: Entscheidungen des PO zu Hosting, Backups und Mails im Konzept nachgezogen (§ 2, § 3, § 4.3, § 4.9, § 7, § 8)
 - 07.12.2026: #62 Entscheidungen zum Betrieb (ADR 0004, Konzept § 2, § 3, § 4.1, § 4.9, § 4.10, § 6, § 7, § 8), neuer Meilenstein „M3b – Betrieb“ vor M4, Tickets #63–#69 und `po`-Tickets #70–#74 als GitHub Issues (PR #75)
 - 07.12.2026: #64 Setup-Token für die erste Registrierung (PR #77)
-- 07.12.2026: #66 Heartbeat pingt healthchecks.io (PR #PR_NR)
+- 07.12.2026: #66 Heartbeat pingt healthchecks.io (PR #78)
 
 ## Abweichungen vom Konzept
 
@@ -331,7 +331,7 @@ Kleine Entscheidungen aus PR #60 (#47):
 - Ein zurückgefallener Treffer steht noch auf „Neu“ und hat diesen Eintrag schon im Verlauf; „trotzdem aufnehmen“ fügt dann keinen weiteren hinzu, weil sich der Stand nicht ändert (wie beim automatischen Wieder-Treffer, `Sichtung::manuellAufnehmen()` aus #40).
 - „Pro Quelle die zuletzt gesehene aktive Anzeige mit Link“ ist von `Trefferliste` nach `Stelle::anzeigenZumVerlinken()` gewandert und wird von Trefferliste und Sichtungen genutzt.
 
-Kleine Entscheidungen aus PR #PR_NR (#66):
+Kleine Entscheidungen aus PR #78 (#66):
 - Interface `App\Service\Heartbeat\HeartbeatPing` (`istEingerichtet()`, `pingen()`, wirft nie) mit der Implementierung `HealthchecksPing`; sie liest `HEARTBEAT_PING_URL` und schneidet Leerraum ab, nur Leerraum gilt als leer. Der `HeartbeatMessageHandler` pingt nach `flush()`, also erst, wenn der Zeitpunkt gespeichert ist.
 - Timeout: `timeout` und `max_duration` je 5 s, damit auch ein langsam tröpfelnder Server den Worker höchstens 5 s aufhält. Erfolgreich ist jeder Status 2xx (Weiterleitungen folgt der HTTP-Client wie üblich).
 - Die Warnung im Log nennt nur Schema und Host der Ping-URL; die geheime Check-ID wird auch aus der Fehlermeldung des HTTP-Clients entfernt.
