@@ -10,10 +10,14 @@ use Symfony\Component\Form\Extension\Core\Type\EmailType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\RepeatedType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * @extends AbstractType<array{email: string, passwort: string}>
+ * Mit der Option `setup_token` kommt das Feld „Setup-Token“ dazu (erste Registrierung,
+ * wenn `REGISTRIERUNG_SETUP_TOKEN` gesetzt ist).
+ *
+ * @extends AbstractType<array{email: string, passwort: string, setupToken?: string}>
  */
 final class RegistrierungType extends AbstractType
 {
@@ -43,5 +47,22 @@ final class RegistrierungType extends AbstractType
                 ],
                 'constraints' => PasswortRegeln::constraints(),
             ]);
+
+        if (true === $options['setup_token']) {
+            $builder->add('setupToken', PasswordType::class, [
+                'label' => 'Setup-Token',
+                'help' => 'Steht in der Server-Konfiguration unter REGISTRIERUNG_SETUP_TOKEN. Nur die erste Registrierung braucht es.',
+                'attr' => ['autocomplete' => 'off'],
+                'constraints' => [
+                    new Assert\NotBlank(message: 'Bitte das Setup-Token angeben.'),
+                ],
+            ]);
+        }
+    }
+
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setDefaults(['setup_token' => false]);
+        $resolver->setAllowedTypes('setup_token', 'bool');
     }
 }

@@ -18,7 +18,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  *
  * Der erste registrierte Jobsuchende wird Admin, danach schließt sich die Registrierung.
  * Fehlt die Einstellung noch, ist die Registrierung offen, damit sich der erste Nutzer
- * überhaupt registrieren kann.
+ * überhaupt registrieren kann. Ist ein Setup-Token konfiguriert, verlangt die erste
+ * Registrierung dieses Token; ab dem zweiten Nutzer spielt es keine Rolle mehr.
  */
 final readonly class Registrierung
 {
@@ -28,6 +29,7 @@ final readonly class Registrierung
         private EinstellungRepository $einstellungRepository,
         private UserPasswordHasherInterface $passwordHasher,
         private ClockInterface $clock,
+        private SetupToken $setupToken,
     ) {
     }
 
@@ -49,20 +51,36 @@ final readonly class Registrierung
     }
 
     /**
+     * Ob die Registrierung jetzt das Setup-Token verlangt: Es ist konfiguriert und es gibt
+     * noch keinen Jobsuchenden.
+     */
+    public function verlangtSetupToken(): bool
+    {
+        return $this->setupToken->istGesetzt() && 0 === $this->jobsuchenderRepository->count();
+    }
+
+    /**
      * Das Passwort muss vorher gegen PasswortRegeln geprüft sein.
      *
      * @throws RegistrierungGeschlossen
+     * @throws SetupTokenFalsch
      * @throws EmailBereitsRegistriert
      */
-    public function registrieren(string $email, string $klartextPasswort): Jobsuchender
+    public function registrieren(string $email, string $klartextPasswort, ?string $setupToken = null): Jobsuchender
     {
-        return $this->entityManager->wrapInTransaction(function () use ($email, $klartextPasswort): Jobsuchender {
+        return $this->entityManager->wrapInTransaction(function () use ($email, $klartextPasswort, $setupToken): Jobsuchender {
             // Sperre bis zum Ende der Transaktion: Zwei gleichzeitige erste Registrierungen
             // dürfen nicht beide Admin werden, und ein Schließen der Registrierung gilt sofort.
             $this->entityManager->getConnection()->executeStatement('LOCK TABLE jobsuchender IN SHARE ROW EXCLUSIVE MODE');
 
             if (!$this->istOffen()) {
                 throw new RegistrierungGeschlossen();
+            }
+
+            $istErster = 0 === $this->jobsuchenderRepository->count();
+
+            if ($istErster && $this->setupToken->istGesetzt() && !$this->setupToken->passt($setupToken)) {
+                throw new SetupTokenFalsch();
             }
 
             if (null !== $this->jobsuchenderRepository->findeMitEmail($email)) {
@@ -72,7 +90,7 @@ final readonly class Registrierung
             $jobsuchender = new Jobsuchender($email, $this->clock->now());
             $jobsuchender->setPasswort($this->passwordHasher->hashPassword($jobsuchender, $klartextPasswort));
 
-            if (0 === $this->jobsuchenderRepository->count()) {
+            if ($istErster) {
                 $jobsuchender->setIstAdmin(true);
                 $this->einstellungRepository->setzen(Einstellung::REGISTRIERUNG_OFFEN, '0');
             }

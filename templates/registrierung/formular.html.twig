@@ -8,10 +8,14 @@
         <h2>Registrieren</h2>
 
         {{ form_start(formular, {attr: {class: 'formular', novalidate: 'novalidate'}}) }}
+            {{ form_errors(formular) }}
             {{ form_row(formular.email) }}
             {{ form_row(formular.passwort.first) }}
             {{ form_row(formular.passwort.second) }}
             {{ form_errors(formular.passwort) }}
+            {% if formular.setupToken is defined %}
+                {{ form_row(formular.setupToken) }}
+            {% endif %}
             <button type="submit">Registrieren</button>
         {{ form_end(formular) }}
 
