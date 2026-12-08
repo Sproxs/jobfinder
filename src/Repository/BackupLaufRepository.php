@@ -34,4 +34,39 @@ class BackupLaufRepository extends ServiceEntityRepository
     {
         return $this->findOneBy(['fehler' => null], ['gestartet' => 'DESC', 'id' => 'DESC']);
     }
+
+    /**
+     * Die zuletzt gestartete Sicherung, nach der ein Upload nach Google Drive versucht wurde,
+     * egal ob er geklappt hat.
+     */
+    public function letzterDriveVersuch(): ?BackupLauf
+    {
+        /** @var BackupLauf|null $lauf */
+        $lauf = $this->createQueryBuilder('b')
+            ->where('b.driveHochgeladen IS NOT NULL OR b.driveFehler IS NOT NULL')
+            ->orderBy('b.gestartet', 'DESC')
+            ->addOrderBy('b.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $lauf;
+    }
+
+    /**
+     * Die Sicherung mit dem letzten erfolgreichen Upload nach Google Drive.
+     */
+    public function letzterDriveUpload(): ?BackupLauf
+    {
+        /** @var BackupLauf|null $lauf */
+        $lauf = $this->createQueryBuilder('b')
+            ->where('b.driveHochgeladen IS NOT NULL')
+            ->orderBy('b.driveHochgeladen', 'DESC')
+            ->addOrderBy('b.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $lauf;
+    }
 }

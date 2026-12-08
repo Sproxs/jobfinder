@@ -9,6 +9,7 @@ use App\Repository\BackupLaufRepository;
 use App\Service\Backup\BackupAblage;
 use App\Service\Backup\Sicherung;
 use App\Tests\DatenbankdumpAttrappe;
+use App\Tests\DriveSpiegelAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
@@ -40,11 +41,12 @@ final class SicherungTest extends KernelTestCase
         parent::tearDown();
     }
 
-    private function sicherung(DatenbankdumpAttrappe $dump): Sicherung
+    private function sicherung(DatenbankdumpAttrappe $dump, ?DriveSpiegelAttrappe $drive = null): Sicherung
     {
         return new Sicherung(
             $dump,
             new BackupAblage($this->verzeichnis),
+            $drive ?? new DriveSpiegelAttrappe(eingerichtet: false),
             self::getContainer()->get(EntityManagerInterface::class),
             $this->uhr,
             new NullLogger(),
@@ -124,5 +126,74 @@ final class SicherungTest extends KernelTestCase
         }
 
         self::assertSame(['jobfinder-2026-11-29-030000.dump'], (new BackupAblage($this->verzeichnis))->backups());
+    }
+
+    public function testOhneEingerichtetesDriveWirdNichtHochgeladen(): void
+    {
+        $drive = new DriveSpiegelAttrappe(eingerichtet: false);
+
+        $lauf = $this->sicherung(new DatenbankdumpAttrappe(), $drive)->erstellen();
+
+        self::assertSame([], $drive->gespiegelt);
+        self::assertTrue($lauf->istErfolgreich());
+        self::assertNull($this->gespeicherteLaeufe()[0]->getDriveHochgeladen());
+        self::assertNull($this->gespeicherteLaeufe()[0]->getDriveFehler());
+    }
+
+    public function testNachJedemErfolgreichenBackupWerdenDieLetztenVierNachDriveGespiegelt(): void
+    {
+        $drive = new DriveSpiegelAttrappe(ablage: new BackupAblage($this->verzeichnis));
+        $sicherung = $this->sicherung(new DatenbankdumpAttrappe(), $drive);
+
+        foreach (['2026-11-01', '2026-11-08', '2026-11-15', '2026-11-22', '2026-11-29'] as $tag) {
+            $this->uhr->modify($tag.' 03:00:00');
+            $sicherung->erstellen();
+        }
+
+        self::assertCount(5, $drive->gespiegelt);
+        // gespiegelt wird nach dem Aufräumen: in Drive bleiben wie lokal die letzten 4
+        self::assertSame(['behalten' => 4, 'ablage' => [
+            'jobfinder-2026-11-29-030000.dump',
+            'jobfinder-2026-11-22-030000.dump',
+            'jobfinder-2026-11-15-030000.dump',
+            'jobfinder-2026-11-08-030000.dump',
+        ]], $drive->gespiegelt[4]);
+
+        $laeufe = $this->gespeicherteLaeufe();
+        self::assertCount(5, $laeufe);
+        foreach ($laeufe as $lauf) {
+            self::assertNull($lauf->getDriveFehler());
+            self::assertEquals($lauf->getGestartet(), $lauf->getDriveHochgeladen());
+        }
+    }
+
+    public function testEinFehlgeschlagenerUploadWirdProtokolliertUndLoeschtLokalNichts(): void
+    {
+        $ablage = new BackupAblage($this->verzeichnis);
+        $this->sicherung(new DatenbankdumpAttrappe())->erstellen();
+        $this->uhr->modify('2026-12-06 03:00:00');
+        $drive = new DriveSpiegelAttrappe(fehler: 'Failed to copy: googleapi: Error 403: rate limit exceeded', ablage: $ablage);
+
+        $lauf = $this->sicherung(new DatenbankdumpAttrappe(), $drive)->erstellen();
+
+        self::assertTrue($lauf->istErfolgreich(), 'das Backup selbst hat geklappt');
+        self::assertSame(['jobfinder-2026-12-06-030000.dump', 'jobfinder-2026-11-29-030000.dump'], $ablage->backups());
+
+        $laeufe = $this->gespeicherteLaeufe();
+        self::assertCount(2, $laeufe);
+        $neuer = 'jobfinder-2026-12-06-030000.dump' === $laeufe[0]->getDatei() ? $laeufe[0] : $laeufe[1];
+        self::assertSame('Failed to copy: googleapi: Error 403: rate limit exceeded', $neuer->getDriveFehler());
+        self::assertNull($neuer->getDriveHochgeladen());
+        self::assertTrue($neuer->istErfolgreich());
+    }
+
+    public function testNachEinemFehlgeschlagenenBackupWirdNichtHochgeladen(): void
+    {
+        $drive = new DriveSpiegelAttrappe();
+
+        $this->sicherung(new DatenbankdumpAttrappe('', 'kaputt'), $drive)->erstellen();
+
+        self::assertSame([], $drive->gespiegelt);
+        self::assertNull($this->gespeicherteLaeufe()[0]->getDriveFehler());
     }
 }
