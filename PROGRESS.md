@@ -425,7 +425,7 @@ Vom PO entschieden (PR #31, #10), im Konzept § 4.4 und § 5 nachgezogen:
 
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
-Kleine Entscheidungen aus dem PR zum Stand nach dem ersten Deployment:
+Kleine Entscheidungen aus PR #82 (Stand nach dem ersten Deployment):
 - `PROGRESS.md` hat einen Abschnitt „Betrieb“ mit dem Stand des Servers. Der Rest der Datei beschreibt nur den Code auf `main`, und mit dem ersten Deployment gibt es einen Server, dessen Stand davon abweichen kann.
 - Die Domain `jobfinder-mk.de` bei netcup ersetzt im Konzept, im README und im Hinweis des Server-Wizards die deSEC-Subdomain (#71).
 
