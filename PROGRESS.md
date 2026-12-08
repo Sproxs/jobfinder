@@ -15,6 +15,18 @@ Stand: 08.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 | M5 – Mehr Quellen | offen |
 | M6 – Mails | offen |
 
+## Betrieb
+
+Stand des Servers am 08.12.2026 (die PO-Tickets #69–#74 sind noch offen):
+
+- **Server:** netcup VPS Lite 1 mit Debian 13, eingerichtet mit `bin/wizard-server.sh` (#70). Anmeldung nur noch als `deploy` per SSH-Key, root-Login und Passwörter sind aus, die Firewall lässt nur 22, 80 und 443 (tcp, dazu udp für HTTP/3) herein.
+- **Erreichbar** unter `https://jobfinder-mk.de`, über IPv4 und IPv6 (A und AAAA bei netcup, #71). Das Zertifikat kommt von Let's Encrypt.
+- **Läuft:** Image `ghcr.io/sproxs/jobfinder:main` (Stand von PR #81), von Hand gestartet; `app`, `worker`, `scheduler`, `db` und `caddy` laufen. Das automatische Deployment fehlt noch (#69).
+- **Nutzung:** Registrierung mit Setup-Token erledigt und wieder geschlossen; ein Jobsuchender mit Kandidatenprofil und einem aktiven Suchprofil.
+- **Erster BA-Lauf** (08.12.2026, `app:ba:lauf --sofort`): 2 Abfragen, beide vollständig und ohne Fehler, 345 Anzeigen abgerufen, davon 330 neu. Ergebnis: 323 Stellen, 249 Treffer, 74 gescheiterte Sichtungen. Seitdem läuft der Abruf im Scheduler alle 4 Stunden.
+- **Heartbeat-Ping** (#73): Die `HEARTBEAT_PING_URL` in `.env.local` ist beim Eintragen verstümmelt worden (mehrfach eingefügt, mit Steuerzeichen), healthchecks.io antwortet mit HTTP 400. Der Worker warnt bei jedem Heartbeat. Abhilfe: `bin/wizard-server.sh` erneut ausführen und die URL in Stufe 7 genau einmal einfügen.
+- **Backups:** Noch keins gelaufen, das erste wöchentliche ist am Sonntag um 03:00. Google Drive ist noch nicht eingerichtet (#72): Der erste Lauf von `bin/wizard-drive.sh` brach bei der Anmeldung ab, weil Google für rclones geteilte OAuth-Client-ID `403 rate_limit_exceeded` meldete. Bis dahin liegen die Backups nur im Volume auf dem Server.
+
 ## Erledigt
 
 - 23.11.2026: Konzept Phase 1 (`docs/konzept-phase-1.md`)
@@ -413,6 +425,10 @@ Vom PO entschieden (PR #31, #10), im Konzept § 4.4 und § 5 nachgezogen:
 
 Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kaputte Antwort) ergeben „unbekannt“, werden aber nicht gecacht; nur „kein Treffer“ wird dauerhaft gecacht.
 
+Kleine Entscheidungen aus PR #82 (Stand nach dem ersten Deployment):
+- `PROGRESS.md` hat einen Abschnitt „Betrieb“ mit dem Stand des Servers. Der Rest der Datei beschreibt nur den Code auf `main`, und mit dem ersten Deployment gibt es einen Server, dessen Stand davon abweichen kann.
+- Die Domain `jobfinder-mk.de` bei netcup ersetzt im Konzept, im README und im Hinweis des Server-Wizards die deSEC-Subdomain (#71).
+
 ## Bekannte Lücken
 
 - Sessions liegen im Dateisystem des Containers (PHP-Standard `/tmp`). Nach jedem Neustart von `app`, also nach jedem Deployment, muss man sich neu anmelden.
@@ -422,7 +438,7 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Die Anonymisierung erkennt Namen nur in typischen Wendungen. Neue Fixtures aus echten Antworten muss ein Mensch vor dem Commit durchsehen (`app:ba:probe` erinnert daran).
 - Unter Windows ohne Docker (PHP direkt auf dem Host) schlagen die beiden Tests von `PasswortZuruecksetzenCommandTest` fehl: Symfony liest verdeckte Eingaben dort nicht aus dem Test-Input. Im Container und in der CI laufen sie.
 - Tickets für M4–M6 sind noch nicht geschrieben. M4 wird geplant, sobald der Betrieb läuft (#74).
-- Die Doku ist dem Code voraus: automatisches Deployment (§ 4.10, ADR 0004) gibt es erst mit #69. Produktions-Image, `compose.prod.yaml` (#63), verschlüsseltes Drive-Backup (#65) und den Server-Wizard (#68) gibt es, auf einem echten Server liefen sie noch nicht (#70, #74).
+- Die Doku ist dem Code voraus: automatisches Deployment (§ 4.10, ADR 0004) gibt es erst mit #69. Produktions-Image, `compose.prod.yaml` (#63) und der Server-Wizard (#68) laufen seit dem 08.12.2026 auf dem VPS (siehe „Betrieb“). Das verschlüsselte Drive-Backup (#65) ist dort noch nicht eingerichtet (#72).
 - Seit #39 gehen die BA-Abfragen vom Wohnort statt vom Ort des Suchprofils aus; damit ändern sich die Abfrage-Schlüssel (`abfrage_schluessel`). Anzeigen, die nur zu den alten Abfragen gehören (`AbfrageAnzeige`), werden deshalb nicht mehr als verschwunden erkannt. Dasselbe passiert künftig, wenn der Jobsuchende seinen Wohnort ändert.
 - Ändert sich der Wohnort, laufen die Abfragen erst ab dem nächsten Lauf mit dem neuen Wohnort; neu gesichtet werden sofort nur die schon bekannten Stellen.
 - Die Nominatim-Drossel gilt pro Prozess. Laufen Worker und Konsolenbefehl gleichzeitig, können es zusammen mehr als 1 Anfrage/s werden (wichtig ab asynchronem Geocoding).
@@ -431,7 +447,7 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Fehlgeschlagene Messages lassen sich nur per Konsole ansehen und erneut ausführen, nicht auf der Statusseite.
 - Auf der Statusseite fehlen noch LLM-Verbrauch (M4) und unverarbeitete Mails (M6).
 - Google Drive ist angebunden (#65), aber erst eingerichtet, wenn der PO den Wizard ausgeführt und die Werte auf dem Server eingetragen hat (#72). Bis dahin liegen die Backups nur im Volume; `docker compose down -v` löscht sie mit der Datenbank.
-- Der Wizard `bin/wizard-drive.sh` ist nicht von Anfang bis Ende gelaufen (braucht ein Google-Konto und einen Browser); geprüft sind ShellCheck, die Anmelde-URL von `rclone config create` (Scope `drive.file`) und die rclone-Befehle mit einem lokalen crypt-Remote. Der erste echte Lauf ist Teil von #72.
+- Der Wizard `bin/wizard-drive.sh` ist nicht von Anfang bis Ende gelaufen (braucht ein Google-Konto und einen Browser); geprüft sind ShellCheck, die Anmelde-URL von `rclone config create` (Scope `drive.file`) und die rclone-Befehle mit einem lokalen crypt-Remote. Der erste echte Lauf (08.12.2026, #72) brach bei der Anmeldung ab: Google meldete `403 rate_limit_exceeded` für rclones geteilte OAuth-Client-ID. Ein späterer Versuch kann klappen, das Kontingent bleibt aber geteilt (siehe „Offene Fragen“).
 - Widerruft Google das Token (z. B. nach Passwortwechsel oder wenn der Zugriff im Google-Konto entfernt wird), scheitern die Uploads rot auf der Statusseite; Abhilfe: Wizard erneut ausführen, Stufe „Google-Konto verbinden“ (Passwort und Salt bleiben). rclone nutzt seine eigene OAuth-Client-ID, deren Kontingent sich alle rclone-Nutzer teilen.
 - Werden Passwort oder Salt geändert, sind die vorhandenen Backups in Drive nicht mehr lesbar und werden auch nicht mehr aufgeräumt (rclone überspringt Namen, die es nicht entschlüsseln kann).
 - Der Upload läuft im Worker direkt nach dem Dump in derselben Message; ein langsamer Upload hält den Worker entsprechend auf (höchstens 1 h pro rclone-Aufruf).
@@ -441,6 +457,8 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Der Zustand des Zeitplans liegt in `cache.app`; `cache:clear` setzt ihn zurück, der Zeitplan beginnt dann neu. Ein Backup, dessen Termin dabei verpasst wurde, wird nicht nachgeholt; es zählt erst der nächste Termin.
 - Die Drosselung des Setup-Tokens zählt je Client-IP. Hinter einem Reverse-Proxy ohne vertrauenswürdige Proxys (`trusted_proxies`) sehen alle Anfragen die IP des Proxys und teilen sich einen Zähler; das bremst nur die erste Registrierung und ist mit #63 erledigt, sobald die Proxys konfiguriert sind.
 - Ob der letzte Ping an healthchecks.io geklappt hat, steht nur im Log des Workers, nicht auf der Statusseite. Konto und Check bei healthchecks.io richtet der PO ein (#73).
+- In Produktion protokolliert der HTTP-Client jede Anfrage mit voller URL (Level INFO). Damit steht die Ping-URL von healthchecks.io, die eigentlich in den Passwortmanager gehört, alle 5 Minuten im Log des Workers.
+- Der Server-Wizard prüft die Ping-URL nur auf den Anfang `https://`. Weil die Eingabe verdeckt ist, kommen doppelt eingefügte URLs oder Steuerzeichen (z. B. von Pfeiltasten) unbemerkt in `.env.local`. So ist es beim ersten echten Lauf passiert (siehe „Betrieb“).
 - Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
 - Der Wohnort wird beim Speichern synchron geocodiert. Ist der Ort nicht im Ortscache und hängt Nominatim, wartet das Speichern bis zu 10 s (Timeout).
 - Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.
@@ -475,10 +493,12 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 - Klammerzusätze fallen ganz weg: „(Junior) Software Developer“ und „Software Developer“ derselben Firma werden eine Stelle (so im Konzept § 4.4 vorgesehen; Trennen kommt später).
 - Die Zuordnung beachtet noch keine Trennregel: Eine getrennte Stelle kann über den Fingerprint wieder Anzeigen bekommen (Trennen kommt in M5).
 - Die Zuordnung speichert jede Anzeige einzeln; bei großen Läufen (Voll-Abgleich) kann das langsam werden.
-- Der Server-Wizard ist nur in Teilen automatisch geprüft: Die Schritte ohne systemd laufen in der CI in einem Debian-13-Container; Swap, Firewall, Docker-Dienst und das Neuladen von sshd waren in der Sitzung von #68 nur gegen einen Testserver mit Attrappen durchgespielt, die Anmeldung per root-Passwort (Key noch nicht hinterlegt) gar nicht. Der erste echte Lauf ist #70.
+- Der Server-Wizard ist nur in Teilen automatisch geprüft: Die Schritte ohne systemd laufen in der CI in einem Debian-13-Container; Swap, Firewall, Docker-Dienst und das Neuladen von sshd waren in der Sitzung von #68 nur gegen einen Testserver mit Attrappen durchgespielt, die Anmeldung per root-Passwort (Key noch nicht hinterlegt) gar nicht. Am 08.12.2026 lief er auf dem echten VPS ohne Fehler durch (#70). Der root-Key war dort schon hinterlegt, der Weg über das root-Passwort ist deshalb weiter ungeprüft.
 - `compose.prod.yaml` auf dem Server ändert sich nur, wenn man den Wizard erneut ausführt (bis das Deployment aus #69 sie mitbringt).
 - Kernel-Updates wirken erst nach einem Neustart des Servers (`sudo reboot`); einen automatischen Neustart gibt es nicht.
 
 ## Offene Fragen
 
-Keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8), den Zugang zum Server (sudo ohne Passwort für `deploy`, Host-Key per `accept-new`) am 08.12.2026 (Konzept § 4.10).
+- Eigene Google-OAuth-Client-ID für rclone statt der geteilten? Die geteilte ID von rclone hat das Einrichten von Drive (#72) schon einmal an ihrem Kontingent scheitern lassen. Eine eigene ID bräuchte ein Google-Cloud-Projekt, Änderungen an `bin/wizard-drive.sh` und `RcloneDriveSpiegel` (das Token ist an die Client-ID gebunden) und zwei neue Werte in `.env.local`. Damit ist das eine große Abweichung (externer Dienst, Zugang), über die der PO entscheidet.
+
+Sonst keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8), den Zugang zum Server (sudo ohne Passwort für `deploy`, Host-Key per `accept-new`) am 08.12.2026 (Konzept § 4.10).
