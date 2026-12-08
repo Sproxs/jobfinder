@@ -259,7 +259,7 @@ POSTGRES_PASSWORD=<openssl rand -hex 32>
 REGISTRIERUNG_SETUP_TOKEN=<openssl rand -hex 24>
 HEARTBEAT_PING_URL=https://hc-ping.com/<check-id>
 
-# Optional: ein fester Stand statt des neuesten von main (Standard: main)
+# Welcher Stand läuft (Standard: main); setzt bin/deploy.sh bei jedem Deployment
 # JOBFINDER_IMAGE_TAG=sha-<kurzer SHA>
 NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@example.org)"
 ```
@@ -269,7 +269,7 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `JOBFINDER_DOMAIN` | Domain, unter der der Jobfinder erreichbar ist; der DNS-Eintrag muss auf den Server zeigen, sonst bekommt Caddy kein Zertifikat |
 | `APP_SECRET` | Symfony-Secret (Sessions, CSRF) |
 | `POSTGRES_PASSWORD` | Passwort der Datenbank; `POSTGRES_USER` und `POSTGRES_DB` sind optional (Standard `jobfinder`) |
-| `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`) |
+| `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`); den Tag schreibt `deploy.sh` (siehe „Deployment“), die Statusseite zeigt ihn samt Commit |
 | `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
 | `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Passwort und Salt sind Secrets |
@@ -306,16 +306,17 @@ bin/wizard-server.sh
 
 Vorher: VPS mit Debian 13 und deinem SSH-Key (#70) und ein DNS-Eintrag der Domain auf die IPv4 des Servers (#71). Ohne hinterlegten Key fragt der Wizard einmal nach dem root-Passwort und trägt den Key damit ein.
 
-Der Wizard führt in zehn Stages durch diese Teile und sagt bei jedem, was er tut:
+Der Wizard führt in elf Stages durch diese Teile und sagt bei jedem, was er tut:
 
 1. Voraussetzungen (`ssh`, `ssh-keygen`, `curl`) und SSH-Key auf deinem Rechner, Adresse des Servers
 2. **Grundeinrichtung:** Nutzer `deploy` mit sudo (ohne Passwort, Anmeldung nur per Key), 2 GB Swap, Zeitzone Europe/Berlin, automatische Sicherheitsupdates (`unattended-upgrades`), Docker Engine mit Compose-Plugin aus dem Repository von Docker, Firewall (`ufw`) eingehend nur für 22, 80 und 443
 3. **SSH absichern:** kein root-Login, keine Passwörter (`/etc/ssh/sshd_config.d/10-jobfinder.conf`); erst nachdem die Anmeldung als `deploy` geklappt hat, und nur nach Rückfrage
-4. **`/opt/jobfinder`** mit `compose.prod.yaml` aus dem Projektordner und `.env.local` (Rechte 600, gehört `deploy`). `APP_SECRET`, `POSTGRES_PASSWORD` und `REGISTRIERUNG_SETUP_TOKEN` entstehen auf dem Server. Der Wizard fragt nach der Domain, optional nach der Ping-URL von healthchecks.io (nur `https://hc-ping.com/<check-id>` oder `…/<ping-key>/<slug>`; ist sie ungültig, etwa doppelt eingefügt, fragt er erneut) und übernimmt die Drive-Werte aus `var/wizard-drive.env`, falls es sie gibt
+4. **`/opt/jobfinder`** mit `compose.prod.yaml` und `deploy.sh` aus dem Projektordner und `.env.local` (Rechte 600, gehört `deploy`). `APP_SECRET`, `POSTGRES_PASSWORD` und `REGISTRIERUNG_SETUP_TOKEN` entstehen auf dem Server. Der Wizard fragt nach der Domain, optional nach der Ping-URL von healthchecks.io (nur `https://hc-ping.com/<check-id>` oder `…/<ping-key>/<slug>`; ist sie ungültig, etwa doppelt eingefügt, fragt er erneut) und übernimmt die Drive-Werte aus `var/wizard-drive.env`, falls es sie gibt
 5. **Anmeldung bei ghcr.io** mit einem Token (classic), das nur `read:packages` darf; es geht direkt an `docker login` auf dem Server
-6. **Erster Start:** Image ziehen, alle Dienste starten, migrieren und `https://<domain>/anmelden` prüfen. Danach zeigt er das Setup-Token für die erste Registrierung
+6. **Erster Start:** Image ziehen, alle Dienste starten, migrieren und `https://<domain>/anmelden` prüfen
+7. **Automatisches Deployment:** erzeugt den Deploy-Key `var/deploy-key` (ed25519, ohne Passphrase), trägt ihn für `deploy` ein, prüft die Anmeldung damit und nennt die drei GitHub-Secrets mit ihren Werten (setzt sie auf Wunsch mit `gh`), siehe „Deployment“. Danach zeigt er das Setup-Token für die erste Registrierung
 
-Jeder Schritt prüft erst, ob er schon erledigt ist. Abbrechen und neu starten geht jederzeit, ein zweiter Lauf ändert nichts und erzeugt keine neuen Secrets. So lassen sich Ping-URL oder Drive-Werte auch später nachtragen: Wizard erneut ausführen. Auf deinem Rechner speichert er nur Nichtgeheimes (Adresse, Domain, Pfad des Keys, GitHub-Name) in `var/wizard-server.env`.
+Jeder Schritt prüft erst, ob er schon erledigt ist. Abbrechen und neu starten geht jederzeit, ein zweiter Lauf ändert nichts und erzeugt keine neuen Secrets. So lassen sich Ping-URL oder Drive-Werte auch später nachtragen: Wizard erneut ausführen. Auf deinem Rechner speichert er Nichtgeheimes (Adresse, Domain, Pfad des Keys, GitHub-Name) in `var/wizard-server.env` und den Deploy-Key in `var/deploy-key` (nur für dich lesbar); den Key darfst du löschen, sobald er als GitHub-Secret gespeichert ist, ein neuer Lauf erzeugt dann einen neuen.
 
 Die Arbeit auf dem Server macht `bin/server-einrichten.sh`; der Wizard kopiert es nach `~/server-einrichten.sh` und ruft es Schritt für Schritt auf. Von Hand geht das auch, z. B. `sudo bash server-einrichten.sh app-verzeichnis`. Ohne Argument zeigt es alle Schritte. Die CI prüft beide Skripte mit ShellCheck und spielt die Schritte ohne systemd in einem frischen Debian-13-Container durch (`.github/ci/server-einrichten-test.sh`).
 
@@ -324,6 +325,60 @@ Gut zu wissen:
 - Docker veröffentlicht Ports an `ufw` vorbei. Das ist unkritisch, solange wie in `compose.prod.yaml` nur Caddy Ports veröffentlicht (80, 443).
 - `deploy` ist in der Gruppe `docker` und hat damit ohnehin root-gleiche Rechte; geschützt ist der Server durch den SSH-Key. Geht er verloren, bleibt nur die Konsole im Server Control Panel von netcup.
 - Sicherheitsupdates spielt `unattended-upgrades` täglich ein, startet den Server aber nicht neu. Ein neuer Kernel wirkt erst nach `sudo reboot`; die Container starten danach von selbst.
+
+## Deployment
+
+Nach jedem Merge auf `main` rollt der Workflow „Deployment“ (`.github/workflows/deploy.yml`, Konzept § 4.10, ADR 0004) den neuen Stand aus, sobald die CI für diesen Commit grün ist und das Image `ghcr.io/sproxs/jobfinder:sha-<kurzer SHA>` in der Registry liegt. Er verbindet sich per SSH als `deploy` mit dem Server, kopiert `bin/deploy.sh` und `compose.prod.yaml` nach `/opt/jobfinder` und ruft dort `deploy.sh sha-<kurzer SHA>` auf. Nie für Pull Requests, nie zwei gleichzeitig. Ist `main` inzwischen weiter, überspringt er den älteren Stand; der neuere folgt mit seiner eigenen CI.
+
+`deploy.sh <tag>` bricht beim ersten Fehler ab, dann ist der Workflow rot:
+
+1. Dump der Datenbank nach `/backups/vor-deploy-<Datum>-<Uhrzeit>.dump` (Volume `backups`, erstellt im Container `db`). Die letzten 3 bleiben. Die wöchentlichen Backups (`jobfinder-*.dump`), ihr Aufräumen und der Drive-Spiegel sehen diese Dateien nicht.
+2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen
+3. Migrations mit dem neuen Image (`compose run`), während der alte Stand noch läuft. Scheitert eine, bleibt alles beim alten
+4. `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, `app`, `worker` und `scheduler` neu starten und prüfen, dass sie mit dem neuen Image laufen
+5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen (bis zu 3 Minuten)
+
+Die Statusseite zeigt unter „Version“ den laufenden Image-Tag und den Commit, aus dem das Image gebaut wurde (mit Link).
+
+**Secrets in GitHub** (Repository → Settings → Secrets and variables → Actions), erzeugt von `bin/wizard-server.sh` (Stage „Automatisches Deployment“):
+
+| Secret | Inhalt |
+|---|---|
+| `DEPLOY_HOST` | IPv4-Adresse des Servers |
+| `DEPLOY_SSH_KEY` | privater Deploy-Key (ed25519) für `deploy`; auf dem Server mit `restrict` eingetragen (kein Terminal, keine Weiterleitungen) |
+| `DEPLOY_KNOWN_HOSTS` | Host-Keys des Servers als `known_hosts`-Zeilen; ssh verbindet sich nur, wenn sie passen |
+
+Fehlen alle drei, überspringt der Workflow das Deployment nach einem Merge mit einem Hinweis und bleibt grün: Es gibt noch keinen Server. Fehlt nur ein Teil, oder fehlen sie beim Start von Hand, ist er rot und nennt die fehlenden. Die CI selbst braucht keine dieser Secrets.
+
+### Rollback
+
+Jeder Commit auf `main` hat ein eigenes Image `sha-<kurzer SHA>` (Liste: GitHub → Packages → jobfinder). Der laufende Tag steht auf der Statusseite und in `.env.local`.
+
+**Ohne Datenbank** (der Code war fehlerhaft, das Schema passt noch): den älteren Tag ausrollen, entweder in GitHub unter Actions → Deployment → Run workflow (Branch `main`, Tag eintragen) oder auf dem Server:
+
+```bash
+ssh deploy@<server>
+/opt/jobfinder/deploy.sh sha-1a2b3c4
+```
+
+Migrations laufen dabei nicht zurück. Der ältere Code arbeitet dann mit dem neueren Schema; das geht, solange die Migrationen dazwischen nur hinzufügen.
+
+**Mit Datenbank** (eine Migration oder der neue Code hat Daten beschädigt): den Dump einspielen, den `deploy.sh` vor dem fehlerhaften Deployment geschrieben hat, und danach den älteren Tag ausrollen. Alles, was seit diesem Dump dazukam, ist weg.
+
+```bash
+ssh deploy@<server>
+cd /opt/jobfinder
+export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
+docker compose exec app ls -l /backups          # vor-deploy-…: Zeitpunkt des fehlerhaften Deployments
+docker compose cp app:/backups/vor-deploy-2026-12-08-143000.dump ~/   # Kopie, falls weitere Deployments folgen
+docker compose stop worker scheduler
+docker compose exec -u www-data app bin/console app:backup:wiederherstellen vor-deploy-2026-12-08-143000.dump --force
+./deploy.sh sha-1a2b3c4                         # älterer Tag; startet worker und scheduler wieder
+```
+
+Weil jedes Deployment (auch das Rollback) einen neuen Dump schreibt und nur 3 bleiben, vorher eine Kopie ziehen. `deploy.sh` migriert danach mit dem älteren Image; das Schema aus dem Dump passt zu ihm.
+
+Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start, Deploy, beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag (`.github/ci/deploy-test.sh`).
 
 ## Prüfen
 

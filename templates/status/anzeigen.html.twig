@@ -26,6 +26,22 @@
             {% endif %}
         </section>
 
+        <section class="karte" id="version">
+            <h2>Version</h2>
+            {% set version = status.version %}
+            {% if version.istBekannt() %}
+                {% if version.imageTag %}
+                    <p>Image: <code>{{ version.imageTag }}</code></p>
+                {% endif %}
+                {% if version.commit %}
+                    <p>Commit: <a href="{{ version.commitUrl() }}"><code>{{ version.kurzerCommit() }}</code></a></p>
+                {% endif %}
+                <p class="gedaempft">Neue Stände kommen nach jedem Merge auf <code>main</code> automatisch; zurück auf einen älteren mit <code>deploy.sh &lt;Tag&gt;</code> (siehe README).</p>
+            {% else %}
+                <p class="gedaempft">Kein Produktions-Image: Hier läuft das Dev-Setup oder ein Image ohne Versionsangabe.</p>
+            {% endif %}
+        </section>
+
         <section class="karte" id="fehlgeschlagen">
             <h2>Fehlgeschlagene Messages</h2>
             <p class="zahl{{ status.fehlgeschlageneMessages > 0 ? ' fehler' : '' }}">{{ status.fehlgeschlageneMessages }}</p>

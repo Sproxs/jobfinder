@@ -87,6 +87,11 @@ ENV APP_ENV=prod \
 COPY --from=build /app /app
 RUN chown -R www-data:www-data /app/var
 
+# Commit, aus dem das Image gebaut wurde (Statusseite). Die CI setzt ihn; als letzte Schicht,
+# damit alle Schichten davor aus dem Cache kommen.
+ARG JOBFINDER_COMMIT=""
+ENV JOBFINDER_COMMIT=${JOBFINDER_COMMIT}
+
 
 # Entwicklung: Projektordner eingebunden (compose.yaml), composer install beim ersten Start.
 # Muss die letzte Stufe bleiben oder in compose.yaml als target stehen.

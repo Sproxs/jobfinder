@@ -13,6 +13,7 @@ set -euo pipefail
 
 SKRIPT=/repo/bin/server-einrichten.sh
 KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeispielBeispielBeispielBeispielBeispie ci@jobfinder'
+DEPLOY_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDeployDeployDeployDeployDeployDeployDep jobfinder-deploy@github-actions'
 export OHNE_SYSTEMD=1
 
 pruefe() {
@@ -32,6 +33,7 @@ printf 'PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/50-cloud-init.con
 echo '── Erster Lauf'
 bash "$SKRIPT" grundeinrichtung "$KEY"
 bash "$SKRIPT" ssh-absichern
+bash "$SKRIPT" deploy-key "$DEPLOY_KEY"
 bash "$SKRIPT" app-verzeichnis
 printf 'JOBFINDER_DOMAIN=jobfinder.example.org\nHEARTBEAT_PING_URL=\n# Kommentar\nBACKUP_DRIVE_TOKEN=%s\n' \
   "'{\"access_token\":\"x\",\"expiry\":\"2026-01-01T00:00:00Z\"}'" | bash "$SKRIPT" env-setzen
@@ -41,6 +43,7 @@ echo '── Zweiter Lauf: darf nichts ändern'
 ausgabe=$( {
   bash "$SKRIPT" grundeinrichtung "$KEY"
   bash "$SKRIPT" ssh-absichern
+  bash "$SKRIPT" deploy-key "$DEPLOY_KEY"
   bash "$SKRIPT" app-verzeichnis
 } 2>&1 )
 printf '%s\n' "$ausgabe"
@@ -56,6 +59,9 @@ pruefe "deploy darf sudo ohne Passwort" su deploy -c 'sudo -n true'
 pruefe ".ssh hat 700" bash -c '[[ "$(stat -c "%a %U" /home/deploy/.ssh)" == "700 deploy" ]]'
 pruefe "authorized_keys hat 600 und den Key genau einmal" bash -c \
   '[[ "$(stat -c "%a %U" /home/deploy/.ssh/authorized_keys)" == "600 deploy" && "$(grep -cxF "$1" /home/deploy/.ssh/authorized_keys)" == 1 ]]' _ "$KEY"
+pruefe "Deploy-Key genau einmal, mit restrict" bash -c \
+  '[[ "$(grep -cxF "restrict $1" /home/deploy/.ssh/authorized_keys)" == 1 ]]' _ "$DEPLOY_KEY"
+pruefe "deploy-key lehnt andere Key-Typen ab" bash -c '! bash "$1" deploy-key "ssh-rsa AAAAB3Nza x" 2>/dev/null' _ "$SKRIPT"
 
 echo '── System'
 pruefe "Zeitzone Europe/Berlin" bash -c '[[ "$(readlink -f /etc/localtime)" == /usr/share/zoneinfo/Europe/Berlin ]]'

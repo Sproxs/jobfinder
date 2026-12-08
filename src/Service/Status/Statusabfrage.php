@@ -38,6 +38,7 @@ final readonly class Statusabfrage
         private HeartbeatPing $heartbeatPing,
         private DriveSpiegel $drive,
         private ClockInterface $uhr,
+        private Laufversion $version,
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan,
     ) {
@@ -65,6 +66,7 @@ final readonly class Statusabfrage
             $letzterDriveVersuch,
             $driveEingerichtet ? $this->backuplaeufe->letzterDriveUpload()?->getDriveHochgeladen() : null,
             null !== $letzterDriveVersuch?->getDriveFehler(),
+            $this->version,
         );
     }
 

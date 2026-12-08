@@ -11,6 +11,7 @@ use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
 use App\Service\Backup\DriveSpiegel;
 use App\Service\Heartbeat\HeartbeatPing;
+use App\Service\Status\Laufversion;
 use App\Tests\DriveSpiegelAttrappe;
 use App\Tests\HeartbeatPingAttrappe;
 use App\Tests\JobsuchendeAnlegen;
@@ -264,6 +265,39 @@ final class StatusControllerTest extends WebTestCase
 
         self::assertSelectorExists('#backup .drive .fehler');
         self::assertSelectorTextContains('#backup .drive', 'Noch kein erfolgreicher Upload nach Google Drive');
+    }
+
+    public function testZeigtDenLaufendenImageTagUndCommit(): void
+    {
+        self::getContainer()->set(Laufversion::class, new Laufversion('sha-abc1234', 'abc1234def5678901234567890abcdef12345678'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#version', 'sha-abc1234');
+        self::assertSelectorTextContains('#version', 'abc1234');
+        self::assertSelectorExists('#version a[href="https://github.com/Sproxs/jobfinder/commit/abc1234def5678901234567890abcdef12345678"]');
+    }
+
+    public function testZeigtDenCommitAuchBeimTagMain(): void
+    {
+        self::getContainer()->set(Laufversion::class, new Laufversion('main', 'fedcba9876543210fedcba9876543210fedcba98'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#version', 'main');
+        self::assertSelectorTextContains('#version a', 'fedcba9');
+    }
+
+    public function testOhneImageTagUndCommitLaeuftKeinProduktionsImage(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#version', 'Kein Produktions-Image');
+        self::assertSelectorNotExists('#version a');
     }
 
     private function backupAnlegen(string $gestartet, int $groesse = 1024, ?string $fehler = null, ?string $driveHochgeladen = null, ?string $driveFehler = null): void

@@ -238,6 +238,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: jobfinder:ci
+          build-args: JOBFINDER_COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=prod
           cache-to: type=gha,scope=prod,mode=max
 
@@ -255,6 +256,8 @@ jobs:
           grep -E 'Environment +prod' about.txt
           grep -E 'Debug +false' about.txt
           if docker image inspect -f '{{json .Config.Env}}' jobfinder:ci | grep -E 'APP_SECRET|POSTGRES_PASSWORD|DATABASE_URL'; then exit 1; fi
+          # Commit, aus dem das Image gebaut wurde (Statusseite)
+          test "$(docker run --rm jobfinder:ci printenv JOBFINDER_COMMIT)" = "$GITHUB_SHA"
           # rclone in der festen Version aus dem Dockerfile (Backups nach Google Drive)
           docker run --rm -u www-data jobfinder:ci rclone version | head -n 1 | tee /dev/stderr \
             | grep -qx "rclone v$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)"
@@ -342,11 +345,43 @@ jobs:
         # /opt/jobfinder mit .env.local; zweiter Lauf ohne Änderung (bin/server-einrichten.sh)
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo debian:trixie bash .github/ci/server-einrichten-test.sh
 
+      - name: Workflows (actionlint)
+        # SC2034: unbenutzte Zählvariablen in Warteschleifen
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -color -ignore SC2034
+
+      - name: Deployment-Workflow ohne Server (Secrets, Tag)
+        run: .github/ci/deploy-ausloesen-test.sh
+
+  deploy:
+    name: Deploy-Skript (compose.prod.yaml, Rollback)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Produktions-Image bauen (aus dem Cache des Smoke-Tests)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: prod
+          platforms: linux/amd64
+          load: true
+          tags: jobfinder:ci
+          build-args: JOBFINDER_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=prod
+
+      - name: bin/deploy.sh durchspielen
+        # Wie auf dem Server, nur ohne SSH: erster Start, Deploy, Rollback ohne und mit Datenbank,
+        # die letzten 3 Dumps, Abbruch bei einem Fehler (.github/ci/deploy-test.sh)
+        run: .github/ci/deploy-test.sh
+
   publish:
     name: Image in die Registry
     # Nur auf main und nur, wenn alle Prüfungen grün sind
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, docker, prod]
+    needs: [check, docker, prod, deploy]
     runs-on: ubuntu-latest
 
     permissions:
@@ -375,6 +410,7 @@ jobs:
           target: prod
           platforms: linux/amd64
           push: true
+          build-args: JOBFINDER_COMMIT=${{ github.sha }}
           tags: |
             ghcr.io/sproxs/jobfinder:sha-${{ steps.sha.outputs.kurz }}
             ghcr.io/sproxs/jobfinder:main
