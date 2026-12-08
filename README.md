@@ -52,6 +52,7 @@ Weitere Einstellungen in `.env`:
 - `HEARTBEAT_PING_URL`: Ping-URL eines Checks bei healthchecks.io (z. B. `https://hc-ping.com/<check-id>`). Der Heartbeat ruft sie alle 5 Minuten per GET auf (Timeout 5 s); bleibt der Ping aus, schickt healthchecks.io eine Mail. Ein fehlgeschlagener Ping wird nicht wiederholt, nur im Log gewarnt (ohne die geheime Check-ID). Leer (Standard) = kein Ping. Die URL ist ein Secret und gehört nur in `.env.local`. Die Statusseite zeigt, ob der Ping eingerichtet ist.
 - `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
 - `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
+- `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT`: verschlüsselte Backups in Google Drive (nur in `.env.local`, leer = kein Upload), siehe „Backups in Google Drive“
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
@@ -152,7 +153,7 @@ Sonst beenden sie sich nach einer Stunde (oder 256 MB Speicher) und Docker start
 
 Der Scheduler sichert die Datenbank einmal pro Woche (Standard Sonntag 03:00, `BACKUP_ZEITPLAN`) mit `pg_dump` im komprimierten Custom-Format nach `/backups/jobfinder-<Datum>-<Uhrzeit>.dump` (Volume `backups`). Die letzten 4 Dumps bleiben, ältere löscht das nächste erfolgreiche Backup. Ein fehlgeschlagenes Backup löscht nichts. Die Statusseite zeigt das letzte Backup und warnt, wenn es fehlgeschlagen oder älter als 8 Tage ist.
 
-Die Dumps liegen auf demselben Rechner wie die Datenbank. Sie helfen gegen Fehlbedienung, nicht gegen einen Plattenschaden. Ein externes Ziel kommt mit der Hosting-Entscheidung.
+Die Dumps liegen auf demselben Rechner wie die Datenbank. Sie helfen gegen Fehlbedienung, nicht gegen einen Plattenschaden. Deshalb gehen sie zusätzlich verschlüsselt nach Google Drive, sobald das eingerichtet ist (siehe „Backups in Google Drive“).
 
 Sofort sichern (z. B. vor einem Update):
 
@@ -183,6 +184,48 @@ Einen Dump vom Host holen oder dorthin kopieren:
 docker compose cp app:/backups/jobfinder-2026-11-29-030000.dump .
 docker compose cp jobfinder-2026-11-29-030000.dump app:/backups/
 ```
+
+### Backups in Google Drive
+
+Nach jedem erfolgreichen Backup (wöchentlich und `app:backup`) spiegelt rclone die Dumps in einen eigenen Ordner in Google Drive. Inhalt und Dateinamen sind dort mit rclone crypt verschlüsselt, Google sieht nur Zeichensalat. In Drive bleiben wie lokal die letzten 4; neue Dumps kommen dazu, ältere löscht erst das Spiegeln danach. Hochgeladen werden nur die wöchentlichen Dumps (`jobfinder-<Datum>-<Uhrzeit>.dump`), andere Dateien in `/backups` nicht. Ein fehlgeschlagener Upload löscht nichts, weder lokal noch in Drive; er steht rot auf der Statusseite mit dem Zeitpunkt des letzten erfolgreichen Uploads, und `app:backup` endet dann mit Fehlercode. rclone steckt in fester Version im Image (`RCLONE_VERSION` im `Dockerfile`).
+
+Eingerichtet wird es über vier Werte in `.env.local`; sind alle leer, wird nichts hochgeladen und die Statusseite zeigt „Google Drive nicht eingerichtet“. Ist nur ein Teil gesetzt, scheitert der Upload mit einem Hinweis auf den fehlenden Wert.
+
+| Variable | Bedeutung |
+|---|---|
+| `BACKUP_DRIVE_ORDNER` | Ordner als rclone-Pfad, z. B. `gdrive:jobfinder-backups`; `gdrive:` ist das Google Drive aus `BACKUP_DRIVE_TOKEN` |
+| `BACKUP_DRIVE_TOKEN` | OAuth-Token von rclone für das Google-Konto (JSON, in einfachen Anführungszeichen). rclone darf nur auf Dateien zugreifen, die es selbst angelegt hat (`drive.file`) |
+| `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | Passwort und Salt von rclone crypt im Klartext |
+
+Alle vier Werte erzeugt der Wizard auf dem eigenen Rechner (mit Browser, nicht auf dem Server). Er braucht rclone und openssl, meldet bei Google an, legt den Ordner an, erzeugt Passwort und Salt, wartet, bis beide im Passwortmanager stehen, macht einen Probelauf und gibt die Zeilen für `.env.local` aus:
+
+```bash
+bin/wizard-drive.sh
+```
+
+Die Werte landen in `var/wizard-drive.env` (nur für dich lesbar), nicht in der `.env.local` des Projektordners: Sonst würde auch die lokale Entwicklung nach Drive hochladen. Auf dem Server die vier Zeilen in `.env.local` eintragen, dann `docker compose up -d` (übernimmt sie in `app`, `worker` und `scheduler`) und mit `app:backup` prüfen.
+
+**Passwort und Salt** stehen nur in `.env.local` auf dem Server und im Passwortmanager. Ohne sie sind die Backups in Drive unbrauchbar. Nachträglich ändern macht die vorhandenen Backups unlesbar; sie bleiben dann in Drive liegen und werden nicht mehr aufgeräumt.
+
+#### Ein Backup aus Google Drive zurückholen
+
+Auf dem Server (oder einem neuen, mit derselben `.env.local`; nach einem Totalausfall die vier `BACKUP_DRIVE_*`-Werte aus dem Passwortmanager bzw. aus einem neuen Lauf des Wizards mit demselben Passwort und Salt):
+
+```bash
+# Backups in Drive ansehen, neueste zuerst
+docker compose exec -u www-data app bin/console app:backup:aus-drive
+# entschlüsselt nach /backups holen
+docker compose exec -u www-data app bin/console app:backup:aus-drive jobfinder-2026-11-29-030000.dump
+# einspielen wie oben
+docker compose stop worker scheduler
+docker compose exec -u www-data app bin/console app:backup:wiederherstellen jobfinder-2026-11-29-030000.dump
+docker compose exec -u www-data app bin/console doctrine:migrations:migrate
+docker compose start worker scheduler
+```
+
+Die CI spielt genau diesen Weg bei jedem PR durch, mit einem crypt-Remote über einem Verzeichnis im Container statt Google Drive (Schritt „Backup nach Google Drive und zurück“ in `.github/workflows/ci.yml`).
+
+Ohne Server, nur mit rclone auf dem eigenen Rechner: `rclone config` → neues Remote `gdrive` (Typ `drive`, Scope `drive.file`, im Browser anmelden), dann ein zweites Remote `jobfindercrypt` (Typ `crypt`, Remote `gdrive:jobfinder-backups`, Dateinamen `standard`, Verzeichnisnamen verschlüsseln `true`, als Passwort `BACKUP_DRIVE_PASSWORT` und als zweites Passwort (Salt) `BACKUP_DRIVE_SALT` jeweils selbst eingeben). Danach `rclone ls jobfindercrypt:` und `rclone copy jobfindercrypt:jobfinder-2026-11-29-030000.dump .`. Der Dump lässt sich mit `pg_restore` in jede PostgreSQL-18-Datenbank einspielen.
 
 ## Produktion
 
@@ -229,9 +272,10 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`) |
 | `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
+| `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Passwort und Salt sind Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
 
-`DATABASE_URL`, `DEFAULT_URI` und `TRUSTED_PROXIES` setzt `compose.prod.yaml` selbst; Einträge dafür in `.env.local` gelten nicht. Der Drive-Zugang für Backups kommt mit #65 dazu, ebenfalls in `.env.local`.
+`DATABASE_URL`, `DEFAULT_URI` und `TRUSTED_PROXIES` setzt `compose.prod.yaml` selbst; Einträge dafür in `.env.local` gelten nicht. Der Drive-Zugang für Backups (`BACKUP_DRIVE_*`, erzeugt von `bin/wizard-drive.sh`) steht ebenfalls in `.env.local`, siehe „Backups in Google Drive“.
 
 Docker Compose braucht beide Dateien bei jedem Befehl. Am einfachsten einmal pro Shell setzen:
 

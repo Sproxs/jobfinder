@@ -58,6 +58,19 @@ jobs:
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: rclone installieren (Version aus dem Dockerfile)
+        # Für tests/Service/Backup/RcloneDriveSpiegelTest.php: dasselbe Binary wie im Image
+        run: |
+          version=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
+          test -n "$version"
+          docker create --name rclone "rclone/rclone:$version"
+          sudo docker cp rclone:/usr/local/bin/rclone /usr/local/bin/rclone
+          docker rm rclone
+          rclone version
+
+      - name: ShellCheck
+        run: shellcheck bin/*.sh
+
       - name: Datenbank erreichbar
         run: bin/console doctrine:migrations:status
 
@@ -156,6 +169,41 @@ jobs:
           sql "SELECT wert FROM einstellung WHERE schluessel = 'ci_probe'" | grep -w vorher
           docker compose start worker scheduler
 
+      - name: Backup nach Google Drive und zurück (crypt über ein lokales Verzeichnis)
+        # Wie README „Backups in Google Drive“, aber das crypt-Remote liegt in einem Verzeichnis im
+        # Container statt in Google Drive. Kein Schritt spricht Google an.
+        run: |
+          sql() { docker compose exec -T -u www-data app bin/console dbal:run-sql "$1"; }
+          docker compose exec -T worker rclone version | head -n 1 | tee /dev/stderr \
+            | grep -qx "rclone v$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)"
+          cat > .env.local <<EOF
+          BACKUP_DRIVE_ORDNER=/tmp/drive-ci/jobfinder-backups
+          BACKUP_DRIVE_PASSWORT=$(openssl rand -hex 32)
+          BACKUP_DRIVE_SALT=$(openssl rand -hex 32)
+          EOF
+          sql "UPDATE einstellung SET wert = 'drive' WHERE schluessel = 'ci_probe'"
+          docker compose exec -T -u www-data app bin/console app:backup | tee backup.txt
+          tr -s ' \n' ' ' < backup.txt | grep -q 'Verschlüsselt nach Google Drive hochgeladen'
+          # Inhalt und Dateinamen sind verschlüsselt: kein Name eines Backups, kein Kopf eines pg_dump (PGDMP)
+          docker compose exec -T app sh -euxc '
+            find /tmp/drive-ci -type f | tee /dev/stderr | grep -q .
+            if find /tmp/drive-ci -type f -printf "%f\n" | grep -E "jobfinder|\.dump"; then exit 1; fi
+            if grep -rl PGDMP /tmp/drive-ci; then exit 1; fi
+          '
+          # Zurückholen und einspielen wie im README: das neueste Backup aus Drive
+          datei=$(docker compose exec -T -u www-data app bin/console app:backup:aus-drive | grep -o 'jobfinder-[0-9-]*\.dump' | head -n 1)
+          test -n "$datei"
+          sql "UPDATE einstellung SET wert = 'nachher' WHERE schluessel = 'ci_probe'"
+          docker compose exec -T app rm "/backups/$datei"
+          docker compose exec -T -u www-data app bin/console app:backup:aus-drive "$datei"
+          docker compose exec -T -u www-data app test -s "/backups/$datei"
+          docker compose stop worker scheduler
+          docker compose exec -T -u www-data app bin/console app:backup:wiederherstellen "$datei" --force
+          docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+          sql "SELECT wert FROM einstellung WHERE schluessel = 'ci_probe'" | grep -w drive
+          docker compose start worker scheduler
+          rm .env.local
+
       - name: composer check im Container
         run: docker compose exec -T -u www-data app composer check
 
@@ -207,6 +255,9 @@ jobs:
           grep -E 'Environment +prod' about.txt
           grep -E 'Debug +false' about.txt
           if docker image inspect -f '{{json .Config.Env}}' jobfinder:ci | grep -E 'APP_SECRET|POSTGRES_PASSWORD|DATABASE_URL'; then exit 1; fi
+          # rclone in der festen Version aus dem Dockerfile (Backups nach Google Drive)
+          docker run --rm -u www-data jobfinder:ci rclone version | head -n 1 | tee /dev/stderr \
+            | grep -qx "rclone v$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)"
 
       - name: .env.local wie auf dem Server
         # Caddy nimmt hier seine interne CA statt Let's Encrypt (local_certs)
