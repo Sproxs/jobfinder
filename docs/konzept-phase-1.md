@@ -14,7 +14,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 |---|---|
 | Nutzer | Registrierungsseite, per Admin-Schalter offen/zu; die erste Registrierung verlangt ein Setup-Token aus der Server-Konfiguration; Datenmodell mehrbenutzerfähig |
 | Stack | Symfony 7.4 (LTS), PostgreSQL, Docker Compose; UI mit Twig + Symfony UX/Turbo |
-| Hosting | Eigener VPS (netcup VPS Lite 1: x86, 4 GB RAM, Debian 13), öffentlich per HTTPS unter einer kostenlosen deSEC-Subdomain (`…dedyn.io`). Lokal das Dev-Setup (`compose.yaml`), auf dem VPS ein Produktions-Image (`compose.prod.yaml`) mit Caddy für Let's Encrypt. Nach jedem Merge auf `main` geht der neue Stand automatisch online ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)) |
+| Hosting | Eigener VPS (netcup VPS Lite 1: x86, 4 GB RAM, Debian 13), öffentlich per HTTPS unter der eigenen Domain `jobfinder-mk.de` (bei netcup, statt einer deSEC-Subdomain, #71). Lokal das Dev-Setup (`compose.yaml`), auf dem VPS ein Produktions-Image (`compose.prod.yaml`) mit Caddy für Let's Encrypt. Nach jedem Merge auf `main` geht der neue Stand automatisch online ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)) |
 | Quellen | BA, Arbeitnow, Job-Alert-Mails (IMAP), manuell; Adzuna zuletzt und nur, wenn es sich lohnt |
 | Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); kleines Modell, per Konfiguration austauschbar; Qualität im Alltag beobachten |
 | Filtern | Nur Quellfelder, Abfrageparameter und Textmuster, kein LLM ([ADR 0002](adr/0002-kein-llm-vor-den-harten-filtern.md)) |
@@ -211,10 +211,10 @@ Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Stan
 ### 4.10 Betrieb
 
 - **Server:** netcup VPS Lite 1 (x86, 2 vCores, 4 GB RAM) mit Debian 13. Ein Wizard richtet ihn ein: Nutzer `deploy`, Anmeldung nur per SSH-Key, Firewall nur für 22/80/443, automatische Sicherheitsupdates, Swap, Docker. `deploy` hat kein eigenes Passwort und darf sudo ohne Passwort; als Mitglied der Gruppe `docker` ist er ohnehin root-gleich, der Zugang hängt allein am SSH-Key. Den Host-Key des Servers übernimmt der Wizard beim ersten Kontakt ungefragt (`StrictHostKeyChecking=accept-new`), danach prüft ssh ihn wie üblich. Die Datenbank auf dem Server startet leer.
-- **Erreichbarkeit:** öffentlich per HTTPS unter einer Subdomain von deSEC (`…dedyn.io`). Der VPS hat eine feste IP, deshalb reicht ein einmal gesetzter DNS-Eintrag. Caddy holt und erneuert das Zertifikat (Let's Encrypt) und leitet an `app` weiter; nur Caddy veröffentlicht Ports. Symfony übernimmt Client-IP, Schema und Host aus den `X-Forwarded-*`-Headern, aber nur von Adressen aus privaten Netzen (`TRUSTED_PROXIES`), also von Caddy; so stimmen https-URLs, sichere Cookies und die Drosselung je IP (Login, Setup-Token).
+- **Erreichbarkeit:** öffentlich per HTTPS unter der eigenen Domain `jobfinder-mk.de`, die DNS-Einträge (A und AAAA) liegen bei netcup (#71). Der VPS hat eine feste IP, deshalb reicht ein einmal gesetzter DNS-Eintrag. Caddy holt und erneuert das Zertifikat (Let's Encrypt) und leitet an `app` weiter; nur Caddy veröffentlicht Ports. Symfony übernimmt Client-IP, Schema und Host aus den `X-Forwarded-*`-Headern, aber nur von Adressen aus privaten Netzen (`TRUSTED_PROXIES`), also von Caddy; so stimmen https-URLs, sichere Cookies und die Drosselung je IP (Login, Setup-Token).
 - **Produktions-Image:** Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets im Image, `APP_ENV=prod`, kein eingebundener Projektordner. Die CI baut es und legt es bei jedem Push auf `main` in der GitHub Container Registry ab (Tag pro Commit).
 - **Deployment** ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)): Nach grüner CI auf `main` verbindet sich ein Workflow per SSH mit dem Server und ruft dort das Deploy-Skript auf: Dump vor dem Deploy (eigenes Namensmuster, die letzten 3 bleiben, zählt nicht zu den wöchentlichen Backups), Image ziehen, Migrations, `app`, `worker` und `scheduler` neu starten, Anmeldeseite prüfen. Scheitert ein Schritt, bricht es ab und der Workflow ist rot. Die Statusseite zeigt den laufenden Image-Tag und Commit. Rollback: das Skript mit einem älteren Image-Tag aufrufen; Migrations laufen dabei nicht zurück, dafür gibt es den Dump vor dem Deploy.
-- **Zugangsdaten:** Alle Secrets der App (`APP_SECRET`, Datenbank, Setup-Token, Drive, Ping-URL) stehen nur in `.env.local` auf dem Server (Rechte 600). GitHub kennt nur den SSH-Zugang für das Deployment.
+- **Zugangsdaten:** Alle Secrets der App (`APP_SECRET`, Datenbank, Setup-Token, Drive, Ping-URL) stehen nur in `.env.local` auf dem Server (Rechte 600). Die Check-ID der Ping-URL wird in jedem Log-Eintrag maskiert. GitHub kennt nur den SSH-Zugang für das Deployment.
 - **Überwachung:** Die Statusseite bleibt die Übersicht. Zusätzlich pingt der Heartbeat (alle 5 Minuten) eine URL bei healthchecks.io; bleibt der Ping aus, schickt healthchecks.io eine Mail. Ohne Ping-URL wird nicht gepingt.
 - **Aufgaben des Betreibers** (VPS bestellen, DNS, Drive-Zugang, healthchecks.io, Secrets) sind eigene Tickets mit Label `po`; mehrstufige Einrichtungen führt ein Wizard-Skript im Repo.
 
@@ -330,7 +330,7 @@ Vom PO am 07.12.2026 für den Betrieb entschieden (§ 2, § 4.1, § 4.9, § 4.10
 
 - Vor M4 kommt der Meilenstein **M3b – Betrieb**, damit der Jobfinder dauerhaft sammelt und M4 an echten Treffern beurteilt werden kann
 - Server: netcup VPS Lite 1 (x86, 4 GB, 6 Monate Laufzeit) mit Debian 13; Hetzner CX23 war nicht bestellbar
-- Öffentlich per HTTPS unter einer deSEC-Subdomain, erste Registrierung nur mit Setup-Token
+- Öffentlich per HTTPS unter einer deSEC-Subdomain, erste Registrierung nur mit Setup-Token. Später vom PO geändert: eigene Domain `jobfinder-mk.de` bei netcup (#71)
 - Automatisches Deployment nach Merge ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md))
 - Google-Drive-Backup per rclone, verschlüsselt mit rclone crypt
 - Externer Heartbeat-Ping an healthchecks.io

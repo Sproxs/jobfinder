@@ -119,4 +119,25 @@ final class HealthchecksPingTest extends TestCase
         self::assertStringNotContainsString('0b7a1c52', json_encode($logs, \JSON_THROW_ON_ERROR));
         self::assertStringContainsString('hc-ping.example.org', json_encode($logs, \JSON_THROW_ON_ERROR));
     }
+
+    /**
+     * Eine verstümmelte URL (#84) schreibt der HTTP-Client kodiert in seine Fehlermeldung,
+     * dort steht sie also nicht so wie in .env.local.
+     */
+    public function testDieWarnungVerraetAuchEineVerstuemmeltePingUrlNicht(): void
+    {
+        $verstuemmelt = self::PING_URL."\e[A".self::PING_URL;
+        $client = new MockHttpClient(static function (): never {
+            throw new TransportException('Idle timeout reached for "'.self::PING_URL.'%1B%5BA'.self::PING_URL.'".');
+        });
+        $ping = new HealthchecksPing($client, $this->logger, $verstuemmelt);
+
+        $ping->pingen();
+
+        $logs = $this->logger->cleanLogs();
+        self::assertCount(1, $logs);
+        $json = json_encode($logs, \JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString('0b7a1c52', $json);
+        self::assertStringContainsString('https:\/\/hc-ping.example.org', $json);
+    }
 }

@@ -389,7 +389,7 @@ pause "Weiter mit Enter."
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Domain und $APP_DIR"
-say "Unter dieser Domain ist der Jobfinder erreichbar (deSEC, #71), z. B. jobfinder.dedyn.io."
+say "Unter dieser Domain ist der Jobfinder erreichbar (#71), z. B. jobfinder-mk.de."
 say "Ihr DNS-Eintrag (A) muss auf $SERVER_ADRESSE zeigen, sonst bekommt Caddy kein Zertifikat."
 ask JOBFINDER_DOMAIN "Domain:"
 JOBFINDER_DOMAIN="${JOBFINDER_DOMAIN#https://}"
@@ -424,13 +424,26 @@ say "Ping-URL von healthchecks.io (#73), z. B. https://hc-ping.com/<check-id>"
 if einrichten env-hat HEARTBEAT_PING_URL >/dev/null 2>&1; then
   note "Auf dem Server ist schon eine Ping-URL gesetzt; Enter behält sie."
 fi
-printf '  %sPing-URL%s %s[Enter: überspringen]%s ' "$BOLD" "$RESET" "$DIM" "$RESET"
-read -rs ping_url || true
-printf '\n'
-if [[ -n "$ping_url" ]]; then
-  [[ "$ping_url" == https://* ]] || { warn "Die Ping-URL muss mit https:// beginnen."; exit 1; }
-  printf 'HEARTBEAT_PING_URL=%s\n' "$ping_url" | einrichten env-setzen
-fi
+note "Die Eingabe ist verdeckt: die URL genau einmal einfügen, dann Enter (keine Pfeiltasten)."
+# Bis die URL gültig ist oder Enter überspringt; geprüft wie auf dem Server (bin/server-einrichten.sh, #84)
+while true; do
+  printf '  %sPing-URL%s %s[Enter: überspringen]%s ' "$BOLD" "$RESET" "$DIM" "$RESET"
+  ping_url=""
+  read -rs ping_url || true
+  printf '\n'
+  [[ -n "$ping_url" ]] || break
+  if ! grund=$(printf '%s' "$ping_url" | bash bin/server-einrichten.sh ping-url-pruefen 2>&1); then
+    warn "$grund Bitte noch einmal."
+    continue
+  fi
+  # Zur Kontrolle nur Host und Ende, die ganze URL ist geheim
+  note "Erkannt: https://hc-ping.com/…${ping_url: -6} (${#ping_url} Zeichen)"
+  if confirm "Diese Ping-URL auf dem Server eintragen?"; then
+    printf 'HEARTBEAT_PING_URL=%s\n' "$ping_url" | einrichten env-setzen
+    break
+  fi
+done
+unset ping_url
 printf '\n'
 say "Google Drive für Backups (#72): Die Werte erzeugt bin/wizard-drive.sh in var/wizard-drive.env."
 if einrichten env-hat BACKUP_DRIVE_TOKEN >/dev/null 2>&1; then

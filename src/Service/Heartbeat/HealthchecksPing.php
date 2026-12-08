@@ -16,7 +16,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * Ein fehlgeschlagener Ping wird nicht wiederholt, nur gewarnt: Der nächste Heartbeat
  * pingt fünf Minuten später ohnehin wieder, und healthchecks.io meldet sich erst nach
  * der dort eingestellten Karenzzeit. Die URL enthält die geheime Check-ID und steht
- * deshalb nie im Log.
+ * deshalb nie in der Warnung: Jede URL in der Fehlermeldung wird durch Schema und Host
+ * ersetzt, auch wenn der HTTP-Client sie anders schreibt als in HEARTBEAT_PING_URL (#84).
+ * Für die Einträge des HTTP-Clients selbst sorgt der PingUrlMaskierenProcessor.
  */
 #[AsAlias(HeartbeatPing::class)]
 final readonly class HealthchecksPing implements HeartbeatPing
@@ -65,7 +67,7 @@ final readonly class HealthchecksPing implements HeartbeatPing
     {
         $this->logger->warning('Ping an healthchecks.io ({ziel}) fehlgeschlagen: {fehler}', [
             'ziel' => $this->ziel(),
-            'fehler' => str_replace($this->url, $this->ziel(), $fehler),
+            'fehler' => preg_replace('~[a-z][a-z0-9+.-]*://[^\s"\']*~i', $this->ziel(), $fehler) ?? '(Fehlermeldung nicht lesbar)',
         ]);
     }
 
