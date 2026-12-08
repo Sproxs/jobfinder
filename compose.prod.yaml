@@ -1,0 +1,123 @@
+# Produktion: fertiges Image aus der GitHub Container Registry, davor Caddy für HTTPS.
+# Alle Werte und Secrets stehen in .env.local neben dieser Datei (README, Abschnitt „Produktion“).
+# Aufruf immer mit beiden Dateien, z. B.:
+#   export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
+#   docker compose up -d
+# COMPOSE_ENV_FILES (oder --env-file) liefert die Werte für ${…} in dieser Datei,
+# env_file reicht sie an app, worker und scheduler weiter.
+
+name: jobfinder
+
+# Docker-Logs rotieren: höchstens 3 Dateien à 10 MB pro Container
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# Gemeinsame Einstellungen für app, worker und scheduler: dasselbe Image, keine eingebundenen Dateien
+x-app: &app
+  <<: *logging
+  image: ${JOBFINDER_IMAGE:-ghcr.io/sproxs/jobfinder}:${JOBFINDER_IMAGE_TAG:-main}
+  restart: unless-stopped
+  env_file:
+    - path: .env.local
+      required: true
+  environment:
+    # Aus den Werten in .env.local zusammengesetzt; ein DATABASE_URL in .env.local gilt nicht.
+    # Das Passwort steht unverändert in der URL, deshalb nur Zeichen ohne Sonderbedeutung
+    # (z. B. aus: openssl rand -hex 32).
+    DATABASE_URL: postgresql://${POSTGRES_USER:-jobfinder}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env.local}@db:5432/${POSTGRES_DB:-jobfinder}?serverVersion=18&charset=utf8
+    # Für absolute URLs außerhalb von Anfragen (Konsole, Mails)
+    DEFAULT_URI: https://${JOBFINDER_DOMAIN:?JOBFINDER_DOMAIN fehlt in .env.local}
+    # Caddy erreicht app über das Docker-Netz; nur diese privaten Netze dürfen X-Forwarded-* setzen.
+    # app veröffentlicht keinen Port, von außen kommt also niemand direkt an.
+    TRUSTED_PROXIES: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+  volumes:
+    # Datenbank-Backups (app:backup, wöchentlich über den Scheduler)
+    - backups:/backups
+
+services:
+  # Holt und erneuert das Zertifikat (Let's Encrypt) für JOBFINDER_DOMAIN und leitet an app weiter.
+  # Einziger Dienst mit veröffentlichten Ports.
+  caddy:
+    <<: *logging
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      JOBFINDER_DOMAIN: ${JOBFINDER_DOMAIN:?JOBFINDER_DOMAIN fehlt in .env.local}
+      # Zusätzliche globale Caddy-Optionen, z. B. „local_certs“ für eine interne CA statt
+      # Let's Encrypt (CI-Smoke-Test) oder „email du@example.org“ für Hinweise von Let's Encrypt
+      CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      # Zertifikate und Schlüssel; geht es verloren, holt Caddy neue (Let's-Encrypt-Limits beachten)
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  app:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Verarbeitet die Messages im Transport async (Pipeline-Schritte, Heartbeat)
+  worker:
+    <<: *app
+    command: ["jobfinder-consume", "async"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Arbeitet den Zeitplan ab (src/Schedule.php) und reicht fällige Aufgaben an den Worker weiter
+  scheduler:
+    <<: *app
+    command: ["jobfinder-consume", "scheduler_default"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    <<: *logging
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-jobfinder}
+      POSTGRES_USER: ${POSTGRES_USER:-jobfinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env.local}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-d", "${POSTGRES_DB:-jobfinder}", "-U", "${POSTGRES_USER:-jobfinder}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    volumes:
+      - db_data:/var/lib/postgresql
+
+configs:
+  # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)
+  caddyfile:
+    content: |
+      {
+      	{$$CADDY_GLOBAL_OPTIONS}
+      }
+
+      {$$JOBFINDER_DOMAIN} {
+      	encode zstd gzip
+      	reverse_proxy app:80
+      }
+
+volumes:
+  db_data:
+  backups:
+  caddy_data:
+  caddy_config:

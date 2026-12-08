@@ -2,6 +2,13 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
+    # Hinter einem Reverse-Proxy (Caddy in compose.prod.yaml): Schema (https), Host und Client-IP
+    # kommen aus den X-Forwarded-Headern, aber nur von Adressen aus TRUSTED_PROXIES. Ohne das
+    # erzeugte Symfony http-URLs, setzte keine sicheren Cookies und drosselte Anmeldeversuche
+    # für alle Nutzer gemeinsam (alle Anfragen kämen von Caddys IP). Leer: keinem Proxy trauen.
+    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host']
+
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 

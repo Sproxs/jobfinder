@@ -4,6 +4,8 @@
 x-app: &app
   build:
     context: .
+    # Stufe für die Entwicklung; das Produktions-Image (Stufe prod) nutzt compose.prod.yaml
+    target: dev
     args:
       UID: ${APP_UID:-1000}
       GID: ${APP_GID:-1000}

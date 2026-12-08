@@ -166,3 +166,148 @@ jobs:
       - name: Aufräumen
         if: always()
         run: docker compose down -v
+
+  prod:
+    name: Produktions-Image Smoke-Test
+    runs-on: ubuntu-latest
+
+    env:
+      # Wie auf dem Server: compose.prod.yaml mit den Werten aus .env.local
+      COMPOSE_FILE: compose.prod.yaml
+      COMPOSE_ENV_FILES: .env.local
+      DOMAIN: jobfinder.test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Produktions-Image bauen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: prod
+          platforms: linux/amd64
+          load: true
+          tags: jobfinder:ci
+          cache-from: type=gha,scope=prod
+          cache-to: type=gha,scope=prod,mode=max
+
+      - name: Inhalt des Images
+        # Code, vendor ohne Dev-Pakete, kompilierte Assets, APP_ENV=prod, kein Composer, keine Secrets
+        run: |
+          docker run --rm jobfinder:ci sh -euxc '
+            test "$APP_ENV" = prod && test "$APP_DEBUG" = 0
+            test -f vendor/autoload_runtime.php && test -f public/assets/manifest.json
+            test ! -e vendor/phpunit && test ! -e tests && test ! -e .env.local
+            if command -v composer; then exit 1; fi
+            test "$(stat -c %U src)" = root && test "$(stat -c %U var)" = www-data
+          '
+          docker run --rm -u www-data jobfinder:ci bin/console about | tee about.txt
+          grep -E 'Environment +prod' about.txt
+          grep -E 'Debug +false' about.txt
+          if docker image inspect -f '{{json .Config.Env}}' jobfinder:ci | grep -E 'APP_SECRET|POSTGRES_PASSWORD|DATABASE_URL'; then exit 1; fi
+
+      - name: .env.local wie auf dem Server
+        # Caddy nimmt hier seine interne CA statt Let's Encrypt (local_certs)
+        run: |
+          cat > .env.local <<EOF
+          APP_SECRET=$(openssl rand -hex 16)
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          JOBFINDER_DOMAIN=$DOMAIN
+          JOBFINDER_IMAGE=jobfinder
+          JOBFINDER_IMAGE_TAG=ci
+          CADDY_GLOBAL_OPTIONS=local_certs
+          EOF
+
+      - name: Nur Caddy veröffentlicht Ports, alle Logs werden rotiert
+        run: |
+          docker compose config --format json > config.json
+          test "$(jq -r '.services | to_entries[] | select(.value.ports) | .key' config.json)" = caddy
+          jq -e '[.services[].logging.options."max-size"] | length == 5 and all(. == "10m")' config.json
+          test "$(jq '[.services[] | select(.build or .volumes[]?.type == "bind")] | length' config.json)" = 0
+
+      - name: Container starten
+        run: docker compose up -d --wait --wait-timeout 300
+
+      - name: Datenbank migrieren
+        run: docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+
+      - name: Anmeldeseite antwortet über Caddy per HTTPS
+        run: |
+          for i in $(seq 1 30); do
+            if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt; then break; fi
+            sleep 2
+          done
+          https() { curl -sS --cacert caddy-root.crt --resolve "$DOMAIN:443:127.0.0.1" "$@"; }
+          for i in $(seq 1 30); do
+            if https -f "https://$DOMAIN/anmelden" -o anmelden.html; then break; fi
+            sleep 2
+          done
+          grep -q '<h1>Jobfinder</h1>' anmelden.html
+          # Symfony erkennt HTTPS hinter Caddy (TRUSTED_PROXIES): absolute Weiterleitung auf https
+          test "$(https -o /dev/null -w '%{redirect_url}' "https://$DOMAIN/")" = "https://$DOMAIN/anmelden"
+          # Caddy leitet http auf https um
+          test "$(curl -sS --resolve "$DOMAIN:80:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "http://$DOMAIN/anmelden")" = "308 https://$DOMAIN/anmelden"
+          # Kompilierte Assets liefert Nginx aus public/assets
+          asset=$(grep -o '/assets/[^"]*\.css' anmelden.html | head -n 1)
+          test -n "$asset"
+          https -f -o /dev/null "https://$DOMAIN$asset"
+
+      - name: Worker und Scheduler laufen
+        run: |
+          for dienst in worker scheduler; do
+            for i in $(seq 1 30); do
+              if docker compose logs --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
+              sleep 2
+            done
+            docker compose logs --no-log-prefix "$dienst" | grep 'Consuming messages from transport'
+            test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q "$dienst")")" = "true 0"
+          done
+          docker compose exec -T -u www-data app bin/console debug:scheduler | grep 'App\\Message\\Heartbeat'
+
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker compose logs
+
+      - name: Aufräumen
+        if: always()
+        run: docker compose down -v
+
+  publish:
+    name: Image in die Registry
+    # Nur auf main und nur, wenn alle Prüfungen grün sind
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, docker, prod]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Kurzen SHA ermitteln
+        id: sha
+        run: echo "kurz=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Bauen (aus dem Cache des Smoke-Tests) und pushen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: prod
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/sproxs/jobfinder:sha-${{ steps.sha.outputs.kurz }}
+            ghcr.io/sproxs/jobfinder:main
+          cache-from: type=gha,scope=prod
