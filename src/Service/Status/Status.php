@@ -37,6 +37,8 @@ final readonly class Status
         public ?\DateTimeImmutable $letzterDriveUpload,
         /** Eingerichtet und der letzte Upload-Versuch ist fehlgeschlagen */
         public bool $driveWarnung,
+        /** Laufender Image-Tag und Commit */
+        public Laufversion $version,
     ) {
     }
 }

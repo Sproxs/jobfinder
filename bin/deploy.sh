@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+#
+# Jobfinder: einen Stand auf dem Server ausrollen (Konzept § 4.10, ADR 0004, #69).
+#
+# Läuft AUF DEM SERVER als deploy, im Verzeichnis mit compose.prod.yaml und .env.local
+# (Standard /opt/jobfinder, anders mit JOBFINDER_DIR). Der Workflow „Deployment“ kopiert dieses
+# Skript nach jedem Merge auf main zusammen mit compose.prod.yaml dorthin und ruft es auf:
+#   /opt/jobfinder/deploy.sh sha-1a2b3c4
+#
+# Rollback auf einen früheren Stand: dasselbe mit einem älteren Tag (README, „Deployment“).
+# Migrations laufen dabei nicht zurück; dafür gibt es den Dump vor dem Deploy.
+#
+# Schritte, jeder bricht bei einem Fehler ab (Exit-Code ≠ 0):
+#   1. Dump der Datenbank nach /backups/vor-deploy-<Datum>-<Uhrzeit>.dump (Volume backups),
+#      die letzten 3 bleiben. Die wöchentlichen Backups und der Drive-Spiegel sehen nur
+#      jobfinder-*.dump und bleiben davon unberührt.
+#   2. Image <image>:<tag> ziehen
+#   3. Migrations mit dem neuen Image
+#   4. Tag in .env.local schreiben (JOBFINDER_IMAGE_TAG), app, worker und scheduler neu starten
+#   5. https://<JOBFINDER_DOMAIN>/anmelden prüfen (über 127.0.0.1, ohne Umweg über DNS)
+#
+# Nur für die CI: DEPLOY_PRUEF_CA=<Datei> nimmt für Schritt 5 diese CA (Caddy mit local_certs).
+
+set -Eeuo pipefail
+
+APP_DIR="${JOBFINDER_DIR:-/opt/jobfinder}"
+ENV_DATEI=.env.local
+DUMPS_BEHALTEN=3
+STANDARD_IMAGE=ghcr.io/sproxs/jobfinder
+
+AKTUELLER_SCHRITT="Vorbereitung"
+
+schritt() {
+  AKTUELLER_SCHRITT="$1"
+  printf '\n── %s\n' "$1"
+}
+ok() { printf '  ✓ %s\n' "$1"; }
+
+abbruch() {
+  local code="$1"
+  trap - ERR
+  printf '\n✗ Deployment abgebrochen im Schritt „%s“ (Exit-Code %s).\n' "$AKTUELLER_SCHRITT" "$code" >&2
+  printf '  Bis einschließlich Schritt 3 läuft der vorherige Stand unverändert weiter.\n' >&2
+  exit "$code"
+}
+trap 'abbruch $?' ERR
+
+fehler() {
+  printf '  ✗ %s\n' "$1" >&2
+  abbruch 1
+}
+
+compose() {
+  docker compose "$@"
+}
+
+# Wert aus .env.local (letzte Zeile gewinnt, wie bei Compose); leer, wenn nicht gesetzt
+env_wert() {
+  local zeile
+  zeile=$(grep "^${1}=" "$ENV_DATEI" | tail -n 1) || true
+  printf '%s' "${zeile#*=}"
+}
+
+# Setzt KEY=WERT in .env.local (ersetzt eine vorhandene Zeile), Rechte bleiben 600
+env_setzen() {
+  local tmp
+  tmp=$(mktemp "$APP_DIR/.env.local.XXXXXX")
+  grep -v "^${1}=" "$ENV_DATEI" > "$tmp" || true
+  printf '%s=%s\n' "$1" "$2" >> "$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$ENV_DATEI"
+}
+
+TAG="${1:-}"
+if [[ -z "$TAG" || "$TAG" == -h || "$TAG" == --help ]]; then
+  sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+fi
+# Grammatik eines Docker-Tags; schließt auch Leerzeichen und Shell-Sonderzeichen aus
+[[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || fehler "Ungültiger Image-Tag: $TAG (erwartet z. B. sha-1a2b3c4)."
+
+cd "$APP_DIR" || fehler "$APP_DIR fehlt (erst bin/wizard-server.sh ausführen)."
+[[ -f compose.prod.yaml ]] || fehler "$APP_DIR/compose.prod.yaml fehlt."
+[[ -f "$ENV_DATEI" ]] || fehler "$APP_DIR/$ENV_DATEI fehlt."
+export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES="$ENV_DATEI"
+
+DOMAIN=$(env_wert JOBFINDER_DOMAIN)
+[[ -n "$DOMAIN" ]] || fehler "JOBFINDER_DOMAIN fehlt in $ENV_DATEI."
+IMAGE=$(env_wert JOBFINDER_IMAGE)
+IMAGE="${IMAGE:-$STANDARD_IMAGE}"
+VORHER=$(env_wert JOBFINDER_IMAGE_TAG)
+
+# Nie zwei Deployments gleichzeitig (Workflow und Aufruf von Hand); das zweite wartet bis zu 10 Minuten
+exec 9>"$APP_DIR/.deploy.lock"
+flock -w 600 9 || fehler "Ein anderes Deployment läuft seit über 10 Minuten; abgebrochen."
+
+printf 'Deployment von %s:%s (bisher: %s) in %s\n' "$IMAGE" "$TAG" "${VORHER:-main}" "$APP_DIR"
+
+# ── 1 ──────────────────────────────────────────────────────────────────────
+schritt "1/5 Dump vor dem Deploy"
+compose up -d --wait --wait-timeout 120 db
+DUMP="vor-deploy-$(date +%Y-%m-%d-%H%M%S).dump"
+# Im Container db: pg_dump passt dort immer zur Version des Servers. Die Datei bekommt den Besitzer
+# des Verzeichnisses (www-data der App), damit app:backup:wiederherstellen sie lesen kann.
+# Die $-Ausdrücke expandiert erst die Shell im Container.
+# shellcheck disable=SC2016
+compose exec -T db sh -euc '
+  ziel="/backups/$1"
+  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f "$ziel.tmp"
+  chown "$(stat -c %u:%g /backups)" "$ziel.tmp"
+  chmod 600 "$ziel.tmp"
+  mv "$ziel.tmp" "$ziel"
+  ls -1 /backups | grep -E "^vor-deploy-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.dump$" | sort -r | tail -n "+$(($2 + 1))" \
+    | while read -r alt; do rm -f "/backups/$alt"; echo "  - alter Dump gelöscht: $alt"; done
+' sh "$DUMP" "$DUMPS_BEHALTEN"
+ok "/backups/$DUMP (die letzten $DUMPS_BEHALTEN bleiben)"
+
+# ── 2 ──────────────────────────────────────────────────────────────────────
+schritt "2/5 Image ziehen"
+# Ein Wert aus der Umgebung geht bei Compose dem aus .env.local vor
+JOBFINDER_IMAGE_TAG="$TAG" compose pull --quiet app worker scheduler
+ok "$IMAGE:$TAG"
+
+# ── 3 ──────────────────────────────────────────────────────────────────────
+schritt "3/5 Migrations"
+# Mit dem neuen Image, bevor es live geht: Scheitert eine Migration, läuft der alte Stand weiter
+JOBFINDER_IMAGE_TAG="$TAG" compose run --rm --no-deps -T -u www-data app \
+  bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+ok "Datenbank auf dem Stand von $TAG"
+
+# ── 4 ──────────────────────────────────────────────────────────────────────
+schritt "4/5 app, worker und scheduler neu starten"
+env_setzen JOBFINDER_IMAGE_TAG "$TAG"
+ok "JOBFINDER_IMAGE_TAG=$TAG in $ENV_DATEI"
+compose up -d --wait --wait-timeout 300
+for dienst in app worker scheduler; do
+  id=$(compose ps -q "$dienst")
+  [[ -n "$id" ]] || fehler "$dienst läuft nicht."
+  read -r laeuft image < <(docker inspect -f '{{.State.Running}} {{.Config.Image}}' "$id")
+  [[ "$laeuft" == true ]] || fehler "$dienst läuft nicht."
+  [[ "$image" == "$IMAGE:$TAG" ]] || fehler "$dienst läuft mit $image statt $IMAGE:$TAG."
+  ok "$dienst läuft mit $IMAGE:$TAG"
+done
+
+# ── 5 ──────────────────────────────────────────────────────────────────────
+schritt "5/5 Anmeldeseite prüfen"
+curl_optionen=(-fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1")
+if [[ -n "${DEPLOY_PRUEF_CA:-}" ]]; then
+  curl_optionen+=(--cacert "$DEPLOY_PRUEF_CA")
+fi
+for versuch in $(seq 1 36); do
+  if curl "${curl_optionen[@]}" "https://$DOMAIN/anmelden" 2>/dev/null | grep -q '<h1>Jobfinder</h1>'; then
+    ok "https://$DOMAIN/anmelden antwortet"
+    printf '\n✓ Deployment von %s fertig.\n' "$TAG"
+    exit 0
+  fi
+  (( versuch == 36 )) || sleep 5
+done
+compose logs --tail 30 app caddy >&2 || true
+fehler "https://$DOMAIN/anmelden antwortet nach 3 Minuten nicht (Logs von app und caddy oben)."

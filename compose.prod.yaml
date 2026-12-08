@@ -34,6 +34,8 @@ x-app: &app
     # Caddy erreicht app über das Docker-Netz; nur diese privaten Netze dürfen X-Forwarded-* setzen.
     # app veröffentlicht keinen Port, von außen kommt also niemand direkt an.
     TRUSTED_PROXIES: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    # Laufender Image-Tag für die Statusseite; bin/deploy.sh schreibt ihn in .env.local
+    JOBFINDER_IMAGE_TAG: ${JOBFINDER_IMAGE_TAG:-main}
   volumes:
     # Datenbank-Backups (app:backup, wöchentlich über den Scheduler)
     - backups:/backups
@@ -102,6 +104,8 @@ services:
       start_period: 30s
     volumes:
       - db_data:/var/lib/postgresql
+      # Für den Dump vor jedem Deploy (bin/deploy.sh): pg_dump in der Version des Servers
+      - backups:/backups
 
 configs:
   # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)

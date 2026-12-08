@@ -194,8 +194,10 @@ finish() {
 #
 # Hier gespeichert (nichts Geheimes): Server-Adresse, Domain, SSH-Key, GitHub-Name in
 # var/wizard-server.env. Alle Secrets entstehen auf dem Server oder gehen direkt dorthin.
+# Ausnahme: der Deploy-Key für GitHub Actions (var/deploy-key, nur für dich lesbar), damit ein
+# neuer Lauf denselben Key nimmt. Sobald er als GitHub-Secret gespeichert ist, darfst du ihn löschen.
 
-TOTAL_STAGES=10
+TOTAL_STAGES=11
 
 PROJEKT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$PROJEKT"
@@ -409,7 +411,9 @@ say "und Setup-Token entstehen auf dem Server und bleiben bei einem neuen Lauf, 
 einrichten app-verzeichnis
 printf 'JOBFINDER_DOMAIN=%s\n' "$JOBFINDER_DOMAIN" | einrichten env-setzen
 fern_daten "cat > $APP_DIR/compose.prod.yaml" < compose.prod.yaml
-printf '  %s✓ compose.prod.yaml aus diesem Projektordner kopiert%s\n' "$GREEN" "$RESET"
+# Für Rollbacks von Hand; das Deployment bringt bei jedem Lauf die aktuelle Fassung mit
+fern_daten "cat > $APP_DIR/deploy.sh && chmod 755 $APP_DIR/deploy.sh" < bin/deploy.sh
+printf '  %s✓ compose.prod.yaml und deploy.sh aus diesem Projektordner kopiert%s\n' "$GREEN" "$RESET"
 pause "Weiter mit Enter."
 
 # ── 7 ─────────────────────────────────────────────────────────────────────
@@ -491,6 +495,59 @@ fi
 pause "Weiter mit Enter."
 
 # ── 10 ────────────────────────────────────────────────────────────────────
+stage "Automatisches Deployment"
+say "Nach jedem Merge auf main mit grüner CI rollt GitHub den neuen Stand per SSH aus"
+say "(Workflow Deployment, README). Dafür bekommt GitHub einen eigenen SSH-Key nur für deploy,"
+say "ohne Terminal und ohne Weiterleitungen (restrict)."
+DEPLOY_KEY=var/deploy-key
+if [[ -f "$DEPLOY_KEY" && -f "$DEPLOY_KEY.pub" ]]; then
+  printf '  %s✓ Deploy-Key %s gibt es schon%s\n' "$GREEN" "$DEPLOY_KEY" "$RESET"
+else
+  ssh-keygen -q -t ed25519 -N '' -C "jobfinder-deploy@github-actions" -f "$DEPLOY_KEY"
+  printf '  %s✓ Deploy-Key %s erzeugt (ohne Passphrase, GitHub muss ihn ohne Rückfrage nutzen)%s\n' "$GREEN" "$DEPLOY_KEY" "$RESET"
+fi
+chmod 600 "$DEPLOY_KEY"
+einrichten deploy-key "$(head -n 1 "$DEPLOY_KEY.pub")"
+
+# Host-Keys über die bestehende Verbindung, deren Host-Key ssh schon geprüft hat
+# shellcheck disable=SC2016
+deploy_known_hosts=$(fern 'for datei in /etc/ssh/ssh_host_*_key.pub; do cut -d" " -f1,2 "$datei"; done' \
+  | sed "s/^/$SERVER_ADRESSE /")
+[[ -n "$deploy_known_hosts" ]] || { warn "Host-Keys des Servers nicht lesbar."; exit 1; }
+known_hosts_datei=$(mktemp)
+printf '%s\n' "$deploy_known_hosts" > "$known_hosts_datei"
+if ssh -i "$DEPLOY_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+     -o UserKnownHostsFile="$known_hosts_datei" -o ConnectTimeout=15 \
+     "deploy@$SERVER_ADRESSE" 'docker compose version' </dev/null >/dev/null 2>&1; then
+  printf '  %s✓ Anmeldung mit dem Deploy-Key und nur diesen Host-Keys klappt%s\n' "$GREEN" "$RESET"
+else
+  rm -f "$known_hosts_datei"
+  warn "Anmeldung mit dem Deploy-Key klappt nicht. Ausgabe oben prüfen und den Wizard neu starten."
+  exit 1
+fi
+rm -f "$known_hosts_datei"
+
+printf '\n'
+say "Diese drei GitHub-Secrets braucht der Workflow (Repository → Settings → Secrets and variables"
+say "→ Actions → New repository secret). Fehlen sie, überspringt er das Deployment mit einem Hinweis."
+printf '\n  %sDEPLOY_HOST%s\n%s\n' "$BOLD" "$RESET" "$SERVER_ADRESSE"
+printf '\n  %sDEPLOY_KNOWN_HOSTS%s\n%s\n' "$BOLD" "$RESET" "$deploy_known_hosts"
+printf '\n  %sDEPLOY_SSH_KEY%s (der ganze Inhalt von %s, samt BEGIN- und END-Zeile)\n' "$BOLD" "$RESET" "$DEPLOY_KEY"
+cat "$DEPLOY_KEY"
+printf '\n'
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 \
+   && confirm "gh ist angemeldet. Die drei Secrets jetzt mit gh im Repository setzen?"; then
+  set_secret DEPLOY_HOST "$SERVER_ADRESSE"
+  set_secret DEPLOY_KNOWN_HOSTS "$deploy_known_hosts"
+  set_secret DEPLOY_SSH_KEY "$(cat "$DEPLOY_KEY")"
+else
+  open_url "https://github.com/Sproxs/jobfinder/settings/secrets/actions"
+  step "Lege die drei Secrets mit genau diesen Namen und Werten an."
+fi
+note "Prüfen: Actions → Deployment → Run workflow mit dem laufenden Tag (Statusseite) oder sha-<kurzer SHA>."
+pause "Weiter mit Enter."
+
+# ── 11 ────────────────────────────────────────────────────────────────────
 stage "Erste Registrierung"
 setup_token=$(fern "grep '^REGISTRIERUNG_SETUP_TOKEN=' $APP_DIR/.env.local | cut -d= -f2-")
 say "Wer sich als Erster registriert, wird Admin, und nur mit diesem Setup-Token:"

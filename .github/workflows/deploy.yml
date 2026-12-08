@@ -1,0 +1,76 @@
+name: Deployment
+
+# Rollt nach jedem grünen CI-Lauf auf main das neue Image auf den Server aus (Konzept § 4.10,
+# ADR 0004). Von Hand (Actions → Deployment → Run workflow) mit einem wählbaren Image-Tag,
+# z. B. für ein Rollback. Nie für Pull Requests. Ablauf auf dem Server: bin/deploy.sh.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Image-Tag aus der Registry, z. B. sha-1a2b3c4 (ein älterer Tag setzt zurück)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Nie zwei Deployments gleichzeitig; ein laufendes wird nicht abgebrochen
+concurrency:
+  group: deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deployment auf den Server
+    # Automatisch nur nach einem erfolgreichen CI-Lauf für einen Push auf main,
+    # von Hand nur vom Branch main aus
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_branch == 'main')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Deploy-Skript und compose.prod.yaml vom Stand, der ausgerollt wird
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Image-Tag bestimmen
+        id: tag
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          EINGABE: ${{ inputs.image_tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "tag=$EINGABE" >> "$GITHUB_OUTPUT"
+            echo "anlass=manuell" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "tag=sha-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "anlass=automatisch" >> "$GITHUB_OUTPUT"
+          # Ist main inzwischen weiter, kommt dessen Deployment ohnehin; ein älterer Stand
+          # soll den Server nicht zurückdrehen, wenn seine CI später fertig wird.
+          neuester=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$neuester" != "$HEAD_SHA" ]; then
+            echo "::notice title=Deployment übersprungen::main ist schon bei ${neuester::7}, ${HEAD_SHA::7} wird nicht mehr ausgerollt."
+            echo "ueberspringen=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Auf dem Server ausrollen
+        if: steps.tag.outputs.ueberspringen != '1'
+        env:
+          ANLASS: ${{ steps.tag.outputs.anlass }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        # Der Tag kommt als Umgebungsvariable, nie direkt in den Befehl (Eingabe von Hand)
+        run: .github/ci/deploy-ausloesen.sh "$TAG"

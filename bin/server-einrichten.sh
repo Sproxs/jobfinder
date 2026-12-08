@@ -18,6 +18,7 @@
 #   docker                       Docker Engine mit Compose-Plugin aus dem Repository von Docker
 #   firewall                     ufw: nur 22, 80, 443 eingehend
 #   ssh-absichern                Anmeldung nur per Key, kein root
+#   deploy-key "<öffentlicher Key>"  Deploy-Key für GitHub Actions bei deploy eintragen (restrict)
 #   app-verzeichnis              /opt/jobfinder mit .env.local (Rechte 600) und erzeugten Secrets
 #   env-setzen                   KEY=WERT-Zeilen von stdin in /opt/jobfinder/.env.local übernehmen
 #   env-hat KEY                  Exit 0, wenn KEY in .env.local einen Wert hat
@@ -131,6 +132,26 @@ schritt_nutzer() {
   else
     printf '%s\n' "$key" >> "$keys"
     neu "SSH-Key für $NUTZER eingetragen"
+  fi
+  chown "$NUTZER:$NUTZER" "$keys"
+  chmod 0600 "$keys"
+}
+
+# Deploy-Key für den Workflow „Deployment“ (#69). restrict: kein Terminal, keine Weiterleitungen;
+# Befehle wie deploy.sh gehen weiter.
+schritt_deploy_key() {
+  local key="${1:-}"
+  [[ "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ .*)?$ ]] || fehler "Öffentlicher Deploy-Key fehlt oder ist kein ed25519-Key."
+  local home keys eintrag
+  home=$(getent passwd "$NUTZER" | cut -d: -f6) || fehler "Nutzer $NUTZER fehlt, erst den Schritt nutzer ausführen."
+  keys="$home/.ssh/authorized_keys"
+  [[ -f "$keys" ]] || fehler "$keys fehlt, erst den Schritt nutzer ausführen."
+  eintrag="restrict $key"
+  if grep -qxF "$eintrag" "$keys"; then
+    ok "Deploy-Key ist für $NUTZER eingetragen"
+  else
+    printf '%s\n' "$eintrag" >> "$keys"
+    neu "Deploy-Key für $NUTZER eingetragen (restrict)"
   fi
   chown "$NUTZER:$NUTZER" "$keys"
   chmod 0600 "$keys"
@@ -371,6 +392,7 @@ main() {
     pakete)          schritt_pakete ;;
     zeitzone)        schritt_zeitzone ;;
     nutzer)          schritt_nutzer "${1:-}" ;;
+    deploy-key)      schritt_deploy_key "${1:-}" ;;
     swap)            schritt_swap ;;
     updates)         schritt_updates ;;
     docker)          schritt_docker ;;
