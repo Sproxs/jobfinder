@@ -9,7 +9,9 @@ use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
+use App\Service\Backup\DriveSpiegel;
 use App\Service\Heartbeat\HeartbeatPing;
+use App\Tests\DriveSpiegelAttrappe;
 use App\Tests\HeartbeatPingAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
@@ -203,7 +205,68 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorTextContains('#scheduler .ping', 'nicht eingerichtet');
     }
 
-    private function backupAnlegen(string $gestartet, int $groesse = 1024, ?string $fehler = null): void
+    public function testOhneDriveWerteInDerUmgebungIstGoogleDriveNichtEingerichtet(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#backup .drive', 'Google Drive nicht eingerichtet');
+        self::assertSelectorNotExists('#backup .drive .fehler');
+    }
+
+    public function testZeigtDenLetztenUploadNachGoogleDrive(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->backupAnlegen('2026-11-22 03:00:00', driveHochgeladen: '2026-11-22 03:04:00');
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#backup .drive', 'Google Drive: zuletzt hochgeladen am 22.11.2026 03:04');
+        self::assertSelectorNotExists('#backup .drive .fehler');
+    }
+
+    public function testEingerichtetOhneUploadGibtEinenHinweis(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#backup .drive', 'noch nichts hochgeladen');
+        self::assertSelectorNotExists('#backup .drive .fehler');
+    }
+
+    public function testEinFehlgeschlagenerUploadStehtRotMitDemLetztenErfolgreichen(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->backupAnlegen('2026-11-15 03:00:00', driveHochgeladen: '2026-11-15 03:04:00');
+        $this->backupAnlegen('2026-11-22 03:00:00', driveFehler: 'googleapi: Error 401: Invalid Credentials');
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#backup .drive .fehler', 'Upload nach Google Drive nach dem Backup vom 22.11.2026 03:00 Uhr fehlgeschlagen');
+        self::assertSelectorTextContains('#backup .drive', 'googleapi: Error 401: Invalid Credentials');
+        self::assertSelectorTextContains('#backup .drive', 'Letzter erfolgreicher Upload: 15.11.2026 03:04');
+        // das Backup selbst ist in Ordnung
+        self::assertSelectorNotExists('#backup > .fehler');
+    }
+
+    public function testEinFehlgeschlagenerUploadOhneFruehereUploads(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->backupAnlegen('2026-11-22 03:00:00', driveFehler: 'kaputt');
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorExists('#backup .drive .fehler');
+        self::assertSelectorTextContains('#backup .drive', 'Noch kein erfolgreicher Upload nach Google Drive');
+    }
+
+    private function backupAnlegen(string $gestartet, int $groesse = 1024, ?string $fehler = null, ?string $driveHochgeladen = null, ?string $driveFehler = null): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $start = new \DateTimeImmutable($gestartet);
@@ -212,6 +275,12 @@ final class StatusControllerTest extends WebTestCase
             $lauf->erfolgreichBeenden($start->modify('+1 minute'), $groesse);
         } else {
             $lauf->fehlgeschlagenBeenden($start->modify('+1 minute'), $fehler);
+        }
+        if (null !== $driveHochgeladen) {
+            $lauf->driveHochgeladen(new \DateTimeImmutable($driveHochgeladen));
+        }
+        if (null !== $driveFehler) {
+            $lauf->driveFehlgeschlagen($driveFehler);
         }
         $em->persist($lauf);
         $em->flush();

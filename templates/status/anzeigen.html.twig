@@ -52,7 +52,24 @@
             {% if backup and backup.istErfolgreich() and status.backupWarnung %}
                 <p class="hinweis fehler">Das letzte Backup ist älter als {{ backup_tage }} Tage. Laufen <code>scheduler</code> und <code>worker</code>?</p>
             {% endif %}
-            <p class="gedaempft">Nächstes Backup: {{ status.naechstesBackup|date('d.m.Y H:i') }} Uhr. Sofort sichern mit <code>app:backup</code>, wiederherstellen mit <code>app:backup:wiederherstellen</code> (siehe README).</p>
+            <div class="drive">
+                {% if not status.driveEingerichtet %}
+                    <p class="gedaempft">Google Drive nicht eingerichtet (<code>BACKUP_DRIVE_*</code> in <code>.env.local</code> ist leer, siehe README). Die Backups liegen nur auf diesem Rechner.</p>
+                {% elseif status.driveWarnung %}
+                    <p class="hinweis fehler">Upload nach Google Drive nach dem Backup vom {{ status.letzterDriveVersuch.gestartet|date('d.m.Y H:i') }} Uhr fehlgeschlagen.</p>
+                    <p class="fehlertext">{{ status.letzterDriveVersuch.driveFehler }}</p>
+                    {% if status.letzterDriveUpload %}
+                        <p>Letzter erfolgreicher Upload: {{ status.letzterDriveUpload|date('d.m.Y H:i') }} Uhr</p>
+                    {% else %}
+                        <p>Noch kein erfolgreicher Upload nach Google Drive.</p>
+                    {% endif %}
+                {% elseif status.letzterDriveUpload %}
+                    <p>Google Drive: zuletzt hochgeladen am {{ status.letzterDriveUpload|date('d.m.Y H:i') }} Uhr, verschlüsselt.</p>
+                {% else %}
+                    <p class="gedaempft">Google Drive: eingerichtet, noch nichts hochgeladen. Der Upload folgt nach dem nächsten Backup.</p>
+                {% endif %}
+            </div>
+            <p class="gedaempft">Nächstes Backup: {{ status.naechstesBackup|date('d.m.Y H:i') }} Uhr. Sofort sichern mit <code>app:backup</code>, wiederherstellen mit <code>app:backup:wiederherstellen</code>, aus Google Drive holen mit <code>app:backup:aus-drive</code> (siehe README).</p>
         </section>
     </div>
 

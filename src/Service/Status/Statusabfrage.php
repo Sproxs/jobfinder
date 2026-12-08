@@ -10,6 +10,7 @@ use App\Repository\BackupLaufRepository;
 use App\Repository\EinstellungRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Scheduler\Wochentermin;
+use App\Service\Backup\DriveSpiegel;
 use App\Service\Heartbeat\HeartbeatPing;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -35,6 +36,7 @@ final readonly class Statusabfrage
         #[Autowire(service: 'messenger.transport.failed')]
         private MessageCountAwareInterface $failureTransport,
         private HeartbeatPing $heartbeatPing,
+        private DriveSpiegel $drive,
         private ClockInterface $uhr,
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan,
@@ -45,6 +47,8 @@ final readonly class Statusabfrage
     {
         $letzterHeartbeat = $this->letzterHeartbeat();
         $letztesBackup = $this->backuplaeufe->letzter();
+        $driveEingerichtet = $this->drive->istEingerichtet();
+        $letzterDriveVersuch = $driveEingerichtet ? $this->backuplaeufe->letzterDriveVersuch() : null;
 
         return new Status(
             $this->quellenlaeufe->letzte(self::ANZAHL_QUELLENLAEUFE),
@@ -57,6 +61,10 @@ final readonly class Statusabfrage
             null === $letztesBackup || $letztesBackup->istErfolgreich() ? $letztesBackup : $this->backuplaeufe->letzterErfolgreicher(),
             null !== $letztesBackup && $this->backupWarnung($letztesBackup),
             (new Wochentermin($this->backupZeitplan))->getNextRunDate($this->uhr->now()),
+            $driveEingerichtet,
+            $letzterDriveVersuch,
+            $driveEingerichtet ? $this->backuplaeufe->letzterDriveUpload()?->getDriveHochgeladen() : null,
+            null !== $letzterDriveVersuch?->getDriveFehler(),
         );
     }
 
