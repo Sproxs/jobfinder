@@ -251,7 +251,7 @@ Auf dem Server liegen nur `compose.prod.yaml` und `.env.local` nebeneinander. `.
 
 ```dotenv
 # Pflicht
-JOBFINDER_DOMAIN=jobfinder.dedyn.io
+JOBFINDER_DOMAIN=jobfinder-mk.de
 APP_SECRET=<openssl rand -hex 32>
 # Nur Buchstaben und Ziffern, es steht unverändert in der Datenbank-URL
 POSTGRES_PASSWORD=<openssl rand -hex 32>

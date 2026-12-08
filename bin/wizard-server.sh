@@ -387,7 +387,7 @@ pause "Weiter mit Enter."
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Domain und $APP_DIR"
-say "Unter dieser Domain ist der Jobfinder erreichbar (deSEC, #71), z. B. jobfinder.dedyn.io."
+say "Unter dieser Domain ist der Jobfinder erreichbar (#71), z. B. jobfinder-mk.de."
 say "Ihr DNS-Eintrag (A) muss auf $SERVER_ADRESSE zeigen, sonst bekommt Caddy kein Zertifikat."
 ask JOBFINDER_DOMAIN "Domain:"
 JOBFINDER_DOMAIN="${JOBFINDER_DOMAIN#https://}"
