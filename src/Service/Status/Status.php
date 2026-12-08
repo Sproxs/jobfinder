@@ -29,6 +29,14 @@ final readonly class Status
         public bool $backupWarnung,
         /** Nächster Termin laut BACKUP_ZEITPLAN */
         public \DateTimeImmutable $naechstesBackup,
+        /** Mindestens ein BACKUP_DRIVE_*-Wert gesetzt */
+        public bool $driveEingerichtet,
+        /** Die zuletzt gestartete Sicherung mit einem Upload-Versuch nach Google Drive */
+        public ?BackupLauf $letzterDriveVersuch,
+        /** Zeitpunkt des letzten erfolgreichen Uploads nach Google Drive */
+        public ?\DateTimeImmutable $letzterDriveUpload,
+        /** Eingerichtet und der letzte Upload-Versuch ist fehlgeschlagen */
+        public bool $driveWarnung,
     ) {
     }
 }

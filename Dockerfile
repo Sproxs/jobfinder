@@ -1,10 +1,17 @@
-# Ein Dockerfile, drei Stufen:
+# Ein Dockerfile, drei Stufen (dazu rclone, siehe unten):
 # - base:  PHP-FPM und Nginx, gestartet von Supervisor, samt Erweiterungen und PostgreSQL-Client
 # - prod:  Produktions-Image mit Code, vendor ohne Dev-Pakete und kompilierten Assets (compose.prod.yaml)
 # - dev:   Entwicklung mit eingebundenem Projektordner, composer install beim ersten Start (compose.yaml)
 # OPcache ist ab PHP 8.5 fest eingebaut und wird nicht extra installiert.
 # Dasselbe Image startet auch die Container `worker` und `scheduler` (jobfinder-consume);
 # pcntl braucht der Messenger, um bei `docker compose stop` die laufende Message noch abzuschließen.
+
+# rclone (mit crypt) spiegelt die Backups verschlüsselt nach Google Drive (Konzept § 4.9).
+# Feste Version; das offizielle Image enthält ein statisch gebautes Binary, das wir nur kopieren.
+# Beim Aktualisieren auch die CI prüfen (.github/workflows/ci.yml liest die Version hier aus).
+ARG RCLONE_VERSION=1.76.0
+FROM rclone/rclone:${RCLONE_VERSION} AS rclone
+
 FROM php:8.5-fpm-trixie AS base
 
 # PostgreSQL-Client (pg_dump/pg_restore für die Backups) aus dem offiziellen PGDG-Repository,
@@ -30,6 +37,7 @@ COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-jobfinder.ini
 COPY docker/nginx/default.conf /etc/nginx/sites-available/default
 COPY docker/supervisor/supervisord.conf /etc/supervisor/conf.d/jobfinder.conf
 COPY docker/consume.sh /usr/local/bin/jobfinder-consume
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 
 WORKDIR /app
 

@@ -13,7 +13,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final readonly class BackupAblage
 {
-    private const string MUSTER = '/^jobfinder-\d{4}-\d{2}-\d{2}-\d{6}\.dump$/';
+    /** Dateiname eines wöchentlichen Backups als regulärer Ausdruck ohne Anker und Begrenzer (auch für rclone) */
+    public const string NAMENSMUSTER = 'jobfinder-\d{4}-\d{2}-\d{2}-\d{6}\.dump';
+
+    private const string MUSTER = '/^'.self::NAMENSMUSTER.'$/';
 
     private string $verzeichnis;
 
@@ -34,11 +37,27 @@ final readonly class BackupAblage
      */
     public function neueDatei(\DateTimeImmutable $zeitpunkt): string
     {
+        return $this->verzeichnisAnlegen().'/'.self::dateiname($zeitpunkt);
+    }
+
+    /**
+     * Legt das Verzeichnis bei Bedarf an und gibt es zurück.
+     */
+    public function verzeichnisAnlegen(): string
+    {
         if (!is_dir($this->verzeichnis) && !@mkdir($this->verzeichnis, 0o775, true) && !is_dir($this->verzeichnis)) {
             throw new \RuntimeException(\sprintf('Backup-Verzeichnis %s lässt sich nicht anlegen.', $this->verzeichnis));
         }
 
-        return $this->verzeichnis.'/'.self::dateiname($zeitpunkt);
+        return $this->verzeichnis;
+    }
+
+    /**
+     * Ob der Name zum Muster der wöchentlichen Backups passt.
+     */
+    public static function istBackupName(string $datei): bool
+    {
+        return 1 === preg_match(self::MUSTER, $datei);
     }
 
     public static function dateiname(\DateTimeImmutable $zeitpunkt): string
@@ -59,7 +78,7 @@ final readonly class BackupAblage
 
         $dateien = array_values(array_filter(
             scandir($this->verzeichnis) ?: [],
-            fn (string $datei): bool => 1 === preg_match(self::MUSTER, $datei) && is_file($this->verzeichnis.'/'.$datei),
+            fn (string $datei): bool => self::istBackupName($datei) && is_file($this->verzeichnis.'/'.$datei),
         ));
         rsort($dateien, \SORT_STRING);
 

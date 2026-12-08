@@ -12,7 +12,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-#[AsCommand(name: 'app:backup', description: 'Sichert die Datenbank sofort (wie das wöchentliche Backup, die letzten 4 bleiben)')]
+#[AsCommand(name: 'app:backup', description: 'Sichert die Datenbank sofort (wie das wöchentliche Backup, die letzten 4 bleiben; falls eingerichtet auch in Google Drive)')]
 final class BackupCommand extends Command
 {
     public function __construct(
@@ -33,7 +33,19 @@ final class BackupCommand extends Command
             return Command::FAILURE;
         }
 
-        $io->success(\sprintf('Backup %s erstellt (%s).', $lauf->getDatei(), Dateigroesse::lesbar($lauf->getGroesse() ?? 0)));
+        $meldung = \sprintf('Backup %s erstellt (%s).', $lauf->getDatei(), Dateigroesse::lesbar($lauf->getGroesse() ?? 0));
+
+        if (null !== $lauf->getDriveFehler()) {
+            $io->error($meldung.' Der Upload nach Google Drive ist fehlgeschlagen, lokal bleibt alles erhalten: '.$lauf->getDriveFehler());
+
+            return Command::FAILURE;
+        }
+
+        if (null !== $lauf->getDriveHochgeladen()) {
+            $meldung .= ' Verschlüsselt nach Google Drive hochgeladen.';
+        }
+
+        $io->success($meldung);
 
         return Command::SUCCESS;
     }

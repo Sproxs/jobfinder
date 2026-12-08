@@ -11,10 +11,12 @@ use Symfony\Component\Clock\ClockInterface;
 
 /**
  * Erstellt eine Sicherung der Datenbank (Konzept § 4.9): Dump in die Backup-Ablage, Protokoll
- * als BackupLauf, danach nur die letzten 4 Dumps behalten.
+ * als BackupLauf, danach nur die letzten 4 Dumps behalten und, falls eingerichtet, die Dumps
+ * verschlüsselt nach Google Drive spiegeln (dort bleiben ebenfalls die letzten 4).
  *
  * Ein Fehlschlag wirft nicht, sondern steht im BackupLauf (und auf der Statusseite);
  * eine halb geschriebene Datei wird entfernt, alte Dumps bleiben dann alle erhalten.
+ * Ein fehlgeschlagener Upload löscht nichts, weder lokal noch in Drive.
  */
 final readonly class Sicherung
 {
@@ -23,6 +25,7 @@ final readonly class Sicherung
     public function __construct(
         private Datenbankdump $dump,
         private BackupAblage $ablage,
+        private DriveSpiegel $drive,
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
@@ -63,7 +66,30 @@ final readonly class Sicherung
             $this->logger->info('Altes Backup {datei} gelöscht', ['datei' => $geloescht]);
         }
 
+        $this->nachDriveSpiegeln($lauf);
+
         return $lauf;
+    }
+
+    private function nachDriveSpiegeln(BackupLauf $lauf): void
+    {
+        if (!$this->drive->istEingerichtet()) {
+            return;
+        }
+
+        try {
+            $this->drive->spiegeln(self::BEHALTEN);
+        } catch (\Throwable $e) {
+            $lauf->driveFehlgeschlagen($e->getMessage());
+            $this->speichern($lauf);
+            $this->logger->error('Upload nach Google Drive fehlgeschlagen: {fehler}', ['fehler' => $e->getMessage(), 'exception' => $e]);
+
+            return;
+        }
+
+        $lauf->driveHochgeladen($this->uhr->now());
+        $this->speichern($lauf);
+        $this->logger->info('Backups nach Google Drive gespiegelt');
     }
 
     private function speichern(BackupLauf $lauf): void

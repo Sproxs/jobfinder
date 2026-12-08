@@ -9,7 +9,9 @@ use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
+use App\Service\Backup\DriveSpiegel;
 use App\Service\Status\Statusabfrage;
+use App\Tests\DriveSpiegelAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -200,7 +202,69 @@ final class StatusabfrageTest extends KernelTestCase
         self::assertFalse($this->abfrage()->abfragen()->backupWarnung);
     }
 
-    private function backupAnlegen(string $gestartet, ?string $fehler = null): void
+    public function testOhneEingerichtetesDriveGibtEsKeineDriveAngaben(): void
+    {
+        $this->backupAnlegen('2026-11-22 03:00:00', driveFehler: 'alter Fehler');
+
+        $status = $this->abfrage()->abfragen();
+
+        self::assertFalse($status->driveEingerichtet);
+        self::assertNull($status->letzterDriveVersuch);
+        self::assertNull($status->letzterDriveUpload);
+        self::assertFalse($status->driveWarnung);
+    }
+
+    public function testEingerichtetOhneUploadIstKeineWarnung(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+
+        $status = $this->abfrage()->abfragen();
+
+        self::assertTrue($status->driveEingerichtet);
+        self::assertNull($status->letzterDriveUpload);
+        self::assertFalse($status->driveWarnung);
+    }
+
+    public function testErfolgreicherUploadIstInOrdnung(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+        $this->backupAnlegen('2026-11-15 03:00:00', driveHochgeladen: '2026-11-15 03:02:00');
+        $this->backupAnlegen('2026-11-22 03:00:00', driveHochgeladen: '2026-11-22 03:05:00');
+        $this->em->clear();
+
+        $status = $this->abfrage()->abfragen();
+
+        self::assertSame('2026-11-22 03:05', $status->letzterDriveUpload?->format('Y-m-d H:i'));
+        self::assertFalse($status->driveWarnung);
+    }
+
+    public function testFehlgeschlagenerUploadWirdMitDemLetztenErfolgreichenMarkiert(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+        $this->backupAnlegen('2026-11-15 03:00:00', driveHochgeladen: '2026-11-15 03:02:00');
+        $this->backupAnlegen('2026-11-22 03:00:00', driveFehler: 'googleapi: Error 401: Invalid Credentials');
+        // ein gescheitertes Backup danach versucht keinen Upload und ändert nichts an der Warnung
+        $this->backupAnlegen('2026-11-24 03:00:00', fehler: 'pg_dump: error');
+        $this->em->clear();
+
+        $status = $this->abfrage()->abfragen();
+
+        self::assertTrue($status->driveWarnung);
+        self::assertSame('googleapi: Error 401: Invalid Credentials', $status->letzterDriveVersuch?->getDriveFehler());
+        self::assertSame('2026-11-15 03:02', $status->letzterDriveUpload?->format('Y-m-d H:i'));
+    }
+
+    public function testEinErfolgreicherUploadNachEinemFehlerBeendetDieWarnung(): void
+    {
+        self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
+        $this->backupAnlegen('2026-11-15 03:00:00', driveFehler: 'kaputt');
+        $this->backupAnlegen('2026-11-22 03:00:00', driveHochgeladen: '2026-11-22 03:02:00');
+        $this->em->clear();
+
+        self::assertFalse($this->abfrage()->abfragen()->driveWarnung);
+    }
+
+    private function backupAnlegen(string $gestartet, ?string $fehler = null, ?string $driveHochgeladen = null, ?string $driveFehler = null): void
     {
         $start = new \DateTimeImmutable($gestartet, new \DateTimeZone('Europe/Berlin'));
         $lauf = new BackupLauf($start, 'jobfinder-'.$start->format('Y-m-d-His').'.dump');
@@ -208,6 +272,12 @@ final class StatusabfrageTest extends KernelTestCase
             $lauf->erfolgreichBeenden($start, 1024);
         } else {
             $lauf->fehlgeschlagenBeenden($start, $fehler);
+        }
+        if (null !== $driveHochgeladen) {
+            $lauf->driveHochgeladen(new \DateTimeImmutable($driveHochgeladen, new \DateTimeZone('Europe/Berlin')));
+        }
+        if (null !== $driveFehler) {
+            $lauf->driveFehlgeschlagen($driveFehler);
         }
         $this->em->persist($lauf);
         $this->em->flush();
