@@ -191,7 +191,7 @@ Auf dem Server läuft statt des Dev-Setups das fertige Produktions-Image (Stufe 
 - `ghcr.io/sproxs/jobfinder:sha-<kurzer SHA>`: ein Tag pro Commit auf `main`
 - `ghcr.io/sproxs/jobfinder:main`: immer der neueste Stand von `main`
 
-Das Paket ist privat wie das Repo. Zum Ziehen meldet sich der Server einmal mit einem Token an, das `read:packages` darf: `docker login ghcr.io -u <github-name>`.
+Das Paket ist privat wie das Repo. Zum Ziehen meldet sich der Server einmal mit einem Token an, das `read:packages` darf: `docker login ghcr.io -u <github-name>`. Einen neuen Server richtet der Wizard samt dieser Anmeldung ein (siehe „Server einrichten“).
 
 `compose.prod.yaml` startet:
 
@@ -251,6 +251,35 @@ docker build --target prod -t jobfinder:lokal .
 # im leeren Ordner, .env.local mit: JOBFINDER_DOMAIN=localhost, JOBFINDER_IMAGE=jobfinder, JOBFINDER_IMAGE_TAG=lokal, APP_SECRET, POSTGRES_PASSWORD
 docker compose -p jobfinder-prod -f compose.prod.yaml --env-file .env.local up -d
 ```
+
+## Server einrichten
+
+Einen frischen Debian-13-VPS (Konzept § 4.10) richtet der Wizard `bin/wizard-server.sh` ein und startet dort den Jobfinder zum ersten Mal. Er läuft auf deinem Rechner (Linux, macOS, WSL oder Git Bash) aus dem Projektordner und verbindet sich per SSH:
+
+```bash
+bin/wizard-server.sh
+```
+
+Vorher: VPS mit Debian 13 und deinem SSH-Key (#70) und ein DNS-Eintrag der Domain auf die IPv4 des Servers (#71). Ohne hinterlegten Key fragt der Wizard einmal nach dem root-Passwort und trägt den Key damit ein.
+
+Der Wizard führt in zehn Stages durch diese Teile und sagt bei jedem, was er tut:
+
+1. Voraussetzungen (`ssh`, `ssh-keygen`, `curl`) und SSH-Key auf deinem Rechner, Adresse des Servers
+2. **Grundeinrichtung:** Nutzer `deploy` mit sudo (ohne Passwort, Anmeldung nur per Key), 2 GB Swap, Zeitzone Europe/Berlin, automatische Sicherheitsupdates (`unattended-upgrades`), Docker Engine mit Compose-Plugin aus dem Repository von Docker, Firewall (`ufw`) eingehend nur für 22, 80 und 443
+3. **SSH absichern:** kein root-Login, keine Passwörter (`/etc/ssh/sshd_config.d/10-jobfinder.conf`); erst nachdem die Anmeldung als `deploy` geklappt hat, und nur nach Rückfrage
+4. **`/opt/jobfinder`** mit `compose.prod.yaml` aus dem Projektordner und `.env.local` (Rechte 600, gehört `deploy`). `APP_SECRET`, `POSTGRES_PASSWORD` und `REGISTRIERUNG_SETUP_TOKEN` entstehen auf dem Server. Der Wizard fragt nach der Domain, optional nach der Ping-URL von healthchecks.io und übernimmt die Drive-Werte aus `var/wizard-drive.env`, falls es sie gibt
+5. **Anmeldung bei ghcr.io** mit einem Token (classic), das nur `read:packages` darf; es geht direkt an `docker login` auf dem Server
+6. **Erster Start:** Image ziehen, alle Dienste starten, migrieren und `https://<domain>/anmelden` prüfen. Danach zeigt er das Setup-Token für die erste Registrierung
+
+Jeder Schritt prüft erst, ob er schon erledigt ist. Abbrechen und neu starten geht jederzeit, ein zweiter Lauf ändert nichts und erzeugt keine neuen Secrets. So lassen sich Ping-URL oder Drive-Werte auch später nachtragen: Wizard erneut ausführen. Auf deinem Rechner speichert er nur Nichtgeheimes (Adresse, Domain, Pfad des Keys, GitHub-Name) in `var/wizard-server.env`.
+
+Die Arbeit auf dem Server macht `bin/server-einrichten.sh`; der Wizard kopiert es nach `~/server-einrichten.sh` und ruft es Schritt für Schritt auf. Von Hand geht das auch, z. B. `sudo bash server-einrichten.sh app-verzeichnis`. Ohne Argument zeigt es alle Schritte. Die CI prüft beide Skripte mit ShellCheck und spielt die Schritte ohne systemd in einem frischen Debian-13-Container durch (`.github/ci/server-einrichten-test.sh`).
+
+Gut zu wissen:
+
+- Docker veröffentlicht Ports an `ufw` vorbei. Das ist unkritisch, solange wie in `compose.prod.yaml` nur Caddy Ports veröffentlicht (80, 443).
+- `deploy` ist in der Gruppe `docker` und hat damit ohnehin root-gleiche Rechte; geschützt ist der Server durch den SSH-Key. Geht er verloren, bleibt nur die Konsole im Server Control Panel von netcup.
+- Sicherheitsupdates spielt `unattended-upgrades` täglich ein, startet den Server aber nicht neu. Ein neuer Kernel wirkt erst nach `sudo reboot`; die Container starten danach von selbst.
 
 ## Prüfen
 

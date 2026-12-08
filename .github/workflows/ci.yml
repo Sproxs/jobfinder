@@ -274,6 +274,23 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  server:
+    name: Server-Skripte (ShellCheck, Debian 13)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: |
+          shellcheck --version
+          shellcheck bin/*.sh docker/*.sh .github/ci/*.sh
+
+      - name: Server-Einrichtung im frischen Debian-13-Container
+        # Die Schritte ohne systemd: Nutzer, Docker aus dem Repository von Docker, SSH-Konfiguration,
+        # /opt/jobfinder mit .env.local; zweiter Lauf ohne Änderung (bin/server-einrichten.sh)
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo debian:trixie bash .github/ci/server-einrichten-test.sh
+
   publish:
     name: Image in die Registry
     # Nur auf main und nur, wenn alle Prüfungen grün sind
