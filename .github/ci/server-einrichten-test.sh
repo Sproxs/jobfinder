@@ -88,6 +88,37 @@ pruefe "env-hat erkennt fehlende Werte" bash -c '! bash "$1" env-hat HEARTBEAT_P
 printf 'JOBFINDER_DOMAIN=jobfinder2.example.org\n' | bash "$SKRIPT" env-setzen
 pruefe "env-setzen ersetzt statt anzuhängen" bash -c '[[ "$(grep -c "^JOBFINDER_DOMAIN=" /opt/jobfinder/.env.local)" == 1 ]] && grep -qx "JOBFINDER_DOMAIN=jobfinder2.example.org" /opt/jobfinder/.env.local'
 
+echo '── Ping-URL (#84)'
+# ping-url-pruefen liest die URL von stdin; Exit 0 nur für eine gültige URL von healthchecks.io
+ping_url_gueltig() { printf '%s' "$1" | bash "$SKRIPT" ping-url-pruefen >/dev/null 2>&1; }
+ping_url_ungueltig() { ! ping_url_gueltig "$1"; }
+CHECK_ID=0b7a1c52-1d2f-4f0e-9a3b-6c4d5e6f7a8b
+pruefe "Check-ID gültig" ping_url_gueltig "https://hc-ping.com/$CHECK_ID"
+pruefe "Ping-Key mit Slug gültig" ping_url_gueltig 'https://hc-ping.com/fqOOd6-F4MMNuCEnzTU01w/jobfinder'
+pruefe "leer ungültig" ping_url_ungueltig ''
+for ungueltig in \
+  "http://hc-ping.com/$CHECK_ID" \
+  "https://hc-ping.com/" \
+  "https://example.org/$CHECK_ID" \
+  "https://hc-ping.com/$CHECK_ID https://hc-ping.com/$CHECK_ID" \
+  "https://hc-ping.com/${CHECK_ID}https://hc-ping.com/$CHECK_ID" \
+  "https://hc-ping.com/$CHECK_ID"$'\e[A' \
+  "https://hc-ping.com/$CHECK_ID"$'\e[A'"https://hc-ping.com/$CHECK_ID" \
+  "https://hc-ping.com/$CHECK_ID/jobfinder/mehr" \
+  "https://hc-ping.com/$CHECK_ID?x=1"; do
+  pruefe "ungültig: $(printf '%q' "$ungueltig")" ping_url_ungueltig "$ungueltig"
+done
+pruefe "Fehlermeldung nennt die URL nicht" bash -c \
+  '! printf "%s" "https://hc-ping.com/$1 https://hc-ping.com/$1" | bash "$2" ping-url-pruefen 2>&1 | grep -q "$1"' _ "$CHECK_ID" "$SKRIPT"
+pruefe "ping-url-pruefen braucht kein root" su deploy -c \
+  "printf '%s' 'https://hc-ping.com/$CHECK_ID' | bash $SKRIPT ping-url-pruefen"
+
+pruefe "env-setzen lehnt eine verstümmelte Ping-URL ab" bash -c \
+  '! printf "HEARTBEAT_PING_URL=https://hc-ping.com/%s\e[Ahttps://hc-ping.com/%s\n" "$1" "$1" | bash "$2" env-setzen' _ "$CHECK_ID" "$SKRIPT"
+pruefe "die verstümmelte Ping-URL steht nicht in .env.local" bash -c '! grep -q "^HEARTBEAT_PING_URL=" /opt/jobfinder/.env.local'
+printf 'HEARTBEAT_PING_URL=https://hc-ping.com/%s\n' "$CHECK_ID" | bash "$SKRIPT" env-setzen
+pruefe "env-setzen übernimmt eine gültige Ping-URL" grep -qx "HEARTBEAT_PING_URL=https://hc-ping.com/$CHECK_ID" /opt/jobfinder/.env.local
+
 install -m 0644 -o deploy -g deploy /repo/compose.prod.yaml /opt/jobfinder/compose.prod.yaml
 pruefe "compose.prod.yaml nimmt .env.local an (als deploy)" su deploy -c \
   'cd /opt/jobfinder && docker compose -f compose.prod.yaml --env-file .env.local config --quiet'

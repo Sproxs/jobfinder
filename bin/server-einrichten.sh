@@ -21,6 +21,8 @@
 #   app-verzeichnis              /opt/jobfinder mit .env.local (Rechte 600) und erzeugten Secrets
 #   env-setzen                   KEY=WERT-Zeilen von stdin in /opt/jobfinder/.env.local übernehmen
 #   env-hat KEY                  Exit 0, wenn KEY in .env.local einen Wert hat
+#   ping-url-pruefen             Ping-URL von healthchecks.io von stdin prüfen (Exit 0: gültig);
+#                                braucht kein root, der Wizard ruft es auch lokal auf
 #
 # Umgebungsvariable OHNE_SYSTEMD=1 überspringt alles, was einen laufenden systemd oder Kernel-Rechte
 # braucht (Dienste neu laden, Swap aktivieren, Firewall). Damit prüft die CI die übrigen Schritte
@@ -334,16 +336,48 @@ schritt_app_verzeichnis() {
   env_erzeugen REGISTRIERUNG_SETUP_TOKEN 24
 }
 
+# Prüft eine Ping-URL von healthchecks.io (#84): genau eine URL der Form https://hc-ping.com/<check-id>
+# oder https://hc-ping.com/<ping-key>/<slug>. Bei einer ungültigen URL steht der Grund auf stdout
+# (nie die URL selbst, sie ist geheim) und der Exit-Code ist 1.
+ping_url_pruefen() {
+  local url="$1"
+  if [[ -z "$url" ]]; then
+    echo "Die Ping-URL ist leer."
+  elif [[ "$url" == *[[:cntrl:]]* ]]; then
+    echo "Die Ping-URL enthält Steuerzeichen (z. B. von Pfeiltasten oder einem Zeilenumbruch)."
+  elif [[ "${url#*://}" == *://* ]]; then
+    echo "Die Ping-URL enthält mehr als ein https://, wohl mehrfach eingefügt."
+  elif [[ "$url" == *[[:space:]]* ]]; then
+    echo "Die Ping-URL enthält Leerzeichen."
+  elif [[ "$url" != https://hc-ping.com/* ]]; then
+    echo "Die Ping-URL muss mit https://hc-ping.com/ beginnen."
+  elif ! [[ "$url" =~ ^https://hc-ping\.com/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?$ ]]; then
+    echo "Nach https://hc-ping.com/ darf nur die Check-ID oder Ping-Key/Slug folgen (Buchstaben, Ziffern, - und _)."
+  else
+    return 0
+  fi
+  return 1
+}
+
+schritt_ping_url_pruefen() {
+  local url grund
+  url=$(cat)
+  grund=$(ping_url_pruefen "$url") || { printf '%s\n' "$grund" >&2; exit 1; }
+}
+
 # Liest KEY=WERT-Zeilen von stdin (Secrets nicht als Argument, damit sie nicht in ps auftauchen).
 # Leere Zeilen und Kommentare werden übersprungen, leere Werte ändern nichts.
 schritt_env_setzen() {
   [[ -f "$ENV_DATEI" ]] || fehler "$ENV_DATEI fehlt, erst den Schritt app-verzeichnis ausführen."
-  local zeile key wert
+  local zeile key wert grund
   while IFS= read -r zeile || [[ -n "$zeile" ]]; do
     [[ -z "$zeile" || "$zeile" == \#* ]] && continue
     key="${zeile%%=*}"
     wert="${zeile#*=}"
     [[ -z "$wert" ]] && continue
+    if [[ "$key" == HEARTBEAT_PING_URL ]]; then
+      grund=$(ping_url_pruefen "$wert") || fehler "HEARTBEAT_PING_URL nicht übernommen: $grund"
+    fi
     env_setzen "$key" "$wert"
     neu "$key in .env.local gesetzt"
   done
@@ -357,6 +391,11 @@ schritt_env_hat() {
 main() {
   local schritt="${1:-}"
   shift || true
+  # Reine Prüfung ohne Wirkung auf das System, deshalb ohne root
+  if [[ "$schritt" == ping-url-pruefen ]]; then
+    schritt_ping_url_pruefen
+    return
+  fi
   pruefe_root
   case "$schritt" in
     grundeinrichtung)
