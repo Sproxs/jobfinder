@@ -210,7 +210,7 @@ Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Stan
 
 ### 4.10 Betrieb
 
-- **Server:** netcup VPS Lite 1 (x86, 2 vCores, 4 GB RAM) mit Debian 13. Ein Wizard richtet ihn ein: Nutzer `deploy`, Anmeldung nur per SSH-Key, Firewall nur für 22/80/443, automatische Sicherheitsupdates, Swap, Docker. Die Datenbank auf dem Server startet leer.
+- **Server:** netcup VPS Lite 1 (x86, 2 vCores, 4 GB RAM) mit Debian 13. Ein Wizard richtet ihn ein: Nutzer `deploy`, Anmeldung nur per SSH-Key, Firewall nur für 22/80/443, automatische Sicherheitsupdates, Swap, Docker. `deploy` hat kein eigenes Passwort und darf sudo ohne Passwort; als Mitglied der Gruppe `docker` ist er ohnehin root-gleich, der Zugang hängt allein am SSH-Key. Den Host-Key des Servers übernimmt der Wizard beim ersten Kontakt ungefragt (`StrictHostKeyChecking=accept-new`), danach prüft ssh ihn wie üblich. Die Datenbank auf dem Server startet leer.
 - **Erreichbarkeit:** öffentlich per HTTPS unter einer Subdomain von deSEC (`…dedyn.io`). Der VPS hat eine feste IP, deshalb reicht ein einmal gesetzter DNS-Eintrag. Caddy holt und erneuert das Zertifikat (Let's Encrypt) und leitet an `app` weiter; nur Caddy veröffentlicht Ports. Symfony übernimmt Client-IP, Schema und Host aus den `X-Forwarded-*`-Headern, aber nur von Adressen aus privaten Netzen (`TRUSTED_PROXIES`), also von Caddy; so stimmen https-URLs, sichere Cookies und die Drosselung je IP (Login, Setup-Token).
 - **Produktions-Image:** Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets im Image, `APP_ENV=prod`, kein eingebundener Projektordner. Die CI baut es und legt es bei jedem Push auf `main` in der GitHub Container Registry ab (Tag pro Commit).
 - **Deployment** ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)): Nach grüner CI auf `main` verbindet sich ein Workflow per SSH mit dem Server und ruft dort das Deploy-Skript auf: Dump vor dem Deploy (eigenes Namensmuster, die letzten 3 bleiben, zählt nicht zu den wöchentlichen Backups), Image ziehen, Migrations, `app`, `worker` und `scheduler` neu starten, Anmeldeseite prüfen. Scheitert ein Schritt, bricht es ab und der Workflow ist rot. Rollback: das Skript mit einem älteren Image-Tag aufrufen; Migrations laufen dabei nicht zurück, dafür gibt es den Dump vor dem Deploy.
@@ -335,3 +335,8 @@ Vom PO am 07.12.2026 für den Betrieb entschieden (§ 2, § 4.1, § 4.9, § 4.10
 - Google-Drive-Backup per rclone, verschlüsselt mit rclone crypt
 - Externer Heartbeat-Ping an healthchecks.io
 - Aufgaben, die nur der PO erledigen kann, werden eigene Tickets mit Label `po`; die geplante Aufgabe für Tickets überspringt sie. Mehrstufige Einrichtungen bekommen ein Wizard-Skript
+
+Vom PO am 08.12.2026 für den Zugang zum Server bestätigt (§ 4.10, PR #81):
+
+- `deploy` ohne eigenes Passwort, sudo ohne Passwort, Zugang nur per SSH-Key
+- Host-Key beim ersten Kontakt per `StrictHostKeyChecking=accept-new` übernehmen

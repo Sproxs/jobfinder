@@ -349,7 +349,7 @@ Kleine Entscheidungen aus PR #80 (#65):
 
 Kleine Entscheidungen aus PR #81 (#68):
 - Zwei Skripte: `bin/wizard-server.sh` läuft auf dem Rechner des PO (Wizard-Vorlage aus dem Skill `wizard`, Bibliothek unverändert und deshalb mit englischen Texten), `bin/server-einrichten.sh` läuft als root auf dem Server und hat je Schritt einen Unterbefehl. Der Wizard kopiert es per SSH nach `~/server-einrichten.sh`. So lassen sich die Server-Schritte einzeln von Hand aufrufen und in der CI testen.
-- `deploy` hat kein Passwort (gesperrt) und darf sudo ohne Passwort (`/etc/sudoers.d/90-jobfinder-deploy`). Als Mitglied der Gruppe `docker` hat `deploy` ohnehin root-gleiche Rechte; ein sudo-Passwort brächte keinen Schutz, nur ein weiteres Geheimnis. Geschützt ist der Zugang durch den SSH-Key.
+- `deploy` hat kein Passwort (gesperrt) und darf sudo ohne Passwort (`/etc/sudoers.d/90-jobfinder-deploy`). Als Mitglied der Gruppe `docker` hat `deploy` ohnehin root-gleiche Rechte; ein sudo-Passwort brächte keinen Schutz, nur ein weiteres Geheimnis. Geschützt ist der Zugang durch den SSH-Key. Vom PO am 08.12.2026 bestätigt (Konzept § 4.10).
 - SSH absichern ist ein eigener Schritt nach der Grundeinrichtung, erst nachdem die Anmeldung als `deploy` samt sudo geklappt hat, und mit Rückfrage. Die Einstellungen stehen in `/etc/ssh/sshd_config.d/10-jobfinder.conf` (vor z. B. `50-cloud-init.conf`, bei sshd gilt der erste Wert); das Skript prüft mit `sshd -t` und `sshd -T`, bevor es neu lädt.
 - Firewall `ufw`: eingehend 22/tcp, 80/tcp, 443/tcp und 443/udp (HTTP/3 von Caddy, `compose.prod.yaml` veröffentlicht 443/udp).
 - Sicherheitsupdates: `unattended-upgrades` mit Debians Standard (nur Debian-Security), täglich über `20auto-upgrades`; kein automatischer Neustart.
@@ -359,7 +359,7 @@ Kleine Entscheidungen aus PR #81 (#68):
 - `/opt/jobfinder` gehört `deploy` (Rechte 750), `.env.local` gehört `deploy` (600). `compose.prod.yaml` kopiert der Wizard bei jedem Lauf aus dem Projektordner des PO.
 - Drive-Werte tippt man nicht ab: Der Wizard übernimmt die `BACKUP_DRIVE_*`-Zeilen aus `var/wizard-drive.env` (Ergebnis des Drive-Wizards aus #65), wenn es die Datei gibt. Die Ping-URL wird verdeckt eingegeben.
 - GHCR-Token (classic, nur `read:packages`) geht per stdin direkt an `docker login` auf dem Server und wird auf dem Rechner des PO nicht gespeichert. In `var/wizard-server.env` stehen nur Nichtgeheimes: Server-Adresse, Domain, Pfad des SSH-Keys, GitHub-Name.
-- Host-Key des Servers beim ersten Kontakt ungefragt übernehmen (`StrictHostKeyChecking=accept-new`), danach prüft ssh ihn wie üblich.
+- Host-Key des Servers beim ersten Kontakt ungefragt übernehmen (`StrictHostKeyChecking=accept-new`), danach prüft ssh ihn wie üblich. Vom PO am 08.12.2026 bestätigt (Konzept § 4.10).
 - Hat root noch keinen Key, trägt der Wizard ihn mit einer einmaligen Anmeldung per root-Passwort ein (statt `ssh-copy-id`, das es unter Git Bash nicht immer gibt).
 - Der Wizard prüft vor dem Start, ob die Domain auf die Server-Adresse zeigt (`getent` auf dem Server), und fragt sonst, ob er trotzdem weitermachen soll.
 - CI: neuer Job „Server-Skripte (ShellCheck, Debian 13)“: ShellCheck über `bin/*.sh`, `docker/*.sh` und `.github/ci/*.sh`; `.github/ci/server-einrichten-test.sh` spielt in `debian:trixie` mit `OHNE_SYSTEMD=1` Grundeinrichtung, SSH-Konfiguration und `/opt/jobfinder` zweimal durch (zweiter Lauf ohne Änderung, Secrets bleiben) und prüft die erzeugte `.env.local` mit `docker compose config` gegen `compose.prod.yaml`. Der Job ist keine Voraussetzung für das Veröffentlichen des Images.
@@ -481,4 +481,4 @@ Vom PO entschieden (PR #18): Technische Fehler bei Nominatim (Netz, 429/5xx, kap
 
 ## Offene Fragen
 
-Keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8).
+Keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8), den Zugang zum Server (sudo ohne Passwort für `deploy`, Host-Key per `accept-new`) am 08.12.2026 (Konzept § 4.10).
