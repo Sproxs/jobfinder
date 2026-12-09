@@ -76,7 +76,7 @@ Stand des Servers am 08.12.2026 (die PO-Tickets #70–#74 sind noch offen):
 - 08.12.2026: #68 Server-Wizard: Grundeinrichtung eines Debian-13-VPS und erster Start (`bin/wizard-server.sh`, `bin/server-einrichten.sh`), ShellCheck und Debian-13-Container in der CI (PR #81)
 - 08.12.2026: #84 Ping-URL: Server-Wizard und `env-setzen` nehmen nur eine gültige URL von `hc-ping.com` an (der Wizard fragt erneut), die Check-ID wird in allen Log-Einträgen maskiert, auch in denen des HTTP-Clients (PR #85)
 - 08.12.2026: #69 Automatisches Deployment nach Merge: Workflow „Deployment“, `bin/deploy.sh` mit Dump vor dem Deploy und Rollback per Image-Tag, Version auf der Statusseite, Deploy-Key im Server-Wizard (PR #83)
-- 09.12.2026: #86 Entscheidungen für M4 (ADR 0005, Konzept § 2, § 3, § 4.3, § 4.4, § 4.6, § 4.7, § 4.10, § 6, § 7, § 8, Glossar), Meilenstein „M4 – Bewerten“ mit den Tickets #87–#93 und dem `po`-Ticket #94 als GitHub Issues (PR #PRNR)
+- 09.12.2026: #86 Entscheidungen für M4 (ADR 0005, Konzept § 2, § 3, § 4.3, § 4.4, § 4.6, § 4.7, § 4.10, § 6, § 7, § 8, Glossar), Meilenstein „M4 – Bewerten“ mit den Tickets #87–#93 und dem `po`-Ticket #94 als GitHub Issues (PR #95)
 
 ## Abweichungen vom Konzept
 
@@ -155,7 +155,7 @@ Kleine Entscheidungen aus PR #26 (#7):
 - Service `Testdaten\Anonymisierung` (für alle künftigen Fixtures aus echten Antworten und Mails): ersetzt Mailadressen durch `kontakt@example.org`, Telefonnummern (ab 7 Ziffern mit Vorwahl, auch über Zeilenumbrüche) durch `+49 000 0000000` und Namen nach „Frau/Herr“, „Ansprechpartner(in)/Ansprechperson/Kontaktperson“, in Bildnachweisen („Bild …: @ <Name>“, „Foto: <Name>“, „© <Name>“) und in „ich bin <Vorname>“ durch „Erika Muster“; ein so erkannter Name wird im ganzen Text ersetzt. Dazu kommt eine feste Liste häufiger deutscher Vornamen: Vorname + großgeschriebener Nachname wird überall ersetzt, auch in Firmennamen, ein Vorname allein nicht. Ersetzt werden Werte und Objektschlüssel (die BA-Facetten zählen Arbeitgeber unter ihrem Namen). Firmennamen ohne Personennamen und Firmenadressen bleiben.
 - `BaFixturesTest` prüft die abgelegten Dateien: Jede ist ein Fixpunkt der Anonymisierung, alle geforderten Abrufe sind da, mindestens 20 Vergütungsangaben.
 
-Vom PO am 09.12.2026 für M4 entschieden (#86, PR #PRNR), im Konzept § 2, § 3, § 4.3, § 4.4, § 4.6, § 4.7, § 4.10, § 6, § 7, § 8, in ADR 0005 und im Glossar nachgezogen:
+Vom PO am 09.12.2026 für M4 entschieden (#86, PR #95), im Konzept § 2, § 3, § 4.3, § 4.4, § 4.6, § 4.7, § 4.10, § 6, § 7, § 8, in ADR 0005 und im Glossar nachgezogen:
 - LLM über die Anthropic-API mit Claude Haiku 5.5 als Standard (`LLM_MODELL`), offizielles PHP-SDK `anthropic-ai/sdk` als neue Produktions-Abhängigkeit, Key `ANTHROPIC_API_KEY` nur in `.env.local`, Antwort als strukturierte Ausgabe mit JSON-Schema (ADR 0005)
 - Globales Tageslimit `LLM_TAGESLIMIT` (Standard 300 Calls pro Kalendertag, alle Zwecke), dazu ein Ausgabenlimit in der Anthropic-Console
 - Neue Treffer werden automatisch bewertet, der Scheduler holt stündlich Treffer ohne Bewertung nach (nicht bei „Verworfen“ und „Absage“); damit werden auch die vorhandenen Treffer bewertet. Das Konzept sah bisher nur „Neue Bewertung nur per Button“ vor; gemeint ist jetzt nur das Neubewerten
