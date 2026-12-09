@@ -1,0 +1,30 @@
+{#
+    Seitennavigation für Trefferliste und Sichtungen. Jeder Link behält die gesetzten Filter.
+    Erwartet: route (Name der Listen-Route), parameter (Filter als Query-Parameter), seite, seiten.
+    Seite 1 steht ohne Parameter „seite“ in der URL, wie nach dem Zurücksetzen.
+#}
+{% macro url(route, parameter, zahl) %}
+    {{- path(route, parameter|merge(zahl > 1 ? {seite: zahl} : {})) -}}
+{% endmacro %}
+
+{% if seiten > 1 %}
+    <nav class="seiten" aria-label="Seiten">
+        {% if seite > 1 %}
+            <a href="{{ _self.url(route, parameter, seite - 1) }}" rel="prev" class="seiten-schritt">← zurück</a>
+        {% endif %}
+        <ol class="seitenzahlen">
+            {% for zahl in seitenzahlen(seite, seiten) %}
+                {% if zahl is null %}
+                    <li class="seiten-luecke" aria-hidden="true">…</li>
+                {% elseif zahl == seite %}
+                    <li><span class="seiten-aktuell" aria-current="page"><span class="unsichtbar">Seite </span>{{ zahl }}</span></li>
+                {% else %}
+                    <li><a href="{{ _self.url(route, parameter, zahl) }}" aria-label="Seite {{ zahl }}">{{ zahl }}</a></li>
+                {% endif %}
+            {% endfor %}
+        </ol>
+        {% if seite < seiten %}
+            <a href="{{ _self.url(route, parameter, seite + 1) }}" rel="next" class="seiten-schritt">weiter →</a>
+        {% endif %}
+    </nav>
+{% endif %}

@@ -247,6 +247,39 @@ final class TrefferlisteControllerTest extends WebTestCase
         self::assertSame(['Stelle 01'], $this->titel('/?seite=99'));
     }
 
+    public function testSeitennavigationZeigtSeitenzahlenUndBehaeltDieFilter(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $php = $this->suchprofilAnlegen($anna, 'PHP');
+        for ($i = 1; $i <= 101; ++$i) {
+            $this->trefferAnlegen($anna, $this->stelleAnlegen(\sprintf('Stelle %03d', $i), arbeitsmodell: Arbeitsmodell::Remote), \sprintf('2026-11-29 %02d:%02d:00', intdiv($i, 60), $i % 60), [(int) $php->getId()], Bewerbungsstand::Interessant);
+        }
+        $filter = '/?suchprofil='.$php->getId().'&stand=interessant&arbeitsmodell=remote&nicht_mehr_ausgeschrieben=1';
+
+        $crawler = $this->client->request('GET', $filter.'&seite=2');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('nav.seiten'));
+        self::assertSame([
+            ['← zurück', $filter],
+            ['1', $filter],
+            ['3', $filter.'&seite=3'],
+            ['weiter →', $filter.'&seite=3'],
+        ], self::seitenlinks($crawler));
+        self::assertSame('Seite 2', $crawler->filter('nav.seiten .seiten-aktuell[aria-current="page"]')->text());
+    }
+
+    public function testOhneZweiteSeiteKeineSeitennavigation(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('nav.seiten'));
+    }
+
     public function testInteressant(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -451,6 +484,16 @@ final class TrefferlisteControllerTest extends WebTestCase
         $this->em()->flush();
 
         return $suchprofil;
+    }
+
+    /**
+     * Links der Seitennavigation als [Text, Ziel], in Reihenfolge.
+     *
+     * @return list<array{string, string}>
+     */
+    private static function seitenlinks(Crawler $crawler): array
+    {
+        return $crawler->filter('nav.seiten a')->each(static fn (Crawler $link): array => [trim($link->text()), (string) $link->attr('href')]);
     }
 
     /**
