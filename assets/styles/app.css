@@ -63,6 +63,10 @@ body {
     max-width: 40rem;
     margin: 2rem auto;
     padding: 0 1rem;
+    /* Eine Zeichenkette, die allein nicht in die Zeile passt (URL, sehr langes zusammengesetztes Wort), bricht um,
+       statt die Seite zu verbreitern. Normale Wörter bleiben ganz. In Flex-Zeilen braucht das Textelement zusätzlich
+       `min-width: 0`, sonst ist es mindestens so breit wie sein längstes Wort. */
+    overflow-wrap: break-word;
 }
 
 .karte {
@@ -227,9 +231,11 @@ a.knopf {
     color: var(--gedaempft);
 }
 
+/* Die Wertspalte darf schmaler werden als ihr längstes Wort (minmax(0, …)); deshalb genügt `break-word`:
+   Umbrochen wird nur eine Zeichenkette, die allein nicht in die Zeile passt (z. B. eine URL), normale Wörter nie. */
 .angaben {
     display: grid;
-    grid-template-columns: 13rem 1fr;
+    grid-template-columns: 13rem minmax(0, 1fr);
     gap: 0.3rem 1rem;
     margin: 0 0 1rem;
 }
@@ -240,7 +246,7 @@ a.knopf {
 
 .angaben dd {
     margin: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 
 .suchprofil .aktionen {
@@ -433,6 +439,9 @@ button.zweitrangig {
 .filter > div {
     display: grid;
     gap: 0.3rem;
+    /* Ein langer Suchprofil-Name macht das Auswahlfeld breit; es wird höchstens so breit wie der Filter. */
+    min-width: 0;
+    max-width: 100%;
 }
 
 .filter label {
@@ -441,6 +450,8 @@ button.zweitrangig {
 }
 
 .filter select {
+    min-width: 0;
+    max-width: 100%;
     font: inherit;
     padding: 0.35rem 0.5rem;
     border: 1px solid var(--rand);
@@ -480,6 +491,13 @@ button.zweitrangig {
     margin-bottom: 0.8rem;
 }
 
+/* Titel und Firma dürfen schmaler werden als ihr längstes Wort, damit es umbrechen kann (siehe `.inhalt`). */
+.treffer-kopf > :first-child,
+.sichtung-kopf > :first-child,
+.detail-kopf > :first-child {
+    min-width: 0;
+}
+
 .inhalt.breit .treffer .treffer-titel,
 .inhalt.breit .sichtung .sichtung-titel {
     margin: 0;
@@ -505,7 +523,7 @@ button.zweitrangig {
 
 .treffer .angaben,
 .sichtung .angaben {
-    grid-template-columns: 8rem 1fr;
+    grid-template-columns: 8rem minmax(0, 1fr);
     margin-bottom: 0.8rem;
 }
 
@@ -658,7 +676,23 @@ a.zurueck {
 }
 
 .detail .angaben {
-    grid-template-columns: 8rem 1fr;
+    grid-template-columns: 8rem minmax(0, 1fr);
+}
+
+/* Schmale Bildschirme: Begriff und Wert stehen untereinander, der Wert nutzt die volle Breite der Karte.
+   Steht nach den seitenbezogenen Spaltenbreiten (Trefferliste, Sichtungen, Detailansicht), damit es sie überschreibt. */
+@media (max-width: 40rem) {
+    .angaben,
+    .treffer .angaben,
+    .sichtung .angaben,
+    .detail .angaben {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 0;
+    }
+
+    .angaben dd + dt {
+        margin-top: 0.6rem;
+    }
 }
 
 .liste {
