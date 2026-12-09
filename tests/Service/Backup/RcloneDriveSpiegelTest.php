@@ -83,6 +83,17 @@ final class RcloneDriveSpiegelTest extends TestCase
         return [$attrappe, $protokoll];
     }
 
+    private function meldungBeimSpiegeln(RcloneDriveSpiegel $spiegel): string
+    {
+        try {
+            $spiegel->spiegeln(4);
+        } catch (DriveSpiegelFehlgeschlagen $e) {
+            return $e->getMessage();
+        }
+
+        self::fail('Spiegeln hätte mit DriveSpiegelFehlgeschlagen scheitern müssen.');
+    }
+
     private function backupAnlegen(string $datei, string $inhalt = 'PGDMP geheimer Lebenslauf'): void
     {
         file_put_contents($this->ablageVerzeichnis.'/'.$datei, $inhalt.' '.$datei);
@@ -137,6 +148,22 @@ final class RcloneDriveSpiegelTest extends TestCase
         $this->expectExceptionMessage('in .env.local fehlt BACKUP_DRIVE_CLIENT_ID, BACKUP_DRIVE_CLIENT_SECRET');
 
         $this->spiegel('gdrive:jobfinder-backups', token: '{"access_token":"x"}')->spiegeln(4);
+    }
+
+    public function testGoogleDriveOhneClientIdNenntNurDieClientId(): void
+    {
+        $meldung = $this->meldungBeimSpiegeln($this->spiegel('gdrive:jobfinder-backups', token: '{"access_token":"x"}', clientSecret: 'GOCSPX-geheim'));
+
+        self::assertStringContainsString('in .env.local fehlt BACKUP_DRIVE_CLIENT_ID.', $meldung);
+        self::assertStringNotContainsString('BACKUP_DRIVE_CLIENT_SECRET', $meldung);
+    }
+
+    public function testGoogleDriveOhneClientSecretNenntNurDasClientSecret(): void
+    {
+        $meldung = $this->meldungBeimSpiegeln($this->spiegel('gdrive:jobfinder-backups', token: '{"access_token":"x"}', clientId: '123-abc.apps.googleusercontent.com'));
+
+        self::assertStringContainsString('in .env.local fehlt BACKUP_DRIVE_CLIENT_SECRET.', $meldung);
+        self::assertStringNotContainsString('BACKUP_DRIVE_CLIENT_ID', $meldung);
     }
 
     public function testNurClientIdOhneAndereWerteGiltAlsEingerichtet(): void
