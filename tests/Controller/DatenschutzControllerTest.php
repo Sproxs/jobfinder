@@ -1,0 +1,229 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\TestzustandZuruecksetzen;
+use PHPUnit\Framework\Attributes\After;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
+
+/**
+ * Öffentliche Datenschutzseite /datenschutz (#107).
+ */
+final class DatenschutzControllerTest extends WebTestCase
+{
+    use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
+
+    private const array KONTAKT_VARIABLEN = ['DATENSCHUTZ_NAME', 'DATENSCHUTZ_ANSCHRIFT', 'DATENSCHUTZ_EMAIL'];
+
+    private KernelBrowser $client;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+    }
+
+    /**
+     * Setzt eine Umgebungsvariable wie in .env.local. Der Container liest sie erst,
+     * wenn die Seite den Kontakt braucht, also beim nächsten Request.
+     */
+    private function konfigurieren(string $variable, string $wert): void
+    {
+        $_ENV[$variable] = $wert;
+        $_SERVER[$variable] = $wert;
+    }
+
+    #[After]
+    protected function kontaktZuruecksetzen(): void
+    {
+        foreach (self::KONTAKT_VARIABLEN as $variable) {
+            $this->konfigurieren($variable, '');
+        }
+    }
+
+    private function seitentext(): string
+    {
+        $this->client->request('GET', '/datenschutz');
+        self::assertResponseIsSuccessful();
+
+        return $this->client->getCrawler()->filter('main')->text();
+    }
+
+    public function testOhneAnmeldungErreichbar(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSelectorTextContains('h1', 'Datenschutzerklärung');
+    }
+
+    public function testAuchAngemeldetErreichbar(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/datenschutz');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSelectorTextContains('.nutzer', 'nutzer@example.org');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function geschuetzteSeiten(): iterable
+    {
+        yield 'Startseite' => ['/'];
+        yield 'Sichtungen' => ['/sichtungen'];
+        yield 'Suchprofile' => ['/suchprofile'];
+        yield 'Kandidatenprofil' => ['/kandidatenprofil'];
+        yield 'Einstellungen' => ['/einstellungen'];
+        yield 'Status' => ['/status'];
+    }
+
+    #[DataProvider('geschuetzteSeiten')]
+    public function testAndereSeitenBleibenGeschuetzt(string $pfad): void
+    {
+        $this->client->request('GET', $pfad);
+
+        self::assertResponseRedirects('/anmelden');
+    }
+
+    public function testEnthaeltDieAbschnitteEinsBisAcht(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $ueberschriften = $this->client->getCrawler()->filter('main h2')->each(
+            static fn (Crawler $knoten): string => $knoten->text(),
+        );
+        self::assertSame([
+            '1. Verantwortlicher und Kontakt',
+            '2. Wozu die App dient',
+            '3. Welche Daten verarbeitet werden',
+            '4. Empfänger und Dienste',
+            '5. Google Drive',
+            '6. Speicherdauer',
+            '7. Rechte der Betroffenen',
+            '8. Stand',
+        ], $ueberschriften);
+    }
+
+    public function testInhalteDerAbschnitte(): void
+    {
+        $text = $this->seitentext();
+
+        // 2. Wozu die App dient
+        self::assertStringContainsString('privates Werkzeug zur Stellensuche', $text);
+        self::assertStringContainsString('nur auf Einladung', $text);
+        // 3. Welche Daten verarbeitet werden
+        foreach (['Passwort nur als Hash', 'Kandidatenprofil', 'Lebenslauf', 'Prioritäten', 'Wohnort', 'Koordinaten', 'Suchprofile', 'Bewerbungsstand', 'Verlauf', 'Notizen', 'Session-Cookie', 'kein Tracking', 'IP-Adresse'] as $angabe) {
+            self::assertStringContainsString($angabe, $text);
+        }
+        // 4. Empfänger und Dienste
+        foreach (['netcup', 'Nominatim', 'OpenStreetMap', 'Bundesagentur für Arbeit', 'Anthropic', 'USA', 'healthchecks.io', 'keine personenbezogenen Daten'] as $empfaenger) {
+            self::assertStringContainsString($empfaenger, $text);
+        }
+        // 5. Google Drive
+        self::assertStringContainsString('rclone crypt', $text);
+        self::assertStringContainsString('nicht zum Training von KI-Modellen', $text);
+        // 6. Speicherdauer
+        self::assertStringContainsString('die letzten 4 wöchentlichen', $text);
+        self::assertStringContainsString('die letzten 3 vor einem Deploy', $text);
+        // 7. Rechte der Betroffenen
+        foreach (['Auskunft', 'Berichtigung', 'Löschung', 'Einschränkung', 'Datenübertragbarkeit', 'Widerspruch', 'Aufsichtsbehörde'] as $recht) {
+            self::assertStringContainsString($recht, $text);
+        }
+        self::assertSelectorExists('a[href="https://myaccount.google.com/permissions"]');
+        // 8. Stand
+        self::assertMatchesRegularExpression('/Stand: \d{1,2}\. \w+ \d{4}/u', $text);
+    }
+
+    public function testDriveScopeUndLimitedUseStehenWoertlichDarin(): void
+    {
+        $text = $this->seitentext();
+
+        self::assertStringContainsString('https://www.googleapis.com/auth/drive.file', $text);
+        self::assertStringContainsString(
+            'The use and transfer of information received from Google APIs to any other app will adhere to Google API Services User Data Policy, including the Limited Use requirements.',
+            $text,
+        );
+        self::assertSelectorExists('a[href="https://developers.google.com/terms/api-services-user-data-policy"]');
+    }
+
+    public function testKontaktKommtAusDerKonfiguration(): void
+    {
+        $this->konfigurieren('DATENSCHUTZ_NAME', 'Erika Beispiel');
+        $this->konfigurieren('DATENSCHUTZ_ANSCHRIFT', 'Beispielweg 7, 12345 Beispielstadt');
+        $this->konfigurieren('DATENSCHUTZ_EMAIL', 'datenschutz@example.org');
+
+        $this->client->request('GET', '/datenschutz');
+
+        self::assertResponseIsSuccessful();
+        $kontakt = $this->client->getCrawler()->filter('#kontakt')->text();
+        self::assertStringContainsString('Erika Beispiel', $kontakt);
+        self::assertStringContainsString('Beispielweg 7, 12345 Beispielstadt', $kontakt);
+        self::assertStringContainsString('datenschutz@example.org', $kontakt);
+        self::assertStringNotContainsString('noch nicht hinterlegt', $kontakt);
+        self::assertSelectorExists('#kontakt a[href="mailto:datenschutz@example.org"]');
+    }
+
+    public function testOhneKontaktStehtNochNichtHinterlegt(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        self::assertResponseIsSuccessful();
+        $kontakt = $this->client->getCrawler()->filter('#kontakt dd')->each(
+            static fn (Crawler $knoten): string => $knoten->text(),
+        );
+        self::assertSame(['noch nicht hinterlegt', 'noch nicht hinterlegt', 'noch nicht hinterlegt'], $kontakt);
+        self::assertSelectorNotExists('#kontakt a[href^="mailto:"]');
+    }
+
+    public function testFehltNurEinWertStehtNurDortNochNichtHinterlegt(): void
+    {
+        $this->konfigurieren('DATENSCHUTZ_NAME', 'Erika Beispiel');
+        $this->konfigurieren('DATENSCHUTZ_ANSCHRIFT', '   ');
+        $this->konfigurieren('DATENSCHUTZ_EMAIL', 'datenschutz@example.org');
+
+        $this->client->request('GET', '/datenschutz');
+
+        $kontakt = $this->client->getCrawler()->filter('#kontakt dd')->each(
+            static fn (Crawler $knoten): string => $knoten->text(),
+        );
+        self::assertSame(['Erika Beispiel', 'noch nicht hinterlegt', 'datenschutz@example.org'], $kontakt);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function oeffentlicheSeiten(): iterable
+    {
+        yield 'Anmeldung' => ['/anmelden'];
+        yield 'Registrierung' => ['/registrieren'];
+        yield 'Datenschutz' => ['/datenschutz'];
+    }
+
+    #[DataProvider('oeffentlicheSeiten')]
+    public function testFussVerlinktDatenschutzOhneAnmeldung(string $pfad): void
+    {
+        $this->client->request('GET', $pfad);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('footer.fuss a[href="/datenschutz"]', 'Datenschutz');
+    }
+
+    public function testFussVerlinktDatenschutzAuchAngemeldet(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/einstellungen');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('footer.fuss a[href="/datenschutz"]', 'Datenschutz');
+    }
+}
