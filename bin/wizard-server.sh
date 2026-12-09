@@ -448,6 +448,9 @@ printf '\n'
 say "Google Drive für Backups (#72): Die Werte erzeugt bin/wizard-drive.sh in var/wizard-drive.env."
 if einrichten env-hat BACKUP_DRIVE_TOKEN >/dev/null 2>&1; then
   note "Auf dem Server sind schon Drive-Werte gesetzt."
+  if ! einrichten env-hat BACKUP_DRIVE_CLIENT_ID >/dev/null 2>&1; then
+    warn "Ohne eigenen OAuth-Client (BACKUP_DRIVE_CLIENT_ID): bin/wizard-drive.sh erneut ausführen (#99)."
+  fi
 fi
 if [[ -f var/wizard-drive.env ]] && grep -q '^BACKUP_DRIVE_' var/wizard-drive.env; then
   if confirm "var/wizard-drive.env gefunden. Die BACKUP_DRIVE_*-Werte auf den Server übernehmen?"; then
