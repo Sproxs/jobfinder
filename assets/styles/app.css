@@ -63,6 +63,10 @@ body {
     max-width: 40rem;
     margin: 2rem auto;
     padding: 0 1rem;
+    /* Eine Zeichenkette, die allein nicht in die Zeile passt (URL, sehr langes zusammengesetztes Wort), bricht um,
+       statt die Seite zu verbreitern. Normale Wörter bleiben ganz. In Flex-Zeilen braucht das Textelement zusätzlich
+       `min-width: 0`, sonst ist es mindestens so breit wie sein längstes Wort. */
+    overflow-wrap: break-word;
 }
 
 .karte {
@@ -435,6 +439,9 @@ button.zweitrangig {
 .filter > div {
     display: grid;
     gap: 0.3rem;
+    /* Ein langer Suchprofil-Name macht das Auswahlfeld breit; es wird höchstens so breit wie der Filter. */
+    min-width: 0;
+    max-width: 100%;
 }
 
 .filter label {
@@ -443,6 +450,8 @@ button.zweitrangig {
 }
 
 .filter select {
+    min-width: 0;
+    max-width: 100%;
     font: inherit;
     padding: 0.35rem 0.5rem;
     border: 1px solid var(--rand);
@@ -480,6 +489,13 @@ button.zweitrangig {
     align-items: flex-start;
     gap: 1rem;
     margin-bottom: 0.8rem;
+}
+
+/* Titel und Firma dürfen schmaler werden als ihr längstes Wort, damit es umbrechen kann (siehe `.inhalt`). */
+.treffer-kopf > :first-child,
+.sichtung-kopf > :first-child,
+.detail-kopf > :first-child {
+    min-width: 0;
 }
 
 .inhalt.breit .treffer .treffer-titel,
