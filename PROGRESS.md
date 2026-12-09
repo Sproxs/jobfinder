@@ -11,7 +11,7 @@ Stand: 09.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 | M2 – Erste Quelle | fertig |
 | M3 – Sichten & Liste | fertig |
 | M3b – Betrieb | in Arbeit |
-| M4 – Bewerten | offen |
+| M4 – Bewerten | in Arbeit |
 | M5 – Mehr Quellen | offen |
 | M6 – Mails | offen |
 
@@ -76,6 +76,7 @@ Stand des Servers am 09.12.2026 (die PO-Tickets #70–#74 sind noch offen):
 - 08.12.2026: #68 Server-Wizard: Grundeinrichtung eines Debian-13-VPS und erster Start (`bin/wizard-server.sh`, `bin/server-einrichten.sh`), ShellCheck und Debian-13-Container in der CI (PR #81)
 - 08.12.2026: #84 Ping-URL: Server-Wizard und `env-setzen` nehmen nur eine gültige URL von `hc-ping.com` an (der Wizard fragt erneut), die Check-ID wird in allen Log-Einträgen maskiert, auch in denen des HTTP-Clients (PR #85)
 - 08.12.2026: #69 Automatisches Deployment nach Merge: Workflow „Deployment“, `bin/deploy.sh` mit Dump vor dem Deploy und Rollback per Image-Tag, Version auf der Statusseite, Deploy-Key im Server-Wizard (PR #83)
+- 09.12.2026: #86 Entscheidungen für M4 (ADR 0005, Konzept § 2, § 3, § 4.3, § 4.4, § 4.6, § 4.7, § 4.10, § 6, § 7, § 8, Glossar), Meilenstein „M4 – Bewerten“ mit den Tickets #87–#93 und dem `po`-Ticket #94 als GitHub Issues (PR #95)
 - 09.12.2026: #99 Drive-Backups mit eigenem Google-OAuth-Client statt des geteilten Clients von rclone: neue Stufe im Drive-Wizard, `BACKUP_DRIVE_CLIENT_ID` und `BACKUP_DRIVE_CLIENT_SECRET` (PR #101)
 
 ## Abweichungen vom Konzept
@@ -154,6 +155,16 @@ Kleine Entscheidungen aus PR #26 (#7):
 - `verguetung.json` zählt die verschiedenen Kombinationen der strukturierten Felder (`verguetungsangabe`, `artDerVerguetung`, `gehaltsspanneVon/Bis`, `festgehalt`), weil es das Freitextfeld `verguetung` aus dem Ticket nicht mehr gibt.
 - Service `Testdaten\Anonymisierung` (für alle künftigen Fixtures aus echten Antworten und Mails): ersetzt Mailadressen durch `kontakt@example.org`, Telefonnummern (ab 7 Ziffern mit Vorwahl, auch über Zeilenumbrüche) durch `+49 000 0000000` und Namen nach „Frau/Herr“, „Ansprechpartner(in)/Ansprechperson/Kontaktperson“, in Bildnachweisen („Bild …: @ <Name>“, „Foto: <Name>“, „© <Name>“) und in „ich bin <Vorname>“ durch „Erika Muster“; ein so erkannter Name wird im ganzen Text ersetzt. Dazu kommt eine feste Liste häufiger deutscher Vornamen: Vorname + großgeschriebener Nachname wird überall ersetzt, auch in Firmennamen, ein Vorname allein nicht. Ersetzt werden Werte und Objektschlüssel (die BA-Facetten zählen Arbeitgeber unter ihrem Namen). Firmennamen ohne Personennamen und Firmenadressen bleiben.
 - `BaFixturesTest` prüft die abgelegten Dateien: Jede ist ein Fixpunkt der Anonymisierung, alle geforderten Abrufe sind da, mindestens 20 Vergütungsangaben.
+
+Vom PO am 09.12.2026 für M4 entschieden (#86, PR #95), im Konzept § 2, § 3, § 4.3, § 4.4, § 4.6, § 4.7, § 4.10, § 6, § 7, § 8, in ADR 0005 und im Glossar nachgezogen:
+- LLM über die Anthropic-API mit Claude Haiku 5.5 als Standard (`LLM_MODELL`), offizielles PHP-SDK `anthropic-ai/sdk` als neue Produktions-Abhängigkeit, Key `ANTHROPIC_API_KEY` nur in `.env.local`, Antwort als strukturierte Ausgabe mit JSON-Schema (ADR 0005)
+- Globales Tageslimit `LLM_TAGESLIMIT` (Standard 300 Calls pro Kalendertag, alle Zwecke), dazu ein Ausgabenlimit in der Anthropic-Console
+- Neue Treffer werden automatisch bewertet, der Scheduler holt stündlich Treffer ohne Bewertung nach (nicht bei „Verworfen“ und „Absage“); damit werden auch die vorhandenen Treffer bewertet. Das Konzept sah bisher nur „Neue Bewertung nur per Button“ vor; gemeint ist jetzt nur das Neubewerten
+- „Alle offenen neu bewerten“ heißt Neu und Interessant, mit Rückfrage (Anzahl, restliches Tageslimit)
+- Kein automatisches Neubewerten nach einer Änderung am Kandidatenprofil, stattdessen ein Hinweis in der Trefferliste
+- Trefferliste standardmäßig nach Score absteigend, unbewertete unten, umschaltbar auf „neueste zuerst“
+- Stelle hinzufügen erst per Text, dann per URL mit abgesichertem Abruf (http/https, keine privaten Adressen, 2 MB, 10 s)
+- Manuelle Stellen bekommen eine Anzeige mit Quelle „manuell“ und laufen durch die normale Zuordnung; eine manuelle Anzeige verschwindet nie von selbst
 
 Vom PO entschieden (PR #26, #7), im Konzept § 4.3, § 4.5, § 5 und in `docs/quellen.md` nachgezogen:
 - BA-Details werden weiter für jede neue Anzeige geholt (Beschreibung, Vermittler-Flags), obwohl Titel, Firma, Orte, Vergütung und Homeoffice schon in der Suche stehen.
@@ -467,7 +478,7 @@ Kleine Entscheidungen aus PR #101 (#99):
 - Antworten von Arbeitnow, Adzuna und die Alert-Mails sind nicht live geprüft (`docs/quellen.md`, „Noch nicht verifiziert“). Die BA ist geprüft (#7).
 - Die Anonymisierung erkennt Namen nur in typischen Wendungen. Neue Fixtures aus echten Antworten muss ein Mensch vor dem Commit durchsehen (`app:ba:probe` erinnert daran).
 - Unter Windows ohne Docker (PHP direkt auf dem Host) schlagen die beiden Tests von `PasswortZuruecksetzenCommandTest` fehl: Symfony liest verdeckte Eingaben dort nicht aus dem Test-Input. Im Container und in der CI laufen sie.
-- Tickets für M4–M6 sind noch nicht geschrieben. M4 wird geplant, sobald der Betrieb läuft (#74).
+- Tickets für M5 und M6 sind noch nicht geschrieben. M4 ist geplant (#87–#94), umgesetzt ist davon noch nichts: Es gibt weder LLM-Anbindung noch Bewertungen, die Trefferliste sortiert weiter nach „neueste zuerst“.
 - Produktions-Image, `compose.prod.yaml` (#63) und der Server-Wizard (#68) laufen seit dem 08.12.2026 auf dem VPS (siehe „Betrieb“). Noch ungeprüft auf einem echten Server sind das verschlüsselte Drive-Backup (#65, Einrichtung in #72) und die SSH-Strecke des automatischen Deployments (#69, erster Lauf in #74).
 - Seit #39 gehen die BA-Abfragen vom Wohnort statt vom Ort des Suchprofils aus; damit ändern sich die Abfrage-Schlüssel (`abfrage_schluessel`). Anzeigen, die nur zu den alten Abfragen gehören (`AbfrageAnzeige`), werden deshalb nicht mehr als verschwunden erkannt. Dasselbe passiert künftig, wenn der Jobsuchende seinen Wohnort ändert.
 - Ändert sich der Wohnort, laufen die Abfragen erst ab dem nächsten Lauf mit dem neuen Wohnort; neu gesichtet werden sofort nur die schon bekannten Stellen.
@@ -475,7 +486,7 @@ Kleine Entscheidungen aus PR #101 (#99):
 - Einträge mit „kein Treffer“ im Ortscache werden nie neu angefragt.
 - Quellenläufe werden nie gelöscht; die Tabelle `quellen_lauf` wächst mit jedem Lauf.
 - Fehlgeschlagene Messages lassen sich nur per Konsole ansehen und erneut ausführen, nicht auf der Statusseite.
-- Auf der Statusseite fehlen noch LLM-Verbrauch (M4) und unverarbeitete Mails (M6).
+- Auf der Statusseite fehlen noch LLM-Verbrauch (M4, #87) und unverarbeitete Mails (M6).
 - Google Drive ist angebunden (#65), aber erst eingerichtet, wenn der PO den Wizard ausgeführt und die Werte auf dem Server eingetragen hat (#72). Bis dahin liegen die Backups nur im Volume; `docker compose down -v` löscht sie mit der Datenbank.
 - Der Wizard `bin/wizard-drive.sh` ist nicht von Anfang bis Ende gelaufen (braucht ein Google-Konto und einen Browser); geprüft sind ShellCheck, die Anmelde-URL von `rclone config create` (Scope `drive.file`) und die rclone-Befehle mit einem lokalen crypt-Remote. Der erste echte Lauf (08.12.2026, #72) brach bei der Anmeldung ab: Google meldete `403 rate_limit_exceeded` für rclones geteilte OAuth-Client-ID. Ein späterer Versuch kann klappen, das Kontingent bleibt aber geteilt (siehe „Offene Fragen“).
 - Widerruft Google das Token (z. B. nach Passwortwechsel oder wenn der Zugriff im Google-Konto entfernt wird), scheitern die Uploads rot auf der Statusseite; Abhilfe: Wizard erneut ausführen, Stufe „Google-Konto verbinden“ (Passwort und Salt bleiben). rclone nutzt seine eigene OAuth-Client-ID, deren Kontingent sich alle rclone-Nutzer teilen.
@@ -498,7 +509,7 @@ Kleine Entscheidungen aus PR #101 (#99):
 - Orte ohne Koordinaten werden nicht geocodiert (kommt in M5 mit Arbeitnow); solche Stellen gelten bis dahin als im Umkreis. Die Entfernung ist Luftlinie, keine Fahrstrecke.
 - Der Testlauf läuft synchron in der Anfrage und braucht etwa 0,25 ms pro noch ausgeschriebener Stelle (gemessen mit vervielfältigten echten BA-Antworten aus `tests/Fixtures/ba/`: 10.000 Stellen 2,5 s, 30.000 Stellen 7,5 s, Speicher gleichbleibend um 35 MB). Bei sehr vielen Stellen wird er entsprechend langsam; einen Fortschritt oder Abbruch gibt es nicht.
 - Die Sichtungen lassen sich nur nach dem gescheiterten Suchprofil filtern; eine Volltextsuche gibt es nicht (#47, nicht im Umfang). Ein manuell aufgenommener Treffer lässt sich nicht wieder zur bloßen Sichtung machen.
-- Die Detailansicht zeigt weder Bewertung noch „Neu bewerten“ (M4) noch „ist eigene Stelle“ (M5).
+- Die Detailansicht zeigt weder Bewertung noch „Neu bewerten“ (M4, #91) noch „ist eigene Stelle“ (M5).
 - Die Trefferliste lädt pro Seite zwei Abfragen (IDs per SQL, dann Treffer samt Stelle, Orten und Anzeigen); bei Stellen mit sehr vielen Orten und Anzeigen wird die zweite groß. Gemessen ist das noch nicht.
 - Jede Änderung an Suchprofil oder Wohnort sichtet alle noch ausgeschriebenen Stellen des Jobsuchenden neu, auch mehrere Änderungen kurz hintereinander je einmal (keine Entdoppelung). Bei vielen Stellen kostet das Worker-Zeit; gemessen ist es noch nicht.
 - Jobsuchende ohne aktives Suchprofil bekommen beim Sichten nach dem Zuordnen keine Sichtung. Legen sie ein Suchprofil an oder aktivieren eines, holt das neue Sichten (#44) das für alle noch ausgeschriebenen Stellen nach; Stellen, die bis dahin nicht mehr ausgeschrieben sind, bekommen nie eine.
@@ -534,4 +545,4 @@ Kleine Entscheidungen aus PR #101 (#99):
 
 ## Offene Fragen
 
-Keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8), den Zugang zum Server (sudo ohne Passwort für `deploy`, Host-Key per `accept-new`) am 08.12.2026 (Konzept § 4.10).
+Keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8), den Zugang zum Server (sudo ohne Passwort für `deploy`, Host-Key per `accept-new`) am 08.12.2026 (Konzept § 4.10), Anbieter, Tageslimit, Nachholen, Sortierung und manuelle Stellen für M4 am 09.12.2026 (Konzept § 8, ADR 0005).
