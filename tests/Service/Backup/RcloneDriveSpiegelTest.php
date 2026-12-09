@@ -49,16 +49,38 @@ final class RcloneDriveSpiegelTest extends TestCase
         }
     }
 
-    private function spiegel(string $ordner = '', string $token = '', ?string $passwort = self::PASSWORT, ?string $salt = self::SALT): RcloneDriveSpiegel
+    private function spiegel(string $ordner = '', string $token = '', ?string $passwort = self::PASSWORT, ?string $salt = self::SALT, string $clientId = '', string $clientSecret = '', ?string $rclone = null): RcloneDriveSpiegel
     {
         return new RcloneDriveSpiegel(
             new BackupAblage($this->ablageVerzeichnis),
             '' === $ordner ? $this->driveVerzeichnis.'/jobfinder-backups' : $ordner,
             $token,
+            $clientId,
+            $clientSecret,
             $passwort ?? '',
             $salt ?? '',
-            $this->rclone,
+            $rclone ?? $this->rclone,
         );
+    }
+
+    /**
+     * Ein Ersatz für rclone, der nichts hochlädt, sondern bei jedem Aufruf die RCLONE_CONFIG_GDRIVE_*-
+     * Umgebung in eine Datei schreibt. `obscure` gibt seine Eingabe zurück.
+     *
+     * @return array{string, string} Pfad des Ersatzes und der Protokolldatei
+     */
+    private function rcloneAttrappe(): array
+    {
+        $attrappe = $this->basis.'/rclone-attrappe';
+        $protokoll = $this->basis.'/rclone-umgebung.txt';
+        file_put_contents($attrappe, <<<SH
+            #!/bin/sh
+            if [ "\$3" = obscure ]; then cat; exit 0; fi
+            env | grep '^RCLONE_CONFIG_GDRIVE_' | sort >> '{$protokoll}'
+            SH);
+        chmod($attrappe, 0o755);
+
+        return [$attrappe, $protokoll];
     }
 
     private function backupAnlegen(string $datei, string $inhalt = 'PGDMP geheimer Lebenslauf'): void
@@ -86,7 +108,7 @@ final class RcloneDriveSpiegelTest extends TestCase
 
     public function testOhneWerteIstNichtsEingerichtet(): void
     {
-        $spiegel = new RcloneDriveSpiegel(new BackupAblage($this->ablageVerzeichnis), '', ' ', '', '', $this->rclone);
+        $spiegel = new RcloneDriveSpiegel(new BackupAblage($this->ablageVerzeichnis), '', ' ', '', ' ', '', '', $this->rclone);
 
         self::assertFalse($spiegel->istEingerichtet());
     }
@@ -106,7 +128,49 @@ final class RcloneDriveSpiegelTest extends TestCase
         $this->expectException(DriveSpiegelFehlgeschlagen::class);
         $this->expectExceptionMessage('BACKUP_DRIVE_TOKEN');
 
-        $this->spiegel('gdrive:jobfinder-backups')->spiegeln(4);
+        $this->spiegel('gdrive:jobfinder-backups', clientId: 'id.apps.googleusercontent.com', clientSecret: 'geheim')->spiegeln(4);
+    }
+
+    public function testGoogleDriveOhneEigenenOAuthClientWirdGenannt(): void
+    {
+        $this->expectException(DriveSpiegelFehlgeschlagen::class);
+        $this->expectExceptionMessage('in .env.local fehlt BACKUP_DRIVE_CLIENT_ID, BACKUP_DRIVE_CLIENT_SECRET');
+
+        $this->spiegel('gdrive:jobfinder-backups', token: '{"access_token":"x"}')->spiegeln(4);
+    }
+
+    public function testNurClientIdOhneAndereWerteGiltAlsEingerichtet(): void
+    {
+        $spiegel = new RcloneDriveSpiegel(new BackupAblage($this->ablageVerzeichnis), '', '', 'id.apps.googleusercontent.com', '', '', '', $this->rclone);
+
+        self::assertTrue($spiegel->istEingerichtet());
+    }
+
+    public function testGoogleDriveNutztDenEigenenOAuthClient(): void
+    {
+        [$attrappe, $protokoll] = $this->rcloneAttrappe();
+
+        $this->spiegel(
+            'gdrive:jobfinder-backups',
+            token: '{"access_token":"x"}',
+            clientId: ' 123-abc.apps.googleusercontent.com ',
+            clientSecret: 'GOCSPX-geheim',
+            rclone: $attrappe,
+        )->backups();
+
+        $umgebung = (string) file_get_contents($protokoll);
+        self::assertStringContainsString("RCLONE_CONFIG_GDRIVE_CLIENT_ID=123-abc.apps.googleusercontent.com\n", $umgebung);
+        self::assertStringContainsString("RCLONE_CONFIG_GDRIVE_CLIENT_SECRET=GOCSPX-geheim\n", $umgebung);
+        self::assertStringContainsString('RCLONE_CONFIG_GDRIVE_TOKEN={"access_token":"x"}', $umgebung);
+    }
+
+    public function testEinLokalerOrdnerBrauchtKeinenOAuthClient(): void
+    {
+        $this->backupAnlegen('jobfinder-2026-11-29-030000.dump');
+
+        $this->spiegel()->spiegeln(4);
+
+        self::assertSame(['jobfinder-2026-11-29-030000.dump'], $this->spiegel()->backups());
     }
 
     public function testInhaltUndDateinamenSindVerschluesselt(): void
