@@ -187,11 +187,11 @@ finish() {
 # Jobfinder: Google Drive als verschlüsseltes Ziel der Backups einrichten (Konzept § 4.9, #65).
 # Läuft auf dem eigenen Rechner (mit Browser), nicht auf dem Server. Aufruf aus dem Projektordner:
 #   bin/wizard-drive.sh
-# Ergebnis: die vier BACKUP_DRIVE_*-Werte in var/wizard-drive.env (nur für dich lesbar), zum
+# Ergebnis: die sechs BACKUP_DRIVE_*-Werte in var/wizard-drive.env (nur für dich lesbar), zum
 # Übernehmen in .env.local auf dem Server. Die .env.local dieses Rechners bleibt unberührt, damit
 # die lokale Entwicklung nicht nach Google Drive hochlädt.
 
-TOTAL_STAGES=6
+TOTAL_STAGES=7
 
 ENV_FILE="${ENV_FILE:-var/wizard-drive.env}"
 mkdir -p "$(dirname "$ENV_FILE")"
@@ -214,6 +214,8 @@ rclone_jf() {
   RCLONE_CONFIG_GDRIVE_TYPE=drive \
   RCLONE_CONFIG_GDRIVE_SCOPE=drive.file \
   RCLONE_CONFIG_GDRIVE_TOKEN="$BACKUP_DRIVE_TOKEN" \
+  RCLONE_CONFIG_GDRIVE_CLIENT_ID="$BACKUP_DRIVE_CLIENT_ID" \
+  RCLONE_CONFIG_GDRIVE_CLIENT_SECRET="$BACKUP_DRIVE_CLIENT_SECRET" \
   RCLONE_CONFIG_JOBFINDERCRYPT_TYPE=crypt \
   RCLONE_CONFIG_JOBFINDERCRYPT_REMOTE="$BACKUP_DRIVE_ORDNER" \
   RCLONE_CONFIG_JOBFINDERCRYPT_PASSWORD="$(printf '%s' "$BACKUP_DRIVE_PASSWORT" | rclone --config "" obscure -)" \
@@ -222,6 +224,8 @@ rclone_jf() {
 }
 
 BACKUP_DRIVE_TOKEN=$(gespeichert BACKUP_DRIVE_TOKEN)
+BACKUP_DRIVE_CLIENT_ID=$(gespeichert BACKUP_DRIVE_CLIENT_ID)
+BACKUP_DRIVE_CLIENT_SECRET=$(gespeichert BACKUP_DRIVE_CLIENT_SECRET)
 BACKUP_DRIVE_ORDNER=$(gespeichert BACKUP_DRIVE_ORDNER)
 BACKUP_DRIVE_PASSWORT=$(gespeichert BACKUP_DRIVE_PASSWORT)
 BACKUP_DRIVE_SALT=$(gespeichert BACKUP_DRIVE_SALT)
@@ -246,6 +250,65 @@ note "$(rclone --config "" version | head -n 1)"
 pause "Weiter mit Enter."
 
 # ── 2 ─────────────────────────────────────────────────────────────────────
+stage "Eigener Zugang in Google Cloud"
+say "rclone meldet sich über einen OAuth-Client bei Google an. Der eingebaute Client von rclone"
+say "wird mit allen rclone-Nutzern geteilt: Google lehnt Anmeldungen darüber oft mit"
+say '„Error 403: rate_limit_exceeded“ ab, und rclone schaltet ihn 2026 ab. Deshalb legst du'
+say "einmalig einen eigenen an. Das kostet nichts."
+if [[ -n "$BACKUP_DRIVE_CLIENT_ID" && -n "$BACKUP_DRIVE_CLIENT_SECRET" ]] \
+  && ! confirm "Es gibt schon einen OAuth-Client (${BACKUP_DRIVE_CLIENT_ID%%-*}-…). Einen anderen eintragen?"; then
+  note "Der vorhandene OAuth-Client bleibt."
+else
+  printf '\n'
+  say "1. Projekt anlegen (Name z. B. jobfinder-backup) und oben in der Leiste auswählen."
+  open_url "https://console.cloud.google.com/projectcreate"
+  pause "Projekt angelegt und ausgewählt? Enter."
+  say '2. Die Google Drive API für dieses Projekt aktivieren („Aktivieren“).'
+  open_url "https://console.cloud.google.com/apis/library/drive.googleapis.com"
+  pause "Aktiviert? Enter."
+  say '3. Zustimmungsbildschirm: „Jetzt starten“, App-Name z. B. „Jobfinder Backup“, als Support- und'
+  say '   Kontaktadresse deine eigene, Zielgruppe „Extern“, den Richtlinien zustimmen, „Erstellen“.'
+  open_url "https://console.cloud.google.com/auth/branding"
+  pause "Erstellt? Enter."
+  say '4. Unter „Zielgruppe“ auf „App veröffentlichen“ klicken und bestätigen.'
+  say '   Der Status muss danach „In Produktion“ sein. Eine Prüfung durch Google braucht es nicht,'
+  say "   weil rclone nur auf selbst angelegte Dateien zugreift (drive.file)."
+  note '   Ist der Knopf ausgegraut: unter „Branding“ Startseite und Datenschutzerklärung eintragen,'
+  note "   z. B. die Adresse des Jobfinders, und es erneut versuchen."
+  open_url "https://console.cloud.google.com/auth/audience"
+  if ! confirm 'Steht der Status auf „In Produktion“?'; then
+    printf '  %s⚠ Im Status „Testing“ läuft das Token nach 7 Tagen ab, danach scheitern die Uploads.%s\n' "$RED" "$RESET"
+    warn "Dann die App später veröffentlichen und diesen Wizard erneut ausführen (neu anmelden)."
+    confirm "Trotzdem weiter?" || exit 1
+  fi
+  say '5. Unter „Clients“ einen neuen Client anlegen: Anwendungstyp „Desktop-App“, Name z. B. „rclone“.'
+  say "   Danach zeigt Google Client-ID und Clientschlüssel (Secret); beide gleich hier einfügen."
+  open_url "https://console.cloud.google.com/auth/clients/create"
+  vorher="$BACKUP_DRIVE_CLIENT_ID"
+  while :; do
+    ask BACKUP_DRIVE_CLIENT_ID "Client-ID:"
+    BACKUP_DRIVE_CLIENT_ID="${BACKUP_DRIVE_CLIENT_ID//[[:space:]]/}"
+    [[ "$BACKUP_DRIVE_CLIENT_ID" =~ ^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$ ]] && break
+    warn "Das ist keine Client-ID; sie endet auf .apps.googleusercontent.com."
+  done
+  while :; do
+    ask_secret BACKUP_DRIVE_CLIENT_SECRET "Clientschlüssel (Secret, Eingabe unsichtbar):"
+    BACKUP_DRIVE_CLIENT_SECRET="${BACKUP_DRIVE_CLIENT_SECRET//[[:space:]]/}"
+    [[ -n "$BACKUP_DRIVE_CLIENT_SECRET" ]] && break
+    warn "Der Clientschlüssel fehlt."
+  done
+  write_env BACKUP_DRIVE_CLIENT_ID "$BACKUP_DRIVE_CLIENT_ID"
+  write_env BACKUP_DRIVE_CLIENT_SECRET "$BACKUP_DRIVE_CLIENT_SECRET"
+  # Ein Token gehört zu dem Client, mit dem es ausgestellt wurde; bei einem anderen Client neu anmelden
+  if [[ -n "$BACKUP_DRIVE_TOKEN" && "$vorher" != "$BACKUP_DRIVE_CLIENT_ID" ]]; then
+    BACKUP_DRIVE_TOKEN=""
+    write_env BACKUP_DRIVE_TOKEN ""
+    note "Das Token aus einem früheren Lauf gehört zu einem anderen Client; gleich neu anmelden."
+  fi
+fi
+pause "Weiter mit Enter."
+
+# ── 3 ─────────────────────────────────────────────────────────────────────
 stage "Google-Konto verbinden"
 say "rclone bekommt Zugriff auf dein Google Drive, aber nur auf Dateien, die es selbst anlegt (drive.file)."
 say "Deine übrigen Dateien in Drive sieht der Jobfinder nicht."
@@ -254,9 +317,12 @@ if [[ -n "$BACKUP_DRIVE_TOKEN" ]] && ! confirm "Es gibt schon ein Token aus eine
 else
   step "Gleich öffnet rclone den Browser (sonst den angezeigten Link 127.0.0.1:53682 öffnen)."
   step "Mit dem Google-Konto anmelden, in dessen Drive die Backups liegen sollen, und rclone erlauben."
+  step 'Warnt Google, die App sei nicht überprüft: „Erweitert“, dann „Weiter zu Jobfinder Backup“.'
   step 'Danach zeigt der Browser „Success“; zurück in dieses Fenster.'
   pause "Bereit? Enter startet die Anmeldung."
-  rclone config create gdrive drive scope=drive.file --config "$RCLONE_TMP/rclone.conf" >/dev/null
+  # Client-ID und Secret über die Umgebung statt als Argumente, damit sie nicht in der Prozessliste stehen
+  RCLONE_DRIVE_CLIENT_ID="$BACKUP_DRIVE_CLIENT_ID" RCLONE_DRIVE_CLIENT_SECRET="$BACKUP_DRIVE_CLIENT_SECRET" \
+    rclone config create gdrive drive scope=drive.file --config "$RCLONE_TMP/rclone.conf" >/dev/null
   BACKUP_DRIVE_TOKEN=$(rclone config show gdrive --config "$RCLONE_TMP/rclone.conf" | sed -n 's/^token = //p')
   if [[ "$BACKUP_DRIVE_TOKEN" != \{* ]]; then
     warn "rclone hat kein Token geliefert. Bitte den Wizard neu starten."
@@ -267,7 +333,7 @@ else
 fi
 pause "Weiter mit Enter."
 
-# ── 3 ─────────────────────────────────────────────────────────────────────
+# ── 4 ─────────────────────────────────────────────────────────────────────
 stage "Ordner in Google Drive"
 say "Die Backups bekommen einen eigenen Ordner in deinem Drive. rclone legt ihn an."
 ordnername="${BACKUP_DRIVE_ORDNER#gdrive:}"
@@ -282,7 +348,7 @@ open_url "https://drive.google.com/drive/my-drive"
 step 'In „Meine Ablage“ steht jetzt der Ordner '"$ordnername"'. Nicht umbenennen oder verschieben.'
 pause "Weiter mit Enter."
 
-# ── 4 ─────────────────────────────────────────────────────────────────────
+# ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Passwort und Salt für die Verschlüsselung"
 say "rclone crypt verschlüsselt Inhalt und Dateinamen mit Passwort und Salt."
 printf '  %s⚠ Ohne beide sind die Backups in Drive unbrauchbar. Später ändern macht die vorhandenen unlesbar.%s\n' "$RED" "$RESET"
@@ -304,7 +370,7 @@ until confirm "Beide Werte stehen im Passwortmanager?"; do
   warn "Ohne den Eintrag im Passwortmanager lassen sich die Backups nach einem Serverausfall nicht entschlüsseln."
 done
 
-# ── 5 ─────────────────────────────────────────────────────────────────────
+# ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Probelauf"
 say "Eine Probedatei geht verschlüsselt nach Drive, wird wieder gelesen und gelöscht."
 probe="probe-$(date +%Y%m%d%H%M%S).txt"
@@ -320,9 +386,9 @@ rclone_jf deletefile "jobfindercrypt:$probe"
 printf '  %s✓ Verschlüsselt hochgeladen, gelesen und wieder gelöscht.%s\n' "$GREEN" "$RESET"
 pause "Weiter mit Enter."
 
-# ── 6 ─────────────────────────────────────────────────────────────────────
+# ── 7 ─────────────────────────────────────────────────────────────────────
 stage "Werte für .env.local auf dem Server"
-say "Diese vier Zeilen gehören in .env.local neben compose.prod.yaml auf dem Server (Rechte 600):"
+say "Diese sechs Zeilen gehören in .env.local neben compose.prod.yaml auf dem Server (Rechte 600):"
 printf '\n'
 grep -E '^BACKUP_DRIVE_' "$ENV_FILE" | sed 's/^/    /'
 printf '\n'

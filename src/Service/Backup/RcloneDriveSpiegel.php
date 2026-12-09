@@ -17,7 +17,10 @@ use Symfony\Component\Process\Process;
  * gibt es nicht:
  * - BACKUP_DRIVE_ORDNER: rclone-Pfad des Ordners, z. B. `gdrive:jobfinder-backups`. `gdrive:` ist das
  *   Google-Drive-Remote aus BACKUP_DRIVE_TOKEN; ein lokales Verzeichnis geht auch (Tests, CI).
- * - BACKUP_DRIVE_TOKEN: OAuth-Token von `rclone authorize` (bin/wizard-drive.sh), nur für `gdrive:`
+ * - BACKUP_DRIVE_TOKEN: OAuth-Token von rclone (bin/wizard-drive.sh), nur für `gdrive:`
+ * - BACKUP_DRIVE_CLIENT_ID, BACKUP_DRIVE_CLIENT_SECRET: der eigene OAuth-Client in Google Cloud, mit dem
+ *   das Token ausgestellt wurde, nur für `gdrive:`. Ohne ihn nähme rclone seinen eingebauten, mit allen
+ *   rclone-Nutzern geteilten Client (Kontingent oft erschöpft, wird 2026 abgeschaltet).
  * - BACKUP_DRIVE_PASSWORT, BACKUP_DRIVE_SALT: Passwort und Salt von rclone crypt im Klartext
  *
  * Alle Werte gehen als Umgebungsvariablen (RCLONE_CONFIG_*) an rclone, nicht als Argumente, damit sie
@@ -42,6 +45,8 @@ final readonly class RcloneDriveSpiegel implements DriveSpiegel
 
     private string $ordner;
     private string $token;
+    private string $clientId;
+    private string $clientSecret;
     private string $passwort;
     private string $salt;
 
@@ -51,6 +56,10 @@ final readonly class RcloneDriveSpiegel implements DriveSpiegel
         string $ordner,
         #[Autowire(env: 'BACKUP_DRIVE_TOKEN')]
         string $token,
+        #[Autowire(env: 'BACKUP_DRIVE_CLIENT_ID')]
+        string $clientId,
+        #[Autowire(env: 'BACKUP_DRIVE_CLIENT_SECRET')]
+        string $clientSecret,
         #[Autowire(env: 'BACKUP_DRIVE_PASSWORT')]
         string $passwort,
         #[Autowire(env: 'BACKUP_DRIVE_SALT')]
@@ -59,13 +68,15 @@ final readonly class RcloneDriveSpiegel implements DriveSpiegel
     ) {
         $this->ordner = trim($ordner);
         $this->token = trim($token);
+        $this->clientId = trim($clientId);
+        $this->clientSecret = trim($clientSecret);
         $this->passwort = trim($passwort);
         $this->salt = trim($salt);
     }
 
     public function istEingerichtet(): bool
     {
-        return '' !== $this->ordner.$this->token.$this->passwort.$this->salt;
+        return '' !== $this->ordner.$this->token.$this->clientId.$this->clientSecret.$this->passwort.$this->salt;
     }
 
     public function spiegeln(int $behalten): void
@@ -138,11 +149,14 @@ final readonly class RcloneDriveSpiegel implements DriveSpiegel
      */
     private function umgebung(): array
     {
+        $googleDrive = str_starts_with($this->ordner, self::DRIVE);
         $fehlend = array_keys(array_filter([
             'BACKUP_DRIVE_ORDNER' => $this->ordner,
             'BACKUP_DRIVE_PASSWORT' => $this->passwort,
             'BACKUP_DRIVE_SALT' => $this->salt,
-            'BACKUP_DRIVE_TOKEN' => str_starts_with($this->ordner, self::DRIVE) ? $this->token : 'nicht nötig',
+            'BACKUP_DRIVE_TOKEN' => $googleDrive ? $this->token : 'nicht nötig',
+            'BACKUP_DRIVE_CLIENT_ID' => $googleDrive ? $this->clientId : 'nicht nötig',
+            'BACKUP_DRIVE_CLIENT_SECRET' => $googleDrive ? $this->clientSecret : 'nicht nötig',
         ], static fn (string $wert): bool => '' === $wert));
         if ([] !== $fehlend) {
             throw new DriveSpiegelFehlgeschlagen(\sprintf('Google Drive ist unvollständig eingerichtet, in .env.local fehlt %s.', implode(', ', $fehlend)));
@@ -163,6 +177,9 @@ final readonly class RcloneDriveSpiegel implements DriveSpiegel
                 // Nur Dateien, die rclone selbst angelegt hat
                 'RCLONE_CONFIG_GDRIVE_SCOPE' => 'drive.file',
                 'RCLONE_CONFIG_GDRIVE_TOKEN' => $this->token,
+                // Der Client, für den das Token ausgestellt ist; rclone erneuert es damit
+                'RCLONE_CONFIG_GDRIVE_CLIENT_ID' => $this->clientId,
+                'RCLONE_CONFIG_GDRIVE_CLIENT_SECRET' => $this->clientSecret,
             ];
         }
 
