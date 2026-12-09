@@ -570,7 +570,7 @@ Kleine Entscheidungen aus PR #108 (#105):
 - `caddy:2-alpine` und `postgres:18-alpine` zieht das Deployment nicht neu; Updates dafür von Hand (`docker compose pull caddy db && docker compose up -d`).
 - Den Deploy-Key darf jeder mit Schreibrechten am Repository über einen geänderten Workflow nutzen; er öffnet eine Shell als `deploy` (root-gleich über die Gruppe `docker`). `restrict` verhindert nur Terminal und Weiterleitungen.
 - Kernel-Updates wirken erst nach einem Neustart des Servers (`sudo reboot`); einen automatischen Neustart gibt es nicht.
-- `bin/wizard-server.sh` (Prüfung der Anmeldeseite) und `.github/ci/server-einrichten-test.sh` nutzen noch `… | grep -q` unter `pipefail` (#105, nicht im Umfang); bisher ist dort kein roter Lauf dadurch aufgefallen.
+- Außer in `bin/deploy.sh` und `.github/ci/deploy-test.sh` (#105) steht `… | grep -q` unter `pipefail` noch an diesen Stellen (Stand 09.12.2026, nicht im Umfang von #105): `bin/wizard-server.sh:373` (`sshd -T` über ssh, lange Ausgabe) und `:497` (Anmeldeseite per curl), `bin/wizard-drive.sh:345` (`rclone lsd`), `bin/server-einrichten.sh:61, 103, 173, 236, 264` (kurze Ausgaben von `dpkg-query`, `id`, `swapon`, `ufw`). Hört grep dort vor dem Ende der Ausgabe auf, kann die Prüfung fälschlich „nein“ ergeben. Bisher ist dadurch kein roter Lauf aufgefallen. Die Pipes in `.github/ci/server-einrichten-test.sh` laufen in `bash -c` ohne `pipefail` und sind nicht betroffen.
 
 ## Offene Fragen
 
