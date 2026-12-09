@@ -1,6 +1,6 @@
 # Jobfinder – Konzept Phase 1: Stellen finden, prüfen, bewerten
 
-Stand: 07.12.2026. Begriffe gemäß `CONTEXT.md`, Grundsatzentscheidungen in `docs/adr/`, Fakten zu den Quellen in `docs/quellen.md`.
+Stand: 09.12.2026. Begriffe gemäß `CONTEXT.md`, Grundsatzentscheidungen in `docs/adr/`, Fakten zu den Quellen in `docs/quellen.md`.
 
 ## 1. Ziel
 
@@ -16,7 +16,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Stack | Symfony 7.4 (LTS), PostgreSQL, Docker Compose; UI mit Twig + Symfony UX/Turbo |
 | Hosting | Eigener VPS (netcup VPS Lite 1: x86, 4 GB RAM, Debian 13), öffentlich per HTTPS unter der eigenen Domain `jobfinder-mk.de` (bei netcup, statt einer deSEC-Subdomain, #71). Lokal das Dev-Setup (`compose.yaml`), auf dem VPS ein Produktions-Image (`compose.prod.yaml`) mit Caddy für Let's Encrypt. Nach jedem Merge auf `main` geht der neue Stand automatisch online ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)) |
 | Quellen | BA, Arbeitnow, Job-Alert-Mails (IMAP), manuell; Adzuna zuletzt und nur, wenn es sich lohnt |
-| Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); kleines Modell, per Konfiguration austauschbar; Qualität im Alltag beobachten |
+| Bewertung | Ein LLM-Call pro Treffer gegen das Kandidatenprofil ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md)); Anthropic-API mit Claude Haiku 5.5 als Standard, per `LLM_MODELL` austauschbar ([ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)); Tageslimit für alle LLM-Calls (`LLM_TAGESLIMIT`, Standard 300) plus Ausgabenlimit beim Anbieter; Qualität im Alltag beobachten |
 | Filtern | Nur Quellfelder, Abfrageparameter und Textmuster, kein LLM ([ADR 0002](adr/0002-kein-llm-vor-den-harten-filtern.md)) |
 | Unbekannte Werte | Schließen nie aus (Gehalt, Arbeitsmodell, Branche, Vermittlerstelle). Ausnahme: Außerhalb des Umkreises lässt nur „remote“ durch, bei „nur remote“ auch „Homeoffice möglich“ ([ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)) |
 | Stellen-Identität | Firma + Titel; mehrere Orte pro Stelle; manuell trennbar; Wiederveröffentlichung: gleiche Firma + Titel innerhalb von 90 Tagen |
@@ -26,7 +26,8 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Gehalt | Jahresbrutto Vollzeit. Filter nur mit eindeutiger Quellangabe (BA: strukturierte Vergütungsfelder, Stundenlohn hochgerechnet; Adzuna: nur wenn nicht geschätzt). Gehalt aus dem Text nur zur Anzeige |
 | Lebenslauf | Als Text oder PDF-Upload (Textextraktion mit `smalot/pdfparser`) |
 | Bewerbungsstand | Frei wechselbar, jeder Wechsel im Verlauf |
-| Neue Bewertung | Nur manuell per Button |
+| Neue Bewertung | Jeder neue Treffer wird automatisch einmal bewertet, fehlende Bewertungen holt der Scheduler stündlich nach. Neu bewertet wird nur manuell per Button, auch nach einer Änderung am Kandidatenprofil |
+| Stelle hinzufügen | Per Text oder URL, das LLM füllt vor; Abruf der URL abgesichert gegen Anfragen ins interne Netz. Die Stelle läuft durch die normale Zuordnung |
 | Tagesmail | Neue Treffer seit der letzten Mail; jeder Treffer höchstens einmal |
 | Backups | Wöchentlicher `pg_dump`, die letzten 4 werden behalten; zusätzlich verschlüsselt (rclone crypt) in Google Drive |
 | Überwachung | Statusseite; zusätzlich pingt der Heartbeat healthchecks.io, das bei Ausfall eine Mail schickt |
@@ -51,7 +52,8 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
     │                → Sichtung mit Filtergründen; bestanden = Treffer
     ▼
  5. Bewerten        nur neue Treffer: ein LLM-Call → Score, Begründung,
-    │                Angaben aus dem Text (Gehalt, Arbeitsmodell, Tech-Stack, Seniority)
+    │                Angaben aus dem Text (Gehalt, Arbeitsmodell, Tech-Stack, Seniority);
+    │                stündlich Nachholen fehlender Bewertungen
     ▼
  6. Tagesmail       Treffer, die noch in keiner Tagesmail waren, sortiert nach Score
 ```
@@ -59,6 +61,8 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message mit automatischen Wiederholungen (3×, danach Failure-Transport). Der Scheduler führt nichts selbst aus, sondern reicht fällige Aufgaben an den Worker weiter; ein Heartbeat alle 5 Minuten zeigt auf der Statusseite, dass beide laufen.
 
 **Sichten nach dem Zuordnen:** Jede Stelle, die eine Zuordnung neu angelegt oder geändert hat, wird für alle Jobsuchenden mit aktiven Suchprofilen gesichtet, als eigene Message. Geändert heißt: eine Anzeige zugeordnet, einen Ort oder eine bisher unbekannte Angabe ergänzt oder die Stelle wieder ausgeschrieben; nur wieder gesehen zu werden zählt nicht. Es gelten die Regeln fürs neue Sichten (§ 4.5); eine wiederholte Message ändert nichts mehr.
+
+**Bewerten und Nachholen:** Wird eine Sichtung zum Treffer (Sichten nach dem Zuordnen, neues Sichten, „trotzdem aufnehmen“, manuell hinzugefügte Stelle) und hat sie noch keine Bewertung, wird sie als eigene Message bewertet. Ein Treffer, der schon eine Bewertung hat, wird dabei nicht erneut bewertet, auch wenn er zwischendurch keiner war. Einmal pro Stunde holt der Scheduler Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit reicht (§ 4.6). So werden auch die Treffer aus der Zeit vor M4 bewertet und die, die am Limit oder an einem Fehler hängen geblieben sind. Treffer bei „Verworfen“ und „Absage“ werden weder bewertet noch nachgeholt.
 
 **Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort (Label oder Koordinaten): für alle noch ausgeschriebenen Stellen plus alle Treffer ab „Interessant“, als eigene Message pro Änderung. Die Message trägt nur den Jobsuchenden; gesichtet wird mit dem Stand bei der Verarbeitung, deshalb ergeben mehrere Änderungen kurz hintereinander in jeder Reihenfolge denselben Endstand. Neue Treffer werden danach bewertet.
 
@@ -106,8 +110,11 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 - Mails, die sich nicht parsen lassen, landen in einer Liste „unverarbeitet“.
 - **Intervall:** alle 30 min
 
-**Manuell**
-- URL oder Text einfügen. Bei einer URL wird die Seite einmal abgerufen. Das LLM füllt Firma, Titel, Ort und Beschreibung vor, du bestätigst oder korrigierst. Die Stelle wird sofort Treffer und bewertet. (Ausnahme in ADR 0002 vermerkt.)
+**Manuell** (Seite „Stelle hinzufügen“)
+- **Text:** Der Jobsuchende fügt den Text einer Anzeige ein. Das LLM füllt Firma, Titel, Orte und Beschreibung vor (eigener Prompt, Zweck „vorausfüllen“, zählt ins Tageslimit), der Jobsuchende bestätigt oder korrigiert; Firma und Titel sind Pflicht, ein Link zur Anzeige ist optional. Ist das Tageslimit erreicht oder scheitert der Call, kommt das Formular leer, mit dem Text als Beschreibung. (Ausnahme in ADR 0002 vermerkt.)
+- **URL:** Der Server ruft die Seite einmal ab, macht aus dem HTML lesbaren Text und füllt daraus vor wie beim Text; die URL wird Link der Anzeige. Weil der Server dabei eine beliebige fremde Adresse abruft, ist der Abruf abgesichert: nur `http`/`https`, nie an private, lokale oder Link-local-Adressen (auch nicht nach DNS-Auflösung oder Weiterleitung), höchstens 2 MB und 10 s. Scheitert der Abruf oder kommt kaum Text (z. B. Seite nur mit JavaScript), sagt die Seite das und bietet das Einfügen als Text an. Erst kommt „per Text“, danach „per URL“ (eigene Tickets).
+- **Zuordnung:** Nach dem Bestätigen entsteht eine Anzeige mit Quelle „manuell“, die wie jede andere zugeordnet wird (§ 4.4, Fingerprint Firma + Titel); die Orte werden geocodiert. Gibt es dieselbe Stelle schon, z. B. aus der BA, hängt die Anzeige dort an. Die Sichtung des Jobsuchenden wird dauerhaft Treffer bei „Neu“, wie bei „trotzdem aufnehmen“, und wird bewertet.
+- Eine manuelle Anzeige verschwindet nie von selbst, weil es keinen Abgleich gibt. Die Stelle bleibt also ausgeschrieben, bis eine spätere Funktion das ändert (nicht in M4).
 
 **Adzuna (zuletzt, M5)**
 - Erst nachdem BA, Arbeitnow und Mails laufen: Prüfen, wie viele Stellen Adzuna zusätzlich bringt. Lohnt es sich, wird es eingebunden, mit festem Tagesbudget an Calls, gleichmäßig auf die aktiven Suchprofile verteilt. Geschätzte Gehälter (`salary_is_predicted = 1`) werden verworfen. Weil nur ein Ausschnitt der Beschreibung vorliegt, gilt `konfidenz: niedrig`.
@@ -121,7 +128,7 @@ Jeder Lauf wird als `QuellenLauf` protokolliert.
    - Es gibt eine Stelle mit diesem Fingerprint, die zuletzt vor ≤ 90 Tagen gesehen wurde → Anzeige zuordnen, Orte ergänzen
    - Sonst neue Stelle anlegen
 3. **Trennen:** „ist eigene Stelle“ in der Detailansicht → die Anzeige bekommt eine eigene Stelle und eine Trennregel, damit sie beim nächsten Abruf nicht wieder verschmilzt
-4. Liefert keine Quelle mehr eine Anzeige zur Stelle (bei der BA festgestellt durch den Voll-Abgleich) → **nicht mehr ausgeschrieben** (Zeitpunkt merken, nichts löschen). Taucht später wieder eine Anzeige auf, wird die Markierung entfernt.
+4. Liefert keine Quelle mehr eine Anzeige zur Stelle (bei der BA festgestellt durch den Voll-Abgleich) → **nicht mehr ausgeschrieben** (Zeitpunkt merken, nichts löschen). Taucht später wieder eine Anzeige auf, wird die Markierung entfernt. Manuelle Anzeigen verschwinden nie von selbst (§ 4.3).
 
 Die Zuordnung bekommt Anzeigen im gemeinsamen Schema (`NormalisierteAnzeige`) und kennt keine Quelle. Ein Ort ist schon da, wenn Label (ohne Groß/Kleinschreibung und überzähligen Leerraum) und PLZ übereinstimmen; fehlt die PLZ auf einer Seite, entscheidet das Label. Bei einer bestehenden Stelle werden nur unbekannte Angaben (Beschreibung, Branche, Arbeitsmodell, Gehalt, Vermittlerstelle) aus der Anzeige gefüllt, bekannte bleiben; nur „Vermittlerstelle: ja“ setzt sich immer durch. Firma und Titel einer Stelle ändern sich durch die Zuordnung nie. Gibt es mehrere passende Stellen, gewinnt die zuletzt gesehene. Eine Anzeige, die ihre Quelle nicht mehr liefert, bekommt `verschwunden_seit`; hat die Stelle danach keine aktive Anzeige mehr, wird sie nicht mehr ausgeschrieben. Beide Zeitpunkte bleiben beim ersten Verschwinden stehen.
 
@@ -183,19 +190,26 @@ Output (JSON):
 - Feste Bewertungsrubrik im Prompt (fachlicher Fit, Erfahrungslevel, Prioritäten)
 - `konfidenz: niedrig`, wenn nur ein Ausschnitt vorliegt (Alert-Mails, Adzuna)
 - `aus_text` wird **nur angezeigt** („aus Text“), nie gefiltert
-- Eine neue Bewertung entsteht **nur per Button**, pro Treffer oder für alle offenen. Bewertungen werden versioniert (Modell + Prompt-Version) und nie überschrieben.
-- Modell: kleines Modell als Standard, per Konfiguration austauschbar. Dazu ein Tageslimit für Calls und eine Verbrauchsanzeige.
+- **Wann bewertet wird:** Jeder neue Treffer automatisch einmal, fehlende Bewertungen holt der Scheduler stündlich nach (§ 3). Treffer bei „Verworfen“ und „Absage“ werden nicht bewertet. Ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet, es findet kein Call statt.
+- **Neu bewerten** nur per Button: pro Treffer in der Detailansicht oder „alle offenen neu bewerten“. Offen heißt Bewerbungsstand **Neu** oder **Interessant**. Vor dem Start nennt eine Rückfrage die Anzahl und das restliche Tageslimit; was über das Limit geht, wird am nächsten Tag nachgeholt. Bewertungen werden versioniert (Modell + Prompt-Version) und nie überschrieben; aktuell ist die neueste.
+- **Geändertes Kandidatenprofil:** Bewertungen veralten, wenn sich Lebenslauf oder Prioritäten ändern. Es wird trotzdem nicht automatisch neu bewertet. Die Trefferliste zeigt dann einen Hinweis „Kandidatenprofil seit X Bewertungen geändert“ mit dem Button „alle offenen neu bewerten“.
+- **Anbieter und Modell** ([ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)): Anthropic-API über das offizielle PHP-SDK `anthropic-ai/sdk`, hinter einem eigenen Interface. Standard ist Claude Haiku 5.5 (`claude-haiku-5-5`), austauschbar über `LLM_MODELL` (z. B. `claude-sonnet-5-5`). Die Antwort kommt als strukturierte Ausgabe mit JSON-Schema. Der Key `ANTHROPIC_API_KEY` steht nur in `.env.local`. Kosten mit Haiku 5.5 grob 0,08 Cent pro Bewertung (Listenpreis Nov. 2026).
+- **Tageslimit:** `LLM_TAGESLIMIT` Calls pro Kalendertag (Europe/Berlin), Standard 300, für alle Zwecke zusammen (Bewerten, Vorausfüllen). Ist es erreicht, findet kein Call statt; Treffer bleiben „noch nicht bewertet“ und werden am nächsten Tag nachgeholt, nichts geht verloren. Zweite Sicherung ist ein Ausgabenlimit, das der PO in der Anthropic-Console setzt.
+- **Verbrauch:** Jeder Call wird als `LlmVerbrauch` (Jobsuchender, Zweck, Modell, Input- und Output-Tokens, Zeitpunkt) protokolliert, auch wenn die Antwort danach unbrauchbar ist. Die Statusseite zeigt Calls und Tokens heute und in den letzten 30 Tagen je Zweck, mit Limit und Modell; ohne Key „LLM nicht eingerichtet“.
+- **Datenschutz:** Lebenslauf und Prioritäten gehen bei jeder Bewertung an Anthropic. Für einen Nutzer vertretbar; ab dem zweiten Nutzer braucht es einen AVV (§ 7).
 
 ### 4.7 Weboberfläche
 
 1. **Trefferliste (Start):** Score · Titel · Firma · nächster Ort + Entfernung / Arbeitsmodell · Gehalt (Quelle bzw. „aus Text“) · Tech-Stack · Kurzbegründung · Datum · Quellen · Link
-   - Filter: Suchprofil, Bewerbungsstand (Standard: Neu), Mindest-Score, Arbeitsmodell, „nicht mehr ausgeschrieben“ einblenden
+   - Sortierung: Standard Score absteigend, Treffer ohne Bewertung („noch nicht bewertet“) unten; umschaltbar auf „neueste zuerst“
+   - Filter: Suchprofil, Bewerbungsstand (Standard: Neu), Mindest-Score (Treffer ohne Bewertung bleiben sichtbar), Arbeitsmodell, „nicht mehr ausgeschrieben“ einblenden
    - Schnellaktionen: Interessant · Verwerfen (optionaler Verwerfgrund)
+   - Hinweis „Kandidatenprofil seit X Bewertungen geändert“ mit Button „alle offenen neu bewerten“ (§ 4.6)
    - Nicht mehr ausgeschriebene Treffer im Stand Neu oder Interessant sind standardmäßig ausgeblendet. Ab „Beworben“ bleiben sie sichtbar.
 2. **Detailansicht:** Beschreibung, alle Orte und Anzeigen, Bewertung inkl. Pro/Contra, Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. Der Stand ist frei wählbar.
 3. **Sichtungen:** gescheiterte Sichtungen noch ausgeschriebener Stellen, neueste zuerst, mit Filtergründen pro Suchprofil, Aktion „trotzdem aufnehmen“
    - Filter: Suchprofil, an dem die Stelle gescheitert ist
-4. **Stelle hinzufügen:** URL oder Text → vorausgefülltes Formular → bestätigen
+4. **Stelle hinzufügen:** Text oder URL → vorausgefülltes Formular → bestätigen (§ 4.3); klappt der Abruf einer URL nicht, bietet die Seite das Einfügen als Text an
 5. **Suchprofile** inkl. Testlauf · **Kandidatenprofil** · **Einstellungen** (Tagesmail, Funkstille-Tage; für Admins: Registrierung offen/zu) · **Status** (Quellenläufe, Fehler, LLM-Verbrauch, letztes Backup, unverarbeitete Mails, laufende Version)
 
 **Funkstille:** Hinweis bei „Beworben“ ohne Änderung seit X Tagen (Einstellung), kein eigener Stand.
@@ -214,9 +228,9 @@ Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Stan
 - **Erreichbarkeit:** öffentlich per HTTPS unter der eigenen Domain `jobfinder-mk.de`, die DNS-Einträge (A und AAAA) liegen bei netcup (#71). Der VPS hat eine feste IP, deshalb reicht ein einmal gesetzter DNS-Eintrag. Caddy holt und erneuert das Zertifikat (Let's Encrypt) und leitet an `app` weiter; nur Caddy veröffentlicht Ports. Symfony übernimmt Client-IP, Schema und Host aus den `X-Forwarded-*`-Headern, aber nur von Adressen aus privaten Netzen (`TRUSTED_PROXIES`), also von Caddy; so stimmen https-URLs, sichere Cookies und die Drosselung je IP (Login, Setup-Token).
 - **Produktions-Image:** Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets im Image, `APP_ENV=prod`, kein eingebundener Projektordner. Die CI baut es und legt es bei jedem Push auf `main` in der GitHub Container Registry ab (Tag pro Commit).
 - **Deployment** ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)): Nach grüner CI auf `main` verbindet sich ein Workflow per SSH mit dem Server und ruft dort das Deploy-Skript auf: Dump vor dem Deploy (eigenes Namensmuster, die letzten 3 bleiben, zählt nicht zu den wöchentlichen Backups), Image ziehen, Migrations, `app`, `worker` und `scheduler` neu starten, Anmeldeseite prüfen. Scheitert ein Schritt, bricht es ab und der Workflow ist rot. Die Statusseite zeigt den laufenden Image-Tag und Commit. Rollback: das Skript mit einem älteren Image-Tag aufrufen; Migrations laufen dabei nicht zurück, dafür gibt es den Dump vor dem Deploy.
-- **Zugangsdaten:** Alle Secrets der App (`APP_SECRET`, Datenbank, Setup-Token, Drive, Ping-URL) stehen nur in `.env.local` auf dem Server (Rechte 600). Die Check-ID der Ping-URL wird in jedem Log-Eintrag maskiert. GitHub kennt nur den SSH-Zugang für das Deployment.
+- **Zugangsdaten:** Alle Secrets der App (`APP_SECRET`, Datenbank, Setup-Token, Drive, Ping-URL, `ANTHROPIC_API_KEY`) stehen nur in `.env.local` auf dem Server (Rechte 600). Die Check-ID der Ping-URL wird in jedem Log-Eintrag maskiert. GitHub kennt nur den SSH-Zugang für das Deployment.
 - **Überwachung:** Die Statusseite bleibt die Übersicht. Zusätzlich pingt der Heartbeat (alle 5 Minuten) eine URL bei healthchecks.io; bleibt der Ping aus, schickt healthchecks.io eine Mail. Ohne Ping-URL wird nicht gepingt.
-- **Aufgaben des Betreibers** (VPS bestellen, DNS, Drive-Zugang, healthchecks.io, Secrets) sind eigene Tickets mit Label `po`; mehrstufige Einrichtungen führt ein Wizard-Skript im Repo.
+- **Aufgaben des Betreibers** (VPS bestellen, DNS, Drive-Zugang, healthchecks.io, Anthropic-Konto mit Ausgabenlimit, Secrets) sind eigene Tickets mit Label `po`; mehrstufige Einrichtungen führt ein Wizard-Skript im Repo.
 
 ## 5. Datenmodell (Doctrine)
 
@@ -290,7 +304,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | **M2 – Erste Quelle** | Messenger + Scheduler, Statusseite, echte BA-Antworten als Testdaten, Normalisieren, Zuordnen, BA-Adapter (Abfragen, Details, Gehalt aus strukturierten Feldern), regulärer Lauf, Voll-Abgleich (mit Aufteilen über 10.000 Treffer), wöchentliches Backup | Stellen laufen automatisch ein |
 | **M3 – Sichten & Liste** | Suchprofile ohne eigenen Ort (Umkreis um den Wohnort), harte Kriterien inkl. Keyword-Regeln und Vermittler-Textmuster, Entfernung, Sichten nach dem Zuordnen, neues Sichten, Trefferliste, Detail, Sichtungen-Ansicht, Bewerbungsstand + Verlauf, Testlauf | Im Alltag nutzbar, ohne KI |
 | **M3b – Betrieb** | Produktions-Image, `compose.prod.yaml` mit Caddy, Setup-Token, verschlüsseltes Backup nach Google Drive, Heartbeat-Ping, Kopfnavigation auf dem Handy, Server-Wizard, automatisches Deployment; Aufgaben des Betreibers als `po`-Tickets | Läuft dauerhaft auf dem VPS, auch am Handy erreichbar |
-| **M4 – Bewerten** | LLM-Bewertung, Versionierung, „Neu bewerten“, Tageslimit + Verbrauch, manuelle Stellen (URL/Text + Vorausfüllen) | Sortierung nach Score mit Begründung |
+| **M4 – Bewerten** | LLM-Anbindung (Anthropic, Claude Haiku 5.5) mit Tageslimit + Verbrauch, LLM-Bewertung mit Versionierung, automatisches Bewerten und stündliches Nachholen, Score in Trefferliste (Sortierung, Mindest-Score) und Detail, „Neu bewerten“, manuelle Stellen per Text, danach per URL (Vorausfüllen); Aufgaben des Betreibers als `po`-Ticket | Sortierung nach Score mit Begründung |
 | **M5 – Mehr Quellen** | Arbeitnow, Trennen von Stellen; danach Auswertung und ggf. Adzuna | Breitere Abdeckung |
 | **M6 – Mails** | IMAP-Import der Job-Alerts (echte Mails als Testdaten), unverarbeitete Mails, Tagesmail, Funkstille-Hinweis | Phase 1 komplett |
 
@@ -308,7 +322,10 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Firma + Titel verschmilzt verschiedene Positionen | Manuelles Trennen mit Trennregel |
 | Nominatim-Limit (1 Anfrage/s) | Cache, Geocoding asynchron im Worker |
 | Mail-Layouts ändern sich | Parser pro Anbieter, Liste „unverarbeitet“ |
-| Bewertungen veralten | Datum sichtbar, „alle neu bewerten“ |
+| Bewertungen veralten | Datum sichtbar, Hinweis bei geändertem Kandidatenprofil, „alle offenen neu bewerten“ |
+| LLM-Kosten laufen aus dem Ruder | Kleines Modell als Standard, Tageslimit im Jobfinder, Ausgabenlimit in der Anthropic-Console, Verbrauch auf der Statusseite |
+| Lebenslauf und Prioritäten gehen an den LLM-Anbieter | Für einen Nutzer vertretbar ([ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)); ab dem zweiten Nutzer AVV (siehe unten) |
+| „Stelle per URL“ lässt den Server fremde Adressen abrufen (Anfragen ins interne Netz) | Nur `http`/`https`, keine privaten, lokalen oder Link-local-Adressen, auch nicht nach DNS-Auflösung oder Weiterleitung; höchstens 2 MB und 10 s |
 | Offene Registrierung bei öffentlichem Hosting | Setup-Token für die erste Registrierung; schließt sich nach dem ersten Nutzer automatisch; Admin-Schalter |
 | Backups auf demselben Rechner | Zusätzlich verschlüsselt in Google Drive |
 | Crypt-Passwort der Drive-Backups geht verloren | Passwort und Salt im Passwortmanager des Betreibers, nicht nur auf dem Server |
@@ -340,3 +357,14 @@ Vom PO am 08.12.2026 für den Zugang zum Server bestätigt (§ 4.10, PR #81):
 
 - `deploy` ohne eigenes Passwort, sudo ohne Passwort, Zugang nur per SSH-Key
 - Host-Key beim ersten Kontakt per `StrictHostKeyChecking=accept-new` übernehmen
+
+Vom PO am 09.12.2026 für M4 entschieden (#86; § 2, § 3, § 4.3, § 4.4, § 4.6, § 4.7, § 4.10, § 6, § 7):
+
+- **F1 Anbieter und Modell:** Anthropic-API mit Claude Haiku 5.5 (`claude-haiku-5-5`) als Standard, austauschbar über `LLM_MODELL`, angebunden über das offizielle PHP-SDK `anthropic-ai/sdk` (neue Produktions-Abhängigkeit), Key `ANTHROPIC_API_KEY` nur in `.env.local`, Antwort als strukturierte Ausgabe mit JSON-Schema. Kosten und Datenschutz in [ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)
+- **F2 Tageslimit:** ein globales Limit `LLM_TAGESLIMIT` (Standard 300 Calls pro Kalendertag, alle Zwecke zusammen), zusätzlich ein Ausgabenlimit in der Anthropic-Console. Am Limit bleiben Treffer „noch nicht bewertet“ und werden am nächsten Tag nachgeholt
+- **F3 Nachholen und Bestand:** Neue Treffer werden direkt bewertet; der Scheduler holt einmal pro Stunde Treffer ohne Bewertung nach, solange das Limit reicht, damit auch die vorhandenen Treffer. Nicht bei „Verworfen“ und „Absage“
+- **F4 „Alle offenen neu bewerten“:** nur Treffer bei Neu und Interessant; vor dem Start eine Rückfrage mit Anzahl und restlichem Tageslimit
+- **F5 Kandidatenprofil geändert:** kein automatisches Neubewerten; Hinweis in der Trefferliste mit dem Button „alle offenen neu bewerten“
+- **F6 Sortierung der Trefferliste:** Standard Score absteigend, unbewertete Treffer unten, umschaltbar auf „neueste zuerst“; dazu der Filter Mindest-Score
+- **F7 Stelle per URL:** zwei Tickets, erst „per Text“, dann „per URL“ mit abgesichertem Abruf (nur http/https, keine privaten und lokalen Adressen, auch nicht nach Weiterleitung, höchstens 2 MB und 10 s); klappt der Abruf nicht, Einfügen als Text
+- **F8 Manuelle Stelle und Zuordnung:** Anzeige mit Quelle „manuell“, normale Zuordnung über Firma + Titel; gibt es die Stelle schon (z. B. aus der BA), hängt sie dort an und die Sichtung wird manuell aufgenommen. Eine manuelle Anzeige verschwindet nie von selbst
