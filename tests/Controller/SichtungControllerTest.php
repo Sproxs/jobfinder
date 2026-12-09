@@ -169,6 +169,27 @@ final class SichtungControllerTest extends WebTestCase
         self::assertSame(['Stelle 01'], $this->titel('/sichtungen?seite=99'));
     }
 
+    public function testSeitennavigationZeigtSeitenzahlenUndBehaeltDenFilter(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $php = $this->suchprofilAnlegen($anna, 'PHP');
+        for ($i = 1; $i <= 101; ++$i) {
+            $this->gescheitertAnlegen($anna, $this->stelleAnlegen(\sprintf('Stelle %03d', $i), erstmalsGesehen: \sprintf('2026-11-29 %02d:%02d:00', intdiv($i, 60), $i % 60)), [self::grund($php)]);
+        }
+        $filter = '/sichtungen?suchprofil='.$php->getId();
+
+        $crawler = $this->client->request('GET', $filter.'&seite=3');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('nav.seiten'));
+        self::assertSame([
+            ['← zurück', $filter.'&seite=2'],
+            ['1', $filter],
+            ['2', $filter.'&seite=2'],
+        ], $crawler->filter('nav.seiten a')->each(static fn (Crawler $link): array => [trim($link->text()), (string) $link->attr('href')]));
+        self::assertSame('Seite 3', $crawler->filter('nav.seiten .seiten-aktuell[aria-current="page"]')->text());
+    }
+
     public function testTrotzdemAufnehmenMachtDieSichtungDauerhaftZumTrefferBeiNeu(): void
     {
         $anna = $this->anmelden('anna@example.org');

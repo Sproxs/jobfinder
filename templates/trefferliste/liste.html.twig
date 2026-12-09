@@ -141,15 +141,5 @@
         </p>
     {% endfor %}
 
-    {% if seite.seiten > 1 %}
-        <nav class="seiten" aria-label="Seiten">
-            {% if seite.seite > 1 %}
-                <a href="{{ path('startseite', filter.parameter()|merge({seite: seite.seite - 1})) }}" rel="prev">← zurück</a>
-            {% endif %}
-            <span>Seite {{ seite.seite }} von {{ seite.seiten }}</span>
-            {% if seite.seite < seite.seiten %}
-                <a href="{{ path('startseite', filter.parameter()|merge({seite: seite.seite + 1})) }}" rel="next">weiter →</a>
-            {% endif %}
-        </nav>
-    {% endif %}
+    {{ include('_seitennavigation.html.twig', {route: 'startseite', parameter: filter.parameter(), seite: seite.seite, seiten: seite.seiten}, with_context = false) }}
 {% endblock %}
