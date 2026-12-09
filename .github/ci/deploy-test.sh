@@ -69,17 +69,34 @@ commit_im_app() {
   [[ "$(compose exec -T app printenv JOBFINDER_COMMIT)" == "$1" ]]
 }
 
+# Keine Pipe aus `compose exec` in einen Leser, der vorzeitig aufhört (grep -q, head): Hört er
+# auf, bevor docker compose exec alles geschrieben hat, endet docker compose exec mit Exit 255
+# und pipefail macht die Prüfung rot, obwohl der Inhalt stimmt (#105). Deshalb die Ausgabe erst
+# ganz einlesen und dann prüfen.
+
 # Namen der Dumps vor einem Deploy, neueste zuerst
 dumps() {
   compose exec -T app ls -1 /backups | grep '^vor-deploy-' | sort -r || true
+}
+
+# Name des neuesten Dumps vor einem Deploy (sed liest anders als head die ganze Liste)
+neuester_dump() {
+  dumps | sed -n 1p
 }
 
 ist_pg_dump() {
   compose exec -T -u www-data app pg_restore --list "/backups/$1" >/dev/null
 }
 
+# Wert der Einstellung ci_deploy ist genau $1 (eine Zelle der Tabelle von dbal:run-sql)
 wert() {
-  sql "SELECT wert FROM einstellung WHERE schluessel = 'ci_deploy'" | grep -qw "$1"
+  local ausgabe
+  ausgabe=$(sql "SELECT wert FROM einstellung WHERE schluessel = 'ci_deploy'") || return 1
+  if grep -qxE "[[:space:]]*$1[[:space:]]*" <<<"$ausgabe"; then
+    return 0
+  fi
+  printf '     erwartet: %s, gelesen:\n%s\n' "$1" "$ausgabe" >&2
+  return 1
 }
 
 deploy() {
@@ -133,10 +150,10 @@ pruefe ".env.local behält die Rechte 600" test "$(stat -c %a "$SERVER/.env.loca
 pruefe "app meldet den Commit von neu" commit_im_app "$COMMIT_NEU"
 pruefe "Migrations sind aktuell" compose exec -T -u www-data app bin/console doctrine:migrations:up-to-date
 pruefe "ein Dump vor dem Deploy" test "$(dumps | wc -l)" = 1
-pruefe "Name vor-deploy-<Datum>-<Uhrzeit>.dump" bash -c '[[ "$1" =~ ^vor-deploy-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.dump$ ]]' _ "$(dumps | head -n 1)"
+pruefe "Name vor-deploy-<Datum>-<Uhrzeit>.dump" bash -c '[[ "$1" =~ ^vor-deploy-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.dump$ ]]' _ "$(neuester_dump)"
 pruefe "der Dump gehört www-data (lesbar für app:backup:wiederherstellen)" \
-  compose exec -T app sh -c "test \"\$(stat -c '%U %a' /backups/$(dumps | head -n 1))\" = 'www-data 600'"
-pruefe "der Dump ist ein pg_dump" ist_pg_dump "$(dumps | head -n 1)"
+  compose exec -T app sh -c "test \"\$(stat -c '%U %a' /backups/$(neuester_dump))\" = 'www-data 600'"
+pruefe "der Dump ist ein pg_dump" ist_pg_dump "$(neuester_dump)"
 pruefe "das wöchentliche Backup ist unverändert" test "$(compose exec -T app ls -1 /backups | grep '^jobfinder-')" = "$woechentlich"
 
 echo '── Rollback ohne Datenbank: deploy.sh alt'
@@ -169,10 +186,14 @@ pruefe "ohne Tag zeigt es die Hilfe (Exit 2)" bash -c '"$1" >/dev/null 2>&1; tes
 
 echo '── Rollback mit Datenbank (README, Abschnitt Deployment)'
 sql "UPDATE einstellung SET wert = 'vor-deploy' WHERE schluessel = 'ci_deploy'"
+pruefe "Wert vor dem Deploy gesetzt" wert vor-deploy
+dumps_vorher=$(dumps)
 deploy alt
-dump=$(dumps | head -n 1)
+dump=$(neuester_dump)
+pruefe "der neueste Dump ist der von diesem Deploy" bash -c '[[ -n "$1" ]] && ! grep -qx "$1" <<<"$2"' _ "$dump" "$dumps_vorher"
 # Was der fehlerhafte Stand angerichtet hätte
 sql "UPDATE einstellung SET wert = 'kaputt' WHERE schluessel = 'ci_deploy'"
+pruefe "der fehlerhafte Stand hat die Daten geändert" wert kaputt
 compose stop worker scheduler
 compose exec -T -u www-data app bin/console app:backup:wiederherstellen "$dump" --force
 deploy neu

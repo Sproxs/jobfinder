@@ -82,6 +82,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 09.12.2026: #99 Drive-Backups mit eigenem Google-OAuth-Client statt des geteilten Clients von rclone: neue Stufe im Drive-Wizard, `BACKUP_DRIVE_CLIENT_ID` und `BACKUP_DRIVE_CLIENT_SECRET` (PR #101)
 - 09.12.2026: #97 Angaben auf schmalen Bildschirmen untereinander: unter 40rem stehen Begriff und Wert in den Karten untereinander, normale Wörter brechen nicht mehr mitten im Wort um, überlange URLs, Suchprofil-Namen, Titel und Firmennamen verbreitern die Seite nicht mehr (PR #103)
 - 09.12.2026: #104 PROGRESS: Abschnitt „Betrieb“ und „Bekannte Lücken“ auf das aktive automatische Deployment nachgezogen (Stufe 10 am 09.12.2026, erster Deploy `sha-3a49aea`); offen sind noch die PO-Tickets #72 (Drive-Zugang) und #94 (Anthropic-API-Key, M4) (PR #106)
+- 09.12.2026: #105 CI: „Deploy-Skript (Rollback)“ scheiterte sporadisch an „Daten vom Stand vor dem Deploy“, weil `docker compose exec … | grep -q` unter `pipefail` mit Exit 255 endet, wenn grep vor dem Ende der Ausgabe aufhört; der Test liest die Ausgabe jetzt ganz und prüft den Wert strenger, `deploy.sh` liest die Anmeldeseite ebenso erst ganz (PR #108)
 
 ## Abweichungen vom Konzept
 
@@ -489,6 +490,12 @@ Kleine Entscheidungen aus PR #106 (#104):
 - Der Heartbeat-Ping im Abschnitt „Betrieb“ bleibt beim zuletzt festgehaltenen Stand (verstümmelte URL, 08.12.2026), nur als solcher gekennzeichnet: Dass #73 geschlossen ist, belegt Konto und Check bei healthchecks.io, aber nicht, dass die URL auf dem Server korrigiert ist. Die Frage steht unter „Offene Fragen“.
 - „Backups“ im Abschnitt „Betrieb“ nennt zusätzlich die Dumps vor jedem Deploy, weil mit dem aktiven Deployment welche entstehen; „noch keins gelaufen“ gilt nur für die wöchentlichen.
 
+Kleine Entscheidungen aus PR #108 (#105):
+- Ursache des roten Laufs auf `main` (ce974d0): Nicht der Rollback, sondern die Prüfung selbst. `wert` lief als `sql … | grep -qw vor-deploy` unter `pipefail`; grep hört beim ersten Treffer auf, schreibt `docker compose exec` danach noch die restlichen Tabellenzeilen von `dbal:run-sql`, endet es mit Exit 255 und die Pipeline ist rot. Nachgestellt mit `docker compose exec` gegen einen Alpine-Container und derselben Tabellenausgabe: unter CPU-Last 6 von 200 Läufen rot (Exit 255), mit vorher eingelesener Ausgabe 0 von 200.
+- `.github/ci/deploy-test.sh` liest die Ausgabe von `docker compose exec` immer erst ganz und prüft dann (Kommentar über `dumps`); `neuester_dump` nimmt `sed -n 1p` statt `head -n 1`. `wert` verlangt jetzt eine Tabellenzelle genau mit dem Wert (vorher genügte das Wort irgendwo in der Ausgabe) und zeigt bei einem Fehlschlag die gelesene Ausgabe.
+- Zusätzliche Prüfungen im Block „Rollback mit Datenbank“: der Wert ist vor dem Deploy gesetzt, der eingespielte Dump ist der, den `deploy alt` gerade angelegt hat, und „kaputt“ ist vor dem Wiederherstellen wirklich gesetzt.
+- `bin/deploy.sh` prüft die Anmeldeseite (Schritt 5) ebenso: Seite erst ganz mit curl lesen, dann suchen. Vorher konnte `curl | grep -q` mit Exit 23 einen Versuch verschenken. Die README-Anleitung zum Rollback bleibt unverändert, weil der Rollback-Weg selbst nicht fehlerhaft war.
+
 ## Bekannte Lücken
 
 - Unter 390 px (z. B. 320 px) scrollen die Seiten Suchprofile (Knopf „Suchprofil anlegen“ neben der Überschrift) und das Formular eines Suchprofils weiterhin seitlich; geprüft und behoben ist nur 390 px (#97).
@@ -563,6 +570,7 @@ Kleine Entscheidungen aus PR #106 (#104):
 - `caddy:2-alpine` und `postgres:18-alpine` zieht das Deployment nicht neu; Updates dafür von Hand (`docker compose pull caddy db && docker compose up -d`).
 - Den Deploy-Key darf jeder mit Schreibrechten am Repository über einen geänderten Workflow nutzen; er öffnet eine Shell als `deploy` (root-gleich über die Gruppe `docker`). `restrict` verhindert nur Terminal und Weiterleitungen.
 - Kernel-Updates wirken erst nach einem Neustart des Servers (`sudo reboot`); einen automatischen Neustart gibt es nicht.
+- Außer in `bin/deploy.sh` und `.github/ci/deploy-test.sh` (#105) steht `… | grep -q` unter `pipefail` noch an diesen Stellen (Stand 09.12.2026, nicht im Umfang von #105): `bin/wizard-server.sh:373` (`sshd -T` über ssh, lange Ausgabe) und `:497` (Anmeldeseite per curl), `bin/wizard-drive.sh:345` (`rclone lsd`), `bin/server-einrichten.sh:61, 103, 173, 236, 264` (kurze Ausgaben von `dpkg-query`, `id`, `swapon`, `ufw`). Hört grep dort vor dem Ende der Ausgabe auf, kann die Prüfung fälschlich „nein“ ergeben. Bisher ist dadurch kein roter Lauf aufgefallen. Die Pipes in `.github/ci/server-einrichten-test.sh` laufen in `bash -c` ohne `pipefail` und sind nicht betroffen.
 
 ## Offene Fragen
 
