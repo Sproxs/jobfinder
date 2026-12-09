@@ -84,7 +84,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 09.12.2026: #97 Angaben auf schmalen Bildschirmen untereinander: unter 40rem stehen Begriff und Wert in den Karten untereinander, normale Wörter brechen nicht mehr mitten im Wort um, überlange URLs, Suchprofil-Namen, Titel und Firmennamen verbreitern die Seite nicht mehr (PR #103)
 - 09.12.2026: #104 PROGRESS: Abschnitt „Betrieb“ und „Bekannte Lücken“ auf das aktive automatische Deployment nachgezogen (Stufe 10 am 09.12.2026, erster Deploy `sha-3a49aea`); offen sind noch die PO-Tickets #72 (Drive-Zugang) und #94 (Anthropic-API-Key, M4) (PR #106)
 - 09.12.2026: #105 CI: „Deploy-Skript (Rollback)“ scheiterte sporadisch an „Daten vom Stand vor dem Deploy“, weil `docker compose exec … | grep -q` unter `pipefail` mit Exit 255 endet, wenn grep vor dem Ende der Ausgabe aufhört; der Test liest die Ausgabe jetzt ganz und prüft den Wert strenger, `deploy.sh` liest die Anmeldeseite ebenso erst ganz (PR #108)
-- 09.12.2026: #107 Öffentliche Datenschutzseite `/datenschutz` mit Verantwortlichem aus `DATENSCHUTZ_*`, Link „Datenschutz“ im Fuß jeder Seite, Prüfung im CI-Smoke-Test des Produktions-Images (PR #PRNR)
+- 09.12.2026: #107 Öffentliche Datenschutzseite `/datenschutz` mit Verantwortlichem aus `DATENSCHUTZ_*`, Link „Datenschutz“ im Fuß jeder Seite, Prüfung im CI-Smoke-Test des Produktions-Images (PR #109)
 
 ## Abweichungen vom Konzept
 
@@ -498,7 +498,7 @@ Kleine Entscheidungen aus PR #108 (#105):
 - Zusätzliche Prüfungen im Block „Rollback mit Datenbank“: der Wert ist vor dem Deploy gesetzt, der eingespielte Dump ist der, den `deploy alt` gerade angelegt hat, und „kaputt“ ist vor dem Wiederherstellen wirklich gesetzt.
 - `bin/deploy.sh` prüft die Anmeldeseite (Schritt 5) ebenso: Seite erst ganz mit curl lesen, dann suchen. Vorher konnte `curl | grep -q` mit Exit 23 einen Versuch verschenken. Die README-Anleitung zum Rollback bleibt unverändert, weil der Rollback-Weg selbst nicht fehlerhaft war.
 
-Kleine Entscheidungen aus PR #PRNR (#107):
+Kleine Entscheidungen aus PR #109 (#107):
 - Neuer Service `Datenschutzkontakt` liest `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT` und `DATENSCHUTZ_EMAIL` (`default::`, getrimmt; leer = nicht hinterlegt); `DatenschutzController` zeigt `templates/datenschutz/anzeigen.html.twig`. Die Anschrift ist eine Zeile (z. B. „Musterstraße 1, 12345 Musterstadt“), die E-Mail ein `mailto:`-Link.
 - Der „Limited Use“-Satz steht wörtlich in Googles englischer Fassung (mit Link auf die User Data Policy), darunter eine deutsche Übersetzung. Google prüft den englischen Wortlaut.
 - Damit die Erklärung vollständig ist, nennt sie zusätzlich zu den Punkten des Tickets, was der Code ebenfalls tut: Ein hochgeladenes Lebenslauf-PDF wird nur ausgelesen, nicht gespeichert; fehlgeschlagene Anmeldungen werden je E-Mail und IP eine Minute gezählt (Drosselung); die Zugriffsprotokolle werden rotiert (3 Dateien à 10 MB pro Dienst). Die Seite spricht die Leser mit „du“ an wie der Rest der App.
