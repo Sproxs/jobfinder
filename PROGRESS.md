@@ -18,7 +18,7 @@ Stand: 09.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 
 ## Betrieb
 
-Stand des Servers am 09.12.2026 (offen ist nur noch das PO-Ticket #72, Drive-Zugang):
+Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugang, und #94, Anthropic-API-Key für M4):
 
 - **Server:** netcup VPS Lite 1 mit Debian 13, eingerichtet mit `bin/wizard-server.sh` (#70). Anmeldung nur noch als `deploy` per SSH-Key, root-Login und Passwörter sind aus, die Firewall lässt nur 22, 80 und 443 (tcp, dazu udp für HTTP/3) herein.
 - **Erreichbar** unter `https://jobfinder-mk.de`, über IPv4 und IPv6 (A und AAAA bei netcup, #71). Das Zertifikat kommt von Let's Encrypt.
@@ -81,7 +81,7 @@ Stand des Servers am 09.12.2026 (offen ist nur noch das PO-Ticket #72, Drive-Zug
 - 09.12.2026: #96 Seitenzahlen in der Seitennavigation von Trefferliste und Sichtungen (PR #102)
 - 09.12.2026: #99 Drive-Backups mit eigenem Google-OAuth-Client statt des geteilten Clients von rclone: neue Stufe im Drive-Wizard, `BACKUP_DRIVE_CLIENT_ID` und `BACKUP_DRIVE_CLIENT_SECRET` (PR #101)
 - 09.12.2026: #97 Angaben auf schmalen Bildschirmen untereinander: unter 40rem stehen Begriff und Wert in den Karten untereinander, normale Wörter brechen nicht mehr mitten im Wort um, überlange URLs, Suchprofil-Namen, Titel und Firmennamen verbreitern die Seite nicht mehr (PR #103)
-- 09.12.2026: #104 PROGRESS: Abschnitt „Betrieb“ und „Bekannte Lücken“ auf das aktive automatische Deployment nachgezogen (Stufe 10 am 09.12.2026, erster Deploy `sha-3a49aea`); offen ist nur noch das PO-Ticket #72 (PR #106)
+- 09.12.2026: #104 PROGRESS: Abschnitt „Betrieb“ und „Bekannte Lücken“ auf das aktive automatische Deployment nachgezogen (Stufe 10 am 09.12.2026, erster Deploy `sha-3a49aea`); offen sind noch die PO-Tickets #72 (Drive-Zugang) und #94 (Anthropic-API-Key, M4) (PR #106)
 
 ## Abweichungen vom Konzept
 
