@@ -50,6 +50,7 @@ Weitere Einstellungen in `.env`:
 - `REGISTRIERUNG_SETUP_TOKEN`: Setup-Token für die erste Registrierung. Ist es gesetzt, zeigt die Registrierung, solange es noch keinen Nutzer gibt, ein Feld „Setup-Token“; nur wer das Token kennt, wird der erste Nutzer und damit Admin. Fehlversuche werden gedrosselt (5 pro Minute je IP). Ab dem zweiten Nutzer spielt es keine Rolle mehr. Leer (Standard) = ohne Token, wie lokal üblich. Auf einem öffentlich erreichbaren Server immer in `.env.local` setzen, z. B. mit `openssl rand -hex 24`.
 - `BA_VOLL_ABGLEICH_ZEITPLAN`: wann der wöchentliche BA-Voll-Abgleich läuft, englischer Wochentag und Uhrzeit (Standard `saturday 03:00`); muss mindestens eine Stunde vom Backup entfernt liegen, sonst startet der Scheduler nicht
 - `HEARTBEAT_PING_URL`: Ping-URL eines Checks bei healthchecks.io (z. B. `https://hc-ping.com/<check-id>`). Der Heartbeat ruft sie alle 5 Minuten per GET auf (Timeout 5 s); bleibt der Ping aus, schickt healthchecks.io eine Mail. Ein fehlgeschlagener Ping wird nicht wiederholt, nur im Log gewarnt (ohne die geheime Check-ID). Die Check-ID steht in keinem Log-Eintrag, auch nicht in den Anfragen des HTTP-Clients (`GET https://hc-ping.com/***`). Leer (Standard) = kein Ping. Die URL ist ein Secret und gehört nur in `.env.local`. Die Statusseite zeigt, ob der Ping eingerichtet ist.
+- `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL`: Name, Anschrift (eine Zeile) und E-Mail des Verantwortlichen auf der öffentlichen Seite `/datenschutz`. Nur in `.env.local`, weil das Repo öffentlich ist; leer (Standard) = die Seite zeigt dort „noch nicht hinterlegt“. Die Adresse der Seite (`https://<domain>/datenschutz`) gehört im Google-Zustimmungsbildschirm unter „Branding“ in das Feld für die Datenschutzerklärung.
 - `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
 - `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
 - `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT`: verschlüsselte Backups in Google Drive (nur in `.env.local`, leer = kein Upload), siehe „Backups in Google Drive“
@@ -261,6 +262,10 @@ POSTGRES_PASSWORD=<openssl rand -hex 32>
 # Dringend empfohlen: Setup-Token für die erste Registrierung und Ping-URL für healthchecks.io
 REGISTRIERUNG_SETUP_TOKEN=<openssl rand -hex 24>
 HEARTBEAT_PING_URL=https://hc-ping.com/<check-id>
+# Verantwortlicher auf der öffentlichen Seite /datenschutz
+DATENSCHUTZ_NAME="<Vor- und Nachname>"
+DATENSCHUTZ_ANSCHRIFT="<Straße Nr., PLZ Ort>"
+DATENSCHUTZ_EMAIL=<Kontaktadresse>
 
 # Welcher Stand läuft (Standard: main); setzt bin/deploy.sh bei jedem Deployment
 # JOBFINDER_IMAGE_TAG=sha-<kurzer SHA>
@@ -275,6 +280,7 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`); den Tag schreibt `deploy.sh` (siehe „Deployment“), die Statusseite zeigt ihn samt Commit |
 | `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
+| `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL` | Verantwortlicher auf der Seite `/datenschutz`, siehe „Konfiguration“; keine Secrets, aber personenbezogen und deshalb nicht im Repo |
 | `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Client-Secret, Passwort und Salt sind Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
 
