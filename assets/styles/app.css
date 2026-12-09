@@ -227,9 +227,11 @@ a.knopf {
     color: var(--gedaempft);
 }
 
+/* Die Wertspalte darf schmaler werden als ihr längstes Wort (minmax(0, …)); deshalb genügt `break-word`:
+   Umbrochen wird nur eine Zeichenkette, die allein nicht in die Zeile passt (z. B. eine URL), normale Wörter nie. */
 .angaben {
     display: grid;
-    grid-template-columns: 13rem 1fr;
+    grid-template-columns: 13rem minmax(0, 1fr);
     gap: 0.3rem 1rem;
     margin: 0 0 1rem;
 }
@@ -240,7 +242,7 @@ a.knopf {
 
 .angaben dd {
     margin: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 
 .suchprofil .aktionen {
@@ -505,7 +507,7 @@ button.zweitrangig {
 
 .treffer .angaben,
 .sichtung .angaben {
-    grid-template-columns: 8rem 1fr;
+    grid-template-columns: 8rem minmax(0, 1fr);
     margin-bottom: 0.8rem;
 }
 
@@ -658,7 +660,23 @@ a.zurueck {
 }
 
 .detail .angaben {
-    grid-template-columns: 8rem 1fr;
+    grid-template-columns: 8rem minmax(0, 1fr);
+}
+
+/* Schmale Bildschirme: Begriff und Wert stehen untereinander, der Wert nutzt die volle Breite der Karte.
+   Steht nach den seitenbezogenen Spaltenbreiten (Trefferliste, Sichtungen, Detailansicht), damit es sie überschreibt. */
+@media (max-width: 40rem) {
+    .angaben,
+    .treffer .angaben,
+    .sichtung .angaben,
+    .detail .angaben {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 0;
+    }
+
+    .angaben dd + dt {
+        margin-top: 0.6rem;
+    }
 }
 
 .liste {
