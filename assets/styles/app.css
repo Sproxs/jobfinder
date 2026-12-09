@@ -559,11 +559,68 @@ button.zweitrangig {
     white-space: nowrap;
 }
 
+/* Seitennavigation (templates/_seitennavigation.html.twig): „zurück“, Seitenzahlen, „weiter“. Wird es zu eng,
+   bricht die Zeile um, statt seitlich zu scrollen. */
 .seiten {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    gap: 1.5rem;
+    align-items: center;
+    gap: 0.75rem 1.5rem;
     margin: 1.5rem 0;
+}
+
+.seitenzahlen {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.seitenzahlen a,
+.seiten-aktuell,
+.seiten-luecke {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 0.4rem;
+    box-sizing: border-box;
+    border-radius: 6px;
+}
+
+.seitenzahlen a {
+    border: 1px solid var(--rand);
+    background: #fff;
+    text-decoration: none;
+}
+
+.seitenzahlen a:hover {
+    border-color: var(--akzent);
+}
+
+.seiten-aktuell {
+    background: var(--akzent);
+    color: #fff;
+    font-weight: 700;
+}
+
+.seiten-luecke {
+    min-width: 1.25rem;
+    padding: 0;
+    color: var(--gedaempft);
+}
+
+/* Schmale Bildschirme: die Seitenzahlen bekommen eine eigene Zeile, „zurück“ und „weiter“ stehen darunter. */
+@media (max-width: 40rem) {
+    .seitenzahlen {
+        order: -1;
+        flex-basis: 100%;
+    }
 }
 
 a.zurueck {
