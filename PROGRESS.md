@@ -17,11 +17,11 @@ Stand: 09.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 
 ## Betrieb
 
-Stand des Servers am 08.12.2026 (die PO-Tickets #70–#74 sind noch offen):
+Stand des Servers am 09.12.2026 (die PO-Tickets #70–#74 sind noch offen):
 
 - **Server:** netcup VPS Lite 1 mit Debian 13, eingerichtet mit `bin/wizard-server.sh` (#70). Anmeldung nur noch als `deploy` per SSH-Key, root-Login und Passwörter sind aus, die Firewall lässt nur 22, 80 und 443 (tcp, dazu udp für HTTP/3) herein.
 - **Erreichbar** unter `https://jobfinder-mk.de`, über IPv4 und IPv6 (A und AAAA bei netcup, #71). Das Zertifikat kommt von Let's Encrypt.
-- **Läuft:** Image `ghcr.io/sproxs/jobfinder:main` (Stand von PR #81), von Hand gestartet; `app`, `worker`, `scheduler`, `db` und `caddy` laufen. Das automatische Deployment gibt es seit #69 im Code; aktiv ist es erst, wenn die Secrets für den Server gesetzt sind (Stufe 10 von `bin/wizard-server.sh`, #74).
+- **Läuft:** `app`, `worker`, `scheduler`, `db` und `caddy`. Das automatische Deployment ist aktiv: Am 09.12.2026 hat Stufe 10 von `bin/wizard-server.sh` die Secrets für den Server gesetzt, der erste Deploy (`sha-3a49aea`) lief grün. Seitdem rollt jeder grüne CI-Lauf auf `main` das neue Image aus.
 - **Nutzung:** Registrierung mit Setup-Token erledigt und wieder geschlossen; ein Jobsuchender mit Kandidatenprofil und einem aktiven Suchprofil.
 - **Erster BA-Lauf** (08.12.2026, `app:ba:lauf --sofort`): 2 Abfragen, beide vollständig und ohne Fehler, 345 Anzeigen abgerufen, davon 330 neu. Ergebnis: 323 Stellen, 249 Treffer, 74 gescheiterte Sichtungen. Seitdem läuft der Abruf im Scheduler alle 4 Stunden.
 - **Heartbeat-Ping** (#73): Die `HEARTBEAT_PING_URL` in `.env.local` ist beim Eintragen verstümmelt worden (mehrfach eingefügt, mit Steuerzeichen), healthchecks.io antwortet mit HTTP 400. Der Worker warnt bei jedem Heartbeat. Abhilfe: `bin/wizard-server.sh` erneut ausführen und die URL in Stufe 7 genau einmal einfügen; seit #84 prüft der Wizard sie und fragt bei einer verstümmelten erneut.
