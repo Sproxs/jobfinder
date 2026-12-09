@@ -35,7 +35,8 @@ security:
 
     # Nur die erste passende Regel gilt.
     access_control:
-        - { path: ^/(anmelden|registrieren)$, roles: PUBLIC_ACCESS }
+        # Öffentlich: Anmeldung, Registrierung und Datenschutzerklärung (Konzept § 4.1)
+        - { path: ^/(anmelden|registrieren|datenschutz)$, roles: PUBLIC_ACCESS }
         - { path: ^/, roles: ROLE_USER }
 
 when@test:

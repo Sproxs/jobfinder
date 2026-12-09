@@ -287,7 +287,7 @@ jobs:
       - name: Datenbank migrieren
         run: docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
 
-      - name: Anmeldeseite antwortet über Caddy per HTTPS
+      - name: Anmeldeseite und Datenschutzerklärung antworten über Caddy per HTTPS
         run: |
           for i in $(seq 1 30); do
             if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt; then break; fi
@@ -301,6 +301,9 @@ jobs:
           grep -q '<h1>Jobfinder</h1>' anmelden.html
           # Symfony erkennt HTTPS hinter Caddy (TRUSTED_PROXIES): absolute Weiterleitung auf https
           test "$(https -o /dev/null -w '%{redirect_url}' "https://$DOMAIN/")" = "https://$DOMAIN/anmelden"
+          # Die Datenschutzerklärung ist ohne Anmeldung erreichbar (Link im Google-Zustimmungsbildschirm, #107)
+          test "$(https -o datenschutz.html -w '%{http_code}' "https://$DOMAIN/datenschutz")" = "200"
+          grep -q 'Datenschutzerklärung' datenschutz.html
           # Caddy leitet http auf https um
           test "$(curl -sS --resolve "$DOMAIN:80:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "http://$DOMAIN/anmelden")" = "308 https://$DOMAIN/anmelden"
           # Kompilierte Assets liefert Nginx aus public/assets

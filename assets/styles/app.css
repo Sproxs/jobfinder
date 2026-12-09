@@ -735,3 +735,38 @@ a.zurueck {
     border: 1px solid var(--rand);
     border-radius: 6px;
 }
+
+/* Fuß jeder Seite: Link zur Datenschutzerklärung (#107) */
+
+.fuss {
+    max-width: 40rem;
+    margin: 0 auto 2rem;
+    padding: 0 1rem;
+    text-align: center;
+    font-size: 0.9rem;
+}
+
+.fuss a {
+    color: var(--gedaempft);
+}
+
+/* Datenschutzerklärung */
+
+.datenschutz .karte h2 {
+    margin-top: 0;
+    font-size: 1.15rem;
+}
+
+.datenschutz .liste li {
+    margin-bottom: 0.6rem;
+}
+
+.datenschutz .angaben {
+    grid-template-columns: 8rem minmax(0, 1fr);
+}
+
+@media (max-width: 40rem) {
+    .datenschutz .angaben {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

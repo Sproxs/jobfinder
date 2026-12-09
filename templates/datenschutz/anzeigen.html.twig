@@ -1,0 +1,84 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Datenschutz – Jobfinder{% endblock %}
+
+{% block body %}
+    {% set nicht_hinterlegt = 'noch nicht hinterlegt' %}
+
+    <h1>Datenschutzerklärung</h1>
+
+    <article class="datenschutz">
+        <section class="karte" id="kontakt">
+            <h2>1. Verantwortlicher und Kontakt</h2>
+            <p>Verantwortlich für die Verarbeitung der Daten in dieser App ist ihr Betreiber:</p>
+            <dl class="angaben">
+                <dt>Name</dt>
+                <dd>{{ kontakt.name ?? nicht_hinterlegt }}</dd>
+                <dt>Anschrift</dt>
+                <dd>{{ kontakt.anschrift ?? nicht_hinterlegt }}</dd>
+                <dt>E-Mail</dt>
+                <dd>{% if kontakt.email %}<a href="mailto:{{ kontakt.email }}">{{ kontakt.email }}</a>{% else %}{{ nicht_hinterlegt }}{% endif %}</dd>
+            </dl>
+            <p>An diese Adresse gehen auch alle Fragen und Anträge zum Datenschutz.</p>
+        </section>
+
+        <section class="karte">
+            <h2>2. Wozu die App dient</h2>
+            <p>Jobfinder ist ein privates Werkzeug zur Stellensuche. Es sammelt Stellenanzeigen, prüft sie gegen die Suchprofile seiner Nutzer und hilft, den Stand der eigenen Bewerbungen festzuhalten.</p>
+            <p>Nutzerkonten gibt es nur auf Einladung: Die Registrierung ist geschlossen, öffnen kann sie nur der Betreiber.</p>
+        </section>
+
+        <section class="karte">
+            <h2>3. Welche Daten verarbeitet werden</h2>
+            <ul class="liste">
+                <li><strong>Konto:</strong> E-Mail-Adresse und Passwort, das Passwort nur als Hash, nie im Klartext.</li>
+                <li><strong>Kandidatenprofil:</strong> Lebenslauf (als Text; ein hochgeladenes PDF wird nur ausgelesen und nicht gespeichert), Prioritäten und Wohnort samt seinen Koordinaten.</li>
+                <li><strong>Suchprofile:</strong> Suchbegriffe, Ausschlüsse, Umkreis, Remote-Wunsch und Mindestgehalt.</li>
+                <li><strong>Treffer:</strong> passende Stellen mit Bewerbungsstand, dem Verlauf aller Änderungen daran und eigenen Notizen.</li>
+                <li><strong>Session-Cookie:</strong> Nach der Anmeldung setzt die App ein Cookie, das die Sitzung erkennt. Es ist technisch notwendig. Es gibt kein Tracking, keine Werbung und keine Analyse-Dienste.</li>
+                <li><strong>Anmeldeversuche:</strong> Um das Erraten von Passwörtern zu bremsen, merkt sich die App für eine Minute, wie oft mit einer E-Mail-Adresse und IP-Adresse eine Anmeldung fehlgeschlagen ist.</li>
+                <li><strong>Zugriffsprotokolle:</strong> Der Webserver protokolliert Aufrufe mit IP-Adresse, Zeitpunkt und aufgerufener Adresse. Die Protokolle liegen als Docker-Logs auf dem Server und werden rotiert.</li>
+            </ul>
+        </section>
+
+        <section class="karte">
+            <h2>4. Empfänger und Dienste</h2>
+            <ul class="liste">
+                <li><strong>netcup (Deutschland):</strong> Hosting. Die App und ihre Datenbank laufen auf einem Server von netcup in Deutschland.</li>
+                <li><strong>Nominatim/OpenStreetMap:</strong> Der Wohnort geht zum Geocoding an Nominatim, den Ortsdienst von OpenStreetMap, um seine Koordinaten zu bestimmen.</li>
+                <li><strong>Bundesagentur für Arbeit, Jobsuche-API:</strong> Für die Suche nach Stellen gehen die Suchbegriffe aus den Suchprofilen und der Wohnort als Suchort samt Umkreis an die Bundesagentur für Arbeit.</li>
+                <li><strong>Anthropic (USA):</strong> Bei der Bewertung eines Treffers gehen Lebenslauf, Prioritäten und der Text der Stelle an Anthropic, das die Passung mit einem KI-Modell einschätzt.</li>
+                <li><strong>healthchecks.io:</strong> Die App meldet alle paar Minuten ein Lebenszeichen, damit ein Ausfall auffällt. Dabei werden keine personenbezogenen Daten übertragen.</li>
+                <li><strong>Google Drive:</strong> verschlüsselte Backups, siehe Abschnitt 5.</li>
+            </ul>
+        </section>
+
+        <section class="karte" id="google-drive">
+            <h2>5. Google Drive</h2>
+            <p>Die App nutzt Google-Nutzerdaten nur für Backups. Sie fordert ausschließlich den Scope <code>https://www.googleapis.com/auth/drive.file</code> an. Damit sieht sie nur die Dateien, die sie selbst in Google Drive angelegt hat, und keine anderen Dateien im Drive.</p>
+            <p>Hochgeladen werden die wöchentlichen Backups der Datenbank. Sie sind vorher mit rclone crypt verschlüsselt, Inhalt und Dateinamen; der Schlüssel liegt nicht bei Google. Gelesen werden die Dateien nur, um ein Backup wiederherzustellen.</p>
+            <p>Daten aus Google Drive werden nicht weitergegeben, nicht für Werbung genutzt und nicht zum Training von KI-Modellen verwendet.</p>
+            <p>The use and transfer of information received from Google APIs to any other app will adhere to <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+            <p>Auf Deutsch: Die Nutzung und Weitergabe von Informationen, die die App über Google-APIs erhält, an andere Apps hält sich an die Google API Services User Data Policy, einschließlich der Anforderungen zur eingeschränkten Nutzung („Limited Use“).</p>
+        </section>
+
+        <section class="karte">
+            <h2>6. Speicherdauer</h2>
+            <p>Die Daten eines Kontos bleiben gespeichert, solange das Konto besteht.</p>
+            <p>Backups der Datenbank: die letzten 4 wöchentlichen (auf dem Server und in Google Drive) und die letzten 3 vor einem Deploy (nur auf dem Server). Ältere Backups werden automatisch gelöscht.</p>
+            <p>Die Zugriffsprotokolle werden rotiert: höchstens 3 Dateien zu je 10 MB pro Dienst, ältere Einträge werden überschrieben.</p>
+        </section>
+
+        <section class="karte">
+            <h2>7. Rechte der Betroffenen</h2>
+            <p>Du hast das Recht auf Auskunft über deine Daten, auf Berichtigung, Löschung und Einschränkung der Verarbeitung, auf Datenübertragbarkeit und auf Widerspruch gegen die Verarbeitung. Wende dich dafür an die Adresse in Abschnitt 1.</p>
+            <p>Außerdem kannst du dich bei einer Aufsichtsbehörde für den Datenschutz beschweren.</p>
+            <p>Den Zugriff der App auf Google Drive kannst du jederzeit in deinem Google-Konto widerrufen: <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+        </section>
+
+        <section class="karte">
+            <h2>8. Stand</h2>
+            <p>Stand: 9. Dezember 2026</p>
+        </section>
+    </article>
+{% endblock %}
