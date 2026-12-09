@@ -15,7 +15,7 @@ Ein konkreter Eintrag zu einer Stelle in genau einer Quelle.
 _Avoid_: Listing, Inserat, Ausschreibung
 
 **Quelle**:
-Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Adzuna, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“).
+Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Adzuna, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL). Eine manuelle Anzeige verschwindet nie von selbst.
 _Avoid_: Provider, Portal, Feed
 
 **Wiederveröffentlichung**:
@@ -65,7 +65,7 @@ Eine Sichtung, die alle harten Kriterien mindestens eines Suchprofils erfüllt, 
 _Avoid_: Match, Ergebnis, Vorschlag
 
 **Bewertung**:
-Die Einschätzung eines Treffers gegen das Kandidatenprofil: Score, Begründung und die dabei aus dem Anzeigentext gelesenen Angaben (z. B. Gehalt, Arbeitsmodell, Tech-Stack). Wird nur auf ausdrücklichen Wunsch neu erstellt.
+Die Einschätzung eines Treffers gegen das Kandidatenprofil: Score, Begründung und die dabei aus dem Anzeigentext gelesenen Angaben (z. B. Gehalt, Arbeitsmodell, Tech-Stack). Ein neuer Treffer wird automatisch einmal bewertet; danach entsteht eine neue Bewertung nur auf ausdrücklichen Wunsch, auch wenn sich das Kandidatenprofil ändert. Frühere Bewertungen bleiben erhalten.
 _Avoid_: Anreicherung, Analyse, Scoring
 
 **Score**:
