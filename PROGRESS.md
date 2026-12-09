@@ -18,15 +18,15 @@ Stand: 09.12.2026. Symfony-Projekt mit Docker-Setup, `composer check` und CI. Re
 
 ## Betrieb
 
-Stand des Servers am 09.12.2026 (die PO-Tickets #70–#74 sind noch offen):
+Stand des Servers am 09.12.2026 (offen ist nur noch das PO-Ticket #72, Drive-Zugang):
 
 - **Server:** netcup VPS Lite 1 mit Debian 13, eingerichtet mit `bin/wizard-server.sh` (#70). Anmeldung nur noch als `deploy` per SSH-Key, root-Login und Passwörter sind aus, die Firewall lässt nur 22, 80 und 443 (tcp, dazu udp für HTTP/3) herein.
 - **Erreichbar** unter `https://jobfinder-mk.de`, über IPv4 und IPv6 (A und AAAA bei netcup, #71). Das Zertifikat kommt von Let's Encrypt.
-- **Läuft:** Image `ghcr.io/sproxs/jobfinder:main` (Stand von PR #81), von Hand gestartet; `app`, `worker`, `scheduler`, `db` und `caddy` laufen. Das automatische Deployment gibt es seit #69 im Code; aktiv ist es erst, wenn die Secrets für den Server gesetzt sind (Stufe 10 von `bin/wizard-server.sh`, #74).
+- **Läuft:** `app`, `worker`, `scheduler`, `db` und `caddy`. Das automatische Deployment ist aktiv (#74): Am 09.12.2026 hat Stufe 10 von `bin/wizard-server.sh` die Secrets für den Server gesetzt, der erste Deploy (`sha-3a49aea`) lief grün. Seitdem rollt jeder grüne CI-Lauf auf `main` das neue Image aus.
 - **Nutzung:** Registrierung mit Setup-Token erledigt und wieder geschlossen; ein Jobsuchender mit Kandidatenprofil und einem aktiven Suchprofil.
 - **Erster BA-Lauf** (08.12.2026, `app:ba:lauf --sofort`): 2 Abfragen, beide vollständig und ohne Fehler, 345 Anzeigen abgerufen, davon 330 neu. Ergebnis: 323 Stellen, 249 Treffer, 74 gescheiterte Sichtungen. Seitdem läuft der Abruf im Scheduler alle 4 Stunden.
-- **Heartbeat-Ping** (#73): Die `HEARTBEAT_PING_URL` in `.env.local` ist beim Eintragen verstümmelt worden (mehrfach eingefügt, mit Steuerzeichen), healthchecks.io antwortet mit HTTP 400. Der Worker warnt bei jedem Heartbeat. Abhilfe: `bin/wizard-server.sh` erneut ausführen und die URL in Stufe 7 genau einmal einfügen; seit #84 prüft der Wizard sie und fragt bei einer verstümmelten erneut.
-- **Backups:** Noch keins gelaufen, das erste wöchentliche ist am Sonntag um 03:00. Google Drive ist noch nicht eingerichtet (#72): Zwei Läufe von `bin/wizard-drive.sh` brachen bei der Anmeldung ab, weil Google für rclones geteilte OAuth-Client-ID `403 rate_limit_exceeded` meldete. Seit #99 nutzt der Wizard einen eigenen OAuth-Client; #72 geht mit einem neuen Lauf weiter. Bis dahin liegen die Backups nur im Volume auf dem Server.
+- **Heartbeat-Ping:** Konto und Check bei healthchecks.io sind eingerichtet (#73). Zuletzt festgehalten (08.12.2026): Die `HEARTBEAT_PING_URL` in `.env.local` ist beim Eintragen verstümmelt worden (mehrfach eingefügt, mit Steuerzeichen), healthchecks.io antwortet mit HTTP 400. Der Worker warnt bei jedem Heartbeat. Abhilfe: `bin/wizard-server.sh` erneut ausführen und die URL in Stufe 7 genau einmal einfügen; seit #84 prüft der Wizard sie und fragt bei einer verstümmelten erneut. Ob die URL inzwischen korrigiert ist, ist hier nicht bestätigt (siehe „Offene Fragen“).
+- **Backups:** Noch kein wöchentliches gelaufen, das erste ist am Sonntag um 03:00. Vor jedem Deploy schreibt `deploy.sh` einen Dump ins selbe Volume (`vor-deploy-…`). Google Drive ist noch nicht eingerichtet (#72): Zwei Läufe von `bin/wizard-drive.sh` brachen bei der Anmeldung ab, weil Google für rclones geteilte OAuth-Client-ID `403 rate_limit_exceeded` meldete. Seit #99 nutzt der Wizard einen eigenen OAuth-Client; #72 geht mit einem neuen Lauf weiter. Bis dahin liegen die Backups nur im Volume auf dem Server.
 
 ## Erledigt
 
@@ -81,6 +81,7 @@ Stand des Servers am 09.12.2026 (die PO-Tickets #70–#74 sind noch offen):
 - 09.12.2026: #96 Seitenzahlen in der Seitennavigation von Trefferliste und Sichtungen (PR #102)
 - 09.12.2026: #99 Drive-Backups mit eigenem Google-OAuth-Client statt des geteilten Clients von rclone: neue Stufe im Drive-Wizard, `BACKUP_DRIVE_CLIENT_ID` und `BACKUP_DRIVE_CLIENT_SECRET` (PR #101)
 - 09.12.2026: #97 Angaben auf schmalen Bildschirmen untereinander: unter 40rem stehen Begriff und Wert in den Karten untereinander, normale Wörter brechen nicht mehr mitten im Wort um, überlange URLs, Suchprofil-Namen, Titel und Firmennamen verbreitern die Seite nicht mehr (PR #103)
+- 09.12.2026: #104 PROGRESS: Abschnitt „Betrieb“ und „Bekannte Lücken“ auf das aktive automatische Deployment nachgezogen (Stufe 10 am 09.12.2026, erster Deploy `sha-3a49aea`); offen ist nur noch das PO-Ticket #72 (PR #PRNR)
 
 ## Abweichungen vom Konzept
 
@@ -484,6 +485,10 @@ Kleine Entscheidungen aus PR #103 (#97):
 - Die Wertspalte ist `minmax(0, 1fr)` statt `1fr`, und `dd` bricht mit `overflow-wrap: break-word` statt `anywhere` um: Umbrochen wird nur eine Zeichenkette, die allein nicht in die Zeile passt (z. B. eine URL), an beliebiger Stelle. Zusammengesetzte Wörter mit Bindestrich oder Schrägstrich dürfen wie im übrigen Text daran umbrechen (z. B. nach „Backend-“ in „Backend-Entwickler“). Die Desktop-Ansicht ist pixelgleich.
 - Überlange Zeichenketten verbreitern keine Seite: `.inhalt` hat `overflow-wrap: break-word` (gilt damit für alle Seiten, z. B. URL in der Beschreibung der Detailansicht); der Textblock neben den Etiketten im Kopf von Treffer, Sichtung und Detailansicht hat `min-width: 0`, damit lange Titel und Firmennamen umbrechen können; im Filter von Trefferliste und Sichtungen ist das Auswahlfeld höchstens so breit wie der Filter (`max-width: 100%`, `min-width: 0`), ein langer Suchprofil-Name wird darin abgeschnitten. Mit üblichen Daten ist die Ansicht bei jeder Breite pixelgleich.
 
+Kleine Entscheidungen aus PR #PRNR (#104):
+- Der Heartbeat-Ping im Abschnitt „Betrieb“ bleibt beim zuletzt festgehaltenen Stand (verstümmelte URL, 08.12.2026), nur als solcher gekennzeichnet: Dass #73 geschlossen ist, belegt Konto und Check bei healthchecks.io, aber nicht, dass die URL auf dem Server korrigiert ist. Die Frage steht unter „Offene Fragen“.
+- „Backups“ im Abschnitt „Betrieb“ nennt zusätzlich die Dumps vor jedem Deploy, weil mit dem aktiven Deployment welche entstehen; „noch keins gelaufen“ gilt nur für die wöchentlichen.
+
 ## Bekannte Lücken
 
 - Unter 390 px (z. B. 320 px) scrollen die Seiten Suchprofile (Knopf „Suchprofil anlegen“ neben der Überschrift) und das Formular eines Suchprofils weiterhin seitlich; geprüft und behoben ist nur 390 px (#97).
@@ -495,7 +500,7 @@ Kleine Entscheidungen aus PR #103 (#97):
 - Die Anonymisierung erkennt Namen nur in typischen Wendungen. Neue Fixtures aus echten Antworten muss ein Mensch vor dem Commit durchsehen (`app:ba:probe` erinnert daran).
 - Unter Windows ohne Docker (PHP direkt auf dem Host) schlagen die beiden Tests von `PasswortZuruecksetzenCommandTest` fehl: Symfony liest verdeckte Eingaben dort nicht aus dem Test-Input. Im Container und in der CI laufen sie.
 - Tickets für M5 und M6 sind noch nicht geschrieben. M4 ist geplant (#87–#94), umgesetzt ist davon noch nichts: Es gibt weder LLM-Anbindung noch Bewertungen, die Trefferliste sortiert weiter nach „neueste zuerst“.
-- Produktions-Image, `compose.prod.yaml` (#63) und der Server-Wizard (#68) laufen seit dem 08.12.2026 auf dem VPS (siehe „Betrieb“). Noch ungeprüft auf einem echten Server sind das verschlüsselte Drive-Backup (#65, Einrichtung in #72) und die SSH-Strecke des automatischen Deployments (#69, erster Lauf in #74).
+- Produktions-Image, `compose.prod.yaml` (#63) und der Server-Wizard (#68) laufen seit dem 08.12.2026 auf dem VPS (siehe „Betrieb“). Seit dem 09.12.2026 läuft dort auch das automatische Deployment (#69) samt Stufe 10 des Server-Wizards (erster Deploy `sha-3a49aea`, #74). Noch ungeprüft auf einem echten Server ist das verschlüsselte Drive-Backup (#65, Einrichtung in #72).
 - Seit #39 gehen die BA-Abfragen vom Wohnort statt vom Ort des Suchprofils aus; damit ändern sich die Abfrage-Schlüssel (`abfrage_schluessel`). Anzeigen, die nur zu den alten Abfragen gehören (`AbfrageAnzeige`), werden deshalb nicht mehr als verschwunden erkannt. Dasselbe passiert künftig, wenn der Jobsuchende seinen Wohnort ändert.
 - Ändert sich der Wohnort, laufen die Abfragen erst ab dem nächsten Lauf mit dem neuen Wohnort; neu gesichtet werden sofort nur die schon bekannten Stellen.
 - Die Nominatim-Drossel gilt pro Prozess. Laufen Worker und Konsolenbefehl gleichzeitig, können es zusammen mehr als 1 Anfrage/s werden (wichtig ab asynchronem Geocoding).
@@ -513,7 +518,7 @@ Kleine Entscheidungen aus PR #103 (#97):
 - Worker und Scheduler laden geänderten Code erst nach einem Neustart (`docker compose restart worker scheduler`) oder spätestens nach einer Stunde.
 - Der Zustand des Zeitplans liegt in `cache.app`; `cache:clear` setzt ihn zurück, der Zeitplan beginnt dann neu. Ein Backup, dessen Termin dabei verpasst wurde, wird nicht nachgeholt; es zählt erst der nächste Termin.
 - Die Drosselung des Setup-Tokens zählt je Client-IP. Hinter einem Reverse-Proxy ohne vertrauenswürdige Proxys (`trusted_proxies`) sehen alle Anfragen die IP des Proxys und teilen sich einen Zähler; das bremst nur die erste Registrierung und ist mit #63 erledigt, sobald die Proxys konfiguriert sind.
-- Ob der letzte Ping an healthchecks.io geklappt hat, steht nur im Log des Workers, nicht auf der Statusseite. Konto und Check bei healthchecks.io richtet der PO ein (#73).
+- Ob der letzte Ping an healthchecks.io geklappt hat, steht nur im Log des Workers, nicht auf der Statusseite. Konto und Check bei healthchecks.io hat der PO eingerichtet (#73).
 - Der `PingUrlMaskierenProcessor` maskiert die Nachricht und Zeichenketten in Kontext und Extra eines Log-Eintrags, nicht den Text von Objekten wie Exceptions im Kontext. Eine Exception, deren Meldung die Ping-URL enthält, stünde im Klartext im Log; `HealthchecksPing` fängt die Fehler des HTTP-Clients deshalb selbst ab und warnt nur mit Schema und Host.
 - Die Ping-URL, die schon in den Docker-Logs des Workers auf dem Server steht, verschwindet erst mit deren Rotation.
 - Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
@@ -551,7 +556,7 @@ Kleine Entscheidungen aus PR #103 (#97):
 - Die Zuordnung beachtet noch keine Trennregel: Eine getrennte Stelle kann über den Fingerprint wieder Anzeigen bekommen (Trennen kommt in M5).
 - Die Zuordnung speichert jede Anzeige einzeln; bei großen Läufen (Voll-Abgleich) kann das langsam werden.
 - Der Server-Wizard ist nur in Teilen automatisch geprüft: Die Schritte ohne systemd laufen in der CI in einem Debian-13-Container; Swap, Firewall, Docker-Dienst und das Neuladen von sshd waren in der Sitzung von #68 nur gegen einen Testserver mit Attrappen durchgespielt, die Anmeldung per root-Passwort (Key noch nicht hinterlegt) gar nicht. Am 08.12.2026 lief er auf dem echten VPS ohne Fehler durch (#70). Der root-Key war dort schon hinterlegt, der Weg über das root-Passwort ist deshalb weiter ungeprüft.
-- Der Workflow „Deployment“ kann erst nach dem Merge laufen (`workflow_run` und `workflow_dispatch` gelten nur für Workflows auf `main`). Vorher geprüft sind actionlint, das Verhalten ohne Secrets (`.github/ci/deploy-ausloesen-test.sh`) und `deploy.sh` selbst; die SSH-Strecke und Stage 10 des Server-Wizards liefen noch gegen keinen Server (#74).
+- Der Workflow „Deployment“ kann erst nach dem Merge laufen (`workflow_run` und `workflow_dispatch` gelten nur für Workflows auf `main`). Vorher geprüft sind actionlint, das Verhalten ohne Secrets (`.github/ci/deploy-ausloesen-test.sh`) und `deploy.sh` selbst; eine Änderung am Workflow zeigt sich deshalb erst beim nächsten Deployment nach dem Merge.
 - Ein Rollback bringt nur das ältere Image zurück. `compose.prod.yaml` und `deploy.sh` bleiben in der Fassung des letzten Deployments (bei „Run workflow“ die von `main`).
 - Während der Migrations läuft der alte Stand weiter; `worker` und `scheduler` arbeiten dabei kurz gegen das neue Schema.
 - Alte Images bleiben auf dem Server liegen, es wird nichts aufgeräumt (`docker image prune -a` von Hand). Jedes Deployment belegt nur die geänderten Schichten neu, über Monate wächst der Platz aber.
@@ -561,4 +566,6 @@ Kleine Entscheidungen aus PR #103 (#97):
 
 ## Offene Fragen
 
-Keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8), den Zugang zum Server (sudo ohne Passwort für `deploy`, Host-Key per `accept-new`) am 08.12.2026 (Konzept § 4.10), Anbieter, Tageslimit, Nachholen, Sortierung und manuelle Stellen für M4 am 09.12.2026 (Konzept § 8, ADR 0005).
+- Heartbeat-Ping auf dem Server (#73 ist geschlossen): Ist die verstümmelte `HEARTBEAT_PING_URL` in `.env.local` inzwischen korrigiert und zeigt healthchecks.io den Check als „up“? Bis zur Antwort nennt „Betrieb“ den zuletzt festgehaltenen Stand vom 08.12.2026.
+
+Sonst keine. Funkstille-Startwert, Hosting, Backup-Ziel, Postfach und SMTP hat der PO am 29.11.2026 entschieden (Konzept § 8), den Zugang zum Server (sudo ohne Passwort für `deploy`, Host-Key per `accept-new`) am 08.12.2026 (Konzept § 4.10), Anbieter, Tageslimit, Nachholen, Sortierung und manuelle Stellen für M4 am 09.12.2026 (Konzept § 8, ADR 0005).
