@@ -149,7 +149,10 @@ if [[ -n "${DEPLOY_PRUEF_CA:-}" ]]; then
   curl_optionen+=(--cacert "$DEPLOY_PRUEF_CA")
 fi
 for versuch in $(seq 1 36); do
-  if curl "${curl_optionen[@]}" "https://$DOMAIN/anmelden" 2>/dev/null | grep -q '<h1>Jobfinder</h1>'; then
+  # Erst die ganze Seite lesen, dann suchen: Bei `curl | grep -q` hört grep beim Treffer auf,
+  # curl scheitert am Rest (Exit 23) und pipefail wertet den Versuch als Fehlschlag (#105)
+  if seite=$(curl "${curl_optionen[@]}" "https://$DOMAIN/anmelden" 2>/dev/null) \
+    && grep -q '<h1>Jobfinder</h1>' <<<"$seite"; then
     ok "https://$DOMAIN/anmelden antwortet"
     printf '\n✓ Deployment von %s fertig.\n' "$TAG"
     exit 0
