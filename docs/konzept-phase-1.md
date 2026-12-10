@@ -188,9 +188,12 @@ Output (JSON):
   }
 }
 ```
-- Feste Bewertungsrubrik im Prompt (fachlicher Fit, Erfahrungslevel, Prioritäten)
-- `konfidenz: niedrig`, wenn nur ein Ausschnitt vorliegt (Alert-Mails, Adzuna)
-- `aus_text` wird **nur angezeigt** („aus Text“), nie gefiltert
+- Feste Bewertungsrubrik im Prompt `prompts/bewertung.md` (fachlicher Fit, Erfahrungslevel, Prioritäten)
+- Die Eingabe enthält Lebenslauf, Prioritäten, Titel, Firma, Orte, Beschreibung, Arbeitsmodell und Gehalt der Quelle sowie die Quellen, nichts aus den Suchprofilen ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md))
+- `konfidenz` ist `niedrig`, `mittel` oder `hoch`; `niedrig`, wenn nur ein Ausschnitt vorliegt (Alert-Mails, Adzuna)
+- `aus_text` wird **nur angezeigt** („aus Text“), nie gefiltert. Alle Angaben darin sind optional; `arbeitsmodell` nimmt die Werte aus dem Glossar, „unbekannt“ gilt als keine Angabe
+- **Prüfung der Antwort:** Score ganzzahlig 0–100, Begründung nicht leer, Pro/Contra als Listen, Konfidenz aus der Liste, Gehalt aus dem Text ganze Euro über 0 (min ≤ max), keine unbekannten Felder. Eine ungültige Antwort speichert keine Bewertung und wird geloggt (ohne die Antwort selbst); der Call zählt trotzdem für Tageslimit und Verbrauch
+- `app:bewerten [--email=…] [--sichtung=…] [--anzahl=…] [--zeigen]` bewertet Treffer ohne Bewertung von Hand, älteste zuerst, und hört bei erreichtem Tageslimit auf
 - **Wann bewertet wird:** Jeder neue Treffer automatisch einmal, fehlende Bewertungen holt der Scheduler stündlich nach (§ 3). Treffer bei „Verworfen“ und „Absage“ werden nicht bewertet. Ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet, es findet kein Call statt.
 - **Neu bewerten** nur per Button: pro Treffer in der Detailansicht oder „alle offenen neu bewerten“. Offen heißt Bewerbungsstand **Neu** oder **Interessant**. Vor dem Start nennt eine Rückfrage die Anzahl und das restliche Tageslimit; was über das Limit geht, wird am nächsten Tag nachgeholt. Bewertungen werden versioniert (Modell + Prompt-Version) und nie überschrieben; aktuell ist die neueste.
 - **Geändertes Kandidatenprofil:** Bewertungen veralten, wenn sich Lebenslauf oder Prioritäten ändern. Es wird trotzdem nicht automatisch neu bewertet. Die Trefferliste zeigt dann einen Hinweis „Kandidatenprofil seit X Bewertungen geändert“ mit dem Button „alle offenen neu bewerten“.

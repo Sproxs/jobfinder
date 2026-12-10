@@ -120,6 +120,12 @@ LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`
 docker compose exec -u www-data app bin/console app:llm:probe --email=du@example.org
 ```
 
+Treffer bewerten: bewertet Treffer ohne Bewertung gegen das Kandidatenprofil (Prompt `prompts/bewertung.md`, ein LLM-Call pro Treffer), älteste zuerst, nicht bei „Verworfen“ und „Absage“. Ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet. Am Ende stehen die Zahl der Bewertungen, Fehler (z. B. eine ungültige Antwort, Einzelheiten im Log) und die verbrauchten Tokens; ist das Tageslimit erreicht, hört der Befehl mit einem Hinweis auf. `--email` nimmt nur die Treffer eines Jobsuchenden, `--sichtung` nur einen Treffer (die ID steht in der URL der Detailansicht), `--anzahl` begrenzt die Zahl, `--zeigen` gibt Score, Konfidenz, Begründung und Pro/Contra der neuen Bewertungen als Tabelle aus:
+
+```bash
+docker compose exec -u www-data app bin/console app:bewerten --email=du@example.org --anzahl=10 --zeigen
+```
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.

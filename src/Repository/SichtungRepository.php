@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Service\Sichtungsliste\Sichtungsfilter;
@@ -96,6 +97,44 @@ class SichtungRepository extends ServiceEntityRepository
         }
 
         return $this->seiteLaden($bedingungen, $parameter, $typen, 'si.treffer_seit DESC, si.id DESC', $anzahl, $ab);
+    }
+
+    /**
+     * Treffer ohne Bewertung, älteste zuerst (Treffer seit, bei Gleichstand die zuerst angelegte Sichtung), ohne
+     * die bei „Verworfen“ und „Absage“ (Konzept § 3, § 4.6), samt Stelle.
+     *
+     * @param Jobsuchender|null $jobsuchender nur dessen Treffer; null = alle Jobsuchenden
+     * @param int|null          $sichtungId   nur diese Sichtung
+     * @param int|null          $anzahl       höchstens so viele
+     *
+     * @return list<Sichtung>
+     */
+    public function trefferOhneBewertung(?Jobsuchender $jobsuchender = null, ?int $sichtungId = null, ?int $anzahl = null): array
+    {
+        $abfrage = $this->createQueryBuilder('si')
+            ->addSelect('st')
+            ->join('si.stelle', 'st')
+            ->andWhere('si.istTreffer = true')
+            ->andWhere('si.bewerbungsstand NOT IN (:ohneBewertung)')
+            ->andWhere('NOT EXISTS (SELECT b.id FROM '.Bewertung::class.' b WHERE b.sichtung = si)')
+            ->setParameter('ohneBewertung', [Bewerbungsstand::Verworfen->value, Bewerbungsstand::Absage->value])
+            ->orderBy('si.trefferSeit', 'ASC')
+            ->addOrderBy('si.id', 'ASC');
+
+        if (null !== $jobsuchender) {
+            $abfrage->andWhere('si.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender);
+        }
+        if (null !== $sichtungId) {
+            $abfrage->andWhere('si.id = :sichtung')->setParameter('sichtung', $sichtungId);
+        }
+        if (null !== $anzahl) {
+            $abfrage->setMaxResults($anzahl);
+        }
+
+        /** @var list<Sichtung> $treffer */
+        $treffer = $abfrage->getQuery()->getResult();
+
+        return $treffer;
     }
 
     /**
