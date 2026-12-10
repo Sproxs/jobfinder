@@ -33,4 +33,5 @@ when@test:
             autoconfigure: true
         # Austauschbar in tests/Controller/EinstellungenControllerTest.php (ohne LLM_KEY_SCHLUESSEL)
         App\Service\Llm\ApiKeyVerschluesselung:
+            autowire: true
             public: true

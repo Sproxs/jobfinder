@@ -47,6 +47,13 @@ final class ApiKeyHinterlegungTest extends KernelTestCase
         $this->jobsuchender = $this->jobsuchendenAnlegen('anna@example.org');
     }
 
+    protected function tearDown(): void
+    {
+        // Sonst schreibt der BufferingLogger übrige Einträge beim Aufräumen nach stderr
+        $this->logger->cleanLogs();
+        parent::tearDown();
+    }
+
     private function hinterlegung(string $serverSchluessel = self::SERVER_SCHLUESSEL): ApiKeyHinterlegung
     {
         return new ApiKeyHinterlegung(
