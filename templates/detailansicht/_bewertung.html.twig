@@ -1,0 +1,62 @@
+{# Eine Bewertung (Konzept § 4.6): Score, Konfidenz, Begründung, Pro/Contra, Angaben aus dem Anzeigentext
+   (gekennzeichnet, nur zur Anzeige), Modell, Prompt-Version und Datum. #}
+{% set aus_text = bewertung.ausText %}
+<div class="bewertung">
+    <div class="bewertung-kopf">
+        <span class="etikett score bewertung-score">Score {{ bewertung.score }}</span>
+        <span class="etikett bewertung-konfidenz">Konfidenz {{ bewertung.konfidenz.bezeichnung() }}</span>
+    </div>
+
+    <p class="bewertung-begruendung">{{ bewertung.begruendung }}</p>
+
+    <div class="bewertung-pro-contra">
+        <div>
+            <h3>Pro</h3>
+            <ul class="liste bewertung-pro">
+                {% for punkt in bewertung.pro %}
+                    <li>{{ punkt }}</li>
+                {% else %}
+                    <li class="gedaempft">–</li>
+                {% endfor %}
+            </ul>
+        </div>
+        <div>
+            <h3>Contra</h3>
+            <ul class="liste bewertung-contra">
+                {% for punkt in bewertung.contra %}
+                    <li>{{ punkt }}</li>
+                {% else %}
+                    <li class="gedaempft">–</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+
+    {% if not aus_text.istLeer() %}
+        <h3>Angaben aus dem Anzeigentext</h3>
+        <dl class="angaben bewertung-aus-text">
+            {% if aus_text.gehaltMin is not null or aus_text.gehaltMax is not null %}
+                <dt>Gehalt</dt>
+                <dd class="aus-text-gehalt">{{ aus_text|gehalt_aus_text }}</dd>
+            {% endif %}
+            {% if aus_text.arbeitsmodell %}
+                <dt>Arbeitsmodell</dt>
+                <dd class="aus-text-arbeitsmodell">{{ aus_text.arbeitsmodell.bezeichnung() }} (aus Text)</dd>
+            {% endif %}
+            {% if aus_text.techStack is not empty %}
+                <dt>Tech-Stack</dt>
+                <dd class="aus-text-tech-stack">{{ aus_text.techStack|join(', ') }} (aus Text)</dd>
+            {% endif %}
+            {% if aus_text.seniority %}
+                <dt>Seniority</dt>
+                <dd class="aus-text-seniority">{{ aus_text.seniority }} (aus Text)</dd>
+            {% endif %}
+        </dl>
+    {% endif %}
+
+    <p class="gedaempft bewertung-version">
+        Modell <span class="bewertung-modell">{{ bewertung.modell }}</span>
+        · Prompt-Version <span class="bewertung-prompt-version">{{ bewertung.promptVersion }}</span>
+        · <span class="bewertung-datum">{{ bewertung.erstelltAm|date('d.m.Y H:i') }}</span>
+    </p>
+</div>

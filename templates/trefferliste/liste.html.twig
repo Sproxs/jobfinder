@@ -67,9 +67,11 @@
     {% if veraltete_bewertungen > 0 %}
         <div class="hinweis" id="kandidatenprofil-geaendert">
             <p>Kandidatenprofil seit {{ veraltete_bewertungen|number_format(0, ',', '.') }} {{ veraltete_bewertungen == 1 ? 'Bewertung' : 'Bewertungen' }} geändert. Offene Treffer werden nicht automatisch neu bewertet.</p>
-            {# Das Neubewerten mit Rückfrage zu Anzahl und Tageslimit kommt mit #91; bis dahin ist der Button aus. #}
-            <button type="button" disabled aria-describedby="neu-bewerten-folgt">alle offenen neu bewerten</button>
-            <small id="neu-bewerten-folgt" class="gedaempft">Neu bewerten ist noch nicht verfügbar.</small>
+            {{ include('trefferliste/_alle_neu_bewerten.html.twig') }}
+        </div>
+    {% else %}
+        <div class="alle-neu-bewerten-leiste">
+            {{ include('trefferliste/_alle_neu_bewerten.html.twig') }}
         </div>
     {% endif %}
 

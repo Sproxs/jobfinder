@@ -109,6 +109,25 @@ class BewertungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Alle Bewertungen der Sichtung, die aktuelle zuerst (neueste, bei gleichem Zeitpunkt die zuletzt angelegte).
+     *
+     * @return list<Bewertung>
+     */
+    public function vonSichtung(Sichtung $sichtung): array
+    {
+        /** @var list<Bewertung> $bewertungen */
+        $bewertungen = $this->createQueryBuilder('b')
+            ->andWhere('b.sichtung = :sichtung')
+            ->setParameter('sichtung', $sichtung)
+            ->orderBy('b.erstelltAm', 'DESC')
+            ->addOrderBy('b.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $bewertungen;
+    }
+
+    /**
      * Die aktuelle Bewertung der Sichtung: die neueste (Konzept § 4.6), bei gleichem Zeitpunkt die zuletzt angelegte.
      */
     public function aktuelleVon(Sichtung $sichtung): ?Bewertung

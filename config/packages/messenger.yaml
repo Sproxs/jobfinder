@@ -38,6 +38,8 @@ framework:
             # Bewerten neuer Treffer und stündliches Nachholen fehlender Bewertungen
             App\Message\TrefferBewerten: async
             App\Message\BewertungenNachholen: async
+            # „Neu bewerten“ aus der Detailansicht und „alle offenen neu bewerten“
+            App\Message\TrefferNeuBewerten: async
 
 when@test:
     framework:

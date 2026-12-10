@@ -25,6 +25,40 @@
 
     <div class="detail">
         <div class="detail-haupt">
+            <section class="karte detail-bewertung" id="bewertung">
+                <h2>Bewertung</h2>
+                {% if bewertung %}
+                    {{ include('detailansicht/_bewertung.html.twig', {bewertung: bewertung}) }}
+                {% else %}
+                    <p class="gedaempft" id="noch-nicht-bewertet">Noch nicht bewertet.</p>
+                {% endif %}
+
+                {% if fruehere_bewertungen is not empty %}
+                    <details class="fruehere-bewertungen">
+                        <summary>Frühere Bewertungen ({{ fruehere_bewertungen|length }})</summary>
+                        {% for frueher in fruehere_bewertungen %}
+                            {{ include('detailansicht/_bewertung.html.twig', {bewertung: frueher}) }}
+                        {% endfor %}
+                    </details>
+                {% endif %}
+
+                <form method="post" action="{{ path('treffer_neu_bewerten', {id: sichtung.id}) }}" class="detail-neu-bewerten">
+                    <input type="hidden" name="_token" value="{{ csrf_token('treffer-neu-bewerten-' ~ sichtung.id) }}">
+                    {% if neu_bewerten_sperrgrund %}
+                        <button type="submit" disabled aria-describedby="neu-bewerten-gesperrt">Neu bewerten</button>
+                        <small id="neu-bewerten-gesperrt" class="gedaempft">
+                            {{ neu_bewerten_sperrgrund }}
+                            {% if neu_bewerten_sperrgrund == constant('App\\Service\\Bewertung\\NeuBewerten::OHNE_KANDIDATENPROFIL') %}
+                                <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil bearbeiten</a>
+                            {% endif %}
+                        </small>
+                    {% else %}
+                        <button type="submit" class="zweitrangig">Neu bewerten</button>
+                        <small class="gedaempft">Legt eine weitere Bewertung an, die bisherigen bleiben erhalten.</small>
+                    {% endif %}
+                </form>
+            </section>
+
             <section class="karte">
                 <dl class="angaben">
                     <dt>Arbeitsmodell</dt>
