@@ -427,3 +427,22 @@ Die Tests legen beim Start die Test-Datenbank (`jobfinder_test`) an und migriere
 - `composer cs`: PHP-CS-Fixer mit `@Symfony` (nur prüfen; beheben mit `composer cs:fix`)
 
 Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` aus, einmal direkt auf PHP 8.5 mit Postgres-Service und einmal im gebauten Docker-Compose-Setup. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).
+
+### Cloud-Sitzungen
+
+In Cloud-Sitzungen (Claude Code im Web, geplante Aufgaben) läuft `composer check` mit einem Befehl, ohne Umweg über die CI:
+
+```bash
+bin/check-cloud.sh          # composer check
+bin/check-cloud.sh test     # andere Composer-Skripte gehen auch
+```
+
+Die Sitzung hat nur PHP 8.3, keinen laufenden Docker-Daemon, und Zip-Downloads von GitHub sind dort gesperrt (403). Das Skript
+
+1. startet bei Bedarf den Docker-Daemon (Log unter `~/.cache/jobfinder-check/dockerd.log`),
+2. baut einmalig das Werkzeug-Image `docker/check/Dockerfile`: PHP 8.5 als CLI mit intl, pcntl, pdo_pgsql und zip, Composer, Git und rclone in der Version aus dem `Dockerfile`. Gebaut wird im Host-Netz über den Proxy der Sitzung; dessen CA kommt als Build-Secret herein und landet nicht im Image,
+3. füllt den Composer-Cache mit `bin/composer-cache-aus-git.sh`: Jeder Commit aus `composer.lock` wird per `git fetch --depth 1` geholt und als Zip dort abgelegt, wo Composer die Datei der Dist-URL sucht. `composer install --prefer-dist` lädt danach nichts mehr herunter,
+4. startet PostgreSQL 18 aus `docker/check/compose.yaml` unter eigenem Projektnamen (`jobfinder-check-<Arbeitsbaum>-<PID>`), Daten im Arbeitsspeicher, auf einem zufälligen Port an `127.0.0.1`,
+5. führt im Werkzeug-Image `composer install` und `composer check` aus, mit dem Projektordner unter `/app`, und räumt Container und Datenbank danach ab.
+
+Mehrere Läufe aus verschiedenen Arbeitsbäumen dürfen gleichzeitig laufen; sie teilen sich nur Image und Composer-Cache (`~/.cache/jobfinder-check/composer`). `vendor/` landet im jeweiligen Arbeitsbaum. Der erste Lauf einer frischen Sitzung dauert gut 3 Minuten (davon etwa 75 s für das Image und 25 s für den Cache), weitere Läufe gut 1,5 Minuten.
