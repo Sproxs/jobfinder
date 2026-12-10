@@ -85,7 +85,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 09.12.2026: #104 PROGRESS: Abschnitt „Betrieb“ und „Bekannte Lücken“ auf das aktive automatische Deployment nachgezogen (Stufe 10 am 09.12.2026, erster Deploy `sha-3a49aea`); offen sind noch die PO-Tickets #72 (Drive-Zugang) und #94 (Anthropic-API-Key, M4) (PR #106)
 - 09.12.2026: #105 CI: „Deploy-Skript (Rollback)“ scheiterte sporadisch an „Daten vom Stand vor dem Deploy“, weil `docker compose exec … | grep -q` unter `pipefail` mit Exit 255 endet, wenn grep vor dem Ende der Ausgabe aufhört; der Test liest die Ausgabe jetzt ganz und prüft den Wert strenger, `deploy.sh` liest die Anmeldeseite ebenso erst ganz (PR #108)
 - 09.12.2026: #107 Öffentliche Datenschutzseite `/datenschutz` mit Verantwortlichem aus `DATENSCHUTZ_*`, Link „Datenschutz“ im Fuß jeder Seite, Prüfung im CI-Smoke-Test des Produktions-Images (PR #109)
-- 10.12.2026: #98 Darkmode nach Systemeinstellung: dunkle Farbpalette über `prefers-color-scheme`, alle Farben als Variablen, Kontrast mindestens 4,5:1 in beiden Modi, Formularfelder und Scrollbalken über `color-scheme` (PR #PRNR)
+- 10.12.2026: #98 Darkmode nach Systemeinstellung: dunkle Farbpalette über `prefers-color-scheme`, alle Farben als Variablen, Kontrast mindestens 4,5:1 in beiden Modi, Formularfelder und Scrollbalken über `color-scheme` (PR #110)
 
 ## Abweichungen vom Konzept
 
@@ -507,7 +507,7 @@ Kleine Entscheidungen aus PR #109 (#107):
 - Der Fuß (`footer.fuss` in `base.html.twig`) steht unter dem Inhalt, zentriert, mit gedämpfter Schrift, auf allen Seiten gleich. Die Abschnitte stehen als einzelne Karten untereinander; der Kontakt nutzt die Angaben-Liste (`.angaben`) mit schmalerer Begriffsspalte (8rem), unter 40rem untereinander.
 - Der CI-Smoke-Test des Produktions-Images ruft `/datenschutz` per HTTPS über Caddy ab, verlangt 200 und sucht „Datenschutzerklärung“ im Inhalt (im selben Schritt wie die Anmeldeseite, umbenannt).
 
-Kleine Entscheidungen aus PR #PRNR (#98):
+Kleine Entscheidungen aus PR #110 (#98):
 - Nur CSS in `assets/styles/app.css`, kein JavaScript, keine neue Abhängigkeit. Die dunkle Palette steht in `@media (prefers-color-scheme: dark) { :root { … } }` und setzt jede Variable der hellen Palette neu; `:root` hat `color-scheme: light dark`.
 - Neue Variablen für die bisher festen Farben: `--flaeche` (Karten, Kopf, Seitenzahlen, zweitrangige Knöpfe), `--flaeche-inaktiv` (inaktives Suchprofil), `--akzent-text` (Schrift auf Akzentfläche), `--warnung`, `--hinweis-hintergrund`, `--fehler-hintergrund`, `--erfolg-hintergrund`, `--warnung-hintergrund`, `--etikett-warnung`, `--etikett-warnung-hintergrund`. Die helle Palette hat genau die bisherigen Werte; die helle Ansicht ist pixelgleich (Screenshots aller Seiten vorher/nachher bei 1280 und 390 px verglichen).
 - Eingabefelder und Auswahllisten bekommen ihren Hintergrund aus der Palette (`--feld`, `--auswahl`), weil Chrome im dunklen Modus sonst Grautöne wählt, die nicht zur Palette passen und auf denen der Platzhalter schlecht lesbar ist. Hell sind es die Standardwerte des Browsers (Weiß bzw. `#efefef`), damit sich dort nichts ändert. Schrift, Platzhalter, Häkchen, Pfeile und Scrollbalken zeichnet weiter der Browser nach `color-scheme`.
