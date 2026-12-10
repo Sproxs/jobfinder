@@ -102,34 +102,10 @@ jobs:
           key: composer-docker-${{ hashFiles('composer.lock') }}
           restore-keys: composer-docker-
 
-      - name: UID/GID des Runners
-        # Damit der Container in den ausgecheckten Ordner schreiben darf (Build-Argumente UID/GID)
-        run: |
-          echo "APP_UID=$(id -u)" >> "$GITHUB_ENV"
-          echo "APP_GID=$(id -g)" >> "$GITHUB_ENV"
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Container bauen (Dev-Image, GHA-Cache)
-        # Stufe dev wie in compose.yaml, Tag = image in compose.yaml. Eigener Cache-Scope neben prod;
-        # bei unverändertem Dockerfile kommen alle Schichten aus dem Cache.
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: dev
-          platforms: linux/amd64
-          load: true
-          tags: jobfinder-app
-          build-args: |
-            UID=${{ env.APP_UID }}
-            GID=${{ env.APP_GID }}
-          cache-from: type=gha,scope=dev
-          cache-to: type=gha,scope=dev,mode=max
-
-      - name: Container starten
-        # --no-build: das Image aus dem Schritt davor
+      - name: Container bauen und starten
+        # UID/GID des Runners, damit der Container in den ausgecheckten Ordner schreiben darf
         # --wait wartet, bis app healthy ist (composer install samt Skripten durch) und worker/scheduler laufen
-        run: docker compose up -d --no-build --wait --wait-timeout 600
+        run: APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 600
 
       - name: Datenbank migrieren
         # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema,
@@ -229,10 +205,6 @@ jobs:
           rm .env.local
 
       - name: composer check im Container
-        # Nur auf main. Auf PRs läuft composer check nur im Job „composer check“ auf dem Runner
-        # (setup-php statt Image, Postgres-Service statt Compose-db); Abweichungen des Images fallen
-        # erst hier auf main auf und blockieren dann „Image in die Registry“ (PROGRESS.md, Bekannte Lücken).
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker compose exec -T -u www-data app composer check
 
       - name: Logs bei Fehler
