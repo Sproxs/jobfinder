@@ -54,9 +54,9 @@ Weitere Einstellungen in `.env`:
 - `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
 - `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
 - `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT`: verschlüsselte Backups in Google Drive (nur in `.env.local`, leer = kein Upload), siehe „Backups in Google Drive“
-- `ANTHROPIC_API_KEY`: API-Key der Anthropic-API für das LLM (Bewertung, Vorausfüllen; Konzept § 4.6, ADR 0005), angelegt in der Anthropic-Console unter „API Keys“. Nur in `.env.local`; leer (Standard) = kein LLM-Call, die Statusseite zeigt „LLM nicht eingerichtet“. Der Key steht in keinem Log-Eintrag (`***`), ebenso wenig jeder andere Anthropic-Key (Muster `sk-ant-…`), z. B. die eigenen Keys der Jobsuchenden aus den Einstellungen.
+- Einen API-Key des Servers für das LLM gibt es nicht (ADR 0006): Jeder Jobsuchende hinterlegt in den Einstellungen seinen eigenen Anthropic-API-Key (Anthropic-Console, „API Keys“), und jeder LLM-Call (Bewertung, Vorausfüllen, Testanfrage) geht mit dem Key des Jobsuchenden raus, für den er stattfindet. Ohne gültigen Key findet für ihn kein Call statt, seine Treffer bleiben ohne Fehler unbewertet. Meldet Anthropic 401/403, gilt der Key als ungültig, bis er einen neuen hinterlegt; meldet Anthropic aufgebrauchtes Guthaben, gehen für ihn bis Mitternacht keine Calls mehr raus. Kein Key steht in einem Log-Eintrag: Das Log ersetzt jedes Muster `sk-ant-…` durch `***`.
 - `LLM_MODELL`: Modell für alle LLM-Calls (Standard `claude-haiku-5-5`, z. B. `claude-sonnet-5-5` für bessere, aber rund zwanzigmal teurere Bewertungen)
-- `LLM_TAGESLIMIT`: höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin), alle Zwecke und Jobsuchenden zusammen (Standard `300`). Ist es erreicht, findet bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit in der Anthropic-Console. Zugleich der Standard für das eigene Tageslimit, das jeder Jobsuchende in den Einstellungen speichern kann; wirksam wird das eigene Limit erst mit #118.
+- `LLM_TAGESLIMIT`: Standard-Tageslimit, höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin) und Jobsuchendem, alle Zwecke zusammen (Standard `300`). Jeder Jobsuchende kann in den Einstellungen einen eigenen Wert setzen (0 = keine Calls); das Limit des einen hält den anderen nicht auf. Ist es erreicht, findet für ihn bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit, das jeder in seiner Anthropic-Console setzt.
 - `LLM_KEY_SCHLUESSEL`: Server-Schlüssel, mit dem die eigenen API-Keys der Jobsuchenden verschlüsselt in der Datenbank stehen (`sodium_crypto_secretbox`, ADR 0006): 32 Byte, base64, nur in `.env.local`. Auf dem Server erzeugt ihn `bin/wizard-server.sh` (auch nachträglich auf einem bestehenden Server, ohne einen vorhandenen zu überschreiben) und zeigt ihn dabei einmal an; lokal z. B. `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`. Leer = in den Einstellungen lässt sich kein API-Key speichern, die Seite sagt es. Der Schlüssel liegt **nicht** im Backup: Er gehört in den Passwortmanager. Geht er verloren oder wird eine Datenbank mit einem anderen Schlüssel wiederhergestellt, gilt jeder gespeicherte Key als „neu eingeben“. Einen Wechsel des Schlüssels (Rotation) gibt es nicht.
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
 
@@ -115,19 +115,19 @@ docker compose exec -u www-data app bin/console app:sichten
 docker compose exec -u www-data app bin/console app:sichten --email=du@example.org
 ```
 
-LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`) und zeigt Modell, Antwort sowie Input- und Output-Tokens. Braucht `ANTHROPIC_API_KEY` und die E-Mail eines Jobsuchenden, für den der Call protokolliert wird; er zählt für das Tageslimit und steht als „Testanfrage“ auf der Statusseite:
+LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`) und zeigt Modell, Antwort sowie Input- und Output-Tokens. `--email` ist Pflicht: Der Call geht mit dem API-Key dieses Jobsuchenden raus, zählt für sein Tageslimit und steht als „Testanfrage“ auf der Statusseite. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab:
 
 ```bash
 docker compose exec -u www-data app bin/console app:llm:probe --email=du@example.org
 ```
 
-Treffer bewerten: bewertet Treffer ohne Bewertung gegen das Kandidatenprofil (Prompt `prompts/bewertung.md`, ein LLM-Call pro Treffer), älteste zuerst, nicht bei „Verworfen“ und „Absage“. Ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet. Am Ende stehen die Zahl der Bewertungen, Fehler (z. B. eine ungültige Antwort, Einzelheiten im Log) und die verbrauchten Tokens; ist das Tageslimit erreicht, hört der Befehl mit einem Hinweis auf. `--email` nimmt nur die Treffer eines Jobsuchenden, `--sichtung` nur einen Treffer (die ID steht in der URL der Detailansicht), `--anzahl` begrenzt die Zahl, `--zeigen` gibt Score, Konfidenz, Begründung und Pro/Contra der neuen Bewertungen als Tabelle aus:
+Treffer bewerten: bewertet die Treffer ohne Bewertung des Jobsuchenden aus `--email` (Pflicht, ein Bewerten für alle auf einmal gibt es nicht) gegen sein Kandidatenprofil (Prompt `prompts/bewertung.md`, ein LLM-Call pro Treffer, mit seinem API-Key und seinem Tageslimit), älteste zuerst, nicht bei „Verworfen“ und „Absage“, auch Treffer von vor dem Hinterlegen des Keys. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab; ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet. Am Ende stehen die Zahl der Bewertungen, Fehler (z. B. eine ungültige Antwort, Einzelheiten im Log) und die verbrauchten Tokens; ist das Tageslimit erreicht, das Guthaben aufgebraucht oder weist Anthropic den Key ab, hört der Befehl mit einem Hinweis auf. `--sichtung` nimmt nur einen Treffer (die ID steht in der URL der Detailansicht), `--anzahl` begrenzt die Zahl, `--zeigen` gibt Score, Konfidenz, Begründung und Pro/Contra der neuen Bewertungen als Tabelle aus:
 
 ```bash
 docker compose exec -u www-data app bin/console app:bewerten --email=du@example.org --anzahl=10 --zeigen
 ```
 
-Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit reicht; jeder Treffer ist dabei ein eigener Schritt, ein Treffer ohne Bewertung hält die übrigen nicht auf. Ohne `ANTHROPIC_API_KEY` oder bei erreichtem Tageslimit bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
+Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit des Jobsuchenden reicht; jeder Treffer ist dabei ein eigener Schritt, ein Treffer ohne Bewertung hält die übrigen nicht auf. Automatisch bewertet und nachgeholt werden nur Treffer von Jobsuchenden mit gültigem API-Key, die nach dem Hinterlegen des Keys entstanden sind. Die Messages tragen nur IDs, nie den Key. Ohne gültigen Key, bei erreichtem Tageslimit oder aufgebrauchtem Guthaben bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
 
 ## Erster Start
 
@@ -135,7 +135,7 @@ Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren regi
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich und stündlich das Nachholen fehlender Bewertungen; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens heute und in den letzten 30 Tagen je Zweck, Tageslimit, Modell).
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich und stündlich das Nachholen fehlender Bewertungen; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
 
 Logs ansehen:
 
@@ -284,8 +284,7 @@ HEARTBEAT_PING_URL=https://hc-ping.com/<check-id>
 DATENSCHUTZ_NAME="<Vor- und Nachname>"
 DATENSCHUTZ_ANSCHRIFT="<Straße Nr., PLZ Ort>"
 DATENSCHUTZ_EMAIL=<Kontaktadresse>
-# LLM für die Bewertung (ohne Key keine Bewertungen); LLM_MODELL und LLM_TAGESLIMIT nur bei Bedarf
-ANTHROPIC_API_KEY=<Key aus der Anthropic-Console>
+# LLM: Die API-Keys hinterlegt jeder Jobsuchende selbst in den Einstellungen; LLM_MODELL und LLM_TAGESLIMIT nur bei Bedarf
 # Server-Schlüssel für die eigenen API-Keys der Jobsuchenden (ADR 0006); auch im Passwortmanager sichern
 LLM_KEY_SCHLUESSEL=<head -c 32 /dev/urandom | base64>
 
@@ -303,7 +302,7 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
 | `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL` | Verantwortlicher auf der Seite `/datenschutz`, siehe „Konfiguration“; keine Secrets, aber personenbezogen und deshalb nicht im Repo |
-| `ANTHROPIC_API_KEY`, `LLM_MODELL`, `LLM_TAGESLIMIT` | LLM für die Bewertung, siehe „Konfiguration“; der Key ist ein Secret |
+| `LLM_MODELL`, `LLM_TAGESLIMIT` | LLM für die Bewertung (Modell und Standard-Tageslimit), siehe „Konfiguration“; die API-Keys hinterlegt jeder Jobsuchende selbst |
 | `LLM_KEY_SCHLUESSEL` | Server-Schlüssel für die verschlüsselt gespeicherten API-Keys der Jobsuchenden, siehe „Konfiguration“; ein Secret, das nicht im Backup liegt |
 | `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Client-Secret, Passwort und Salt sind Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
