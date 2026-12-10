@@ -95,7 +95,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 10.12.2026: #117 Eigener API-Key in den Einstellungen: ADR 0006, Key verschlüsselt mit `LLM_KEY_SCHLUESSEL` (hinterlegen, ersetzen, löschen, Prüfung über die Modellliste, 5 Prüfungen pro Stunde), eigenes Tageslimit (nur gespeichert), Log maskiert jedes `sk-ant-…`, Server-Wizard erzeugt `LLM_KEY_SCHLUESSEL` (PR #121)
 - 10.12.2026: #118 LLM-Calls mit dem API-Key des Jobsuchenden: Key pro Call aus dem Jobsuchenden der Anfrage (kein `ANTHROPIC_API_KEY` mehr), Tageslimit pro Jobsuchendem, 401/403 markiert den Key als ungültig, aufgebrauchtes Guthaben pausiert bis zum nächsten Tag, Nachholen nur für Treffer nach dem Hinterlegen, `app:bewerten` und `app:llm:probe` nur mit `--email`, Datenschutzerklärung beschreibt den Ablauf (PR #122)
 - 10.12.2026: #92 Stelle per Text hinzufügen: Seite „Stelle hinzufügen“ mit „Vorausfüllen“ (Prompt `prompts/vorausfuellen.md`, Zweck „vorausfüllen“ im Tageslimit), Formular von Hand ohne Key, Anzeige mit Quelle „manuell“ über die normale Zuordnung, Sichtung dauerhaft Treffer bei „Neu“ und Bewertung (PR #123)
-- 10.12.2026: #124 `composer check` in Cloud-Sitzungen: `bin/check-cloud.sh` (Docker-Daemon bei Bedarf, Werkzeug-Image `docker/check/Dockerfile` mit PHP 8.5 und rclone aus dem `Dockerfile`, PostgreSQL 18 unter eigenem Projektnamen auf zufälligem Port, parallele Läufe aus verschiedenen Arbeitsbäumen möglich) und `bin/composer-cache-aus-git.sh` (Composer-Cache per `git fetch --depth 1`), README „Cloud-Sitzungen“, `CLAUDE.md` Schritt 5 (PR #126)
+- 10.12.2026: #124 `composer check` in Cloud-Sitzungen: `bin/check-cloud.sh` (Docker-Daemon bei Bedarf, Werkzeug-Image `docker/check/Dockerfile` mit PHP 8.5 und rclone aus dem `Dockerfile`, PostgreSQL 18 unter eigenem Projektnamen auf zufälligem Port, parallele Läufe aus verschiedenen Arbeitsbäumen möglich) und `bin/composer-cache-aus-git.sh` (Composer-Cache per `git fetch --depth 1`), README „Cloud-Sitzungen“, `CLAUDE.md` Schritt 5 (PR #127)
 
 ## Abweichungen vom Konzept
 
@@ -619,7 +619,7 @@ Kleine Entscheidungen aus PR #123 (#92):
 - Die Erfolgsmeldung sagt „Die Bewertung läuft im Hintergrund.“ nur mit gültigem Key.
 - Datenschutzerklärung: Der Punkt „Anthropic (USA)“ nennt zusätzlich, dass beim Vorausfüllen der eingefügte Anzeigentext an Anthropic geht; Stand unverändert 10. Dezember 2026.
 
-Kleine Entscheidungen aus PR #126 (#124):
+Kleine Entscheidungen aus PR #127 (#124):
 - Werkzeug-Image als eigenes `docker/check/Dockerfile` (PHP-CLI statt FPM, ohne Nginx, Supervisor und PostgreSQL-Client) mit derselben `docker/php/php.ini` wie der App-Container (zusätzlicher Build-Kontext). Tag aus Hash von Dockerfile und `php.ini` plus rclone-Version; ändert sich eins davon, baut der nächste Lauf neu.
 - Proxy und CA der Sitzung: Gebaut wird mit `--network host` und `HTTPS_PROXY` als Build-Argument, die CA (`SSL_CERT_FILE`) kommt als Build-Secret `ca` (Modus 0444, weil apt als `_apt` lädt) und landet nicht im Image; apt-Quellen auf https umgestellt. Beim Lauf wird das CA-Bündel über `/etc/ssl/certs/ca-certificates.crt` gelegt.
 - `docker/check/compose.yaml`: `db` mit Daten in tmpfs und Port `127.0.0.1::5432`; `check` (Profil `check`) im Host-Netz, weil nur dort der Proxy erreichbar ist (`importmap:install` lädt von jsDelivr), unter der UID des Aufrufers, mit `COMPOSER_ALLOW_SUPERUSER=1` (Cloud-Sitzungen laufen als root) und `COMPOSER_ROOT_VERSION=dev-main` (im Container fehlt das `.git` eines Arbeitsbaums).
