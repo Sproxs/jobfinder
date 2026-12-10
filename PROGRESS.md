@@ -90,7 +90,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 10.12.2026: #88 Treffer bewerten: Prompt `prompts/bewertung.md`, Prüfung der Antwort, Entität `Bewertung` (nie geändert, aktuell ist die neueste), Befehl `app:bewerten` mit `--email`, `--sichtung`, `--anzahl` und `--zeigen` (PR #113)
 - 10.12.2026: #89 Neue Treffer automatisch bewerten (Message `TrefferBewerten` nach Sichten, neuem Sichten und „trotzdem aufnehmen“) und stündlich nachholen (`BewertungenNachholen` im Scheduler), vorübergehende Fehler des Anbieters wiederholt (PR #114)
 - 10.12.2026: #100 Beschreibung einer Stelle formatiert: Die Detailansicht stellt das Markdown der Quelle dar (Filter `markdown_to_html`, neue Abhängigkeit `twig/markdown-extra` mit `league/commonmark`), sicher gegen fremdes HTML und gefährliche Links; gespeichert wird die Beschreibung unverändert (PR #111)
-- 10.12.2026: #90 Bewertung in der Trefferliste: Score, Kurzbegründung, Tech-Stack und Gehalt „aus Text“, Sortierung nach Score (umschaltbar auf „neueste zuerst“), Filter Mindest-Score, Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (PR #???)
+- 10.12.2026: #90 Bewertung in der Trefferliste: Score, Kurzbegründung, Tech-Stack und Gehalt „aus Text“, Sortierung nach Score (umschaltbar auf „neueste zuerst“), Filter Mindest-Score, Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (PR #115)
 
 ## Abweichungen vom Konzept
 
@@ -540,7 +540,7 @@ Kleine Entscheidungen aus PR #112 (#87):
 - `app:llm:probe` braucht `--email` (wie `app:sichten`): Der Call wird für diesen Jobsuchenden protokolliert, zählt für das Tageslimit und erscheint als „Testanfrage“. Ohne `--email`, bei unbekannter E-Mail, ohne Key, bei erreichtem Tageslimit und bei einem Fehler endet er mit Fehlercode und nennt den Grund.
 - Statusseite: eigene Karte „LLM“ unter den Kacheln. „30 Tage“ sind heute und die 29 Kalendertage davor. Die Tabelle zeigt nur Zwecke mit Calls in diesem Zeitraum, ab zwei Zwecken mit Summenzeile; ist das Tageslimit erreicht, steht ein roter Hinweis da. Die Tokenzahlen haben Tausenderpunkte; Kosten in Dollar zeigt die Seite nicht.
 
-Kleine Entscheidungen aus PR #??? (#90):
+Kleine Entscheidungen aus PR #115 (#90):
 - Der Button „alle offenen neu bewerten“ im Hinweis ist ausgeschaltet (`disabled`, darunter „Neu bewerten ist noch nicht verfügbar.“), weil das Neubewerten samt Rückfrage zu Anzahl und Tageslimit erst mit #91 kommt.
 - X im Hinweis „Kandidatenprofil seit X Bewertungen geändert“ zählt die offenen Treffer (Neu, Interessant) des Jobsuchenden, deren aktuelle Bewertung vor `Kandidatenprofil::geaendertAm` entstand, also genau die, die „alle offenen neu bewerten“ betrifft; auch nicht mehr ausgeschriebene zählen mit. Ohne Kandidatenprofil oder bei X = 0 fehlt der Hinweis (Konzept § 4.6 nachgezogen).
 - `Kandidatenprofil::aendern()` setzt „geändert am“ nur noch, wenn sich Lebenslauf oder Prioritäten wirklich ändern; Speichern nur des Wohnorts oder ein PDF mit demselben Text lässt es stehen. Sonst erschiene der Hinweis nach jedem Speichern. „Zuletzt geändert am“ auf der Seite Kandidatenprofil folgt derselben Regel.
