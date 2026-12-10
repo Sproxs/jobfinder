@@ -1,0 +1,47 @@
+# `composer check` in Cloud-Sitzungen, nur über bin/check-cloud.sh aufrufen. Jeder Lauf hat
+# einen eigenen Projektnamen (-p), damit sich parallele Läufe aus verschiedenen
+# Arbeitsbäumen nicht stören. Kein fester Host-Port.
+
+services:
+  # Datenbank nur für diesen Lauf, Daten im Arbeitsspeicher
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: jobfinder
+      POSTGRES_USER: jobfinder
+      POSTGRES_PASSWORD: jobfinder
+    # Zufälliger freier Host-Port, nur auf localhost; bin/check-cloud.sh fragt ihn ab
+    ports:
+      - "127.0.0.1::5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-d", "jobfinder", "-U", "jobfinder"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Werkzeug-Image (docker/check/Dockerfile) mit dem eingebundenen Projektordner.
+  # Im Host-Netz, weil nur dort der Proxy der Sitzung erreichbar ist (composer install,
+  # importmap:install). Die Datenbank erreicht es über den veröffentlichten Port.
+  check:
+    image: ${CHECK_IMAGE:?CHECK_IMAGE fehlt}
+    profiles: ["check"]
+    network_mode: host
+    user: "${CHECK_UID:-1000}:${CHECK_GID:-1000}"
+    environment:
+      DATABASE_URL: postgresql://jobfinder:jobfinder@127.0.0.1:${CHECK_DB_PORT:-5432}/jobfinder?serverVersion=18&charset=utf8
+      COMPOSER_CACHE_DIR: /composer-cache
+      # Der Projektordner kann ein Git-Arbeitsbaum sein, dessen .git im Container fehlt
+      COMPOSER_ROOT_VERSION: dev-main
+      # In Cloud-Sitzungen läuft alles als root
+      COMPOSER_ALLOW_SUPERUSER: "1"
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      https_proxy: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      no_proxy: ${NO_PROXY:-}
+    volumes:
+      - ${CHECK_PROJEKT_DIR:?CHECK_PROJEKT_DIR fehlt}:/app
+      - ${CHECK_COMPOSER_CACHE:?CHECK_COMPOSER_CACHE fehlt}:/composer-cache
+      # CA-Bündel des Hosts samt der CA des Proxys
+      - ${CHECK_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}:/etc/ssl/certs/ca-certificates.crt:ro
