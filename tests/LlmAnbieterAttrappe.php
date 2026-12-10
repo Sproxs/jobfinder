@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use App\Service\Llm\LlmAnbieter;
+use App\Service\Llm\LlmAnfrage;
+use App\Service\Llm\LlmAntwort;
+use App\Service\Llm\LlmFehler;
+use App\Service\Llm\Tokenverbrauch;
+
+/**
+ * LLM ohne Netz: merkt sich jede Anfrage und antwortet mit festen Daten oder wirft einen vorgegebenen Fehler.
+ */
+final class LlmAnbieterAttrappe implements LlmAnbieter
+{
+    /** @var list<LlmAnfrage> */
+    public array $anfragen = [];
+
+    /**
+     * @param array<string, mixed> $daten
+     */
+    public function __construct(
+        public bool $eingerichtet = true,
+        public string $modell = 'claude-haiku-5-5',
+        public array $daten = ['antwort' => 'Hallo'],
+        public int $inputTokens = 120,
+        public int $outputTokens = 30,
+        public ?LlmFehler $fehler = null,
+    ) {
+    }
+
+    public function istEingerichtet(): bool
+    {
+        return $this->eingerichtet;
+    }
+
+    public function modell(): string
+    {
+        return $this->modell;
+    }
+
+    public function anfragen(LlmAnfrage $anfrage): LlmAntwort
+    {
+        $this->anfragen[] = $anfrage;
+        if (null !== $this->fehler) {
+            throw $this->fehler;
+        }
+
+        return new LlmAntwort($this->daten, new Tokenverbrauch($this->modell, $this->inputTokens, $this->outputTokens));
+    }
+}

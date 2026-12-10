@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Entity\LlmVerbrauch;
+use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\Persistence\ManagerRegistry;
+
+/**
+ * @extends ServiceEntityRepository<LlmVerbrauch>
+ */
+class LlmVerbrauchRepository extends ServiceEntityRepository
+{
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, LlmVerbrauch::class);
+    }
+
+    /**
+     * Speichert den Eintrag sofort, damit er auch zählt, wenn der Aufrufer danach scheitert.
+     */
+    public function protokollieren(LlmVerbrauch $verbrauch): void
+    {
+        $this->getEntityManager()->persist($verbrauch);
+        $this->getEntityManager()->flush();
+    }
+
+    /**
+     * Zahl der Calls ab $seit, alle Zwecke und alle Jobsuchenden.
+     */
+    public function anzahlSeit(\DateTimeImmutable $seit): int
+    {
+        return (int) $this->createQueryBuilder('v')
+            ->select('COUNT(v.id)')
+            ->where('v.am >= :seit')
+            ->setParameter('seit', $seit)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Calls und Tokens ab $seit je Zweck, alle Jobsuchenden.
+     *
+     * @return array<string, array{calls: int, inputTokens: int, outputTokens: int}> Schlüssel ist der Wert von LlmZweck
+     */
+    public function summenJeZweckSeit(\DateTimeImmutable $seit): array
+    {
+        /** @var list<array{zweck: \App\Entity\LlmZweck, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
+        $zeilen = $this->createQueryBuilder('v')
+            ->select('v.zweck AS zweck', 'COUNT(v.id) AS calls', 'SUM(v.inputTokens) AS inputTokens', 'SUM(v.outputTokens) AS outputTokens')
+            ->where('v.am >= :seit')
+            ->setParameter('seit', $seit)
+            ->groupBy('v.zweck')
+            ->getQuery()
+            ->getArrayResult();
+
+        $summen = [];
+        foreach ($zeilen as $zeile) {
+            $summen[$zeile['zweck']->value] = [
+                'calls' => (int) $zeile['calls'],
+                'inputTokens' => (int) $zeile['inputTokens'],
+                'outputTokens' => (int) $zeile['outputTokens'],
+            ];
+        }
+
+        return $summen;
+    }
+}
