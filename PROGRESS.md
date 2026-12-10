@@ -86,7 +86,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 09.12.2026: #105 CI: „Deploy-Skript (Rollback)“ scheiterte sporadisch an „Daten vom Stand vor dem Deploy“, weil `docker compose exec … | grep -q` unter `pipefail` mit Exit 255 endet, wenn grep vor dem Ende der Ausgabe aufhört; der Test liest die Ausgabe jetzt ganz und prüft den Wert strenger, `deploy.sh` liest die Anmeldeseite ebenso erst ganz (PR #108)
 - 09.12.2026: #107 Öffentliche Datenschutzseite `/datenschutz` mit Verantwortlichem aus `DATENSCHUTZ_*`, Link „Datenschutz“ im Fuß jeder Seite, Prüfung im CI-Smoke-Test des Produktions-Images (PR #109)
 - 10.12.2026: #98 Darkmode nach Systemeinstellung: dunkle Farbpalette über `prefers-color-scheme`, alle Farben als Variablen, Kontrast mindestens 4,5:1 in beiden Modi, Formularfelder und Scrollbalken über `color-scheme` (PR #110)
-- 10.12.2026: #100 Beschreibung einer Stelle formatiert: Die Detailansicht stellt das Markdown der Quelle dar (Filter `markdown_to_html`, neue Abhängigkeit `twig/markdown-extra` mit `league/commonmark`), sicher gegen fremdes HTML und gefährliche Links; gespeichert wird die Beschreibung unverändert (PR #PRNR)
+- 10.12.2026: #100 Beschreibung einer Stelle formatiert: Die Detailansicht stellt das Markdown der Quelle dar (Filter `markdown_to_html`, neue Abhängigkeit `twig/markdown-extra` mit `league/commonmark`), sicher gegen fremdes HTML und gefährliche Links; gespeichert wird die Beschreibung unverändert (PR #111)
 
 ## Abweichungen vom Konzept
 
@@ -515,7 +515,7 @@ Kleine Entscheidungen aus PR #110 (#98):
 - Im dunklen Modus sind Knöpfe hellblau (`--akzent` `#8ab4ff`) mit dunkler Schrift (`--akzent-text` `#0f1420`), weil ein dunkleres Blau mit weißer Schrift auf dunklem Grund nicht zugleich als Linkfarbe 4,5:1 erreicht.
 - `tests/Styles/FarbpaletteTest.php` liest `app.css` und prüft: keine feste Farbe außerhalb der beiden Paletten (Hex, `rgb()` usw., `white`/`black`), dieselben Variablen in beiden Paletten und jede im dunklen Modus anders, jede genutzte Variable definiert, `color-scheme: light dark`, den Kontrast nach WCAG 2.x für jedes Paar aus Textfarbe und Hintergrund, auf dem sie steht, in beiden Paletten (mindestens 4,5:1), und dass Schrift und Platzhalter der Formularfelder eine Farbe der Palette nutzen, deren Paar mit dem Feldhintergrund geprüft wird. Kommt eine Farbe hinzu, gehört sie in beide Paletten und ihre Paare in den Test.
 
-Kleine Entscheidungen aus PR #PRNR (#100):
+Kleine Entscheidungen aus PR #111 (#100):
 - Neue Produktions-Abhängigkeiten `twig/markdown-extra` und `league/commonmark` (vom PO am 09.12.2026 im Ticket entschieden). Eingestellt in `config/packages/twig_extra.yaml`: `html_input: escape` (HTML in der Beschreibung erscheint als Text, wie vorher), `allow_unsafe_links: false` (Links mit `javascript:`, `vbscript:`, `file:` und `data:` außer Bildern bekommen kein `href`), `soft_break: "<br>"` (einzelne Zeilenumbrüche bleiben), Grenzen `max_nesting_level: 20` und `max_delimiters_per_line: 1000` gegen extreme Eingaben.
 - `App\Markdown\FremdeLinksExtension` (CommonMark-Erweiterung, Tag `twig.markdown.league_extension`): Jeder Link bekommt `target="_blank"` und `rel="noopener noreferrer"`, auch relative und `mailto:`-Links. Die mitgelieferte `ExternalLinkExtension` übergeht Links ohne Host, deshalb eine eigene.
 - Bilder (`![…](…)`) erscheinen als Link auf das Bild (Alternativtext als Linktext), damit die Detailansicht nichts von fremden Servern lädt; in den geprüften BA-Anzeigen kommen keine vor.
