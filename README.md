@@ -93,7 +93,7 @@ docker compose exec -u www-data app bin/console app:ba:probe-aufteilung
 
 Vor dem Commit die Namen in der Facette `arbeitgeber` aller Antworten durch Platzhalter „Arbeitgeber 1“, „Arbeitgeber 2“ … ersetzen und `firma` auf Personennamen durchsehen. Die Facette zählt tausende Firmen, viele mit Inhabernamen, die die automatische Anonymisierung nicht erkennt; `BaFixturesTest` schlägt fehl, solange dort echte Namen stehen.
 
-Regulären BA-Lauf sofort starten (sonst alle 4 Stunden über den Scheduler, `BA_LAUF_INTERVALL`). Ohne Option übernimmt der Worker, mit `--sofort` läuft alles im Befehl und er zeigt pro Abfrage die Zahlen und die Gesamtzahl der Stellen:
+Regulären BA-Lauf sofort starten (sonst alle 4 Stunden über den Scheduler, `BA_LAUF_INTERVALL`). Ohne Option übernimmt der Worker, mit `--sofort` läuft alles im Befehl und er zeigt pro Abfrage die Zahlen und die Gesamtzahl der Stellen; nur das Bewerten der neuen Treffer übernimmt auch dann der Worker:
 
 ```bash
 docker compose exec -u www-data app bin/console app:ba:lauf
@@ -126,13 +126,15 @@ Treffer bewerten: bewertet Treffer ohne Bewertung gegen das Kandidatenprofil (Pr
 docker compose exec -u www-data app bin/console app:bewerten --email=du@example.org --anzahl=10 --zeigen
 ```
 
+Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit reicht; jeder Treffer ist dabei ein eigener Schritt, ein Treffer ohne Bewertung hält die übrigen nicht auf. Ohne `ANTHROPIC_API_KEY` oder bei erreichtem Tageslimit bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker alle 4 Stunden einen regulären BA-Lauf und samstags um 3 Uhr den BA-Voll-Abgleich; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens heute und in den letzten 30 Tagen je Zweck, Tageslimit, Modell).
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich und stündlich das Nachholen fehlender Bewertungen; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens heute und in den letzten 30 Tagen je Zweck, Tageslimit, Modell).
 
 Logs ansehen:
 

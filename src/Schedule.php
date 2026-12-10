@@ -7,6 +7,7 @@ namespace App;
 use App\Entity\QuellenLaufArt;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
+use App\Message\BewertungenNachholen;
 use App\Message\Heartbeat;
 use App\Scheduler\Wochentermin;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -40,6 +41,9 @@ final readonly class Schedule implements ScheduleProviderInterface
 
     /** Standard für BA_VOLL_ABGLEICH_ZEITPLAN: wöchentlich (Konzept § 4.3), einen Tag vor dem Backup */
     public const string BA_VOLL_ABGLEICH_ZEITPLAN = 'saturday 03:00';
+
+    /** Fehlende Bewertungen holt der Scheduler einmal pro Stunde nach (Konzept § 3) */
+    public const string BEWERTUNGEN_NACHHOLEN_INTERVALL = '1 hour';
 
     /** So viele Minuten liegen Voll-Abgleich und Backup mindestens auseinander */
     public const int MINUTEN_ZWISCHEN_VOLL_ABGLEICH_UND_BACKUP = 60;
@@ -79,6 +83,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->add(RecurringMessage::trigger($this->backup, new RedispatchMessage(new BackupErstellen(), self::WORKER)))
             ->add(RecurringMessage::every($this->baLaufIntervall, new RedispatchMessage(new BaLaufStarten(), self::WORKER)))
             ->add(RecurringMessage::trigger($this->baVollAbgleich, new RedispatchMessage(new BaLaufStarten(QuellenLaufArt::VollAbgleich), self::WORKER)))
+            ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
         ;
     }
 }

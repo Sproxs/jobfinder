@@ -131,6 +131,8 @@ final class BewertenTest extends KernelTestCase
 
         self::assertSame(Bewertungsausgang::Fehler, $ergebnis->ausgang);
         self::assertStringContainsString('score', (string) $ergebnis->fehler);
+        self::assertNull($ergebnis->fehlergrund);
+        self::assertFalse($ergebnis->istVoruebergehenderFehler());
         self::assertSame(4800, $ergebnis->verbrauch?->inputTokens);
         self::assertSame([], self::getContainer()->get(BewertungRepository::class)->findAll());
         self::assertCount(1, self::getContainer()->get(LlmVerbrauchRepository::class)->findAll());
@@ -154,6 +156,8 @@ final class BewertenTest extends KernelTestCase
 
         self::assertSame(Bewertungsausgang::Fehler, $ergebnis->ausgang);
         self::assertStringContainsString('HTTP 529', (string) $ergebnis->fehler);
+        self::assertSame(LlmFehlergrund::Serverfehler, $ergebnis->fehlergrund);
+        self::assertTrue($ergebnis->istVoruebergehenderFehler());
         self::assertSame([], self::getContainer()->get(BewertungRepository::class)->findAll());
     }
 

@@ -7,7 +7,9 @@ namespace App\Tests\Command;
 use App\Entity\QuellenLaufArt;
 use App\Entity\Suchprofil;
 use App\Message\BaLaufStarten;
+use App\Message\TrefferBewerten;
 use App\Repository\QuellenLaufRepository;
+use App\Repository\SichtungRepository;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\BaFixturesAttrappe;
@@ -19,6 +21,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 
@@ -62,9 +65,13 @@ final class BaVollAbgleichCommandTest extends KernelTestCase
         self::assertCount(1, $laeufe);
         self::assertSame(QuellenLaufArt::VollAbgleich, $laeufe[0]->getArt());
         self::assertTrue($laeufe[0]->istBeendet());
+        // Für den Worker bleibt nur das Bewerten der neuen Treffer (Pipeline-Schritt 5)
         $async = self::getContainer()->get('messenger.transport.async');
-        self::assertInstanceOf(MessageCountAwareInterface::class, $async);
-        self::assertSame(0, $async->getMessageCount());
+        self::assertInstanceOf(ListableReceiverInterface::class, $async);
+        $nachrichten = array_map(static fn (Envelope $umschlag): object => $umschlag->getMessage(), [...$async->all()]);
+        self::assertNotSame([], $nachrichten);
+        self::assertContainsOnlyInstancesOf(TrefferBewerten::class, $nachrichten);
+        self::assertCount(self::getContainer()->get(SichtungRepository::class)->count(['istTreffer' => true]), $nachrichten);
     }
 
     public function testSofortMeldetFehler(): void

@@ -10,6 +10,7 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Message\NeuesSichten;
+use App\Message\TrefferBewerten;
 use App\MessageHandler\NeuesSichtenMessageHandler;
 use App\Repository\SichtungRepository;
 use App\Service\Sichtung\Sichten;
@@ -76,6 +77,21 @@ final class NeuesSichtenMessageHandlerTest extends KernelTestCase
         $this->handler()(new NeuesSichten((int) $anna->getId()));
 
         self::assertTrue($this->sichtungVon($anna, $stelle)->istTreffer());
+    }
+
+    public function testNeueTrefferGehenZumBewertenAnDenWorker(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->suchprofilAnlegen($anna, ['PHP']);
+        $php = $this->stelleAnlegen('PHP-Entwickler');
+        $this->stelleAnlegen('Java-Entwickler');
+
+        $this->handler()(new NeuesSichten((int) $anna->getId()));
+
+        self::assertSame(
+            [$this->sichtungVon($anna, $php)->getId()],
+            array_map(static fn (TrefferBewerten $nachricht): int => $nachricht->sichtungId, $this->asyncNachrichten(TrefferBewerten::class)),
+        );
     }
 
     public function testGeloeschterJobsuchenderWirdUebersprungen(): void

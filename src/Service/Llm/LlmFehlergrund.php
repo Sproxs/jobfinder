@@ -28,6 +28,18 @@ enum LlmFehlergrund: string
     /** Die Antwort ist kein JSON-Objekt */
     case UngueltigeAntwort = 'ungueltige_antwort';
 
+    /**
+     * Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler): Derselbe Call kann kurz
+     * darauf gelingen. Alle anderen Gründe ändern sich durch Wiederholen nicht.
+     */
+    public function istVoruebergehend(): bool
+    {
+        return match ($this) {
+            self::Netz, self::Ratenlimit, self::Serverfehler => true,
+            default => false,
+        };
+    }
+
     public function bezeichnung(): string
     {
         return match ($this) {

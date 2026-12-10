@@ -35,6 +35,9 @@ framework:
             App\Message\StellenSichten: async
             # Neues Sichten nach Änderungen an Suchprofilen oder Wohnort
             App\Message\NeuesSichten: async
+            # Bewerten neuer Treffer und stündliches Nachholen fehlender Bewertungen
+            App\Message\TrefferBewerten: async
+            App\Message\BewertungenNachholen: async
 
 when@test:
     framework:

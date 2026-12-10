@@ -12,6 +12,7 @@ use App\Service\Sichtungsliste\Sichtungsfilter;
 use App\Service\Trefferliste\Trefferfilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -111,15 +112,7 @@ class SichtungRepository extends ServiceEntityRepository
      */
     public function trefferOhneBewertung(?Jobsuchender $jobsuchender = null, ?int $sichtungId = null, ?int $anzahl = null): array
     {
-        $abfrage = $this->createQueryBuilder('si')
-            ->addSelect('st')
-            ->join('si.stelle', 'st')
-            ->andWhere('si.istTreffer = true')
-            ->andWhere('si.bewerbungsstand NOT IN (:ohneBewertung)')
-            ->andWhere('NOT EXISTS (SELECT b.id FROM '.Bewertung::class.' b WHERE b.sichtung = si)')
-            ->setParameter('ohneBewertung', [Bewerbungsstand::Verworfen->value, Bewerbungsstand::Absage->value])
-            ->orderBy('si.trefferSeit', 'ASC')
-            ->addOrderBy('si.id', 'ASC');
+        $abfrage = $this->abfrageTrefferOhneBewertung();
 
         if (null !== $jobsuchender) {
             $abfrage->andWhere('si.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender);
@@ -135,6 +128,42 @@ class SichtungRepository extends ServiceEntityRepository
         $treffer = $abfrage->getQuery()->getResult();
 
         return $treffer;
+    }
+
+    /**
+     * Der älteste Treffer ohne Bewertung in derselben Reihenfolge wie trefferOhneBewertung(), aber nur hinter der
+     * angegebenen Stelle dieser Reihenfolge (Treffer seit, dann ID); ohne Angabe von vorn. So geht das Nachholen
+     * einen Treffer nach dem anderen durch, auch wenn einer davon ohne Bewertung bleibt.
+     */
+    public function aeltesterTrefferOhneBewertung(?\DateTimeImmutable $nachTrefferSeit = null, ?int $nachSichtungId = null): ?Sichtung
+    {
+        $abfrage = $this->abfrageTrefferOhneBewertung()->setMaxResults(1);
+
+        if (null !== $nachTrefferSeit && null !== $nachSichtungId) {
+            // Die Spalte speichert ganze Sekunden; ein Zeitpunkt mit Bruchteilen fiele sonst zwischen zwei Treffer.
+            $abfrage
+                ->andWhere('(si.trefferSeit > :nachSeit OR (si.trefferSeit = :nachSeit AND si.id > :nachId))')
+                ->setParameter('nachSeit', $nachTrefferSeit->format('Y-m-d H:i:s'))
+                ->setParameter('nachId', $nachSichtungId);
+        }
+
+        $treffer = $abfrage->getQuery()->getOneOrNullResult();
+        \assert(null === $treffer || $treffer instanceof Sichtung);
+
+        return $treffer;
+    }
+
+    private function abfrageTrefferOhneBewertung(): QueryBuilder
+    {
+        return $this->createQueryBuilder('si')
+            ->addSelect('st')
+            ->join('si.stelle', 'st')
+            ->andWhere('si.istTreffer = true')
+            ->andWhere('si.bewerbungsstand NOT IN (:ohneBewertung)')
+            ->andWhere('NOT EXISTS (SELECT b.id FROM '.Bewertung::class.' b WHERE b.sichtung = si)')
+            ->setParameter('ohneBewertung', [Bewerbungsstand::Verworfen->value, Bewerbungsstand::Absage->value])
+            ->orderBy('si.trefferSeit', 'ASC')
+            ->addOrderBy('si.id', 'ASC');
     }
 
     /**

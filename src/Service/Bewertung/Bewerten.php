@@ -70,7 +70,7 @@ final readonly class Bewerten
             $antwort = $this->llm->anfragen($anfrage);
         } catch (LlmFehler $fehler) {
             // Llm hat den Fehler schon geloggt.
-            return Bewertungsergebnis::fehler($fehler->getMessage(), $fehler->verbrauch);
+            return Bewertungsergebnis::fehler($fehler->getMessage(), $fehler->verbrauch, $fehler->grund);
         }
 
         try {
