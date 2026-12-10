@@ -52,6 +52,7 @@ final readonly class Trefferzeile
         // Ohne Leerzeichen (ein einziges langes Wort) wird mitten im Wort gekürzt.
         $kurz = false === $wortende || 0 === $wortende ? mb_substr($kurz, 0, self::KURZBEGRUENDUNG_ZEICHEN) : mb_substr($kurz, 0, $wortende);
 
-        return rtrim($kurz, " \t,;:.-–").'…';
+        // Mehrbytesicher: rtrim() würde mit „–“ in der Zeichenliste einzelne Bytes anderer Zeichen abschneiden.
+        return preg_replace('/[\s,;:.\-–]+$/u', '', $kurz).'…';
     }
 }
