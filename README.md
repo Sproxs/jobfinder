@@ -56,7 +56,7 @@ Weitere Einstellungen in `.env`:
 - `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT`: verschlüsselte Backups in Google Drive (nur in `.env.local`, leer = kein Upload), siehe „Backups in Google Drive“
 - `ANTHROPIC_API_KEY`: API-Key der Anthropic-API für das LLM (Bewertung, Vorausfüllen; Konzept § 4.6, ADR 0005), angelegt in der Anthropic-Console unter „API Keys“. Nur in `.env.local`; leer (Standard) = kein LLM-Call, die Statusseite zeigt „LLM nicht eingerichtet“. Der Key steht in keinem Log-Eintrag (`***`).
 - `LLM_MODELL`: Modell für alle LLM-Calls (Standard `claude-haiku-5-5`, z. B. `claude-sonnet-5-5` für bessere, aber rund zwanzigmal teurere Bewertungen)
-- `LLM_TAGESLIMIT`: höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin), alle Zwecke und Jobsuchenden zusammen (Standard `300`). Ist es erreicht, findet bis Mitternacht kein Call mehr statt. Es zählen die Calls, auf die Anthropic geantwortet hat, auch wenn die Antwort unbrauchbar war; Netz- und HTTP-Fehler kosten nichts und zählen nicht. Zweite Sicherung ist ein Ausgabenlimit in der Anthropic-Console.
+- `LLM_TAGESLIMIT`: höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin), alle Zwecke und Jobsuchenden zusammen (Standard `300`). Ist es erreicht, findet bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit in der Anthropic-Console.
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
@@ -114,10 +114,10 @@ docker compose exec -u www-data app bin/console app:sichten
 docker compose exec -u www-data app bin/console app:sichten --email=du@example.org
 ```
 
-LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`) und zeigt Modell, Antwort sowie Input- und Output-Tokens. Braucht `ANTHROPIC_API_KEY`; der Call zählt für das Tageslimit und steht als „Testanfrage“ auf der Statusseite:
+LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`) und zeigt Modell, Antwort sowie Input- und Output-Tokens. Braucht `ANTHROPIC_API_KEY` und die E-Mail eines Jobsuchenden, für den der Call protokolliert wird; er zählt für das Tageslimit und steht als „Testanfrage“ auf der Statusseite:
 
 ```bash
-docker compose exec -u www-data app bin/console app:llm:probe
+docker compose exec -u www-data app bin/console app:llm:probe --email=du@example.org
 ```
 
 ## Erster Start
