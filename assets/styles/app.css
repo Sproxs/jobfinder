@@ -1,18 +1,75 @@
+/* Farben (#98): Jede Farbe steht hier als Variable, der Rest der Datei nutzt nur die Variablen. Der dunkle Modus
+   folgt der Einstellung des Geräts (`prefers-color-scheme`) und setzt jede Variable neu. Text auf seinen
+   Hintergründen erreicht in beiden Paletten mindestens 4,5:1; welche Paare das sind, prüft
+   tests/Styles/FarbpaletteTest.php. Eine neue Farbe braucht deshalb einen Wert in beiden Paletten. */
 :root {
     --text: #1d2330;
     --gedaempft: #5b6475;
     --rand: #d9dde5;
     --hintergrund: #f5f6f8;
+    /* Karten, Kopf, Auswahllisten im Filter, Seitenzahlen */
+    --flaeche: #ffffff;
+    --flaeche-inaktiv: #fafbfc;
+    /* Eingabefelder und Auswahllisten; hell wie der Standard des Browsers */
+    --feld: #ffffff;
+    /* Auswahlliste ohne eigenen Hintergrund (Bewerbungsstand in der Detailansicht); hell wie der Standard des Browsers */
+    --auswahl: #efefef;
     --akzent: #2457c5;
+    /* Schrift auf Flächen in Akzentfarbe (Knöpfe, aktuelle Seitenzahl) */
+    --akzent-text: #ffffff;
     --fehler: #b3261e;
     --erfolg: #1e7a3c;
+    --warnung: #7a5a00;
+    --hinweis-hintergrund: #eef2fb;
+    --fehler-hintergrund: #fbeeee;
+    --erfolg-hintergrund: #eaf6ee;
+    --warnung-hintergrund: #fdf6e3;
+    --etikett-warnung: #8a5300;
+    --etikett-warnung-hintergrund: #fdf3e1;
+    /* Formularfelder, Auswahllisten und Scrollbalken zeichnet der Browser passend zum Modus. */
+    color-scheme: light dark;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     color: var(--text);
     background: var(--hintergrund);
 }
 
+@media (prefers-color-scheme: dark) {
+    :root {
+        --text: #e6e9ef;
+        --gedaempft: #a3abb9;
+        --rand: #3a4252;
+        --hintergrund: #14171d;
+        --flaeche: #1d2129;
+        --flaeche-inaktiv: #191c23;
+        --feld: #12151b;
+        --auswahl: #12151b;
+        --akzent: #8ab4ff;
+        --akzent-text: #0f1420;
+        --fehler: #ff9a8f;
+        --erfolg: #74d69a;
+        --warnung: #f0c35a;
+        --hinweis-hintergrund: #1f2a40;
+        --fehler-hintergrund: #3a1f1f;
+        --erfolg-hintergrund: #173021;
+        --warnung-hintergrund: #33290f;
+        --etikett-warnung: #f5b85c;
+        --etikett-warnung-hintergrund: #3a2a10;
+    }
+}
+
 body {
     margin: 0;
+}
+
+/* Feldhintergrund aus der Palette statt des Grautons, den der Browser im dunklen Modus wählt.
+   Schrift, Platzhalter, Häkchen und Pfeile zeichnet der Browser passend zu `color-scheme`. */
+input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+textarea {
+    background-color: var(--feld);
+}
+
+select {
+    background-color: var(--auswahl);
 }
 
 .kopf {
@@ -24,7 +81,7 @@ body {
     flex-wrap: wrap;
     gap: 0.5rem 1rem;
     padding: 0.75rem 1.5rem;
-    background: #fff;
+    background: var(--flaeche);
     border-bottom: 1px solid var(--rand);
 }
 
@@ -70,7 +127,7 @@ body {
 }
 
 .karte {
-    background: #fff;
+    background: var(--flaeche);
     border: 1px solid var(--rand);
     border-radius: 8px;
     padding: 1.5rem;
@@ -129,7 +186,7 @@ button {
     border: 0;
     border-radius: 6px;
     background: var(--akzent);
-    color: #fff;
+    color: var(--akzent-text);
     cursor: pointer;
     justify-self: start;
 }
@@ -148,17 +205,17 @@ a {
 .hinweis {
     padding: 0.6rem 0.8rem;
     border-radius: 6px;
-    background: #eef2fb;
+    background: var(--hinweis-hintergrund);
 }
 
 .hinweis.fehler {
-    background: #fbeeee;
+    background: var(--fehler-hintergrund);
     color: var(--fehler);
 }
 
 .hinweis.warnung {
-    background: #fdf6e3;
-    color: #7a5a00;
+    background: var(--warnung-hintergrund);
+    color: var(--warnung);
 }
 
 .gedaempft {
@@ -166,7 +223,7 @@ a {
 }
 
 .hinweis.erfolg {
-    background: #eaf6ee;
+    background: var(--erfolg-hintergrund);
     color: var(--erfolg);
 }
 
@@ -196,7 +253,7 @@ a.knopf {
     padding: 0.55rem 1rem;
     border-radius: 6px;
     background: var(--akzent);
-    color: #fff;
+    color: var(--akzent-text);
     text-decoration: none;
     white-space: nowrap;
 }
@@ -212,14 +269,14 @@ a.knopf {
 .etikett {
     padding: 0.1rem 0.5rem;
     border-radius: 999px;
-    background: #eaf6ee;
+    background: var(--erfolg-hintergrund);
     color: var(--erfolg);
     font-size: 0.8rem;
     font-weight: 600;
 }
 
 .suchprofil.inaktiv {
-    background: #fafbfc;
+    background: var(--flaeche-inaktiv);
 }
 
 .suchprofil.inaktiv h2 {
@@ -399,7 +456,7 @@ button.link.gefaehrlich {
 }
 
 button.zweitrangig {
-    background: #fff;
+    background: var(--flaeche);
     color: var(--akzent);
     box-shadow: inset 0 0 0 1px var(--akzent);
 }
@@ -456,7 +513,7 @@ button.zweitrangig {
     padding: 0.35rem 0.5rem;
     border: 1px solid var(--rand);
     border-radius: 6px;
-    background: #fff;
+    background: var(--feld);
 }
 
 .filter .ankreuzen {
@@ -517,8 +574,8 @@ button.zweitrangig {
 }
 
 .etikett.warnung {
-    background: #fdf3e1;
-    color: #8a5300;
+    background: var(--etikett-warnung-hintergrund);
+    color: var(--etikett-warnung);
 }
 
 .treffer .angaben,
@@ -613,7 +670,7 @@ button.zweitrangig {
 
 .seitenzahlen a {
     border: 1px solid var(--rand);
-    background: #fff;
+    background: var(--flaeche);
     text-decoration: none;
 }
 
@@ -623,7 +680,7 @@ button.zweitrangig {
 
 .seiten-aktuell {
     background: var(--akzent);
-    color: #fff;
+    color: var(--akzent-text);
     font-weight: 700;
 }
 
