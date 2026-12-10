@@ -40,7 +40,8 @@ jobs:
         run: |
           version=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
           test -n "$version"
-          echo "RCLONE_VERSION=$version" >> "$GITHUB_ENV"
+          # Nicht RCLONE_VERSION: rclone liest RCLONE_<FLAG> als Option (hier --version)
+          echo "RCLONE_IMAGE_TAG=$version" >> "$GITHUB_ENV"
           docker pull -q "rclone/rclone:$version" > "$RUNNER_TEMP/rclone-pull.log" 2>&1 &
 
       - uses: shivammathur/setup-php@v2
@@ -65,9 +66,9 @@ jobs:
 
       - name: rclone installieren
         run: |
-          for i in $(seq 1 60); do docker image inspect "rclone/rclone:$RCLONE_VERSION" > /dev/null 2>&1 && break; sleep 1; done
+          for i in $(seq 1 60); do docker image inspect "rclone/rclone:$RCLONE_IMAGE_TAG" > /dev/null 2>&1 && break; sleep 1; done
           cat "$RUNNER_TEMP/rclone-pull.log"
-          docker create --name rclone "rclone/rclone:$RCLONE_VERSION"
+          docker create --name rclone "rclone/rclone:$RCLONE_IMAGE_TAG"
           sudo docker cp rclone:/usr/local/bin/rclone /usr/local/bin/rclone
           docker rm rclone
           rclone version

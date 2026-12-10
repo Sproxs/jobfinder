@@ -4,20 +4,24 @@
 # Aufruf: jobfinder-consume <transport>
 set -e
 
-als_app() {
-    setpriv --reuid=www-data --regid=www-data --init-groups "$@"
+# Bis zum exec ist diese Shell PID 1 im Container. PID 1 ignoriert SIGTERM ohne eigenen Handler;
+# `docker stop` würde dann 10 s warten und den Container hart beenden (Exit 137). Docker schickt
+# das Signal nur an PID 1, deshalb beendet der trap auch den gerade laufenden Befehl. Die Befehle
+# laufen im Hintergrund mit `wait`, weil die Shell einen trap erst nach einem Vordergrundbefehl
+# ausführt, `wait` aber sofort unterbricht.
+kind=
+trap 'if [ -n "$kind" ]; then kill "$kind" 2>/dev/null || true; fi; exit 143' TERM INT
+
+warten_auf() {
+    "$@" &
+    kind=$!
+    wait "$kind"
 }
 
-# Bis zum exec ist diese Shell PID 1 im Container. PID 1 ignoriert SIGTERM ohne eigenen Handler;
-# `docker stop` würde dann 10 s warten und den Container hart beenden (Exit 137). Mit dem trap endet
-# er sofort. `sleep … & wait` statt `sleep`, weil die Shell einen trap erst nach dem laufenden
-# Vordergrundbefehl ausführt, `wait` aber sofort unterbricht.
-trap 'exit 143' TERM INT
-
-until als_app bin/console doctrine:migrations:up-to-date --quiet; do
+until warten_auf setpriv --reuid=www-data --regid=www-data --init-groups \
+    bin/console doctrine:migrations:up-to-date --quiet; do
     echo "Warte auf die Datenbank-Migrationen (bin/console doctrine:migrations:migrate) …"
-    sleep 5 &
-    wait $!
+    warten_auf sleep 5
 done
 
 # Nach einer Stunde beendet sich der Consumer und Docker startet ihn neu (restart in compose.yaml).
