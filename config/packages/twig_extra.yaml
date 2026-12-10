@@ -1,0 +1,16 @@
+# Filter `markdown_to_html` (twig/markdown-extra mit league/commonmark) für die Beschreibung einer Stelle (#100).
+# Die Beschreibung kommt von fremden Quellen: HTML darin erscheint als Text, Links mit `javascript:` und
+# ähnlichen Schemata bekommen kein `href`, alle Links öffnen mit `rel="noopener noreferrer"`
+# (App\Markdown\FremdeLinksExtension).
+twig_extra:
+    markdown:
+        enabled: true
+    commonmark:
+        html_input: escape
+        allow_unsafe_links: false
+        # Einzelne Zeilenumbrüche bleiben sichtbar, damit reiner Text ohne Markdown aussieht wie bisher
+        renderer:
+            soft_break: "<br>\n"
+        # Grenzen gegen tief verschachtelte oder extrem lange Eingaben
+        max_nesting_level: 20
+        max_delimiters_per_line: 1000

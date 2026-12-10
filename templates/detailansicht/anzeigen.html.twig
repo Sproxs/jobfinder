@@ -99,7 +99,8 @@
                 <h2>Beschreibung</h2>
                 <div class="detail-beschreibung">
                     {%- if stelle.beschreibung -%}
-                        {{ stelle.beschreibung }}
+                        {# Markdown der Quelle, fremdes HTML erscheint als Text (config/packages/twig_extra.yaml) #}
+                        {{ stelle.beschreibung|markdown_to_html }}
                     {%- else -%}
                         <p class="gedaempft">Keine Beschreibung von der Quelle.</p>
                     {%- endif -%}
