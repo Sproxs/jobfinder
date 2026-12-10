@@ -67,6 +67,8 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+      # Während start_period jede Sekunde prüfen: gesund nach etwa 1 s statt nach bis zu 5 s
+      start_interval: 1s
     volumes:
       - db_data:/var/lib/postgresql
 

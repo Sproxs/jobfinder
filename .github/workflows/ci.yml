@@ -13,27 +13,86 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: composer check
+  test:
+    name: PHPUnit (parallel)
     runs-on: ubuntu-latest
-
-    services:
-      db:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_DB: jobfinder
-          POSTGRES_USER: jobfinder
-          POSTGRES_PASSWORD: jobfinder
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U jobfinder -d jobfinder"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
 
     env:
       DATABASE_URL: postgresql://jobfinder:jobfinder@127.0.0.1:5432/jobfinder?serverVersion=18&charset=utf8
+
+    steps:
+      - name: Datenbank und rclone im Hintergrund holen und starten
+        # Statt Service-Container: Ein Service startet vor dem ersten Schritt, und der Job wartet darauf.
+        # So laufen Pull und Start der Datenbank parallel zu Checkout, PHP und composer install.
+        # Daten im Arbeitsspeicher und ohne fsync: Es sind nur Testdaten, und jeder Test leert
+        # vorher alle Tabellen (TRUNCATE), was sonst jedes Mal auf die Platte geschrieben wird.
+        run: |
+          (
+            docker run -d --name db -p 127.0.0.1:5432:5432 --tmpfs /var/lib/postgresql \
+              -e POSTGRES_DB=jobfinder -e POSTGRES_USER=jobfinder -e POSTGRES_PASSWORD=jobfinder \
+              postgres:18-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          ) > "$RUNNER_TEMP/db-start.log" 2>&1 &
+
+      - uses: actions/checkout@v4
+
+      - name: rclone im Hintergrund holen (Version aus dem Dockerfile)
+        # Für tests/Service/Backup/RcloneDriveSpiegelTest.php: dasselbe Binary wie im Image
+        run: |
+          version=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
+          test -n "$version"
+          echo "RCLONE_VERSION=$version" >> "$GITHUB_ENV"
+          docker pull -q "rclone/rclone:$version" > "$RUNNER_TEMP/rclone-pull.log" 2>&1 &
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: intl, pdo_pgsql, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Composer-Cache ermitteln
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Abhängigkeiten installieren
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: rclone installieren
+        run: |
+          for i in $(seq 1 60); do docker image inspect "rclone/rclone:$RCLONE_VERSION" > /dev/null 2>&1 && break; sleep 1; done
+          cat "$RUNNER_TEMP/rclone-pull.log"
+          docker create --name rclone "rclone/rclone:$RCLONE_VERSION"
+          sudo docker cp rclone:/usr/local/bin/rclone /usr/local/bin/rclone
+          docker rm rclone
+          rclone version
+
+      - name: Datenbank erreichbar
+        # -h 127.0.0.1: Während der Initialisierung lauscht Postgres nur auf dem Unix-Socket
+        run: |
+          for i in $(seq 1 120); do
+            docker exec db pg_isready -q -h 127.0.0.1 -U jobfinder -d jobfinder 2>/dev/null && break
+            sleep 0.5
+          done
+          cat "$RUNNER_TEMP/db-start.log"
+          bin/console doctrine:migrations:status
+
+      - name: PHPUnit
+        # ParaTest: ein Prozess je CPU-Kern, je Prozess eine eigene Testdatenbank (composer.json, test)
+        run: composer test
+
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker logs db
+
+  statisch:
+    name: PHPStan, PHP-CS-Fixer, ShellCheck
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -58,24 +117,14 @@ jobs:
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: rclone installieren (Version aus dem Dockerfile)
-        # Für tests/Service/Backup/RcloneDriveSpiegelTest.php: dasselbe Binary wie im Image
-        run: |
-          version=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
-          test -n "$version"
-          docker create --name rclone "rclone/rclone:$version"
-          sudo docker cp rclone:/usr/local/bin/rclone /usr/local/bin/rclone
-          docker rm rclone
-          rclone version
-
       - name: ShellCheck
         run: shellcheck bin/*.sh
 
-      - name: Datenbank erreichbar
-        run: bin/console doctrine:migrations:status
+      - name: PHPStan
+        run: composer phpstan
 
-      - name: composer check
-        run: composer check
+      - name: PHP-CS-Fixer
+        run: composer cs
 
   docker:
     name: Docker Compose Smoke-Test
@@ -131,6 +180,27 @@ jobs:
         # --no-build: das Image aus dem Schritt davor
         # --wait wartet, bis app healthy ist (composer install samt Skripten durch) und worker/scheduler laufen
         run: docker compose up -d --no-build --wait --wait-timeout 600
+
+      - name: Worker und Scheduler stoppen sofort, auch beim Warten auf die Migrationen
+        # docker/consume.sh ist bis zum exec PID 1 und braucht einen eigenen SIGTERM-Handler, sonst
+        # wartet docker stop 10 s und beendet den Container hart (Exit 137).
+        run: |
+          for dienst in worker scheduler; do
+            for i in $(seq 1 30); do
+              if docker compose logs --no-log-prefix "$dienst" | grep -q 'Warte auf die Datenbank-Migrationen'; then break; fi
+              sleep 1
+            done
+            docker compose logs --no-log-prefix "$dienst" | grep -q 'Warte auf die Datenbank-Migrationen'
+          done
+          start=$(date +%s%N)
+          docker compose stop worker scheduler
+          dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+          echo "docker compose stop worker scheduler: ${dauer_ms} ms"
+          for dienst in worker scheduler; do
+            test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q "$dienst")")" = 143
+          done
+          test "$dauer_ms" -lt 5000
+          docker compose start worker scheduler
 
       - name: Datenbank migrieren
         # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema,
@@ -257,9 +327,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
-
       - name: Produktions-Image bauen
+        # Ohne setup-buildx-action wie das Dev-Image im Smoke-Test: Der Standard-Builder schreibt direkt
+        # in den containerd-Image-Store des Runners und nutzt trotzdem den GHA-Cache.
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -391,9 +461,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
-
       - name: Produktions-Image bauen (aus dem Cache des Smoke-Tests)
+        # Standard-Builder ohne setup-buildx-action, siehe Job prod
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -413,7 +482,7 @@ jobs:
     name: Image in die Registry
     # Nur auf main und nur, wenn alle Prüfungen grün sind
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, docker, prod, deploy]
+    needs: [test, statisch, docker, prod, deploy]
     runs-on: ubuntu-latest
 
     permissions:

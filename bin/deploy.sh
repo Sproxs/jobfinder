@@ -148,7 +148,8 @@ curl_optionen=(-fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1")
 if [[ -n "${DEPLOY_PRUEF_CA:-}" ]]; then
   curl_optionen+=(--cacert "$DEPLOY_PRUEF_CA")
 fi
-for versuch in $(seq 1 36); do
+# Jede Sekunde, höchstens 3 Minuten lang
+for versuch in $(seq 1 180); do
   # Erst die ganze Seite lesen, dann suchen: Bei `curl | grep -q` hört grep beim Treffer auf,
   # curl scheitert am Rest (Exit 23) und pipefail wertet den Versuch als Fehlschlag (#105)
   if seite=$(curl "${curl_optionen[@]}" "https://$DOMAIN/anmelden" 2>/dev/null) \
@@ -157,7 +158,7 @@ for versuch in $(seq 1 36); do
     printf '\n✓ Deployment von %s fertig.\n' "$TAG"
     exit 0
   fi
-  (( versuch == 36 )) || sleep 5
+  (( versuch == 180 )) || sleep 1
 done
 compose logs --tail 30 app caddy >&2 || true
 fehler "https://$DOMAIN/anmelden antwortet nach 3 Minuten nicht (Logs von app und caddy oben)."
