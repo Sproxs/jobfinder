@@ -96,7 +96,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 10.12.2026: #118 LLM-Calls mit dem API-Key des Jobsuchenden: Key pro Call aus dem Jobsuchenden der Anfrage (kein `ANTHROPIC_API_KEY` mehr), Tageslimit pro Jobsuchendem, 401/403 markiert den Key als ungültig, aufgebrauchtes Guthaben pausiert bis zum nächsten Tag, Nachholen nur für Treffer nach dem Hinterlegen, `app:bewerten` und `app:llm:probe` nur mit `--email`, Datenschutzerklärung beschreibt den Ablauf (PR #122)
 - 10.12.2026: #92 Stelle per Text hinzufügen: Seite „Stelle hinzufügen“ mit „Vorausfüllen“ (Prompt `prompts/vorausfuellen.md`, Zweck „vorausfüllen“ im Tageslimit), Formular von Hand ohne Key, Anzeige mit Quelle „manuell“ über die normale Zuordnung, Sichtung dauerhaft Treffer bei „Neu“ und Bewertung (PR #123)
 - 10.12.2026: #124 `composer check` in Cloud-Sitzungen: `bin/check-cloud.sh` (Docker-Daemon bei Bedarf, Werkzeug-Image `docker/check/Dockerfile` mit PHP 8.5 und rclone aus dem `Dockerfile`, PostgreSQL 18 unter eigenem Projektnamen auf zufälligem Port, parallele Läufe aus verschiedenen Arbeitsbäumen möglich) und `bin/composer-cache-aus-git.sh` (Composer-Cache per `git fetch --depth 1`), README „Cloud-Sitzungen“, `CLAUDE.md` Schritt 5 (PR #127)
-- 10.12.2026: #125 CI schneller: Dev-Image im Docker-Smoke-Test mit buildx und GHA-Cache (Scope `dev`), „composer check im Container“ nur noch bei Push auf `main` (PR #PRNR)
+- 10.12.2026: #125 CI schneller: Dev-Image im Docker-Smoke-Test mit buildx und GHA-Cache (Scope `dev`), „composer check im Container“ nur noch bei Push auf `main` (PR #128)
 
 ## Abweichungen vom Konzept
 
@@ -630,7 +630,7 @@ Kleine Entscheidungen aus PR #127 (#124):
 - Weitere Argumente an `bin/check-cloud.sh` gehen an `composer` (Standard `check`), z. B. `bin/check-cloud.sh test`.
 - Image-Build und Start der Datenbank (Pull von `postgres:18-alpine`) laufen bis zu dreimal, mit 15 s und 30 s Pause, weil Docker Hub anonyme Pulls gelegentlich mit 429 ablehnt.
 
-Kleine Entscheidungen aus PR #PRNR (#125):
+Kleine Entscheidungen aus PR #128 (#125):
 - Der Schritt „Container bauen und starten“ des Docker-Smoke-Tests ist geteilt: „Container bauen (Dev-Image, GHA-Cache)“ baut die Stufe `dev` mit `docker/build-push-action` (Tag `jobfinder-app` wie `image` in `compose.yaml`, `load: true`, Cache `type=gha,scope=dev,mode=max`), „Container starten“ ruft `docker compose up --no-build` auf. Der GHA-Cache ist nur über die Action erreichbar, nicht aus einem `run`-Schritt. UID/GID des Runners setzt ein eigener Schritt als `APP_UID`/`APP_GID` in `GITHUB_ENV`.
 - „composer check im Container“ läuft nur bei Push auf `main` (`if` wie beim Job „Image in die Registry“); auf PRs prüft der Job „composer check“ dasselbe direkt auf dem Runner.
 
