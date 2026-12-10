@@ -92,7 +92,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 10.12.2026: #100 Beschreibung einer Stelle formatiert: Die Detailansicht stellt das Markdown der Quelle dar (Filter `markdown_to_html`, neue Abhängigkeit `twig/markdown-extra` mit `league/commonmark`), sicher gegen fremdes HTML und gefährliche Links; gespeichert wird die Beschreibung unverändert (PR #111)
 - 10.12.2026: #90 Bewertung in der Trefferliste: Score, Kurzbegründung, Tech-Stack und Gehalt „aus Text“, Sortierung nach Score (umschaltbar auf „neueste zuerst“), Filter Mindest-Score, Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (PR #115)
 - 10.12.2026: #91 Bewertung in der Detailansicht (aktuelle samt früheren, aufklappbar) und „Neu bewerten“: pro Treffer und „alle offenen neu bewerten“ mit Rückfrage zu Anzahl und restlichem Tageslimit, Message `TrefferNeuBewerten`, am Tageslimit Nachholen am nächsten Tag (PR #116)
-- 10.12.2026: #117 Eigener API-Key in den Einstellungen: ADR 0006, Key verschlüsselt mit `LLM_KEY_SCHLUESSEL` (hinterlegen, ersetzen, löschen, Prüfung über die Modellliste, 5 Prüfungen pro Stunde), eigenes Tageslimit (nur gespeichert), Log maskiert jedes `sk-ant-…`, Server-Wizard erzeugt `LLM_KEY_SCHLUESSEL` (PR #120)
+- 10.12.2026: #117 Eigener API-Key in den Einstellungen: ADR 0006, Key verschlüsselt mit `LLM_KEY_SCHLUESSEL` (hinterlegen, ersetzen, löschen, Prüfung über die Modellliste, 5 Prüfungen pro Stunde), eigenes Tageslimit (nur gespeichert), Log maskiert jedes `sk-ant-…`, Server-Wizard erzeugt `LLM_KEY_SCHLUESSEL` (PR #121)
 
 ## Abweichungen vom Konzept
 
@@ -578,7 +578,7 @@ Kleine Entscheidungen aus PR #113 (#88):
 Entscheidung des Nutzers aus PR #112 (#87), am 10.12.2026 (in ADR 0005, Konzept § 4.6 und § 8 nachgezogen):
 - `nyholm/psr7` (`^1.8`) als zusätzliche Produktions-Abhängigkeit: Das SDK verlangt einen PSR-18-Client und PSR-17-Fabriken; der HTTP-Client von Symfony (`Psr18Client`) braucht dafür eine PSR-7-Implementierung. Ohne sie installiert Composer zwar (das Plugin `php-http/discovery` gibt sich als Implementierung aus), das SDK scheitert aber zur Laufzeit. Verworfen: `guzzlehttp/psr7` und eine Lösung ohne neue Abhängigkeit.
 
-Kleine Entscheidungen aus PR #120 (#117):
+Kleine Entscheidungen aus PR #121 (#117):
 - Aufbau: `ApiKeyVerschluesselung` (secretbox mit `LLM_KEY_SCHLUESSEL`, gespeichert als base64(Nonce ‖ Geheimtext); ein Server-Schlüssel, der nicht genau 32 Byte base64 ist, gilt als fehlend), `ApiKeyHinterlegung` (hinterlegen, löschen, Stand für die Seite) und `LlmAnbieter::keyPruefen()`; die Anthropic-Implementierung ruft dafür `models->raw->list(['limit' => 1])` des SDK mit dem geprüften Key ab (Timeout 15 s, Wiederholungen wie bei den Calls) und wertet nur den HTTP-Status aus. Die Prüfung schreibt keinen `LlmVerbrauch`.
 - Die vier neuen Felder stehen an `Jobsuchender` (`api_key_verschluesselt` als TEXT, `api_key_hinterlegt_am`, `api_key_ungueltig_seit`, `tageslimit` als INT, alle nullable), keine eigene Entität. Der verschlüsselte Key steht nicht im Session-Speicher (`__serialize()` setzt ihn auf null). „ungültig seit“ setzt erst #118; markiert wird nur ein vorhandener Key, ein früherer Zeitpunkt bleibt stehen.
 - Die letzten 4 Zeichen werden beim Anzeigen aus dem entschlüsselten Key gelesen, nicht gespeichert, damit in der Datenbank nichts vom Key im Klartext steht.
