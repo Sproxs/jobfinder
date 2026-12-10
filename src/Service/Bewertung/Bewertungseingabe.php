@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Bewertung;
+
+use App\Entity\Arbeitsmodell;
+use App\Entity\Kandidatenprofil;
+use App\Entity\Stelle;
+
+/**
+ * Baut die Eingabe einer Bewertung (Konzept § 4.6): das Kandidatenprofil (Lebenslauf, Prioritäten) und die Stelle
+ * mit Titel, Firma, Orten, Arbeitsmodell und Gehalt der Quelle, Quellen und Beschreibung.
+ *
+ * Aus den Suchprofilen kommt nichts hinein, auch nicht über die Sichtung (ADR 0001: Suchprofile beeinflussen den
+ * Score nicht). Deshalb nimmt die Methode nur Kandidatenprofil und Stelle. Die Texte stehen in Tags, damit das LLM
+ * Anzeigentext und Anweisungen auseinanderhalten kann; die Beschreibung bleibt unverändert (Markdown der Quelle).
+ */
+final readonly class Bewertungseingabe
+{
+    /** Bezeichnung bekannter Quellen; unbekannte erscheinen mit ihrer Kennung */
+    private const array QUELLEN = [
+        'ba' => 'Bundesagentur für Arbeit',
+        'manuell' => 'manuell erfasst',
+    ];
+
+    public function fuer(Kandidatenprofil $profil, Stelle $stelle): string
+    {
+        $prioritaeten = trim($profil->getPrioritaeten());
+
+        return implode("\n", [
+            '<kandidatenprofil>',
+            '<lebenslauf>',
+            trim($profil->getLebenslauf()),
+            '</lebenslauf>',
+            '<prioritaeten>',
+            '' === $prioritaeten ? '(keine angegeben)' : $prioritaeten,
+            '</prioritaeten>',
+            '</kandidatenprofil>',
+            '',
+            '<stelle>',
+            '<titel>'.$stelle->getTitel().'</titel>',
+            '<firma>'.$stelle->getFirma().'</firma>',
+            '<orte>'.$this->orte($stelle).'</orte>',
+            '<arbeitsmodell>'.$this->arbeitsmodell($stelle->getArbeitsmodell()).'</arbeitsmodell>',
+            '<gehalt>'.$this->gehalt($stelle).'</gehalt>',
+            '<quellen>'.$this->quellen($stelle).'</quellen>',
+            '<beschreibung>',
+            $this->beschreibung($stelle),
+            '</beschreibung>',
+            '</stelle>',
+        ]);
+    }
+
+    private function orte(Stelle $stelle): string
+    {
+        $orte = [];
+        foreach ($stelle->getOrte() as $ort) {
+            $orte[] = null === $ort->getPlz() ? $ort->getLabel() : \sprintf('%s (%s)', $ort->getLabel(), $ort->getPlz());
+        }
+
+        return [] === $orte ? 'unbekannt' : implode('; ', $orte);
+    }
+
+    private function arbeitsmodell(Arbeitsmodell $arbeitsmodell): string
+    {
+        return $arbeitsmodell->bezeichnung();
+    }
+
+    /**
+     * Das von der Quelle eindeutig angegebene Gehalt (Glossar „Gehalt“), Jahresbrutto Vollzeit.
+     */
+    private function gehalt(Stelle $stelle): string
+    {
+        $min = $stelle->getGehaltMin();
+        $max = $stelle->getGehaltMax();
+        if (null === $min && null === $max) {
+            return 'keine Angabe der Quelle';
+        }
+
+        $betrag = static fn (int $euro): string => number_format($euro, 0, ',', '.');
+        $text = match (true) {
+            null === $min => 'bis '.$betrag((int) $max),
+            null === $max => 'ab '.$betrag($min),
+            $min === $max => $betrag($min),
+            default => $betrag($min).' bis '.$betrag($max),
+        };
+        $text .= ' € brutto im Jahr';
+
+        return $stelle->istGehaltHochgerechnet() ? $text.' (aus einem Stundenlohn hochgerechnet)' : $text;
+    }
+
+    private function quellen(Stelle $stelle): string
+    {
+        $quellen = [];
+        foreach ($stelle->getAnzeigen() as $anzeige) {
+            $quelle = $anzeige->getQuelle();
+            $quellen[$quelle] = self::QUELLEN[$quelle] ?? $quelle;
+        }
+
+        return [] === $quellen ? 'unbekannt' : implode('; ', $quellen);
+    }
+
+    private function beschreibung(Stelle $stelle): string
+    {
+        $beschreibung = trim((string) $stelle->getBeschreibung());
+
+        return '' === $beschreibung ? '(keine Beschreibung)' : $beschreibung;
+    }
+}
