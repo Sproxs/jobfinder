@@ -8,9 +8,11 @@ use App\Entity\Arbeitsmodell;
 use App\Entity\Bewerbungsstand;
 
 /**
- * Filter der Trefferliste (Konzept § 4.7 Punkt 1): Suchprofil, Bewerbungsstand (Standard „Neu“), Arbeitsmodell
- * und „nicht mehr ausgeschrieben“ einblenden. Ohne Einblenden fehlen nicht mehr ausgeschriebene Treffer bei
- * „Neu“ oder „Interessant“; ab „Beworben“ sind sie immer zu sehen.
+ * Filter und Sortierung der Trefferliste (Konzept § 4.7 Punkt 1): Suchprofil, Bewerbungsstand (Standard „Neu“),
+ * Arbeitsmodell, Mindest-Score und „nicht mehr ausgeschrieben“ einblenden. Ohne Einblenden fehlen nicht mehr
+ * ausgeschriebene Treffer bei „Neu“ oder „Interessant“; ab „Beworben“ sind sie immer zu sehen. Der Mindest-Score gilt
+ * für die aktuelle Bewertung; Treffer ohne Bewertung bleiben sichtbar. Das Arbeitsmodell ist das der Quelle, nie das
+ * aus dem Text einer Bewertung (ADR 0002).
  */
 final readonly class Trefferfilter
 {
@@ -21,18 +23,21 @@ final readonly class Trefferfilter
      * @param int|null             $suchprofilId  null = alle Suchprofile
      * @param Bewerbungsstand|null $stand         null = alle Stände
      * @param Arbeitsmodell|null   $arbeitsmodell null = alle Arbeitsmodelle
+     * @param int|null             $mindestScore  0–100; null = kein Mindest-Score
      */
     public function __construct(
         public ?int $suchprofilId = null,
         public ?Bewerbungsstand $stand = Bewerbungsstand::Neu,
         public ?Arbeitsmodell $arbeitsmodell = null,
         public bool $nichtMehrAusgeschriebeneEinblenden = false,
+        public ?int $mindestScore = null,
+        public Treffersortierung $sortierung = Treffersortierung::Score,
     ) {
     }
 
     /**
-     * Liest die Filter aus den Parametern einer Anfrage. Unbekannte Werte gelten wie fehlende; ein Suchprofil
-     * zählt nur, wenn es zu den eigenen gehört.
+     * Liest Filter und Sortierung aus den Parametern einer Anfrage. Unbekannte Werte gelten wie fehlende; ein
+     * Suchprofil zählt nur, wenn es zu den eigenen gehört, ein Mindest-Score nur als ganze Zahl von 0 bis 100.
      *
      * @param array<array-key, mixed> $parameter
      * @param list<int>               $eigeneSuchprofile IDs der Suchprofile des Jobsuchenden
@@ -45,16 +50,22 @@ final readonly class Trefferfilter
         $stand = self::text($parameter, 'stand');
         $bewerbungsstand = self::ALLE_STAENDE === $stand ? null : (Bewerbungsstand::tryFrom($stand) ?? Bewerbungsstand::Neu);
 
+        $mindestScore = self::text($parameter, 'mindest_score');
+        $mindestScore = ctype_digit($mindestScore) && (int) $mindestScore <= 100 ? (int) $mindestScore : null;
+
         return new self(
             $suchprofilId,
             $bewerbungsstand,
             Arbeitsmodell::tryFrom(self::text($parameter, 'arbeitsmodell')),
             '1' === self::text($parameter, 'nicht_mehr_ausgeschrieben'),
+            $mindestScore,
+            Treffersortierung::tryFrom(self::text($parameter, 'sortierung')) ?? Treffersortierung::Score,
         );
     }
 
     /**
-     * Die Filter als Parameter für Links und Formulare, ohne Standardwerte.
+     * Filter und Sortierung als Parameter für Links und Formulare, ohne Standardwerte. So bleiben beide beim
+     * Blättern und nach den Schnellaktionen erhalten.
      *
      * @return array<string, string>
      */
@@ -72,6 +83,12 @@ final readonly class Trefferfilter
         }
         if ($this->nichtMehrAusgeschriebeneEinblenden) {
             $parameter['nicht_mehr_ausgeschrieben'] = '1';
+        }
+        if (Treffersortierung::Score !== $this->sortierung) {
+            $parameter['sortierung'] = $this->sortierung->value;
+        }
+        if (null !== $this->mindestScore) {
+            $parameter['mindest_score'] = (string) $this->mindestScore;
         }
 
         return $parameter;

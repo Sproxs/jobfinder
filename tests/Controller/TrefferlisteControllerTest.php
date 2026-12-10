@@ -7,18 +7,23 @@ namespace App\Tests\Controller;
 use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
 use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
+use App\Entity\Kandidatenprofil;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
+use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Service\Trefferliste\Trefferzeile;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 
 /**
  * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Filtern und den Schnellaktionen „Interessant“ und
@@ -394,6 +399,214 @@ final class TrefferlisteControllerTest extends WebTestCase
         self::assertNull($this->neuGeladen($gescheitert)->getBewerbungsstand());
     }
 
+    public function testZeigtScoreKurzbegruendungTechStackUndGehaltAusText(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+        $begruendung = 'Symfony-Erfahrung ist direkt gefragt, hybrid mit zwei Tagen im Büro. '.str_repeat('Weitere Einzelheiten zur Einschätzung. ', 10).'ENDE';
+        $this->bewertungAnlegen($sichtung, 78, self::TAG3, $begruendung, ['gehalt_min' => 55000, 'gehalt_max' => 65000, 'tech_stack' => ['Symfony', 'Vue.js', 'Docker']]);
+
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+
+        self::assertSame('Score 78', trim($treffer->filter('.treffer-score')->text()));
+        $kurz = trim($treffer->filter('.treffer-begruendung')->text());
+        self::assertStringStartsWith('Symfony-Erfahrung ist direkt gefragt, hybrid mit zwei Tagen im Büro.', $kurz);
+        self::assertStringEndsWith('…', $kurz);
+        self::assertStringNotContainsString('ENDE', $kurz);
+        self::assertLessThanOrEqual(Trefferzeile::KURZBEGRUENDUNG_ZEICHEN + 1, mb_strlen($kurz));
+        self::assertSame('Symfony, Vue.js, Docker', trim($treffer->filter('.treffer-tech-stack')->text()));
+        self::assertSame('55.000–65.000 € (aus Text)', trim($treffer->filter('.treffer-gehalt')->text()));
+    }
+
+    public function testKurzeBegruendungBleibtGanz(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+        $this->bewertungAnlegen($sichtung, 60, self::TAG3, 'Passt fachlich, aber weit weg.');
+
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+
+        self::assertSame('Passt fachlich, aber weit weg.', trim($treffer->filter('.treffer-begruendung')->text()));
+        self::assertSame('–', trim($treffer->filter('.treffer-tech-stack')->text()));
+        self::assertSame('–', trim($treffer->filter('.treffer-gehalt')->text()));
+    }
+
+    public function testGehaltDerQuelleGehtVorDemGehaltAusText(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $stelle = $this->stelleAnlegen('PHP-Entwickler', einrichten: static function (Stelle $stelle): void {
+            $stelle->setGehalt(50000, 60000, false);
+        });
+        $sichtung = $this->trefferAnlegen($anna, $stelle, self::TAG3);
+        $this->bewertungAnlegen($sichtung, 70, self::TAG3, ausText: ['gehalt_min' => 80000, 'gehalt_max' => 90000]);
+
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+
+        self::assertSame('50.000–60.000 €', trim($treffer->filter('.treffer-gehalt')->text()));
+    }
+
+    public function testOhneBewertungNochNichtBewertet(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+
+        self::assertSame('noch nicht bewertet', trim($treffer->filter('.treffer-score')->text()));
+        self::assertCount(0, $treffer->filter('.treffer-begruendung'));
+        self::assertSame('–', trim($treffer->filter('.treffer-tech-stack')->text()));
+    }
+
+    public function testZeigtDieAktuelleBewertung(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+        $this->bewertungAnlegen($sichtung, 40, self::TAG1, 'Alte Einschätzung.');
+        $this->bewertungAnlegen($sichtung, 85, self::TAG2, 'Neue Einschätzung.');
+
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+
+        self::assertSame('Score 85', trim($treffer->filter('.treffer-score')->text()));
+        self::assertSame('Neue Einschätzung.', trim($treffer->filter('.treffer-begruendung')->text()));
+    }
+
+    public function testStandardsortierungScoreAbsteigendOhneBewertungUnten(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Score 50'), self::TAG3), 50, self::TAG3);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Unbewertet alt'), self::TAG1);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Score 90'), self::TAG1), 90, self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Unbewertet neu'), self::TAG3);
+        $alt = $this->trefferAnlegen($anna, $this->stelleAnlegen('Score 70, vorher 95'), self::TAG2);
+        $this->bewertungAnlegen($alt, 95, self::TAG1);
+        $this->bewertungAnlegen($alt, 70, self::TAG2);
+
+        self::assertSame(['Score 90', 'Score 70, vorher 95', 'Score 50', 'Unbewertet neu', 'Unbewertet alt'], $this->titel('/'));
+        self::assertSame('score', $this->client->getCrawler()->filter('select[name="sortierung"] option[selected]')->attr('value'));
+        self::assertSame(['Score 90', 'Score 70, vorher 95', 'Score 50', 'Unbewertet neu', 'Unbewertet alt'], $this->titel('/?sortierung=unsinn'));
+    }
+
+    public function testUmschaltbarAufNeuesteZuerst(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Score 90, alt'), self::TAG1), 90, self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Unbewertet, neu'), self::TAG3);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Score 50, mittel'), self::TAG2), 50, self::TAG2);
+
+        self::assertSame(['Unbewertet, neu', 'Score 50, mittel', 'Score 90, alt'], $this->titel('/?sortierung=neueste'));
+        self::assertSame('neueste', $this->client->getCrawler()->filter('select[name="sortierung"] option[selected]')->attr('value'));
+        self::assertSame(
+            ['score' => 'Score (beste zuerst)', 'neueste' => 'neueste zuerst'],
+            $this->optionen('sortierung'),
+        );
+    }
+
+    public function testSortierungBleibtBeimBlaetternUndFiltern(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        for ($i = 1; $i <= 51; ++$i) {
+            $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen(\sprintf('Stelle %02d', $i)), \sprintf('2026-11-29 %02d:%02d:00', intdiv($i, 60), $i % 60));
+            // Je neuer, desto schlechter: Nach Score stünde Stelle 01 vorn, nach „neueste zuerst“ Stelle 51.
+            $this->bewertungAnlegen($sichtung, 100 - $i, self::TAG3);
+        }
+
+        $crawler = $this->client->request('GET', '/?sortierung=neueste&mindest_score=10');
+
+        self::assertSame('Stelle 51', trim($crawler->filter('article.treffer .treffer-titel')->first()->text()));
+        // Blättern: Die Links der Seitennavigation behalten Sortierung und Mindest-Score.
+        self::assertSame([['2', '/?sortierung=neueste&mindest_score=10&seite=2'], ['weiter →', '/?sortierung=neueste&mindest_score=10&seite=2']], self::seitenlinks($crawler));
+        self::assertSame(['Stelle 01'], $this->titel('/?sortierung=neueste&mindest_score=10&seite=2'));
+
+        // Filtern: Das Filterformular schickt die gewählte Sortierung mit.
+        $formular = $this->client->request('GET', '/?sortierung=neueste')->filter('#trefferfilter')->form();
+        $sortierung = $formular->get('sortierung');
+        self::assertInstanceOf(ChoiceFormField::class, $sortierung);
+        self::assertSame('neueste', $sortierung->getValue());
+        $this->client->submit($formular, ['stand' => 'alle']);
+        self::assertSame('Stelle 51', trim($this->client->getCrawler()->filter('article.treffer .treffer-titel')->first()->text()));
+
+        // Schnellaktion: Danach geht es mit derselben Sortierung zurück zur Liste.
+        $erste = $this->client->request('GET', '/?sortierung=neueste&mindest_score=10')->filter('article.treffer')->first();
+        $this->client->submit($erste->filter('form.aktion-interessant')->form());
+        self::assertResponseRedirects('/?sortierung=neueste&mindest_score=10', 303);
+    }
+
+    public function testFilterMindestScoreLaesstTrefferOhneBewertungSichtbar(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Score 80'), self::TAG1), 80, self::TAG1);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Score 70'), self::TAG1), 70, self::TAG1);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Score 69'), self::TAG1), 69, self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Unbewertet'), self::TAG2);
+        $frueherGut = $this->trefferAnlegen($anna, $this->stelleAnlegen('Jetzt 30, vorher 90'), self::TAG1);
+        $this->bewertungAnlegen($frueherGut, 90, self::TAG1);
+        $this->bewertungAnlegen($frueherGut, 30, self::TAG2);
+
+        self::assertSame(['Score 80', 'Score 70', 'Unbewertet'], $this->titel('/?mindest_score=70'));
+        self::assertSame('70', $this->client->getCrawler()->filter('#filter-mindest-score')->attr('value'));
+        self::assertCount(5, $this->titel('/?mindest_score='));
+        self::assertCount(5, $this->titel('/?mindest_score=unsinn'));
+        self::assertSame(['Unbewertet'], $this->titel('/?mindest_score=100'));
+        self::assertCount(5, $this->titel('/?mindest_score=101'));
+    }
+
+    public function testAngabenAusTextAendernKeinenFilter(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+        $this->bewertungAnlegen($sichtung, 70, self::TAG3, ausText: ['arbeitsmodell' => 'remote', 'gehalt_min' => 90000, 'gehalt_max' => 95000]);
+
+        self::assertSame([], $this->titel('/?arbeitsmodell=remote'));
+        self::assertSame(['PHP-Entwickler'], $this->titel('/?arbeitsmodell=unbekannt'));
+        self::assertStringContainsString('unbekannt', $this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' .treffer-arbeitsmodell')->text());
+    }
+
+    public function testHinweisWennDasKandidatenprofilNachBewertungenGeaendertWurde(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->kandidatenprofilAnlegen($anna, self::TAG2);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, alt bewertet'), self::TAG1), 60, self::TAG1);
+        $interessant = $this->trefferAnlegen($anna, $this->stelleAnlegen('Interessant, alt bewertet'), self::TAG1, stand: Bewerbungsstand::Interessant);
+        $this->bewertungAnlegen($interessant, 60, self::TAG1);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, neu bewertet'), self::TAG1), 60, self::TAG3);
+        $nachbewertet = $this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, alt und neu bewertet'), self::TAG1);
+        $this->bewertungAnlegen($nachbewertet, 60, self::TAG1);
+        $this->bewertungAnlegen($nachbewertet, 65, self::TAG3);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Beworben, alt bewertet'), self::TAG1, stand: Bewerbungsstand::Beworben), 60, self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, unbewertet'), self::TAG1);
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $this->bewertungAnlegen($this->trefferAnlegen($bernd, $this->stelleAnlegen('Bernds Treffer'), self::TAG1), 60, self::TAG1);
+
+        $crawler = $this->client->request('GET', '/');
+
+        $hinweis = $crawler->filter('#kandidatenprofil-geaendert');
+        self::assertCount(1, $hinweis);
+        self::assertStringContainsString('Kandidatenprofil seit 2 Bewertungen geändert', $hinweis->text());
+        self::assertSame('alle offenen neu bewerten', trim($hinweis->filter('button')->text()));
+    }
+
+    public function testHinweisMitEinerBewertungImSingular(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->kandidatenprofilAnlegen($anna, self::TAG2);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, alt bewertet'), self::TAG1), 60, self::TAG1);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertStringContainsString('Kandidatenprofil seit 1 Bewertung geändert', $crawler->filter('#kandidatenprofil-geaendert')->text());
+    }
+
+    public function testKeinHinweisOhneVeralteteBewertung(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Ohne Kandidatenprofil'), self::TAG1), 60, self::TAG1);
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#kandidatenprofil-geaendert'));
+
+        $this->kandidatenprofilAnlegen($anna, self::TAG1);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Danach bewertet'), self::TAG1), 60, self::TAG2);
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#kandidatenprofil-geaendert'));
+    }
+
     private function anmelden(string $email): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email);
@@ -470,6 +683,35 @@ final class TrefferlisteControllerTest extends WebTestCase
         $this->em()->flush();
 
         return $sichtung;
+    }
+
+    /**
+     * @param array<string, mixed> $ausText Angaben aus dem Text wie in der Antwort des LLM
+     */
+    private function bewertungAnlegen(Sichtung $sichtung, int $score, string $am, string $begruendung = 'Passt.', array $ausText = []): Bewertung
+    {
+        $antwort = Bewertungsantwort::pruefen([
+            'score' => $score,
+            'begruendung' => $begruendung,
+            'pro' => [],
+            'contra' => [],
+            'konfidenz' => 'hoch',
+            'aus_text' => $ausText,
+        ]);
+        $bewertung = new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable($am));
+        $this->em()->persist($bewertung);
+        $this->em()->flush();
+
+        return $bewertung;
+    }
+
+    private function kandidatenprofilAnlegen(Jobsuchender $jobsuchender, string $geaendertAm): Kandidatenprofil
+    {
+        $profil = new Kandidatenprofil($jobsuchender, 'Lebenslauf', 'Prioritäten', new \DateTimeImmutable($geaendertAm));
+        $this->em()->persist($profil);
+        $this->em()->flush();
+
+        return $profil;
     }
 
     private function suchprofilAnlegen(Jobsuchender $jobsuchender, string $name): Suchprofil

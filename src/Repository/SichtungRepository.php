@@ -10,6 +10,7 @@ use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Service\Sichtungsliste\Sichtungsfilter;
 use App\Service\Trefferliste\Trefferfilter;
+use App\Service\Trefferliste\Treffersortierung;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\QueryBuilder;
@@ -67,8 +68,10 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
-     * Die Treffer des Jobsuchenden nach den Filtern der Trefferliste, neueste zuerst (Treffer seit, bei
-     * Gleichstand die zuletzt angelegte Sichtung), samt Stelle, Orten und Anzeigen.
+     * Die Treffer des Jobsuchenden nach den Filtern der Trefferliste, samt Stelle, Orten und Anzeigen. Sortiert
+     * nach dem Score der aktuellen (neuesten) Bewertung absteigend, Treffer ohne Bewertung unten, oder neueste
+     * zuerst; bei Gleichstand jeweils neueste zuerst (Treffer seit, dann die zuletzt angelegte Sichtung). Der
+     * Mindest-Score gilt für die aktuelle Bewertung, Treffer ohne Bewertung bleiben dabei.
      *
      * @return array{list<Sichtung>, int} Treffer dieser Seite und Zahl aller Treffer
      */
@@ -97,7 +100,19 @@ class SichtungRepository extends ServiceEntityRepository
             $typen['ausblendbar'] = ArrayParameterType::STRING;
         }
 
-        return $this->seiteLaden($bedingungen, $parameter, $typen, 'si.treffer_seit DESC, si.id DESC', $anzahl, $ab);
+        if (null !== $filter->mindestScore) {
+            $bedingungen[] = '(ab.score IS NULL OR ab.score >= :mindestScore)';
+            $parameter['mindestScore'] = $filter->mindestScore;
+        }
+
+        $reihenfolge = match ($filter->sortierung) {
+            Treffersortierung::Score => 'ab.score DESC NULLS LAST, si.treffer_seit DESC, si.id DESC',
+            Treffersortierung::Neueste => 'si.treffer_seit DESC, si.id DESC',
+        };
+        // Score der aktuellen Bewertung: der neuesten, bei gleichem Zeitpunkt der zuletzt angelegten (wie BewertungRepository::aktuelleVon()).
+        $aktuelleBewertung = 'LEFT JOIN LATERAL (SELECT b.score FROM bewertung b WHERE b.sichtung_id = si.id ORDER BY b.erstellt_am DESC, b.id DESC LIMIT 1) ab ON true';
+
+        return $this->seiteLaden($bedingungen, $parameter, $typen, $reihenfolge, $anzahl, $ab, $aktuelleBewertung);
     }
 
     /**
@@ -196,18 +211,19 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
-     * Lädt eine Seite Sichtungen: erst die IDs per SQL (Bedingungen auf sichtung `si` und stelle `st`), dann die
-     * Sichtungen samt Stelle, Orten und Anzeigen in derselben Reihenfolge.
+     * Lädt eine Seite Sichtungen: erst die IDs per SQL (Bedingungen auf sichtung `si`, stelle `st` und weitere
+     * Verknüpfungen), dann die Sichtungen samt Stelle, Orten und Anzeigen in derselben Reihenfolge.
      *
      * @param list<string>                      $bedingungen
      * @param array<string, mixed>              $parameter
      * @param array<string, ArrayParameterType> $typen
+     * @param string                            $verknuepfungen weitere JOINs für Bedingungen und Reihenfolge
      *
      * @return array{list<Sichtung>, int} Sichtungen dieser Seite und Zahl aller passenden
      */
-    private function seiteLaden(array $bedingungen, array $parameter, array $typen, string $reihenfolge, int $anzahl, int $ab): array
+    private function seiteLaden(array $bedingungen, array $parameter, array $typen, string $reihenfolge, int $anzahl, int $ab, string $verknuepfungen = ''): array
     {
-        $von = 'FROM sichtung si JOIN stelle st ON st.id = si.stelle_id WHERE '.implode(' AND ', $bedingungen);
+        $von = 'FROM sichtung si JOIN stelle st ON st.id = si.stelle_id '.$verknuepfungen.' WHERE '.implode(' AND ', $bedingungen);
         $verbindung = $this->getEntityManager()->getConnection();
 
         /** @var int|string $gesamt */

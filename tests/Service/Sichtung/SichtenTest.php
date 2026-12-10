@@ -501,6 +501,43 @@ final class SichtenTest extends KernelTestCase
         self::assertSame(250, $this->em()->getRepository(Sichtung::class)->count(['jobsuchender' => $jobsuchender->getId()]));
     }
 
+    /**
+     * Angaben „aus Text“ einer Bewertung werden nur angezeigt (Konzept § 4.6, ADR 0002): Weder Gehalt noch
+     * Arbeitsmodell aus dem Text ändern das Ergebnis einer Sichtung.
+     */
+    public function testAngabenAusTextAendernKeineSichtung(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $suchprofil = $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $angaben = SuchprofilAngaben::aus($suchprofil);
+        $angaben->mindestgehalt = 60000;
+        $suchprofil->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        // Gehalt der Quelle unter dem Mindestgehalt, laut Text darüber: bleibt gescheitert.
+        $zuWenig = $this->stelleAnlegen('PHP-Entwickler, zu wenig');
+        $zuWenig->setGehalt(40000, 45000);
+        // Gehalt der Quelle unbekannt, laut Text darunter: bleibt Treffer.
+        $unbekannt = $this->stelleAnlegen('PHP-Entwickler, Gehalt unbekannt');
+        $this->em()->flush();
+        $this->sichten()->alleSichten($jobsuchender);
+        $gescheitert = $this->sichtungVon($jobsuchender, $zuWenig);
+        $treffer = $this->sichtungVon($jobsuchender, $unbekannt);
+        self::assertFalse($gescheitert->istTreffer());
+        self::assertTrue($treffer->istTreffer());
+        $vorher = [$gescheitert->getFiltergruende(), $treffer->getBestandeneSuchprofile()];
+
+        $this->bewertungAnlegen($gescheitert, ['gehalt_min' => 90000, 'gehalt_max' => 95000, 'arbeitsmodell' => 'remote']);
+        $this->bewertungAnlegen($treffer, ['gehalt_min' => 30000, 'gehalt_max' => 35000, 'arbeitsmodell' => 'vor_ort']);
+        $this->uhr->modify('+1 hour');
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->em()->clear();
+
+        $gescheitert = $this->sichtungVon($jobsuchender, $zuWenig);
+        $treffer = $this->sichtungVon($jobsuchender, $unbekannt);
+        self::assertFalse($gescheitert->istTreffer());
+        self::assertTrue($treffer->istTreffer());
+        self::assertSame($vorher, [$gescheitert->getFiltergruende(), $treffer->getBestandeneSuchprofile()]);
+    }
+
     private function sichten(): Sichten
     {
         $container = self::getContainer();
@@ -527,9 +564,12 @@ final class SichtenTest extends KernelTestCase
         return $ids;
     }
 
-    private function bewertungAnlegen(Sichtung $sichtung): void
+    /**
+     * @param array<string, mixed> $ausText Angaben aus dem Text wie in der Antwort des LLM
+     */
+    private function bewertungAnlegen(Sichtung $sichtung, array $ausText = []): void
     {
-        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => $ausText]);
         $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable(self::JETZT)));
         $this->em()->flush();
     }

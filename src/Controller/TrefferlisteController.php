@@ -14,6 +14,7 @@ use App\Repository\SuchprofilRepository;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Trefferliste\Trefferfilter;
 use App\Service\Trefferliste\Trefferliste;
+use App\Service\Trefferliste\Treffersortierung;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -24,7 +25,9 @@ use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit den Schnellaktionen „Interessant“ und „Verwerfen“.
+ * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Score, Kurzbegründung und Tech-Stack der aktuellen
+ * Bewertung, dem Hinweis auf ein seit Bewertungen geändertes Kandidatenprofil und den Schnellaktionen „Interessant“
+ * und „Verwerfen“.
  * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
  */
 final class TrefferlisteController extends AbstractController
@@ -50,6 +53,8 @@ final class TrefferlisteController extends AbstractController
             'suchprofile' => $suchprofile,
             'staende' => Bewerbungsstand::cases(),
             'arbeitsmodelle' => Arbeitsmodell::cases(),
+            'sortierungen' => Treffersortierung::cases(),
+            'veraltete_bewertungen' => $this->trefferliste->veralteteBewertungen($jobsuchender),
             'jobsuchender' => $jobsuchender,
         ]);
     }

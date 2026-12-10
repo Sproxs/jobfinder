@@ -41,6 +41,19 @@
                 {% endfor %}
             </select>
         </div>
+        <div>
+            <label for="filter-mindest-score">Mindest-Score</label>
+            <input type="number" name="mindest_score" id="filter-mindest-score" min="0" max="100" step="1" inputmode="numeric" value="{{ filter.mindestScore }}" placeholder="0–100" aria-describedby="filter-mindest-score-hilfe">
+            <small id="filter-mindest-score-hilfe" class="gedaempft">Treffer ohne Bewertung bleiben sichtbar.</small>
+        </div>
+        <div>
+            <label for="filter-sortierung">Sortierung</label>
+            <select name="sortierung" id="filter-sortierung">
+                {% for sortierung in sortierungen %}
+                    <option value="{{ sortierung.value }}"{{ filter.sortierung == sortierung ? ' selected' }}>{{ sortierung.bezeichnung() }}</option>
+                {% endfor %}
+            </select>
+        </div>
         <div class="ankreuzen">
             <input type="checkbox" name="nicht_mehr_ausgeschrieben" id="filter-nicht-mehr-ausgeschrieben" value="1"{{ filter.nichtMehrAusgeschriebeneEinblenden ? ' checked' }}>
             <label for="filter-nicht-mehr-ausgeschrieben">nicht mehr ausgeschriebene einblenden</label>
@@ -51,6 +64,15 @@
         </div>
     </form>
 
+    {% if veraltete_bewertungen > 0 %}
+        <div class="hinweis" id="kandidatenprofil-geaendert">
+            <p>Kandidatenprofil seit {{ veraltete_bewertungen|number_format(0, ',', '.') }} {{ veraltete_bewertungen == 1 ? 'Bewertung' : 'Bewertungen' }} geändert. Offene Treffer werden nicht automatisch neu bewertet.</p>
+            {# Das Neubewerten mit Rückfrage zu Anzahl und Tageslimit kommt mit #91; bis dahin ist der Button aus. #}
+            <button type="button" disabled aria-describedby="neu-bewerten-folgt">alle offenen neu bewerten</button>
+            <small id="neu-bewerten-folgt" class="gedaempft">Neu bewerten ist noch nicht verfügbar.</small>
+        </div>
+    {% endif %}
+
     {% if not filter.nichtMehrAusgeschriebeneEinblenden %}
         <p class="gedaempft">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Interessant“ sind ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
     {% endif %}
@@ -58,6 +80,7 @@
     {% for zeile in seite.treffer %}
         {% set sichtung = zeile.sichtung %}
         {% set stelle = sichtung.stelle %}
+        {% set bewertung = zeile.bewertung %}
         <article class="karte treffer" id="treffer-{{ sichtung.id }}">
             <div class="treffer-kopf">
                 <div>
@@ -65,6 +88,11 @@
                     <div class="treffer-firma">{{ stelle.firma }}</div>
                 </div>
                 <div class="treffer-etiketten">
+                    {% if bewertung %}
+                        <span class="etikett score treffer-score">Score {{ bewertung.score }}</span>
+                    {% else %}
+                        <span class="etikett treffer-score">noch nicht bewertet</span>
+                    {% endif %}
                     <span class="etikett">{{ sichtung.bewerbungsstand.bezeichnung() }}</span>
                     {% if stelle.nichtMehrAusgeschriebenSeit %}
                         <span class="etikett warnung treffer-nicht-mehr-ausgeschrieben">nicht mehr ausgeschrieben</span>
@@ -77,6 +105,10 @@
                     {% endif %}
                 </div>
             </div>
+
+            {% if bewertung %}
+                <p class="treffer-begruendung" title="{{ bewertung.begruendung }}">{{ zeile.kurzbegruendung() }}</p>
+            {% endif %}
 
             <dl class="angaben">
                 <dt>Ort</dt>
@@ -94,7 +126,12 @@
                 <dd class="treffer-arbeitsmodell">{{ stelle.arbeitsmodell.bezeichnung() }}</dd>
 
                 <dt>Gehalt</dt>
-                <dd class="treffer-gehalt">{{ stelle|gehalt }}</dd>
+                {# Das Gehalt aus dem Text einer Bewertung nur, wenn die Quelle keines nennt; es filtert nie (Konzept § 4.6). #}
+                {% set gehalt_aus_text = stelle.gehaltMin is null and stelle.gehaltMax is null and bewertung ? bewertung.ausText|gehalt_aus_text : null %}
+                <dd class="treffer-gehalt">{{ gehalt_aus_text ?? stelle|gehalt }}</dd>
+
+                <dt>Tech-Stack</dt>
+                <dd class="treffer-tech-stack">{{ bewertung and bewertung.ausText.techStack is not empty ? bewertung.ausText.techStack|join(', ') : '–' }}</dd>
 
                 <dt>Treffer seit</dt>
                 <dd class="treffer-seit">{{ sichtung.trefferSeit ? sichtung.trefferSeit|date('d.m.Y') : '–' }}</dd>
