@@ -196,7 +196,7 @@ Output (JSON):
 - **Geändertes Kandidatenprofil:** Bewertungen veralten, wenn sich Lebenslauf oder Prioritäten ändern. Es wird trotzdem nicht automatisch neu bewertet. Die Trefferliste zeigt dann einen Hinweis „Kandidatenprofil seit X Bewertungen geändert“ mit dem Button „alle offenen neu bewerten“.
 - **Anbieter und Modell** ([ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)): Anthropic-API über das offizielle PHP-SDK `anthropic-ai/sdk`, hinter einem eigenen Interface. Standard ist Claude Haiku 5.5 (`claude-haiku-5-5`), austauschbar über `LLM_MODELL` (z. B. `claude-sonnet-5-5`). Die Antwort kommt als strukturierte Ausgabe mit JSON-Schema. Der Key `ANTHROPIC_API_KEY` steht nur in `.env.local`. Kosten mit Haiku 5.5 grob 0,08 Cent pro Bewertung (Listenpreis Nov. 2026).
 - **Tageslimit:** `LLM_TAGESLIMIT` Calls pro Kalendertag (Europe/Berlin), Standard 300, für alle Zwecke zusammen (Bewerten, Vorausfüllen). Ist es erreicht, findet kein Call statt; Treffer bleiben „noch nicht bewertet“ und werden am nächsten Tag nachgeholt, nichts geht verloren. Zweite Sicherung ist ein Ausgabenlimit, das der PO in der Anthropic-Console setzt.
-- **Verbrauch:** Jeder Call wird als `LlmVerbrauch` (Jobsuchender, Zweck, Modell, Input- und Output-Tokens, Zeitpunkt) protokolliert, auch wenn die Antwort danach unbrauchbar ist. Die Statusseite zeigt Calls und Tokens heute und in den letzten 30 Tagen je Zweck, mit Limit und Modell; ohne Key „LLM nicht eingerichtet“.
+- **Verbrauch:** Jeder Call wird als `LlmVerbrauch` (Jobsuchender, Zweck, Modell, Input- und Output-Tokens, Zeitpunkt) protokolliert, auch wenn die Antwort danach unbrauchbar ist (abgelehnt, abgeschnitten, kein JSON). Als Call zählt, worauf der Anbieter geantwortet hat; Netz- und HTTP-Fehler (429, 5xx) kosten nichts, werden nicht protokolliert und zählen nicht für das Tageslimit (#87). Die Statusseite zeigt Calls und Tokens heute und in den letzten 30 Tagen (heute und die 29 Kalendertage davor) je Zweck, mit Limit und Modell; ohne Key „LLM nicht eingerichtet“. Eine Testanfrage (`app:llm:probe`) prüft die Anbindung.
 - **Datenschutz:** Lebenslauf und Prioritäten gehen bei jeder Bewertung an Anthropic. Für einen Nutzer vertretbar; ab dem zweiten Nutzer braucht es einen AVV (§ 7).
 
 ### 4.7 Weboberfläche
@@ -288,6 +288,9 @@ AbfrageAnzeige   (id, abfrage_schluessel, anzeige_id, erstmals_gefunden, zuletzt
 UnverarbeiteteMail (id, absender, betreff, empfangen_am, rohinhalt, fehler)
 
 LlmVerbrauch     (id, jobsuchender_id, zweck, modell, input_tokens, output_tokens, am)
+                                              -- zweck: bewerten, vorausfuellen, probe (Testanfrage);
+                                              -- jobsuchender_id null bei der Testanfrage und nach Löschen
+                                              -- des Jobsuchenden (der Call zählt weiter)
 
 BackupLauf       (id, gestartet, beendet, datei, groesse, fehler, drive_hochgeladen, drive_fehler)
 ```
