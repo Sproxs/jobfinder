@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Twig;
 
 use App\Entity\Stelle;
+use App\Service\Bewertung\AngabenAusText;
 use App\Twig\StellenFilter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -32,6 +33,24 @@ final class StellenFilterTest extends TestCase
         $stelle->setGehalt($min, $max, $hochgerechnet);
 
         self::assertSame($erwartet, (new StellenFilter())->gehalt($stelle));
+    }
+
+    /**
+     * @return iterable<string, array{?int, ?int, ?string}>
+     */
+    public static function gehaelterAusText(): iterable
+    {
+        yield 'keine Angabe' => [null, null, null];
+        yield 'Festgehalt' => [55000, 55000, '55.000 € (aus Text)'];
+        yield 'Spanne' => [55000, 65000, '55.000–65.000 € (aus Text)'];
+        yield 'nur Untergrenze' => [50000, null, 'ab 50.000 € (aus Text)'];
+        yield 'nur Obergrenze' => [null, 60000, 'bis 60.000 € (aus Text)'];
+    }
+
+    #[DataProvider('gehaelterAusText')]
+    public function testGehaltAusText(?int $min, ?int $max, ?string $erwartet): void
+    {
+        self::assertSame($erwartet, (new StellenFilter())->gehaltAusText(new AngabenAusText($min, $max)));
     }
 
     /**

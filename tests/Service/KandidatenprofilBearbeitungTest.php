@@ -147,6 +147,35 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         self::assertNull($gespeichert->getWohnortLon());
     }
 
+    /**
+     * Bewertungen veralten nur, wenn sich Lebenslauf oder Prioritäten ändern (Konzept § 4.6); nur dann zählt
+     * „geändert am“ weiter, sonst zeigte die Trefferliste nach jedem Speichern des Wohnorts den Hinweis
+     * „Kandidatenprofil seit X Bewertungen geändert“.
+     */
+    public function testOhneAenderungAnLebenslaufUndPrioritaetenBleibtGeaendertAm(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->bearbeitung->speichern($jobsuchender, 'Lebenslauf', 'Hybrid', '');
+        $this->uhr->modify('+1 hour');
+
+        $this->geocoder->ergebnis = Geocodierung::gefunden(47.7529, 11.3766);
+        $this->bearbeitung->speichern($jobsuchender, 'Lebenslauf', 'Hybrid', 'Penzberg');
+        $this->bearbeitung->lebenslaufErsetzen($jobsuchender, 'Lebenslauf');
+        $this->em->clear();
+
+        $profil = $this->bearbeitung->laden($this->neuLaden($jobsuchender));
+        self::assertInstanceOf(Kandidatenprofil::class, $profil);
+        self::assertSame('2026-11-24 10:00:00', $profil->getGeaendertAm()->format('Y-m-d H:i:s'));
+
+        $this->uhr->modify('+1 hour');
+        $this->bearbeitung->speichern($jobsuchender, 'Lebenslauf', 'Remote', 'Penzberg');
+        $this->em->clear();
+
+        $profil = $this->bearbeitung->laden($this->neuLaden($jobsuchender));
+        self::assertInstanceOf(Kandidatenprofil::class, $profil);
+        self::assertSame('2026-11-24 12:00:00', $profil->getGeaendertAm()->format('Y-m-d H:i:s'));
+    }
+
     public function testLebenslaufErsetzenLaesstPrioritaetenUndWohnortStehen(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
