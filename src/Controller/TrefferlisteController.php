@@ -11,6 +11,7 @@ use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
+use App\Service\Bewertung\NeuBewerten;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Trefferliste\Trefferfilter;
 use App\Service\Trefferliste\Trefferliste;
@@ -26,8 +27,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Score, Kurzbegründung und Tech-Stack der aktuellen
- * Bewertung, dem Hinweis auf ein seit Bewertungen geändertes Kandidatenprofil und den Schnellaktionen „Interessant“
- * und „Verwerfen“.
+ * Bewertung, dem Hinweis auf ein seit Bewertungen geändertes Kandidatenprofil, dem Button „alle offenen neu bewerten“
+ * (NeuBewertenController) und den Schnellaktionen „Interessant“ und „Verwerfen“.
  * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
  */
 final class TrefferlisteController extends AbstractController
@@ -37,6 +38,7 @@ final class TrefferlisteController extends AbstractController
         private readonly SichtungRepository $sichtungen,
         private readonly SuchprofilRepository $suchprofile,
         private readonly Bewerbungsstandwechsel $wechsel,
+        private readonly NeuBewerten $neuBewerten,
     ) {
     }
 
@@ -55,6 +57,7 @@ final class TrefferlisteController extends AbstractController
             'arbeitsmodelle' => Arbeitsmodell::cases(),
             'sortierungen' => Treffersortierung::cases(),
             'veraltete_bewertungen' => $this->trefferliste->veralteteBewertungen($jobsuchender),
+            'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrund($jobsuchender),
             'jobsuchender' => $jobsuchender,
         ]);
     }

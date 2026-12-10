@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\MessageHandler;
+
+use App\Entity\Sichtung;
+use App\Message\TrefferNeuBewerten;
+use App\Repository\BewertungRepository;
+use App\Service\Bewertung\Bewerten;
+use App\Service\Bewertung\Bewertungsausgang;
+use App\Service\Bewertung\VoruebergehenderBewertungsfehler;
+use App\Service\Llm\Kalendertag;
+use App\Service\Llm\Llm;
+use App\Service\Llm\TageslimitErreicht;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
+
+/**
+ * „Neu bewerten“ (Konzept § 4.6): legt für einen Treffer eine zusätzliche Bewertung an; die früheren bleiben, aktuell
+ * ist die neueste. Ist seit dem Wunsch schon eine Bewertung entstanden (wiederholte Zustellung, Nachholen), bleibt
+ * es dabei.
+ *
+ * Bei erreichtem Tageslimit findet kein Call statt; die Message geht mit Wartezeit bis zum Beginn des nächsten
+ * Kalendertags (00:00 Europe/Berlin) zurück an den Worker, so wird am nächsten Tag nachgeholt, was über das Limit
+ * ging. Ohne eingerichtetes LLM, ohne Kandidatenprofil und bei „Verworfen“ und „Absage“ endet sie ohne Call und
+ * ohne Fehler. Fehler des Anbieters behandelt sie wie TrefferBewertenMessageHandler: vorübergehende wiederholt
+ * der Messenger, eine ungültige oder unbrauchbare Antwort wird nur geloggt.
+ */
+#[AsMessageHandler]
+final readonly class TrefferNeuBewertenMessageHandler
+{
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private BewertungRepository $bewertungen,
+        private Llm $llm,
+        private Bewerten $bewerten,
+        private MessageBusInterface $bus,
+        private ClockInterface $uhr,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    public function __invoke(TrefferNeuBewerten $nachricht): void
+    {
+        $kontext = ['sichtung' => $nachricht->sichtungId];
+
+        $sichtung = $this->entityManager->find(Sichtung::class, $nachricht->sichtungId);
+        if (null === $sichtung) {
+            $this->logger->info('Neu bewerten übersprungen: Sichtung {sichtung} gibt es nicht mehr.', $kontext);
+
+            return;
+        }
+        $aktuelle = $this->bewertungen->aktuelleVon($sichtung);
+        if (null !== $aktuelle && $aktuelle->getErstelltAm() >= $nachricht->angefordertAm) {
+            $this->logger->info('Neu bewerten übersprungen: Sichtung {sichtung} ist seit dem Wunsch schon bewertet.', $kontext);
+
+            return;
+        }
+        if (!$this->llm->istEingerichtet()) {
+            $this->logger->info('Neu bewerten übersprungen: LLM nicht eingerichtet (ANTHROPIC_API_KEY ist leer).', $kontext);
+
+            return;
+        }
+
+        try {
+            $ergebnis = $this->bewerten->bewerten($sichtung);
+        } catch (TageslimitErreicht $e) {
+            $this->amNaechstenTagNachholen($nachricht);
+            $this->logger->info('Sichtung {sichtung} wird am nächsten Tag neu bewertet: {grund}', $kontext + ['grund' => $e->getMessage()]);
+
+            return;
+        }
+
+        match ($ergebnis->ausgang) {
+            Bewertungsausgang::Bewertet => $this->logger->info('Sichtung {sichtung} neu bewertet: Score {score}.', $kontext + ['score' => $ergebnis->bewertung?->getScore()]),
+            Bewertungsausgang::OhneKandidatenprofil => $this->logger->info('Sichtung {sichtung} nicht neu bewertet: kein Kandidatenprofil oder leerer Lebenslauf.', $kontext),
+            Bewertungsausgang::NichtBewertbar => $this->logger->info('Sichtung {sichtung} nicht neu bewertet: kein Treffer oder „Verworfen“ bzw. „Absage“.', $kontext),
+            Bewertungsausgang::Fehler => null,
+        };
+
+        if (Bewertungsausgang::Fehler !== $ergebnis->ausgang) {
+            return;
+        }
+        if ($ergebnis->istVoruebergehenderFehler()) {
+            throw new VoruebergehenderBewertungsfehler(\sprintf('Sichtung %d nicht neu bewertet: %s', $nachricht->sichtungId, $ergebnis->fehler));
+        }
+
+        // Llm bzw. Bewerten haben den Fehler schon geloggt; ein neuer Versuch brächte dasselbe.
+        $this->logger->info('Sichtung {sichtung} nicht neu bewertet, keine Wiederholung: {fehler}', $kontext + ['fehler' => $ergebnis->fehler]);
+    }
+
+    private function amNaechstenTagNachholen(TrefferNeuBewerten $nachricht): void
+    {
+        $jetzt = $this->uhr->now();
+        $wartezeitMs = max(0, (int) ceil(((float) Kalendertag::naechsterBeginn($jetzt)->format('U.u') - (float) $jetzt->format('U.u')) * 1000));
+
+        $this->bus->dispatch($nachricht, [new DelayStamp($wartezeitMs)]);
+    }
+}

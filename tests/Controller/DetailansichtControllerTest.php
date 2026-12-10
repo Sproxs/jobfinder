@@ -7,11 +7,15 @@ namespace App\Tests\Controller;
 use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
 use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
+use App\Entity\Kandidatenprofil;
 use App\Entity\Sichtung;
 use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
+use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Bewertung\NeuBewerten;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\JobsuchendeAnlegen;
@@ -23,8 +27,8 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 
 /**
- * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle, frei wählbarer Bewerbungsstand mit
- * Verlauf und Notizen.
+ * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle, Bewertung samt früheren, frei wählbarer
+ * Bewerbungsstand mit Verlauf und Notizen.
  */
 final class DetailansichtControllerTest extends WebTestCase
 {
@@ -347,6 +351,102 @@ final class DetailansichtControllerTest extends WebTestCase
         self::assertNull($this->neuGeladen($sichtung)->getNotizen());
     }
 
+    public function testZeigtDieBewertungUndFruehereAufklappbar(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+        $this->bewertungAnlegen($sichtung, '2026-11-28 10:15:00', [
+            'score' => 61,
+            'begruendung' => 'Erste Einschätzung.',
+            'pro' => ['PHP'],
+            'contra' => [],
+            'konfidenz' => 'niedrig',
+            'aus_text' => [],
+        ], modell: 'claude-haiku-5-5', promptVersion: 1);
+        $this->bewertungAnlegen($sichtung, '2026-11-29 16:40:00', [
+            'score' => 78,
+            'begruendung' => 'Symfony direkt gefragt, hybrid.',
+            'pro' => ['Symfony', 'Hybrid'],
+            'contra' => ['5 Jahre Erfahrung gefordert'],
+            'konfidenz' => 'hoch',
+            'aus_text' => ['gehalt_min' => 55000, 'gehalt_max' => 65000, 'arbeitsmodell' => 'hybrid', 'tech_stack' => ['Symfony', 'Docker'], 'seniority' => 'mid'],
+        ], modell: 'claude-sonnet-5-5', promptVersion: 2);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        self::assertResponseIsSuccessful();
+        $bereich = $crawler->filter('#bewertung');
+        $aktuelle = $bereich->children('.bewertung');
+        self::assertCount(1, $aktuelle, 'die aktuelle steht offen');
+        self::assertSame('Score 78', self::text($aktuelle->filter('.bewertung-score')));
+        self::assertSame('Konfidenz hoch', self::text($aktuelle->filter('.bewertung-konfidenz')));
+        self::assertSame('Symfony direkt gefragt, hybrid.', self::text($aktuelle->filter('.bewertung-begruendung')));
+        self::assertSame(['Symfony', 'Hybrid'], $aktuelle->filter('.bewertung-pro li')->each(static fn (Crawler $li): string => self::text($li)));
+        self::assertSame(['5 Jahre Erfahrung gefordert'], $aktuelle->filter('.bewertung-contra li')->each(static fn (Crawler $li): string => self::text($li)));
+        self::assertSame('55.000–65.000 € (aus Text)', self::text($aktuelle->filter('.aus-text-gehalt')));
+        self::assertSame('hybrid (aus Text)', self::text($aktuelle->filter('.aus-text-arbeitsmodell')));
+        self::assertSame('Symfony, Docker (aus Text)', self::text($aktuelle->filter('.aus-text-tech-stack')));
+        self::assertSame('mid (aus Text)', self::text($aktuelle->filter('.aus-text-seniority')));
+        self::assertSame('claude-sonnet-5-5', self::text($aktuelle->filter('.bewertung-modell')));
+        self::assertSame('2', self::text($aktuelle->filter('.bewertung-prompt-version')));
+        self::assertSame('29.11.2026 16:40', self::text($aktuelle->filter('.bewertung-datum')));
+
+        $fruehere = $bereich->filter('details.fruehere-bewertungen');
+        self::assertCount(1, $fruehere);
+        self::assertNull($fruehere->attr('open'), 'frühere sind zugeklappt');
+        self::assertSame('Frühere Bewertungen (1)', self::text($fruehere->filter('summary')));
+        $frueher = $fruehere->filter('.bewertung');
+        self::assertCount(1, $frueher);
+        self::assertSame('Score 61', self::text($frueher->filter('.bewertung-score')));
+        self::assertSame('Konfidenz niedrig', self::text($frueher->filter('.bewertung-konfidenz')));
+        self::assertSame('Erste Einschätzung.', self::text($frueher->filter('.bewertung-begruendung')));
+        self::assertSame(['–'], $frueher->filter('.bewertung-contra li')->each(static fn (Crawler $li): string => self::text($li)));
+        self::assertCount(0, $frueher->filter('.bewertung-aus-text'), 'ohne Angaben aus dem Text kein Abschnitt dazu');
+        self::assertSame('claude-haiku-5-5', self::text($frueher->filter('.bewertung-modell')));
+        self::assertSame('1', self::text($frueher->filter('.bewertung-prompt-version')));
+        self::assertSame('28.11.2026 10:15', self::text($frueher->filter('.bewertung-datum')));
+    }
+
+    public function testOhneBewertungNochNichtBewertet(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        self::assertSame('Noch nicht bewertet.', self::text($crawler->filter('#bewertung #noch-nicht-bewertet')));
+        self::assertCount(0, $crawler->filter('#bewertung .bewertung'));
+        self::assertCount(0, $crawler->filter('details.fruehere-bewertungen'));
+    }
+
+    public function testNurEineBewertungOhneFruehere(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->kandidatenprofilAnlegen($anna);
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+        $this->bewertungAnlegen($sichtung, '2026-11-28 10:15:00');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        self::assertCount(1, $crawler->filter('#bewertung .bewertung'));
+        self::assertCount(0, $crawler->filter('details.fruehere-bewertungen'));
+    }
+
+    public function testOhneKandidatenprofilIstNeuBewertenAusMitHinweis(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        $button = $crawler->filter('form.detail-neu-bewerten button');
+        self::assertSame('Neu bewerten', self::text($button));
+        self::assertNotNull($button->attr('disabled'), 'Button ist aus');
+        $hinweis = $crawler->filter('#neu-bewerten-gesperrt');
+        self::assertStringContainsString(NeuBewerten::OHNE_KANDIDATENPROFIL, self::text($hinweis));
+        self::assertSame('/kandidatenprofil', $hinweis->filter('a')->attr('href'));
+    }
+
     public function testFremderTrefferErgibt404(): void
     {
         $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
@@ -502,6 +602,25 @@ final class DetailansichtControllerTest extends WebTestCase
         $this->em()->flush();
 
         return $sichtung;
+    }
+
+    /**
+     * @param array<string, mixed>|null $antwort Antwort wie vom LLM; ohne Angabe eine einfache
+     */
+    private function bewertungAnlegen(Sichtung $sichtung, string $am, ?array $antwort = null, string $modell = 'claude-haiku-5-5', int $promptVersion = 1): Bewertung
+    {
+        $antwort ??= ['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'mittel', 'aus_text' => []];
+        $bewertung = new Bewertung($sichtung, Bewertungsantwort::pruefen($antwort), $modell, $promptVersion, new \DateTimeImmutable($am));
+        $this->em()->persist($bewertung);
+        $this->em()->flush();
+
+        return $bewertung;
+    }
+
+    private function kandidatenprofilAnlegen(Jobsuchender $jobsuchender): void
+    {
+        $this->em()->persist(new Kandidatenprofil($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid', new \DateTimeImmutable(self::TAG1)));
+        $this->em()->flush();
     }
 
     private function suchprofilAnlegen(Jobsuchender $jobsuchender, string $name): Suchprofil

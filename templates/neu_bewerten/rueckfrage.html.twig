@@ -1,0 +1,50 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Alle offenen neu bewerten – Jobfinder{% endblock %}
+
+{% block body %}
+    <p><a href="{{ path('startseite') }}" class="zurueck">← zur Trefferliste</a></p>
+
+    <section class="karte" id="rueckfrage-neu-bewerten">
+        <h1>Alle offenen neu bewerten?</h1>
+
+        {% if rueckfrage.anzahl == 0 %}
+            <p class="rueckfrage-anzahl">Es gibt keine offenen Treffer (Neu, Interessant) zum Neubewerten.</p>
+        {% else %}
+            <p class="rueckfrage-anzahl">
+                {{ rueckfrage.anzahl|number_format(0, ',', '.') }}
+                {{ rueckfrage.anzahl == 1 ? 'offener Treffer (Neu, Interessant) wird' : 'offene Treffer (Neu, Interessant) werden' }}
+                neu bewertet, mit einem LLM-Call pro Treffer. Die bisherigen Bewertungen bleiben erhalten.
+            </p>
+            <p class="rueckfrage-tageslimit">
+                Restliches Tageslimit heute: {{ rueckfrage.restHeute|number_format(0, ',', '.') }} von {{ rueckfrage.tageslimit|number_format(0, ',', '.') }} LLM-Calls.
+            </p>
+            {% if rueckfrage.amNaechstenTag() > 0 %}
+                <p class="hinweis warnung rueckfrage-naechster-tag">
+                    {{ rueckfrage.amNaechstenTag()|number_format(0, ',', '.') }}
+                    {{ rueckfrage.amNaechstenTag() == 1 ? 'Treffer geht' : 'Treffer gehen' }}
+                    über das restliche Tageslimit und {{ rueckfrage.amNaechstenTag() == 1 ? 'wird' : 'werden' }} am nächsten Tag nachgeholt.
+                </p>
+            {% endif %}
+        {% endif %}
+
+        {% if sperrgrund %}
+            <p class="hinweis" id="neu-bewerten-gesperrt">
+                {{ sperrgrund }}
+                {% if sperrgrund == constant('App\\Service\\Bewertung\\NeuBewerten::OHNE_KANDIDATENPROFIL') %}
+                    <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil bearbeiten</a>
+                {% endif %}
+            </p>
+        {% endif %}
+
+        <form method="post" action="{{ path('treffer_alle_neu_bewerten_starten') }}" class="formular" id="alle-neu-bewerten-bestaetigen">
+            <input type="hidden" name="_token" value="{{ csrf_token('alle-offenen-neu-bewerten') }}">
+            <div class="aktionen">
+                <button type="submit"{{ sperrgrund or rueckfrage.anzahl == 0 ? ' disabled' }}{% if sperrgrund %} aria-describedby="neu-bewerten-gesperrt"{% endif %}>
+                    {{- rueckfrage.anzahl > 0 ? 'Ja, ' ~ rueckfrage.anzahl|number_format(0, ',', '.') ~ ' neu bewerten' : 'Neu bewerten' -}}
+                </button>
+                <a href="{{ path('startseite') }}">abbrechen</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

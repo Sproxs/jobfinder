@@ -24,4 +24,16 @@ final class Kalendertag
 
         return $beginn->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
+
+    /**
+     * Beginn des Kalendertags nach $jetzt, also das nächste 00:00 in Europe/Berlin, in der Zeitzone von PHP. Ab da
+     * zählt das Tageslimit von vorn.
+     */
+    public static function naechsterBeginn(\DateTimeImmutable $jetzt): \DateTimeImmutable
+    {
+        return $jetzt->setTimezone(new \DateTimeZone(self::ZEITZONE))
+            ->setTime(0, 0)
+            ->modify('+1 day')
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+    }
 }

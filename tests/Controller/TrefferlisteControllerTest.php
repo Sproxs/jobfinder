@@ -582,7 +582,7 @@ final class TrefferlisteControllerTest extends WebTestCase
         $hinweis = $crawler->filter('#kandidatenprofil-geaendert');
         self::assertCount(1, $hinweis);
         self::assertStringContainsString('Kandidatenprofil seit 2 Bewertungen geändert', $hinweis->text());
-        self::assertSame('alle offenen neu bewerten', trim($hinweis->filter('button')->text()));
+        self::assertSame('alle offenen neu bewerten', trim($hinweis->filter('#alle-neu-bewerten')->text()));
     }
 
     public function testHinweisMitEinerBewertungImSingular(): void

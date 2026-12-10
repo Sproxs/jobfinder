@@ -8,8 +8,10 @@ use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
+use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
+use App\Service\Bewertung\NeuBewerten;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Sichtung\Entfernungsmessung;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,8 +25,9 @@ use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen,
- * frei wählbarer Bewerbungsstand mit Verlauf und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
+ * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
+ * Bewerbungsstand mit Verlauf und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -35,6 +38,8 @@ final class DetailansichtController extends AbstractController
         private readonly Entfernungsmessung $entfernungsmessung,
         private readonly Bewerbungsstandwechsel $wechsel,
         private readonly EntityManagerInterface $entityManager,
+        private readonly BewertungRepository $bewertungen,
+        private readonly NeuBewerten $neuBewerten,
     ) {
     }
 
@@ -43,6 +48,7 @@ final class DetailansichtController extends AbstractController
     {
         $sichtung = $this->eigenerTreffer($id, $jobsuchender);
         $stelle = $sichtung->getStelle();
+        $bewertungen = $this->bewertungen->vonSichtung($sichtung);
 
         return $this->render('detailansicht/anzeigen.html.twig', [
             'sichtung' => $sichtung,
@@ -51,6 +57,9 @@ final class DetailansichtController extends AbstractController
             'bestandeneSuchprofile' => $this->bestandeneSuchprofile($sichtung, $jobsuchender),
             'verlauf' => array_reverse($sichtung->getVerlauf()),
             'staende' => Bewerbungsstand::cases(),
+            'bewertung' => $bewertungen[0] ?? null,
+            'fruehere_bewertungen' => \array_slice($bewertungen, 1),
+            'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrundFuer($sichtung),
         ]);
     }
 
