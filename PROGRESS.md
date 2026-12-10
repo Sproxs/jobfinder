@@ -91,7 +91,7 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - 10.12.2026: #89 Neue Treffer automatisch bewerten (Message `TrefferBewerten` nach Sichten, neuem Sichten und „trotzdem aufnehmen“) und stündlich nachholen (`BewertungenNachholen` im Scheduler), vorübergehende Fehler des Anbieters wiederholt (PR #114)
 - 10.12.2026: #100 Beschreibung einer Stelle formatiert: Die Detailansicht stellt das Markdown der Quelle dar (Filter `markdown_to_html`, neue Abhängigkeit `twig/markdown-extra` mit `league/commonmark`), sicher gegen fremdes HTML und gefährliche Links; gespeichert wird die Beschreibung unverändert (PR #111)
 - 10.12.2026: #90 Bewertung in der Trefferliste: Score, Kurzbegründung, Tech-Stack und Gehalt „aus Text“, Sortierung nach Score (umschaltbar auf „neueste zuerst“), Filter Mindest-Score, Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (PR #115)
-- 10.12.2026: #91 Bewertung in der Detailansicht (aktuelle samt früheren, aufklappbar) und „Neu bewerten“: pro Treffer und „alle offenen neu bewerten“ mit Rückfrage zu Anzahl und restlichem Tageslimit, Message `TrefferNeuBewerten`, am Tageslimit Nachholen am nächsten Tag (PR #PRNR)
+- 10.12.2026: #91 Bewertung in der Detailansicht (aktuelle samt früheren, aufklappbar) und „Neu bewerten“: pro Treffer und „alle offenen neu bewerten“ mit Rückfrage zu Anzahl und restlichem Tageslimit, Message `TrefferNeuBewerten`, am Tageslimit Nachholen am nächsten Tag (PR #116)
 
 ## Abweichungen vom Konzept
 
@@ -541,7 +541,7 @@ Kleine Entscheidungen aus PR #112 (#87):
 - `app:llm:probe` braucht `--email` (wie `app:sichten`): Der Call wird für diesen Jobsuchenden protokolliert, zählt für das Tageslimit und erscheint als „Testanfrage“. Ohne `--email`, bei unbekannter E-Mail, ohne Key, bei erreichtem Tageslimit und bei einem Fehler endet er mit Fehlercode und nennt den Grund.
 - Statusseite: eigene Karte „LLM“ unter den Kacheln. „30 Tage“ sind heute und die 29 Kalendertage davor. Die Tabelle zeigt nur Zwecke mit Calls in diesem Zeitraum, ab zwei Zwecken mit Summenzeile; ist das Tageslimit erreicht, steht ein roter Hinweis da. Die Tokenzahlen haben Tausenderpunkte; Kosten in Dollar zeigt die Seite nicht.
 
-Kleine Entscheidungen aus PR #PRNR (#91):
+Kleine Entscheidungen aus PR #116 (#91):
 - Aufbau: `App\Service\Bewertung\NeuBewerten` prüft, ob neu bewertet werden darf (`sperrgrund()`, für einen Treffer `sperrgrundFuer()`), liefert die `Rueckfrage` (Anzahl offener Treffer, restliches Tageslimit, Tageslimit, `amNaechstenTag()`) und schickt `TrefferNeuBewerten` (ID der Sichtung und Zeitpunkt des Wunsches, auf Sekunden gekürzt) an den Worker. Routen im `NeuBewertenController`: `POST /treffer/{id}/neu-bewerten`, `GET /treffer/neu-bewerten` (Rückfrage), `POST /treffer/neu-bewerten` (starten). CSRF-Token je Treffer bzw. ein eigenes für „alle offenen“.
 - Doppelte Bewertungen: Der Handler bewertet nur, wenn die aktuelle Bewertung älter ist als der Wunsch. Eine wiederholte Zustellung oder eine Bewertung durch das Nachholen dazwischen erzeugt deshalb keine zweite.
 - Was über das Tageslimit geht: Der Handler schickt die Message mit `DelayStamp` bis zum Beginn des nächsten Kalendertags (`Kalendertag::naechsterBeginn()`, 00:00 Europe/Berlin) erneut an den Worker. So bleibt der Wunsch im Transport gespeichert, ohne neues Feld im Datenmodell; das stündliche Nachholen (#89) bleibt nur für Treffer ohne Bewertung zuständig.
