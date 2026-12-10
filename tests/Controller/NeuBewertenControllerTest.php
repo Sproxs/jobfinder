@@ -14,20 +14,19 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Message\TrefferNeuBewerten;
 use App\MessageHandler\TrefferNeuBewertenMessageHandler;
-use App\Repository\LlmVerbrauchRepository;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Bewertung\NeuBewerten;
+use App\Service\Llm\ApiKeyZustand;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -40,6 +39,7 @@ final class NeuBewertenControllerTest extends WebTestCase
     use AsyncNachrichten;
     use ClockSensitiveTrait;
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use TestzustandZuruecksetzen;
 
     private const string JETZT = '2026-12-10 14:00:00';
@@ -321,27 +321,26 @@ final class NeuBewertenControllerTest extends WebTestCase
         self::assertSame([], $this->asyncNachrichten(TrefferNeuBewerten::class));
     }
 
-    public function testOhneEingerichtetesLlmSindBeideButtonsAus(): void
+    public function testOhneApiKeySindBeideButtonsAus(): void
     {
-        $this->anbieter->eingerichtet = false;
         $this->llmEinsetzen();
         $anna = $this->anmelden('anna@example.org');
+        $anna->apiKeyLoeschen();
+        $this->em()->flush();
         $sichtung = $this->trefferAnlegen($anna, 'PHP-Entwickler');
 
         $crawler = $this->client->request('GET', '/');
         self::assertNotNull($crawler->filter('#alle-neu-bewerten')->attr('disabled'));
-        self::assertStringContainsString(NeuBewerten::OHNE_LLM, $crawler->filter('#alle-neu-bewerten-gesperrt')->text());
+        self::assertStringContainsString(ApiKeyZustand::Fehlt->hinweis(), $crawler->filter('#alle-neu-bewerten-gesperrt')->text());
 
         $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
         self::assertNotNull($crawler->filter('form.detail-neu-bewerten button')->attr('disabled'));
-        self::assertStringContainsString(NeuBewerten::OHNE_LLM, $crawler->filter('#neu-bewerten-gesperrt')->text());
+        self::assertStringContainsString(ApiKeyZustand::Fehlt->hinweis(), $crawler->filter('#neu-bewerten-gesperrt')->text());
     }
 
     private function llmEinsetzen(int $tageslimit = 300): void
     {
-        $container = self::getContainer();
-        $uhr = new MockClock(self::berlin(self::JETZT));
-        $container->set(Llm::class, new Llm($this->anbieter, $container->get(LlmVerbrauchRepository::class), $uhr, new NullLogger(), $tageslimit));
+        self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter, $tageslimit));
     }
 
     private function anmelden(string $email, string $profilGeaendertAm = '2026-12-01 09:00:00'): Jobsuchender
@@ -356,6 +355,7 @@ final class NeuBewertenControllerTest extends WebTestCase
     {
         $this->em()->persist(new Kandidatenprofil($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid', self::berlin($geaendertAm)));
         $this->em()->flush();
+        $this->apiKeyHinterlegen($jobsuchender);
 
         return $jobsuchender;
     }

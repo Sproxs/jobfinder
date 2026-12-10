@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Status;
 
 use App\Entity\BackupLauf;
+use App\Entity\Jobsuchender;
 use App\Message\Heartbeat;
 use App\Repository\BackupLaufRepository;
 use App\Repository\EinstellungRepository;
@@ -45,7 +46,10 @@ final readonly class Statusabfrage
     ) {
     }
 
-    public function abfragen(): Status
+    /**
+     * @param Jobsuchender $angemeldet für API-Key und Tageslimit im Abschnitt LLM
+     */
+    public function abfragen(Jobsuchender $angemeldet): Status
     {
         $letzterHeartbeat = $this->letzterHeartbeat();
         $letztesBackup = $this->backuplaeufe->letzter();
@@ -68,7 +72,7 @@ final readonly class Statusabfrage
             $driveEingerichtet ? $this->backuplaeufe->letzterDriveUpload()?->getDriveHochgeladen() : null,
             null !== $letzterDriveVersuch?->getDriveFehler(),
             $this->version,
-            $this->llmVerbrauch->abfragen(),
+            $this->llmVerbrauch->abfragen($angemeldet),
         );
     }
 

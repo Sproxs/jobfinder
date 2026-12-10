@@ -18,13 +18,12 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * (Bewerbungsstand Neu oder Interessant) aus der Trefferliste. Bewertet wird im Worker (TrefferNeuBewerten), jede
  * neue Bewertung kommt zu den früheren hinzu.
  *
- * Ohne Kandidatenprofil (oder mit leerem Lebenslauf) und ohne eingerichtetes LLM sind beide Buttons aus;
- * sperrgrund() nennt dann den Hinweis dazu. Die Controller prüfen ihn vor dem Anstoßen.
+ * Ohne Kandidatenprofil (oder mit leerem Lebenslauf) und ohne gültigen eigenen API-Key (ADR 0006) sind beide Buttons
+ * aus; sperrgrund() nennt dann den Hinweis dazu. Die Controller prüfen ihn vor dem Anstoßen.
  */
 final readonly class NeuBewerten
 {
     public const string OHNE_KANDIDATENPROFIL = 'Ohne Kandidatenprofil mit Lebenslauf wird nicht bewertet.';
-    public const string OHNE_LLM = 'Das LLM ist nicht eingerichtet (ANTHROPIC_API_KEY fehlt).';
     public const string NICHT_BEWERTBAR = 'Treffer bei „Verworfen“ und „Absage“ werden nicht bewertet.';
 
     public function __construct(
@@ -45,8 +44,9 @@ final readonly class NeuBewerten
         if (null === $profil || '' === trim($profil->getLebenslauf())) {
             return self::OHNE_KANDIDATENPROFIL;
         }
-        if (!$this->llm->istEingerichtet()) {
-            return self::OHNE_LLM;
+        $zustand = $this->llm->zustand($jobsuchender);
+        if (!$zustand->istBereit()) {
+            return $zustand->hinweis();
         }
 
         return null;
@@ -76,14 +76,14 @@ final readonly class NeuBewerten
     {
         return new Rueckfrage(
             \count($this->sichtungen->offeneTrefferIds($jobsuchender)),
-            $this->llm->restHeute(),
-            $this->llm->tageslimit(),
+            $this->llm->restHeute($jobsuchender),
+            $this->llm->tageslimit($jobsuchender),
         );
     }
 
     /**
      * Schickt alle offenen Treffer des Jobsuchenden zum Neubewerten an den Worker, neueste Treffer zuerst. Was über
-     * das Tageslimit geht, holt der Worker am nächsten Tag nach.
+     * sein Tageslimit geht, holt der Worker am nächsten Tag nach.
      *
      * @return int wie viele Treffer neu bewertet werden
      */

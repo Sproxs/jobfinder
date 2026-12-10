@@ -118,9 +118,10 @@ final class EinstellungenControllerTest extends WebTestCase
         self::assertSelectorTextContains('#tageslimit', 'Standard');
         self::assertSelectorTextContains('#tageslimit', 'Ausgabenlimit');
         self::assertSelectorExists('#tageslimit a[href^="https://console.anthropic.com"]');
-        // Bis #118 bewertet der Server noch mit seinem eigenen Key und Tageslimit; die Seite sagt es
-        self::assertSelectorTextContains('#api-key', 'Noch nicht wirksam');
-        self::assertSelectorTextContains('#tageslimit', 'gemeinsame Tageslimit des Servers');
+        self::assertSelectorTextContains('#api-key', 'über dein eigenes Anthropic-Konto');
+        self::assertSelectorTextContains('#tageslimit', 'deine Calls eines Kalendertags');
+        self::assertSelectorTextNotContains('#api-key', 'Noch nicht wirksam');
+        self::assertSelectorTextNotContains('#tageslimit', 'Server');
     }
 
     public function testKeyHinterlegenZeigtNurDatumUndDieLetztenVierZeichen(): void

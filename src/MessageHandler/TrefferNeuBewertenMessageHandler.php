@@ -12,7 +12,7 @@ use App\Service\Bewertung\Bewertungsausgang;
 use App\Service\Bewertung\VoruebergehenderBewertungsfehler;
 use App\Service\Llm\Kalendertag;
 use App\Service\Llm\Llm;
-use App\Service\Llm\TageslimitErreicht;
+use App\Service\Llm\LlmPausiert;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -25,10 +25,10 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  * ist die neueste. Ist seit dem Wunsch schon eine Bewertung entstanden (wiederholte Zustellung, Nachholen), bleibt
  * es dabei.
  *
- * Bei erreichtem Tageslimit findet kein Call statt; die Message geht mit Wartezeit bis zum Beginn des nächsten
- * Kalendertags (00:00 Europe/Berlin) zurück an den Worker, so wird am nächsten Tag nachgeholt, was über das Limit
- * ging. Ohne eingerichtetes LLM, ohne Kandidatenprofil und bei „Verworfen“ und „Absage“ endet sie ohne Call und
- * ohne Fehler. Fehler des Anbieters behandelt sie wie TrefferBewertenMessageHandler: vorübergehende wiederholt
+ * Bei erreichtem Tageslimit und bei aufgebrauchtem Guthaben des Jobsuchenden findet kein Call statt; die Message geht
+ * mit Wartezeit bis zum Beginn des nächsten Kalendertags (00:00 Europe/Berlin) zurück an den Worker, so wird am
+ * nächsten Tag nachgeholt, was über das Limit ging. Ohne gültigen eigenen API-Key (ADR 0006), ohne Kandidatenprofil
+ * und bei „Verworfen“ und „Absage“ endet sie ohne Call und ohne Fehler. Fehler des Anbieters behandelt sie wie TrefferBewertenMessageHandler: vorübergehende wiederholt
  * der Messenger, eine ungültige oder unbrauchbare Antwort wird nur geloggt.
  */
 #[AsMessageHandler]
@@ -61,15 +61,16 @@ final readonly class TrefferNeuBewertenMessageHandler
 
             return;
         }
-        if (!$this->llm->istEingerichtet()) {
-            $this->logger->info('Neu bewerten übersprungen: LLM nicht eingerichtet (ANTHROPIC_API_KEY ist leer).', $kontext);
+        $zustand = $this->llm->zustand($sichtung->getJobsuchender());
+        if (!$zustand->istBereit()) {
+            $this->logger->info('Neu bewerten übersprungen, Sichtung {sichtung}: {grund}', $kontext + ['grund' => $zustand->hinweis()]);
 
             return;
         }
 
         try {
             $ergebnis = $this->bewerten->bewerten($sichtung);
-        } catch (TageslimitErreicht $e) {
+        } catch (LlmPausiert $e) {
             $this->amNaechstenTagNachholen($nachricht);
             $this->logger->info('Sichtung {sichtung} wird am nächsten Tag neu bewertet: {grund}', $kontext + ['grund' => $e->getMessage()]);
 

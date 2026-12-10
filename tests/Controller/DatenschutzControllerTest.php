@@ -155,6 +155,28 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertSelectorExists('a[href="https://developers.google.com/terms/api-services-user-data-policy"]');
     }
 
+    /**
+     * Ablauf der Bewertung mit eigenem API-Key (ADR 0006, Q1, #118); die rechtliche Bewertung klärt der PO selbst.
+     */
+    public function testBeschreibtDieBewertungUeberDasEigeneAnthropicKonto(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $anthropic = $this->client->getCrawler()->filter('#anthropic')->text();
+        self::assertStringContainsString('Nur wenn du einen eigenen API-Key hinterlegt hast', $anthropic);
+        self::assertStringContainsString('über dein eigenes Anthropic-Konto', $anthropic);
+        self::assertStringContainsString('ohne Key geht nichts an Anthropic', $anthropic);
+        foreach (['Lebenslauf', 'Prioritäten', 'Stelle'] as $daten) {
+            self::assertStringContainsString($daten, $anthropic);
+        }
+        $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
+        self::assertStringContainsString('nur verschlüsselt', $apiKey);
+        // Keine rechtliche Bewertung im Text
+        foreach (['AVV', 'Auftragsverarbeitung', 'Art. 28', 'Rechtsgrundlage'] as $rechtlich) {
+            self::assertStringNotContainsString($rechtlich, $this->seitentext());
+        }
+    }
+
     public function testKontaktKommtAusDerKonfiguration(): void
     {
         $this->konfigurieren('DATENSCHUTZ_NAME', 'Erika Beispiel');

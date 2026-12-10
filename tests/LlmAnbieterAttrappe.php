@@ -11,14 +11,17 @@ use App\Service\Llm\LlmFehler;
 use App\Service\Llm\Tokenverbrauch;
 
 /**
- * LLM ohne Netz: merkt sich jede Anfrage und jeden geprüften Key und antwortet mit festen Daten oder wirft einen
- * vorgegebenen Fehler. Für Tests mit Laufzeit kann bei jeder Anfrage eine Funktion laufen (z. B. eine MockClock
+ * LLM ohne Netz: merkt sich jede Anfrage samt dem Key, mit dem sie rausging, und jeden geprüften Key und antwortet
+ * mit festen Daten oder wirft einen vorgegebenen Fehler. Für Tests mit Laufzeit kann bei jeder Anfrage eine Funktion laufen (z. B. eine MockClock
  * weiterstellen).
  */
 final class LlmAnbieterAttrappe implements LlmAnbieter
 {
     /** @var list<LlmAnfrage> */
     public array $anfragen = [];
+
+    /** @var list<string> Key jeder Anfrage, in derselben Reihenfolge wie */
+    public array $apiKeys = [];
 
     /** @var list<string> Keys, die keyPruefen() geprüft hat */
     public array $gepruefteKeys = [];
@@ -27,7 +30,6 @@ final class LlmAnbieterAttrappe implements LlmAnbieter
      * @param array<string, mixed> $daten
      */
     public function __construct(
-        public bool $eingerichtet = true,
         public string $modell = 'claude-haiku-5-5',
         public array $daten = ['antwort' => 'Hallo'],
         public int $inputTokens = 120,
@@ -40,19 +42,15 @@ final class LlmAnbieterAttrappe implements LlmAnbieter
     ) {
     }
 
-    public function istEingerichtet(): bool
-    {
-        return $this->eingerichtet;
-    }
-
     public function modell(): string
     {
         return $this->modell;
     }
 
-    public function anfragen(LlmAnfrage $anfrage): LlmAntwort
+    public function anfragen(LlmAnfrage $anfrage, #[\SensitiveParameter] string $apiKey): LlmAntwort
     {
         $this->anfragen[] = $anfrage;
+        $this->apiKeys[] = $apiKey;
         if (null !== $this->beiAnfrage) {
             ($this->beiAnfrage)($anfrage);
         }

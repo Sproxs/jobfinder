@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Jobsuchender;
 use App\Entity\LlmVerbrauch;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -28,14 +29,16 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
     }
 
     /**
-     * Zahl der Calls ab $seit, alle Zwecke und alle Jobsuchenden.
+     * Zahl der Calls des Jobsuchenden ab $seit, alle Zwecke (für sein Tageslimit).
      */
-    public function anzahlSeit(\DateTimeImmutable $seit): int
+    public function anzahlSeit(\DateTimeImmutable $seit, Jobsuchender $jobsuchender): int
     {
         return (int) $this->createQueryBuilder('v')
             ->select('COUNT(v.id)')
             ->where('v.am >= :seit')
+            ->andWhere('v.jobsuchender = :jobsuchender')
             ->setParameter('seit', $seit)
+            ->setParameter('jobsuchender', $jobsuchender->getId())
             ->getQuery()
             ->getSingleScalarResult();
     }

@@ -15,7 +15,6 @@ use App\Entity\Stelle;
 use App\Message\TrefferNeuBewerten;
 use App\MessageHandler\TrefferNeuBewertenMessageHandler;
 use App\Repository\BewertungRepository;
-use App\Repository\LlmVerbrauchRepository;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmFehler;
@@ -23,9 +22,9 @@ use App\Service\Llm\LlmFehlergrund;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -41,6 +40,7 @@ use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 final class TrefferNeuBewertenMessageHandlerTest extends KernelTestCase
 {
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use TestzustandZuruecksetzen;
     use ClockSensitiveTrait;
 
@@ -120,16 +120,61 @@ final class TrefferNeuBewertenMessageHandlerTest extends KernelTestCase
         self::assertSame([], $this->anbieter->anfragen);
     }
 
-    public function testOhneEingerichtetesLlmKeinCallUndKeinFehler(): void
+    public function testOhneApiKeyKeinCallUndKeinFehler(): void
     {
-        $this->anbieter->eingerichtet = false;
+        $this->llmEinsetzen();
+        $sichtung = $this->trefferMitProfilAnlegen(apiKey: false);
+
+        $this->nachrichtSchicken(self::nachricht($sichtung));
+        $this->workerLaufenLassen(1);
+
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame([], $this->bewertungen());
+        self::assertSame(0, $this->anzahlIn('async'));
+        self::assertSame(0, $this->anzahlIn('failed'));
+    }
+
+    public function testMitUngueltigemApiKeyKeinCallUndKeinFehler(): void
+    {
+        $this->llmEinsetzen();
+        $sichtung = $this->trefferMitProfilAnlegen();
+        $sichtung->getJobsuchender()->apiKeyUngueltigMarkieren(self::berlin('2026-12-09 10:00:00'));
+        $this->em()->flush();
+
+        $this->nachrichtSchicken(self::nachricht($sichtung));
+        $this->workerLaufenLassen(1);
+
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame(0, $this->anzahlIn('async'));
+        self::assertSame(0, $this->anzahlIn('failed'));
+    }
+
+    public function testAufgebrauchtesGuthabenWartetWieDasTageslimitBisZumNaechstenTag(): void
+    {
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 – Your credit balance is too low');
+        $this->llmEinsetzen();
+        $sichtung = $this->trefferMitProfilAnlegen();
+
+        $this->nachrichtSchicken(self::nachricht($sichtung));
+        $this->workerLaufenLassen(1);
+
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame([], $this->bewertungen());
+        self::assertSame(0, $this->anzahlIn('async'), 'heute nicht mehr verfügbar');
+        self::assertSame(0, $this->anzahlIn('failed'));
+        $wartend = $this->wartendeNachrichten();
+        self::assertCount(1, $wartend, 'wartet auf den nächsten Tag');
+        self::assertEqualsWithDelta(10 * 3600, $wartend[0], 60);
+    }
+
+    public function testDerKeyDesJobsuchendenGehtMit(): void
+    {
         $this->llmEinsetzen();
         $sichtung = $this->trefferMitProfilAnlegen();
 
         $this->handler()(self::nachricht($sichtung));
 
-        self::assertSame([], $this->anbieter->anfragen);
-        self::assertSame([], $this->bewertungen());
+        self::assertSame([self::TEST_API_KEY], $this->anbieter->apiKeys);
     }
 
     public function testVerworfenerTrefferWirdNichtBewertet(): void
@@ -230,9 +275,8 @@ final class TrefferNeuBewertenMessageHandlerTest extends KernelTestCase
      */
     private function llmEinsetzen(int $tageslimit = 300): void
     {
-        $container = self::getContainer();
         $this->llmUhr = new MockClock(self::berlin(self::JETZT));
-        $container->set(Llm::class, new Llm($this->anbieter, $container->get(LlmVerbrauchRepository::class), $this->llmUhr, new NullLogger(), $tageslimit));
+        self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter, $tageslimit, $this->llmUhr));
     }
 
     private function handler(): TrefferNeuBewertenMessageHandler
@@ -298,11 +342,14 @@ final class TrefferNeuBewertenMessageHandlerTest extends KernelTestCase
         );
     }
 
-    private function trefferMitProfilAnlegen(bool $mitProfil = true): Sichtung
+    private function trefferMitProfilAnlegen(bool $mitProfil = true, bool $apiKey = true): Sichtung
     {
         $jobsuchender = $this->jobsuchendenAnlegen('anna@example.org');
         if ($mitProfil) {
             $this->profilAnlegen($jobsuchender);
+        }
+        if ($apiKey) {
+            $this->apiKeyHinterlegen($jobsuchender);
         }
 
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');

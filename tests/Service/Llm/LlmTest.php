@@ -9,6 +9,9 @@ use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Repository\LlmVerbrauchRepository;
 use App\Service\Llm\AnthropicLlmAnbieter;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Llm\ApiKeyZustand;
+use App\Service\Llm\GuthabenAufgebraucht;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnbieter;
 use App\Service\Llm\LlmAnfrage;
@@ -18,25 +21,29 @@ use App\Service\Llm\TageslimitErreicht;
 use App\Service\Llm\Tokenverbrauch;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\AbstractLogger;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * Tageslimit und Protokoll aller LLM-Calls (Konzept § 4.6, #87).
+ * Eigener API-Key und eigenes Tageslimit je Jobsuchendem und Protokoll aller LLM-Calls (Konzept § 4.6, #87, #118,
+ * ADR 0006).
  */
 final class LlmTest extends KernelTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use ClockSensitiveTrait;
+
+    private const string KEY_ANNA = 'sk-ant-api03-anna-0123456789abcdefghijklmnopqrstuvwxyz';
+    private const string KEY_BERT = 'sk-ant-api03-bert-9876543210zyxwvutsrqponmlkjihgfedcba';
 
     private const string BERLIN = 'Europe/Berlin';
 
@@ -50,7 +57,33 @@ final class LlmTest extends KernelTestCase
         $this->em = self::getContainer()->get(EntityManagerInterface::class);
         $this->anbieter = new LlmAnbieterAttrappe();
         $this->jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($this->jobsuchender, self::KEY_ANNA);
         self::mockTime(new \DateTimeImmutable('2026-12-10 14:00:00', new \DateTimeZone(self::BERLIN)));
+    }
+
+    public function testJederCallGehtMitDemKeyDesJobsuchendenDerAnfrageRaus(): void
+    {
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->apiKeyHinterlegen($bert, self::KEY_BERT);
+        $llm = $this->llm();
+
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $bert));
+        $llm->anfragen($this->anfrage(LlmZweck::Probe));
+
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT, self::KEY_ANNA], $this->anbieter->apiKeys);
+    }
+
+    public function testDerKeyWirdBeiJedemCallFrischAusDemJobsuchendenGelesen(): void
+    {
+        $llm = $this->llm();
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+
+        // Ein neu hinterlegter Key gilt ab dem nächsten Call, ohne dass das LLM neu entsteht
+        $this->apiKeyHinterlegen($this->jobsuchender, self::KEY_BERT);
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT], $this->anbieter->apiKeys);
     }
 
     public function testJederCallSchreibtDenVerbrauch(): void
@@ -161,17 +194,129 @@ final class LlmTest extends KernelTestCase
 
     public function testOhneApiKeyFindetKeinCallStatt(): void
     {
-        $this->anbieter->eingerichtet = false;
+        $ohneKey = $this->jobsuchendenAnlegen('ohne-key@example.org');
+        $llm = $this->llm();
+
+        self::assertSame(ApiKeyZustand::Fehlt, $llm->zustand($ohneKey));
+        self::assertFalse($llm->istEingerichtet($ohneKey));
+        $this->keinCallErwartet($llm, $this->anfrage(LlmZweck::Bewerten, $ohneKey), ApiKeyZustand::Fehlt);
+    }
+
+    public function testMitUngueltigemKeyFindetKeinCallStatt(): void
+    {
+        $this->jobsuchender->apiKeyUngueltigMarkieren(new \DateTimeImmutable('2026-12-09 10:00:00'));
+        $this->em->flush();
+        $llm = $this->llm();
+
+        self::assertSame(ApiKeyZustand::Ungueltig, $llm->zustand($this->jobsuchender));
+        self::assertFalse($llm->istEingerichtet($this->jobsuchender));
+        $this->keinCallErwartet($llm, $this->anfrage(LlmZweck::Bewerten), ApiKeyZustand::Ungueltig);
+    }
+
+    public function testEinNichtEntschluesselbarerKeyGiltAlsNeuEingebenOhneCall(): void
+    {
+        // Verschlüsselt mit einem anderen Server-Schlüssel, z. B. nach einer Wiederherstellung auf einem anderen Server
+        $fremd = new ApiKeyVerschluesselung(base64_encode(str_repeat('x', 32)));
+        $this->jobsuchender->apiKeyHinterlegen($fremd->verschluesseln(self::KEY_ANNA), new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em->flush();
+        $llm = $this->llm();
+
+        self::assertSame(ApiKeyZustand::NeuEingeben, $llm->zustand($this->jobsuchender));
+        self::assertFalse($llm->istEingerichtet($this->jobsuchender));
+        $fehler = $this->keinCallErwartet($llm, $this->anfrage(LlmZweck::Bewerten), ApiKeyZustand::NeuEingeben);
+        self::assertStringContainsString('neu eingeben', $fehler->getMessage());
+        self::assertNull($this->jobsuchenderNeuGeladen()->getApiKeyUngueltigSeit(), 'nicht als ungültig markiert, nur „neu eingeben“');
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function zugangVerweigert(): iterable
+    {
+        yield '401' => [401];
+        yield '403' => [403];
+    }
+
+    #[DataProvider('zugangVerweigert')]
+    public function testMeldetAnthropicZugangVerweigertWirdDerKeyUngueltigUndEsGehtKeinWeitererCallRaus(int $status): void
+    {
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->apiKeyHinterlegen($bert, self::KEY_BERT);
+        $llm = $this->llm();
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP '.$status);
 
         try {
-            $this->llm()->anfragen($this->anfrage(LlmZweck::Bewerten));
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
             self::fail('LlmFehler erwartet');
         } catch (LlmFehler $e) {
-            self::assertSame(LlmFehlergrund::NichtEingerichtet, $e->grund);
+            self::assertSame(LlmFehlergrund::Zugang, $e->grund);
         }
 
-        self::assertSame([], $this->anbieter->anfragen);
-        self::assertSame([], $this->verbrauch());
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+        self::assertSame((new \DateTimeImmutable('2026-12-10 14:00:00', new \DateTimeZone(self::BERLIN)))->getTimestamp(), $jobsuchender->getApiKeyUngueltigSeit()?->getTimestamp());
+        self::assertSame(ApiKeyZustand::Ungueltig, $llm->zustand($jobsuchender));
+
+        // Kein weiterer Versuch für ihn, auch wenn Anthropic inzwischen wieder annähme
+        $this->anbieter->fehler = null;
+        $this->keinCallErwartet($llm, $this->anfrage(LlmZweck::Bewerten, $jobsuchender), ApiKeyZustand::Ungueltig, bisher: 1);
+
+        // Der andere Jobsuchende ist nicht betroffen
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $this->em->find(Jobsuchender::class, $bert->getId())));
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT], $this->anbieter->apiKeys);
+    }
+
+    public function testEinNeuHinterlegterKeyHebtUngueltigAuf(): void
+    {
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401');
+        $llm = $this->llm();
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+        } catch (LlmFehler) {
+        }
+        $this->anbieter->fehler = null;
+
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+        $this->apiKeyHinterlegen($jobsuchender, self::KEY_BERT);
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
+
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT], $this->anbieter->apiKeys);
+    }
+
+    public function testAufgebrauchtesGuthabenPausiertDenJobsuchendenBisZumNaechstenTag(): void
+    {
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->apiKeyHinterlegen($bert, self::KEY_BERT);
+        $llm = $this->llm();
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        self::assertCount(1, $this->verbrauch(), 'der gescheiterte Call steht im Protokoll');
+        self::assertNull($this->jobsuchenderNeuGeladen()->getApiKeyUngueltigSeit(), 'der Key bleibt gültig');
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+        self::assertTrue($llm->guthabenAufgebraucht($jobsuchender));
+
+        // Am selben Tag kein weiterer Versuch für ihn …
+        $this->anbieter->fehler = null;
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        self::assertCount(1, $this->anbieter->anfragen);
+
+        // … der andere Jobsuchende ist nicht betroffen …
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $this->em->find(Jobsuchender::class, $bert->getId())));
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT], $this->anbieter->apiKeys);
+
+        // … und ab 00:00 (Europe/Berlin) wird es wieder versucht
+        self::mockTime(new \DateTimeImmutable('2026-12-11 00:00:00', new \DateTimeZone(self::BERLIN)));
+        self::assertFalse($llm->guthabenAufgebraucht($jobsuchender));
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT, self::KEY_ANNA], $this->anbieter->apiKeys);
     }
 
     public function testIstDasTageslimitErreichtFindetKeinCallStatt(): void
@@ -191,15 +336,85 @@ final class LlmTest extends KernelTestCase
         self::assertCount(2, $this->verbrauch());
     }
 
-    public function testDasTageslimitGiltFuerAlleZweckeUndAlleJobsuchendenZusammen(): void
+    public function testDasTageslimitGiltFuerAlleZweckeEinesJobsuchenden(): void
     {
-        $andere = $this->jobsuchendenAnlegen('andere@example.org');
-        $this->verbrauchAnlegen('2026-12-10 08:00:00', LlmZweck::Vorausfuellen, $andere);
+        $this->verbrauchAnlegen('2026-12-10 08:00:00', LlmZweck::Vorausfuellen);
         $this->verbrauchAnlegen('2026-12-10 09:00:00', LlmZweck::Probe);
 
         $this->expectException(TageslimitErreicht::class);
         try {
             $this->llm(tageslimit: 2)->anfragen($this->anfrage(LlmZweck::Bewerten));
+        } finally {
+            self::assertSame([], $this->anbieter->anfragen);
+        }
+    }
+
+    public function testCallsAndererJobsuchenderZaehlenNichtFuerDasEigeneTageslimit(): void
+    {
+        $andere = $this->jobsuchendenAnlegen('andere@example.org');
+        $this->verbrauchAnlegen('2026-12-10 08:00:00', LlmZweck::Bewerten, $andere);
+        $this->verbrauchAnlegen('2026-12-10 09:00:00', LlmZweck::Bewerten, $andere);
+
+        $llm = $this->llm(tageslimit: 2);
+        self::assertSame(2, $llm->restHeute($this->jobsuchender));
+        self::assertSame(0, $llm->restHeute($andere));
+
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+        self::assertCount(1, $this->anbieter->anfragen);
+    }
+
+    public function testDasLimitDesEinenHaeltDenAnderenNichtAuf(): void
+    {
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->apiKeyHinterlegen($bert, self::KEY_BERT);
+        $this->jobsuchender->setTageslimit(1);
+        $this->em->flush();
+        $llm = $this->llm(tageslimit: 300);
+
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+            self::fail('TageslimitErreicht erwartet');
+        } catch (TageslimitErreicht $e) {
+            self::assertSame(1, $e->tageslimit);
+        }
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $bert));
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $bert));
+
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT, self::KEY_BERT], $this->anbieter->apiKeys);
+    }
+
+    public function testDasEigeneTageslimitErsetztDenStandard(): void
+    {
+        $llm = $this->llm(tageslimit: 2);
+        self::assertSame(2, $llm->tageslimit($this->jobsuchender), 'ohne eigene Angabe der Standard LLM_TAGESLIMIT');
+
+        $this->jobsuchender->setTageslimit(5);
+        $this->em->flush();
+        self::assertSame(5, $llm->tageslimit($this->jobsuchender));
+        self::assertSame(2, $llm->standardTageslimit());
+
+        for ($i = 0; $i < 5; ++$i) {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+        }
+        self::assertSame(0, $llm->restHeute($this->jobsuchender));
+
+        $this->expectException(TageslimitErreicht::class);
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+        } finally {
+            self::assertCount(5, $this->anbieter->anfragen);
+        }
+    }
+
+    public function testEinEigenesTageslimitNullSperrtJedenCall(): void
+    {
+        $this->jobsuchender->setTageslimit(0);
+        $this->em->flush();
+
+        $this->expectException(TageslimitErreicht::class);
+        try {
+            $this->llm(tageslimit: 300)->anfragen($this->anfrage(LlmZweck::Bewerten));
         } finally {
             self::assertSame([], $this->anbieter->anfragen);
         }
@@ -267,9 +482,10 @@ final class LlmTest extends KernelTestCase
 
         self::getContainer()->get(Llm::class)->anfragen($this->anfrage(LlmZweck::Bewerten));
 
-        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame([self::KEY_ANNA], $this->anbieter->apiKeys);
         self::assertCount(1, $this->verbrauch());
-        self::assertSame(300, self::getContainer()->get(Llm::class)->tageslimit(), 'Standard laut .env');
+        self::assertSame(300, self::getContainer()->get(Llm::class)->standardTageslimit(), 'Standard laut .env');
+        self::assertSame(300, self::getContainer()->get(Llm::class)->tageslimit($this->jobsuchenderNeuGeladen()));
     }
 
     /**
@@ -277,7 +493,7 @@ final class LlmTest extends KernelTestCase
      */
     public static function fehlerDesAnbieters(): iterable
     {
-        $key = AnthropicLlmAnbieterTest::KEY;
+        $key = self::KEY_ANNA;
         yield 'Netz' => [new MockResponse('', ['error' => 'Could not resolve host: api.anthropic.com'])];
         yield '429' => [AnthropicLlmAnbieterTest::fehlerantwort(429, 'rate_limit_error', 'zu viele Anfragen')];
         yield '500' => [AnthropicLlmAnbieterTest::fehlerantwort(500, 'api_error', 'Internal server error')];
@@ -291,7 +507,7 @@ final class LlmTest extends KernelTestCase
     #[DataProvider('fehlerDesAnbieters')]
     public function testDerApiKeyStehtInKeinemLogEintrag(MockResponse $antwort): void
     {
-        $key = AnthropicLlmAnbieterTest::KEY;
+        $key = self::KEY_ANNA;
         $logger = new class extends AbstractLogger {
             /** @var list<string> */
             public array $eintraege = [];
@@ -301,8 +517,8 @@ final class LlmTest extends KernelTestCase
                 $this->eintraege[] = $message.' '.json_encode($context, \JSON_THROW_ON_ERROR);
             }
         };
-        $anbieter = new AnthropicLlmAnbieter(new MockHttpClient($antwort), $key, 'claude-haiku-5-5', 0);
-        $llm = new Llm($anbieter, self::getContainer()->get(LlmVerbrauchRepository::class), self::getContainer()->get(ClockInterface::class), $logger, 300);
+        $anbieter = new AnthropicLlmAnbieter(new MockHttpClient($antwort), 'claude-haiku-5-5', 0);
+        $llm = $this->llmBauen($anbieter, logger: $logger);
 
         try {
             $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
@@ -320,18 +536,43 @@ final class LlmTest extends KernelTestCase
 
     private function llm(int $tageslimit = 300): Llm
     {
-        return new Llm(
-            $this->anbieter,
-            self::getContainer()->get(LlmVerbrauchRepository::class),
-            self::getContainer()->get(ClockInterface::class),
-            new NullLogger(),
-            $tageslimit,
-        );
+        return $this->llmBauen($this->anbieter, $tageslimit);
     }
 
-    private function anfrage(LlmZweck $zweck): LlmAnfrage
+    private function anfrage(LlmZweck $zweck, ?Jobsuchender $jobsuchender = null): LlmAnfrage
     {
-        return new LlmAnfrage('Du bewertest Stellen.', 'Stelle: …', ['type' => 'object'], $zweck, $this->jobsuchender);
+        return new LlmAnfrage('Du bewertest Stellen.', 'Stelle: …', ['type' => 'object'], $zweck, $jobsuchender ?? $this->jobsuchender);
+    }
+
+    /**
+     * Erwartet, dass die Anfrage ohne Call mit dem Grund „nicht eingerichtet“ und dem Hinweis zum Zustand des Keys
+     * endet und nichts protokolliert wird.
+     *
+     * @param int $bisher Calls vor dieser Anfrage
+     */
+    private function keinCallErwartet(Llm $llm, LlmAnfrage $anfrage, ApiKeyZustand $zustand, int $bisher = 0): LlmFehler
+    {
+        try {
+            $llm->anfragen($anfrage);
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler $e) {
+            self::assertSame(LlmFehlergrund::NichtEingerichtet, $e->grund);
+            self::assertStringContainsString($zustand->hinweis(), $e->getMessage());
+        }
+
+        self::assertCount($bisher, $this->anbieter->anfragen, 'kein Call');
+        self::assertCount($bisher, $this->verbrauch(), 'nichts protokolliert');
+
+        return $e;
+    }
+
+    private function jobsuchenderNeuGeladen(): Jobsuchender
+    {
+        $this->em->clear();
+        $jobsuchender = $this->em->find(Jobsuchender::class, $this->jobsuchender->getId());
+        self::assertNotNull($jobsuchender);
+
+        return $jobsuchender;
     }
 
     /**

@@ -15,5 +15,16 @@ framework:
         #app: cache.adapter.apcu
 
         # Namespaced pools use the above "app" backend by default
-        #pools:
-            #my.dedicated.cache: null
+        pools:
+            # Pause bei aufgebrauchtem Guthaben im Anthropic-Konto eines Jobsuchenden bis zum nächsten Tag
+            # (App\Service\Llm\Llm, ADR 0006 K5); autowirebar als $llmGuthabenCache
+            llm_guthaben.cache:
+                adapter: cache.app
+
+when@test:
+    framework:
+        cache:
+            pools:
+                # Jeder Test beginnt ohne Pause
+                llm_guthaben.cache:
+                    adapter: cache.adapter.array

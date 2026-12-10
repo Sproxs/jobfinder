@@ -19,7 +19,6 @@ use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Bewertung\Bewertungsausgang;
 use App\Service\Bewertung\Bewertungseingabe;
-use App\Service\Llm\Llm;
 use App\Service\Llm\LlmFehler;
 use App\Service\Llm\LlmFehlergrund;
 use App\Service\Llm\Prompts;
@@ -27,16 +26,17 @@ use App\Service\Llm\TageslimitErreicht;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\AbstractLogger;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 
 final class BewertenTest extends KernelTestCase
 {
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use TestzustandZuruecksetzen;
 
     private const string JETZT = '2026-12-10 14:00:00';
@@ -54,7 +54,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testSpeichertDieBewertungMitModellUndPromptVersion(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
 
@@ -78,7 +78,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testSchicktPromptEingabeUndSchemaAlsBewertungDesJobsuchenden(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $profil = $this->profilAnlegen($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
 
@@ -99,7 +99,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testEineZweiteBewertungKommtDazuUndAendertDieErsteNicht(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, 'PHP', '');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
         $this->bewerten()->bewerten($sichtung);
@@ -122,7 +122,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testUngueltigeAntwortSpeichertKeineBewertungUndWirdGeloggt(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, 'PHP', '');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
         $this->anbieter->daten = self::antwort(['score' => 140]);
@@ -147,7 +147,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testFehlerDesLlmSpeichertKeineBewertung(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, 'PHP', '');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
         $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Serverfehler, 'HTTP 529 overloaded_error');
@@ -163,7 +163,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testOhneKandidatenprofilKeinCall(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
 
         $ergebnis = $this->bewerten()->bewerten($sichtung);
@@ -176,7 +176,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testMitLeeremLebenslaufKeinCall(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, " \n\t ", 'Hybrid, gerne remote');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
 
@@ -189,7 +189,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testVerworfeneAbsagenUndSichtungenOhneTrefferWerdenNichtBewertet(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, 'PHP', '');
         $verworfen = $this->trefferAnlegen($jobsuchender, 'Verworfen', Bewerbungsstand::Verworfen);
         $absage = $this->trefferAnlegen($jobsuchender, 'Absage', Bewerbungsstand::Absage);
@@ -203,7 +203,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testJederAndereStandWirdBewertet(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, 'PHP', '');
 
         foreach ([Bewerbungsstand::Neu, Bewerbungsstand::Interessant, Bewerbungsstand::Beworben, Bewerbungsstand::Gespraech, Bewerbungsstand::Angebot] as $stand) {
@@ -215,7 +215,7 @@ final class BewertenTest extends KernelTestCase
 
     public function testBeiErreichtemTageslimitKeinCall(): void
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $jobsuchender = $this->mitKey('a@example.org');
         $this->profilAnlegen($jobsuchender, 'PHP', '');
         $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
         $this->em()->persist(new LlmVerbrauch($jobsuchender, LlmZweck::Probe, 'claude-haiku-5-5', 1, 1, new \DateTimeImmutable('2026-12-10 09:00:00', new \DateTimeZone('Europe/Berlin'))));
@@ -264,7 +264,7 @@ final class BewertenTest extends KernelTestCase
         };
 
         return new Bewerten(
-            new Llm($this->anbieter, $container->get(LlmVerbrauchRepository::class), $this->uhr, new NullLogger(), $tageslimit),
+            $this->llmBauen($this->anbieter, $tageslimit, $this->uhr),
             $container->get(Prompts::class),
             $container->get(KandidatenprofilRepository::class),
             new Bewertungseingabe(),
@@ -280,6 +280,14 @@ final class BewertenTest extends KernelTestCase
     public function protokollieren(mixed $level, string $message, array $context): void
     {
         $this->log[] = ['level' => $level, 'message' => $message, 'context' => $context];
+    }
+
+    private function mitKey(string $email): Jobsuchender
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        $this->apiKeyHinterlegen($jobsuchender);
+
+        return $jobsuchender;
     }
 
     private function profilAnlegen(Jobsuchender $jobsuchender, string $lebenslauf, string $prioritaeten): Kandidatenprofil

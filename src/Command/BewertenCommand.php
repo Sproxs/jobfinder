@@ -10,7 +10,8 @@ use App\Repository\SichtungRepository;
 use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsausgang;
 use App\Service\Llm\Llm;
-use App\Service\Llm\TageslimitErreicht;
+use App\Service\Llm\LlmFehlergrund;
+use App\Service\Llm\LlmPausiert;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\TableSeparator;
@@ -20,11 +21,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Bewertet Treffer ohne Bewertung gegen das Kandidatenprofil (Konzept § 4.6, #88), älteste zuerst und nicht bei
- * „Verworfen“ und „Absage“. Ist das Tageslimit erreicht, hört er auf; die übrigen Treffer bleiben unbewertet.
+ * Bewertet Treffer ohne Bewertung eines Jobsuchenden gegen sein Kandidatenprofil (Konzept § 4.6, #88), älteste zuerst
+ * und nicht bei „Verworfen“ und „Absage“. `--email` ist Pflicht (ADR 0006, Q2): Die Calls gehen mit dem eigenen
+ * API-Key des Jobsuchenden raus und zählen für sein Tageslimit. Ohne gültigen Key bricht der Befehl mit Hinweis ab; ist
+ * das Tageslimit erreicht, das Guthaben aufgebraucht oder weist Anthropic den Key ab, hört er auf und die übrigen
+ * Treffer bleiben unbewertet. Von Hand bewertet er auch Treffer von vor dem Hinterlegen des Keys.
  * Mit `--zeigen` stehen Score, Begründung und Pro/Contra der neuen Bewertungen in einer Tabelle.
  */
-#[AsCommand(name: 'app:bewerten', description: 'Bewertet Treffer ohne Bewertung gegen das Kandidatenprofil')]
+#[AsCommand(name: 'app:bewerten', description: 'Bewertet Treffer ohne Bewertung eines Jobsuchenden gegen sein Kandidatenprofil')]
 final class BewertenCommand extends Command
 {
     /** Breite der Spalte Begründung in der Tabelle von --zeigen */
@@ -42,7 +46,7 @@ final class BewertenCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('email', null, InputOption::VALUE_REQUIRED, 'Nur die Treffer des Jobsuchenden mit dieser E-Mail')
+            ->addOption('email', null, InputOption::VALUE_REQUIRED, 'Jobsuchender, dessen Treffer mit seinem API-Key bewertet werden (Pflicht)')
             ->addOption('sichtung', null, InputOption::VALUE_REQUIRED, 'Nur den Treffer mit dieser ID (Sichtung)')
             ->addOption('anzahl', null, InputOption::VALUE_REQUIRED, 'Höchstens so viele Treffer bewerten')
             ->addOption('zeigen', null, InputOption::VALUE_NONE, 'Score, Begründung und Pro/Contra der neuen Bewertungen als Tabelle ausgeben');
@@ -52,8 +56,22 @@ final class BewertenCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
-        if (!$this->llm->istEingerichtet()) {
-            $io->error('LLM nicht eingerichtet: ANTHROPIC_API_KEY ist leer (siehe README, „LLM“).');
+        $email = $input->getOption('email');
+        \assert(null === $email || \is_string($email));
+        if (null === $email || '' === trim($email)) {
+            $io->error('Bitte --email=<E-Mail> angeben: Bewertet wird mit dem API-Key und dem Tageslimit eines Jobsuchenden, nie für alle auf einmal.');
+
+            return Command::FAILURE;
+        }
+        $jobsuchender = $this->jobsuchenderRepository->findeMitEmail($email);
+        if (null === $jobsuchender) {
+            $io->error(\sprintf('Keinen Jobsuchenden mit der E-Mail %s gefunden.', $email));
+
+            return Command::FAILURE;
+        }
+        $zustand = $this->llm->zustand($jobsuchender);
+        if (!$zustand->istBereit()) {
+            $io->error(\sprintf('Für %s wird nicht bewertet. %s', $jobsuchender->getEmail(), $zustand->hinweis()));
 
             return Command::FAILURE;
         }
@@ -66,22 +84,10 @@ final class BewertenCommand extends Command
             return Command::FAILURE;
         }
 
-        $jobsuchender = null;
-        $email = $input->getOption('email');
-        \assert(null === $email || \is_string($email));
-        if (null !== $email) {
-            $jobsuchender = $this->jobsuchenderRepository->findeMitEmail($email);
-            if (null === $jobsuchender) {
-                $io->error(\sprintf('Keinen Jobsuchenden mit der E-Mail %s gefunden.', $email));
-
-                return Command::FAILURE;
-            }
-        }
-
         $treffer = $this->sichtungRepository->trefferOhneBewertung($jobsuchender, $sichtungId, $anzahl);
         if ([] === $treffer) {
             if (null !== $sichtungId) {
-                $io->error(\sprintf('Sichtung %d ist kein Treffer ohne Bewertung%s (oder steht auf „Verworfen“ bzw. „Absage“).', $sichtungId, null === $jobsuchender ? '' : ' dieses Jobsuchenden'));
+                $io->error(\sprintf('Sichtung %d ist kein Treffer ohne Bewertung dieses Jobsuchenden (oder steht auf „Verworfen“ bzw. „Absage“).', $sichtungId));
 
                 return Command::FAILURE;
             }
@@ -91,11 +97,12 @@ final class BewertenCommand extends Command
         }
 
         $io->text(\sprintf(
-            '%d Treffer ohne Bewertung · Modell laut LLM_MODELL: %s · noch %d von %d Calls heute',
+            '%d Treffer ohne Bewertung · Modell laut LLM_MODELL: %s · noch %d von %d Calls heute (Tageslimit von %s)',
             \count($treffer),
             $this->llm->modell(),
-            $this->llm->restHeute(),
-            $this->llm->tageslimit(),
+            $this->llm->restHeute($jobsuchender),
+            $this->llm->tageslimit($jobsuchender),
+            $jobsuchender->getEmail(),
         ));
 
         /** @var list<Bewertung> $bewertungen */
@@ -112,7 +119,7 @@ final class BewertenCommand extends Command
         foreach ($treffer as $nummer => $sichtung) {
             try {
                 $ergebnis = $this->bewerten->bewerten($sichtung);
-            } catch (TageslimitErreicht $e) {
+            } catch (LlmPausiert $e) {
                 $uebrig = \count($treffer) - $nummer;
                 $io->warning(\sprintf('%s %d Treffer bleiben unbewertet.', $e->getMessage(), $uebrig));
                 break;
@@ -125,6 +132,12 @@ final class BewertenCommand extends Command
                 $bewertungen[] = $ergebnis->bewertung;
             } elseif (Bewertungsausgang::Fehler === $ergebnis->ausgang) {
                 $fehler[] = \sprintf('Sichtung %d (%s): %s', $sichtung->getId(), $sichtung->getStelle()->getTitel(), $ergebnis->fehler);
+                // Key abgewiesen (jetzt als ungültig markiert) oder nicht mehr nutzbar: Jeder weitere Versuch endete gleich
+                if (\in_array($ergebnis->fehlergrund, [LlmFehlergrund::Zugang, LlmFehlergrund::NichtEingerichtet], true)) {
+                    $uebrig = \count($treffer) - $nummer - 1;
+                    $io->warning(\sprintf('%s %d Treffer bleiben unbewertet.', $this->llm->zustand($jobsuchender)->hinweis(), $uebrig));
+                    break;
+                }
             } elseif (Bewertungsausgang::OhneKandidatenprofil === $ergebnis->ausgang) {
                 $ohneKandidatenprofil[$sichtung->getJobsuchender()->getEmail()] = true;
                 ++$zahlOhneKandidatenprofil;
@@ -139,7 +152,7 @@ final class BewertenCommand extends Command
             ['Bewertet' => (string) \count($bewertungen)],
             ['Fehler' => (string) \count($fehler)],
             ['Ohne Kandidatenprofil' => (string) $zahlOhneKandidatenprofil],
-            ['Wegen Tageslimit offen' => (string) $uebrig],
+            ['Offen geblieben' => (string) $uebrig],
             ['Input-Tokens' => number_format($inputTokens, 0, ',', '.')],
             ['Output-Tokens' => number_format($outputTokens, 0, ',', '.')],
         );

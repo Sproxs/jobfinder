@@ -12,8 +12,8 @@ use App\Repository\KandidatenprofilRepository;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
 use App\Service\Llm\LlmFehler;
+use App\Service\Llm\LlmPausiert;
 use App\Service\Llm\Prompts;
-use App\Service\Llm\TageslimitErreicht;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -43,7 +43,8 @@ final readonly class Bewerten
     }
 
     /**
-     * @throws TageslimitErreicht wenn heute keine LLM-Calls mehr gehen; es fand kein Call statt
+     * @throws LlmPausiert wenn heute für den Jobsuchenden keine LLM-Calls mehr gehen (Tageslimit erreicht, Guthaben
+     *                     aufgebraucht)
      */
     public function bewerten(Sichtung $sichtung): Bewertungsergebnis
     {

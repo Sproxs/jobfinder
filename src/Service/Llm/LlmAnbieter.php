@@ -5,25 +5,23 @@ declare(strict_types=1);
 namespace App\Service\Llm;
 
 /**
- * Schickt einen LLM-Call an den Anbieter (ADR 0005: Anthropic-API). Kennt weder Tageslimit noch
- * Protokoll; beides erledigt Llm, über das alle Aufrufer gehen.
+ * Schickt einen LLM-Call an den Anbieter (ADR 0005: Anthropic-API). Kennt weder API-Keys der Jobsuchenden noch
+ * Tageslimit noch Protokoll; das erledigt Llm, über das alle Aufrufer gehen, und gibt bei jedem Call den Key des
+ * Jobsuchenden mit, für den er stattfindet (ADR 0006).
  */
 interface LlmAnbieter
 {
-    /**
-     * Ob ein API-Key gesetzt ist; ohne ihn findet kein Call statt.
-     */
-    public function istEingerichtet(): bool;
-
     /**
      * Das eingestellte Modell (LLM_MODELL).
      */
     public function modell(): string;
 
     /**
-     * @throws LlmFehler wenn keine brauchbare Antwort kam
+     * @param string $apiKey der entschlüsselte Key des Jobsuchenden der Anfrage, nur für diesen Call
+     *
+     * @throws LlmFehler wenn keine brauchbare Antwort kam; die Meldung nennt den Key nie
      */
-    public function anfragen(LlmAnfrage $anfrage): LlmAntwort;
+    public function anfragen(LlmAnfrage $anfrage, #[\SensitiveParameter] string $apiKey): LlmAntwort;
 
     /**
      * Prüft einen API-Key, bevor er gespeichert wird (ADR 0006, K4): ein Abruf, der nichts kostet und kein Token
