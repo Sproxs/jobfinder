@@ -4,13 +4,20 @@
 # Aufruf: jobfinder-consume <transport>
 set -e
 
-# Bis zum exec ist diese Shell PID 1 im Container. PID 1 ignoriert SIGTERM ohne eigenen Handler;
-# `docker stop` würde dann 10 s warten und den Container hart beenden (Exit 137). Docker schickt
-# das Signal nur an PID 1, deshalb beendet der trap auch den gerade laufenden Befehl. Die Befehle
-# laufen im Hintergrund mit `wait`, weil die Shell einen trap erst nach einem Vordergrundbefehl
-# ausführt, `wait` aber sofort unterbricht.
+# Bis zum exec ist diese Shell PID 1 im Container. PID 1 ignoriert Signale ohne eigenen Handler;
+# `docker stop` würde dann 10 s warten und den Container hart beenden (Exit 137). Das Image erbt
+# von php-fpm STOPSIGNAL SIGQUIT, deshalb auch QUIT. Docker schickt das Signal nur an PID 1,
+# deshalb beendet der trap auch den gerade laufenden Befehl. Die Befehle laufen im Hintergrund
+# mit `wait`, weil die Shell einen trap erst nach einem Vordergrundbefehl ausführt, `wait` aber
+# sofort unterbricht.
 kind=
-trap 'if [ -n "$kind" ]; then kill "$kind" 2>/dev/null || true; fi; exit 143' TERM INT
+beenden() {
+    if [ -n "$kind" ]; then kill "$kind" 2>/dev/null || true; fi
+    exit "$1"
+}
+trap 'beenden 130' INT
+trap 'beenden 131' QUIT
+trap 'beenden 143' TERM
 
 warten_auf() {
     "$@" &

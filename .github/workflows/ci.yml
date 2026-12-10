@@ -197,8 +197,11 @@ jobs:
           docker compose stop worker scheduler
           dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
           echo "docker compose stop worker scheduler: ${dauer_ms} ms"
+          # Nicht 137 (SIGKILL nach Ablauf der Wartezeit); STOPSIGNAL des Images ist SIGQUIT (Exit 131)
           for dienst in worker scheduler; do
-            test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q "$dienst")")" = 143
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q "$dienst")")
+            echo "$dienst: Exit $code"
+            test "$code" -ne 137
           done
           test "$dauer_ms" -lt 5000
           docker compose start worker scheduler
