@@ -47,6 +47,22 @@ docker_starten() {
     echo "Docker-Daemon startet nicht, siehe $geteilt_dir/dockerd.log" >&2
     exit 1
 }
+# Befehl bis zu dreimal versuchen, mit 15 s und 30 s Pause. Docker Hub antwortet bei
+# anonymen Pulls gelegentlich mit 429 (Too Many Requests); der nächste Versuch geht meist.
+mit_wiederholung() {
+    local versuch
+    for versuch in 1 2 3; do
+        if "$@"; then
+            return 0
+        fi
+        if [ "$versuch" -lt 3 ]; then
+            echo "Fehlgeschlagen (Versuch $versuch von 3), neuer Versuch in $((versuch * 15)) s: $1 $2" >&2
+            sleep $((versuch * 15))
+        fi
+    done
+    return 1
+}
+
 exec 9>"$geteilt_dir/dockerd.lock"
 flock 9
 docker_starten
@@ -76,7 +92,7 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
     if [ -s "$ca_bundle" ]; then
         build_args+=(--secret "id=ca,src=$ca_bundle")
     fi
-    docker build --network host --progress plain \
+    mit_wiederholung docker build --network host --progress plain \
         "${build_args[@]}" \
         --build-context php=docker/php \
         -t "$image" -f docker/check/Dockerfile docker/check
@@ -103,7 +119,7 @@ fi
 trap '"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
 
 echo "Starte Datenbank ($projekt)"
-"${compose[@]}" up -d --wait --quiet-pull db
+mit_wiederholung "${compose[@]}" up -d --wait --quiet-pull db
 CHECK_DB_PORT=$("${compose[@]}" port db 5432 | cut -d: -f2)
 export CHECK_DB_PORT
 
