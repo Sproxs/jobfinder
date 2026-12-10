@@ -31,3 +31,7 @@ when@test:
         # Handler, der immer scheitert, für tests/Messenger/WiederholungTest.php
         App\Tests\Messenger\ScheiterndeTestMessageHandler:
             autoconfigure: true
+        # Austauschbar in tests/Controller/EinstellungenControllerTest.php (ohne LLM_KEY_SCHLUESSEL)
+        App\Service\Llm\ApiKeyVerschluesselung:
+            autowire: true
+            public: true

@@ -19,7 +19,8 @@
 #   firewall                     ufw: nur 22, 80, 443 eingehend
 #   ssh-absichern                Anmeldung nur per Key, kein root
 #   deploy-key "<öffentlicher Key>"  Deploy-Key für GitHub Actions bei deploy eintragen (restrict)
-#   app-verzeichnis              /opt/jobfinder mit .env.local (Rechte 600) und erzeugten Secrets
+#   app-verzeichnis              /opt/jobfinder mit .env.local (Rechte 600) und erzeugten Secrets;
+#                                fehlende ergänzt es, vorhandene bleiben
 #   env-setzen                   KEY=WERT-Zeilen von stdin in /opt/jobfinder/.env.local übernehmen
 #   env-hat KEY                  Exit 0, wenn KEY in .env.local einen Wert hat
 #   ping-url-pruefen             Ping-URL von healthchecks.io von stdin prüfen (Exit 0: gültig);
@@ -325,11 +326,20 @@ env_wert() {
   printf '%s' "${zeile#*=}"
 }
 
-# Erzeugt KEY nur, wenn er fehlt: ein geändertes POSTGRES_PASSWORD passt nicht mehr zur Datenbank
+# Zufälliger Wert aus so vielen Bytes, base64 in einer Zeile (für LLM_KEY_SCHLUESSEL, 32 Byte)
+zufall_base64() {
+  head -c "$1" /dev/urandom | base64 -w 0
+}
+
+# Erzeugt KEY nur, wenn er fehlt: ein geändertes POSTGRES_PASSWORD passt nicht mehr zur Datenbank,
+# ein geänderter LLM_KEY_SCHLUESSEL nicht mehr zu den gespeicherten API-Keys. Format hex (Standard) oder base64.
 env_erzeugen() {
-  local key="$1" bytes="$2"
+  local key="$1" bytes="$2" format="${3:-hex}"
   if [[ -n "$(env_wert "$key" || true)" ]]; then
     ok "$key ist gesetzt"
+  elif [[ "$format" == base64 ]]; then
+    env_setzen "$key" "$(zufall_base64 "$bytes")"
+    neu "$key erzeugt"
   else
     env_setzen "$key" "$(zufall_hex "$bytes")"
     neu "$key erzeugt"
@@ -355,6 +365,9 @@ schritt_app_verzeichnis() {
   env_erzeugen APP_SECRET 32
   env_erzeugen POSTGRES_PASSWORD 32
   env_erzeugen REGISTRIERUNG_SETUP_TOKEN 24
+  # Server-Schlüssel für die eigenen API-Keys der Jobsuchenden (ADR 0006); bin/wizard-server.sh zeigt ihn
+  # nach dem Erzeugen einmal an (Passwortmanager, er liegt nicht im Backup)
+  env_erzeugen LLM_KEY_SCHLUESSEL 32 base64
 }
 
 # Prüft eine Ping-URL von healthchecks.io (#84): genau eine URL der Form https://hc-ping.com/<check-id>

@@ -79,6 +79,9 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 - **Datenschutzerklärung** unter `/datenschutz`, öffentlich (vom PO am 09.12.2026 freigegeben, #107). Google verlangt den Link für den Zustimmungsbildschirm des OAuth-Clients der Drive-Backups (§ 4.9). Sie nennt Verantwortlichen, Zweck, verarbeitete Daten, Empfänger und Dienste, die Nutzung von Google Drive (nur Scope `drive.file`, „Limited Use“), Speicherdauer, Rechte der Betroffenen und den Stand. Name, Anschrift und E-Mail des Verantwortlichen kommen aus der Konfiguration (§ 4.10); fehlt ein Wert, steht dort „noch nicht hinterlegt“. Jede Seite verlinkt sie im Fuß.
 - **Passwort:** mindestens 12 Zeichen, sonst keine Regeln. Gilt für Registrierung und Reset.
 - **Anmeldung** per E-Mail (Groß/Kleinschreibung egal). Alle Seiten außer Anmeldung, Registrierung und Datenschutzerklärung (`/datenschutz`) erfordern eine Anmeldung. Fehlversuche werden gedrosselt: höchstens 5 pro Minute je E-Mail und IP.
+- **Einstellungen** für jeden Jobsuchenden ([ADR 0006](adr/0006-eigener-api-key-pro-jobsuchendem.md)), jeweils nur für ihn selbst; jede Änderung ist ein POST mit CSRF-Token (ungültig → 403):
+  - **API-Key:** eingeben (Passwortfeld, nie vorbelegt), ersetzen und löschen. Vor dem Speichern prüft der Jobfinder den Key bei Anthropic (§ 4.6); lehnt Anthropic ab oder ist nicht erreichbar, wird nichts gespeichert. Höchstens 5 Prüfungen pro Stunde je Jobsuchendem, danach ein Hinweis statt einer Prüfung. Angezeigt werden nur „hinterlegt am …“ und die letzten 4 Zeichen, nie der Key. Ohne `LLM_KEY_SCHLUESSEL` (§ 4.10) lässt sich kein Key speichern und die Seite sagt es; lässt sich ein gespeicherter Key nicht entschlüsseln, bittet die Seite, ihn neu einzugeben. Weist Anthropic einen Key ab, zeigt die Seite das mit dem Zeitpunkt.
+  - **Tageslimit:** eigene Zahl der LLM-Calls pro Kalendertag, ganze Zahl ab 0 (0 = keine Calls), leer = Standard `LLM_TAGESLIMIT`, ohne Obergrenze; mit Hinweis auf das Ausgabenlimit in der Anthropic-Console.
 
 ### 4.2 Kandidatenprofil & Suchprofile
 
@@ -193,14 +196,15 @@ Output (JSON):
 - `konfidenz` ist `niedrig`, `mittel` oder `hoch`; `niedrig`, wenn nur ein Ausschnitt vorliegt (Alert-Mails, Adzuna)
 - `aus_text` wird **nur angezeigt** („aus Text“), nie gefiltert. Alle Angaben darin sind optional; `arbeitsmodell` nimmt die Werte aus dem Glossar, „unbekannt“ gilt als keine Angabe
 - **Prüfung der Antwort:** Score ganzzahlig 0–100, Begründung nicht leer, Pro/Contra als Listen, Konfidenz aus der Liste, Gehalt aus dem Text ganze Euro über 0 (min ≤ max), keine unbekannten Felder. Eine ungültige Antwort speichert keine Bewertung und wird geloggt (ohne die Antwort selbst); der Call zählt trotzdem für Tageslimit und Verbrauch
-- `app:bewerten [--email=…] [--sichtung=…] [--anzahl=…] [--zeigen]` bewertet Treffer ohne Bewertung von Hand, älteste zuerst, und hört bei erreichtem Tageslimit auf
+- `app:bewerten --email=… [--sichtung=…] [--anzahl=…] [--zeigen]` bewertet Treffer ohne Bewertung von Hand, älteste zuerst, und hört bei erreichtem Tageslimit auf; `--email` ist Pflicht, ein Bewerten für alle Jobsuchenden auf einmal gibt es nicht (ADR 0006, Q2)
 - **Wann bewertet wird:** Jeder neue Treffer automatisch einmal, fehlende Bewertungen holt der Scheduler stündlich nach (§ 3). Treffer bei „Verworfen“ und „Absage“ werden nicht bewertet. Ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet, es findet kein Call statt.
 - **Neu bewerten** nur per Button: pro Treffer in der Detailansicht oder „alle offenen neu bewerten“. Offen heißt Bewerbungsstand **Neu** oder **Interessant**. Vor dem Start nennt eine Rückfrage die Anzahl und das restliche Tageslimit; was über das Limit geht, wird am nächsten Tag nachgeholt. Bewertungen werden versioniert (Modell + Prompt-Version) und nie überschrieben; aktuell ist die neueste. Ohne Kandidatenprofil (oder mit leerem Lebenslauf) und ohne eingerichtetes LLM sind beide Buttons aus, mit Hinweis; bei „Verworfen“ und „Absage“ auch „Neu bewerten“ in der Detailansicht.
 - **Geändertes Kandidatenprofil:** Bewertungen veralten, wenn sich Lebenslauf oder Prioritäten ändern. Es wird trotzdem nicht automatisch neu bewertet. Die Trefferliste zeigt dann einen Hinweis „Kandidatenprofil seit X Bewertungen geändert“ mit dem Button „alle offenen neu bewerten“. X zählt die offenen Treffer (Neu, Interessant), deren aktuelle Bewertung älter ist als die letzte Änderung an Lebenslauf oder Prioritäten; ist X 0, fehlt der Hinweis. Speichern ohne Änderung an Lebenslauf und Prioritäten (z. B. nur der Wohnort) ändert nichts.
-- **Anbieter und Modell** ([ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)): Anthropic-API über das offizielle PHP-SDK `anthropic-ai/sdk`, hinter einem eigenen Interface; dazu `nyholm/psr7` als PSR-7-Implementierung für den HTTP-Client von Symfony, den das SDK nutzt (vom PO am 10.12.2026 freigegeben). Standard ist Claude Haiku 5.5 (`claude-haiku-5-5`), austauschbar über `LLM_MODELL` (z. B. `claude-sonnet-5-5`). Die Antwort kommt als strukturierte Ausgabe mit JSON-Schema. Der Key `ANTHROPIC_API_KEY` steht nur in `.env.local`. Kosten mit Haiku 5.5 grob 0,08 Cent pro Bewertung (Listenpreis Nov. 2026).
-- **Tageslimit:** `LLM_TAGESLIMIT` Calls pro Kalendertag (Europe/Berlin), Standard 300, für alle Zwecke zusammen (Bewerten, Vorausfüllen). Ist es erreicht, findet kein Call statt; Treffer bleiben „noch nicht bewertet“ und werden am nächsten Tag nachgeholt, nichts geht verloren. Zweite Sicherung ist ein Ausgabenlimit, das der PO in der Anthropic-Console setzt.
+- **Anbieter und Modell** ([ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)): Anthropic-API über das offizielle PHP-SDK `anthropic-ai/sdk`, hinter einem eigenen Interface; dazu `nyholm/psr7` als PSR-7-Implementierung für den HTTP-Client von Symfony, den das SDK nutzt (vom PO am 10.12.2026 freigegeben). Standard ist Claude Haiku 5.5 (`claude-haiku-5-5`), austauschbar über `LLM_MODELL` (z. B. `claude-sonnet-5-5`). Die Antwort kommt als strukturierte Ausgabe mit JSON-Schema. Kosten mit Haiku 5.5 grob 0,08 Cent pro Bewertung (Listenpreis Nov. 2026).
+- **Eigener API-Key** ([ADR 0006](adr/0006-eigener-api-key-pro-jobsuchendem.md)): Jeder Jobsuchende hinterlegt in den Einstellungen (§ 4.1) seinen eigenen Anthropic-API-Key; er wirkt nur für ihn, einen globalen Key gibt es nicht (auch nicht für den Admin). Ohne eigenen Key findet für ihn kein Call statt. Der Key steht nur verschlüsselt in der Datenbank (`sodium_crypto_secretbox` mit dem Server-Schlüssel `LLM_KEY_SCHLUESSEL`, jedes Speichern mit neuer Nonce), dazu „hinterlegt am“ und „ungültig seit“. Vor dem Speichern prüft ein kostenloser Abruf der Modellliste (`GET /v1/models`, kein Token-Verbrauch, zählt nicht ins Tageslimit) den Key. Meldet Anthropic später 401 oder 403, gilt der Key als ungültig (Zeitpunkt gespeichert): keine Calls mehr für diesen Jobsuchenden, bis er einen neuen hinterlegt, Hinweis in Trefferliste und Einstellungen; ein neu hinterlegter Key hebt das auf. Aufgebrauchtes Guthaben pausiert wie das Tageslimit bis zum nächsten Tag. Automatisch bewertet und nachgeholt werden nur Treffer, die nach dem Hinterlegen des aktuellen Keys entstanden sind; ältere Treffer ohne Bewertung bewertet der Jobsuchende per Knopf „ältere Treffer bewerten“. Wird der Key gelöscht, bleiben vorhandene Bewertungen sichtbar, es kommen nur keine neuen hinzu. Der Key steht in keiner Seite, keinem Log-Eintrag und keiner Fehlermeldung; das Log maskiert jedes Muster `sk-ant-…`. Das Modell bleibt global (`LLM_MODELL`).
+- **Tageslimit:** pro Jobsuchendem, Calls pro Kalendertag (Europe/Berlin) für alle Zwecke zusammen (Bewerten, Vorausfüllen). Jeder stellt es in den Einstellungen selbst ein (ganze Zahl ab 0, ohne Obergrenze); ohne eigene Angabe gilt `LLM_TAGESLIMIT` (Standard 300). Ist es erreicht, findet kein Call statt; Treffer bleiben „noch nicht bewertet“ und werden am nächsten Tag nachgeholt, nichts geht verloren. Zweite Sicherung ist ein Ausgabenlimit, das jeder Jobsuchende in seiner Anthropic-Console setzt.
 - **Verbrauch:** Jeder Call wird als `LlmVerbrauch` (Jobsuchender, Zweck, Modell, Input- und Output-Tokens, Zeitpunkt) protokolliert, auch wenn die Antwort danach unbrauchbar ist (abgelehnt, abgeschnitten, kein JSON); kam gar keine Antwort (Netz- oder HTTP-Fehler), mit 0 Tokens. Die Statusseite zeigt Calls und Tokens heute und in den letzten 30 Tagen (heute und die 29 Kalendertage davor) je Zweck, mit Limit und Modell; ohne Key „LLM nicht eingerichtet“. Eine Testanfrage (`app:llm:probe --email=…`) prüft die Anbindung.
-- **Datenschutz:** Lebenslauf und Prioritäten gehen bei jeder Bewertung an Anthropic. Für einen Nutzer vertretbar; ab dem zweiten Nutzer braucht es einen AVV (§ 7).
+- **Datenschutz:** Lebenslauf und Prioritäten gehen bei jeder Bewertung an Anthropic, und zwar über das eigene Anthropic-Konto des Jobsuchenden mit seinem eigenen API-Key. Den Rechtstext (Datenschutzerklärung, ob ein AVV nötig ist) klärt der PO selbst (§ 7).
 
 ### 4.7 Weboberfläche
 
@@ -214,7 +218,7 @@ Output (JSON):
 3. **Sichtungen:** gescheiterte Sichtungen noch ausgeschriebener Stellen, neueste zuerst, mit Filtergründen pro Suchprofil, Aktion „trotzdem aufnehmen“
    - Filter: Suchprofil, an dem die Stelle gescheitert ist
 4. **Stelle hinzufügen:** Text oder URL → vorausgefülltes Formular → bestätigen (§ 4.3); klappt der Abruf einer URL nicht, bietet die Seite das Einfügen als Text an
-5. **Suchprofile** inkl. Testlauf · **Kandidatenprofil** · **Einstellungen** (Tagesmail, Funkstille-Tage; für Admins: Registrierung offen/zu) · **Status** (Quellenläufe, Fehler, LLM-Verbrauch, letztes Backup, unverarbeitete Mails, laufende Version)
+5. **Suchprofile** inkl. Testlauf · **Kandidatenprofil** · **Einstellungen** (eigener API-Key und Tageslimit, Tagesmail, Funkstille-Tage; für Admins: Registrierung offen/zu) · **Status** (Quellenläufe, Fehler, LLM-Verbrauch, letztes Backup, unverarbeitete Mails, laufende Version)
 
 **Funkstille:** Hinweis bei „Beworben“ ohne Änderung seit X Tagen (Einstellung), kein eigener Stand.
 
@@ -232,16 +236,19 @@ Wöchentlicher `pg_dump` (komprimiertes Custom-Format) über den Scheduler (Stan
 - **Erreichbarkeit:** öffentlich per HTTPS unter der eigenen Domain `jobfinder-mk.de`, die DNS-Einträge (A und AAAA) liegen bei netcup (#71). Der VPS hat eine feste IP, deshalb reicht ein einmal gesetzter DNS-Eintrag. Caddy holt und erneuert das Zertifikat (Let's Encrypt) und leitet an `app` weiter; nur Caddy veröffentlicht Ports. Symfony übernimmt Client-IP, Schema und Host aus den `X-Forwarded-*`-Headern, aber nur von Adressen aus privaten Netzen (`TRUSTED_PROXIES`), also von Caddy; so stimmen https-URLs, sichere Cookies und die Drosselung je IP (Login, Setup-Token).
 - **Produktions-Image:** Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets im Image, `APP_ENV=prod`, kein eingebundener Projektordner. Die CI baut es und legt es bei jedem Push auf `main` in der GitHub Container Registry ab (Tag pro Commit).
 - **Deployment** ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)): Nach grüner CI auf `main` verbindet sich ein Workflow per SSH mit dem Server und ruft dort das Deploy-Skript auf: Dump vor dem Deploy (eigenes Namensmuster, die letzten 3 bleiben, zählt nicht zu den wöchentlichen Backups), Image ziehen, Migrations, `app`, `worker` und `scheduler` neu starten, Anmeldeseite prüfen. Scheitert ein Schritt, bricht es ab und der Workflow ist rot. Die Statusseite zeigt den laufenden Image-Tag und Commit. Rollback: das Skript mit einem älteren Image-Tag aufrufen; Migrations laufen dabei nicht zurück, dafür gibt es den Dump vor dem Deploy.
-- **Zugangsdaten:** Alle Secrets der App (`APP_SECRET`, Datenbank, Setup-Token, Drive, Ping-URL, `ANTHROPIC_API_KEY`) stehen nur in `.env.local` auf dem Server (Rechte 600). Ebenso nur dort stehen Name, Anschrift und E-Mail des Verantwortlichen für die Datenschutzerklärung (`DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL`), weil das Repo öffentlich ist; `.env` hat dafür leere Platzhalter. Die Check-ID der Ping-URL wird in jedem Log-Eintrag maskiert. GitHub kennt nur den SSH-Zugang für das Deployment.
+- **Zugangsdaten:** Alle Secrets der App (`APP_SECRET`, Datenbank, Setup-Token, Drive, Ping-URL, `LLM_KEY_SCHLUESSEL`) stehen nur in `.env.local` auf dem Server (Rechte 600). `LLM_KEY_SCHLUESSEL` (32 Byte, base64) verschlüsselt die eigenen API-Keys der Jobsuchenden in der Datenbank ([ADR 0006](adr/0006-eigener-api-key-pro-jobsuchendem.md)); er ist unabhängig von `APP_SECRET`. Der Server-Wizard erzeugt ihn bei der Einrichtung, ergänzt ihn auf einem bestehenden Server, ohne einen vorhandenen zu überschreiben, und zeigt ihn dabei einmal mit dem Hinweis, ihn im Passwortmanager zu sichern; er liegt nicht im Backup. Geht er verloren, geben alle ihren Key neu ein. Einen Wechsel des Schlüssels gibt es nicht. Die API-Keys der Jobsuchenden stehen nicht in `.env.local`, sondern nur verschlüsselt in der Datenbank. Ebenso nur dort stehen Name, Anschrift und E-Mail des Verantwortlichen für die Datenschutzerklärung (`DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL`), weil das Repo öffentlich ist; `.env` hat dafür leere Platzhalter. Die Check-ID der Ping-URL wird in jedem Log-Eintrag maskiert. GitHub kennt nur den SSH-Zugang für das Deployment.
 - **Überwachung:** Die Statusseite bleibt die Übersicht. Zusätzlich pingt der Heartbeat (alle 5 Minuten) eine URL bei healthchecks.io; bleibt der Ping aus, schickt healthchecks.io eine Mail. Ohne Ping-URL wird nicht gepingt.
-- **Aufgaben des Betreibers** (VPS bestellen, DNS, Drive-Zugang, healthchecks.io, Anthropic-Konto mit Ausgabenlimit, Secrets) sind eigene Tickets mit Label `po`; mehrstufige Einrichtungen führt ein Wizard-Skript im Repo.
+- **Aufgaben des Betreibers** (VPS bestellen, DNS, Drive-Zugang, healthchecks.io, Secrets) sind eigene Tickets mit Label `po`; mehrstufige Einrichtungen führt ein Wizard-Skript im Repo.
 
 ## 5. Datenmodell (Doctrine)
 
 ```
 Jobsuchender     (id, email, passwort, ist_admin, wohnort_label, wohnort_lat, wohnort_lon,
+                  api_key_verschluesselt, api_key_hinterlegt_am, api_key_ungueltig_seit, tageslimit,
                   tagesmail_aktiv, tagesmail_uhrzeit, tagesmail_min_score,
                   funkstille_tage, letzte_tagesmail_am, registriert_am)
+                                              -- api_key_verschluesselt: eigener API-Key, nur verschlüsselt
+                                              -- (ADR 0006); tageslimit null = Standard LLM_TAGESLIMIT
 
 Einstellung      (schluessel, wert)          -- u. a. registrierung_offen
 
@@ -328,8 +335,9 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Nominatim-Limit (1 Anfrage/s) | Cache, Geocoding asynchron im Worker |
 | Mail-Layouts ändern sich | Parser pro Anbieter, Liste „unverarbeitet“ |
 | Bewertungen veralten | Datum sichtbar, Hinweis bei geändertem Kandidatenprofil, „alle offenen neu bewerten“ |
-| LLM-Kosten laufen aus dem Ruder | Kleines Modell als Standard, Tageslimit im Jobfinder, Ausgabenlimit in der Anthropic-Console, Verbrauch auf der Statusseite |
-| Lebenslauf und Prioritäten gehen an den LLM-Anbieter | Für einen Nutzer vertretbar ([ADR 0005](adr/0005-bewertung-ueber-die-anthropic-api.md)); ab dem zweiten Nutzer AVV (siehe unten) |
+| LLM-Kosten laufen aus dem Ruder | Kleines Modell als Standard, eigener API-Key je Jobsuchendem (jeder trägt seine Kosten), eigenes Tageslimit im Jobfinder, Ausgabenlimit in der eigenen Anthropic-Console, Verbrauch auf der Statusseite |
+| Lebenslauf und Prioritäten gehen an den LLM-Anbieter | Über das eigene Anthropic-Konto des Jobsuchenden ([ADR 0006](adr/0006-eigener-api-key-pro-jobsuchendem.md)). **Offene Frage:** Welcher Rechtstext und ob ein AVV dafür nötig ist, klärt der PO selbst |
+| Server-Schlüssel `LLM_KEY_SCHLUESSEL` geht verloren oder passt nach einer Wiederherstellung nicht | Im Passwortmanager des Betreibers sichern (der Wizard zeigt ihn einmal); ein nicht entschlüsselbarer Key gilt als „neu eingeben“ |
 | „Stelle per URL“ lässt den Server fremde Adressen abrufen (Anfragen ins interne Netz) | Nur `http`/`https`, keine privaten, lokalen oder Link-local-Adressen, auch nicht nach DNS-Auflösung oder Weiterleitung; höchstens 2 MB und 10 s |
 | Offene Registrierung bei öffentlichem Hosting | Setup-Token für die erste Registrierung; schließt sich nach dem ersten Nutzer automatisch; Admin-Schalter |
 | Backups auf demselben Rechner | Zusätzlich verschlüsselt in Google Drive |
@@ -337,11 +345,13 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Automatisches Deployment bringt fehlerhaften Code online | Nur nach grüner CI und Prüfung des PRs; Dump vor jedem Deploy; Rollback per Image-Tag |
 | Server ist öffentlich erreichbar | Nur Caddy offen, SSH nur per Key, automatische Sicherheitsupdates, Login-Drosselung |
 | Ausfall fällt erst spät auf | Heartbeat-Ping an healthchecks.io mit Mail |
-| Datenschutz bei mehreren Nutzern | Ab dem zweiten Nutzer: Verschlüsselung sensibler Felder, Löschfunktion, AVV mit LLM-Anbieter |
+| Datenschutz bei mehreren Nutzern | Ab dem zweiten Nutzer: Verschlüsselung sensibler Felder, Löschfunktion; LLM-Calls über das eigene Konto jedes Jobsuchenden (ADR 0006), Rechtstext klärt der PO |
 
 ## 8. Noch zu klären
 
-Nichts. Vom PO am 29.11.2026 entschieden:
+Nur die offene Frage zum Datenschutz bei der Bewertung (§ 7): Rechtstext und ob ein AVV nötig ist, klärt der PO selbst (ADR 0006, Q1).
+
+Vom PO am 29.11.2026 entschieden:
 
 - Startwert der Funkstille-Tage: 14 (änderbar in den Einstellungen). Wohnort, Umkreis, Keywords und Mindestgehalt trägt der Jobsuchende selbst ein.
 - Hosting auf einem eigenen VPS, externes Backup-Ziel Google Drive (§ 4.9)
@@ -377,3 +387,8 @@ Vom PO am 09.12.2026 für M4 entschieden (#86; § 2, § 3, § 4.3, § 4.4, § 4.
 Vom PO am 10.12.2026 entschieden (#87, PR #112; § 4.6, ADR 0005):
 
 - `nyholm/psr7` als zusätzliche Produktions-Abhängigkeit: PSR-7-Implementierung für den HTTP-Client von Symfony (`Psr18Client`), über den das SDK `anthropic-ai/sdk` seine Anfragen schickt
+
+Vom PO am 10.12.2026 entschieden (#117, #118, #119; § 4.1, § 4.6, § 4.10, § 5, § 7, [ADR 0006](adr/0006-eigener-api-key-pro-jobsuchendem.md)):
+
+- **K1–K8:** eigener API-Key pro Jobsuchendem, verschlüsselt mit `sodium_crypto_secretbox` und `LLM_KEY_SCHLUESSEL`; kein globaler `ANTHROPIC_API_KEY` mehr; Tageslimit pro Jobsuchendem mit `LLM_TAGESLIMIT` als Standard; Prüfung beim Speichern über die kostenlose Modellliste; ein mit 401/403 abgewiesener Key gilt als ungültig; Modell bleibt global; automatisch bewertet werden nur Treffer nach dem Hinterlegen; Anzeige nur „hinterlegt am …“ und die letzten 4 Zeichen
+- **Q1–Q7:** Rechtstext klärt der PO selbst; `app:bewerten` und `app:llm:probe` immer mit `--email`; keine Obergrenze für das eigene Tageslimit; zwei Knöpfe „ältere Treffer bewerten“ und „alle offenen neu bewerten“; nach dem Löschen bleiben Bewertungen sichtbar; der Wizard zeigt `LLM_KEY_SCHLUESSEL` einmal; höchstens 5 Key-Prüfungen pro Stunde je Jobsuchendem

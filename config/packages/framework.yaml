@@ -18,6 +18,11 @@ framework:
             policy: fixed_window
             limit: 5
             interval: '1 minute'
+        # Prüfungen eines eigenen API-Keys bei Anthropic: 5 pro Stunde je Jobsuchendem (ADR 0006, Q7)
+        api_key_pruefung:
+            policy: fixed_window
+            limit: 5
+            interval: '1 hour'
 
     #esi: true
     #fragments: true

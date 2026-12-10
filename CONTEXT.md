@@ -72,6 +72,10 @@ _Avoid_: Anreicherung, Analyse, Scoring
 Zahl von 0–100 in einer Bewertung, die angibt, wie gut eine Stelle zum Kandidatenprofil passt. Genau einer pro Treffer, unabhängig davon, über wie viele Suchprofile die Stelle gefunden wurde.
 _Avoid_: Match-Score, Rating, Relevanz
 
+**API-Key**:
+Der eigene Schlüssel des Jobsuchenden für sein Anthropic-Konto, über das seine Treffer bewertet werden. Er wirkt nur für ihn, steht nur verschlüsselt im Jobfinder und wird nie wieder angezeigt, nur wann er hinterlegt wurde und seine letzten 4 Zeichen. Gespeichert wird er erst, wenn Anthropic ihn bei der Prüfung annimmt; weist Anthropic ihn später ab, gilt er als ungültig, bis der Jobsuchende einen neuen hinterlegt.
+_Avoid_: Token, Schlüssel (für diesen Key), Zugangsdaten
+
 **Tagesmail**:
 Tägliche Zusammenfassung der Treffer, die seit der letzten Tagesmail neu zu Treffern geworden sind, unabhängig davon, wann die Anzeige veröffentlicht wurde. Jeder Treffer steht höchstens einmal in einer Tagesmail.
 _Avoid_: Digest, Newsletter, Benachrichtigung

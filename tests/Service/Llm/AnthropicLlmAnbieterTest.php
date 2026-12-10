@@ -22,6 +22,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 final class AnthropicLlmAnbieterTest extends TestCase
 {
     public const string KEY = 'sk-ant-api03-testkey-0123456789abcdefghijklmnopqrstuvwxyz';
+    public const string ANDERER_KEY = 'sk-ant-api03-eigener-key-9876543210zyxwvutsrqponmlkjihgfedcba';
 
     public function testSchicktSystempromptEingabeSchemaUndModellUndLiestDieAntwort(): void
     {
@@ -187,6 +188,56 @@ final class AnthropicLlmAnbieterTest extends TestCase
         self::assertStringContainsString('invalid x-api-key ***', $fehler->getMessage());
     }
 
+    public function testKeyPruefenFragtDieModelllisteMitDemGeprueftenKeyAb(): void
+    {
+        /** @var list<array{methode: string, url: string, optionen: array<string, mixed>}> $anfragen */
+        $anfragen = [];
+        $http = new MockHttpClient(
+            /** @param array<string, mixed> $optionen */
+            static function (string $methode, string $url, array $optionen) use (&$anfragen): MockResponse {
+                $anfragen[] = ['methode' => $methode, 'url' => $url, 'optionen' => $optionen];
+
+                return self::modellliste();
+            },
+        );
+        // Der Key aus der Umgebung ist ein anderer als der geprüfte, und ohne ihn geht die Prüfung trotzdem
+        $anbieter = new AnthropicLlmAnbieter($http, '', 'claude-haiku-5-5', 0);
+
+        $anbieter->keyPruefen(self::ANDERER_KEY);
+
+        self::assertCount(1, $anfragen);
+        self::assertSame('GET', $anfragen[0]['methode']);
+        self::assertStringStartsWith('https://api.anthropic.com/v1/models', $anfragen[0]['url']);
+        $header = $anfragen[0]['optionen']['headers'] ?? [];
+        self::assertIsArray($header);
+        $header = implode("\n", array_map(static fn (mixed $zeile): string => \is_string($zeile) ? $zeile : '', $header));
+        self::assertStringContainsString(self::ANDERER_KEY, $header, 'geprüft wird der eingegebene Key');
+    }
+
+    /**
+     * @return iterable<string, array{MockResponse, LlmFehlergrund}>
+     */
+    public static function abgelehnteKeys(): iterable
+    {
+        yield 'Key ungültig' => [self::fehlerantwort(401, 'authentication_error', 'invalid x-api-key '.self::ANDERER_KEY), LlmFehlergrund::Zugang];
+        yield 'keine Berechtigung' => [self::fehlerantwort(403, 'permission_error', 'Your API key does not have permission'), LlmFehlergrund::Zugang];
+        yield 'überlastet' => [self::fehlerantwort(529, 'overloaded_error', 'Overloaded'), LlmFehlergrund::Serverfehler];
+        yield 'nicht erreichbar' => [new MockResponse('', ['error' => 'Could not resolve host: api.anthropic.com']), LlmFehlergrund::Netz];
+    }
+
+    #[DataProvider('abgelehnteKeys')]
+    public function testKeyPruefenMeldetAblehnungUndNichterreichbarkeitOhneDenKey(MockResponse $antwort, LlmFehlergrund $grund): void
+    {
+        try {
+            $this->anbieter(new MockHttpClient($antwort))->keyPruefen(self::ANDERER_KEY);
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler $fehler) {
+            self::assertSame($grund, $fehler->grund);
+            self::assertStringNotContainsString(self::ANDERER_KEY, $fehler->getMessage());
+            self::assertNull($fehler->getPrevious(), 'die Exception des SDK trägt die Anfrage samt Key');
+        }
+    }
+
     private function anbieter(MockHttpClient $http, int $wiederholungen = 0): AnthropicLlmAnbieter
     {
         return new AnthropicLlmAnbieter($http, self::KEY, 'claude-haiku-5-5', $wiederholungen);
@@ -229,6 +280,24 @@ final class AnthropicLlmAnbieterTest extends TestCase
             'stop_reason' => $stopReason,
             'stop_sequence' => null,
             'usage' => ['input_tokens' => $inputTokens, 'output_tokens' => $outputTokens],
+        ], \JSON_THROW_ON_ERROR), ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']]);
+    }
+
+    /**
+     * Antwort der Models-API (`GET /v1/models`) mit einem Modell, im dokumentierten Format.
+     */
+    public static function modellliste(): MockResponse
+    {
+        return new MockResponse(json_encode([
+            'data' => [[
+                'type' => 'model',
+                'id' => 'claude-haiku-5-5',
+                'display_name' => 'Claude Haiku 5.5',
+                'created_at' => '2026-11-01T00:00:00Z',
+            ]],
+            'has_more' => true,
+            'first_id' => 'claude-haiku-5-5',
+            'last_id' => 'claude-haiku-5-5',
         ], \JSON_THROW_ON_ERROR), ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']]);
     }
 

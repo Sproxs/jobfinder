@@ -25,6 +25,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * ein LlmFehler. HTTP läuft über den HTTP-Client von Symfony (PSR-18), damit Timeouts greifen und Tests ohne
  * Netz auskommen.
  *
+ * Vor dem Speichern eines eigenen API-Keys prüft keyPruefen() ihn mit der kostenlosen Modellliste (ADR 0006, K4).
+ *
  * Der API-Key steht nur im Header der Anfrage. Fehlermeldungen entstehen hier aus HTTP-Status, Fehlertyp und
  * Meldung des Anbieters; Exceptions des SDK (die die Anfrage samt Header tragen) werden nicht weitergereicht.
  */
@@ -38,6 +40,9 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
 
     /** Höchstdauer einer einzelnen HTTP-Anfrage in Sekunden */
     private const float TIMEOUT_SEKUNDEN = 120.0;
+
+    /** Höchstdauer der Key-Prüfung beim Speichern; der Jobsuchende wartet darauf */
+    private const float PRUEF_TIMEOUT_SEKUNDEN = 15.0;
 
     private readonly string $apiKey;
     private readonly string $modell;
@@ -81,17 +86,41 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
                 system: $anfrage->systemprompt,
             );
         } catch (APIConnectionException $e) {
-            throw new LlmFehler(LlmFehlergrund::Netz, $this->ohneKey($e->getMessage()));
+            throw new LlmFehler(LlmFehlergrund::Netz, $this->ohneKey($e->getMessage(), $this->apiKey));
         } catch (APIStatusException $e) {
-            throw $this->httpFehler($e);
+            throw $this->httpFehler($e, $this->apiKey);
         } catch (APIException $e) {
-            throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $this->ohneKey($e->getMessage()));
+            throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $this->ohneKey($e->getMessage(), $this->apiKey));
         } catch (AnthropicException|\UnexpectedValueException|\TypeError $e) {
             // z. B. eine Antwort, die das SDK nicht als Nachricht lesen kann
             throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $e::class);
         }
 
         return $this->antwort($nachricht);
+    }
+
+    /**
+     * Ruft die kostenlose Modellliste (`GET /v1/models`) mit dem zu prüfenden Key ab (K4). Nur der HTTP-Status
+     * zählt; den Inhalt der Liste braucht es nicht.
+     */
+    public function keyPruefen(#[\SensitiveParameter] string $apiKey): void
+    {
+        $apiKey = trim($apiKey);
+        if ('' === $apiKey) {
+            throw new LlmFehler(LlmFehlergrund::Zugang, 'leerer API-Key');
+        }
+
+        try {
+            $this->neuerClient($apiKey, self::PRUEF_TIMEOUT_SEKUNDEN)->models->raw->list(['limit' => 1]);
+        } catch (APIConnectionException $e) {
+            throw new LlmFehler(LlmFehlergrund::Netz, $this->ohneKey($e->getMessage(), $apiKey));
+        } catch (APIStatusException $e) {
+            throw $this->httpFehler($e, $apiKey);
+        } catch (APIException $e) {
+            throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $this->ohneKey($e->getMessage(), $apiKey));
+        } catch (AnthropicException|\UnexpectedValueException|\TypeError $e) {
+            throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $e::class);
+        }
     }
 
     private function antwort(Message $nachricht): LlmAntwort
@@ -134,7 +163,7 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
         return new LlmAntwort($objekt, $verbrauch);
     }
 
-    private function httpFehler(APIStatusException $e): LlmFehler
+    private function httpFehler(APIStatusException $e, #[\SensitiveParameter] string $apiKey): LlmFehler
     {
         $status = $e->status ?? 0;
         $grund = match (true) {
@@ -154,38 +183,40 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
             $einzelheiten .= ' – '.$meldung;
         }
 
-        return new LlmFehler($grund, $this->ohneKey($einzelheiten));
+        return new LlmFehler($grund, $this->ohneKey($einzelheiten, $apiKey));
     }
 
     /**
      * Sicherheitsnetz: Sollte der Anbieter den Key je in einer Meldung wiederholen, fliegt er hier raus.
      */
-    private function ohneKey(string $text): string
+    private function ohneKey(string $text, #[\SensitiveParameter] string $apiKey): string
     {
-        return str_replace($this->apiKey, '***', $text);
+        return '' === $apiKey ? $text : str_replace($apiKey, '***', $text);
     }
 
     private function client(): Client
     {
-        if (null === $this->client) {
-            $psr18 = new Psr18Client($this->httpClient->withOptions([
-                'timeout' => self::TIMEOUT_SEKUNDEN,
-                'max_duration' => self::TIMEOUT_SEKUNDEN,
-            ]));
-            $this->client = new Client(
-                apiKey: $this->apiKey,
-                baseUrl: self::API_URL,
-                requestOptions: RequestOptions::with(
-                    maxRetries: $this->wiederholungen,
-                    transporter: $psr18,
-                    uriFactory: $psr18,
-                    streamFactory: $psr18,
-                    requestFactory: $psr18,
-                ),
-                openTelemetry: false,
-            );
-        }
+        return $this->client ??= $this->neuerClient($this->apiKey, self::TIMEOUT_SEKUNDEN);
+    }
 
-        return $this->client;
+    private function neuerClient(#[\SensitiveParameter] string $apiKey, float $timeout): Client
+    {
+        $psr18 = new Psr18Client($this->httpClient->withOptions([
+            'timeout' => $timeout,
+            'max_duration' => $timeout,
+        ]));
+
+        return new Client(
+            apiKey: $apiKey,
+            baseUrl: self::API_URL,
+            requestOptions: RequestOptions::with(
+                maxRetries: $this->wiederholungen,
+                transporter: $psr18,
+                uriFactory: $psr18,
+                streamFactory: $psr18,
+                requestFactory: $psr18,
+            ),
+            openTelemetry: false,
+        );
     }
 }

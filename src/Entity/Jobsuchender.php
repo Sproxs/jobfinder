@@ -11,8 +11,8 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
- * Ein angemeldeter Nutzer des Jobfinders. Weitere Felder aus dem Datenmodell
- * (Tagesmail, Funkstille) kommen mit den Tickets, die sie brauchen.
+ * Ein angemeldeter Nutzer des Jobfinders, mit eigenem API-Key und Tageslimit für die Bewertung (ADR 0006).
+ * Weitere Felder aus dem Datenmodell (Tagesmail, Funkstille) kommen mit den Tickets, die sie brauchen.
  */
 #[ORM\Entity(repositoryClass: JobsuchenderRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_jobsuchender_email', columns: ['email'])]
@@ -46,6 +46,24 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(nullable: true)]
     private ?float $wohnortLon = null;
+
+    /**
+     * Eigener Anthropic-API-Key, nur verschlüsselt (ADR 0006, K1): base64(Nonce ‖ Geheimtext) aus
+     * ApiKeyVerschluesselung. Steht nicht im Session-Speicher (siehe __serialize()).
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $apiKeyVerschluesselt = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $apiKeyHinterlegtAm = null;
+
+    /** Seit wann Anthropic den Key mit 401/403 abweist (K5); null = nicht als ungültig gemeldet */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $apiKeyUngueltigSeit = null;
+
+    /** Eigenes Tageslimit für LLM-Calls (K3); null = Standard LLM_TAGESLIMIT, 0 = keine Calls */
+    #[ORM\Column(nullable: true)]
+    private ?int $tageslimit = null;
 
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
@@ -126,6 +144,66 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
         $this->wohnortLon = null === $label ? null : $lon;
     }
 
+    public function getApiKeyVerschluesselt(): ?string
+    {
+        return $this->apiKeyVerschluesselt;
+    }
+
+    public function getApiKeyHinterlegtAm(): ?\DateTimeImmutable
+    {
+        return $this->apiKeyHinterlegtAm;
+    }
+
+    public function getApiKeyUngueltigSeit(): ?\DateTimeImmutable
+    {
+        return $this->apiKeyUngueltigSeit;
+    }
+
+    /**
+     * Hinterlegt einen (neuen) Key; ein neuer Key ist nicht mehr „ungültig“.
+     */
+    public function apiKeyHinterlegen(string $verschluesselt, \DateTimeImmutable $am): void
+    {
+        $this->apiKeyVerschluesselt = $verschluesselt;
+        $this->apiKeyHinterlegtAm = $am;
+        $this->apiKeyUngueltigSeit = null;
+    }
+
+    public function apiKeyLoeschen(): void
+    {
+        $this->apiKeyVerschluesselt = null;
+        $this->apiKeyHinterlegtAm = null;
+        $this->apiKeyUngueltigSeit = null;
+    }
+
+    /**
+     * Anthropic hat den Key mit 401/403 abgewiesen (K5). Ohne Key gibt es nichts zu markieren; ein früherer
+     * Zeitpunkt bleibt stehen.
+     */
+    public function apiKeyUngueltigMarkieren(\DateTimeImmutable $seit): void
+    {
+        if (null === $this->apiKeyVerschluesselt || null !== $this->apiKeyUngueltigSeit) {
+            return;
+        }
+        $this->apiKeyUngueltigSeit = $seit;
+    }
+
+    public function getTageslimit(): ?int
+    {
+        return $this->tageslimit;
+    }
+
+    /**
+     * @param int|null $tageslimit ganze Zahl ab 0, null = Standard LLM_TAGESLIMIT
+     */
+    public function setTageslimit(?int $tageslimit): void
+    {
+        if (null !== $tageslimit && $tageslimit < 0) {
+            throw new \InvalidArgumentException('Das Tageslimit ist eine ganze Zahl ab 0.');
+        }
+        $this->tageslimit = $tageslimit;
+    }
+
     /**
      * @return non-empty-string
      */
@@ -147,7 +225,8 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     }
 
     /**
-     * Im Session-Speicher steht nur ein Hash des Passwort-Hashes (Empfehlung von Symfony 7.3+).
+     * Im Session-Speicher steht nur ein Hash des Passwort-Hashes (Empfehlung von Symfony 7.3+) und kein API-Key,
+     * auch nicht verschlüsselt; bei jeder Anfrage lädt Symfony den Jobsuchenden ohnehin neu aus der Datenbank.
      *
      * @return array<string, mixed>
      */
@@ -156,6 +235,7 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
         /** @var array<string, mixed> $daten */
         $daten = (array) $this;
         $daten["\0".self::class."\0passwort"] = hash('crc32c', $this->passwort);
+        $daten["\0".self::class."\0apiKeyVerschluesselt"] = null;
 
         return $daten;
     }

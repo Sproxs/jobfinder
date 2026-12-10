@@ -406,9 +406,22 @@ else
   confirm "Trotzdem weiter? (Der Start in Stage 9 klappt erst mit richtigem DNS.)" || exit 1
 fi
 
-say "Jetzt $APP_DIR mit compose.prod.yaml und .env.local (Rechte 600). APP_SECRET, Datenbank-Passwort"
-say "und Setup-Token entstehen auf dem Server und bleiben bei einem neuen Lauf, wie sie sind."
-einrichten app-verzeichnis
+say "Jetzt $APP_DIR mit compose.prod.yaml und .env.local (Rechte 600). APP_SECRET, Datenbank-Passwort,"
+say "Setup-Token und LLM_KEY_SCHLUESSEL entstehen auf dem Server und bleiben bei einem neuen Lauf, wie sie"
+say "sind; fehlt einer (z. B. auf einem älteren Server), wird er ergänzt."
+app_verzeichnis_ausgabe=$(einrichten app-verzeichnis)
+printf '%s\n' "$app_verzeichnis_ausgabe"
+# Nur direkt nach dem Erzeugen zeigen, also genau einmal (ADR 0006, Q6)
+if grep -q 'LLM_KEY_SCHLUESSEL erzeugt' <<<"$app_verzeichnis_ausgabe"; then
+  llm_key_schluessel=$(fern "grep '^LLM_KEY_SCHLUESSEL=' $APP_DIR/.env.local | cut -d= -f2-")
+  printf '\n'
+  say "Neu erzeugt: LLM_KEY_SCHLUESSEL. Damit stehen die API-Keys der Jobsuchenden verschlüsselt in der"
+  say "Datenbank. Er liegt NICHT im Backup: Geht er verloren, muss jeder seinen API-Key neu eingeben."
+  printf '\n      %s%s%s\n\n' "$BOLD" "$llm_key_schluessel" "$RESET"
+  step 'Speichere ihn jetzt im Passwortmanager (Eintrag „Jobfinder: Server“). Der Wizard zeigt ihn nicht noch einmal.'
+  unset llm_key_schluessel
+  pause "Gesichert? Weiter mit Enter."
+fi
 printf 'JOBFINDER_DOMAIN=%s\n' "$JOBFINDER_DOMAIN" | einrichten env-setzen
 fern_daten "cat > $APP_DIR/compose.prod.yaml" < compose.prod.yaml
 # Für Rollbacks von Hand; das Deployment bringt bei jedem Lauf die aktuelle Fassung mit

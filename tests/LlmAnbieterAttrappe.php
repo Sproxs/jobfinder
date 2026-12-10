@@ -11,13 +11,17 @@ use App\Service\Llm\LlmFehler;
 use App\Service\Llm\Tokenverbrauch;
 
 /**
- * LLM ohne Netz: merkt sich jede Anfrage und antwortet mit festen Daten oder wirft einen vorgegebenen Fehler. Für
- * Tests mit Laufzeit kann bei jeder Anfrage eine Funktion laufen (z. B. eine MockClock weiterstellen).
+ * LLM ohne Netz: merkt sich jede Anfrage und jeden geprüften Key und antwortet mit festen Daten oder wirft einen
+ * vorgegebenen Fehler. Für Tests mit Laufzeit kann bei jeder Anfrage eine Funktion laufen (z. B. eine MockClock
+ * weiterstellen).
  */
 final class LlmAnbieterAttrappe implements LlmAnbieter
 {
     /** @var list<LlmAnfrage> */
     public array $anfragen = [];
+
+    /** @var list<string> Keys, die keyPruefen() geprüft hat */
+    public array $gepruefteKeys = [];
 
     /**
      * @param array<string, mixed> $daten
@@ -31,6 +35,8 @@ final class LlmAnbieterAttrappe implements LlmAnbieter
         public ?LlmFehler $fehler = null,
         /** Läuft bei jeder Anfrage, z. B. um eine Uhr weiterzustellen */
         public ?\Closure $beiAnfrage = null,
+        /** Fehler, den keyPruefen() wirft; null = Key gilt als gültig */
+        public ?LlmFehler $pruefFehler = null,
     ) {
     }
 
@@ -55,5 +61,13 @@ final class LlmAnbieterAttrappe implements LlmAnbieter
         }
 
         return new LlmAntwort($this->daten, new Tokenverbrauch($this->modell, $this->inputTokens, $this->outputTokens));
+    }
+
+    public function keyPruefen(#[\SensitiveParameter] string $apiKey): void
+    {
+        $this->gepruefteKeys[] = $apiKey;
+        if (null !== $this->pruefFehler) {
+            throw $this->pruefFehler;
+        }
     }
 }
