@@ -229,7 +229,9 @@ jobs:
           rm .env.local
 
       - name: composer check im Container
-        # Nur auf main: Auf PRs prüft der Job „composer check“ dasselbe direkt auf dem Runner
+        # Nur auf main. Auf PRs läuft composer check nur im Job „composer check“ auf dem Runner
+        # (setup-php statt Image, Postgres-Service statt Compose-db); Abweichungen des Images fallen
+        # erst hier auf main auf und blockieren dann „Image in die Registry“ (PROGRESS.md, Bekannte Lücken).
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker compose exec -T -u www-data app composer check
 
