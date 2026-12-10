@@ -8,38 +8,35 @@ use App\Message\BewertungenNachholen;
 use App\Repository\SichtungRepository;
 use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsausgang;
+use App\Service\Bewertung\VoruebergehenderBewertungsfehler;
 use App\Service\Llm\Llm;
 use App\Service\Llm\TageslimitErreicht;
-use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Stündliches Nachholen (Konzept § 3 „Bewerten und Nachholen“): bewertet Treffer ohne Bewertung aller
  * Jobsuchenden, älteste zuerst und nicht bei „Verworfen“ und „Absage“, solange das Tageslimit reicht. So werden die
  * Treffer aus der Zeit vor M4 bewertet und die, die am Limit oder an einem Fehler hängen geblieben sind.
  *
- * Der Lauf endet ohne Fehler, auch bei erreichtem Tageslimit; was offen bleibt, holt der nächste nach. Eine
- * ungültige oder unbrauchbare Antwort betrifft nur diesen Treffer, es geht mit dem nächsten weiter. Bei einem
- * vorübergehenden Fehler des Anbieters und bei einem Fehler, der jeden Call trifft (Zugang, Anfrage), endet der Lauf,
- * damit ein Ausfall oder ein falscher Key nicht das Tageslimit aufbraucht.
+ * Jede Message bewertet den ältesten Treffer ohne Bewertung hinter dem zuletzt versuchten und schickt dann eine
+ * neue für den nächsten an den Worker. Ein Treffer, der ohne Bewertung bleibt, hält die übrigen also nicht auf, und
+ * Heartbeat, Quellenläufe und neue Treffer kommen zwischen zwei Calls an die Reihe, statt auf das ganze Nachholen
+ * zu warten.
  *
- * Es gibt nur einen Worker: Damit Heartbeat, BA-Lauf und neue Treffer nicht lange warten, startet der Lauf nach
- * ZEITBUDGET_SEKUNDEN keinen weiteren Call mehr. Ein laufender Call wird nicht abgebrochen; mit Timeout und
- * Wiederholungen des SDK (bis zu 3 × 120 s) belegt der Lauf den Worker also höchstens rund 11 Minuten, weniger als
- * die 15 Minuten, nach denen die Statusseite den Heartbeat als überfällig zeigt.
+ * Bei erreichtem Tageslimit, ohne eingerichtetes LLM und ohne weiteren Treffer endet das Nachholen ohne Fehler.
+ * Wie beim Bewerten einzelner Treffer wirft ein vorübergehender Fehler des Anbieters VoruebergehenderBewertungsfehler,
+ * damit der Messenger diesen Schritt wiederholt; jeder andere Fehler betrifft nur diesen Treffer und wird geloggt.
  */
 #[AsMessageHandler]
 final readonly class BewertungenNachholenMessageHandler
 {
-    /** Nach so vielen Sekunden startet ein Lauf keinen weiteren Call; den Rest holt die nächste Stunde nach */
-    public const int ZEITBUDGET_SEKUNDEN = 300;
-
     public function __construct(
         private SichtungRepository $sichtungen,
         private Llm $llm,
         private Bewerten $bewerten,
-        private ClockInterface $uhr,
+        private MessageBusInterface $bus,
         private LoggerInterface $logger,
     ) {
     }
@@ -47,53 +44,43 @@ final readonly class BewertungenNachholenMessageHandler
     public function __invoke(BewertungenNachholen $nachricht): void
     {
         if (!$this->llm->istEingerichtet()) {
-            $this->logger->info('Bewertungen nachholen übersprungen: LLM nicht eingerichtet (ANTHROPIC_API_KEY ist leer).');
+            $this->logger->info('Bewertungen nachholen beendet: LLM nicht eingerichtet (ANTHROPIC_API_KEY ist leer).');
 
             return;
         }
         if ($this->llm->restHeute() <= 0) {
-            $this->logger->info('Bewertungen nachholen übersprungen: Tageslimit für LLM-Calls erreicht.');
+            $this->logger->info('Bewertungen nachholen beendet: Tageslimit für LLM-Calls erreicht.');
 
             return;
         }
 
-        $treffer = $this->sichtungen->trefferOhneBewertung();
-        $bewertet = 0;
-        $fehler = 0;
-        $offen = 0;
-        $ende = $this->uhr->now()->modify(\sprintf('+%d seconds', self::ZEITBUDGET_SEKUNDEN));
+        $sichtung = $this->sichtungen->aeltesterTrefferOhneBewertung($nachricht->nachTrefferSeit, $nachricht->nachSichtungId);
+        if (null === $sichtung) {
+            $this->logger->info('Bewertungen nachholen beendet: kein weiterer Treffer ohne Bewertung.');
 
-        foreach ($treffer as $nummer => $sichtung) {
-            if ($this->uhr->now() >= $ende) {
-                $offen = \count($treffer) - $nummer;
-                $this->logger->info('Bewertungen nachholen nach {sekunden} s beendet, der nächste Lauf macht weiter.', ['sekunden' => self::ZEITBUDGET_SEKUNDEN]);
-                break;
-            }
+            return;
+        }
+        $sichtungId = $sichtung->getId();
+        $trefferSeit = $sichtung->getTrefferSeit();
+        \assert(null !== $sichtungId && null !== $trefferSeit);
+        $kontext = ['sichtung' => $sichtungId];
 
-            try {
-                $ergebnis = $this->bewerten->bewerten($sichtung);
-            } catch (TageslimitErreicht) {
-                $offen = \count($treffer) - $nummer;
-                break;
-            }
+        try {
+            $ergebnis = $this->bewerten->bewerten($sichtung);
+        } catch (TageslimitErreicht $e) {
+            $this->logger->info('Bewertungen nachholen beendet, Sichtung {sichtung} bleibt unbewertet: {grund}', $kontext + ['grund' => $e->getMessage()]);
 
-            if (Bewertungsausgang::Bewertet === $ergebnis->ausgang) {
-                ++$bewertet;
-            } elseif (Bewertungsausgang::Fehler === $ergebnis->ausgang) {
-                ++$fehler;
-                if ($ergebnis->istVoruebergehenderFehler() || $ergebnis->istFehlerBeiJedemCall()) {
-                    $offen = \count($treffer) - $nummer - 1;
-                    $this->logger->warning('Bewertungen nachholen abgebrochen, der nächste Lauf versucht es wieder: {fehler}', ['fehler' => $ergebnis->fehler]);
-                    break;
-                }
-            }
+            return;
         }
 
-        $this->logger->info('Bewertungen nachgeholt: {treffer} Treffer ohne Bewertung, {bewertet} bewertet, {fehler} Fehler, {offen} offen für den nächsten Lauf.', [
-            'treffer' => \count($treffer),
-            'bewertet' => $bewertet,
-            'fehler' => $fehler,
-            'offen' => $offen,
-        ]);
+        if (Bewertungsausgang::Fehler === $ergebnis->ausgang) {
+            if ($ergebnis->istVoruebergehenderFehler()) {
+                throw new VoruebergehenderBewertungsfehler(\sprintf('Bewertungen nachholen: Sichtung %d nicht bewertet: %s', $sichtungId, $ergebnis->fehler));
+            }
+            // Llm bzw. Bewerten haben den Fehler schon geloggt; die nächste Stunde versucht diesen Treffer wieder.
+            $this->logger->info('Bewertungen nachholen: Sichtung {sichtung} nicht bewertet, weiter mit dem nächsten Treffer: {fehler}', $kontext + ['fehler' => $ergebnis->fehler]);
+        }
+
+        $this->bus->dispatch(new BewertungenNachholen($trefferSeit, $sichtungId));
     }
 }

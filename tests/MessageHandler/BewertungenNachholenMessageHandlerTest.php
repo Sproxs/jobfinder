@@ -29,10 +29,10 @@ use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
+use Symfony\Component\Messenger\Transport\TransportInterface;
 
 /**
  * Stündliches Nachholen fehlender Bewertungen (Konzept § 3 „Bewerten und Nachholen“). Das LLM ist eine Attrappe,
@@ -40,7 +40,6 @@ use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
  */
 final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
 {
-    use ClockSensitiveTrait;
     use JobsuchendeAnlegen;
     use TestzustandZuruecksetzen;
 
@@ -68,7 +67,7 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         $schonBewertet = $this->trefferAnlegen($anna, 'Schon bewertet', '2026-11-20 10:00:00');
         $this->bewertungAnlegen($schonBewertet);
 
-        $this->handler()(new BewertungenNachholen());
+        $this->nachholen();
 
         self::assertSame(['Ältester Treffer', 'Älterer Treffer', 'Jüngerer Treffer', 'Beworben'], $this->titelDerAnfragen());
         self::assertSame(
@@ -85,7 +84,7 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $zweiter = $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
 
-        $this->handler()(new BewertungenNachholen());
+        $this->nachholen();
 
         self::assertSame(['Erster', 'Zweiter'], $this->titelDerAnfragen());
         self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewerteteSichtungen());
@@ -98,12 +97,12 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         $anna = $this->jobsuchenderMitProfil('anna@example.org');
         $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $zweiter = $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
-        $this->handler()(new BewertungenNachholen());
+        $this->nachholen();
 
         // Am nächsten Tag ist das Limit wieder frei.
         self::ensureKernelShutdown();
         $this->llmEinsetzen(tageslimit: 1, jetzt: '2026-12-11 08:00:00');
-        $this->handler()(new BewertungenNachholen());
+        $this->nachholen();
 
         self::assertSame(['Erster', 'Zweiter'], $this->titelDerAnfragen());
         self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewerteteSichtungen());
@@ -115,7 +114,7 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         $this->llmEinsetzen();
         $this->trefferAnlegen($this->jobsuchenderMitProfil('anna@example.org'), 'Treffer', '2026-12-01 10:00:00');
 
-        $this->handler()(new BewertungenNachholen());
+        $this->nachholen();
 
         self::assertSame([], $this->anbieter->anfragen);
         self::assertSame([], $this->bewerteteSichtungen());
@@ -129,13 +128,77 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
 
-        $this->handler()(new BewertungenNachholen());
+        $this->nachholen();
 
         self::assertSame(['Erster', 'Zweiter'], $this->titelDerAnfragen());
         self::assertSame([], $this->bewerteteSichtungen());
     }
 
-    public function testVoruebergehenderFehlerBeendetDenLaufOhneFehlerDerNaechsteHoltNach(): void
+    public function testJedeMessageBewertetHoechstensEinenTrefferUndSchicktDenNaechstenSchrittHinterher(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->jobsuchenderMitProfil('anna@example.org');
+        $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+
+        $this->handler()(new BewertungenNachholen());
+
+        self::assertSame(['Erster'], $this->titelDerAnfragen(), 'der Worker ist nach jedem Call wieder frei für andere Messages');
+        $schritte = $this->wartendeSchritte();
+        self::assertCount(1, $schritte);
+        self::assertSame($erster->getId(), $schritte[0]->nachSichtungId);
+        self::assertEquals(new \DateTimeImmutable('2026-12-01 10:00:00'), $schritte[0]->nachTrefferSeit);
+    }
+
+    public function testTrefferMitGleichemTrefferSeitWerdenNachIdDurchgegangen(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->jobsuchenderMitProfil('anna@example.org');
+        $a = $this->trefferAnlegen($anna, 'A', '2026-12-01 10:00:00');
+        $b = $this->trefferAnlegen($anna, 'B', '2026-12-01 10:00:00');
+        $c = $this->trefferAnlegen($anna, 'C', '2026-12-01 10:00:00');
+
+        $this->nachholen();
+
+        self::assertSame(['A', 'B', 'C'], $this->titelDerAnfragen());
+        self::assertSame([$a->getId(), $b->getId(), $c->getId()], $this->bewerteteSichtungen());
+    }
+
+    /**
+     * @return iterable<string, array{LlmFehlergrund}>
+     */
+    public static function fehlerOhneWiederholung(): iterable
+    {
+        yield 'Zugang' => [LlmFehlergrund::Zugang];
+        yield 'Anfrage (z. B. zu lange Eingabe)' => [LlmFehlergrund::Anfrage];
+        yield 'Ablehnung' => [LlmFehlergrund::Ablehnung];
+        yield 'abgeschnitten' => [LlmFehlergrund::Abgeschnitten];
+        yield 'kein JSON-Objekt' => [LlmFehlergrund::UngueltigeAntwort];
+    }
+
+    #[DataProvider('fehlerOhneWiederholung')]
+    public function testEinAeltesterTrefferMitFehlerBlockiertDieJuengerenNicht(LlmFehlergrund $grund): void
+    {
+        $this->anbieter->beiAnfrage = static function (LlmAnfrage $anfrage) use ($grund): void {
+            if (str_contains($anfrage->eingabe, '<titel>Ältester</titel>')) {
+                throw new LlmFehler($grund, 'nur dieser Treffer');
+            }
+        };
+        $this->llmEinsetzen();
+        $anna = $this->jobsuchenderMitProfil('anna@example.org');
+        $this->trefferAnlegen($anna, 'Ältester', '2026-12-01 10:00:00');
+        $zweiter = $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+        $this->nachholen();
+
+        // Die nächste Stunde versucht den ältesten wieder und bewertet einen neuen Treffer dahinter trotzdem.
+        $dritter = $this->trefferAnlegen($anna, 'Dritter', '2026-12-03 10:00:00');
+        $this->nachholen();
+
+        self::assertSame(['Ältester', 'Zweiter', 'Ältester', 'Dritter'], $this->titelDerAnfragen());
+        self::assertSame([$zweiter->getId(), $dritter->getId()], $this->bewerteteSichtungen());
+    }
+
+    public function testVoruebergehenderFehlerWirdVomMessengerWiederholtOhneDieUebrigenTrefferAnzufragen(): void
     {
         $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Serverfehler, 'HTTP 529 overloaded_error');
         $this->llmEinsetzen();
@@ -143,79 +206,36 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
 
-        $this->handler()(new BewertungenNachholen());
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new BewertungenNachholen());
+        // Erster Versuch und 3 Wiederholungen (config/packages/messenger.yaml), danach Failure-Transport.
+        $this->worker(4);
 
-        self::assertSame(['Erster'], $this->titelDerAnfragen(), 'bei einem Ausfall des Anbieters nicht weiter Calls verbrauchen');
+        self::assertSame(['Erster', 'Erster', 'Erster', 'Erster'], $this->titelDerAnfragen());
         self::assertSame([], $this->bewerteteSichtungen());
+        self::assertSame(0, $this->anzahlNachrichten('async'));
+        self::assertSame(1, $this->anzahlNachrichten('failed'));
     }
 
-    /**
-     * @return iterable<string, array{LlmFehlergrund}>
-     */
-    public static function fehlerBeiJedemCall(): iterable
+    public function testNachDemVoruebergehendenFehlerGehtDieWiederholungBeimSelbenTrefferWeiter(): void
     {
-        yield 'Zugang (Key ungültig)' => [LlmFehlergrund::Zugang];
-        yield 'Anfrage (z. B. Schema abgelehnt, kein Guthaben)' => [LlmFehlergrund::Anfrage];
-    }
-
-    #[DataProvider('fehlerBeiJedemCall')]
-    public function testFehlerDerJedenCallTrifftBeendetDenLauf(LlmFehlergrund $grund): void
-    {
-        $this->anbieter->fehler = new LlmFehler($grund, 'HTTP 4xx');
+        $versuche = 0;
+        $this->anbieter->beiAnfrage = static function () use (&$versuche): void {
+            if (1 === ++$versuche) {
+                throw new LlmFehler(LlmFehlergrund::Netz, 'Zeit abgelaufen');
+            }
+        };
         $this->llmEinsetzen();
         $anna = $this->jobsuchenderMitProfil('anna@example.org');
-        $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
-        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
-        $this->trefferAnlegen($anna, 'Dritter', '2026-12-03 10:00:00');
+        $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $zweiter = $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
 
-        $this->handler()(new BewertungenNachholen());
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new BewertungenNachholen());
+        // Fehlschlag, Wiederholung bewertet den ersten, Schritt für den zweiten, Schritt ohne weiteren Treffer.
+        $this->worker(4);
 
-        self::assertSame(['Erster'], $this->titelDerAnfragen(), 'ein Fehler, der jeden Call trifft, darf nicht das Tageslimit aufbrauchen');
-        self::assertSame([], $this->bewerteteSichtungen());
-    }
-
-    /**
-     * @return iterable<string, array{LlmFehlergrund}>
-     */
-    public static function fehlerNurDiesesTreffers(): iterable
-    {
-        yield 'Ablehnung' => [LlmFehlergrund::Ablehnung];
-        yield 'abgeschnitten' => [LlmFehlergrund::Abgeschnitten];
-        yield 'kein JSON-Objekt' => [LlmFehlergrund::UngueltigeAntwort];
-    }
-
-    #[DataProvider('fehlerNurDiesesTreffers')]
-    public function testFehlerDerNurDiesenTrefferBetrifftHaeltDieUebrigenNichtAuf(LlmFehlergrund $grund): void
-    {
-        $this->anbieter->fehler = new LlmFehler($grund, 'unbrauchbar');
-        $this->llmEinsetzen();
-        $anna = $this->jobsuchenderMitProfil('anna@example.org');
-        $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
-        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
-
-        $this->handler()(new BewertungenNachholen());
-
-        self::assertSame(['Erster', 'Zweiter'], $this->titelDerAnfragen());
-    }
-
-    public function testStartetNachDemZeitbudgetKeinenWeiterenCallDerRestKommtInDerNaechstenStunde(): void
-    {
-        $uhr = self::mockTime(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')));
-        // Jeder Call dauert 2 Minuten: nach dem dritten ist das Zeitbudget von 5 Minuten verbraucht.
-        $this->anbieter->beiAnfrage = static fn () => $uhr->sleep(120);
-        $this->llmEinsetzen();
-        $anna = $this->jobsuchenderMitProfil('anna@example.org');
-        foreach (['Erster', 'Zweiter', 'Dritter', 'Vierter', 'Fünfter'] as $tag => $titel) {
-            $this->trefferAnlegen($anna, $titel, \sprintf('2026-12-0%d 10:00:00', $tag + 1));
-        }
-
-        $this->handler()(new BewertungenNachholen());
-        self::assertSame(['Erster', 'Zweiter', 'Dritter'], $this->titelDerAnfragen(), 'den Worker nicht länger als das Zeitbudget belegen');
-
-        $uhr->sleep(3600);
-        $this->handler()(new BewertungenNachholen());
-        self::assertSame(['Erster', 'Zweiter', 'Dritter', 'Vierter', 'Fünfter'], $this->titelDerAnfragen());
-        self::assertCount(5, $this->bewerteteSichtungen());
+        self::assertSame(['Erster', 'Erster', 'Zweiter'], $this->titelDerAnfragen());
+        self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewerteteSichtungen());
+        self::assertSame(0, $this->anzahlNachrichten('failed'));
     }
 
     public function testErreichtesLimitLandetUeberDenWorkerNichtImFailureTransport(): void
@@ -224,18 +244,12 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         $this->trefferAnlegen($this->jobsuchenderMitProfil('anna@example.org'), 'Treffer', '2026-12-01 10:00:00');
 
         self::getContainer()->get(MessageBusInterface::class)->dispatch(new BewertungenNachholen());
-        $kernel = self::$kernel;
-        self::assertNotNull($kernel);
-        (new CommandTester((new Application($kernel))->find('messenger:consume')))
-            ->execute(['receivers' => ['async'], '--limit' => 1, '--time-limit' => 5, '--sleep' => 0.05]);
+        $this->worker(1);
 
         self::assertSame([], $this->anbieter->anfragen);
         self::assertSame([], $this->bewerteteSichtungen());
-        foreach (['async', 'failed'] as $name) {
-            $transport = self::getContainer()->get('messenger.transport.'.$name);
-            self::assertInstanceOf(MessageCountAwareInterface::class, $transport);
-            self::assertSame(0, $transport->getMessageCount(), $name);
-        }
+        self::assertSame(0, $this->anzahlNachrichten('async'));
+        self::assertSame(0, $this->anzahlNachrichten('failed'));
     }
 
     /**
@@ -251,6 +265,66 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
     private function handler(): BewertungenNachholenMessageHandler
     {
         return self::getContainer()->get(BewertungenNachholenMessageHandler::class);
+    }
+
+    /**
+     * Ein ganzer Lauf des Nachholens: die Message des Schedulers und danach jeder Schritt, den sie hinterherschickt.
+     */
+    private function nachholen(): void
+    {
+        $this->handler()(new BewertungenNachholen());
+        for ($runde = 0; $runde < 50; ++$runde) {
+            $schritte = $this->wartendeSchritte();
+            if ([] === $schritte) {
+                return;
+            }
+            foreach ($schritte as $schritt) {
+                $this->handler()($schritt);
+            }
+        }
+        self::fail('Das Nachholen endet nicht.');
+    }
+
+    /**
+     * Nimmt alle Schritte des Nachholens aus dem Transport async, die dort warten.
+     *
+     * @return list<BewertungenNachholen>
+     */
+    private function wartendeSchritte(): array
+    {
+        $transport = self::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(TransportInterface::class, $transport);
+
+        $schritte = [];
+        while ([] !== ($umschlaege = [...$transport->get()])) {
+            foreach ($umschlaege as $umschlag) {
+                $nachricht = $umschlag->getMessage();
+                self::assertInstanceOf(BewertungenNachholen::class, $nachricht);
+                $schritte[] = $nachricht;
+                $transport->ack($umschlag);
+            }
+        }
+
+        return $schritte;
+    }
+
+    /**
+     * Lässt den Worker so viele Messages aus async verarbeiten, Fehlschläge und Wiederholungen mitgezählt.
+     */
+    private function worker(int $anzahl): void
+    {
+        $kernel = self::$kernel;
+        self::assertNotNull($kernel);
+        (new CommandTester((new Application($kernel))->find('messenger:consume')))
+            ->execute(['receivers' => ['async'], '--limit' => $anzahl, '--time-limit' => 5, '--sleep' => 0.05]);
+    }
+
+    private function anzahlNachrichten(string $transportName): int
+    {
+        $transport = self::getContainer()->get('messenger.transport.'.$transportName);
+        self::assertInstanceOf(MessageCountAwareInterface::class, $transport);
+
+        return $transport->getMessageCount();
     }
 
     /**
