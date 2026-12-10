@@ -23,6 +23,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 
 /**
  * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Filtern und den Schnellaktionen „Interessant“ und
@@ -518,7 +519,9 @@ final class TrefferlisteControllerTest extends WebTestCase
 
         // Filtern: Das Filterformular schickt die gewählte Sortierung mit.
         $formular = $this->client->request('GET', '/?sortierung=neueste')->filter('#trefferfilter')->form();
-        self::assertSame('neueste', $formular->get('sortierung')->getValue());
+        $sortierung = $formular->get('sortierung');
+        self::assertInstanceOf(ChoiceFormField::class, $sortierung);
+        self::assertSame('neueste', $sortierung->getValue());
         $this->client->submit($formular, ['stand' => 'alle']);
         self::assertSame('Stelle 51', trim($this->client->getCrawler()->filter('article.treffer .treffer-titel')->first()->text()));
 
