@@ -11,8 +11,10 @@ use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Message\StellenSichten;
+use App\Message\TrefferBewerten;
 use App\MessageHandler\StellenSichtenMessageHandler;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -21,6 +23,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class StellenSichtenMessageHandlerTest extends KernelTestCase
 {
+    use AsyncNachrichten;
     use ClockSensitiveTrait;
     use JobsuchendeAnlegen;
     use TestzustandZuruecksetzen;
@@ -44,6 +47,23 @@ final class StellenSichtenMessageHandlerTest extends KernelTestCase
         self::assertSame(Bewerbungsstand::Neu, $sichtungen[0]->getBewerbungsstand());
     }
 
+    public function testNeueTrefferGehenZumBewertenAnDenWorker(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->suchprofilAnlegen($anna, ['PHP']);
+        $php = $this->stelleAnlegen('PHP-Entwickler');
+        $java = $this->stelleAnlegen('Java-Entwickler');
+
+        $this->handler()(new StellenSichten([(int) $php->getId(), (int) $java->getId()]));
+
+        $treffer = array_values(array_filter($this->sichtungen(), static fn (Sichtung $s): bool => $s->istTreffer()));
+        self::assertCount(1, $treffer);
+        self::assertSame(
+            [$treffer[0]->getId()],
+            array_map(static fn (TrefferBewerten $nachricht): int => $nachricht->sichtungId, $this->asyncNachrichten(TrefferBewerten::class)),
+        );
+    }
+
     public function testWiederholteMessageErgibtKeineDoppeltenSichtungenUndVerlaufseintraege(): void
     {
         self::mockTime(new \DateTimeImmutable('2026-11-28 10:00:00'));
@@ -63,6 +83,7 @@ final class StellenSichtenMessageHandlerTest extends KernelTestCase
         self::assertEquals(new \DateTimeImmutable('2026-11-28 10:05:00'), $sichtungen[0]->getGesichtetAm());
         self::assertSame(1, $this->em()->getRepository(StandVerlauf::class)->count([]));
         self::assertCount(1, $sichtungen[0]->getVerlauf());
+        self::assertCount(1, $this->asyncNachrichten(TrefferBewerten::class), 'zum Bewerten nur beim ersten Mal');
     }
 
     private function handler(): StellenSichtenMessageHandler

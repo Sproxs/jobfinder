@@ -7,6 +7,7 @@ namespace App\Tests;
 use App\Entity\QuellenLaufArt;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
+use App\Message\BewertungenNachholen;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
 use App\Schedule;
@@ -222,6 +223,31 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(BaLaufStarten::class, $messages[0]->envelope);
+    }
+
+    public function testFehlendeBewertungenWerdenStuendlichNachgeholt(): void
+    {
+        $trigger = self::nachricht(BewertungenNachholen::class)->getTrigger();
+
+        self::assertSame('every 1 hour', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-10 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(3600, $zweiter->getTimestamp() - $erster->getTimestamp());
+    }
+
+    public function testSchedulerReichtDasNachholenDerBewertungenAnDenWorkerWeiter(): void
+    {
+        $nachholen = self::nachricht(BewertungenNachholen::class);
+        $kontext = new MessageContext('default', $nachholen->getId(), $nachholen->getTrigger(), new \DateTimeImmutable());
+
+        $messages = [...$nachholen->getMessages($kontext)];
+
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(BewertungenNachholen::class, $messages[0]->envelope);
     }
 
     private static function vollAbgleich(?Schedule $schedule = null): RecurringMessage

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Service\Bewertung;
 
 use App\Entity\Bewertung;
+use App\Service\Llm\LlmFehlergrund;
 use App\Service\Llm\Tokenverbrauch;
 
 /**
- * Ergebnis von Bewerten::bewerten(): Ausgang, die neue Bewertung, bei einem Fehler der Grund und, wenn das LLM
- * geantwortet hat, der Verbrauch dieses Calls (auch bei einer ungültigen Antwort).
+ * Ergebnis von Bewerten::bewerten(): Ausgang, die neue Bewertung, bei einem Fehler die Meldung und, wenn das LLM
+ * geantwortet hat, der Verbrauch dieses Calls (auch bei einer ungültigen Antwort). Kam der Fehler vom LLM selbst,
+ * steht sein Grund dabei; bei einer Antwort, die die Prüfung nicht besteht, fehlt er.
  */
 final readonly class Bewertungsergebnis
 {
@@ -18,6 +20,7 @@ final readonly class Bewertungsergebnis
         public ?Bewertung $bewertung = null,
         public ?string $fehler = null,
         public ?Tokenverbrauch $verbrauch = null,
+        public ?LlmFehlergrund $fehlergrund = null,
     ) {
     }
 
@@ -36,8 +39,16 @@ final readonly class Bewertungsergebnis
         return new self(Bewertungsausgang::NichtBewertbar);
     }
 
-    public static function fehler(string $fehler, ?Tokenverbrauch $verbrauch): self
+    public static function fehler(string $fehler, ?Tokenverbrauch $verbrauch, ?LlmFehlergrund $fehlergrund = null): self
     {
-        return new self(Bewertungsausgang::Fehler, null, $fehler, $verbrauch);
+        return new self(Bewertungsausgang::Fehler, null, $fehler, $verbrauch, $fehlergrund);
+    }
+
+    /**
+     * Ein vorübergehender Fehler des Anbieters (LlmFehlergrund::istVoruebergehend()); ein neuer Versuch kann gelingen.
+     */
+    public function istVoruebergehenderFehler(): bool
+    {
+        return $this->fehlergrund?->istVoruebergehend() ?? false;
     }
 }

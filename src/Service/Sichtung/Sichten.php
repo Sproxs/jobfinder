@@ -7,16 +7,17 @@ namespace App\Service\Sichtung;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
-use App\Entity\Suchprofil;
 use App\Repository\SichtungRepository;
 use App\Repository\StelleRepository;
 use App\Repository\SuchprofilRepository;
+use App\Service\Bewertung\BewertungAnstossen;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
  * Sichten (Pipeline-Schritt 4, Konzept § 4.5): prüft Stellen gegen die aktiven Suchprofile eines
- * Jobsuchenden und legt pro Jobsuchendem und Stelle genau eine Sichtung an oder berechnet sie neu.
+ * Jobsuchenden und legt pro Jobsuchendem und Stelle genau eine Sichtung an oder berechnet sie neu. Wird eine
+ * Sichtung dabei zum Treffer, geht sie zum Bewerten an den Worker, wenn sie noch keine Bewertung hat (Konzept § 3).
  */
 final class Sichten
 {
@@ -30,6 +31,7 @@ final class Sichten
         private readonly SuchprofilRepository $suchprofilRepository,
         private readonly ClockInterface $clock,
         private readonly Suchprofilpruefung $pruefung,
+        private readonly BewertungAnstossen $bewertungAnstossen,
     ) {
     }
 
@@ -84,28 +86,24 @@ final class Sichten
 
             /** @var list<Stelle> $stellen */
             $stellen = $this->stelleRepository->findBy(['id' => $portion], ['id' => 'ASC']);
+            $neueTreffer = [];
             foreach ($stellen as $stelle) {
-                $bilanz->zaehlen($this->stelleSichten($jobsuchender, $stelle, $suchprofile, $vorhandene[(int) $stelle->getId()] ?? null, $am));
+                $sichtung = $vorhandene[(int) $stelle->getId()] ?? null;
+                if (null === $sichtung) {
+                    $sichtung = new Sichtung($jobsuchender, $stelle, $am);
+                    $this->entityManager->persist($sichtung);
+                }
+                $aenderung = $sichtung->ergebnisUebernehmen($this->pruefung->sichtungsergebnis($jobsuchender, $suchprofile, $stelle), $am);
+                $bilanz->zaehlen($aenderung);
+                if (Sichtungsaenderung::NeuerTreffer === $aenderung) {
+                    $neueTreffer[] = $sichtung;
+                }
             }
 
             $this->entityManager->flush();
+            // Erst nach dem Speichern: Neue Sichtungen haben dann eine ID, und der Worker findet sie.
+            $this->bewertungAnstossen->fuerNeueTreffer($neueTreffer);
             $this->entityManager->clear();
         }
-    }
-
-    /**
-     * Sichtet eine Stelle für einen Jobsuchenden. Speichert nicht (kein flush).
-     *
-     * @param list<Suchprofil> $suchprofile die aktiven Suchprofile des Jobsuchenden
-     * @param Sichtung|null    $sichtung    die vorhandene Sichtung, null = neu anlegen
-     */
-    private function stelleSichten(Jobsuchender $jobsuchender, Stelle $stelle, array $suchprofile, ?Sichtung $sichtung, \DateTimeImmutable $am): Sichtungsaenderung
-    {
-        if (null === $sichtung) {
-            $sichtung = new Sichtung($jobsuchender, $stelle, $am);
-            $this->entityManager->persist($sichtung);
-        }
-
-        return $sichtung->ergebnisUebernehmen($this->pruefung->sichtungsergebnis($jobsuchender, $suchprofile, $stelle), $am);
     }
 }

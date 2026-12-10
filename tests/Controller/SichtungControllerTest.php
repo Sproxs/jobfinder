@@ -6,14 +6,18 @@ namespace App\Tests\Controller;
 
 use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
+use App\Message\TrefferBewerten;
+use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichten;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +31,7 @@ use Symfony\Component\DomCrawler\Crawler;
  */
 final class SichtungControllerTest extends WebTestCase
 {
+    use AsyncNachrichten;
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
 
@@ -244,6 +249,47 @@ final class SichtungControllerTest extends WebTestCase
         self::assertSame([[null, Bewerbungsstand::Neu]], self::verlauf($gespeichert));
     }
 
+    public function testTrotzdemAufnehmenSchicktDenTrefferZumBewerten(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->gescheitertAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'));
+        $this->client->request('GET', '/sichtungen');
+
+        $this->client->submit($this->client->getCrawler()->filter('#sichtung-'.$sichtung->getId().' form.aktion-aufnehmen')->form());
+
+        self::assertResponseRedirects('/sichtungen', 303);
+        self::assertSame([$sichtung->getId()], $this->zuBewerten());
+    }
+
+    public function testWiederAufgenommenerTrefferMitBewertungWirdNichtErneutBewertet(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('Zurückgefallen'));
+        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+        $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable(self::TAG1)));
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([], [self::grund(null)]), new \DateTimeImmutable(self::TAG2));
+        $this->em()->flush();
+        $this->client->request('GET', '/sichtungen');
+
+        $this->client->submit($this->client->getCrawler()->filter('#sichtung-'.$sichtung->getId().' form.aktion-aufnehmen')->form());
+
+        self::assertResponseRedirects('/sichtungen', 303);
+        self::assertTrue($this->neuGeladen($sichtung)->istTreffer());
+        self::assertSame([], $this->zuBewerten());
+    }
+
+    public function testEinSchonVorhandenerTrefferGehtBeimAufnehmenNichtZumBewerten(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->gescheitertAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'));
+        $token = (string) $this->client->request('GET', '/sichtungen')->filter('#sichtung-'.$sichtung->getId().' form.aktion-aufnehmen input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/sichtungen/'.$sichtung->getId().'/aufnehmen', ['_token' => $token]);
+
+        $this->client->request('POST', '/sichtungen/'.$sichtung->getId().'/aufnehmen', ['_token' => $token]);
+
+        self::assertSame([$sichtung->getId()], $this->zuBewerten(), 'nur beim ersten Aufnehmen');
+    }
+
     public function testNachDemAufnehmenBleibenFilterUndSeite(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -450,6 +496,14 @@ final class SichtungControllerTest extends WebTestCase
     private function sichten(): Sichten
     {
         return self::getContainer()->get(Sichten::class);
+    }
+
+    /**
+     * @return list<int> IDs der Sichtungen aus den TrefferBewerten-Messages im Transport async
+     */
+    private function zuBewerten(): array
+    {
+        return array_map(static fn (TrefferBewerten $nachricht): int => $nachricht->sichtungId, $this->asyncNachrichten(TrefferBewerten::class));
     }
 
     private function em(): EntityManagerInterface

@@ -23,7 +23,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /**
  * Gemeinsamer Ablauf von `app:ba:lauf` und `app:ba:voll-abgleich`: ohne Option den Lauf an den Worker geben,
  * mit `--sofort` alle Schritte im Befehl ausführen (auch das Sichten nach dem Zuordnen) und pro Abfrage das
- * Ergebnis zeigen.
+ * Ergebnis zeigen. Nur das Bewerten neuer Treffer übernimmt auch dann der Worker (Konzept § 3).
  */
 abstract class BaLaufAusfuehren extends Command
 {

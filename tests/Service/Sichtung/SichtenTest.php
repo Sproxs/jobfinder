@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace App\Tests\Service\Sichtung;
 
 use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
+use App\Message\TrefferBewerten;
 use App\Repository\SichtungRepository;
 use App\Repository\StelleRepository;
 use App\Repository\SuchprofilRepository;
+use App\Service\Bewertung\BewertungAnstossen;
+use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichten;
 use App\Service\Sichtung\Suchprofilpruefung;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -25,6 +30,7 @@ use Symfony\Component\Clock\MockClock;
 
 final class SichtenTest extends KernelTestCase
 {
+    use AsyncNachrichten;
     use JobsuchendeAnlegen;
     use TestzustandZuruecksetzen;
 
@@ -300,6 +306,99 @@ final class SichtenTest extends KernelTestCase
         self::assertTrue($sichtung->istOrtOhneKoordinaten());
     }
 
+    public function testNeuerTrefferGehtZumBewertenAnDenWorker(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $php = $this->stelleAnlegen('PHP-Entwickler');
+        $this->stelleAnlegen('Java-Entwickler');
+
+        $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([$this->sichtungVon($jobsuchender, $php)->getId()], $this->zuBewerten());
+    }
+
+    public function testBleibtEinTrefferTrefferGehtKeineWeitereMessage(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $php = $this->stelleAnlegen('PHP-Entwickler');
+        $this->sichten()->alleSichten($jobsuchender);
+
+        $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame([$this->sichtungVon($jobsuchender, $php)->getId()], $this->zuBewerten(), 'nur die vom ersten Sichten');
+    }
+
+    public function testWiederTrefferOhneBewertungGehtErneutZumBewerten(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $suchprofil = $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->keywordsAendern($suchprofil, ['Java']);
+        $this->sichten()->alleSichten($jobsuchender);
+
+        $this->keywordsAendern($suchprofil, ['PHP']);
+        $this->sichten()->alleSichten($jobsuchender);
+
+        $id = $this->sichtungVon($jobsuchender, $stelle)->getId();
+        self::assertSame([$id, $id], $this->zuBewerten(), 'beim ersten Mal und wieder als Treffer, weil noch keine Bewertung da ist');
+    }
+
+    public function testWiederTrefferMitBewertungWirdNichtErneutBewertet(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $suchprofil = $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $stelle = $this->stelleAnlegen('PHP-Entwickler');
+        $this->sichten()->alleSichten($jobsuchender);
+        $this->bewertungAnlegen($this->sichtungVon($jobsuchender, $stelle));
+        $this->keywordsAendern($suchprofil, ['Java']);
+        $this->sichten()->alleSichten($jobsuchender);
+
+        $this->keywordsAendern($suchprofil, ['PHP']);
+        $bilanz = $this->sichten()->alleSichten($jobsuchender);
+
+        self::assertSame(1, $bilanz->neueTreffer, 'wieder Treffer');
+        self::assertSame([$this->sichtungVon($jobsuchender, $stelle)->getId()], $this->zuBewerten(), 'nur die vom ersten Sichten');
+    }
+
+    public function testStellenSichtenSchicktNeueTrefferAllerJobsuchendenZumBewerten(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->suchprofilAnlegen($anna, 'PHP', ['PHP']);
+        $this->suchprofilAnlegen($bert, 'PHP', ['PHP']);
+        $php = $this->stelleAnlegen('PHP-Entwickler');
+        $java = $this->stelleAnlegen('Java-Entwickler');
+
+        $this->sichten()->stellenSichten([(int) $php->getId(), (int) $java->getId()]);
+
+        self::assertSame([$this->sichtungVon($anna, $php)->getId(), $this->sichtungVon($bert, $php)->getId()], $this->zuBewerten());
+    }
+
+    public function testStellenSichtenInPortionenSchicktJedenNeuenTrefferGenauEinmal(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $this->suchprofilAnlegen($jobsuchender, 'PHP', ['PHP']);
+        $ids = [];
+        for ($i = 1; $i <= 250; ++$i) {
+            $stelle = new Stelle('Firma '.$i, 0 === $i % 2 ? 'PHP-Entwickler' : 'Java-Entwickler', new \DateTimeImmutable(self::JETZT));
+            $this->em()->persist($stelle);
+            $this->em()->flush();
+            $ids[] = (int) $stelle->getId();
+        }
+
+        $this->sichten()->stellenSichten($ids);
+
+        $treffer = array_map(
+            static fn (Sichtung $sichtung): int => (int) $sichtung->getId(),
+            $this->em()->getRepository(Sichtung::class)->findBy(['istTreffer' => true], ['id' => 'ASC']),
+        );
+        self::assertCount(125, $treffer);
+        self::assertSame($treffer, $this->zuBewerten());
+    }
+
     public function testStellenSichtenSichtetNurDieseStellenFuerJobsuchendeMitAktivemSuchprofil(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
@@ -413,7 +512,26 @@ final class SichtenTest extends KernelTestCase
             $container->get(SuchprofilRepository::class),
             $this->uhr,
             $container->get(Suchprofilpruefung::class),
+            $container->get(BewertungAnstossen::class),
         );
+    }
+
+    /**
+     * @return list<int> IDs der Sichtungen aus den TrefferBewerten-Messages im Transport async, aufsteigend
+     */
+    private function zuBewerten(): array
+    {
+        $ids = array_map(static fn (TrefferBewerten $nachricht): int => $nachricht->sichtungId, $this->asyncNachrichten(TrefferBewerten::class));
+        sort($ids);
+
+        return $ids;
+    }
+
+    private function bewertungAnlegen(Sichtung $sichtung): void
+    {
+        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+        $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable(self::JETZT)));
+        $this->em()->flush();
     }
 
     private function em(): EntityManagerInterface
