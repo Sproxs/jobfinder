@@ -40,6 +40,19 @@ enum LlmFehlergrund: string
         };
     }
 
+    /**
+     * Ein Fehler, der nicht an der einzelnen Anfrage liegt, sondern an Zugang oder Aufbau der Anfrage (kein Key, Key
+     * ungültig, unbekanntes Modell, kein Guthaben, Schema abgelehnt): Jeder weitere Call scheitert ebenso, bis jemand
+     * die Ursache behebt.
+     */
+    public function betrifftJedenCall(): bool
+    {
+        return match ($this) {
+            self::NichtEingerichtet, self::Zugang, self::Anfrage => true,
+            default => false,
+        };
+    }
+
     public function bezeichnung(): string
     {
         return match ($this) {

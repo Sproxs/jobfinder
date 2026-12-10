@@ -126,7 +126,7 @@ Treffer bewerten: bewertet Treffer ohne Bewertung gegen das Kandidatenprofil (Pr
 docker compose exec -u www-data app bin/console app:bewerten --email=du@example.org --anzahl=10 --zeigen
 ```
 
-Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich alle Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit reicht. Ohne `ANTHROPIC_API_KEY` oder bei erreichtem Tageslimit bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
+Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit reicht und höchstens 5 Minuten lang. Ohne `ANTHROPIC_API_KEY` oder bei erreichtem Tageslimit bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
 
 ## Erster Start
 

@@ -10,6 +10,7 @@ use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsausgang;
 use App\Service\Llm\Llm;
 use App\Service\Llm\TageslimitErreicht;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -20,15 +21,25 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *
  * Der Lauf endet ohne Fehler, auch bei erreichtem Tageslimit; was offen bleibt, holt der nächste nach. Eine
  * ungültige oder unbrauchbare Antwort betrifft nur diesen Treffer, es geht mit dem nächsten weiter. Bei einem
- * vorübergehenden Fehler des Anbieters endet der Lauf, damit ein Ausfall nicht das Tageslimit aufbraucht.
+ * vorübergehenden Fehler des Anbieters und bei einem Fehler, der jeden Call trifft (Zugang, Anfrage), endet der Lauf,
+ * damit ein Ausfall oder ein falscher Key nicht das Tageslimit aufbraucht.
+ *
+ * Es gibt nur einen Worker: Damit Heartbeat, BA-Lauf und neue Treffer nicht lange warten, startet der Lauf nach
+ * ZEITBUDGET_SEKUNDEN keinen weiteren Call mehr. Ein laufender Call wird nicht abgebrochen; mit Timeout und
+ * Wiederholungen des SDK (bis zu 3 × 120 s) belegt der Lauf den Worker also höchstens rund 11 Minuten, weniger als
+ * die 15 Minuten, nach denen die Statusseite den Heartbeat als überfällig zeigt.
  */
 #[AsMessageHandler]
 final readonly class BewertungenNachholenMessageHandler
 {
+    /** Nach so vielen Sekunden startet ein Lauf keinen weiteren Call; den Rest holt die nächste Stunde nach */
+    public const int ZEITBUDGET_SEKUNDEN = 300;
+
     public function __construct(
         private SichtungRepository $sichtungen,
         private Llm $llm,
         private Bewerten $bewerten,
+        private ClockInterface $uhr,
         private LoggerInterface $logger,
     ) {
     }
@@ -50,8 +61,15 @@ final readonly class BewertungenNachholenMessageHandler
         $bewertet = 0;
         $fehler = 0;
         $offen = 0;
+        $ende = $this->uhr->now()->modify(\sprintf('+%d seconds', self::ZEITBUDGET_SEKUNDEN));
 
         foreach ($treffer as $nummer => $sichtung) {
+            if ($this->uhr->now() >= $ende) {
+                $offen = \count($treffer) - $nummer;
+                $this->logger->info('Bewertungen nachholen nach {sekunden} s beendet, der nächste Lauf macht weiter.', ['sekunden' => self::ZEITBUDGET_SEKUNDEN]);
+                break;
+            }
+
             try {
                 $ergebnis = $this->bewerten->bewerten($sichtung);
             } catch (TageslimitErreicht) {
@@ -63,7 +81,7 @@ final readonly class BewertungenNachholenMessageHandler
                 ++$bewertet;
             } elseif (Bewertungsausgang::Fehler === $ergebnis->ausgang) {
                 ++$fehler;
-                if ($ergebnis->istVoruebergehenderFehler()) {
+                if ($ergebnis->istVoruebergehenderFehler() || $ergebnis->istFehlerBeiJedemCall()) {
                     $offen = \count($treffer) - $nummer - 1;
                     $this->logger->warning('Bewertungen nachholen abgebrochen, der nächste Lauf versucht es wieder: {fehler}', ['fehler' => $ergebnis->fehler]);
                     break;

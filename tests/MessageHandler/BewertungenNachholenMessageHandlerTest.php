@@ -24,10 +24,12 @@ use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
@@ -38,6 +40,7 @@ use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
  */
 final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
 {
+    use ClockSensitiveTrait;
     use JobsuchendeAnlegen;
     use TestzustandZuruecksetzen;
 
@@ -144,6 +147,75 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
 
         self::assertSame(['Erster'], $this->titelDerAnfragen(), 'bei einem Ausfall des Anbieters nicht weiter Calls verbrauchen');
         self::assertSame([], $this->bewerteteSichtungen());
+    }
+
+    /**
+     * @return iterable<string, array{LlmFehlergrund}>
+     */
+    public static function fehlerBeiJedemCall(): iterable
+    {
+        yield 'Zugang (Key ungültig)' => [LlmFehlergrund::Zugang];
+        yield 'Anfrage (z. B. Schema abgelehnt, kein Guthaben)' => [LlmFehlergrund::Anfrage];
+    }
+
+    #[DataProvider('fehlerBeiJedemCall')]
+    public function testFehlerDerJedenCallTrifftBeendetDenLauf(LlmFehlergrund $grund): void
+    {
+        $this->anbieter->fehler = new LlmFehler($grund, 'HTTP 4xx');
+        $this->llmEinsetzen();
+        $anna = $this->jobsuchenderMitProfil('anna@example.org');
+        $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+        $this->trefferAnlegen($anna, 'Dritter', '2026-12-03 10:00:00');
+
+        $this->handler()(new BewertungenNachholen());
+
+        self::assertSame(['Erster'], $this->titelDerAnfragen(), 'ein Fehler, der jeden Call trifft, darf nicht das Tageslimit aufbrauchen');
+        self::assertSame([], $this->bewerteteSichtungen());
+    }
+
+    /**
+     * @return iterable<string, array{LlmFehlergrund}>
+     */
+    public static function fehlerNurDiesesTreffers(): iterable
+    {
+        yield 'Ablehnung' => [LlmFehlergrund::Ablehnung];
+        yield 'abgeschnitten' => [LlmFehlergrund::Abgeschnitten];
+        yield 'kein JSON-Objekt' => [LlmFehlergrund::UngueltigeAntwort];
+    }
+
+    #[DataProvider('fehlerNurDiesesTreffers')]
+    public function testFehlerDerNurDiesenTrefferBetrifftHaeltDieUebrigenNichtAuf(LlmFehlergrund $grund): void
+    {
+        $this->anbieter->fehler = new LlmFehler($grund, 'unbrauchbar');
+        $this->llmEinsetzen();
+        $anna = $this->jobsuchenderMitProfil('anna@example.org');
+        $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+
+        $this->handler()(new BewertungenNachholen());
+
+        self::assertSame(['Erster', 'Zweiter'], $this->titelDerAnfragen());
+    }
+
+    public function testStartetNachDemZeitbudgetKeinenWeiterenCallDerRestKommtInDerNaechstenStunde(): void
+    {
+        $uhr = self::mockTime(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')));
+        // Jeder Call dauert 2 Minuten: nach dem dritten ist das Zeitbudget von 5 Minuten verbraucht.
+        $this->anbieter->beiAnfrage = static fn () => $uhr->sleep(120);
+        $this->llmEinsetzen();
+        $anna = $this->jobsuchenderMitProfil('anna@example.org');
+        foreach (['Erster', 'Zweiter', 'Dritter', 'Vierter', 'Fünfter'] as $tag => $titel) {
+            $this->trefferAnlegen($anna, $titel, \sprintf('2026-12-0%d 10:00:00', $tag + 1));
+        }
+
+        $this->handler()(new BewertungenNachholen());
+        self::assertSame(['Erster', 'Zweiter', 'Dritter'], $this->titelDerAnfragen(), 'den Worker nicht länger als das Zeitbudget belegen');
+
+        $uhr->sleep(3600);
+        $this->handler()(new BewertungenNachholen());
+        self::assertSame(['Erster', 'Zweiter', 'Dritter', 'Vierter', 'Fünfter'], $this->titelDerAnfragen());
+        self::assertCount(5, $this->bewerteteSichtungen());
     }
 
     public function testErreichtesLimitLandetUeberDenWorkerNichtImFailureTransport(): void

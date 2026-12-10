@@ -51,4 +51,12 @@ final readonly class Bewertungsergebnis
     {
         return $this->fehlergrund?->istVoruebergehend() ?? false;
     }
+
+    /**
+     * Ein Fehler, der jeden weiteren Call ebenso trifft (LlmFehlergrund::betrifftJedenCall()), z. B. ein ungültiger Key.
+     */
+    public function istFehlerBeiJedemCall(): bool
+    {
+        return $this->fehlergrund?->betrifftJedenCall() ?? false;
+    }
 }
