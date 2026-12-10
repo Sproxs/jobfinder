@@ -37,12 +37,41 @@ final class ApiKeyMaskierenProcessorTest extends TestCase
         self::assertSame(['key' => '***'], $eintrag->extra);
     }
 
-    public function testOhneKeyBleibtAllesWieEsIst(): void
+    public function testOhneKeyAusDerUmgebungBleibenEintraegeOhneKeyWieSieSind(): void
     {
         $processor = new ApiKeyMaskierenProcessor('');
         $eintrag = self::eintrag('Request: "POST https://api.anthropic.com/v1/messages"');
 
         self::assertSame($eintrag, $processor($eintrag));
+    }
+
+    /**
+     * Die Keys der Jobsuchenden stehen nicht in der Umgebung (ADR 0006); maskiert wird deshalb jedes Muster sk-ant-….
+     */
+    public function testMaskiertJedenAnthropicKeyAuchOhneKeyAusDerUmgebung(): void
+    {
+        $eigener = 'sk-ant-api03-eigener-key_9876543210-zyxwvutsrqponmlkjihgfedcbaAA';
+        $admin = 'sk-ant-admin01-AbCdEf_123-456';
+        $processor = new ApiKeyMaskierenProcessor('');
+
+        $eintrag = $processor(self::eintrag(
+            'Prüfung mit '.$eigener.' abgelehnt',
+            ['fehler' => 'invalid x-api-key: '.$admin.'.', 'tief' => [['key' => $eigener]]],
+            ['key' => $eigener],
+        ));
+
+        self::assertSame('Prüfung mit *** abgelehnt', $eintrag->message);
+        self::assertSame(['fehler' => 'invalid x-api-key: ***.', 'tief' => [['key' => '***']]], $eintrag->context);
+        self::assertSame(['key' => '***'], $eintrag->extra);
+    }
+
+    public function testMaskiertDenKeyAusDerUmgebungUndAndereKeysZugleich(): void
+    {
+        $processor = new ApiKeyMaskierenProcessor(self::KEY);
+
+        $eintrag = $processor(self::eintrag(self::KEY.' und sk-ant-api03-zweiter-key-abc'));
+
+        self::assertSame('*** und ***', $eintrag->message);
     }
 
     public function testEinZuKurzerWertWirdNichtMaskiert(): void
