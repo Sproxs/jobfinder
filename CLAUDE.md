@@ -25,7 +25,7 @@ Symfony 7.4 (LTS) · PostgreSQL · Docker Compose · Twig + Symfony UX/Turbo. De
 2. **Branch** `ticket/<nr>-<kurzname>` vom aktuellen `main`.
 3. **Fachlogik test-first:** Test schreiben und *rot* sehen, dann minimal implementieren bis *grün*, dann aufräumen. Gilt für Normalisieren, Zuordnen, Sichten (Keywords, Entfernung, Gehalts-Regex, Vermittler-Muster), Bewerbungsstand und Auswahl der Tagesmail.
 4. **Adapter, Infrastruktur, UI** umsetzen. Quellen-Adapter testen gegen gespeicherte echte Antworten in `tests/Fixtures/<quelle>/`.
-5. **Prüfen:** `composer check` (PHPUnit, PHPStan Level max, PHP-CS-Fixer) läuft grün. Bei UI-Änderungen: einmal im Browser durchklicken, Screenshot für den PR.
+5. **Prüfen:** `composer check` (PHPUnit, PHPStan Level max, PHP-CS-Fixer) läuft grün. In Cloud-Sitzungen mit `bin/check-cloud.sh` (README, Abschnitt „Cloud-Sitzungen“). Bei UI-Änderungen: einmal im Browser durchklicken, Screenshot für den PR.
 6. **Doku nachziehen:** `CONTEXT.md`, Konzept, ADRs und `docs/quellen.md` anpassen, wenn das Ticket sie berührt. `PROGRESS.md` aktualisieren (siehe unten).
 7. **PR öffnen** gegen `main` nach `.github/pull_request_template.md`, mit `Closes #<nr>`. Fertig, wenn die CI grün ist und im PR jedes Abnahmekriterium mit Beleg abgehakt ist. Den Merge macht der Nutzer.
 
