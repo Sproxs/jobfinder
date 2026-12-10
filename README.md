@@ -54,9 +54,10 @@ Weitere Einstellungen in `.env`:
 - `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
 - `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
 - `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT`: verschlüsselte Backups in Google Drive (nur in `.env.local`, leer = kein Upload), siehe „Backups in Google Drive“
-- `ANTHROPIC_API_KEY`: API-Key der Anthropic-API für das LLM (Bewertung, Vorausfüllen; Konzept § 4.6, ADR 0005), angelegt in der Anthropic-Console unter „API Keys“. Nur in `.env.local`; leer (Standard) = kein LLM-Call, die Statusseite zeigt „LLM nicht eingerichtet“. Der Key steht in keinem Log-Eintrag (`***`).
+- `ANTHROPIC_API_KEY`: API-Key der Anthropic-API für das LLM (Bewertung, Vorausfüllen; Konzept § 4.6, ADR 0005), angelegt in der Anthropic-Console unter „API Keys“. Nur in `.env.local`; leer (Standard) = kein LLM-Call, die Statusseite zeigt „LLM nicht eingerichtet“. Der Key steht in keinem Log-Eintrag (`***`), ebenso wenig jeder andere Anthropic-Key (Muster `sk-ant-…`), z. B. die eigenen Keys der Jobsuchenden aus den Einstellungen.
 - `LLM_MODELL`: Modell für alle LLM-Calls (Standard `claude-haiku-5-5`, z. B. `claude-sonnet-5-5` für bessere, aber rund zwanzigmal teurere Bewertungen)
-- `LLM_TAGESLIMIT`: höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin), alle Zwecke und Jobsuchenden zusammen (Standard `300`). Ist es erreicht, findet bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit in der Anthropic-Console.
+- `LLM_TAGESLIMIT`: höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin), alle Zwecke und Jobsuchenden zusammen (Standard `300`). Ist es erreicht, findet bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit in der Anthropic-Console. Zugleich der Standard für das eigene Tageslimit, das jeder Jobsuchende in den Einstellungen speichern kann; wirksam wird das eigene Limit erst mit #118.
+- `LLM_KEY_SCHLUESSEL`: Server-Schlüssel, mit dem die eigenen API-Keys der Jobsuchenden verschlüsselt in der Datenbank stehen (`sodium_crypto_secretbox`, ADR 0006): 32 Byte, base64, nur in `.env.local`. Auf dem Server erzeugt ihn `bin/wizard-server.sh` (auch nachträglich auf einem bestehenden Server, ohne einen vorhandenen zu überschreiben) und zeigt ihn dabei einmal an; lokal z. B. `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`. Leer = in den Einstellungen lässt sich kein API-Key speichern, die Seite sagt es. Der Schlüssel liegt **nicht** im Backup: Er gehört in den Passwortmanager. Geht er verloren oder wird eine Datenbank mit einem anderen Schlüssel wiederhergestellt, gilt jeder gespeicherte Key als „neu eingeben“. Einen Wechsel des Schlüssels (Rotation) gibt es nicht.
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
@@ -285,6 +286,8 @@ DATENSCHUTZ_ANSCHRIFT="<Straße Nr., PLZ Ort>"
 DATENSCHUTZ_EMAIL=<Kontaktadresse>
 # LLM für die Bewertung (ohne Key keine Bewertungen); LLM_MODELL und LLM_TAGESLIMIT nur bei Bedarf
 ANTHROPIC_API_KEY=<Key aus der Anthropic-Console>
+# Server-Schlüssel für die eigenen API-Keys der Jobsuchenden (ADR 0006); auch im Passwortmanager sichern
+LLM_KEY_SCHLUESSEL=<head -c 32 /dev/urandom | base64>
 
 # Welcher Stand läuft (Standard: main); setzt bin/deploy.sh bei jedem Deployment
 # JOBFINDER_IMAGE_TAG=sha-<kurzer SHA>
@@ -301,6 +304,7 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
 | `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL` | Verantwortlicher auf der Seite `/datenschutz`, siehe „Konfiguration“; keine Secrets, aber personenbezogen und deshalb nicht im Repo |
 | `ANTHROPIC_API_KEY`, `LLM_MODELL`, `LLM_TAGESLIMIT` | LLM für die Bewertung, siehe „Konfiguration“; der Key ist ein Secret |
+| `LLM_KEY_SCHLUESSEL` | Server-Schlüssel für die verschlüsselt gespeicherten API-Keys der Jobsuchenden, siehe „Konfiguration“; ein Secret, das nicht im Backup liegt |
 | `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Client-Secret, Passwort und Salt sind Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
 
@@ -340,7 +344,7 @@ Der Wizard führt in elf Stages durch diese Teile und sagt bei jedem, was er tut
 1. Voraussetzungen (`ssh`, `ssh-keygen`, `curl`) und SSH-Key auf deinem Rechner, Adresse des Servers
 2. **Grundeinrichtung:** Nutzer `deploy` mit sudo (ohne Passwort, Anmeldung nur per Key), 2 GB Swap, Zeitzone Europe/Berlin, automatische Sicherheitsupdates (`unattended-upgrades`), Docker Engine mit Compose-Plugin aus dem Repository von Docker, Firewall (`ufw`) eingehend nur für 22, 80 und 443
 3. **SSH absichern:** kein root-Login, keine Passwörter (`/etc/ssh/sshd_config.d/10-jobfinder.conf`); erst nachdem die Anmeldung als `deploy` geklappt hat, und nur nach Rückfrage
-4. **`/opt/jobfinder`** mit `compose.prod.yaml` und `deploy.sh` aus dem Projektordner und `.env.local` (Rechte 600, gehört `deploy`). `APP_SECRET`, `POSTGRES_PASSWORD` und `REGISTRIERUNG_SETUP_TOKEN` entstehen auf dem Server. Der Wizard fragt nach der Domain, optional nach der Ping-URL von healthchecks.io (nur `https://hc-ping.com/<check-id>` oder `…/<ping-key>/<slug>`; ist sie ungültig, etwa doppelt eingefügt, fragt er erneut) und übernimmt die Drive-Werte aus `var/wizard-drive.env`, falls es sie gibt
+4. **`/opt/jobfinder`** mit `compose.prod.yaml` und `deploy.sh` aus dem Projektordner und `.env.local` (Rechte 600, gehört `deploy`). `APP_SECRET`, `POSTGRES_PASSWORD`, `REGISTRIERUNG_SETUP_TOKEN` und `LLM_KEY_SCHLUESSEL` entstehen auf dem Server; fehlt einer auf einem bestehenden Server, ergänzt der Wizard ihn, vorhandene bleiben. Einen neu erzeugten `LLM_KEY_SCHLUESSEL` zeigt der Wizard genau einmal an, mit dem Hinweis, ihn im Passwortmanager zu sichern (er liegt nicht im Backup). Der Wizard fragt nach der Domain, optional nach der Ping-URL von healthchecks.io (nur `https://hc-ping.com/<check-id>` oder `…/<ping-key>/<slug>`; ist sie ungültig, etwa doppelt eingefügt, fragt er erneut) und übernimmt die Drive-Werte aus `var/wizard-drive.env`, falls es sie gibt
 5. **Anmeldung bei ghcr.io** mit einem Token (classic), das nur `read:packages` darf; es geht direkt an `docker login` auf dem Server
 6. **Erster Start:** Image ziehen, alle Dienste starten, migrieren und `https://<domain>/anmelden` prüfen
 7. **Automatisches Deployment:** erzeugt den Deploy-Key `var/deploy-key` (ed25519, ohne Passphrase), trägt ihn für `deploy` ein, prüft die Anmeldung damit und nennt die drei GitHub-Secrets mit ihren Werten (setzt sie auf Wunsch mit `gh`), siehe „Deployment“. Danach zeigt er das Setup-Token für die erste Registrierung

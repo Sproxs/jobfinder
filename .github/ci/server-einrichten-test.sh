@@ -86,6 +86,21 @@ pruefe ".env.local hat 600 und gehört deploy" bash -c '[[ "$(stat -c "%a %U" /o
 pruefe "APP_SECRET erzeugt (64 Hex)" grep -qE '^APP_SECRET=[0-9a-f]{64}$' /opt/jobfinder/.env.local
 pruefe "POSTGRES_PASSWORD erzeugt (64 Hex)" grep -qE '^POSTGRES_PASSWORD=[0-9a-f]{64}$' /opt/jobfinder/.env.local
 pruefe "Setup-Token erzeugt (48 Hex)" grep -qE '^REGISTRIERUNG_SETUP_TOKEN=[0-9a-f]{48}$' /opt/jobfinder/.env.local
+pruefe "LLM_KEY_SCHLUESSEL erzeugt (32 Byte base64)" bash -c \
+  'wert=$(grep "^LLM_KEY_SCHLUESSEL=" /opt/jobfinder/.env.local | cut -d= -f2-) && [[ "$wert" =~ ^[A-Za-z0-9+/]{43}=$ ]] && [[ "$(printf "%s" "$wert" | base64 -d | wc -c)" == 32 ]]'
+
+# Bestehender Server ohne LLM_KEY_SCHLUESSEL (#117): app-verzeichnis ergänzt ihn, alles andere bleibt
+grep -v '^LLM_KEY_SCHLUESSEL=' /opt/jobfinder/.env.local > /tmp/env-ohne-llm-key
+install -m 0600 -o deploy -g deploy /tmp/env-ohne-llm-key /opt/jobfinder/.env.local
+ausgabe=$(bash "$SKRIPT" app-verzeichnis 2>&1)
+printf '%s\n' "$ausgabe"
+pruefe "fehlender LLM_KEY_SCHLUESSEL wird ergänzt" grep -q '^  + LLM_KEY_SCHLUESSEL erzeugt' <<<"$ausgabe"
+pruefe "dabei bleiben die übrigen Secrets" bash -c 'diff <(grep -v "^LLM_KEY_SCHLUESSEL=" /opt/jobfinder/.env.local) /tmp/env-ohne-llm-key'
+pruefe "LLM_KEY_SCHLUESSEL steht genau einmal da" bash -c '[[ "$(grep -c "^LLM_KEY_SCHLUESSEL=" /opt/jobfinder/.env.local)" == 1 ]]'
+cp /opt/jobfinder/.env.local /tmp/env-mit-llm-key
+ausgabe=$(bash "$SKRIPT" app-verzeichnis 2>&1)
+pruefe "ein vorhandener LLM_KEY_SCHLUESSEL wird nicht überschrieben" cmp -s /tmp/env-mit-llm-key /opt/jobfinder/.env.local
+pruefe "und nicht erneut als erzeugt gemeldet" bash -c '! grep -q "LLM_KEY_SCHLUESSEL erzeugt" <<<"$1"' _ "$ausgabe"
 pruefe "Domain übernommen" grep -qx 'JOBFINDER_DOMAIN=jobfinder.example.org' /opt/jobfinder/.env.local
 pruefe "leerer Wert wird nicht geschrieben" bash -c '! grep -q "^HEARTBEAT_PING_URL=" /opt/jobfinder/.env.local'
 pruefe "env-hat erkennt gesetzte Werte" bash "$SKRIPT" env-hat JOBFINDER_DOMAIN
