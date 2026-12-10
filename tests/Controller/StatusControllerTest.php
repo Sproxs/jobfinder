@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\BackupLauf;
+use App\Entity\Jobsuchender;
+use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\Heartbeat;
 use App\Repository\EinstellungRepository;
 use App\Service\Backup\DriveSpiegel;
 use App\Service\Heartbeat\HeartbeatPing;
+use App\Service\Llm\LlmAnbieter;
 use App\Service\Status\Laufversion;
 use App\Tests\DriveSpiegelAttrappe;
 use App\Tests\HeartbeatPingAttrappe;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -298,6 +303,80 @@ final class StatusControllerTest extends WebTestCase
 
         self::assertSelectorTextContains('#version', 'Kein Produktions-Image');
         self::assertSelectorNotExists('#version a');
+    }
+
+    public function testOhneApiKeyIstDasLlmNichtEingerichtet(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'LLM nicht eingerichtet');
+        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'ANTHROPIC_API_KEY');
+        self::assertSelectorTextContains('#llm .modell', 'claude-haiku-5-5');
+        self::assertSelectorTextContains('#llm .limit', 'Heute 0 von 300 Calls');
+        self::assertSelectorTextContains('#llm', 'Keine LLM-Calls in den letzten 30 Tagen');
+    }
+
+    public function testZeigtCallsUndTokensHeuteUndIn30TagenJeZweckMitLimitUndModell(): void
+    {
+        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-sonnet-5-5'));
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        // jetzt: 25.11.2026 10:00 in Berlin
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $jobsuchender);
+        $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $jobsuchender);
+        $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $jobsuchender);
+        $this->llmCallAnlegen('2026-10-27 00:00:00', LlmZweck::Bewerten, 2000, 300, $jobsuchender);
+        $this->llmCallAnlegen('2026-10-26 23:59:00', LlmZweck::Bewerten, 99999, 9999, $jobsuchender);
+        $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15);
+        $this->client->loginUser($jobsuchender);
+
+        $crawler = $this->client->request('GET', '/status');
+
+        self::assertSelectorNotExists('#llm .nicht-eingerichtet');
+        self::assertSelectorTextContains('#llm .modell', 'claude-sonnet-5-5');
+        self::assertSelectorTextContains('#llm .limit', 'Heute 2 von 300 Calls');
+        self::assertSelectorNotExists('#llm .fehler');
+
+        $zeilen = $crawler->filter('#llm tbody tr');
+        self::assertCount(2, $zeilen);
+        self::assertSame(
+            ['Bewerten', '2', '9.000 / 1.100', '4', '14.000 / 1.800'],
+            $zeilen->eq(0)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['Testanfrage', '0', '0 / 0', '1', '60 / 15'],
+            $zeilen->eq(1)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['2', '9.000 / 1.100', '5', '14.060 / 1.815'],
+            $crawler->filter('#llm tfoot td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+    }
+
+    public function testWarntWennDasTageslimitErreichtIst(): void
+    {
+        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe());
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        for ($i = 0; $i < 300; ++$i) {
+            $this->llmCallAnlegen('2026-11-25 08:00:00', LlmZweck::Bewerten, 1, 1, $jobsuchender, flush: false);
+        }
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->client->loginUser($jobsuchender);
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#llm .limit', 'Heute 300 von 300 Calls');
+        self::assertSelectorTextContains('#llm .fehler', 'Tageslimit erreicht');
+    }
+
+    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, ?Jobsuchender $jobsuchender = null, bool $flush = true): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, 'claude-haiku-5-5', $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
+        if ($flush) {
+            $em->flush();
+        }
     }
 
     private function backupAnlegen(string $gestartet, int $groesse = 1024, ?string $fehler = null, ?string $driveHochgeladen = null, ?string $driveFehler = null): void

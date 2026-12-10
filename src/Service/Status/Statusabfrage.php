@@ -39,6 +39,7 @@ final readonly class Statusabfrage
         private DriveSpiegel $drive,
         private ClockInterface $uhr,
         private Laufversion $version,
+        private LlmVerbrauchsabfrage $llmVerbrauch,
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan,
     ) {
@@ -67,6 +68,7 @@ final readonly class Statusabfrage
             $driveEingerichtet ? $this->backuplaeufe->letzterDriveUpload()?->getDriveHochgeladen() : null,
             null !== $letzterDriveVersuch?->getDriveFehler(),
             $this->version,
+            $this->llmVerbrauch->abfragen(),
         );
     }
 
