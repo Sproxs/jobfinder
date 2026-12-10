@@ -27,7 +27,7 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - `hauptberuf`, `alternativBeruf1/2`, `alleBerufe[]`, `weitereBerufe[]`, `externeURL`, `quereinstiegGeeignet`, `istGeringfuegigeBeschaeftigung`, `stellenangebotsart` (`ARBEIT`)
 - **Nicht** enthalten: Beschreibung, Branche, Vermittler-Flags
 
-**Details pro Anzeige (v4):** alle Felder der Suche (ohne `entfernung`), dazu `stellenangebotsBeschreibung` (Freitext mit Markdown), `istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`, `istBetreut`, `istBehinderungGefordert`, `allianzpartnerName`, `allianzpartnerUrl`. **Keine Branche**, in keiner der rund 30 geprüften Anzeigen. Die Vermittler-Flags fehlen bei manchen Anzeigen ganz. Kontaktdaten (Namen, Mail, Telefon) stehen nur im Freitext der Beschreibung.
+**Details pro Anzeige (v4):** alle Felder der Suche (ohne `entfernung`), dazu `stellenangebotsBeschreibung` (Freitext mit Markdown: Überschriften `#`–`####`, `**fett**`, Aufzählungen mit `-`, Links; gespeichert wie geliefert, die Detailansicht stellt es formatiert dar, #100), `istArbeitnehmerUeberlassung`, `istPrivateArbeitsvermittlung`, `istBetreut`, `istBehinderungGefordert`, `allianzpartnerName`, `allianzpartnerUrl`. **Keine Branche**, in keiner der rund 30 geprüften Anzeigen. Die Vermittler-Flags fehlen bei manchen Anzeigen ganz. Kontaktdaten (Namen, Mail, Telefon) stehen nur im Freitext der Beschreibung.
 
 **Vergütung** (`tests/Fixtures/ba/verguetung.json`: 92 verschiedene Angaben aus 5 Suchen mit je 100 Anzeigen):
 - `verguetungsangabe`: `KEINE_ANGABEN` (342 der 500 Anzeigen), `JAHRESGEHALT`, `STUNDENLOHN`. `MONATSGEHALT` kam nicht vor, die Facette `verguetung` kennt auch nur `jahr` und `stunde`.
