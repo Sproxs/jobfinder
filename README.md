@@ -426,7 +426,7 @@ Die Tests legen beim Start die Test-Datenbank (`jobfinder_test`) an und migriere
 - `composer phpstan`: PHPStan, Level max, mit Symfony- und Doctrine-Extension
 - `composer cs`: PHP-CS-Fixer mit `@Symfony` (nur prüfen; beheben mit `composer cs:fix`)
 
-Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` aus, einmal direkt auf PHP 8.5 mit Postgres-Service und einmal im gebauten Docker-Compose-Setup. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).
+Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` direkt auf dem Runner aus (PHP 8.5 mit Postgres-Service). Im gebauten Docker-Compose-Setup läuft `composer check` nur bei Push auf `main`; auf PRs prüft der Smoke-Test dort nur Start, Migrationen, Worker, Anmeldeseite und Backup, `composer check` kommt allein aus dem Runner-Job. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).
 
 ### Cloud-Sitzungen
 
