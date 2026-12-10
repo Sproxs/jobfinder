@@ -13,6 +13,9 @@
 # Braucht git, jq und sha1sum. Vorhandene, nicht leere Cache-Dateien bleiben unangetastet,
 # deshalb ist ein zweiter Lauf schnell und mehrere Läufe gleichzeitig stören sich nicht. Schlägt
 # ein Paket fehl, bleibt dafür keine Datei im Cache, und das Skript endet mit Exit 1.
+# Hat ein Paket in composer.lock kein Zip als Dist oder lässt sich keine Git-URL bestimmen,
+# bricht das Skript vor dem ersten Download mit Exit 1 ab und nennt alle betroffenen Pakete.
+# Metapakete haben nichts zum Herunterladen und werden nur gezählt.
 
 set -euo pipefail
 
@@ -71,27 +74,59 @@ paket_holen() {
 export -f paket_holen
 export cache_dir arbeit
 
-# Git-URL: die Quelle aus composer.lock; fehlt sie (z. B. phpstan/phpstan), das GitHub-Repo
-# aus der Dist-URL https://api.github.com/repos/<owner>/<repo>/zipball/<commit>.
-pakete=$(jq -r '
-    (.packages + ."packages-dev")[]
-    | select(.dist.type == "zip")
-    | [
-        .name,
-        (.source.url // (.dist.url | capture("^https://api\\.github\\.com/repos/(?<r>[^/]+/[^/]+)/zipball/").r | "https://github.com/\(.).git")),
-        .dist.reference,
-        .dist.url
-      ]
-    | @tsv
+# Je Paket eine Zeile: "OK", Name, Git-URL, Commit, Dist-URL (durch Tabs getrennt), "META"
+# für ein Metapaket oder "FEHLER" mit Grund. Git-URL: die Quelle aus composer.lock; fehlt sie
+# (z. B. phpstan/phpstan), das GitHub-Repo aus der Dist-URL
+# https://api.github.com/repos/<owner>/<repo>/zipball/<commit>. Jedes Feld muss ein nicht
+# leerer Text ohne Tab und Zeilenumbruch sein, sonst verrutschen bei xargs die Argumente.
+zeilen=$(jq -r '
+    def git_url:
+        .source.url
+        // ((.dist.url // "")
+            | capture("^https://api\\.github\\.com/repos/(?<r>[^/]+/[^/]+)/zipball/")
+            | "https://github.com/\(.r).git")
+        // "";
+    def feld_ok: type == "string" and length > 0 and (test("[\\t\\n]") | not);
+    (.packages + (."packages-dev" // []))[]
+    | (.name // "<ohne Namen>") as $name
+    | if .type == "metapackage" then "META\t\($name)"
+      elif .dist == null then "FEHLER\t\($name): keine Dist in composer.lock"
+      elif .dist.type != "zip" then "FEHLER\t\($name): Dist-Typ \(.dist.type | tojson) statt \"zip\""
+      elif (git_url | feld_ok | not) then "FEHLER\t\($name): keine Git-URL (weder source.url noch GitHub-Zipball als dist.url)"
+      elif ([.name, .dist.reference, .dist.url] | all(feld_ok) | not) then "FEHLER\t\($name): Name, dist.reference oder dist.url fehlt oder enthält Tab/Zeilenumbruch"
+      else ["OK", .name, git_url, .dist.reference, .dist.url] | @tsv
+      end
 ' "$lock")
 
-anzahl=$(printf '%s\n' "$pakete" | grep -c .)
-echo "Composer-Cache: $anzahl Pakete nach $cache_dir"
+# Felder ab dem zweiten; sed endet auch ohne Treffer mit 0 (anders als grep unter pipefail)
+felder() { printf '%s\n' "$zeilen" | sed -n "s/^$1"$'\t'"//p"; }
+pakete=$(felder OK)
+probleme=$(felder FEHLER)
+anzahl=$(printf '%s' "$pakete" | awk 'END { print NR }')
+anzahl_meta=$(felder META | awk 'END { print NR }')
+
+if [ -n "$probleme" ]; then
+    printf '%s\n' "$probleme" | sed 's/^/FEHLER /' >&2
+    echo "Composer-Cache nicht gefüllt: $(printf '%s\n' "$probleme" | awk 'END { print NR }') Paket(e) aus composer.lock nicht unterstützt, siehe oben" >&2
+    exit 1
+fi
+
+# Unabhängig vom jq-Filter: jede Zeile hat genau vier nicht leere Felder
+if ! printf '%s' "$pakete" | awk -F'\t' 'NF != 4 || $1 == "" || $2 == "" || $3 == "" || $4 == "" { exit 1 }'; then
+    echo "Composer-Cache nicht gefüllt: Paketliste aus composer.lock fehlerhaft" >&2
+    exit 1
+fi
+
+meta_hinweis=""
+[ "$anzahl_meta" -eq 0 ] || meta_hinweis=" ($anzahl_meta Metapakete ohne Download)"
+echo "Composer-Cache: $anzahl Pakete nach $cache_dir$meta_hinweis"
 
 # Tabs trennen die Felder; xargs ruft paket_holen je Zeile mit vier Argumenten auf
 fehler=0
-printf '%s\n' "$pakete" | tr '\t' '\n' \
-    | xargs -d '\n' -n 4 -P "$jobs" bash -c 'paket_holen "$@"' _ >/dev/null || fehler=1
+if [ "$anzahl" -gt 0 ]; then
+    printf '%s\n' "$pakete" | tr '\t' '\n' \
+        | xargs -d '\n' -n 4 -P "$jobs" bash -c 'paket_holen "$@"' _ >/dev/null || fehler=1
+fi
 
 if [ "$fehler" -ne 0 ]; then
     echo "Composer-Cache unvollständig, siehe Fehler oben" >&2
