@@ -99,9 +99,15 @@ wert() {
   return 1
 }
 
+# Die Dumps heißen nach der Sekunde. Ein Deploy beginnt deshalb frühestens in der Sekunde nach dem
+# Ende des vorigen, dessen Dump davor liegt. Im Mittel 0,5 s statt einer festen Sekunde.
+ende_letzter_deploy=0
 deploy() {
-  sleep 1 # Die Dumps heißen nach der Sekunde
-  "$SERVER/deploy.sh" "$@"
+  local code=0
+  while (( $(date +%s) <= ende_letzter_deploy )); do sleep 0.1; done
+  "$SERVER/deploy.sh" "$@" || code=$?
+  ende_letzter_deploy=$(date +%s)
+  return "$code"
 }
 
 COMMIT_NEU=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' jobfinder:ci | sed -n 's/^JOBFINDER_COMMIT=//p')

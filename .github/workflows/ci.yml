@@ -158,6 +158,13 @@ jobs:
           echo "APP_UID=$(id -u)" >> "$GITHUB_ENV"
           echo "APP_GID=$(id -g)" >> "$GITHUB_ENV"
 
+      - name: Fremd-Images im Hintergrund ziehen
+        # Während das Dev-Image baut; „Container starten“ braucht es danach sofort
+        run: |
+          for image in postgres:18-alpine; do
+            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
+          done
+
       - name: Container bauen (Dev-Image, GHA-Cache)
         # Stufe dev wie in compose.yaml, Tag = image in compose.yaml. Eigener Cache-Scope neben prod;
         # bei unverändertem Dockerfile kommen alle Schichten aus dem Cache.
@@ -331,6 +338,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fremd-Images im Hintergrund ziehen
+        # Während das Produktions-Image baut; „Container starten“ braucht sie danach sofort
+        run: |
+          for image in postgres:18-alpine caddy:2-alpine; do
+            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
+          done
+
       - name: Produktions-Image bauen
         # Ohne setup-buildx-action wie das Dev-Image im Smoke-Test: Der Standard-Builder schreibt direkt
         # in den containerd-Image-Store des Runners und nutzt trotzdem den GHA-Cache.
@@ -464,6 +478,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fremd-Images im Hintergrund ziehen
+        # Während das Produktions-Image baut; deploy-test.sh braucht sie danach sofort
+        run: |
+          for image in registry:2 postgres:18-alpine caddy:2-alpine; do
+            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
+          done
 
       - name: Produktions-Image bauen (aus dem Cache des Smoke-Tests)
         # Standard-Builder ohne setup-buildx-action, siehe Job prod
