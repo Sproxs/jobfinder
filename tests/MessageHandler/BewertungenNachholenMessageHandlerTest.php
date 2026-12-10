@@ -288,15 +288,21 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
     /**
      * Nimmt alle Schritte des Nachholens aus dem Transport async, die dort warten.
      *
+     * Fragt nur, solange etwas wartet: Hat der PostgreSQL-Transport einmal nichts geliefert, wartet er danach auf
+     * eine Benachrichtigung der Datenbank und liefert bis zu einer Minute lang nichts mehr.
+     *
      * @return list<BewertungenNachholen>
      */
     private function wartendeSchritte(): array
     {
         $transport = self::getContainer()->get('messenger.transport.async');
         self::assertInstanceOf(TransportInterface::class, $transport);
+        self::assertInstanceOf(MessageCountAwareInterface::class, $transport);
 
         $schritte = [];
-        while ([] !== ($umschlaege = [...$transport->get()])) {
+        while ($transport->getMessageCount() > 0) {
+            $umschlaege = [...$transport->get()];
+            self::assertNotSame([], $umschlaege);
             foreach ($umschlaege as $umschlag) {
                 $nachricht = $umschlag->getMessage();
                 self::assertInstanceOf(BewertungenNachholen::class, $nachricht);
