@@ -1,0 +1,59 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Stelle hinzufügen – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Stelle hinzufügen</h1>
+    <p class="gedaempft">
+        Eine Stelle, die der Jobfinder nicht selbst gefunden hat: Füge den Text der Anzeige ein und lass die Angaben
+        vorausfüllen, oder fülle das Formular unten von Hand aus. Nach dem Bestätigen ist die Stelle ein Treffer bei „Neu“.
+    </p>
+
+    {# Ohne Turbo: Das vorausgefüllte Formular kommt als direkte Antwort, nicht per Weiterleitung. #}
+    <section class="karte" id="anzeigentext">
+        <h2>Text der Anzeige</h2>
+        <form method="post" action="{{ path('stelle_hinzufuegen_vorausfuellen') }}" class="formular vorausfuellen" data-turbo="false" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('stelle-vorausfuellen') }}">
+            <div>
+                <label for="text">Anzeigentext</label>
+                <textarea id="text" name="text" rows="10" maxlength="{{ max_text }}">{{ text }}</textarea>
+                {% if text_fehler %}
+                    <p class="hinweis fehler" role="alert">{{ text_fehler }}</p>
+                {% endif %}
+                <p class="help-text">
+                    Den ganzen Text der Anzeige, z. B. von der Seite der Firma kopiert. „Vorausfüllen“ schickt ihn mit
+                    deinem API-Key an Anthropic und zählt als ein LLM-Call in dein Tageslimit (heute noch {{ llm_rest_heute }}).
+                </p>
+            </div>
+            {% if api_key_zustand.istBereit() %}
+                <button type="submit">Vorausfüllen</button>
+            {% else %}
+                <p class="hinweis warnung" id="vorausfuellen-aus">
+                    „Vorausfüllen“ geht nur mit deinem eigenen, gültigen API-Key. {{ api_key_zustand.hinweis() }}
+                    <a href="{{ path('einstellungen') }}#api-key">Zu den Einstellungen</a>
+                </p>
+                <button type="submit" disabled>Vorausfüllen</button>
+            {% endif %}
+        </form>
+    </section>
+
+    <section class="karte" id="angaben">
+        <h2>Angaben zur Stelle</h2>
+        {% if vorausfuellung %}
+            {% if vorausfuellung.vorausgefuellt %}
+                <p class="hinweis erfolg" role="status">Vorausgefüllt. Bitte prüfe die Angaben, bevor du bestätigst.</p>
+            {% else %}
+                <p class="hinweis warnung" role="status">{{ vorausfuellung.hinweis }} Der Text steht in der Beschreibung; bitte fülle die übrigen Angaben von Hand aus.</p>
+            {% endif %}
+        {% endif %}
+
+        {{ form_start(formular, {attr: {class: 'formular', novalidate: 'novalidate'}}) }}
+            {{ form_row(formular.firma) }}
+            {{ form_row(formular.titel) }}
+            {{ form_row(formular.orte) }}
+            {{ form_row(formular.beschreibung) }}
+            {{ form_row(formular.url) }}
+            <button type="submit">Stelle hinzufügen</button>
+        {{ form_end(formular) }}
+    </section>
+{% endblock %}

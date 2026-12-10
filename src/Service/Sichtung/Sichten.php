@@ -74,6 +74,32 @@ final class Sichten
     }
 
     /**
+     * Eine Stelle für einen Jobsuchenden sichten, auch ohne aktives Suchprofil, nach den Regeln beim neuen Sichten;
+     * die Sichtung wird angelegt oder neu berechnet und gespeichert. Anders als die übrigen Methoden leert sie den
+     * EntityManager nicht. Für eine Stelle, die der Jobsuchende selbst hinzufügt (Konzept § 4.3 „Manuell“).
+     */
+    public function stelleSichtenFuer(Jobsuchender $jobsuchender, Stelle $stelle): Sichtung
+    {
+        $stelleId = $stelle->getId() ?? throw new \LogicException('Nur gespeicherte Stellen können gesichtet werden.');
+        $am = $this->clock->now();
+
+        $sichtung = $this->sichtungRepository->vonJobsuchendemZuStellen($jobsuchender, [$stelleId])[$stelleId] ?? null;
+        if (null === $sichtung) {
+            $sichtung = new Sichtung($jobsuchender, $stelle, $am);
+            $this->entityManager->persist($sichtung);
+        }
+        $ergebnis = $this->pruefung->sichtungsergebnis($jobsuchender, $this->suchprofilRepository->aktiveVon($jobsuchender), $stelle);
+        $aenderung = $sichtung->ergebnisUebernehmen($ergebnis, $am);
+        $this->entityManager->flush();
+
+        if (Sichtungsaenderung::NeuerTreffer === $aenderung) {
+            $this->bewertungAnstossen->fuerNeueTreffer([$sichtung]);
+        }
+
+        return $sichtung;
+    }
+
+    /**
      * @param list<int> $stellenIds
      */
     private function portionsweiseSichten(int $jobsuchenderId, array $stellenIds, Sichtenbilanz $bilanz, \DateTimeImmutable $am): void
