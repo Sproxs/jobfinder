@@ -24,4 +24,13 @@ interface LlmAnbieter
      * @throws LlmFehler wenn keine brauchbare Antwort kam
      */
     public function anfragen(LlmAnfrage $anfrage): LlmAntwort;
+
+    /**
+     * Prüft einen API-Key, bevor er gespeichert wird (ADR 0006, K4): ein Abruf, der nichts kostet und kein Token
+     * verbraucht. Zählt nicht ins Tageslimit und wird nicht als Verbrauch protokolliert.
+     *
+     * @throws LlmFehler wenn der Anbieter den Key ablehnt (Grund Zugang) oder nicht erreichbar ist; die Meldung nennt
+     *                   den Key nie
+     */
+    public function keyPruefen(#[\SensitiveParameter] string $apiKey): void;
 }

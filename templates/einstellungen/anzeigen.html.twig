@@ -5,6 +5,83 @@
 {% block body %}
     <h1>Einstellungen</h1>
 
+    <section class="karte" id="api-key">
+        <h2>Anthropic-API-Key</h2>
+        <p class="gedaempft">
+            Bewertet wird über dein eigenes Anthropic-Konto: Für jede Bewertung gehen dein Lebenslauf, deine
+            Prioritäten und die Stelle mit deinem API-Key an Anthropic, die Kosten trägt dein Konto. Der Key steht
+            hier nur verschlüsselt und wird nie wieder angezeigt.
+        </p>
+
+        {% if api_key.mussNeuEingegebenWerden() %}
+            <p class="hinweis warnung">Dein hinterlegter API-Key lässt sich auf diesem Server nicht mehr entschlüsseln. Bitte gib ihn neu ein.</p>
+        {% elseif api_key.hinterlegt %}
+            <p class="hinweis erfolg">
+                API-Key hinterlegt am {{ api_key.hinterlegtAm ? api_key.hinterlegtAm|date('d.m.Y, H:i') : '–' }} Uhr,
+                endet auf <strong>…{{ api_key.letzteVierZeichen }}</strong>.
+            </p>
+        {% else %}
+            <p class="hinweis">Kein API-Key hinterlegt. Ohne ihn werden deine Treffer nicht bewertet.</p>
+        {% endif %}
+
+        {% if api_key.ungueltigSeit %}
+            <p class="hinweis fehler">Anthropic weist diesen Key seit {{ api_key.ungueltigSeit|date('d.m.Y, H:i') }} Uhr ab. Bis du einen neuen hinterlegst, wird nicht bewertet.</p>
+        {% endif %}
+
+        {% if not api_key_speicherbar %}
+            <p class="hinweis fehler">Auf diesem Server fehlt <code>LLM_KEY_SCHLUESSEL</code>, deshalb lässt sich kein API-Key speichern. Der Betreiber ergänzt ihn mit <code>bin/wizard-server.sh</code> (README).</p>
+        {% endif %}
+
+        <form method="post" action="{{ path('einstellungen_api_key') }}" class="formular api-key-speichern" autocomplete="off">
+            <input type="hidden" name="_token" value="{{ csrf_token('api-key-speichern') }}">
+            <fieldset{% if not api_key_speicherbar %} disabled{% endif %}>
+                <div>
+                    <label for="api_key">{{ api_key.hinterlegt ? 'Neuer API-Key' : 'API-Key' }}</label>
+                    <input type="password" id="api_key" name="api_key" value="" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+                    <p class="help-text">
+                        Aus der <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic-Console</a> (API Keys).
+                        Vor dem Speichern prüft der Jobfinder den Key mit einem kostenlosen Abruf bei Anthropic; lehnt Anthropic ab oder ist nicht erreichbar, wird nichts gespeichert.
+                        Höchstens {{ pruefungen_pro_stunde }} Prüfungen pro Stunde.
+                    </p>
+                </div>
+                <button type="submit">API-Key prüfen und speichern</button>
+            </fieldset>
+        </form>
+
+        {% if api_key.hinterlegt %}
+            <form method="post" action="{{ path('einstellungen_api_key_loeschen') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('api-key-loeschen') }}">
+                <button type="submit" class="zweitrangig">API-Key löschen</button>
+            </form>
+        {% endif %}
+    </section>
+
+    <section class="karte" id="tageslimit">
+        <h2>Tageslimit</h2>
+        <p>
+            {% if tageslimit is null %}
+                Höchstens <strong>{{ standard_tageslimit }}</strong> LLM-Calls pro Tag (Standard).
+            {% elseif tageslimit == 0 %}
+                Tageslimit <strong>0</strong>: keine Calls, es wird nicht bewertet.
+            {% else %}
+                Höchstens <strong>{{ tageslimit }}</strong> LLM-Calls pro Tag.
+            {% endif %}
+        </p>
+        <form method="post" action="{{ path('einstellungen_tageslimit') }}" class="formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('tageslimit-speichern') }}">
+            <div>
+                <label for="tageslimit_feld">Calls pro Tag</label>
+                <input type="number" id="tageslimit_feld" name="tageslimit" min="0" step="1" inputmode="numeric" value="{{ tageslimit }}" placeholder="{{ standard_tageslimit }} (Standard)">
+                <p class="help-text">
+                    Ganze Zahl ab 0, leer = Standard ({{ standard_tageslimit }}). Die Grenze gilt für deine Calls eines Kalendertags.
+                    Gegen unerwartete Kosten setz zusätzlich ein Ausgabenlimit in der
+                    <a href="https://console.anthropic.com/settings/limits" target="_blank" rel="noopener noreferrer">Anthropic-Console</a> (Limits).
+                </p>
+            </div>
+            <button type="submit">Tageslimit speichern</button>
+        </form>
+    </section>
+
     {% if is_granted('ROLE_ADMIN') %}
         <section class="karte" id="registrierung">
             <h2>Registrierung</h2>
@@ -15,7 +92,5 @@
                 <button type="submit">{{ registrierung_offen ? 'Registrierung schließen' : 'Registrierung öffnen' }}</button>
             </form>
         </section>
-    {% else %}
-        <p>Hier gibt es für dich noch nichts einzustellen.</p>
     {% endif %}
 {% endblock %}
