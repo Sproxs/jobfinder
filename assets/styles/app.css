@@ -530,6 +530,19 @@ button.zweitrangig {
     background: var(--feld);
 }
 
+.filter input[type="number"] {
+    width: 7rem;
+    max-width: 100%;
+    font: inherit;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+}
+
+.filter small {
+    font-size: 0.8rem;
+}
+
 .filter .ankreuzen {
     display: flex;
     align-items: center;
@@ -590,6 +603,42 @@ button.zweitrangig {
 .etikett.warnung {
     background: var(--etikett-warnung-hintergrund);
     color: var(--etikett-warnung);
+}
+
+/* Score der aktuellen Bewertung (#90) */
+.etikett.score {
+    background: var(--hinweis-hintergrund);
+    color: var(--akzent);
+}
+
+.treffer-begruendung {
+    margin: 0 0 0.8rem;
+    overflow-wrap: break-word;
+}
+
+/* Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (#90) */
+#kandidatenprofil-geaendert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1rem;
+}
+
+#kandidatenprofil-geaendert p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+#kandidatenprofil-geaendert button {
+    margin-top: 0;
+}
+
+button:disabled {
+    background: var(--flaeche);
+    color: var(--gedaempft);
+    box-shadow: inset 0 0 0 1px var(--rand);
+    cursor: not-allowed;
 }
 
 .treffer .angaben,

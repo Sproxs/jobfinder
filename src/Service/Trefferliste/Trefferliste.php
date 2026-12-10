@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Service\Trefferliste;
 
 use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Repository\BewertungRepository;
+use App\Repository\KandidatenprofilRepository;
 use App\Repository\SichtungRepository;
 use App\Service\Sichtung\Entfernungsmessung;
 
 /**
- * Trefferliste (Konzept § 4.7 Punkt 1): die Treffer eines Jobsuchenden nach Filtern, neueste zuerst,
- * seitenweise.
+ * Trefferliste (Konzept § 4.7 Punkt 1): die Treffer eines Jobsuchenden nach Filtern und Sortierung, seitenweise,
+ * jeder mit seiner aktuellen Bewertung.
  */
 final class Trefferliste
 {
@@ -19,7 +22,24 @@ final class Trefferliste
     public function __construct(
         private readonly SichtungRepository $sichtungen,
         private readonly Entfernungsmessung $entfernungsmessung,
+        private readonly BewertungRepository $bewertungen,
+        private readonly KandidatenprofilRepository $kandidatenprofile,
     ) {
+    }
+
+    /**
+     * Für den Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (Konzept § 4.6, F5): wie viele offene Treffer
+     * (Neu, Interessant) eine aktuelle Bewertung von vor der letzten Änderung an Lebenslauf oder Prioritäten haben.
+     * 0 ohne Kandidatenprofil.
+     */
+    public function veralteteBewertungen(Jobsuchender $jobsuchender): int
+    {
+        $profil = $this->kandidatenprofile->vonJobsuchendem($jobsuchender);
+        if (null === $profil) {
+            return 0;
+        }
+
+        return $this->bewertungen->offeneAelterAls($jobsuchender, $profil->getGeaendertAm());
     }
 
     /**
@@ -36,6 +56,8 @@ final class Trefferliste
             [$treffer, $gesamt] = $this->sichtungen->trefferliste($jobsuchender, $filter, self::PRO_SEITE, ($seite - 1) * self::PRO_SEITE);
         }
 
+        $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $treffer));
+
         $zeilen = [];
         foreach ($treffer as $sichtung) {
             $stelle = $sichtung->getStelle();
@@ -45,6 +67,7 @@ final class Trefferliste
                 $naechsterOrt,
                 max(0, \count($stelle->getOrte()) - 1),
                 $stelle->anzeigenZumVerlinken(),
+                $bewertungen[(int) $sichtung->getId()] ?? null,
             );
         }
 

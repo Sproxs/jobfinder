@@ -66,8 +66,16 @@ class Kandidatenprofil
         return $this->geaendertAm;
     }
 
+    /**
+     * „Geändert am“ zählt nur weiter, wenn sich Lebenslauf oder Prioritäten wirklich ändern: Nur dann veralten die
+     * Bewertungen (Konzept § 4.6), und nur dann zeigt die Trefferliste den Hinweis darauf.
+     */
     public function aendern(string $lebenslauf, string $prioritaeten, \DateTimeImmutable $am): void
     {
+        if ($lebenslauf === $this->lebenslauf && $prioritaeten === $this->prioritaeten) {
+            return;
+        }
+
         $this->lebenslauf = $lebenslauf;
         $this->prioritaeten = $prioritaeten;
         $this->geaendertAm = $am;
