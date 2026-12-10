@@ -61,15 +61,24 @@ body {
     margin: 0;
 }
 
-/* Feldhintergrund aus der Palette statt des Grautons, den der Browser im dunklen Modus wählt.
-   Schrift, Platzhalter, Häkchen und Pfeile zeichnet der Browser passend zu `color-scheme`. */
+/* Feldhintergrund aus der Palette statt des Grautons, den der Browser im dunklen Modus wählt. Schrift und
+   Platzhalter kommen ebenfalls aus der Palette, weil die Farben des Browsers auf `--feld` nicht sicher 4,5:1
+   erreichen. Häkchen, Pfeile und Scrollbalken zeichnet der Browser passend zu `color-scheme`. */
 input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
 textarea {
     background-color: var(--feld);
+    color: var(--text);
 }
 
 select {
     background-color: var(--auswahl);
+    color: var(--text);
+}
+
+::placeholder {
+    color: var(--gedaempft);
+    /* Firefox hellt Platzhalter sonst mit einer eigenen Deckkraft auf. */
+    opacity: 1;
 }
 
 .kopf {
@@ -238,6 +247,7 @@ a {
     min-width: 0;
     padding: 0.4rem;
     background: var(--hintergrund);
+    color: var(--text);
 }
 
 /* Suchprofile */

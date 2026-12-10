@@ -24,10 +24,10 @@ final class FarbpaletteTest extends TestCase
      * @var array<string, list<string>>
      */
     private const array PAARE = [
-        // Fließtext, Überschriften, Formulartext
-        '--text' => ['--hintergrund', '--flaeche', '--flaeche-inaktiv', '--hinweis-hintergrund'],
-        // Nebentexte, Begriffe der Angaben, Hilfetexte, inaktive Etiketten, Link im Fuß
-        '--gedaempft' => ['--hintergrund', '--flaeche', '--flaeche-inaktiv'],
+        // Fließtext, Überschriften, Formulartext, Schrift in Eingabefeldern und Auswahllisten
+        '--text' => ['--hintergrund', '--flaeche', '--flaeche-inaktiv', '--hinweis-hintergrund', '--feld', '--auswahl'],
+        // Nebentexte, Begriffe der Angaben, Hilfetexte, inaktive Etiketten, Link im Fuß, Platzhalter in Eingabefeldern
+        '--gedaempft' => ['--hintergrund', '--flaeche', '--flaeche-inaktiv', '--feld'],
         // Links, Link-Knöpfe, zweitrangige Knöpfe, auch innerhalb von Hinweisen
         '--akzent' => [
             '--hintergrund',
@@ -40,8 +40,8 @@ final class FarbpaletteTest extends TestCase
         ],
         // Beschriftung der Knöpfe und der aktuellen Seitenzahl
         '--akzent-text' => ['--akzent'],
-        // Fehlermeldungen, Feldfehler, Fehlertexte der Statusseite, „Löschen“
-        '--fehler' => ['--flaeche', '--hintergrund', '--fehler-hintergrund'],
+        // Fehlermeldungen, Feldfehler, Fehlertexte der Statusseite, „Löschen“ (auch in inaktiven Suchprofilen)
+        '--fehler' => ['--flaeche', '--hintergrund', '--fehler-hintergrund', '--flaeche-inaktiv'],
         // Erfolgsmeldungen, Etiketten
         '--erfolg' => ['--flaeche', '--erfolg-hintergrund'],
         // Hinweise vom Typ Warnung
@@ -87,6 +87,43 @@ final class FarbpaletteTest extends TestCase
         $root = self::rootBlock(self::ohneKommentare(self::css()), false);
 
         self::assertMatchesRegularExpression('/(?:^|[;{\s])color-scheme:\s*light dark;/', $root);
+    }
+
+    /**
+     * Schrift und Platzhalter in Formularfeldern (auch der Dateiname im Datei-Feld) wählt sonst der Browser, und die erreichen auf `--feld` nicht
+     * sicher 4,5:1 (Chrome dunkel: Platzhalter #757575 auf #12151b, 3,97:1). Beide kommen deshalb aus der Palette,
+     * und ihr Paar mit dem Feldhintergrund steht in der Kontrastprüfung.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function felder(): iterable
+    {
+        yield 'Schrift in Eingabefeldern' => ['/(?:^|\})\s*input:not\([^{]*\),\s*textarea\s*\{([^}]*)\}/', '--feld'];
+        yield 'Schrift in Auswahllisten' => ['/(?:^|\})\s*select\s*\{([^}]*)\}/', '--auswahl'];
+        yield 'Dateiname im Datei-Feld' => ['/(?:^|\})\s*\.formular input\[type="file"\]\s*\{([^}]*)\}/', '--hintergrund'];
+        yield 'Platzhalter' => ['/(?:^|\})\s*::placeholder\s*\{([^}]*)\}/', '--feld'];
+    }
+
+    #[DataProvider('felder')]
+    public function testFormularfelderNutzenGepruefteTextfarben(string $regel, string $hintergrund): void
+    {
+        if (1 !== preg_match($regel, self::ohneKommentare(self::css()), $treffer)) {
+            self::fail('Regel fehlt: '.$regel);
+        }
+        if (1 !== preg_match('/(?:^|[;{\s])color:\s*var\((--[a-z-]+)\);/', $treffer[1], $farbe)) {
+            self::fail('Keine Farbe aus der Palette');
+        }
+        self::assertContains($hintergrund, self::PAARE[$farbe[1]] ?? [], $farbe[1].' auf '.$hintergrund.' fehlt in PAARE');
+    }
+
+    public function testPlatzhalterWirdNichtAufgehellt(): void
+    {
+        // Firefox zeichnet Platzhalter sonst mit `opacity: 0.54`, dann gilt der Kontrast der Palette nicht mehr.
+        self::assertSame(
+            1,
+            preg_match('/(?:^|\})\s*::placeholder\s*\{[^}]*(?:^|[;{\s])opacity:\s*1;/', self::ohneKommentare(self::css())),
+            '::placeholder ohne opacity: 1',
+        );
     }
 
     /**
