@@ -9,7 +9,7 @@ namespace App\Service\Llm;
  */
 enum LlmFehlergrund: string
 {
-    /** Kein ANTHROPIC_API_KEY gesetzt; es fand kein Call statt */
+    /** Kein gültiger API-Key für den Jobsuchenden (fehlt, ungültig, nicht entschlüsselbar); es fand kein Call statt */
     case NichtEingerichtet = 'nicht_eingerichtet';
     /** Keine Antwort: Verbindung gescheitert oder Zeit abgelaufen */
     case Netz = 'netz';
@@ -19,7 +19,9 @@ enum LlmFehlergrund: string
     case Serverfehler = 'serverfehler';
     /** HTTP 401 oder 403: Key ungültig oder ohne Berechtigung */
     case Zugang = 'zugang';
-    /** Andere HTTP-4xx, z. B. unbekanntes Modell, ungültige Anfrage oder kein Guthaben */
+    /** Guthaben im Anthropic-Konto aufgebraucht (HTTP 402, Fehlertyp billing_error oder „credit balance is too low“) */
+    case GuthabenAufgebraucht = 'guthaben_aufgebraucht';
+    /** Andere HTTP-4xx, z. B. unbekanntes Modell oder ungültige Anfrage */
     case Anfrage = 'anfrage';
     /** Das Modell hat die Antwort abgelehnt */
     case Ablehnung = 'ablehnung';
@@ -48,6 +50,7 @@ enum LlmFehlergrund: string
             self::Ratenlimit => 'Ratenlimit des Anbieters (HTTP 429)',
             self::Serverfehler => 'Serverfehler beim Anbieter',
             self::Zugang => 'Zugang verweigert',
+            self::GuthabenAufgebraucht => 'Guthaben im Anthropic-Konto aufgebraucht',
             self::Anfrage => 'Anfrage abgelehnt',
             self::Ablehnung => 'Antwort vom Modell abgelehnt',
             self::Abgeschnitten => 'Antwort abgeschnitten',

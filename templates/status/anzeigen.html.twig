@@ -92,17 +92,18 @@
     <section class="karte" id="llm">
         {% set llm = status.llm %}
         <h2>LLM</h2>
-        {% if not llm.eingerichtet %}
-            <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet (<code>ANTHROPIC_API_KEY</code> ist leer, siehe README). Es finden keine Calls statt, Treffer bleiben unbewertet.</p>
+        {% if not llm.istEingerichtet() %}
+            <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet: {{ llm.apiKey.hinweis() }} Für dich finden keine Calls statt, deine Treffer bleiben unbewertet. <a href="{{ path('einstellungen') }}">Zu den Einstellungen</a></p>
         {% endif %}
         <p class="modell">Modell: <code>{{ llm.modell }}</code></p>
-        <p class="limit">Heute {{ llm.heute.calls }} von {{ llm.tageslimit }} Calls (Tageslimit <code>LLM_TAGESLIMIT</code>, Kalendertag in Europe/Berlin, alle Zwecke).</p>
+        <p class="limit">Heute {{ llm.eigeneCallsHeute }} von {{ llm.tageslimit }} Calls (dein Tageslimit, Kalendertag in Europe/Berlin, alle Zwecke).</p>
         {% if llm.tageslimitErreicht() %}
-            <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
+            <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
         {% endif %}
         {% if llm.zeilen is empty %}
             <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
         {% else %}
+            <p class="gedaempft alle-jobsuchenden">Calls und Tokens aller Jobsuchenden zusammen:</p>
             <div class="tabelle-rahmen">
                 <table class="tabelle">
                     <thead>

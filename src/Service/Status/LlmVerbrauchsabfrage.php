@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Status;
 
+use App\Entity\Jobsuchender;
 use App\Entity\LlmZweck;
 use App\Repository\LlmVerbrauchRepository;
 use App\Service\Llm\Kalendertag;
@@ -13,6 +14,9 @@ use Symfony\Component\Clock\ClockInterface;
 /**
  * Sammelt den LLM-Verbrauch für die Statusseite. „Heute“ ist der Kalendertag in Europe/Berlin wie beim
  * Tageslimit, „30 Tage“ sind heute und die 29 Kalendertage davor.
+ *
+ * API-Key und Tageslimit sind die des angemeldeten Jobsuchenden (ADR 0006); die Tabelle zeigt bis #119 weiter alle
+ * Jobsuchenden zusammen.
  */
 final readonly class LlmVerbrauchsabfrage
 {
@@ -25,7 +29,7 @@ final readonly class LlmVerbrauchsabfrage
     ) {
     }
 
-    public function abfragen(): LlmUebersicht
+    public function abfragen(Jobsuchender $angemeldet): LlmUebersicht
     {
         $jetzt = $this->uhr->now();
         $heute = $this->verbrauch->summenJeZweckSeit(Kalendertag::beginn($jetzt));
@@ -45,9 +49,10 @@ final readonly class LlmVerbrauchsabfrage
         }
 
         return new LlmUebersicht(
-            $this->llm->istEingerichtet(),
+            $this->llm->zustand($angemeldet),
             $this->llm->modell(),
-            $this->llm->tageslimit(),
+            $this->llm->tageslimit($angemeldet),
+            $this->llm->callsHeute($angemeldet),
             $zeilen,
             $summeHeute,
             $summeDreissig,

@@ -20,6 +20,7 @@ use App\Tests\DriveSpiegelAttrappe;
 use App\Tests\HeartbeatPingAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -32,6 +33,7 @@ final class StatusControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use ClockSensitiveTrait;
 
     private KernelBrowser $client;
@@ -305,23 +307,58 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorNotExists('#version a');
     }
 
-    public function testOhneApiKeyIstDasLlmNichtEingerichtet(): void
+    public function testOhneApiKeyIstDasLlmFuerDenAngemeldetenNichtEingerichtet(): void
     {
         $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
 
         $this->client->request('GET', '/status');
 
         self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'LLM nicht eingerichtet');
-        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'ANTHROPIC_API_KEY');
+        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'Kein API-Key hinterlegt');
+        self::assertSelectorExists('#llm .nicht-eingerichtet a[href="/einstellungen"]');
+        self::assertSelectorTextNotContains('#llm', 'ANTHROPIC_API_KEY');
         self::assertSelectorTextContains('#llm .modell', 'claude-haiku-5-5');
         self::assertSelectorTextContains('#llm .limit', 'Heute 0 von 300 Calls');
         self::assertSelectorTextContains('#llm', 'Keine LLM-Calls in den letzten 30 Tagen');
+    }
+
+    public function testMitUngueltigemApiKeySagtDieSeiteEs(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($jobsuchender);
+        $jobsuchender->apiKeyUngueltigMarkieren(new \DateTimeImmutable('2026-11-24 10:00:00'));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->client->loginUser($jobsuchender);
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'API-Key ungültig');
+    }
+
+    public function testDasLimitIstDasEigeneDesAngemeldeten(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($jobsuchender);
+        $jobsuchender->setTageslimit(2);
+        $andere = $this->jobsuchendenAnlegen('andere@example.org');
+        // jetzt: 25.11.2026 10:00 in Berlin
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 10, 1, $jobsuchender);
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 10, 1, $andere);
+        $this->llmCallAnlegen('2026-11-25 09:30:00', LlmZweck::Bewerten, 10, 1, $andere);
+        $this->client->loginUser($jobsuchender);
+
+        $this->client->request('GET', '/status');
+
+        self::assertSelectorNotExists('#llm .nicht-eingerichtet');
+        self::assertSelectorTextContains('#llm .limit', 'Heute 1 von 2 Calls');
+        self::assertSelectorNotExists('#llm .fehler');
     }
 
     public function testZeigtCallsUndTokensHeuteUndIn30TagenJeZweckMitLimitUndModell(): void
     {
         self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-sonnet-5-5'));
         $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($jobsuchender);
         // jetzt: 25.11.2026 10:00 in Berlin
         $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $jobsuchender);
         $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $jobsuchender);

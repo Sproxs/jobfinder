@@ -11,7 +11,7 @@ use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsausgang;
 use App\Service\Bewertung\VoruebergehenderBewertungsfehler;
 use App\Service\Llm\Llm;
-use App\Service\Llm\TageslimitErreicht;
+use App\Service\Llm\LlmPausiert;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -21,10 +21,12 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * noch keine Bewertung hat. So erzeugt eine wiederholte Message keine zweite Bewertung, und ein Treffer, der
  * zwischendurch keiner war, wird nicht erneut bewertet.
  *
- * Was liegen bleibt, holt der Scheduler stündlich nach (BewertungenNachholenMessageHandler): Ohne eingerichtetes
- * LLM und bei erreichtem Tageslimit findet kein Call statt und die Message endet ohne Fehler. Ein vorübergehender
- * Fehler des Anbieters wirft VoruebergehenderBewertungsfehler, damit der Messenger wiederholt; eine ungültige oder
- * unbrauchbare Antwort wird nur geloggt, ein neuer Versuch brächte dasselbe.
+ * Bewertet wird nur mit dem eigenen, gültigen API-Key des Jobsuchenden und nur Treffer, die nach dem Hinterlegen
+ * dieses Keys entstanden sind (ADR 0006, K7). Ohne Key, mit ungültigem oder nicht entschlüsselbarem Key, bei
+ * erreichtem Tageslimit und bei aufgebrauchtem Guthaben findet kein Call statt und die Message endet ohne Fehler; was
+ * liegen bleibt, holt der Scheduler stündlich nach (BewertungenNachholenMessageHandler). Ein vorübergehender Fehler
+ * des Anbieters wirft VoruebergehenderBewertungsfehler, damit der Messenger wiederholt; eine ungültige oder
+ * unbrauchbare Antwort und ein abgewiesener Key werden nur geloggt, ein neuer Versuch brächte dasselbe.
  */
 #[AsMessageHandler]
 final readonly class TrefferBewertenMessageHandler
@@ -53,15 +55,24 @@ final readonly class TrefferBewertenMessageHandler
 
             return;
         }
-        if (!$this->llm->istEingerichtet()) {
-            $this->logger->info('Bewerten übersprungen: LLM nicht eingerichtet (ANTHROPIC_API_KEY ist leer).', $kontext);
+        $jobsuchender = $sichtung->getJobsuchender();
+        $zustand = $this->llm->zustand($jobsuchender);
+        if (!$zustand->istBereit()) {
+            $this->logger->info('Bewerten übersprungen, Sichtung {sichtung}: {grund}', $kontext + ['grund' => $zustand->hinweis()]);
+
+            return;
+        }
+        $hinterlegtAm = $jobsuchender->getApiKeyHinterlegtAm();
+        $trefferSeit = $sichtung->getTrefferSeit();
+        if (null === $hinterlegtAm || null === $trefferSeit || $trefferSeit <= $hinterlegtAm) {
+            $this->logger->info('Bewerten übersprungen: Sichtung {sichtung} wurde vor dem Hinterlegen des API-Keys zum Treffer und wird nur von Hand bewertet.', $kontext);
 
             return;
         }
 
         try {
             $ergebnis = $this->bewerten->bewerten($sichtung);
-        } catch (TageslimitErreicht $e) {
+        } catch (LlmPausiert $e) {
             $this->logger->info('Sichtung {sichtung} bleibt unbewertet: {grund}', $kontext + ['grund' => $e->getMessage()]);
 
             return;

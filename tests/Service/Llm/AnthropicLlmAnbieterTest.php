@@ -38,7 +38,7 @@ final class AnthropicLlmAnbieterTest extends TestCase
         );
         $schema = ['type' => 'object', 'properties' => ['antwort' => ['type' => 'string']], 'required' => ['antwort'], 'additionalProperties' => false];
 
-        $antwort = $this->anbieter($http)->anfragen(new LlmAnfrage('Sei knapp.', 'Sag Hallo.', $schema, LlmZweck::Probe, self::jobsuchender(), maxTokens: 256));
+        $antwort = $this->anbieter($http)->anfragen(new LlmAnfrage('Sei knapp.', 'Sag Hallo.', $schema, LlmZweck::Probe, self::jobsuchender(), maxTokens: 256), self::KEY);
 
         self::assertSame(['antwort' => 'Hallo', 'zahl' => 3], $antwort->daten);
         self::assertSame('claude-haiku-5-5-20261101', $antwort->verbrauch->modell);
@@ -61,21 +61,45 @@ final class AnthropicLlmAnbieterTest extends TestCase
         self::assertSame(['format' => ['type' => 'json_schema', 'schema' => $schema]], $body['output_config']);
     }
 
-    public function testOhneKeyIstNichtsEingerichtetUndEsGehtKeineAnfrageRaus(): void
+    public function testJederCallGehtMitDemMitgegebenenKeyRaus(): void
+    {
+        /** @var list<string> $header */
+        $header = [];
+        $http = new MockHttpClient(
+            /** @param array<string, mixed> $optionen */
+            static function (string $methode, string $url, array $optionen) use (&$header): MockResponse {
+                $zeilen = $optionen['headers'] ?? [];
+                self::assertIsArray($zeilen);
+                $header[] = implode("\n", array_map(static fn (mixed $zeile): string => \is_string($zeile) ? $zeile : '', $zeilen));
+
+                return self::nachricht('{}');
+            },
+        );
+        $anbieter = $this->anbieter($http);
+
+        $anbieter->anfragen($this->anfrage(), self::KEY);
+        $anbieter->anfragen($this->anfrage(), self::ANDERER_KEY);
+
+        self::assertCount(2, $header);
+        self::assertStringContainsString(self::KEY, $header[0]);
+        self::assertStringNotContainsString(self::ANDERER_KEY, $header[0]);
+        self::assertStringContainsString(self::ANDERER_KEY, $header[1], 'kein Key aus einem früheren Call');
+        self::assertStringNotContainsString(self::KEY, $header[1]);
+    }
+
+    public function testOhneKeyGehtKeineAnfrageRaus(): void
     {
         $http = new MockHttpClient(static fn (): MockResponse => self::fail('keine Anfrage erwartet'));
-        $anbieter = new AnthropicLlmAnbieter($http, '  ', 'claude-haiku-5-5', 0);
 
-        self::assertFalse($anbieter->istEingerichtet());
-        $fehler = $this->fehler($anbieter);
+        $fehler = $this->fehler($this->anbieter($http), '  ');
+
         self::assertSame(LlmFehlergrund::NichtEingerichtet, $fehler->grund);
     }
 
     public function testDasModellKommtAusDerEinstellung(): void
     {
-        $anbieter = new AnthropicLlmAnbieter(new MockHttpClient(), self::KEY, 'claude-sonnet-5-5', 0);
+        $anbieter = new AnthropicLlmAnbieter(new MockHttpClient(), 'claude-sonnet-5-5', 0);
 
-        self::assertTrue($anbieter->istEingerichtet());
         self::assertSame('claude-sonnet-5-5', $anbieter->modell());
     }
 
@@ -90,7 +114,9 @@ final class AnthropicLlmAnbieterTest extends TestCase
         yield 'Key ungültig' => [self::fehlerantwort(401, 'authentication_error', 'invalid x-api-key'), LlmFehlergrund::Zugang, 'HTTP 401 authentication_error'];
         yield 'keine Berechtigung' => [self::fehlerantwort(403, 'permission_error', 'Your API key does not have permission'), LlmFehlergrund::Zugang, 'HTTP 403'];
         yield 'unbekanntes Modell' => [self::fehlerantwort(404, 'not_found_error', 'model: claude-gibtsnicht'), LlmFehlergrund::Anfrage, 'model: claude-gibtsnicht'];
-        yield 'ungültige Anfrage' => [self::fehlerantwort(400, 'invalid_request_error', 'Your credit balance is too low'), LlmFehlergrund::Anfrage, 'credit balance is too low'];
+        yield 'ungültige Anfrage' => [self::fehlerantwort(400, 'invalid_request_error', 'max_tokens: must be at least 1'), LlmFehlergrund::Anfrage, 'max_tokens'];
+        yield 'Guthaben aufgebraucht (Vorauszahlung)' => [self::fehlerantwort(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'), LlmFehlergrund::GuthabenAufgebraucht, 'credit balance is too low'];
+        yield 'Guthaben aufgebraucht (402)' => [self::fehlerantwort(402, 'billing_error', 'There is an issue with your billing'), LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 402 billing_error'];
     }
 
     #[DataProvider('httpFehler')]
@@ -129,7 +155,7 @@ final class AnthropicLlmAnbieterTest extends TestCase
             return array_shift($antworten) ?? self::fail('zu viele Anfragen');
         });
 
-        $antwort = $this->anbieter($http, wiederholungen: 2)->anfragen($this->anfrage());
+        $antwort = $this->anbieter($http, wiederholungen: 2)->anfragen($this->anfrage(), self::KEY);
 
         self::assertSame(['antwort' => 'endlich'], $antwort->daten);
         self::assertSame(3, $anzahl);
@@ -175,7 +201,7 @@ final class AnthropicLlmAnbieterTest extends TestCase
 
     public function testEinLeeresObjektIstGueltig(): void
     {
-        $antwort = $this->anbieter(new MockHttpClient(self::nachricht('{}')))->anfragen($this->anfrage());
+        $antwort = $this->anbieter(new MockHttpClient(self::nachricht('{}')))->anfragen($this->anfrage(), self::KEY);
 
         self::assertSame([], $antwort->daten);
     }
@@ -200,8 +226,7 @@ final class AnthropicLlmAnbieterTest extends TestCase
                 return self::modellliste();
             },
         );
-        // Der Key aus der Umgebung ist ein anderer als der geprüfte, und ohne ihn geht die Prüfung trotzdem
-        $anbieter = new AnthropicLlmAnbieter($http, '', 'claude-haiku-5-5', 0);
+        $anbieter = new AnthropicLlmAnbieter($http, 'claude-haiku-5-5', 0);
 
         $anbieter->keyPruefen(self::ANDERER_KEY);
 
@@ -240,7 +265,7 @@ final class AnthropicLlmAnbieterTest extends TestCase
 
     private function anbieter(MockHttpClient $http, int $wiederholungen = 0): AnthropicLlmAnbieter
     {
-        return new AnthropicLlmAnbieter($http, self::KEY, 'claude-haiku-5-5', $wiederholungen);
+        return new AnthropicLlmAnbieter($http, 'claude-haiku-5-5', $wiederholungen);
     }
 
     private function anfrage(): LlmAnfrage
@@ -253,10 +278,10 @@ final class AnthropicLlmAnbieterTest extends TestCase
         return new Jobsuchender('nutzer@example.org', new \DateTimeImmutable('2026-12-01'));
     }
 
-    private function fehler(AnthropicLlmAnbieter $anbieter): LlmFehler
+    private function fehler(AnthropicLlmAnbieter $anbieter, string $apiKey = self::KEY): LlmFehler
     {
         try {
-            $anbieter->anfragen($this->anfrage());
+            $anbieter->anfragen($this->anfrage(), $apiKey);
         } catch (LlmFehler $fehler) {
             return $fehler;
         }

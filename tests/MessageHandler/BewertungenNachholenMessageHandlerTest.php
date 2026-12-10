@@ -13,8 +13,8 @@ use App\Entity\Stelle;
 use App\Message\BewertungenNachholen;
 use App\MessageHandler\BewertungenNachholenMessageHandler;
 use App\Repository\BewertungRepository;
-use App\Repository\LlmVerbrauchRepository;
 use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
 use App\Service\Llm\LlmFehler;
@@ -22,26 +22,31 @@ use App\Service\Llm\LlmFehlergrund;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 use Symfony\Component\Messenger\Transport\TransportInterface;
 
 /**
- * Stündliches Nachholen fehlender Bewertungen (Konzept § 3 „Bewerten und Nachholen“). Das LLM ist eine Attrappe,
- * die der Test im Container an die Stelle des echten Anbieters setzt.
+ * Stündliches Nachholen fehlender Bewertungen (Konzept § 3 „Bewerten und Nachholen“, ADR 0006 K7). Das LLM ist eine
+ * Attrappe, die der Test im Container an die Stelle des echten Anbieters setzt.
  */
 final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
 {
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use TestzustandZuruecksetzen;
+    use ClockSensitiveTrait;
+
+    private const string KEY_ANNA = 'sk-ant-api03-anna-0123456789abcdefghijklmnopqrstuvwxyz';
+    private const string KEY_FRITZ = 'sk-ant-api03-fritz-9876543210zyxwvutsrqponmlkjihgfedcba';
 
     private const string JETZT = '2026-12-10 14:00:00';
 
@@ -108,16 +113,91 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewerteteSichtungen());
     }
 
-    public function testOhneEingerichtetesLlmKeinCall(): void
+    public function testNurTrefferMitGueltigemKeyNachDemHinterlegenUndDieUebrigenHaltenNichtAuf(): void
     {
-        $this->anbieter->eingerichtet = false;
+        $this->anbieter->beiAnfrage = static function (LlmAnfrage $anfrage): void {
+            if ('fritz@example.org' === $anfrage->jobsuchender->getEmail()) {
+                throw new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 – Your credit balance is too low');
+            }
+        };
         $this->llmEinsetzen();
-        $this->trefferAnlegen($this->jobsuchenderMitProfil('anna@example.org'), 'Treffer', '2026-12-01 10:00:00');
+        // Anna: gültiger Key seit 02.12.; ältere Treffer bewertet sie von Hand (K7)
+        $anna = $this->jobsuchenderMitProfil('anna@example.org', self::KEY_ANNA, '2026-12-02 00:00:00');
+        $this->trefferAnlegen($anna, 'Anna vor dem Key', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Anna am Tag des Keys, aber davor', '2026-12-01 23:59:59');
+        $annaNachher = $this->trefferAnlegen($anna, 'Anna nach dem Key', '2026-12-02 10:00:00');
+        $annaSpaeter = $this->trefferAnlegen($anna, 'Anna später', '2026-12-06 10:00:00');
+        // Bert: kein Key
+        $bert = $this->jobsuchenderMitProfil('bert@example.org', null);
+        $this->trefferAnlegen($bert, 'Bert ohne Key', '2026-12-03 10:00:00');
+        // Carl: Key von Anthropic abgewiesen
+        $carl = $this->jobsuchenderMitProfil('carl@example.org');
+        $carl->apiKeyUngueltigMarkieren(new \DateTimeImmutable('2026-12-02 10:00:00'));
+        $this->em()->flush();
+        $this->trefferAnlegen($carl, 'Carl mit ungültigem Key', '2026-12-03 11:00:00');
+        // Dora: Key lässt sich nicht entschlüsseln (anderer Server-Schlüssel)
+        $dora = $this->jobsuchenderMitProfil('dora@example.org', null);
+        $dora->apiKeyHinterlegen((new ApiKeyVerschluesselung(base64_encode(str_repeat('x', 32))))->verschluesseln(self::TEST_API_KEY), new \DateTimeImmutable('2026-01-01'));
+        $this->em()->flush();
+        $this->trefferAnlegen($dora, 'Dora neu eingeben', '2026-12-03 12:00:00');
+        // Emil: eigenes Tageslimit 0
+        $emil = $this->jobsuchenderMitProfil('emil@example.org');
+        $emil->setTageslimit(0);
+        $this->em()->flush();
+        $this->trefferAnlegen($emil, 'Emil am Limit', '2026-12-03 13:00:00');
+        // Fritz: Guthaben aufgebraucht
+        $fritz = $this->jobsuchenderMitProfil('fritz@example.org', self::KEY_FRITZ);
+        $this->trefferAnlegen($fritz, 'Fritz 1', '2026-12-04 10:00:00');
+        $this->trefferAnlegen($fritz, 'Fritz 2', '2026-12-05 10:00:00');
 
         $this->nachholen();
 
-        self::assertSame([], $this->anbieter->anfragen);
-        self::assertSame([], $this->bewerteteSichtungen());
+        self::assertSame(['Anna nach dem Key', 'Fritz 1', 'Anna später'], $this->titelDerAnfragen());
+        self::assertSame([self::KEY_ANNA, self::KEY_FRITZ, self::KEY_ANNA], $this->anbieter->apiKeys, 'jeder Call mit dem Key seines Jobsuchenden');
+        self::assertSame([$annaNachher->getId(), $annaSpaeter->getId()], $this->bewerteteSichtungen());
+        self::assertSame(0, $this->anzahlNachrichten('failed'));
+    }
+
+    public function testDasTageslimitDesEinenHaeltDenAnderenNichtAuf(): void
+    {
+        $this->llmEinsetzen(tageslimit: 300);
+        $anna = $this->jobsuchenderMitProfil('anna@example.org', self::KEY_ANNA);
+        $anna->setTageslimit(1);
+        $this->em()->flush();
+        $fritz = $this->jobsuchenderMitProfil('fritz@example.org', self::KEY_FRITZ);
+        $this->trefferAnlegen($anna, 'Anna 1', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Anna 2', '2026-12-02 10:00:00');
+        $this->trefferAnlegen($fritz, 'Fritz 1', '2026-12-03 10:00:00');
+        $this->trefferAnlegen($anna, 'Anna 3', '2026-12-04 10:00:00');
+        $this->trefferAnlegen($fritz, 'Fritz 2', '2026-12-05 10:00:00');
+
+        $this->nachholen();
+
+        self::assertSame(['Anna 1', 'Fritz 1', 'Fritz 2'], $this->titelDerAnfragen());
+        self::assertSame([self::KEY_ANNA, self::KEY_FRITZ, self::KEY_FRITZ], $this->anbieter->apiKeys);
+    }
+
+    public function testWeistAnthropicDenKeyAbWerdenDieUebrigenTrefferDiesesJobsuchendenUebersprungen(): void
+    {
+        $this->anbieter->beiAnfrage = static function (LlmAnfrage $anfrage): void {
+            if ('anna@example.org' === $anfrage->jobsuchender->getEmail()) {
+                throw new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401 authentication_error');
+            }
+        };
+        $this->llmEinsetzen();
+        $anna = $this->jobsuchenderMitProfil('anna@example.org', self::KEY_ANNA);
+        $fritz = $this->jobsuchenderMitProfil('fritz@example.org', self::KEY_FRITZ);
+        $this->trefferAnlegen($anna, 'Anna 1', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Anna 2', '2026-12-02 10:00:00');
+        $fritz1 = $this->trefferAnlegen($fritz, 'Fritz 1', '2026-12-03 10:00:00');
+
+        $this->nachholen();
+        $this->nachholen();
+
+        self::assertSame(['Anna 1', 'Fritz 1'], $this->titelDerAnfragen(), 'nach dem 401 kein weiterer Call für Anna');
+        self::assertSame([$fritz1->getId()], $this->bewerteteSichtungen());
+        $anna = $this->em()->find(Jobsuchender::class, $anna->getId());
+        self::assertNotNull($anna?->getApiKeyUngueltigSeit());
     }
 
     public function testUngueltigeAntwortenHaltenDieUebrigenNichtAuf(): void
@@ -169,7 +249,6 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
      */
     public static function fehlerOhneWiederholung(): iterable
     {
-        yield 'Zugang' => [LlmFehlergrund::Zugang];
         yield 'Anfrage (z. B. zu lange Eingabe)' => [LlmFehlergrund::Anfrage];
         yield 'Ablehnung' => [LlmFehlergrund::Ablehnung];
         yield 'abgeschnitten' => [LlmFehlergrund::Abgeschnitten];
@@ -257,9 +336,8 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
      */
     private function llmEinsetzen(int $tageslimit = 300, string $jetzt = self::JETZT): void
     {
-        $container = self::getContainer();
-        $uhr = new MockClock(new \DateTimeImmutable($jetzt, new \DateTimeZone('Europe/Berlin')));
-        $container->set(Llm::class, new Llm($this->anbieter, $container->get(LlmVerbrauchRepository::class), $uhr, new NullLogger(), $tageslimit));
+        self::mockTime(new \DateTimeImmutable($jetzt, new \DateTimeZone('Europe/Berlin')));
+        self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter, $tageslimit));
     }
 
     private function handler(): BewertungenNachholenMessageHandler
@@ -358,11 +436,18 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         );
     }
 
-    private function jobsuchenderMitProfil(string $email): Jobsuchender
+    /**
+     * @param string|null $apiKey null = ohne Key
+     * @param string      $keyAm  „hinterlegt am“
+     */
+    private function jobsuchenderMitProfil(string $email, ?string $apiKey = self::TEST_API_KEY, string $keyAm = self::TEST_API_KEY_HINTERLEGT_AM): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email);
         $this->em()->persist(new Kandidatenprofil($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid', new \DateTimeImmutable()));
         $this->em()->flush();
+        if (null !== $apiKey) {
+            $this->apiKeyHinterlegen($jobsuchender, $apiKey, $keyAm);
+        }
 
         return $jobsuchender;
     }

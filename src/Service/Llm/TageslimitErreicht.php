@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Service\Llm;
 
 /**
- * Das Tageslimit für LLM-Calls (LLM_TAGESLIMIT, Konzept § 4.6) ist erreicht; es fand kein Call statt.
- * Am nächsten Kalendertag (Europe/Berlin) geht es weiter.
+ * Das Tageslimit des Jobsuchenden für LLM-Calls (eigener Wert aus den Einstellungen, sonst LLM_TAGESLIMIT, Konzept
+ * § 4.6) ist erreicht; es fand kein Call statt. Am nächsten Kalendertag (Europe/Berlin) geht es weiter.
  */
-final class TageslimitErreicht extends \RuntimeException
+final class TageslimitErreicht extends LlmPausiert
 {
     public function __construct(public readonly int $tageslimit)
     {

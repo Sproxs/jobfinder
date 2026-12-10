@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
+use App\Entity\LlmVerbrauch;
 use App\Entity\Sichtung;
 use App\Service\Sichtungsliste\Sichtungsfilter;
 use App\Service\Trefferliste\Trefferfilter;
@@ -116,22 +117,21 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
-     * Treffer ohne Bewertung, älteste zuerst (Treffer seit, bei Gleichstand die zuerst angelegte Sichtung), ohne
-     * die bei „Verworfen“ und „Absage“ (Konzept § 3, § 4.6), samt Stelle.
+     * Treffer des Jobsuchenden ohne Bewertung, älteste zuerst (Treffer seit, bei Gleichstand die zuerst angelegte
+     * Sichtung), ohne die bei „Verworfen“ und „Absage“ (Konzept § 3, § 4.6), samt Stelle. Für `app:bewerten`; wie
+     * der Knopf zählt das als Bewerten von Hand, deshalb auch Treffer von vor dem Hinterlegen des Keys.
      *
-     * @param Jobsuchender|null $jobsuchender nur dessen Treffer; null = alle Jobsuchenden
-     * @param int|null          $sichtungId   nur diese Sichtung
-     * @param int|null          $anzahl       höchstens so viele
+     * @param int|null $sichtungId nur diese Sichtung
+     * @param int|null $anzahl     höchstens so viele
      *
      * @return list<Sichtung>
      */
-    public function trefferOhneBewertung(?Jobsuchender $jobsuchender = null, ?int $sichtungId = null, ?int $anzahl = null): array
+    public function trefferOhneBewertung(Jobsuchender $jobsuchender, ?int $sichtungId = null, ?int $anzahl = null): array
     {
-        $abfrage = $this->abfrageTrefferOhneBewertung();
+        $abfrage = $this->abfrageTrefferOhneBewertung()
+            ->andWhere('si.jobsuchender = :jobsuchender')
+            ->setParameter('jobsuchender', $jobsuchender);
 
-        if (null !== $jobsuchender) {
-            $abfrage->andWhere('si.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender);
-        }
         if (null !== $sichtungId) {
             $abfrage->andWhere('si.id = :sichtung')->setParameter('sichtung', $sichtungId);
         }
@@ -146,13 +146,32 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
-     * Der älteste Treffer ohne Bewertung in derselben Reihenfolge wie trefferOhneBewertung(), aber nur hinter der
+     * Der nächste Treffer zum Nachholen (Konzept § 3, ADR 0006, K7): ohne Bewertung, älteste zuerst, nur hinter der
      * angegebenen Stelle dieser Reihenfolge (Treffer seit, dann ID); ohne Angabe von vorn. So geht das Nachholen
      * einen Treffer nach dem anderen durch, auch wenn einer davon ohne Bewertung bleibt.
+     *
+     * Nur Treffer von Jobsuchenden mit hinterlegtem, nicht als ungültig markiertem API-Key, die nach dem Hinterlegen
+     * dieses Keys entstanden sind, und nur solange das Tageslimit des Jobsuchenden heute noch Calls zulässt (sein
+     * eigener Wert, sonst $standardTageslimit). Treffer der übrigen werden übersprungen und halten das Nachholen
+     * nicht auf.
+     *
+     * @param \DateTimeImmutable $tagesbeginn Beginn des Kalendertags, ab dem die Calls fürs Tageslimit zählen
      */
-    public function aeltesterTrefferOhneBewertung(?\DateTimeImmutable $nachTrefferSeit = null, ?int $nachSichtungId = null): ?Sichtung
-    {
-        $abfrage = $this->abfrageTrefferOhneBewertung()->setMaxResults(1);
+    public function naechsterTrefferZumNachholen(
+        \DateTimeImmutable $tagesbeginn,
+        int $standardTageslimit,
+        ?\DateTimeImmutable $nachTrefferSeit = null,
+        ?int $nachSichtungId = null,
+    ): ?Sichtung {
+        $abfrage = $this->abfrageTrefferOhneBewertung()
+            ->join('si.jobsuchender', 'j')
+            ->andWhere('j.apiKeyVerschluesselt IS NOT NULL')
+            ->andWhere('j.apiKeyUngueltigSeit IS NULL')
+            ->andWhere('si.trefferSeit > j.apiKeyHinterlegtAm')
+            ->andWhere('(SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn) < COALESCE(j.tageslimit, :standardTageslimit)')
+            ->setParameter('tagesbeginn', $tagesbeginn, 'datetime_immutable')
+            ->setParameter('standardTageslimit', $standardTageslimit)
+            ->setMaxResults(1);
 
         if (null !== $nachTrefferSeit && null !== $nachSichtungId) {
             // Die Spalte speichert ganze Sekunden; ein Zeitpunkt mit Bruchteilen fiele sonst zwischen zwei Treffer.

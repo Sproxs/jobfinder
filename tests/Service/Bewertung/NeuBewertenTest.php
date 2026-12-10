@@ -12,26 +12,26 @@ use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Message\TrefferNeuBewerten;
-use App\Repository\LlmVerbrauchRepository;
 use App\Service\Bewertung\NeuBewerten;
+use App\Service\Llm\ApiKeyZustand;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /**
  * Neu bewerten per Button (Konzept § 4.6): pro Treffer oder alle offenen (Neu, Interessant), mit Rückfrage zu
- * Anzahl und restlichem Tageslimit. Ohne Kandidatenprofil und ohne eingerichtetes LLM geht es nicht.
+ * Anzahl und restlichem eigenem Tageslimit. Ohne Kandidatenprofil und ohne gültigen API-Key geht es nicht.
  */
 final class NeuBewertenTest extends KernelTestCase
 {
+    use LlmBauen;
     use AsyncNachrichten;
     use JobsuchendeAnlegen;
     use TestzustandZuruecksetzen;
@@ -140,13 +140,39 @@ final class NeuBewertenTest extends KernelTestCase
         self::assertSame(NeuBewerten::OHNE_KANDIDATENPROFIL, $this->neuBewerten()->sperrgrund($anna));
     }
 
-    public function testOhneEingerichtetesLlmGesperrt(): void
+    public function testOhneApiKeyGesperrt(): void
     {
-        $this->anbieter->eingerichtet = false;
+        $this->llmEinsetzen();
+        $anna = $this->mitProfil('anna@example.org', apiKey: false);
+
+        self::assertSame(ApiKeyZustand::Fehlt->hinweis(), $this->neuBewerten()->sperrgrund($anna));
+    }
+
+    public function testMitUngueltigemApiKeyGesperrt(): void
+    {
         $this->llmEinsetzen();
         $anna = $this->mitProfil('anna@example.org');
+        $anna->apiKeyUngueltigMarkieren(self::berlin('2026-12-09 10:00:00'));
+        $this->em()->flush();
 
-        self::assertSame(NeuBewerten::OHNE_LLM, $this->neuBewerten()->sperrgrund($anna));
+        self::assertSame(ApiKeyZustand::Ungueltig->hinweis(), $this->neuBewerten()->sperrgrund($anna));
+    }
+
+    public function testDieRueckfrageNenntDasEigeneTageslimit(): void
+    {
+        $this->llmEinsetzen(tageslimit: 300);
+        $anna = $this->mitProfil('anna@example.org');
+        $anna->setTageslimit(2);
+        $this->em()->flush();
+        $this->trefferAnlegen($anna, 'Treffer 1');
+        $this->trefferAnlegen($anna, 'Treffer 2');
+        $this->trefferAnlegen($anna, 'Treffer 3');
+
+        $rueckfrage = $this->neuBewerten()->rueckfrage($anna);
+
+        self::assertSame(2, $rueckfrage->tageslimit);
+        self::assertSame(2, $rueckfrage->restHeute);
+        self::assertSame(1, $rueckfrage->amNaechstenTag());
     }
 
     public function testVerworfenUndAbsageWerdenNichtBewertet(): void
@@ -161,9 +187,7 @@ final class NeuBewertenTest extends KernelTestCase
 
     private function llmEinsetzen(int $tageslimit = 300): void
     {
-        $container = self::getContainer();
-        $uhr = new MockClock(self::berlin(self::JETZT));
-        $container->set(Llm::class, new Llm($this->anbieter, $container->get(LlmVerbrauchRepository::class), $uhr, new NullLogger(), $tageslimit));
+        self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter, $tageslimit));
     }
 
     private function neuBewerten(): NeuBewerten
@@ -171,11 +195,14 @@ final class NeuBewertenTest extends KernelTestCase
         return self::getContainer()->get(NeuBewerten::class);
     }
 
-    private function mitProfil(string $email): Jobsuchender
+    private function mitProfil(string $email, bool $apiKey = true): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email);
         $this->em()->persist(new Kandidatenprofil($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid', new \DateTimeImmutable()));
         $this->em()->flush();
+        if ($apiKey) {
+            $this->apiKeyHinterlegen($jobsuchender);
+        }
 
         return $jobsuchender;
     }

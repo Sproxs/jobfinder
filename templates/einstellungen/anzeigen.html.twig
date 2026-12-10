@@ -8,12 +8,12 @@
     <section class="karte" id="api-key">
         <h2>Anthropic-API-Key</h2>
         <p class="gedaempft">
-            Künftig bewertet der Jobfinder über dein eigenes Anthropic-Konto: Für jede Bewertung gehen dann dein
+            Der Jobfinder bewertet deine Treffer über dein eigenes Anthropic-Konto: Für jede Bewertung gehen dein
             Lebenslauf, deine Prioritäten und die Stelle mit deinem API-Key an Anthropic, die Kosten trägt dein Konto.
+            Ohne Key wird für dich nicht bewertet und nichts an Anthropic geschickt. Automatisch bewertet werden nur
+            Treffer, die nach dem Hinterlegen des Keys entstehen.
             Der Key steht hier nur verschlüsselt und wird nie wieder angezeigt.
         </p>
-        {# Übergang bis #118: Bewertet wird noch mit dem Key und dem Tageslimit des Servers #}
-        <p class="hinweis">Noch nicht wirksam: Bis zur Umstellung bewertet der Jobfinder weiter mit dem API-Key des Servers. Dein Key wird bis dahin nur gespeichert.</p>
 
         {% if api_key.mussNeuEingegebenWerden() %}
             <p class="hinweis warnung">Dein hinterlegter API-Key lässt sich auf diesem Server nicht mehr entschlüsseln. Bitte gib ihn neu ein.</p>
@@ -75,7 +75,7 @@
                 <label for="tageslimit_feld">Calls pro Tag</label>
                 <input type="number" id="tageslimit_feld" name="tageslimit" min="0" step="1" inputmode="numeric" value="{{ tageslimit }}" placeholder="{{ standard_tageslimit }} (Standard)">
                 <p class="help-text">
-                    Ganze Zahl ab 0, leer = Standard ({{ standard_tageslimit }}). Die Grenze wird künftig für deine Calls eines Kalendertags gelten; bis zur Umstellung gilt das gemeinsame Tageslimit des Servers und dein Wert wird nur gespeichert.
+                    Ganze Zahl ab 0, leer = Standard ({{ standard_tageslimit }}). Die Grenze gilt für deine Calls eines Kalendertags (ab 00:00 Uhr), alle Zwecke zusammen; was darüber geht, wird am nächsten Tag nachgeholt.
                     Gegen unerwartete Kosten setz zusätzlich ein Ausgabenlimit in der
                     <a href="https://console.anthropic.com/settings/limits" target="_blank" rel="noopener noreferrer">Anthropic-Console</a> (Limits).
                 </p>

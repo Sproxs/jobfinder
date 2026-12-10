@@ -10,18 +10,18 @@ use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\LlmVerbrauchRepository;
-use App\Service\Llm\Llm;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\LlmFehler;
 use App\Service\Llm\LlmFehlergrund;
 use App\Service\Llm\Prompts;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\NullLogger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\LazyCommand;
@@ -31,6 +31,7 @@ final class LlmProbeCommandTest extends KernelTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use ClockSensitiveTrait;
 
     private LlmAnbieterAttrappe $anbieter;
@@ -47,6 +48,7 @@ final class LlmProbeCommandTest extends KernelTestCase
             outputTokens: 15,
         );
         $this->jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($this->jobsuchender);
     }
 
     public function testZeigtModellAntwortUndTokensUndProtokolliertDenCall(): void
@@ -63,6 +65,7 @@ final class LlmProbeCommandTest extends KernelTestCase
         self::assertMatchesRegularExpression('/Output-Tokens\s+15/', $ausgabe);
 
         self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame([self::TEST_API_KEY], $this->anbieter->apiKeys, 'mit dem Key dieses Jobsuchenden');
         $anfrage = $this->anbieter->anfragen[0];
         self::assertSame(LlmZweck::Probe, $anfrage->zweck);
         self::assertSame($this->jobsuchender->getId(), $anfrage->jobsuchender->getId());
@@ -98,15 +101,46 @@ final class LlmProbeCommandTest extends KernelTestCase
         self::assertSame([], $this->anbieter->anfragen);
     }
 
-    public function testOhneKeyNenntErDieEinstellungUndScheitert(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function ohneGueltigenKey(): iterable
     {
-        $this->anbieter->eingerichtet = false;
+        yield 'kein Key' => ['fehlt', 'Kein API-Key hinterlegt'];
+        yield 'von Anthropic abgewiesen' => ['ungueltig', 'API-Key ungültig'];
+        yield 'nicht entschlüsselbar' => ['fremd', 'neu eingeben'];
+    }
+
+    #[DataProvider('ohneGueltigenKey')]
+    public function testOhneGueltigenKeyBrichtErMitHinweisAufDieEinstellungenAb(string $fall, string $hinweis): void
+    {
+        match ($fall) {
+            'fehlt' => $this->jobsuchender->apiKeyLoeschen(),
+            'ungueltig' => $this->jobsuchender->apiKeyUngueltigMarkieren(new \DateTimeImmutable('2026-12-09 10:00:00')),
+            default => $this->jobsuchender->apiKeyHinterlegen((new ApiKeyVerschluesselung(base64_encode(str_repeat('x', 32))))->verschluesseln(self::TEST_API_KEY), new \DateTimeImmutable('2026-01-01')),
+        };
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
         $tester = $this->tester();
 
         $status = $tester->execute(['--email' => 'nutzer@example.org']);
 
         self::assertSame(Command::FAILURE, $status);
-        self::assertStringContainsString('ANTHROPIC_API_KEY', $tester->getDisplay());
+        self::assertStringContainsString($hinweis, $tester->getDisplay());
+        self::assertStringContainsString('Einstellungen', $tester->getDisplay());
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testDasEigeneTageslimitDesJobsuchendenGilt(): void
+    {
+        $this->jobsuchender->setTageslimit(0);
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $tester = $this->tester(tageslimit: 300);
+
+        $status = $tester->execute(['--email' => 'nutzer@example.org']);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('noch 0 von 0 Calls heute', $tester->getDisplay());
+        self::assertStringContainsString('Tageslimit', $tester->getDisplay());
         self::assertSame([], $this->anbieter->anfragen);
     }
 
@@ -145,13 +179,7 @@ final class LlmProbeCommandTest extends KernelTestCase
 
     private function tester(int $tageslimit = 300): CommandTester
     {
-        $llm = new Llm(
-            $this->anbieter,
-            self::getContainer()->get(LlmVerbrauchRepository::class),
-            self::getContainer()->get(ClockInterface::class),
-            new NullLogger(),
-            $tageslimit,
-        );
+        $llm = $this->llmBauen($this->anbieter, $tageslimit);
 
         return new CommandTester(new LlmProbeCommand($llm, self::getContainer()->get(Prompts::class), self::getContainer()->get(JobsuchenderRepository::class)));
     }

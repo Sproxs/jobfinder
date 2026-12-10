@@ -35,6 +35,7 @@
                 <li><strong>Kandidatenprofil:</strong> Lebenslauf (als Text; ein hochgeladenes PDF wird nur ausgelesen und nicht gespeichert), Prioritäten und Wohnort samt seinen Koordinaten.</li>
                 <li><strong>Suchprofile:</strong> Suchbegriffe, Ausschlüsse, Umkreis, Remote-Wunsch und Mindestgehalt.</li>
                 <li><strong>Treffer:</strong> passende Stellen mit Bewerbungsstand, dem Verlauf aller Änderungen daran und eigenen Notizen.</li>
+                <li id="api-key"><strong>Anthropic-API-Key:</strong> Wer Treffer bewerten lassen will, hinterlegt in den Einstellungen seinen eigenen API-Key für sein Anthropic-Konto. Die App speichert ihn nur verschlüsselt und zeigt ihn nie wieder an, nur wann er hinterlegt wurde und seine letzten 4 Zeichen. Dazu kommen das eigene Tageslimit und die Zahl der Calls mit den verbrauchten Tokens je Tag.</li>
                 <li><strong>Session-Cookie:</strong> Nach der Anmeldung setzt die App ein Cookie, das die Sitzung erkennt. Es ist technisch notwendig. Es gibt kein Tracking, keine Werbung und keine Analyse-Dienste.</li>
                 <li><strong>Anmeldeversuche:</strong> Um das Erraten von Passwörtern zu bremsen, merkt sich die App für eine Minute, wie oft mit einer E-Mail-Adresse und IP-Adresse eine Anmeldung fehlgeschlagen ist.</li>
                 <li><strong>Zugriffsprotokolle:</strong> Der Webserver protokolliert Aufrufe mit IP-Adresse, Zeitpunkt und aufgerufener Adresse. Die Protokolle liegen als Docker-Logs auf dem Server und werden rotiert.</li>
@@ -47,7 +48,7 @@
                 <li><strong>netcup (Deutschland):</strong> Hosting. Die App und ihre Datenbank laufen auf einem Server von netcup in Deutschland.</li>
                 <li><strong>Nominatim/OpenStreetMap:</strong> Der Wohnort geht zum Geocoding an Nominatim, den Ortsdienst von OpenStreetMap, um seine Koordinaten zu bestimmen.</li>
                 <li><strong>Bundesagentur für Arbeit, Jobsuche-API:</strong> Für die Suche nach Stellen gehen die Suchbegriffe aus den Suchprofilen und der Wohnort als Suchort samt Umkreis an die Bundesagentur für Arbeit.</li>
-                <li><strong>Anthropic (USA):</strong> Bei der Bewertung eines Treffers gehen Lebenslauf, Prioritäten und der Text der Stelle an Anthropic, das die Passung mit einem KI-Modell einschätzt.</li>
+                <li id="anthropic"><strong>Anthropic (USA):</strong> Nur wenn du einen eigenen API-Key hinterlegt hast, gehen bei der Bewertung eines Treffers Lebenslauf, Prioritäten und der Text der Stelle an Anthropic, das die Passung mit einem KI-Modell einschätzt. Das geschieht über dein eigenes Anthropic-Konto mit deinem API-Key; ohne Key geht nichts an Anthropic. Löschst du den Key, gehen keine weiteren Daten an Anthropic, vorhandene Bewertungen bleiben in der App.</li>
                 <li><strong>healthchecks.io:</strong> Die App meldet alle paar Minuten ein Lebenszeichen, damit ein Ausfall auffällt. Dabei werden keine personenbezogenen Daten übertragen.</li>
                 <li><strong>Google Drive:</strong> verschlüsselte Backups, siehe Abschnitt 5.</li>
             </ul>
@@ -78,7 +79,7 @@
 
         <section class="karte">
             <h2>8. Stand</h2>
-            <p>Stand: 9. Dezember 2026</p>
+            <p>Stand: 10. Dezember 2026</p>
         </section>
     </article>
 {% endblock %}

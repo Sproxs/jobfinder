@@ -9,8 +9,8 @@ use App\Repository\JobsuchenderRepository;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
 use App\Service\Llm\LlmFehler;
+use App\Service\Llm\LlmPausiert;
 use App\Service\Llm\Prompts;
-use App\Service\Llm\TageslimitErreicht;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -19,8 +19,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Prüft die LLM-Anbindung mit einer kurzen Testanfrage (Konzept § 4.6, #87). Der Call gehört dem Jobsuchenden
- * aus `--email`, zählt wie jeder andere für das Tageslimit und steht als Testanfrage auf der Statusseite.
+ * Prüft die LLM-Anbindung mit einer kurzen Testanfrage (Konzept § 4.6, #87). `--email` ist Pflicht (ADR 0006, Q2):
+ * Der Call geht mit dem eigenen API-Key dieses Jobsuchenden raus, zählt wie jeder andere für sein Tageslimit und
+ * steht als Testanfrage auf der Statusseite. Ohne gültigen Key bricht der Befehl mit Hinweis ab.
  */
 #[AsCommand(name: 'app:llm:probe', description: 'Schickt eine kurze Testanfrage an das LLM und zeigt Modell, Antwort und Tokens')]
 final class LlmProbeCommand extends Command
@@ -47,23 +48,17 @@ final class LlmProbeCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('email', null, InputOption::VALUE_REQUIRED, 'Jobsuchender, für den der Call protokolliert wird');
+        $this->addOption('email', null, InputOption::VALUE_REQUIRED, 'Jobsuchender, mit dessen API-Key und Tageslimit der Call stattfindet (Pflicht)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
 
-        if (!$this->llm->istEingerichtet()) {
-            $io->error('LLM nicht eingerichtet: ANTHROPIC_API_KEY ist leer (siehe README, „LLM“).');
-
-            return Command::FAILURE;
-        }
-
         $email = $input->getOption('email');
         \assert(null === $email || \is_string($email));
         if (null === $email || '' === trim($email)) {
-            $io->error('Bitte --email=<E-Mail> angeben: Jeder LLM-Call wird für einen Jobsuchenden protokolliert.');
+            $io->error('Bitte --email=<E-Mail> angeben: Jeder LLM-Call geht mit dem API-Key eines Jobsuchenden raus und zählt für sein Tageslimit.');
 
             return Command::FAILURE;
         }
@@ -73,13 +68,25 @@ final class LlmProbeCommand extends Command
 
             return Command::FAILURE;
         }
+        $zustand = $this->llm->zustand($jobsuchender);
+        if (!$zustand->istBereit()) {
+            $io->error(\sprintf('Für %s findet kein Call statt. %s', $jobsuchender->getEmail(), $zustand->hinweis()));
+
+            return Command::FAILURE;
+        }
 
         $prompt = $this->prompts->laden('probe');
-        $io->text(\sprintf('Modell laut LLM_MODELL: %s · noch %d von %d Calls heute', $this->llm->modell(), $this->llm->restHeute(), $this->llm->tageslimit()));
+        $io->text(\sprintf(
+            'Modell laut LLM_MODELL: %s · noch %d von %d Calls heute (Tageslimit von %s)',
+            $this->llm->modell(),
+            $this->llm->restHeute($jobsuchender),
+            $this->llm->tageslimit($jobsuchender),
+            $jobsuchender->getEmail(),
+        ));
 
         try {
             $antwort = $this->llm->anfragen(new LlmAnfrage($prompt->text, self::EINGABE, self::SCHEMA, LlmZweck::Probe, $jobsuchender, self::MAX_TOKENS));
-        } catch (TageslimitErreicht $e) {
+        } catch (LlmPausiert $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;

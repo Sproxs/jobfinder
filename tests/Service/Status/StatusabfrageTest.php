@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Status;
 
 use App\Entity\BackupLauf;
+use App\Entity\Jobsuchender;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\Heartbeat;
@@ -12,6 +13,7 @@ use App\Repository\EinstellungRepository;
 use App\Service\Backup\DriveSpiegel;
 use App\Service\Status\Statusabfrage;
 use App\Tests\DriveSpiegelAttrappe;
+use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -23,9 +25,11 @@ final class StatusabfrageTest extends KernelTestCase
 {
     use TestzustandZuruecksetzen;
     use ClockSensitiveTrait;
+    use JobsuchendeAnlegen;
 
     private EntityManagerInterface $em;
     private \DateTimeImmutable $jetzt;
+    private ?Jobsuchender $angemeldet = null;
 
     protected function setUp(): void
     {
@@ -40,6 +44,11 @@ final class StatusabfrageTest extends KernelTestCase
         return self::getContainer()->get(Statusabfrage::class);
     }
 
+    private function angemeldet(): Jobsuchender
+    {
+        return $this->angemeldet ??= $this->jobsuchendenAnlegen('nutzer@example.org');
+    }
+
     private function laufAnlegen(string $gestartet, string $quelle = 'ba'): QuellenLauf
     {
         $lauf = new QuellenLauf($quelle, QuellenLaufArt::Regulaer, null, new \DateTimeImmutable($gestartet));
@@ -51,7 +60,7 @@ final class StatusabfrageTest extends KernelTestCase
 
     public function testOhneDatenIstAllesLeer(): void
     {
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertSame([], $status->quellenlaeufe);
         self::assertSame(0, $status->fehlgeschlageneMessages);
@@ -71,7 +80,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->laufAnlegen('2026-11-24 22:00:00', 'ba');
         $this->em->clear();
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertSame(
             ['2026-11-25 09:00', '2026-11-25 06:00', '2026-11-24 22:00'],
@@ -89,7 +98,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertCount(Statusabfrage::ANZAHL_QUELLENLAEUFE, $status->quellenlaeufe);
         self::assertSame(50, Statusabfrage::ANZAHL_QUELLENLAEUFE);
@@ -103,7 +112,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->laufAnlegen('2026-11-25 06:00:00', 'arbeitnow');
         $this->em->clear();
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertSame(['arbeitnow', 'ba'], array_map(static fn (QuellenLauf $lauf): string => $lauf->getQuelle(), $status->quellenlaeufe));
     }
@@ -115,7 +124,7 @@ final class StatusabfrageTest extends KernelTestCase
         $failed->send(new Envelope(new Heartbeat()));
         $failed->send(new Envelope(new Heartbeat()));
 
-        self::assertSame(2, $this->abfrage()->abfragen()->fehlgeschlageneMessages);
+        self::assertSame(2, $this->abfrage()->abfragen($this->angemeldet())->fehlgeschlageneMessages);
     }
 
     public function testMessagesImAsyncTransportZaehlenNichtAlsFehlgeschlagen(): void
@@ -124,14 +133,14 @@ final class StatusabfrageTest extends KernelTestCase
         $async = self::getContainer()->get('messenger.transport.async');
         $async->send(new Envelope(new Heartbeat()));
 
-        self::assertSame(0, $this->abfrage()->abfragen()->fehlgeschlageneMessages);
+        self::assertSame(0, $this->abfrage()->abfragen($this->angemeldet())->fehlgeschlageneMessages);
     }
 
     public function testFrischerHeartbeatIstNichtUeberfaellig(): void
     {
         $this->heartbeatSetzen('2026-11-25T09:55:00+01:00');
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertEquals(new \DateTimeImmutable('2026-11-25T09:55:00+01:00'), $status->letzterHeartbeat);
         self::assertFalse($status->heartbeatUeberfaellig);
@@ -141,21 +150,21 @@ final class StatusabfrageTest extends KernelTestCase
     {
         $this->heartbeatSetzen($this->jetzt->modify('-16 minutes')->format(\DATE_ATOM));
 
-        self::assertTrue($this->abfrage()->abfragen()->heartbeatUeberfaellig);
+        self::assertTrue($this->abfrage()->abfragen($this->angemeldet())->heartbeatUeberfaellig);
     }
 
     public function testHeartbeatGenau15MinutenAltIstNochNichtUeberfaellig(): void
     {
         $this->heartbeatSetzen($this->jetzt->modify('-15 minutes')->format(\DATE_ATOM));
 
-        self::assertFalse($this->abfrage()->abfragen()->heartbeatUeberfaellig);
+        self::assertFalse($this->abfrage()->abfragen($this->angemeldet())->heartbeatUeberfaellig);
     }
 
     public function testUnlesbarerHeartbeatGiltAlsUnbekannt(): void
     {
         $this->heartbeatSetzen('kaputt');
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertNull($status->letzterHeartbeat);
         self::assertTrue($status->heartbeatUeberfaellig);
@@ -167,7 +176,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->backupAnlegen('2026-11-15 03:00:00');
         $this->em->clear();
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertNotNull($status->letztesBackup);
         self::assertSame('jobfinder-2026-11-22-030000.dump', $status->letztesBackup->getDatei());
@@ -181,7 +190,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->backupAnlegen('2026-11-22 03:00:00', fehler: 'pg_dump: error');
         $this->em->clear();
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertSame('pg_dump: error', $status->letztesBackup?->getFehler());
         self::assertSame('jobfinder-2026-11-15-030000.dump', $status->letztesErfolgreichesBackup?->getDatei());
@@ -192,21 +201,21 @@ final class StatusabfrageTest extends KernelTestCase
     {
         $this->backupAnlegen($this->jetzt->modify('-8 days -1 minute')->format('Y-m-d H:i:s'));
 
-        self::assertTrue($this->abfrage()->abfragen()->backupWarnung);
+        self::assertTrue($this->abfrage()->abfragen($this->angemeldet())->backupWarnung);
     }
 
     public function testBackupGenau8TageAltIstNochInOrdnung(): void
     {
         $this->backupAnlegen($this->jetzt->modify('-8 days')->format('Y-m-d H:i:s'));
 
-        self::assertFalse($this->abfrage()->abfragen()->backupWarnung);
+        self::assertFalse($this->abfrage()->abfragen($this->angemeldet())->backupWarnung);
     }
 
     public function testOhneEingerichtetesDriveGibtEsKeineDriveAngaben(): void
     {
         $this->backupAnlegen('2026-11-22 03:00:00', driveFehler: 'alter Fehler');
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertFalse($status->driveEingerichtet);
         self::assertNull($status->letzterDriveVersuch);
@@ -218,7 +227,7 @@ final class StatusabfrageTest extends KernelTestCase
     {
         self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertTrue($status->driveEingerichtet);
         self::assertNull($status->letzterDriveUpload);
@@ -232,7 +241,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->backupAnlegen('2026-11-22 03:00:00', driveHochgeladen: '2026-11-22 03:05:00');
         $this->em->clear();
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertSame('2026-11-22 03:05', $status->letzterDriveUpload?->format('Y-m-d H:i'));
         self::assertFalse($status->driveWarnung);
@@ -247,7 +256,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->backupAnlegen('2026-11-24 03:00:00', fehler: 'pg_dump: error');
         $this->em->clear();
 
-        $status = $this->abfrage()->abfragen();
+        $status = $this->abfrage()->abfragen($this->angemeldet());
 
         self::assertTrue($status->driveWarnung);
         self::assertSame('googleapi: Error 401: Invalid Credentials', $status->letzterDriveVersuch?->getDriveFehler());
@@ -261,7 +270,7 @@ final class StatusabfrageTest extends KernelTestCase
         $this->backupAnlegen('2026-11-22 03:00:00', driveHochgeladen: '2026-11-22 03:02:00');
         $this->em->clear();
 
-        self::assertFalse($this->abfrage()->abfragen()->driveWarnung);
+        self::assertFalse($this->abfrage()->abfragen($this->angemeldet())->driveWarnung);
     }
 
     private function backupAnlegen(string $gestartet, ?string $fehler = null, ?string $driveHochgeladen = null, ?string $driveFehler = null): void

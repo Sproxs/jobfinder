@@ -25,9 +25,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * ein LlmFehler. HTTP läuft über den HTTP-Client von Symfony (PSR-18), damit Timeouts greifen und Tests ohne
  * Netz auskommen.
  *
- * Vor dem Speichern eines eigenen API-Keys prüft keyPruefen() ihn mit der kostenlosen Modellliste (ADR 0006, K4).
+ * Jeder Call geht mit dem Key des Jobsuchenden raus, den Llm unmittelbar davor entschlüsselt (ADR 0006); einen Key
+ * des Servers gibt es nicht. Vor dem Speichern eines eigenen API-Keys prüft keyPruefen() ihn mit der kostenlosen
+ * Modellliste (K4).
  *
- * Der API-Key steht nur im Header der Anfrage. Fehlermeldungen entstehen hier aus HTTP-Status, Fehlertyp und
+ * Der API-Key steht nur im Header der Anfrage und wird nach dem Call nicht aufbewahrt. Fehlermeldungen entstehen hier aus HTTP-Status, Fehlertyp und
  * Meldung des Anbieters; Exceptions des SDK (die die Anfrage samt Header tragen) werden nicht weitergereicht.
  */
 #[AsAlias(LlmAnbieter::class)]
@@ -44,26 +46,15 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
     /** Höchstdauer der Key-Prüfung beim Speichern; der Jobsuchende wartet darauf */
     private const float PRUEF_TIMEOUT_SEKUNDEN = 15.0;
 
-    private readonly string $apiKey;
     private readonly string $modell;
-    private ?Client $client = null;
 
     public function __construct(
         private readonly HttpClientInterface $httpClient,
-        #[Autowire(env: 'ANTHROPIC_API_KEY')]
-        #[\SensitiveParameter]
-        string $apiKey,
         #[Autowire(env: 'LLM_MODELL')]
         string $modell,
         private readonly int $wiederholungen = self::WIEDERHOLUNGEN,
     ) {
-        $this->apiKey = trim($apiKey);
         $this->modell = trim($modell);
-    }
-
-    public function istEingerichtet(): bool
-    {
-        return '' !== $this->apiKey;
     }
 
     public function modell(): string
@@ -71,14 +62,15 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
         return $this->modell;
     }
 
-    public function anfragen(LlmAnfrage $anfrage): LlmAntwort
+    public function anfragen(LlmAnfrage $anfrage, #[\SensitiveParameter] string $apiKey): LlmAntwort
     {
-        if (!$this->istEingerichtet()) {
-            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'ANTHROPIC_API_KEY ist leer');
+        $apiKey = trim($apiKey);
+        if ('' === $apiKey) {
+            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'leerer API-Key');
         }
 
         try {
-            $nachricht = $this->client()->messages->create(
+            $nachricht = $this->neuerClient($apiKey, self::TIMEOUT_SEKUNDEN)->messages->create(
                 maxTokens: $anfrage->maxTokens,
                 messages: [['role' => 'user', 'content' => $anfrage->eingabe]],
                 model: $this->modell,
@@ -86,11 +78,11 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
                 system: $anfrage->systemprompt,
             );
         } catch (APIConnectionException $e) {
-            throw new LlmFehler(LlmFehlergrund::Netz, $this->ohneKey($e->getMessage(), $this->apiKey));
+            throw new LlmFehler(LlmFehlergrund::Netz, $this->ohneKey($e->getMessage(), $apiKey));
         } catch (APIStatusException $e) {
-            throw $this->httpFehler($e, $this->apiKey);
+            throw $this->httpFehler($e, $apiKey);
         } catch (APIException $e) {
-            throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $this->ohneKey($e->getMessage(), $this->apiKey));
+            throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $this->ohneKey($e->getMessage(), $apiKey));
         } catch (AnthropicException|\UnexpectedValueException|\TypeError $e) {
             // z. B. eine Antwort, die das SDK nicht als Nachricht lesen kann
             throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $e::class);
@@ -166,19 +158,20 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
     private function httpFehler(APIStatusException $e, #[\SensitiveParameter] string $apiKey): LlmFehler
     {
         $status = $e->status ?? 0;
+        $typ = $e->getType();
+        $meldung = $e->getAPIMessage();
         $grund = match (true) {
             429 === $status => LlmFehlergrund::Ratenlimit,
             $status >= 500 => LlmFehlergrund::Serverfehler,
             401 === $status, 403 === $status => LlmFehlergrund::Zugang,
+            self::istGuthabenAufgebraucht($status, $typ, $meldung) => LlmFehlergrund::GuthabenAufgebraucht,
             default => LlmFehlergrund::Anfrage,
         };
 
         $einzelheiten = 'HTTP '.$status;
-        $typ = $e->getType();
         if (null !== $typ) {
             $einzelheiten .= ' '.$typ;
         }
-        $meldung = $e->getAPIMessage();
         if (null !== $meldung && '' !== trim($meldung)) {
             $einzelheiten .= ' – '.$meldung;
         }
@@ -187,16 +180,22 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
     }
 
     /**
+     * Aufgebrauchtes Guthaben meldet Anthropic als HTTP 402 bzw. Fehlertyp `billing_error`, bei Konten mit Vorauszahlung
+     * als HTTP 400 mit „Your credit balance is too low …“.
+     */
+    private static function istGuthabenAufgebraucht(int $status, ?string $typ, ?string $meldung): bool
+    {
+        return 402 === $status
+            || 'billing_error' === $typ
+            || (400 === $status && null !== $meldung && str_contains(strtolower($meldung), 'credit balance'));
+    }
+
+    /**
      * Sicherheitsnetz: Sollte der Anbieter den Key je in einer Meldung wiederholen, fliegt er hier raus.
      */
     private function ohneKey(string $text, #[\SensitiveParameter] string $apiKey): string
     {
         return '' === $apiKey ? $text : str_replace($apiKey, '***', $text);
-    }
-
-    private function client(): Client
-    {
-        return $this->client ??= $this->neuerClient($this->apiKey, self::TIMEOUT_SEKUNDEN);
     }
 
     private function neuerClient(#[\SensitiveParameter] string $apiKey, float $timeout): Client

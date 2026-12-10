@@ -16,18 +16,21 @@ use App\Entity\Stelle;
 use App\Repository\BewertungRepository;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\KandidatenprofilRepository;
-use App\Repository\LlmVerbrauchRepository;
 use App\Repository\SichtungRepository;
 use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Bewertung\Bewertungseingabe;
-use App\Service\Llm\Llm;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Llm\LlmFehler;
+use App\Service\Llm\LlmFehlergrund;
 use App\Service\Llm\Prompts;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -39,7 +42,12 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class BewertenCommandTest extends KernelTestCase
 {
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use TestzustandZuruecksetzen;
+
+    private const string ANNA = 'anna@example.org';
+    private const string KEY_ANNA = 'sk-ant-api03-anna-0123456789abcdefghijklmnopqrstuvwxyz';
+    private const string KEY_BERT = 'sk-ant-api03-bert-9876543210zyxwvutsrqponmlkjihgfedcba';
 
     private const string JETZT = '2026-12-10 14:00:00';
 
@@ -54,7 +62,7 @@ final class BewertenCommandTest extends KernelTestCase
 
     public function testBewertetTrefferOhneBewertungAeltesteZuerstUndZeigtAnzahlFehlerUndTokens(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $juenger = $this->trefferAnlegen($anna, 'Jüngerer Treffer', '2026-12-05 10:00:00');
         $aelter = $this->trefferAnlegen($anna, 'Älterer Treffer', '2026-12-01 10:00:00');
@@ -67,7 +75,7 @@ final class BewertenCommandTest extends KernelTestCase
         $this->bewertungAnlegen($schonBewertet);
         $befehl = $this->befehl();
 
-        $status = $befehl->execute([]);
+        $status = $befehl->execute(['--email' => self::ANNA]);
 
         $ausgabe = $befehl->getDisplay();
         self::assertSame(Command::SUCCESS, $status, $ausgabe);
@@ -85,8 +93,8 @@ final class BewertenCommandTest extends KernelTestCase
 
     public function testMitEmailNurDieTrefferDiesesJobsuchenden(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
-        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $anna = $this->mitKey('anna@example.org');
+        $bert = $this->mitKey('bert@example.org');
         $this->profilAnlegen($anna);
         $this->profilAnlegen($bert);
         $vonAnna = $this->trefferAnlegen($anna, 'Für Anna', '2026-12-01 10:00:00');
@@ -111,20 +119,20 @@ final class BewertenCommandTest extends KernelTestCase
 
     public function testMitSichtungNurDiesenTreffer(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $gewaehlt = $this->trefferAnlegen($anna, 'Gewählt', '2026-12-02 10:00:00');
         $befehl = $this->befehl();
 
-        self::assertSame(Command::SUCCESS, $befehl->execute(['--sichtung' => (string) $gewaehlt->getId()]));
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => self::ANNA, '--sichtung' => (string) $gewaehlt->getId()]));
 
         self::assertSame([$gewaehlt->getId()], $this->bewerteteSichtungen());
     }
 
     public function testSichtungOhneBewertbarenTrefferIstEinFehler(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $verworfen = $this->trefferAnlegen($anna, 'Verworfen', '2026-12-01 10:00:00', Bewerbungsstand::Verworfen);
         $bewertet = $this->trefferAnlegen($anna, 'Bewertet', '2026-12-01 10:00:00');
@@ -132,7 +140,7 @@ final class BewertenCommandTest extends KernelTestCase
 
         foreach ([(string) $verworfen->getId(), (string) $bewertet->getId(), '999999'] as $id) {
             $befehl = $this->befehl();
-            self::assertSame(Command::FAILURE, $befehl->execute(['--sichtung' => $id]), $id);
+            self::assertSame(Command::FAILURE, $befehl->execute(['--email' => self::ANNA, '--sichtung' => $id]), $id);
             self::assertStringContainsString('Sichtung '.$id, $befehl->getDisplay());
         }
         self::assertSame([], $this->anbieter->anfragen);
@@ -140,14 +148,14 @@ final class BewertenCommandTest extends KernelTestCase
 
     public function testAnzahlBegrenztAufDieAeltesten(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $zweiter = $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
         $this->trefferAnlegen($anna, 'Dritter', '2026-12-03 10:00:00');
         $befehl = $this->befehl();
 
-        self::assertSame(Command::SUCCESS, $befehl->execute(['--anzahl' => '2']));
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => self::ANNA, '--anzahl' => '2']));
 
         self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewerteteSichtungen());
         self::assertMatchesRegularExpression('/Bewertet\s+2/u', $befehl->getDisplay());
@@ -155,23 +163,25 @@ final class BewertenCommandTest extends KernelTestCase
 
     public function testUngueltigeAnzahlOderSichtungIstEinFehler(): void
     {
+        $this->mitKey(self::ANNA);
         foreach ([['--anzahl' => '0'], ['--anzahl' => 'viele'], ['--anzahl' => '-3'], ['--sichtung' => 'x'], ['--sichtung' => '0']] as $eingabe) {
             $befehl = $this->befehl();
-            self::assertSame(Command::FAILURE, $befehl->execute($eingabe), (string) json_encode($eingabe));
+            self::assertSame(Command::FAILURE, $befehl->execute(['--email' => self::ANNA] + $eingabe), (string) json_encode($eingabe));
+            self::assertStringContainsString('ganze Zahl', $befehl->getDisplay());
         }
         self::assertSame([], $this->anbieter->anfragen);
     }
 
     public function testUngueltigeAntwortenZaehlenAlsFehler(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $zweiter = $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
         $this->anbieter->daten = self::antwort(['konfidenz' => 'sehr hoch']);
         $befehl = $this->befehl();
 
-        $status = $befehl->execute([]);
+        $status = $befehl->execute(['--email' => self::ANNA]);
 
         $ausgabe = $befehl->getDisplay();
         self::assertSame(Command::FAILURE, $status);
@@ -186,7 +196,7 @@ final class BewertenCommandTest extends KernelTestCase
 
     public function testHoertBeiErreichtemTageslimitMitHinweisAuf(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
@@ -195,7 +205,7 @@ final class BewertenCommandTest extends KernelTestCase
         $this->em()->flush();
         $befehl = $this->befehl(tageslimit: 2);
 
-        $status = $befehl->execute([]);
+        $status = $befehl->execute(['--email' => self::ANNA]);
 
         $ausgabe = $befehl->getDisplay();
         self::assertSame(Command::SUCCESS, $status, $ausgabe);
@@ -206,55 +216,160 @@ final class BewertenCommandTest extends KernelTestCase
         self::assertMatchesRegularExpression('/2 Treffer bleiben unbewertet/u', $ausgabe);
     }
 
+    public function testDasEigeneTageslimitDesJobsuchendenGilt(): void
+    {
+        $anna = $this->mitKey(self::ANNA);
+        $anna->setTageslimit(1);
+        $this->profilAnlegen($anna);
+        $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+        // Calls anderer Jobsuchender zählen nicht
+        $bert = $this->mitKey('bert@example.org');
+        $this->em()->persist(new LlmVerbrauch($bert, LlmZweck::Bewerten, 'claude-haiku-5-5', 1, 1, new \DateTimeImmutable('2026-12-10 09:00:00', new \DateTimeZone('Europe/Berlin'))));
+        $this->em()->flush();
+        $befehl = $this->befehl(tageslimit: 300);
+
+        $status = $befehl->execute(['--email' => self::ANNA]);
+
+        $ausgabe = $befehl->getDisplay();
+        self::assertSame(Command::SUCCESS, $status, $ausgabe);
+        self::assertStringContainsString('noch 1 von 1 Calls heute', $ausgabe);
+        self::assertSame([$erster->getId()], $this->bewerteteSichtungen());
+        self::assertMatchesRegularExpression('/1 Treffer bleiben unbewertet/u', $ausgabe);
+    }
+
+    public function testJederCallGehtMitDemKeyDesJobsuchendenRaus(): void
+    {
+        $anna = $this->mitKey(self::ANNA, self::KEY_ANNA);
+        $this->profilAnlegen($anna);
+        $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+        $this->mitKey('bert@example.org', self::KEY_BERT);
+
+        self::assertSame(Command::SUCCESS, $this->befehl()->execute(['--email' => self::ANNA]));
+
+        self::assertSame([self::KEY_ANNA, self::KEY_ANNA], $this->anbieter->apiKeys);
+    }
+
+    public function testBewertetVonHandAuchTrefferVonVorDemHinterlegenDesKeys(): void
+    {
+        $anna = $this->mitKey(self::ANNA, am: '2026-12-08 10:00:00');
+        $this->profilAnlegen($anna);
+        $alt = $this->trefferAnlegen($anna, 'Vor dem Key', '2026-12-01 10:00:00');
+
+        self::assertSame(Command::SUCCESS, $this->befehl()->execute(['--email' => self::ANNA]));
+
+        self::assertSame([$alt->getId()], $this->bewerteteSichtungen());
+    }
+
     public function testOhneKandidatenprofilKeinCallUndEinHinweis(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
-        $bert = $this->jobsuchendenAnlegen('bert@example.org');
-        $this->profilAnlegen($anna);
-        $vonAnna = $this->trefferAnlegen($anna, 'Für Anna', '2026-12-01 10:00:00');
+        $bert = $this->mitKey('bert@example.org');
         $this->trefferAnlegen($bert, 'Für Bert', '2026-12-01 10:00:00');
         $befehl = $this->befehl();
 
-        self::assertSame(Command::SUCCESS, $befehl->execute([]));
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => 'bert@example.org']));
 
         $ausgabe = $befehl->getDisplay();
-        self::assertSame([$vonAnna->getId()], $this->bewerteteSichtungen());
-        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame([], $this->bewerteteSichtungen());
+        self::assertSame([], $this->anbieter->anfragen);
         self::assertMatchesRegularExpression('/Ohne Kandidatenprofil\s+1/u', $ausgabe);
         self::assertStringContainsString('bert@example.org', $ausgabe);
     }
 
-    public function testOhneKeyKeinCall(): void
+    public function testOhneEmailBrichtErMitHinweisAb(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey(self::ANNA);
         $this->profilAnlegen($anna);
         $this->trefferAnlegen($anna, 'Treffer', '2026-12-01 10:00:00');
-        $this->anbieter->eingerichtet = false;
+
+        foreach ([[], ['--email' => ' ']] as $eingabe) {
+            $befehl = $this->befehl();
+            self::assertSame(Command::FAILURE, $befehl->execute($eingabe));
+            self::assertStringContainsString('--email', $befehl->getDisplay());
+        }
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function ohneGueltigenKey(): iterable
+    {
+        yield 'kein Key' => ['fehlt', 'Kein API-Key hinterlegt'];
+        yield 'von Anthropic abgewiesen' => ['ungueltig', 'API-Key ungültig'];
+        yield 'nicht entschlüsselbar' => ['fremd', 'neu eingeben'];
+    }
+
+    #[DataProvider('ohneGueltigenKey')]
+    public function testOhneGueltigenKeyBrichtErMitHinweisAb(string $fall, string $hinweis): void
+    {
+        $anna = 'fehlt' === $fall ? $this->jobsuchendenAnlegen(self::ANNA) : $this->mitKey(self::ANNA);
+        if ('ungueltig' === $fall) {
+            $anna->apiKeyUngueltigMarkieren(new \DateTimeImmutable('2026-12-09 10:00:00'));
+        }
+        if ('fremd' === $fall) {
+            $anna->apiKeyHinterlegen((new ApiKeyVerschluesselung(base64_encode(str_repeat('x', 32))))->verschluesseln(self::TEST_API_KEY), new \DateTimeImmutable('2026-01-01'));
+        }
+        $this->em()->flush();
+        $this->profilAnlegen($anna);
+        $this->trefferAnlegen($anna, 'Treffer', '2026-12-01 10:00:00');
         $befehl = $this->befehl();
 
-        self::assertSame(Command::FAILURE, $befehl->execute([]));
+        self::assertSame(Command::FAILURE, $befehl->execute(['--email' => self::ANNA]));
 
-        self::assertStringContainsString('ANTHROPIC_API_KEY', $befehl->getDisplay());
+        self::assertStringContainsString($hinweis, $befehl->getDisplay());
         self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    /**
+     * @return iterable<string, array{LlmFehlergrund, string, int}>
+     */
+    public static function abbruchDurchAnthropic(): iterable
+    {
+        // Der abgewiesene Treffer zählt als Fehler, bei aufgebrauchtem Guthaben bleibt er wie beim Tageslimit offen
+        yield 'Key abgewiesen' => [LlmFehlergrund::Zugang, 'API-Key ungültig', 2];
+        yield 'Guthaben aufgebraucht' => [LlmFehlergrund::GuthabenAufgebraucht, 'Guthaben', 3];
+    }
+
+    #[DataProvider('abbruchDurchAnthropic')]
+    public function testHoertAufWennAnthropicDenKeyAbweistOderDasGuthabenAufgebrauchtIst(LlmFehlergrund $grund, string $hinweis, int $offen): void
+    {
+        $this->anbieter->fehler = new LlmFehler($grund, 'HTTP 4xx');
+        $anna = $this->mitKey(self::ANNA);
+        $this->profilAnlegen($anna);
+        $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+        $this->trefferAnlegen($anna, 'Dritter', '2026-12-03 10:00:00');
+        $befehl = $this->befehl();
+
+        $befehl->execute(['--email' => self::ANNA]);
+
+        $ausgabe = $befehl->getDisplay();
+        self::assertCount(1, $this->anbieter->anfragen, 'kein weiterer Versuch');
+        self::assertStringContainsString($hinweis, $ausgabe);
+        self::assertMatchesRegularExpression('/'.$offen.' Treffer bleiben unbewertet/u', $ausgabe);
+        self::assertMatchesRegularExpression('/Offen geblieben\s+'.$offen.'/u', $ausgabe);
     }
 
     public function testOhneTrefferNichtsZuTun(): void
     {
+        $this->mitKey(self::ANNA);
         $befehl = $this->befehl();
 
-        self::assertSame(Command::SUCCESS, $befehl->execute([]));
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => self::ANNA]));
 
         self::assertStringContainsString('Keine Treffer ohne Bewertung', $befehl->getDisplay());
     }
 
     public function testZeigenGibtScoreBegruendungUndProContraAlsTabelleAus(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler', '2026-12-01 10:00:00');
         $befehl = $this->befehl();
 
-        self::assertSame(Command::SUCCESS, $befehl->execute(['--zeigen' => true]));
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => self::ANNA, '--zeigen' => true]));
 
         $ausgabe = $befehl->getDisplay();
         foreach (['Score', 'Begründung', 'Pro', 'Contra'] as $spalte) {
@@ -269,12 +384,12 @@ final class BewertenCommandTest extends KernelTestCase
 
     public function testOhneZeigenKeineTabelleDerBewertungen(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna = $this->mitKey('anna@example.org');
         $this->profilAnlegen($anna);
         $this->trefferAnlegen($anna, 'PHP-Entwickler', '2026-12-01 10:00:00');
         $befehl = $this->befehl();
 
-        self::assertSame(Command::SUCCESS, $befehl->execute([]));
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => self::ANNA]));
 
         self::assertStringNotContainsString('Symfony direkt gefragt.', $befehl->getDisplay());
     }
@@ -306,7 +421,7 @@ final class BewertenCommandTest extends KernelTestCase
     private function befehl(int $tageslimit = 300): CommandTester
     {
         $container = self::getContainer();
-        $llm = new Llm($this->anbieter, $container->get(LlmVerbrauchRepository::class), $this->uhr, new NullLogger(), $tageslimit);
+        $llm = $this->llmBauen($this->anbieter, $tageslimit, $this->uhr);
         $bewerten = new Bewerten(
             $llm,
             $container->get(Prompts::class),
@@ -323,6 +438,14 @@ final class BewertenCommandTest extends KernelTestCase
             $container->get(SichtungRepository::class),
             $container->get(JobsuchenderRepository::class),
         ));
+    }
+
+    private function mitKey(string $email, string $apiKey = self::TEST_API_KEY, string $am = self::TEST_API_KEY_HINTERLEGT_AM): Jobsuchender
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        $this->apiKeyHinterlegen($jobsuchender, $apiKey, $am);
+
+        return $jobsuchender;
     }
 
     /**

@@ -24,7 +24,7 @@ final class ApiKeyMaskierenProcessorTest extends TestCase
 
     public function testMaskiertDenKeyInNachrichtKontextUndExtra(): void
     {
-        $processor = new ApiKeyMaskierenProcessor(self::KEY);
+        $processor = new ApiKeyMaskierenProcessor();
 
         $eintrag = $processor(self::eintrag(
             'Authorization: Bearer '.self::KEY,
@@ -37,9 +37,9 @@ final class ApiKeyMaskierenProcessorTest extends TestCase
         self::assertSame(['key' => '***'], $eintrag->extra);
     }
 
-    public function testOhneKeyAusDerUmgebungBleibenEintraegeOhneKeyWieSieSind(): void
+    public function testEintraegeOhneKeyBleibenWieSieSind(): void
     {
-        $processor = new ApiKeyMaskierenProcessor('');
+        $processor = new ApiKeyMaskierenProcessor();
         $eintrag = self::eintrag('Request: "POST https://api.anthropic.com/v1/messages"');
 
         self::assertSame($eintrag, $processor($eintrag));
@@ -48,11 +48,11 @@ final class ApiKeyMaskierenProcessorTest extends TestCase
     /**
      * Die Keys der Jobsuchenden stehen nicht in der Umgebung (ADR 0006); maskiert wird deshalb jedes Muster sk-ant-….
      */
-    public function testMaskiertJedenAnthropicKeyAuchOhneKeyAusDerUmgebung(): void
+    public function testMaskiertJedenAnthropicKey(): void
     {
         $eigener = 'sk-ant-api03-eigener-key_9876543210-zyxwvutsrqponmlkjihgfedcbaAA';
         $admin = 'sk-ant-admin01-AbCdEf_123-456';
-        $processor = new ApiKeyMaskierenProcessor('');
+        $processor = new ApiKeyMaskierenProcessor();
 
         $eintrag = $processor(self::eintrag(
             'Prüfung mit '.$eigener.' abgelehnt',
@@ -65,25 +65,18 @@ final class ApiKeyMaskierenProcessorTest extends TestCase
         self::assertSame(['key' => '***'], $eintrag->extra);
     }
 
-    public function testMaskiertDenKeyAusDerUmgebungUndAndereKeysZugleich(): void
+    public function testMaskiertMehrereKeysZugleich(): void
     {
-        $processor = new ApiKeyMaskierenProcessor(self::KEY);
+        $processor = new ApiKeyMaskierenProcessor();
 
         $eintrag = $processor(self::eintrag(self::KEY.' und sk-ant-api03-zweiter-key-abc'));
 
         self::assertSame('*** und ***', $eintrag->message);
     }
 
-    public function testEinZuKurzerWertWirdNichtMaskiert(): void
-    {
-        $processor = new ApiKeyMaskierenProcessor('abc');
-
-        self::assertSame('abc def', $processor(self::eintrag('abc def'))->message);
-    }
-
     public function testEintraegeOhneKeyBleibenUnveraendert(): void
     {
-        $processor = new ApiKeyMaskierenProcessor(self::KEY);
+        $processor = new ApiKeyMaskierenProcessor();
         $eintrag = self::eintrag('LLM-Call (bewerten) fehlgeschlagen', ['grund' => 'netz']);
 
         self::assertSame($eintrag, $processor($eintrag));
