@@ -100,6 +100,42 @@ final class DetailansichtControllerTest extends WebTestCase
         self::assertStringNotContainsString('verschwunden', $anzeigen->eq(0)->text());
     }
 
+    public function testBeschreibungErscheintFormatiertUndBleibtGespeichertWieVonDerQuelle(): void
+    {
+        $details = json_decode((string) file_get_contents(__DIR__.'/../Fixtures/ba/details-18700-103790X356472-S.json'), true, flags: \JSON_THROW_ON_ERROR);
+        \assert(\is_array($details) && \is_string($details['stellenangebotsBeschreibung']));
+        $markdown = $details['stellenangebotsBeschreibung'];
+        $anna = $this->anmelden('anna@example.org');
+        $stelle = $this->stelleAnlegen('Produktionsmitarbeiter (m/w/d)', einrichten: static function (Stelle $stelle) use ($markdown): void {
+            $stelle->setBeschreibung($markdown);
+        });
+        $this->anzeigeAnlegen($stelle, 'ba', '18700-103790X356472-S', 'https://ba.example.org/1');
+        $sichtung = $this->trefferAnlegen($anna, $stelle, self::TAG3);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        self::assertResponseIsSuccessful();
+        $beschreibung = $crawler->filter('.detail-beschreibung');
+        self::assertSame(
+            ['Einleitung', 'Was dich erwartet', 'Was dich ausmacht'],
+            \array_slice($beschreibung->filter('h2')->each(static fn (Crawler $h): string => $h->text()), 0, 3),
+        );
+        self::assertGreaterThanOrEqual(4, $beschreibung->filter('ul')->first()->filter('li')->count());
+        self::assertSame('Bandstahlschnitte', $beschreibung->filter('ul li strong')->first()->text());
+        self::assertStringNotContainsString('**', $beschreibung->text());
+        self::assertStringNotContainsString('##', $beschreibung->text());
+        foreach ($beschreibung->filter('a') as $link) {
+            \assert($link instanceof \DOMElement);
+            self::assertSame('noopener noreferrer', $link->getAttribute('rel'));
+        }
+
+        // Gespeichert bleibt der Text der Quelle, Sichten und Keywords arbeiten weiter darauf
+        $this->em()->clear();
+        $gespeichert = $this->em()->find(Stelle::class, $stelle->getId());
+        self::assertNotNull($gespeichert);
+        self::assertSame($markdown, $gespeichert->getBeschreibung());
+    }
+
     public function testOhneBeschreibungOrtUndGehaltStehenPlatzhalter(): void
     {
         $anna = $this->anmelden('anna@example.org');

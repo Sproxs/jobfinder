@@ -786,9 +786,62 @@ a.zurueck {
     content: ", ";
 }
 
+/* Beschreibung als Markdown (#100). Überschriften der Quelle sind nicht größer als die Abschnittsüberschriften
+   der Detailansicht (h2 der Karten, 1.15rem); der Selektor ist spezifischer als `.inhalt.breit .karte h2`. */
 .detail-beschreibung {
-    white-space: pre-line;
     line-height: 1.5;
+}
+
+.detail-beschreibung > :first-child {
+    margin-top: 0;
+}
+
+.detail-beschreibung > :last-child {
+    margin-bottom: 0;
+}
+
+.detail-beschreibung p,
+.detail-beschreibung ul,
+.detail-beschreibung ol,
+.detail-beschreibung blockquote,
+.detail-beschreibung pre {
+    margin: 0 0 0.75rem;
+}
+
+.inhalt.breit .karte .detail-beschreibung :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.25rem 0 0.4rem;
+    font-size: 1rem;
+    line-height: 1.3;
+    color: inherit;
+}
+
+.detail-beschreibung ul,
+.detail-beschreibung ol {
+    padding-left: 1.4rem;
+}
+
+.detail-beschreibung li {
+    margin-bottom: 0.25rem;
+}
+
+.detail-beschreibung li > p {
+    margin: 0;
+}
+
+.detail-beschreibung blockquote {
+    margin-left: 0;
+    padding-left: 0.75rem;
+    border-left: 3px solid var(--rand);
+}
+
+.detail-beschreibung pre {
+    white-space: pre-wrap;
+}
+
+.detail-beschreibung hr {
+    border: 0;
+    border-top: 1px solid var(--rand);
+    margin: 1rem 0;
 }
 
 .detail-seite h3 {

@@ -207,7 +207,7 @@ Output (JSON):
    - Schnellaktionen: Interessant · Verwerfen (optionaler Verwerfgrund)
    - Hinweis „Kandidatenprofil seit X Bewertungen geändert“ mit Button „alle offenen neu bewerten“ (§ 4.6)
    - Nicht mehr ausgeschriebene Treffer im Stand Neu oder Interessant sind standardmäßig ausgeblendet. Ab „Beworben“ bleiben sie sichtbar.
-2. **Detailansicht:** Beschreibung, alle Orte und Anzeigen, Bewertung inkl. Pro/Contra, Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. Der Stand ist frei wählbar.
+2. **Detailansicht:** Beschreibung (Markdown der Quelle formatiert wie auf deren Seite; fremdes HTML wird nicht ausgeführt, gespeichert und gesichtet wird der unveränderte Text), alle Orte und Anzeigen, Bewertung inkl. Pro/Contra, Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. Der Stand ist frei wählbar.
 3. **Sichtungen:** gescheiterte Sichtungen noch ausgeschriebener Stellen, neueste zuerst, mit Filtergründen pro Suchprofil, Aktion „trotzdem aufnehmen“
    - Filter: Suchprofil, an dem die Stelle gescheitert ist
 4. **Stelle hinzufügen:** Text oder URL → vorausgefülltes Formular → bestätigen (§ 4.3); klappt der Abruf einer URL nicht, bietet die Seite das Einfügen als Text an
