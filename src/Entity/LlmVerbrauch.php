@@ -9,8 +9,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Protokoll eines LLM-Calls (Konzept § 4.6, § 5): wer, wofür, mit welchem Modell und wie viele Tokens.
- * Entsteht für jeden Call, auf den der Anbieter geantwortet hat, auch wenn die Antwort danach unbrauchbar
- * ist. Zählt für das Tageslimit und erscheint auf der Statusseite.
+ * Entsteht für jeden Call, auch wenn die Antwort danach unbrauchbar ist; kam keine Antwort (Netz- oder
+ * HTTP-Fehler), mit 0 Tokens. Zählt für das Tageslimit und erscheint auf der Statusseite.
  */
 #[ORM\Entity(repositoryClass: LlmVerbrauchRepository::class)]
 #[ORM\Index(name: 'idx_llm_verbrauch_am', columns: ['am'])]
@@ -21,19 +21,16 @@ class LlmVerbrauch
     #[ORM\Column]
     private ?int $id = null;
 
-    /**
-     * Für wen der Call war; null bei Calls ohne Jobsuchenden (Testanfrage) und nachdem der Jobsuchende
-     * gelöscht wurde. Der Call zählt dann weiter für das Tageslimit.
-     */
+    /** Für wen der Call war; wird der Jobsuchende gelöscht, verschwindet sein Verbrauch mit */
     #[ORM\ManyToOne]
-    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
-    private ?Jobsuchender $jobsuchender;
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Jobsuchender $jobsuchender;
 
     #[ORM\Column]
     private \DateTimeImmutable $am;
 
     public function __construct(
-        ?Jobsuchender $jobsuchender,
+        Jobsuchender $jobsuchender,
         #[ORM\Column(length: 20, enumType: LlmZweck::class)]
         private LlmZweck $zweck,
         /** Modell laut Antwort des Anbieters, z. B. `claude-haiku-5-5` */
@@ -56,7 +53,7 @@ class LlmVerbrauch
         return $this->id;
     }
 
-    public function getJobsuchender(): ?Jobsuchender
+    public function getJobsuchender(): Jobsuchender
     {
         return $this->jobsuchender;
     }

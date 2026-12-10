@@ -12,11 +12,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Der einzige Weg zu einem LLM-Call (Konzept § 4.6): prüft das Tageslimit, schickt den Call an den Anbieter
- * und protokolliert jeden beantworteten Call als LlmVerbrauch, auch wenn die Antwort unbrauchbar ist.
+ * und protokolliert jeden Call als LlmVerbrauch, auch wenn die Antwort unbrauchbar ist. Kam keine Antwort
+ * (Netz- oder HTTP-Fehler), steht der Call mit 0 Tokens und dem eingestellten Modell im Protokoll.
  *
  * Das Tageslimit (LLM_TAGESLIMIT) zählt die Calls des Kalendertags (Europe/Berlin) über alle Zwecke und alle
- * Jobsuchenden. Calls, auf die der Anbieter nicht geantwortet hat (Netz, HTTP-Fehler), kosten nichts und
- * zählen nicht.
+ * Jobsuchenden.
  */
 final readonly class Llm
 {
@@ -69,8 +69,8 @@ final readonly class Llm
         try {
             $antwort = $this->anbieter->anfragen($anfrage);
         } catch (LlmFehler $fehler) {
-            if (null !== $fehler->verbrauch) {
-                $this->protokollieren($anfrage, $fehler->verbrauch);
+            if (LlmFehlergrund::NichtEingerichtet !== $fehler->grund) {
+                $this->protokollieren($anfrage, $fehler->verbrauch ?? new Tokenverbrauch($this->anbieter->modell(), 0, 0));
             }
             $this->logger->warning('LLM-Call ({zweck}) fehlgeschlagen: {fehler}', [
                 'zweck' => $anfrage->zweck->value,

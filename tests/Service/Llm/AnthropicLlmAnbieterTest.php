@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Llm;
 
+use App\Entity\Jobsuchender;
 use App\Entity\LlmZweck;
 use App\Service\Llm\AnthropicLlmAnbieter;
 use App\Service\Llm\LlmAnfrage;
@@ -36,7 +37,7 @@ final class AnthropicLlmAnbieterTest extends TestCase
         );
         $schema = ['type' => 'object', 'properties' => ['antwort' => ['type' => 'string']], 'required' => ['antwort'], 'additionalProperties' => false];
 
-        $antwort = $this->anbieter($http)->anfragen(new LlmAnfrage('Sei knapp.', 'Sag Hallo.', $schema, LlmZweck::Probe, null, maxTokens: 256));
+        $antwort = $this->anbieter($http)->anfragen(new LlmAnfrage('Sei knapp.', 'Sag Hallo.', $schema, LlmZweck::Probe, self::jobsuchender(), maxTokens: 256));
 
         self::assertSame(['antwort' => 'Hallo', 'zahl' => 3], $antwort->daten);
         self::assertSame('claude-haiku-5-5-20261101', $antwort->verbrauch->modell);
@@ -193,7 +194,12 @@ final class AnthropicLlmAnbieterTest extends TestCase
 
     private function anfrage(): LlmAnfrage
     {
-        return new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Probe, null);
+        return new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Probe, self::jobsuchender());
+    }
+
+    private static function jobsuchender(): Jobsuchender
+    {
+        return new Jobsuchender('nutzer@example.org', new \DateTimeImmutable('2026-12-01'));
     }
 
     private function fehler(AnthropicLlmAnbieter $anbieter): LlmFehler

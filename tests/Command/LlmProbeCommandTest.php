@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Command;
 
 use App\Command\LlmProbeCommand;
+use App\Entity\Jobsuchender;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
+use App\Repository\JobsuchenderRepository;
 use App\Repository\LlmVerbrauchRepository;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmFehler;
 use App\Service\Llm\LlmFehlergrund;
 use App\Service\Llm\Prompts;
+use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,9 +30,11 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class LlmProbeCommandTest extends KernelTestCase
 {
     use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
     use ClockSensitiveTrait;
 
     private LlmAnbieterAttrappe $anbieter;
+    private Jobsuchender $jobsuchender;
 
     protected function setUp(): void
     {
@@ -41,13 +46,14 @@ final class LlmProbeCommandTest extends KernelTestCase
             inputTokens: 64,
             outputTokens: 15,
         );
+        $this->jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
     }
 
     public function testZeigtModellAntwortUndTokensUndProtokolliertDenCall(): void
     {
         $tester = $this->tester();
 
-        $status = $tester->execute([]);
+        $status = $tester->execute(['--email' => 'Nutzer@example.org']);
 
         $ausgabe = $tester->getDisplay();
         self::assertSame(Command::SUCCESS, $status, $ausgabe);
@@ -59,7 +65,7 @@ final class LlmProbeCommandTest extends KernelTestCase
         self::assertCount(1, $this->anbieter->anfragen);
         $anfrage = $this->anbieter->anfragen[0];
         self::assertSame(LlmZweck::Probe, $anfrage->zweck);
-        self::assertNull($anfrage->jobsuchender);
+        self::assertSame($this->jobsuchender->getId(), $anfrage->jobsuchender->getId());
         self::assertSame(LlmProbeCommand::SCHEMA, $anfrage->schema);
         self::assertSame(self::getContainer()->get(Prompts::class)->laden('probe')->text, $anfrage->systemprompt);
 
@@ -67,6 +73,29 @@ final class LlmProbeCommandTest extends KernelTestCase
         self::assertCount(1, $verbrauch);
         self::assertSame(LlmZweck::Probe, $verbrauch[0]->getZweck());
         self::assertSame(64, $verbrauch[0]->getInputTokens());
+        self::assertSame($this->jobsuchender->getId(), $verbrauch[0]->getJobsuchender()->getId());
+    }
+
+    public function testOhneEmailGibtEsKeinenCall(): void
+    {
+        $tester = $this->tester();
+
+        $status = $tester->execute([]);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('--email', $tester->getDisplay());
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testMitUnbekannterEmailGibtEsKeinenCall(): void
+    {
+        $tester = $this->tester();
+
+        $status = $tester->execute(['--email' => 'unbekannt@example.org']);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('unbekannt@example.org', $tester->getDisplay());
+        self::assertSame([], $this->anbieter->anfragen);
     }
 
     public function testOhneKeyNenntErDieEinstellungUndScheitert(): void
@@ -74,7 +103,7 @@ final class LlmProbeCommandTest extends KernelTestCase
         $this->anbieter->eingerichtet = false;
         $tester = $this->tester();
 
-        $status = $tester->execute([]);
+        $status = $tester->execute(['--email' => 'nutzer@example.org']);
 
         self::assertSame(Command::FAILURE, $status);
         self::assertStringContainsString('ANTHROPIC_API_KEY', $tester->getDisplay());
@@ -84,11 +113,11 @@ final class LlmProbeCommandTest extends KernelTestCase
     public function testBeiErreichtemTageslimitGibtEsKeinenCall(): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $em->persist(new LlmVerbrauch(null, LlmZweck::Bewerten, 'claude-haiku-5-5', 1, 1, new \DateTimeImmutable('2026-12-10 09:00:00', new \DateTimeZone('Europe/Berlin'))));
+        $em->persist(new LlmVerbrauch($this->jobsuchender, LlmZweck::Bewerten, 'claude-haiku-5-5', 1, 1, new \DateTimeImmutable('2026-12-10 09:00:00', new \DateTimeZone('Europe/Berlin'))));
         $em->flush();
         $tester = $this->tester(tageslimit: 1);
 
-        $status = $tester->execute([]);
+        $status = $tester->execute(['--email' => 'nutzer@example.org']);
 
         self::assertSame(Command::FAILURE, $status);
         self::assertStringContainsString('Tageslimit', $tester->getDisplay());
@@ -100,7 +129,7 @@ final class LlmProbeCommandTest extends KernelTestCase
         $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401 authentication_error');
         $tester = $this->tester();
 
-        $status = $tester->execute([]);
+        $status = $tester->execute(['--email' => 'nutzer@example.org']);
 
         self::assertSame(Command::FAILURE, $status);
         self::assertStringContainsString('Zugang verweigert', $tester->getDisplay());
@@ -124,6 +153,6 @@ final class LlmProbeCommandTest extends KernelTestCase
             $tageslimit,
         );
 
-        return new CommandTester(new LlmProbeCommand($llm, self::getContainer()->get(Prompts::class)));
+        return new CommandTester(new LlmProbeCommand($llm, self::getContainer()->get(Prompts::class), self::getContainer()->get(JobsuchenderRepository::class)));
     }
 }

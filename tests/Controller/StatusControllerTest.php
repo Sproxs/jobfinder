@@ -328,7 +328,7 @@ final class StatusControllerTest extends WebTestCase
         $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $jobsuchender);
         $this->llmCallAnlegen('2026-10-27 00:00:00', LlmZweck::Bewerten, 2000, 300, $jobsuchender);
         $this->llmCallAnlegen('2026-10-26 23:59:00', LlmZweck::Bewerten, 99999, 9999, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15);
+        $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15, $jobsuchender);
         $this->client->loginUser($jobsuchender);
 
         $crawler = $this->client->request('GET', '/status');
@@ -370,7 +370,7 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorTextContains('#llm .fehler', 'Tageslimit erreicht');
     }
 
-    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, ?Jobsuchender $jobsuchender = null, bool $flush = true): void
+    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, bool $flush = true): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $em->persist(new LlmVerbrauch($jobsuchender, $zweck, 'claude-haiku-5-5', $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));

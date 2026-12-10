@@ -66,7 +66,7 @@ final class LlmTest extends KernelTestCase
         $eintraege = $this->verbrauch();
         self::assertCount(1, $eintraege);
         $eintrag = $eintraege[0];
-        self::assertSame($this->jobsuchender->getId(), $eintrag->getJobsuchender()?->getId());
+        self::assertSame($this->jobsuchender->getId(), $eintrag->getJobsuchender()->getId());
         self::assertSame(LlmZweck::Bewerten, $eintrag->getZweck());
         self::assertSame('claude-haiku-5-5', $eintrag->getModell());
         self::assertSame(4812, $eintrag->getInputTokens());
@@ -74,14 +74,16 @@ final class LlmTest extends KernelTestCase
         self::assertEquals(new \DateTimeImmutable('2026-12-10 14:00:00', new \DateTimeZone(self::BERLIN)), $eintrag->getAm());
     }
 
-    public function testEinCallOhneJobsuchendenWirdOhneJobsuchendenProtokolliert(): void
+    public function testWirdDerJobsuchendeGeloeschtVerschwindetSeinVerbrauch(): void
     {
-        $this->llm()->anfragen(new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Probe, null));
+        $this->llm()->anfragen($this->anfrage(LlmZweck::Bewerten));
+        self::assertCount(1, $this->verbrauch());
 
-        $eintraege = $this->verbrauch();
-        self::assertCount(1, $eintraege);
-        self::assertNull($eintraege[0]->getJobsuchender());
-        self::assertSame(LlmZweck::Probe, $eintraege[0]->getZweck());
+        $this->em->createQuery('DELETE FROM '.Jobsuchender::class.' j WHERE j.id = :id')
+            ->setParameter('id', $this->jobsuchender->getId())
+            ->execute();
+
+        self::assertSame([], $this->verbrauch());
     }
 
     public function testEineUnbrauchbareAntwortWirdTrotzdemProtokolliert(): void
@@ -102,18 +104,59 @@ final class LlmTest extends KernelTestCase
         self::assertSame(LlmZweck::Bewerten, $eintraege[0]->getZweck());
     }
 
-    public function testOhneAntwortDesAnbietersGibtEsKeinenVerbrauch(): void
+    /**
+     * @return iterable<string, array{LlmFehlergrund}>
+     */
+    public static function fehlerOhneAntwort(): iterable
     {
-        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Serverfehler, 'HTTP 529');
+        yield 'Netz' => [LlmFehlergrund::Netz];
+        yield '429' => [LlmFehlergrund::Ratenlimit];
+        yield '5xx' => [LlmFehlergrund::Serverfehler];
+        yield '401' => [LlmFehlergrund::Zugang];
+        yield '4xx' => [LlmFehlergrund::Anfrage];
+    }
+
+    #[DataProvider('fehlerOhneAntwort')]
+    public function testAuchEinCallOhneAntwortWirdMitNullTokensProtokolliert(LlmFehlergrund $grund): void
+    {
+        $this->anbieter->modell = 'claude-haiku-5-5';
+        $this->anbieter->fehler = new LlmFehler($grund, 'Einzelheiten');
 
         try {
             $this->llm()->anfragen($this->anfrage(LlmZweck::Bewerten));
             self::fail('LlmFehler erwartet');
         } catch (LlmFehler $e) {
-            self::assertSame(LlmFehlergrund::Serverfehler, $e->grund);
+            self::assertSame($grund, $e->grund);
         }
 
-        self::assertSame([], $this->verbrauch());
+        $eintraege = $this->verbrauch();
+        self::assertCount(1, $eintraege);
+        $eintrag = $eintraege[0];
+        self::assertSame($this->jobsuchender->getId(), $eintrag->getJobsuchender()->getId());
+        self::assertSame(LlmZweck::Bewerten, $eintrag->getZweck());
+        self::assertSame('claude-haiku-5-5', $eintrag->getModell());
+        self::assertSame(0, $eintrag->getInputTokens());
+        self::assertSame(0, $eintrag->getOutputTokens());
+        self::assertEquals(new \DateTimeImmutable('2026-12-10 14:00:00', new \DateTimeZone(self::BERLIN)), $eintrag->getAm());
+    }
+
+    public function testEinCallOhneAntwortZaehltFuerDasTageslimit(): void
+    {
+        $llm = $this->llm(tageslimit: 1);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Serverfehler, 'HTTP 529');
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler) {
+        }
+        $this->anbieter->fehler = null;
+
+        $this->expectException(TageslimitErreicht::class);
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+        } finally {
+            self::assertCount(1, $this->anbieter->anfragen);
+        }
     }
 
     public function testOhneApiKeyFindetKeinCallStatt(): void
@@ -152,7 +195,7 @@ final class LlmTest extends KernelTestCase
     {
         $andere = $this->jobsuchendenAnlegen('andere@example.org');
         $this->verbrauchAnlegen('2026-12-10 08:00:00', LlmZweck::Vorausfuellen, $andere);
-        $this->verbrauchAnlegen('2026-12-10 09:00:00', LlmZweck::Probe, null);
+        $this->verbrauchAnlegen('2026-12-10 09:00:00', LlmZweck::Probe);
 
         $this->expectException(TageslimitErreicht::class);
         try {
@@ -297,6 +340,9 @@ final class LlmTest extends KernelTestCase
     private function verbrauchAnlegen(string $berlinerZeit, LlmZweck $zweck, ?Jobsuchender $jobsuchender = null): void
     {
         $am = new \DateTimeImmutable($berlinerZeit, new \DateTimeZone(self::BERLIN));
+        // nach $this->em->clear() ist $this->jobsuchender nicht mehr verwaltet
+        $jobsuchender ??= $this->em->getReference(Jobsuchender::class, $this->jobsuchender->getId());
+        self::assertNotNull($jobsuchender);
         $this->em->persist(new LlmVerbrauch($jobsuchender, $zweck, 'claude-haiku-5-5', 100, 10, $am));
         $this->em->flush();
     }
