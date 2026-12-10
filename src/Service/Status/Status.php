@@ -39,6 +39,8 @@ final readonly class Status
         public bool $driveWarnung,
         /** Laufender Image-Tag und Commit */
         public Laufversion $version,
+        /** LLM-Verbrauch heute und in den letzten 30 Tagen, Tageslimit und Modell */
+        public LlmUebersicht $llm,
     ) {
     }
 }

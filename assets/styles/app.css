@@ -454,6 +454,10 @@ button.link.gefaehrlich {
     font-variant-numeric: tabular-nums;
 }
 
+.tabelle tr.summe td {
+    font-weight: 600;
+}
+
 .tabelle tr.mit-fehler .fehlertext {
     color: var(--fehler);
 }

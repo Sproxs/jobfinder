@@ -89,6 +89,59 @@
         </section>
     </div>
 
+    <section class="karte" id="llm">
+        {% set llm = status.llm %}
+        <h2>LLM</h2>
+        {% if not llm.eingerichtet %}
+            <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet (<code>ANTHROPIC_API_KEY</code> ist leer, siehe README). Es finden keine Calls statt, Treffer bleiben unbewertet.</p>
+        {% endif %}
+        <p class="modell">Modell: <code>{{ llm.modell }}</code></p>
+        <p class="limit">Heute {{ llm.heute.calls }} von {{ llm.tageslimit }} Calls (Tageslimit <code>LLM_TAGESLIMIT</code>, Kalendertag in Europe/Berlin, alle Zwecke).</p>
+        {% if llm.tageslimitErreicht() %}
+            <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
+        {% endif %}
+        {% if llm.zeilen is empty %}
+            <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
+        {% else %}
+            <div class="tabelle-rahmen">
+                <table class="tabelle">
+                    <thead>
+                        <tr>
+                            <th>Zweck</th>
+                            <th class="zahlspalte">Calls heute</th>
+                            <th class="zahlspalte">Tokens heute (Input / Output)</th>
+                            <th class="zahlspalte">Calls {{ llm_tage }} Tage</th>
+                            <th class="zahlspalte">Tokens {{ llm_tage }} Tage (Input / Output)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for zeile in llm.zeilen %}
+                            <tr>
+                                <td>{{ zeile.zweck.bezeichnung() }}</td>
+                                <td class="zahlspalte">{{ zeile.heute.calls|number_format(0, ',', '.') }}</td>
+                                <td class="zahlspalte">{{ zeile.heute.inputTokens|number_format(0, ',', '.') }} / {{ zeile.heute.outputTokens|number_format(0, ',', '.') }}</td>
+                                <td class="zahlspalte">{{ zeile.dreissigTage.calls|number_format(0, ',', '.') }}</td>
+                                <td class="zahlspalte">{{ zeile.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ zeile.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if llm.zeilen|length > 1 %}
+                        <tfoot>
+                            <tr class="summe">
+                                <th>Zusammen</th>
+                                <td class="zahlspalte">{{ llm.heute.calls|number_format(0, ',', '.') }}</td>
+                                <td class="zahlspalte">{{ llm.heute.inputTokens|number_format(0, ',', '.') }} / {{ llm.heute.outputTokens|number_format(0, ',', '.') }}</td>
+                                <td class="zahlspalte">{{ llm.dreissigTage.calls|number_format(0, ',', '.') }}</td>
+                                <td class="zahlspalte">{{ llm.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ llm.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
+                            </tr>
+                        </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        {% endif %}
+        <p class="gedaempft">Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
+    </section>
+
     <section class="karte" id="quellenlaeufe">
         <h2>Quellenläufe</h2>
         {% if status.quellenlaeufe is empty %}

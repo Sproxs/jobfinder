@@ -54,6 +54,9 @@ Weitere Einstellungen in `.env`:
 - `BACKUP_ZEITPLAN`: wann das wöchentliche Backup läuft, englischer Wochentag und Uhrzeit (Standard `sunday 03:00`, Zeitzone Europe/Berlin)
 - `BACKUP_VERZEICHNIS`: wohin die Dumps geschrieben werden (Standard `/backups`, das Volume `backups`)
 - `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT`: verschlüsselte Backups in Google Drive (nur in `.env.local`, leer = kein Upload), siehe „Backups in Google Drive“
+- `ANTHROPIC_API_KEY`: API-Key der Anthropic-API für das LLM (Bewertung, Vorausfüllen; Konzept § 4.6, ADR 0005), angelegt in der Anthropic-Console unter „API Keys“. Nur in `.env.local`; leer (Standard) = kein LLM-Call, die Statusseite zeigt „LLM nicht eingerichtet“. Der Key steht in keinem Log-Eintrag (`***`).
+- `LLM_MODELL`: Modell für alle LLM-Calls (Standard `claude-haiku-5-5`, z. B. `claude-sonnet-5-5` für bessere, aber rund zwanzigmal teurere Bewertungen)
+- `LLM_TAGESLIMIT`: höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin), alle Zwecke und Jobsuchenden zusammen (Standard `300`). Ist es erreicht, findet bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit in der Anthropic-Console.
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
@@ -111,13 +114,19 @@ docker compose exec -u www-data app bin/console app:sichten
 docker compose exec -u www-data app bin/console app:sichten --email=du@example.org
 ```
 
+LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`) und zeigt Modell, Antwort sowie Input- und Output-Tokens. Braucht `ANTHROPIC_API_KEY` und die E-Mail eines Jobsuchenden, für den der Call protokolliert wird; er zählt für das Tageslimit und steht als „Testanfrage“ auf der Statusseite:
+
+```bash
+docker compose exec -u www-data app bin/console app:llm:probe --email=du@example.org
+```
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker alle 4 Stunden einen regulären BA-Lauf und samstags um 3 Uhr den BA-Voll-Abgleich; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen und der Zahl der fehlgeschlagenen Messages.
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker alle 4 Stunden einen regulären BA-Lauf und samstags um 3 Uhr den BA-Voll-Abgleich; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens heute und in den letzten 30 Tagen je Zweck, Tageslimit, Modell).
 
 Logs ansehen:
 
@@ -266,6 +275,8 @@ HEARTBEAT_PING_URL=https://hc-ping.com/<check-id>
 DATENSCHUTZ_NAME="<Vor- und Nachname>"
 DATENSCHUTZ_ANSCHRIFT="<Straße Nr., PLZ Ort>"
 DATENSCHUTZ_EMAIL=<Kontaktadresse>
+# LLM für die Bewertung (ohne Key keine Bewertungen); LLM_MODELL und LLM_TAGESLIMIT nur bei Bedarf
+ANTHROPIC_API_KEY=<Key aus der Anthropic-Console>
 
 # Welcher Stand läuft (Standard: main); setzt bin/deploy.sh bei jedem Deployment
 # JOBFINDER_IMAGE_TAG=sha-<kurzer SHA>
@@ -281,6 +292,7 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
 | `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL` | Verantwortlicher auf der Seite `/datenschutz`, siehe „Konfiguration“; keine Secrets, aber personenbezogen und deshalb nicht im Repo |
+| `ANTHROPIC_API_KEY`, `LLM_MODELL`, `LLM_TAGESLIMIT` | LLM für die Bewertung, siehe „Konfiguration“; der Key ist ein Secret |
 | `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Client-Secret, Passwort und Salt sind Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
 
