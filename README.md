@@ -135,7 +135,7 @@ Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren regi
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich stündlich das Nachholen fehlender Bewertungen und stündlich das Löschen abgelaufener Sessions; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich, stündlich das Nachholen fehlender Bewertungen und stündlich das Löschen abgelaufener Sessions; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
 
 Logs ansehen:
 
