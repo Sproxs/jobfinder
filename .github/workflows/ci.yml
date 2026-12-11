@@ -13,27 +13,87 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: composer check
+  test:
+    name: PHPUnit (parallel)
     runs-on: ubuntu-latest
-
-    services:
-      db:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_DB: jobfinder
-          POSTGRES_USER: jobfinder
-          POSTGRES_PASSWORD: jobfinder
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U jobfinder -d jobfinder"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
 
     env:
       DATABASE_URL: postgresql://jobfinder:jobfinder@127.0.0.1:5432/jobfinder?serverVersion=18&charset=utf8
+
+    steps:
+      - name: Datenbank im Hintergrund holen und starten
+        # Statt Service-Container: Ein Service startet vor dem ersten Schritt, und der Job wartet darauf.
+        # So laufen Pull und Start der Datenbank parallel zu Checkout, PHP und composer install.
+        # Daten im Arbeitsspeicher und ohne fsync: Es sind nur Testdaten, und jeder Test leert
+        # vorher alle Tabellen (TRUNCATE), was sonst jedes Mal auf die Platte geschrieben wird.
+        run: |
+          (
+            docker run -d --name db -p 127.0.0.1:5432:5432 --tmpfs /var/lib/postgresql \
+              -e POSTGRES_DB=jobfinder -e POSTGRES_USER=jobfinder -e POSTGRES_PASSWORD=jobfinder \
+              postgres:18-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          ) > "$RUNNER_TEMP/db-start.log" 2>&1 &
+
+      - uses: actions/checkout@v4
+
+      - name: rclone im Hintergrund holen (Version aus dem Dockerfile)
+        # Für tests/Service/Backup/RcloneDriveSpiegelTest.php: dasselbe Binary wie im Image
+        run: |
+          version=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
+          test -n "$version"
+          # Nicht RCLONE_VERSION: rclone liest RCLONE_<FLAG> als Option (hier --version)
+          echo "RCLONE_IMAGE_TAG=$version" >> "$GITHUB_ENV"
+          docker pull -q "rclone/rclone:$version" > "$RUNNER_TEMP/rclone-pull.log" 2>&1 &
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: intl, pdo_pgsql, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Composer-Cache ermitteln
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Abhängigkeiten installieren
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: rclone installieren
+        run: |
+          for i in $(seq 1 120); do docker image inspect "rclone/rclone:$RCLONE_IMAGE_TAG" > /dev/null 2>&1 && break; sleep 0.5; done
+          cat "$RUNNER_TEMP/rclone-pull.log"
+          docker create --name rclone "rclone/rclone:$RCLONE_IMAGE_TAG"
+          sudo docker cp rclone:/usr/local/bin/rclone /usr/local/bin/rclone
+          docker rm rclone
+          rclone version
+
+      - name: Datenbank erreichbar
+        # -h 127.0.0.1: Während der Initialisierung lauscht Postgres nur auf dem Unix-Socket
+        run: |
+          for i in $(seq 1 120); do
+            docker exec db pg_isready -q -h 127.0.0.1 -U jobfinder -d jobfinder 2>/dev/null && break
+            sleep 0.5
+          done
+          cat "$RUNNER_TEMP/db-start.log"
+          bin/console doctrine:migrations:status
+
+      - name: PHPUnit
+        # ParaTest: ein Prozess je CPU-Kern, je Prozess eine eigene Testdatenbank (composer.json, test)
+        run: composer test
+
+      - name: Logs bei Fehler
+        if: failure()
+        run: docker logs db
+
+  statisch:
+    name: PHPStan, PHP-CS-Fixer, ShellCheck
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -58,24 +118,14 @@ jobs:
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: rclone installieren (Version aus dem Dockerfile)
-        # Für tests/Service/Backup/RcloneDriveSpiegelTest.php: dasselbe Binary wie im Image
-        run: |
-          version=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
-          test -n "$version"
-          docker create --name rclone "rclone/rclone:$version"
-          sudo docker cp rclone:/usr/local/bin/rclone /usr/local/bin/rclone
-          docker rm rclone
-          rclone version
-
       - name: ShellCheck
         run: shellcheck bin/*.sh
 
-      - name: Datenbank erreichbar
-        run: bin/console doctrine:migrations:status
+      - name: PHPStan
+        run: composer phpstan
 
-      - name: composer check
-        run: composer check
+      - name: PHP-CS-Fixer
+        run: composer cs
 
   docker:
     name: Docker Compose Smoke-Test
@@ -87,6 +137,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fremd-Images im Hintergrund ziehen
+        # Gleich nach dem Checkout wie in prod und deploy, während Composer-Cache und Dev-Image laden;
+        # „Container starten“ braucht es danach sofort (Docker Hub braucht dafür bis zu 27 s, #131)
+        run: |
+          for image in postgres:18-alpine; do
+            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
+          done
 
       - name: Composer-Cache-Verzeichnis anlegen
         # Außerhalb des eingebundenen Projektordners. Vor dem Start anlegen,
@@ -132,6 +190,33 @@ jobs:
         # --wait wartet, bis app healthy ist (composer install samt Skripten durch) und worker/scheduler laufen
         run: docker compose up -d --no-build --wait --wait-timeout 600
 
+      - name: Worker und Scheduler stoppen sofort, auch beim Warten auf die Migrationen
+        # docker/consume.sh beendet sich und den laufenden Befehl auf das Signal, das docker-init
+        # (init: true) weiterreicht; sonst wartet docker stop 10 s und beendet den Container hart
+        # (Exit 137). worker bekommt SIGTERM, scheduler das STOPSIGNAL des Images (SIGQUIT, von php-fpm geerbt).
+        run: |
+          for dienst in worker scheduler; do
+            for i in $(seq 1 60); do
+              if docker compose logs --no-log-prefix "$dienst" | grep -q 'Warte auf die Datenbank-Migrationen'; then break; fi
+              sleep 0.5
+            done
+            docker compose logs --no-log-prefix "$dienst" | grep -q 'Warte auf die Datenbank-Migrationen'
+          done
+          # stoppen <dienst> [signal]: misst docker stop; höchstens 5 s und nicht Exit 137 (SIGKILL)
+          stoppen() {
+            local id start dauer_ms code
+            id=$(docker compose ps -q "$1")
+            start=$(date +%s%N)
+            docker stop ${2:+--signal "$2"} "$id" > /dev/null
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$1 (${2:-STOPSIGNAL}): ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+          }
+          stoppen worker SIGTERM
+          stoppen scheduler
+          docker compose start worker scheduler
+
       - name: Datenbank migrieren
         # Die Anmeldeseite liest die Einstellung registrierung_offen und braucht dafür das Schema,
         # worker und scheduler warten bis dahin. composer install ist durch, sobald app healthy ist.
@@ -140,9 +225,9 @@ jobs:
       - name: Worker und Scheduler laufen
         run: |
           for dienst in worker scheduler; do
-            for i in $(seq 1 30); do
+            for i in $(seq 1 120); do
               if docker compose logs --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
-              sleep 2
+              sleep 0.5
             done
             docker compose logs --no-log-prefix "$dienst" | grep 'Consuming messages from transport'
             test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q "$dienst")")" = "true 0"
@@ -166,9 +251,9 @@ jobs:
       - name: Anmeldeseite antwortet
         # Alle anderen Seiten erfordern eine Anmeldung und leiten hierher um.
         run: |
-          for i in $(seq 1 60); do
+          for i in $(seq 1 600); do
             if curl -fsS http://localhost:8080/anmelden -o anmelden.html; then break; fi
-            sleep 5
+            sleep 0.5
           done
           grep -q '<h1>Jobfinder</h1>' anmelden.html
           # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
@@ -245,6 +330,48 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker compose exec -T -u www-data app composer check
 
+      - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
+        # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
+        # 10 s, nach denen Docker hart beendet (Exit 137). Erst mit SIGTERM, dann nach einem Neustart
+        # mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
+        run: |
+          pruefen() {
+            local dienst=$1 start=$2 id dauer_ms code
+            id=$(docker compose ps -a -q "$dienst")
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$dienst (${3}): ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+          }
+          for dienst in app worker scheduler; do
+            id=$(docker compose ps -q "$dienst")
+            test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
+            start=$(date +%s%N)
+            docker stop --signal SIGTERM "$id" > /dev/null
+            pruefen "$dienst" "$start" SIGTERM
+          done
+          seit=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          docker compose start app worker scheduler
+          for dienst in worker scheduler; do
+            for i in $(seq 1 120); do
+              if docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
+              sleep 0.5
+            done
+            docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
+          done
+          # app läuft, sobald php-fpm (9000) und nginx (80) Verbindungen annehmen
+          bereit='exit(@fsockopen("127.0.0.1", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
+          for i in $(seq 1 120); do
+            if docker compose exec -T app php -r "$bereit"; then break; fi
+            sleep 0.5
+          done
+          docker compose exec -T app php -r "$bereit"
+          for dienst in app worker scheduler; do
+            start=$(date +%s%N)
+            docker compose stop "$dienst"
+            pruefen "$dienst" "$start" "docker compose stop"
+          done
+
       - name: Logs bei Fehler
         if: failure()
         run: docker compose logs
@@ -266,9 +393,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
+      - name: Fremd-Images im Hintergrund ziehen
+        # Während das Produktions-Image baut; „Container starten“ braucht sie danach sofort
+        run: |
+          for image in postgres:18-alpine caddy:2-alpine; do
+            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
+          done
 
       - name: Produktions-Image bauen
+        # Ohne setup-buildx-action wie das Dev-Image im Smoke-Test: Der Standard-Builder schreibt direkt
+        # in den containerd-Image-Store des Runners und nutzt trotzdem den GHA-Cache.
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -289,7 +423,17 @@ jobs:
             test ! -e vendor/phpunit && test ! -e tests && test ! -e .env.local
             if command -v composer; then exit 1; fi
             test "$(stat -c %U src)" = root && test "$(stat -c %U var)" = www-data
+            # Klein gehalten (#131): kein Git, keine -dev-Pakete der Erweiterungen, die Erweiterungen laufen
+            if command -v git; then exit 1; fi
+            for paket in libicu-dev libpq-dev libzip-dev; do
+              if dpkg -s "$paket" >/dev/null 2>&1; then exit 1; fi
+            done
+            php -m > /tmp/module.txt
+            for modul in intl pcntl pdo_pgsql zip; do grep -qx "$modul" /tmp/module.txt; done
+            pg_dump --version
           '
+          # Größe des Images (unkomprimiert) fürs Protokoll
+          docker image inspect -f '{{.Size}}' jobfinder:ci | awk '{ printf "Image: %.0f MB\n", $1 / 1000000 }'
           docker run --rm -u www-data jobfinder:ci bin/console about | tee about.txt
           grep -E 'Environment +prod' about.txt
           grep -E 'Debug +false' about.txt
@@ -327,14 +471,14 @@ jobs:
 
       - name: Anmeldeseite und Datenschutzerklärung antworten über Caddy per HTTPS
         run: |
-          for i in $(seq 1 30); do
+          for i in $(seq 1 120); do
             if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt; then break; fi
-            sleep 2
+            sleep 0.5
           done
           https() { curl -sS --cacert caddy-root.crt --resolve "$DOMAIN:443:127.0.0.1" "$@"; }
-          for i in $(seq 1 30); do
+          for i in $(seq 1 120); do
             if https -f "https://$DOMAIN/anmelden" -o anmelden.html; then break; fi
-            sleep 2
+            sleep 0.5
           done
           grep -q '<h1>Jobfinder</h1>' anmelden.html
           # Symfony erkennt HTTPS hinter Caddy (TRUSTED_PROXIES): absolute Weiterleitung auf https
@@ -377,14 +521,90 @@ jobs:
       - name: Worker und Scheduler laufen
         run: |
           for dienst in worker scheduler; do
-            for i in $(seq 1 30); do
+            for i in $(seq 1 120); do
               if docker compose logs --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
-              sleep 2
+              sleep 0.5
             done
             docker compose logs --no-log-prefix "$dienst" | grep 'Consuming messages from transport'
             test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q "$dienst")")" = "true 0"
           done
           docker compose exec -T -u www-data app bin/console debug:scheduler | grep 'App\\Message\\Heartbeat'
+
+      - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
+        # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
+        # 10 s, nach denen Docker hart beendet (Exit 137). Erst mit SIGTERM, dann nach einem Neustart
+        # mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
+        run: |
+          pruefen() {
+            local dienst=$1 start=$2 id dauer_ms code
+            id=$(docker compose ps -a -q "$dienst")
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$dienst (${3}): ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+          }
+          for dienst in app worker scheduler; do
+            id=$(docker compose ps -q "$dienst")
+            test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
+            start=$(date +%s%N)
+            docker stop --signal SIGTERM "$id" > /dev/null
+            pruefen "$dienst" "$start" SIGTERM
+          done
+          seit=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          docker compose start app worker scheduler
+          for dienst in worker scheduler; do
+            for i in $(seq 1 120); do
+              if docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
+              sleep 0.5
+            done
+            docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
+          done
+          # app läuft, sobald php-fpm (9000) und nginx (80) Verbindungen annehmen
+          bereit='exit(@fsockopen("127.0.0.1", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
+          for i in $(seq 1 120); do
+            if docker compose exec -T app php -r "$bereit"; then break; fi
+            sleep 0.5
+          done
+          docker compose exec -T app php -r "$bereit"
+          for dienst in app worker scheduler; do
+            start=$(date +%s%N)
+            docker compose stop "$dienst"
+            pruefen "$dienst" "$start" "docker compose stop"
+          done
+
+      - name: App, Worker und Scheduler stoppen auch direkt nach dem Start sofort
+        # In der ersten Sekunde nach dem Start ging das Signal früher verloren: bei app, solange Supervisor
+        # noch keine Handler hat oder php-fpm und nginx gerade startet (stopwaitsecs in
+        # docker/supervisor/supervisord.conf), bei worker und scheduler, bevor PHP seine Handler setzt
+        # (init: true in compose.prod.yaml). Je Dienst sofort (bevor Supervisor bzw. PHP Handler hat) mit
+        # SIGTERM und mit dem STOPSIGNAL (SIGQUIT), dazu nach 0,3 s mit SIGTERM und nach 0,6 s mit SIGQUIT
+        # (Supervisor startet gerade die Programme); die drei Dienste parallel. Je höchstens 5 s, nicht Exit 137.
+        run: |
+          frueh_stoppen() {
+            local dienst=$1 id punkt warten signal start dauer_ms code fehler=0
+            id=$(docker compose ps -a -q "$dienst")
+            for punkt in 0:SIGTERM 0:SIGQUIT 0.3:SIGTERM 0.6:SIGQUIT; do
+              warten=${punkt%%:*}
+              signal=${punkt#*:}
+              docker start "$id" > /dev/null
+              sleep "$warten"
+              start=$(date +%s%N)
+              docker stop --signal "$signal" "$id" > /dev/null
+              dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+              code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+              echo "$dienst ($signal ${warten} s nach dem Start): ${dauer_ms} ms, Exit $code"
+              if [ "$dauer_ms" -ge 5000 ] || [ "$code" -eq 137 ]; then fehler=1; fi
+            done
+            return "$fehler"
+          }
+          pids=()
+          for dienst in app worker scheduler; do
+            frueh_stoppen "$dienst" &
+            pids+=("$!")
+          done
+          ok=1
+          for pid in "${pids[@]}"; do wait "$pid" || ok=0; done
+          test "$ok" = 1
 
       - name: Logs bei Fehler
         if: failure()
@@ -411,6 +631,12 @@ jobs:
         # /opt/jobfinder mit .env.local; zweiter Lauf ohne Änderung (bin/server-einrichten.sh)
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo debian:trixie bash .github/ci/server-einrichten-test.sh
 
+      - name: Stoppsignal an Worker und Scheduler (docker/consume.sh)
+        # Mit einer Attrappe für bin/console: Ein Signal, das der Consumer beim Start verwirft, kommt
+        # erneut; nach der Startfrist bekommt er es genau einmal, damit kein weiteres Signal das Warten
+        # des Anthropic-SDK vor einer Wiederholung abbricht (#131). Image wie im Schritt davor.
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo debian:trixie bash .github/ci/consume-test.sh
+
       - name: Workflows (actionlint)
         # SC2034: unbenutzte Zählvariablen in Warteschleifen
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -color -ignore SC2034
@@ -425,9 +651,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
+      - name: Fremd-Images im Hintergrund ziehen
+        # Während das Produktions-Image baut; deploy-test.sh braucht sie danach sofort
+        run: |
+          for image in registry:2 postgres:18-alpine caddy:2-alpine; do
+            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
+          done
 
       - name: Produktions-Image bauen (aus dem Cache des Smoke-Tests)
+        # Standard-Builder ohne setup-buildx-action, siehe Job prod
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -447,7 +679,7 @@ jobs:
     name: Image in die Registry
     # Nur auf main und nur, wenn alle Prüfungen grün sind
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, docker, prod, deploy]
+    needs: [test, statisch, docker, prod, deploy]
     runs-on: ubuntu-latest
 
     permissions:

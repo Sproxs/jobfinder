@@ -36,4 +36,17 @@ enum ApiKeyZustand: string
             self::NeuEingeben => 'API-Key ungültig: Der gespeicherte Key lässt sich nicht mehr entschlüsseln. Bitte in den Einstellungen neu eingeben.',
         };
     }
+
+    /**
+     * Kurzer Hinweis an Stelle von „noch nicht bewertet“ in Trefferliste und Detailansicht (Konzept § 4.7); null,
+     * wenn bewertet wird. Ein nicht entschlüsselbarer Key gilt dort wie ein ungültiger (Q6).
+     */
+    public function bewertungAus(): ?string
+    {
+        return match ($this) {
+            self::Bereit => null,
+            self::Fehlt => 'Bewertung aus: kein API-Key hinterlegt',
+            self::Ungueltig, self::NeuEingeben => 'Bewertung aus: API-Key ungültig',
+        };
+    }
 }

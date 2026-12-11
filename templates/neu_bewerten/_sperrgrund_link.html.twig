@@ -1,0 +1,7 @@
+{# Link hinter einem Sperrgrund fürs Bewerten (NeuBewerten::sperrgrund()): zum Kandidatenprofil, wenn es fehlt;
+   zu den Einstellungen, wenn der API-Key fehlt oder ungültig ist; bei „Verworfen“ und „Absage“ keiner. #}
+{% if sperrgrund == constant('App\\Service\\Bewertung\\NeuBewerten::OHNE_KANDIDATENPROFIL') %}
+    <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil bearbeiten</a>
+{% elseif sperrgrund != constant('App\\Service\\Bewertung\\NeuBewerten::NICHT_BEWERTBAR') %}
+    <a href="{{ path('einstellungen') }}">zu den Einstellungen</a>
+{% endif %}

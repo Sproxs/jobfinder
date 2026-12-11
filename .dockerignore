@@ -9,3 +9,9 @@ assets/vendor
 tests
 docs
 .github
+# Doku im Projektordner: Sie ändert sich in fast jedem PR, ohne sie kommt „COPY . .“ bei reinen
+# Doku-Änderungen aus dem Cache. prompts/*.md bleiben drin, die braucht die App.
+/PROGRESS.md
+/README.md
+/CONTEXT.md
+/CLAUDE.md
