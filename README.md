@@ -195,7 +195,7 @@ docker compose exec -u www-data app bin/console doctrine:migrations:migrate
 docker compose start worker scheduler
 ```
 
-Der Befehl fragt vorher nach (ohne Rückfrage: `--force`). Er spielt den Dump in einer Transaktion ein: Scheitert er, bleibt die Datenbank, wie sie war. `doctrine:migrations:migrate` danach bringt ein älteres Backup auf den Stand des Codes. Statt eines Namens aus `/backups` geht auch ein Pfad zu einer Dump-Datei im Container.
+Der Befehl fragt vorher nach (ohne Rückfrage: `--force`). Er entfernt zuerst **alle** Tabellen, Sichten, Sequenzen, Funktionen und Typen, auch die, die nicht im Backup stehen (etwa aus Migrationen, die jünger sind als das Backup), dazu eigene Schemas und Erweiterungen, und spielt danach den Dump ein. Beides geschieht in einer Transaktion: Scheitert sie, auch an einer beschädigten Datei, bleibt die Datenbank, wie sie war. Danach entspricht die Datenbank samt `doctrine_migration_versions` genau dem Backup, und `doctrine:migrations:migrate` bringt ein älteres Backup auf den Stand des Codes. Dafür schreibt `pg_restore` den Dump vorher als SQL in eine temporäre Datei im Container, die danach wieder gelöscht wird; `/tmp` braucht also etwa so viel Platz wie die Datenbank. Statt eines Namens aus `/backups` geht auch ein Pfad zu einer Dump-Datei im Container.
 
 Einen Dump vom Host holen oder dorthin kopieren:
 
@@ -408,7 +408,7 @@ docker compose exec -u www-data app bin/console app:backup:wiederherstellen vor-
 ./deploy.sh sha-1a2b3c4                         # älterer Tag; startet worker und scheduler wieder
 ```
 
-Weil jedes Deployment (auch das Rollback) einen neuen Dump schreibt und nur 3 bleiben, vorher eine Kopie ziehen. `deploy.sh` migriert danach mit dem älteren Image; das Schema aus dem Dump passt zu ihm.
+Weil jedes Deployment (auch das Rollback) einen neuen Dump schreibt und nur 3 bleiben, vorher eine Kopie ziehen. Das Wiederherstellen entfernt auch die Tabellen, die eine Migration des fehlerhaften Deployments angelegt hat, denn sie stehen nicht im Dump (Abschnitt „Backups“). `deploy.sh` migriert danach mit dem älteren Image; das Schema aus dem Dump passt zu ihm.
 
 Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start, Deploy, beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag (`.github/ci/deploy-test.sh`).
 
@@ -440,7 +440,7 @@ bin/check-cloud.sh test     # andere Composer-Skripte gehen auch
 Die Sitzung hat nur PHP 8.3, keinen laufenden Docker-Daemon, und Zip-Downloads von GitHub sind dort gesperrt (403). Das Skript
 
 1. startet bei Bedarf den Docker-Daemon (Log unter `~/.cache/jobfinder-check/dockerd.log`),
-2. baut einmalig das Werkzeug-Image `docker/check/Dockerfile`: PHP 8.5 als CLI mit intl, pcntl, pdo_pgsql und zip, Composer, Git und rclone in der Version aus dem `Dockerfile`. Gebaut wird im Host-Netz über den Proxy der Sitzung; dessen CA kommt als Build-Secret herein und landet nicht im Image,
+2. baut einmalig das Werkzeug-Image `docker/check/Dockerfile`: PHP 8.5 als CLI mit intl, pcntl, pdo_pgsql und zip, Composer, Git, rclone in der Version aus dem `Dockerfile` und den PostgreSQL-Client 18 (`pg_dump`, `pg_restore`, `psql` aus dem Image `postgres:18-trixie`, für die Tests von Sichern und Wiederherstellen). Gebaut wird im Host-Netz über den Proxy der Sitzung; dessen CA kommt als Build-Secret herein und landet nicht im Image,
 3. füllt den Composer-Cache mit `bin/composer-cache-aus-git.sh`: Jeder Commit aus `composer.lock` wird per `git fetch --depth 1` geholt und als Zip dort abgelegt, wo Composer die Datei der Dist-URL sucht. `composer install --prefer-dist` lädt danach nichts mehr herunter,
 4. startet PostgreSQL 18 aus `docker/check/compose.yaml` unter eigenem Projektnamen (`jobfinder-check-<Arbeitsbaum>-<PID>`), Daten im Arbeitsspeicher, auf einem zufälligen Port an `127.0.0.1`,
 5. führt im Werkzeug-Image `composer install` und `composer check` aus, mit dem Projektordner unter `/app`, und räumt Container und Datenbank danach ab.
