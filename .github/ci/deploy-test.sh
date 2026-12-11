@@ -115,7 +115,7 @@ pruefe "jobfinder:ci trägt einen Commit" test -n "$COMMIT_NEU"
 
 echo '── Registry mit zwei Ständen: alt und neu'
 docker run -d --name "$REGISTRY_NAME" -p 5000:5000 registry:2 >/dev/null
-for _ in $(seq 1 30); do curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1 && break; sleep 1; done
+for _ in $(seq 1 60); do curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1 && break; sleep 0.5; done
 echo '   Registry läuft'
 docker tag jobfinder:ci "$IMAGE:neu"
 printf 'FROM jobfinder:ci\nENV JOBFINDER_COMMIT=%s\n' "$COMMIT_ALT" | docker build -q -t "$IMAGE:alt" - >/dev/null
@@ -141,9 +141,9 @@ chmod 600 "$SERVER/.env.local"
 compose pull --quiet
 compose up -d --wait --wait-timeout 300
 compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
-for _ in $(seq 1 30); do
+for _ in $(seq 1 120); do
   compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$SERVER/caddy-root.crt" >/dev/null 2>&1 && break
-  sleep 2
+  sleep 0.5
 done
 export DEPLOY_PRUEF_CA="$SERVER/caddy-root.crt"
 pruefe "erster Start läuft mit alt" laeuft_mit alt

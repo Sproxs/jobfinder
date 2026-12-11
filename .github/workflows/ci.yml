@@ -66,7 +66,7 @@ jobs:
 
       - name: rclone installieren
         run: |
-          for i in $(seq 1 60); do docker image inspect "rclone/rclone:$RCLONE_IMAGE_TAG" > /dev/null 2>&1 && break; sleep 1; done
+          for i in $(seq 1 120); do docker image inspect "rclone/rclone:$RCLONE_IMAGE_TAG" > /dev/null 2>&1 && break; sleep 0.5; done
           cat "$RUNNER_TEMP/rclone-pull.log"
           docker create --name rclone "rclone/rclone:$RCLONE_IMAGE_TAG"
           sudo docker cp rclone:/usr/local/bin/rclone /usr/local/bin/rclone
@@ -194,9 +194,9 @@ jobs:
         # wartet docker stop 10 s und beendet den Container hart (Exit 137).
         run: |
           for dienst in worker scheduler; do
-            for i in $(seq 1 30); do
+            for i in $(seq 1 60); do
               if docker compose logs --no-log-prefix "$dienst" | grep -q 'Warte auf die Datenbank-Migrationen'; then break; fi
-              sleep 1
+              sleep 0.5
             done
             docker compose logs --no-log-prefix "$dienst" | grep -q 'Warte auf die Datenbank-Migrationen'
           done
@@ -221,9 +221,9 @@ jobs:
       - name: Worker und Scheduler laufen
         run: |
           for dienst in worker scheduler; do
-            for i in $(seq 1 30); do
+            for i in $(seq 1 120); do
               if docker compose logs --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
-              sleep 2
+              sleep 0.5
             done
             docker compose logs --no-log-prefix "$dienst" | grep 'Consuming messages from transport'
             test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q "$dienst")")" = "true 0"
@@ -247,9 +247,9 @@ jobs:
       - name: Anmeldeseite antwortet
         # Alle anderen Seiten erfordern eine Anmeldung und leiten hierher um.
         run: |
-          for i in $(seq 1 60); do
+          for i in $(seq 1 600); do
             if curl -fsS http://localhost:8080/anmelden -o anmelden.html; then break; fi
-            sleep 5
+            sleep 0.5
           done
           grep -q '<h1>Jobfinder</h1>' anmelden.html
           # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
@@ -406,14 +406,14 @@ jobs:
 
       - name: Anmeldeseite und Datenschutzerklärung antworten über Caddy per HTTPS
         run: |
-          for i in $(seq 1 30); do
+          for i in $(seq 1 120); do
             if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt; then break; fi
-            sleep 2
+            sleep 0.5
           done
           https() { curl -sS --cacert caddy-root.crt --resolve "$DOMAIN:443:127.0.0.1" "$@"; }
-          for i in $(seq 1 30); do
+          for i in $(seq 1 120); do
             if https -f "https://$DOMAIN/anmelden" -o anmelden.html; then break; fi
-            sleep 2
+            sleep 0.5
           done
           grep -q '<h1>Jobfinder</h1>' anmelden.html
           # Symfony erkennt HTTPS hinter Caddy (TRUSTED_PROXIES): absolute Weiterleitung auf https
@@ -431,9 +431,9 @@ jobs:
       - name: Worker und Scheduler laufen
         run: |
           for dienst in worker scheduler; do
-            for i in $(seq 1 30); do
+            for i in $(seq 1 120); do
               if docker compose logs --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
-              sleep 2
+              sleep 0.5
             done
             docker compose logs --no-log-prefix "$dienst" | grep 'Consuming messages from transport'
             test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q "$dienst")")" = "true 0"
