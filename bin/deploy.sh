@@ -119,11 +119,13 @@ compose up -d --wait --wait-timeout 120 db
 DUMP="vor-deploy-$(date +%Y-%m-%d-%H%M%S).dump"
 # Im Container db: pg_dump passt dort immer zur Version des Servers. Die Datei bekommt den Besitzer
 # des Verzeichnisses (www-data der App), damit app:backup:wiederherstellen sie lesen kann.
+# Die Tabelle sessions kommt nur leer in den Dump: Session-IDs sind gültige Anmeldungen (#141),
+# wie beim wöchentlichen Backup (PostgresDatenbankdump).
 # Die $-Ausdrücke expandiert erst die Shell im Container.
 # shellcheck disable=SC2016
 compose exec -T db sh -euc '
   ziel="/backups/$1"
-  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f "$ziel.tmp"
+  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --exclude-table-data=sessions -f "$ziel.tmp"
   chown "$(stat -c %u:%g /backups)" "$ziel.tmp"
   chmod 600 "$ziel.tmp"
   mv "$ziel.tmp" "$ziel"

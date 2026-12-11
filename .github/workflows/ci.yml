@@ -267,9 +267,16 @@ jobs:
           docker compose exec -T -u www-data app bin/console debug:scheduler | grep 'App\\Message\\BackupErstellen'
           docker compose exec -T worker pg_dump --version | tee /dev/stderr | grep -q ' 18\.'
           sql "INSERT INTO einstellung (schluessel, wert) VALUES ('ci_probe', 'vorher')"
+          # Eine Session, die nicht ins Backup darf (#141): Session-IDs sind gültige Anmeldungen
+          sql "INSERT INTO sessions (sess_id, sess_data, sess_lifetime, sess_time) VALUES ('ci_probe', decode('78', 'hex'), 2147483647, 0)"
           docker compose exec -T -u www-data app bin/console app:backup
           datei=$(docker compose exec -T app ls /backups | grep '^jobfinder-.*\.dump$' | head -n 1)
           test -n "$datei"
+          # Der Dump hat die Tabelle sessions, aber nicht ihre Daten
+          inhalt=$(docker compose exec -T -u www-data app pg_restore --list "/backups/$datei")
+          grep -E ' TABLE DATA public einstellung( |$)' <<<"$inhalt"
+          grep -E ' TABLE public sessions( |$)' <<<"$inhalt"
+          if grep -E ' TABLE DATA public sessions( |$)' <<<"$inhalt"; then exit 1; fi
           # Der Worker, der die wöchentlichen Backups schreibt, sieht dasselbe Volume
           docker compose exec -T -u www-data worker test -s "/backups/$datei"
           sql "UPDATE einstellung SET wert = 'nachher' WHERE schluessel = 'ci_probe'"
@@ -277,6 +284,8 @@ jobs:
           docker compose exec -T -u www-data app bin/console app:backup:wiederherstellen "$datei" --force
           docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
           sql "SELECT wert FROM einstellung WHERE schluessel = 'ci_probe'" | grep -w vorher
+          # Die Wiederherstellung belebt keine Session wieder
+          sql "SELECT count(*) AS anzahl FROM sessions" | grep -xE '[[:space:]]*0[[:space:]]*'
           docker compose start worker scheduler
 
       - name: Backup nach Google Drive und zurück (crypt über ein lokales Verzeichnis)
@@ -483,6 +492,31 @@ jobs:
           asset=$(grep -o '/assets/[^"]*\.css' anmelden.html | head -n 1)
           test -n "$asset"
           https -f -o /dev/null "https://$DOMAIN$asset"
+
+      - name: Anmeldung übersteht einen neuen app-Container (Sessions in PostgreSQL, #141)
+        run: |
+          https() { curl -sS --cacert caddy-root.crt --resolve "$DOMAIN:443:127.0.0.1" "$@"; }
+          angemeldet() {
+            test "$(https -b cookies.txt -c cookies.txt -o startseite.html -w '%{http_code}' "https://$DOMAIN/")" = 200
+            grep -q 'Abmelden' startseite.html
+          }
+          # Die erste Registrierung (ohne Setup-Token) meldet gleich an. Zustandsloses CSRF-Token
+          # der Formulare: Platzhalter „csrf-token“ plus passender Origin-Header.
+          test "$(https -c cookies.txt -o /dev/null -w '%{http_code} %{redirect_url}' -H "Origin: https://$DOMAIN" \
+            --data-urlencode 'registrierung[email]=smoke@example.org' \
+            --data-urlencode 'registrierung[passwort][first]=smoke-test-passwort' \
+            --data-urlencode 'registrierung[passwort][second]=smoke-test-passwort' \
+            --data-urlencode 'registrierung[_token]=csrf-token' \
+            "https://$DOMAIN/registrieren")" = "302 https://$DOMAIN/"
+          angemeldet
+          test "$(docker compose exec -T db psql -U jobfinder -d jobfinder -tAc 'SELECT count(*) FROM sessions')" -ge 1
+          # Wie beim Deployment: neuer Container, also auch ein leeres /tmp
+          docker compose up -d --force-recreate --no-deps --wait app
+          for i in $(seq 1 30); do
+            if https -f -o /dev/null "https://$DOMAIN/anmelden"; then break; fi
+            sleep 2
+          done
+          angemeldet
 
       - name: Worker und Scheduler laufen
         run: |

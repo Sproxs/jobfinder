@@ -135,7 +135,7 @@ Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren regi
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich und stündlich das Nachholen fehlender Bewertungen; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich, stündlich das Nachholen fehlender Bewertungen und stündlich das Löschen abgelaufener Sessions; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
 
 Logs ansehen:
 
@@ -170,7 +170,7 @@ Sonst beenden sie sich nach einer Stunde (oder 256 MB Speicher) und Docker start
 
 ## Backups
 
-Der Scheduler sichert die Datenbank einmal pro Woche (Standard Sonntag 03:00, `BACKUP_ZEITPLAN`) mit `pg_dump` im komprimierten Custom-Format nach `/backups/jobfinder-<Datum>-<Uhrzeit>.dump` (Volume `backups`). Die letzten 4 Dumps bleiben, ältere löscht das nächste erfolgreiche Backup. Ein fehlgeschlagenes Backup löscht nichts. Die Statusseite zeigt das letzte Backup und warnt, wenn es fehlgeschlagen oder älter als 8 Tage ist.
+Der Scheduler sichert die Datenbank einmal pro Woche (Standard Sonntag 03:00, `BACKUP_ZEITPLAN`) mit `pg_dump` im komprimierten Custom-Format nach `/backups/jobfinder-<Datum>-<Uhrzeit>.dump` (Volume `backups`). Die letzten 4 Dumps bleiben, ältere löscht das nächste erfolgreiche Backup. Ein fehlgeschlagenes Backup löscht nichts. Die Tabelle `sessions` kommt nur leer in den Dump (wie beim Dump vor dem Deploy): Session-IDs sind gültige Anmeldungen und gehören in kein Backup. Die Statusseite zeigt das letzte Backup und warnt, wenn es fehlgeschlagen oder älter als 8 Tage ist.
 
 Die Dumps liegen auf demselben Rechner wie die Datenbank. Sie helfen gegen Fehlbedienung, nicht gegen einen Plattenschaden. Deshalb gehen sie zusätzlich verschlüsselt nach Google Drive, sobald das eingerichtet ist (siehe „Backups in Google Drive“).
 
@@ -186,7 +186,7 @@ Vorhandene Backups ansehen:
 docker compose exec -u www-data app bin/console app:backup:wiederherstellen
 ```
 
-Wiederherstellen ersetzt den **gesamten** Inhalt der Datenbank durch den Stand des Backups. Alles, was danach dazukam, ist weg, auch die Protokolle dieses und späterer Backups auf der Statusseite (die Dateien selbst bleiben):
+Wiederherstellen ersetzt den **gesamten** Inhalt der Datenbank durch den Stand des Backups. Alles, was danach dazukam, ist weg, auch die Protokolle dieses und späterer Backups auf der Statusseite (die Dateien selbst bleiben). Alle Jobsuchenden sind danach abgemeldet, weil das Backup keine Sessions enthält:
 
 ```bash
 docker compose stop worker scheduler
