@@ -116,10 +116,14 @@ pruefe "jobfinder:ci trägt einen Commit" test -n "$COMMIT_NEU"
 echo '── Registry mit zwei Ständen: alt und neu'
 docker run -d --name "$REGISTRY_NAME" -p 5000:5000 registry:2 >/dev/null
 for _ in $(seq 1 30); do curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1 && break; sleep 1; done
+echo '   Registry läuft'
 docker tag jobfinder:ci "$IMAGE:neu"
 printf 'FROM jobfinder:ci\nENV JOBFINDER_COMMIT=%s\n' "$COMMIT_ALT" | docker build -q -t "$IMAGE:alt" - >/dev/null
+echo '   alt gebaut'
 docker push -q "$IMAGE:neu" >/dev/null
+echo '   neu gepusht'
 docker push -q "$IMAGE:alt" >/dev/null
+echo '   alt gepusht'
 # Nur noch in der Registry: deploy.sh muss sie ziehen
 docker rmi "$IMAGE:neu" "$IMAGE:alt" >/dev/null
 
