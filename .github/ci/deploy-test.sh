@@ -88,6 +88,15 @@ ist_pg_dump() {
   compose exec -T -u www-data app pg_restore --list "/backups/$1" >/dev/null
 }
 
+# Der Dump $1 hat die Daten von einstellung und die Tabelle sessions, aber nicht deren Daten (#141)
+ohne_sessions() {
+  local inhalt
+  inhalt=$(compose exec -T -u www-data app pg_restore --list "/backups/$1") || return 1
+  grep -qE ' TABLE DATA public einstellung( |$)' <<<"$inhalt" \
+    && grep -qE ' TABLE public sessions( |$)' <<<"$inhalt" \
+    && ! grep -qE ' TABLE DATA public sessions( |$)' <<<"$inhalt"
+}
+
 # Wert der Einstellung ci_deploy ist genau $1 (eine Zelle der Tabelle von dbal:run-sql)
 wert() {
   local ausgabe
@@ -99,9 +108,15 @@ wert() {
   return 1
 }
 
+# Die Dumps heißen nach der Sekunde. Ein Deploy beginnt deshalb frühestens in der Sekunde nach dem
+# Ende des vorigen, dessen Dump davor liegt. Im Mittel 0,5 s statt einer festen Sekunde.
+ende_letzter_deploy=0
 deploy() {
-  sleep 1 # Die Dumps heißen nach der Sekunde
-  "$SERVER/deploy.sh" "$@"
+  local code=0
+  while (( $(date +%s) <= ende_letzter_deploy )); do sleep 0.1; done
+  "$SERVER/deploy.sh" "$@" || code=$?
+  ende_letzter_deploy=$(date +%s)
+  return "$code"
 }
 
 COMMIT_NEU=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' jobfinder:ci | sed -n 's/^JOBFINDER_COMMIT=//p')
@@ -109,11 +124,15 @@ pruefe "jobfinder:ci trägt einen Commit" test -n "$COMMIT_NEU"
 
 echo '── Registry mit zwei Ständen: alt und neu'
 docker run -d --name "$REGISTRY_NAME" -p 5000:5000 registry:2 >/dev/null
-for _ in $(seq 1 30); do curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1 && break; sleep 1; done
+for _ in $(seq 1 60); do curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1 && break; sleep 0.5; done
+echo '   Registry läuft'
 docker tag jobfinder:ci "$IMAGE:neu"
 printf 'FROM jobfinder:ci\nENV JOBFINDER_COMMIT=%s\n' "$COMMIT_ALT" | docker build -q -t "$IMAGE:alt" - >/dev/null
+echo '   alt gebaut'
 docker push -q "$IMAGE:neu" >/dev/null
+echo '   neu gepusht'
 docker push -q "$IMAGE:alt" >/dev/null
+echo '   alt gepusht'
 # Nur noch in der Registry: deploy.sh muss sie ziehen
 docker rmi "$IMAGE:neu" "$IMAGE:alt" >/dev/null
 
@@ -131,16 +150,19 @@ chmod 600 "$SERVER/.env.local"
 compose pull --quiet
 compose up -d --wait --wait-timeout 300
 compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
-for _ in $(seq 1 30); do
+for _ in $(seq 1 120); do
   compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$SERVER/caddy-root.crt" >/dev/null 2>&1 && break
-  sleep 2
+  sleep 0.5
 done
 export DEPLOY_PRUEF_CA="$SERVER/caddy-root.crt"
 pruefe "erster Start läuft mit alt" laeuft_mit alt
 sql "INSERT INTO einstellung (schluessel, wert) VALUES ('ci_deploy', 'start')"
+# Eine Session, die in keinen Dump darf (#141)
+sql "INSERT INTO sessions (sess_id, sess_data, sess_lifetime, sess_time) VALUES ('ci_deploy', decode('78', 'hex'), 2147483647, 0)"
 compose exec -T -u www-data app bin/console app:backup >/dev/null
 woechentlich=$(compose exec -T app ls -1 /backups | grep '^jobfinder-')
 pruefe "ein wöchentliches Backup liegt vor" test -n "$woechentlich"
+pruefe "das wöchentliche Backup hat keine Sessions" ohne_sessions "$woechentlich"
 
 echo '── Deploy von neu'
 deploy neu
@@ -154,6 +176,7 @@ pruefe "Name vor-deploy-<Datum>-<Uhrzeit>.dump" bash -c '[[ "$1" =~ ^vor-deploy-
 pruefe "der Dump gehört www-data (lesbar für app:backup:wiederherstellen)" \
   compose exec -T app sh -c "test \"\$(stat -c '%U %a' /backups/$(neuester_dump))\" = 'www-data 600'"
 pruefe "der Dump ist ein pg_dump" ist_pg_dump "$(neuester_dump)"
+pruefe "der Dump vor dem Deploy hat keine Sessions" ohne_sessions "$(neuester_dump)"
 pruefe "das wöchentliche Backup ist unverändert" test "$(compose exec -T app ls -1 /backups | grep '^jobfinder-')" = "$woechentlich"
 
 echo '── Rollback ohne Datenbank: deploy.sh alt'
@@ -172,10 +195,16 @@ pruefe "der älteste ist weg" bash -c '! grep -qx "$1" <<<"$2"' _ "$aeltester" "
 pruefe "läuft mit neu" laeuft_mit neu
 
 echo '── Ein Fehler bricht ab, der Stand bleibt'
-if deploy gibt-es-nicht; then
+# Das Image zieht deploy.sh während des Dumps im Hintergrund; den Fehler meldet trotzdem Schritt 2
+if ausgabe=$(deploy gibt-es-nicht 2>&1); then
+  printf '%s\n' "$ausgabe"
   echo 'FEHL deploy.sh mit unbekanntem Tag endet ohne Fehler' >&2
   exit 1
 fi
+# deploy lief in einer Subshell und hat im Schritt 1 einen Dump geschrieben: Zeitstempel hier setzen
+ende_letzter_deploy=$(date +%s)
+printf '%s\n' "$ausgabe"
+pruefe "Abbruch im Schritt 2 (Image ziehen)" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
 pruefe "läuft weiter mit neu" laeuft_mit neu
 pruefe "Tag neu bleibt in .env.local" tag_in_env neu
 if "$SERVER/deploy.sh" 'neu; true'; then

@@ -1,5 +1,7 @@
 # Automatisches Deployment nach jedem Merge auf `main`
 
+> Nachtrag vom 11.12.2026: Mit der offenen Beta ([ADR 0007](0007-offene-beta.md)) gibt es mehrere Nutzer, damit ist die Bedingung unten unter „Consequences“ („ein Deployment ohne Unterbrechung kommt erst, wenn es mehrere Nutzer gibt“) erfüllt. Vom PO am 11.12.2026 entschieden: Das Deployment ohne Unterbrechung kommt vor dem Öffnen der Beta (#153); wie, legt #153 fest. Bis dahin gilt der Ablauf unten mit der kurzen Unterbrechung beim Neustart.
+
 Der Jobfinder läuft auf einem eigenen VPS. Neuer Code kommt dort ohne Handgriff an: Nach jedem Push auf `main` baut die CI ein Produktions-Image, legt es in der GitHub Container Registry ab und deployt es nach grüner CI per SSH auf den Server. Vor jedem Deploy sichert ein Dump die Datenbank, danach laufen die Migrations und `app`, `worker` und `scheduler` starten neu.
 
 Der Grund: Tickets setzt eine geplante Aufgabe um, eine zweite prüft die PRs und mergt sie. Müsste der PO danach jedes Mal von Hand deployen, liefe der Server dem Code hinterher, und Worker und Scheduler arbeiteten mit altem Code weiter. Weil das Image in der CI entsteht, braucht der kleine VPS nichts zu bauen.

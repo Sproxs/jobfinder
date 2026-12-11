@@ -24,6 +24,9 @@ framework:
 when@test:
     framework:
         cache:
+            # Eigenes Verzeichnis je ParaTest-Prozess (TEST_TOKEN), sonst teilen sich parallele Tests
+            # die Dateisystem-Pools, z. B. die Zähler der Login-Drosselung (cache.rate_limiter).
+            directory: '%kernel.cache_dir%/pools/app%env(default::TEST_TOKEN)%'
             pools:
                 # Jeder Test beginnt ohne Pause
                 llm_guthaben.cache:
