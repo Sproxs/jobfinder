@@ -448,6 +448,20 @@ final class DetailansichtControllerTest extends WebTestCase
         self::assertCount(0, $crawler->filter('#noch-nicht-bewertet'));
     }
 
+    public function testEinNichtEntschluesselbarerKeyGiltWieEinUngueltiger(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->apiKeyNichtEntschluesselbar($anna);
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        $hinweis = $crawler->filter('#bewertung #bewertung-aus');
+        self::assertStringStartsWith('Bewertung aus: API-Key ungültig', self::text($hinweis));
+        self::assertSame('/einstellungen', $hinweis->filter('a')->attr('href'));
+        self::assertCount(0, $crawler->filter('#noch-nicht-bewertet'));
+    }
+
     public function testVorhandeneBewertungenBleibenOhneUndMitUngueltigemKeySichtbar(): void
     {
         $anna = $this->anmelden('anna@example.org', apiKey: false);
@@ -456,10 +470,12 @@ final class DetailansichtControllerTest extends WebTestCase
         $this->bewertungAnlegen($sichtung, '2026-11-28 10:15:00');
         $this->bewertungAnlegen($sichtung, '2026-11-29 10:15:00', ['score' => 88, 'begruendung' => 'Passt sehr gut.', 'pro' => ['Symfony'], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
 
-        foreach (['ohne Key' => false, 'mit ungültigem Key' => true] as $fall => $ungueltig) {
-            if ($ungueltig) {
+        foreach (['ohne Key', 'mit ungültigem Key', 'mit nicht entschlüsselbarem Key'] as $fall) {
+            if ('mit ungültigem Key' === $fall) {
                 $this->apiKeyHinterlegen($anna);
                 $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
+            } elseif ('mit nicht entschlüsselbarem Key' === $fall) {
+                $this->apiKeyNichtEntschluesselbar($anna);
             }
             $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
 

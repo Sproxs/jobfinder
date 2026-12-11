@@ -191,12 +191,12 @@ final class AeltereTrefferControllerTest extends WebTestCase
         $this->trefferAnlegen($anna, 'Älter', self::VORHER);
         $token = $this->token($this->client->request('GET', '/treffer/aeltere-bewerten'), '#aeltere-bewerten-bestaetigen');
 
-        foreach ([ApiKeyZustand::Ungueltig, ApiKeyZustand::Fehlt] as $zustand) {
-            if (ApiKeyZustand::Ungueltig === $zustand) {
-                $this->apiKeyAlsUngueltigMarkieren($anna, self::berlin('2026-12-09 10:00:00'));
-            } else {
-                $this->apiKeyEntfernen($anna);
-            }
+        foreach ([ApiKeyZustand::Ungueltig, ApiKeyZustand::NeuEingeben, ApiKeyZustand::Fehlt] as $zustand) {
+            match ($zustand) {
+                ApiKeyZustand::Ungueltig => $this->apiKeyAlsUngueltigMarkieren($anna, self::berlin('2026-12-09 10:00:00')),
+                ApiKeyZustand::NeuEingeben => $this->apiKeyNichtEntschluesselbar($anna, self::KEY_AM),
+                default => $this->apiKeyEntfernen($anna),
+            };
 
             self::assertCount(0, $this->client->request('GET', '/')->filter('#aeltere-treffer-bewerten'), $zustand->value.': kein Knopf');
             $crawler = $this->client->request('GET', '/treffer/aeltere-bewerten');

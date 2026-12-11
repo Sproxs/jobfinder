@@ -48,6 +48,18 @@ trait LlmBauen
         $this->jobsuchenderAendern($jobsuchender, static fn (Jobsuchender $j) => $j->apiKeyUngueltigMarkieren($seit));
     }
 
+    /**
+     * Ein gespeicherter Key, der sich nicht entschlüsseln lässt, z. B. nach einem Wechsel des LLM_KEY_SCHLUESSEL
+     * (Q6, Zustand NeuEingeben).
+     *
+     * @param string $am in der Zeitzone von PHP, wie die Zeitpunkte der Treffer in den Tests
+     */
+    protected function apiKeyNichtEntschluesselbar(Jobsuchender $jobsuchender, string $am = self::TEST_API_KEY_HINTERLEGT_AM): void
+    {
+        $hinterlegtAm = new \DateTimeImmutable($am);
+        $this->jobsuchenderAendern($jobsuchender, static fn (Jobsuchender $j) => $j->apiKeyHinterlegen('mit anderem Server-Schlüssel verschlüsselt', $hinterlegtAm));
+    }
+
     protected function apiKeyEntfernen(Jobsuchender $jobsuchender): void
     {
         $this->jobsuchenderAendern($jobsuchender, static fn (Jobsuchender $j) => $j->apiKeyLoeschen());

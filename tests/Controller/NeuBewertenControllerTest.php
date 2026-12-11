@@ -360,6 +360,26 @@ final class NeuBewertenControllerTest extends WebTestCase
         $this->postAmButtonVorbeiWirdAbgelehnt($sichtung, $crawler, ApiKeyZustand::Ungueltig);
     }
 
+    public function testMitNichtEntschluesselbaremApiKeySindBeideButtonsAusUndEinPostSchicktNichts(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', profilGeaendertAm: '2026-12-05 10:00:00');
+        $sichtung = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->bewertungAnlegen($sichtung, 60, '2026-12-02 10:00:00');
+        $this->apiKeyNichtEntschluesselbar($anna);
+
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('#kandidatenprofil-geaendert'), 'kein Hinweis auf das geänderte Kandidatenprofil');
+        self::assertNotNull($crawler->filter('#alle-neu-bewerten')->attr('disabled'));
+        self::assertStringContainsString(ApiKeyZustand::NeuEingeben->hinweis(), $crawler->filter('#alle-neu-bewerten-gesperrt')->text());
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertNotNull($crawler->filter('form.detail-neu-bewerten button')->attr('disabled'));
+        self::assertStringContainsString(ApiKeyZustand::NeuEingeben->hinweis(), $crawler->filter('#neu-bewerten-gesperrt')->text());
+
+        $this->postAmButtonVorbeiWirdAbgelehnt($sichtung, $crawler, ApiKeyZustand::NeuEingeben);
+    }
+
     /**
      * Ohne gültigen Key schicken weder „Neu bewerten“ noch „alle offenen neu bewerten“ eine Message, auch nicht mit
      * gültigem CSRF-Token am Button vorbei.

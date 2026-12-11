@@ -638,8 +638,7 @@ final class TrefferlisteControllerTest extends WebTestCase
     public function testEinNichtEntschluesselbarerKeyGiltWieEinUngueltiger(): void
     {
         $anna = $this->anmelden('anna@example.org', apiKey: false);
-        $anna->apiKeyHinterlegen('mit anderem Server-Schlüssel verschlüsselt', new \DateTimeImmutable(self::TAG1));
-        $this->em()->flush();
+        $this->apiKeyNichtEntschluesselbar($anna, self::TAG1);
         $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
 
         $hinweis = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId().' .treffer-score');
@@ -654,10 +653,12 @@ final class TrefferlisteControllerTest extends WebTestCase
         $this->bewertungAnlegen($bewertet, 81, self::TAG2, 'Passt gut.', ['tech_stack' => ['Symfony']]);
         $unbewertet = $this->trefferAnlegen($anna, $this->stelleAnlegen('Unbewertet'), self::TAG3);
 
-        foreach (['ohne Key' => null, 'mit ungültigem Key' => 'ungueltig'] as $fall => $zustand) {
-            if ('ungueltig' === $zustand) {
+        foreach (['ohne Key', 'mit ungültigem Key', 'mit nicht entschlüsselbarem Key'] as $fall) {
+            if ('mit ungültigem Key' === $fall) {
                 $this->apiKeyHinterlegen($anna);
                 $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
+            } elseif ('mit nicht entschlüsselbarem Key' === $fall) {
+                $this->apiKeyNichtEntschluesselbar($anna);
             }
             $crawler = $this->client->request('GET', '/');
 
@@ -679,6 +680,11 @@ final class TrefferlisteControllerTest extends WebTestCase
         $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
         $crawler = $this->client->request('GET', '/');
         self::assertCount(0, $crawler->filter('#kandidatenprofil-geaendert'), 'mit ungültigem Key');
+        self::assertNotNull($crawler->filter('#alle-neu-bewerten')->attr('disabled'));
+
+        $this->apiKeyNichtEntschluesselbar($anna);
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('#kandidatenprofil-geaendert'), 'mit nicht entschlüsselbarem Key');
         self::assertNotNull($crawler->filter('#alle-neu-bewerten')->attr('disabled'));
 
         $this->apiKeyEntfernen($anna);
@@ -716,6 +722,9 @@ final class TrefferlisteControllerTest extends WebTestCase
 
         $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
         self::assertCount(0, $this->client->request('GET', '/')->filter('#aeltere-treffer-bewerten'), 'mit ungültigem Key');
+
+        $this->apiKeyNichtEntschluesselbar($anna, self::TAG2);
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#aeltere-treffer-bewerten'), 'mit nicht entschlüsselbarem Key');
     }
 
     public function testOhneAeltereTrefferKeinKnopf(): void
