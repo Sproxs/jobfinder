@@ -188,6 +188,8 @@ if ausgabe=$(deploy gibt-es-nicht 2>&1); then
   echo 'FEHL deploy.sh mit unbekanntem Tag endet ohne Fehler' >&2
   exit 1
 fi
+# deploy lief in einer Subshell und hat im Schritt 1 einen Dump geschrieben: Zeitstempel hier setzen
+ende_letzter_deploy=$(date +%s)
 printf '%s\n' "$ausgabe"
 pruefe "Abbruch im Schritt 2 (Image ziehen)" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
 pruefe "läuft weiter mit neu" laeuft_mit neu

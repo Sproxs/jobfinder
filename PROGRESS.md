@@ -642,9 +642,9 @@ Kleine Entscheidungen aus PR #128 (#125):
 Entscheidungen des PO zu #131 (PR #132, Konzept § 8), keine kleinen Entscheidungen:
 - 10.12.2026: CI auf das realistische Minimum, ohne zusätzliche Actions-Minuten und ohne neue Infrastruktur. Tests auf mehrere Jobs verteilen (Sharding) und ein eigener Runner sind vorerst abgelehnt.
 - 11.12.2026: Das Ziel „höchstens 75 s, etwa 60 s“ misst #146 nach dem Merge auf `main`, weil der PR-Branch den Build-Cache von `main` mit den neuen Schichten erst danach trifft.
-- 11.12.2026: Änderungen am Server-Setup, die die CI kürzen, sind in #131 erlaubt, und zwar alle drei: schnellerer Healthcheck von `db` in `compose.prod.yaml` (wie in `compose.yaml`), kleineres Produktions-Image und schnellere Schritte in `bin/deploy.sh`; danach neu messen. Damit sind auch die vorher zurückgenommenen Änderungen an `compose.prod.yaml` und `bin/deploy.sh` freigegeben. Umgesetzt:
+- 11.12.2026: Änderungen am Server-Setup, die die CI kürzen, sind in #131 erlaubt, und zwar alle drei: schnellerer Healthcheck von `db` in `compose.prod.yaml` (wie in `compose.yaml`), kleineres Produktions-Image und schnellere Schritte in `bin/deploy.sh`; danach neu messen. Umgesetzt:
   - `compose.prod.yaml`: `db` prüft über TCP (`pg_isready -h 127.0.0.1`) und während `start_period` jede Sekunde (`start_interval: 1s`, braucht Docker Engine 25, der Server hat `docker-ce` aus dem Repository von Docker). Nach einem Neustart des Servers oder `compose up` meldet `db` bis zu 4 s früher gesund, im laufenden Betrieb ändert sich nichts. Der erste Deploy nach dem Merge erstellt `db` deshalb einmal neu (Schritt 1, wenige Sekunden ohne Datenbank).
-  - `bin/deploy.sh`: Das Image lädt schon während des Dumps im Hintergrund (auf dem Server dauert der Download meist länger als der Dump); einen Fehler meldet trotzdem Schritt 2, und bei einem Abbruch endet auch das Ziehen. Die Anmeldeseite prüft es alle 0,5 s statt alle 5 s, mit einer festen Frist von 3 Minuten. `DEPLOY_PRUEF_ABSTAND` entfällt.
+  - `bin/deploy.sh`: Das Image lädt schon während des Dumps im Hintergrund (auf dem Server dauert der Download meist länger als der Dump); einen Fehler meldet trotzdem Schritt 2, und bei einem Abbruch endet auch das Ziehen. Die Anmeldeseite prüft es alle 0,5 s statt alle 5 s, mit einer festen Frist von 3 Minuten.
   - `Dockerfile`: Die -dev-Pakete für intl, pdo_pgsql und zip fliegen in derselben Schicht wieder raus, nur die Laufzeit-Bibliotheken bleiben (ermittelt mit `ldd` wie im offiziellen PHP-Image). Git steht nur noch im Dev-Image; der Produktions-Build lädt die Pakete als Zip. Die Schicht ist komprimiert 38,7 statt 79,4 MB groß, das Image laut `docker image inspect` 261 MB. Die Schicht mit dem Compiler des offiziellen PHP-Images (komprimiert 117,8 MB) bleibt, siehe „Bekannte Lücken“.
 
 Kleine Entscheidungen aus PR #132 (#131):
@@ -789,7 +789,7 @@ Kleine Entscheidungen aus PR #155 (#143):
   - „Produktions-Image Smoke-Test“ (53 / 59 s): Plattform 4–5 s, Image bauen 15 / 25 s (voller Cache-Treffer, dazu Export in den GHA-Cache), Inhalt des Images 3–8 s, Container starten 4 s (vorher 6–7 s, `db` meldet jetzt nach etwa 1 s gesund), Arbeit 20 s. Unter dem Deploy-Skript.
   - „PHPStan, PHP-CS-Fixer, ShellCheck“ (36 / 32 s) und „Server-Skripte“ (36 / 35 s) liegen weit darunter.
 - Wird `app` in der ersten Sekunde nach dem Start gestoppt, dauert das 2–3 s statt sofort: Supervisor startet php-fpm und nginx noch und schickt ihnen das Signal, bevor sie es selbst behandeln können, und beendet sie erst nach `stopwaitsecs=1` hart (Exit des Containers 0, nicht 137). Ganz vermeiden ließe sich das nur ohne Supervisor (#131).
-- Die Laufzeit der CI schwankt je Runner deutlich (auf früheren Ständen dieses PRs mit gleichem Code: PHPUnit 22–46 s, `deploy-test.sh` 36–58 s; auf dem Endstand PHPUnit 28–50 s, `deploy-test.sh` 45–48 s, darin das Aufsetzen der Registry 2–10 s je nach Docker Hub).
+- Die Laufzeit der CI schwankt je Runner deutlich (in den CI-Läufen zu PR #132: PHPUnit 22–50 s, `deploy-test.sh` 36–58 s, darin das Aufsetzen der Registry 2–10 s je nach Docker Hub).
 
 ## Offene Fragen
 
