@@ -17,12 +17,15 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * - identifizierender User-Agent (kein Standard-User-Agent einer HTTP-Bibliothek)
  * - höchstens 1 Anfrage pro Sekunde, über alle Prozesse (siehe Drossel)
  * - Ergebnisse cachen (siehe GecachterGeocoder)
+ *
+ * Warten auf die Drossel und Anfrage zusammen dauern höchstens ZEITBUDGET_SEKUNDEN (der
+ * bisherige Timeout): Die gewartete Zeit geht vom Timeout der Anfrage ab.
  */
 #[AsAlias(Geocoder::class)]
 final class NominatimGeocoder implements Geocoder
 {
     private const SUCH_URL = 'https://nominatim.openstreetmap.org/search';
-    private const TIMEOUT_SEKUNDEN = 10;
+    public const float ZEITBUDGET_SEKUNDEN = 10.0;
 
     private readonly string $userAgent;
 
@@ -42,7 +45,21 @@ final class NominatimGeocoder implements Geocoder
 
     public function geocode(string $anfrage): Geocodierung
     {
-        if (!$this->drossel->warteAufFreigabe()) {
+        try {
+            $gewartet = $this->drossel->warteAufFreigabe();
+        } catch (\Exception $e) {
+            // Geocoder wirft nie: Ein Fehler der Reservierung (z. B. Datenbank nicht erreichbar)
+            // ist ein technischer Fehler, ohne Anfrage an Nominatim.
+            $this->logger->warning('Nominatim-Drossel: Reservierung fehlgeschlagen für „{anfrage}“: {fehler}', [
+                'anfrage' => $anfrage,
+                'fehler' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+
+            return Geocodierung::fehler();
+        }
+
+        if (null === $gewartet) {
             $this->logger->warning('Nominatim-Drossel: keine Freigabe innerhalb von {sekunden} s für „{anfrage}“', [
                 'anfrage' => $anfrage,
                 'sekunden' => Drossel::HOECHSTWARTEZEIT_SEKUNDEN,
@@ -50,6 +67,8 @@ final class NominatimGeocoder implements Geocoder
 
             return Geocodierung::fehler();
         }
+
+        $timeout = self::ZEITBUDGET_SEKUNDEN - $gewartet;
 
         try {
             $antwort = $this->httpClient->request('GET', self::SUCH_URL, [
@@ -63,7 +82,8 @@ final class NominatimGeocoder implements Geocoder
                     'User-Agent' => $this->userAgent,
                     'Accept-Language' => 'de',
                 ],
-                'timeout' => self::TIMEOUT_SEKUNDEN,
+                'timeout' => $timeout,
+                'max_duration' => $timeout,
             ]);
             $inhalt = $antwort->getContent();
         } catch (ExceptionInterface $e) {

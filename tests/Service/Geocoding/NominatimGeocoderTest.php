@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Service\Geocoding;
 
 use App\Service\Geocoding\Drossel;
+use App\Service\Geocoding\DrosselSpeicher;
 use App\Service\Geocoding\Geocodierung;
 use App\Service\Geocoding\NominatimGeocoder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -163,6 +166,83 @@ final class NominatimGeocoderTest extends TestCase
         self::assertEquals(Geocodierung::fehler(), $ergebnis);
         self::assertSame(0, $client->getRequestsCount());
         self::assertSame('2026-11-23 12:00:00', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testOhneWartenGiltDasGanzeZeitbudgetAlsTimeout(): void
+    {
+        $antwort = MockResponse::fromFile(self::FIXTURES.'penzberg.json');
+        $geocoder = $this->geocoder(new MockHttpClient($antwort));
+
+        $geocoder->geocode('Penzberg');
+
+        self::assertSame(NominatimGeocoder::ZEITBUDGET_SEKUNDEN, $antwort->getRequestOptions()['timeout'] ?? null);
+        self::assertSame(NominatimGeocoder::ZEITBUDGET_SEKUNDEN, $antwort->getRequestOptions()['max_duration'] ?? null);
+    }
+
+    public function testWartezeitAufDieDrosselGehtVomTimeoutAb(): void
+    {
+        // Wartezeit auf die Freigabe und Anfrage zusammen bleiben im bisherigen Timeout von 10 s
+        $uhr = new MockClock('2026-11-23 12:00:00');
+        $speicher = new DrosselSpeicherImArbeitsspeicher();
+        $jetzt = (float) $uhr->now()->format('U.u');
+        $speicher->reserviere($jetzt, Drossel::HOECHSTWARTEZEIT_SEKUNDEN, $jetzt);
+        $antwort = MockResponse::fromFile(self::FIXTURES.'penzberg.json');
+        $geocoder = new NominatimGeocoder(new MockHttpClient($antwort), new Drossel($uhr, $speicher), new NullLogger(), self::USER_AGENT);
+
+        $ergebnis = $geocoder->geocode('Penzberg');
+
+        self::assertTrue($ergebnis->istBekannt());
+        $rest = NominatimGeocoder::ZEITBUDGET_SEKUNDEN - Drossel::HOECHSTWARTEZEIT_SEKUNDEN;
+        self::assertSame($rest, $antwort->getRequestOptions()['timeout'] ?? null);
+        self::assertSame($rest, $antwort->getRequestOptions()['max_duration'] ?? null);
+        self::assertSame('2026-11-23 12:00:05', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testDieHoechstwartezeitLaesstDerAnfrageZeit(): void
+    {
+        self::assertGreaterThanOrEqual(5.0, NominatimGeocoder::ZEITBUDGET_SEKUNDEN - Drossel::HOECHSTWARTEZEIT_SEKUNDEN);
+        self::assertSame(10.0, NominatimGeocoder::ZEITBUDGET_SEKUNDEN);
+    }
+
+    /**
+     * @return iterable<string, array{\Exception}>
+     */
+    public static function fehlerDerReservierung(): iterable
+    {
+        yield 'Datenbank nicht erreichbar' => [new \RuntimeException('Verbindung verloren')];
+        yield 'unerwarteter Drosselstand' => [new \UnexpectedValueException('Drosselstand ohne Zahl als Zeitpunkt.')];
+    }
+
+    #[DataProvider('fehlerDerReservierung')]
+    public function testFehlerDerReservierungIstUnbekanntOhneExceptionUndOhneAnfrage(\Exception $fehler): void
+    {
+        $speicher = new class($fehler) implements DrosselSpeicher {
+            public function __construct(private readonly \Exception $fehler)
+            {
+            }
+
+            public function reserviere(float $jetzt, float $abstandSekunden, float $spaetestens): ?float
+            {
+                throw $this->fehler;
+            }
+        };
+        $logger = new BufferingLogger();
+        $client = new MockHttpClient(MockResponse::fromFile(self::FIXTURES.'penzberg.json'));
+        $geocoder = new NominatimGeocoder($client, new Drossel(new MockClock(), $speicher), $logger, self::USER_AGENT);
+
+        $ergebnis = $geocoder->geocode('Penzberg');
+
+        self::assertEquals(Geocodierung::fehler(), $ergebnis);
+        self::assertSame(0, $client->getRequestsCount());
+        $logs = $logger->cleanLogs();
+        self::assertCount(1, $logs);
+        self::assertIsArray($logs[0]);
+        [$level, $nachricht, $kontext] = $logs[0];
+        self::assertSame(LogLevel::WARNING, $level);
+        self::assertIsString($nachricht);
+        self::assertStringContainsString('Nominatim-Drossel', $nachricht);
+        self::assertIsArray($kontext);
+        self::assertSame($fehler->getMessage(), $kontext['fehler'] ?? null);
     }
 
     public function testLeererUserAgentIstNichtErlaubt(): void

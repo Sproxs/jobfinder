@@ -15,9 +15,20 @@ final class DrosselTest extends TestCase
         $uhr = new MockClock('2026-11-23 12:00:00');
         $drossel = new Drossel($uhr, new DrosselSpeicherImArbeitsspeicher());
 
-        self::assertTrue($drossel->warteAufFreigabe());
+        self::assertSame(0.0, $drossel->warteAufFreigabe());
 
         self::assertSame('2026-11-23 12:00:00', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testLiefertDieGewarteteZeit(): void
+    {
+        $uhr = new MockClock('2026-11-23 12:00:00');
+        $drossel = new Drossel($uhr, new DrosselSpeicherImArbeitsspeicher());
+
+        $drossel->warteAufFreigabe();
+        $uhr->sleep(0.25);
+
+        self::assertSame(0.75, $drossel->warteAufFreigabe());
     }
 
     public function testZweiteAnfrageDirektDanachWartetEineSekunde(): void
@@ -90,7 +101,7 @@ final class DrosselTest extends TestCase
         $speicher->reserviere(self::sekunden($uhr), Drossel::HOECHSTWARTEZEIT_SEKUNDEN + 1.0, self::sekunden($uhr));
         $drossel = new Drossel($uhr, $speicher);
 
-        self::assertFalse($drossel->warteAufFreigabe());
+        self::assertNull($drossel->warteAufFreigabe());
 
         self::assertSame('2026-11-23 12:00:00', $uhr->now()->format('Y-m-d H:i:s'));
     }
@@ -102,7 +113,7 @@ final class DrosselTest extends TestCase
         $speicher->reserviere(self::sekunden($uhr), Drossel::HOECHSTWARTEZEIT_SEKUNDEN, self::sekunden($uhr));
         $drossel = new Drossel($uhr, $speicher);
 
-        self::assertTrue($drossel->warteAufFreigabe());
+        self::assertSame(Drossel::HOECHSTWARTEZEIT_SEKUNDEN, $drossel->warteAufFreigabe());
 
         self::assertSame(
             '2026-11-23 12:00:00',
