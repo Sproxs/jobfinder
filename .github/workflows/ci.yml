@@ -190,8 +190,9 @@ jobs:
         run: docker compose up -d --no-build --wait --wait-timeout 600
 
       - name: Worker und Scheduler stoppen sofort, auch beim Warten auf die Migrationen
-        # docker/consume.sh ist bis zum exec PID 1 und braucht einen eigenen SIGTERM-Handler, sonst
-        # wartet docker stop 10 s und beendet den Container hart (Exit 137).
+        # docker/consume.sh ist bis zum exec PID 1 und braucht eigene Signal-Handler, sonst wartet
+        # docker stop 10 s und beendet den Container hart (Exit 137). worker bekommt SIGTERM,
+        # scheduler das STOPSIGNAL des Images (SIGQUIT, von php-fpm geerbt).
         run: |
           for dienst in worker scheduler; do
             for i in $(seq 1 60); do
@@ -200,17 +201,19 @@ jobs:
             done
             docker compose logs --no-log-prefix "$dienst" | grep -q 'Warte auf die Datenbank-Migrationen'
           done
-          start=$(date +%s%N)
-          docker compose stop worker scheduler
-          dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
-          echo "docker compose stop worker scheduler: ${dauer_ms} ms"
-          # Nicht 137 (SIGKILL nach Ablauf der Wartezeit); STOPSIGNAL des Images ist SIGQUIT (Exit 131)
-          for dienst in worker scheduler; do
-            code=$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q "$dienst")")
-            echo "$dienst: Exit $code"
-            test "$code" -ne 137
-          done
-          test "$dauer_ms" -lt 5000
+          # stoppen <dienst> [signal]: misst docker stop; höchstens 5 s und nicht Exit 137 (SIGKILL)
+          stoppen() {
+            local id start dauer_ms code
+            id=$(docker compose ps -q "$1")
+            start=$(date +%s%N)
+            docker stop ${2:+--signal "$2"} "$id" > /dev/null
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$1 (${2:-STOPSIGNAL}): ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+          }
+          stoppen worker SIGTERM
+          stoppen scheduler
           docker compose start worker scheduler
 
       - name: Datenbank migrieren
@@ -316,6 +319,22 @@ jobs:
         # erst hier auf main auf und blockieren dann „Image in die Registry“ (PROGRESS.md, Bekannte Lücken).
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker compose exec -T -u www-data app composer check
+
+      - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
+        # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
+        # 10 s, nach denen Docker hart beendet (Exit 137)
+        run: |
+          for dienst in app worker scheduler; do
+            id=$(docker compose ps -q "$dienst")
+            test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
+            start=$(date +%s%N)
+            docker stop "$id" > /dev/null
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$dienst: ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000
+            test "$code" -ne 137
+          done
 
       - name: Logs bei Fehler
         if: failure()
@@ -439,6 +458,22 @@ jobs:
             test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q "$dienst")")" = "true 0"
           done
           docker compose exec -T -u www-data app bin/console debug:scheduler | grep 'App\\Message\\Heartbeat'
+
+      - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
+        # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
+        # 10 s, nach denen Docker hart beendet (Exit 137)
+        run: |
+          for dienst in app worker scheduler; do
+            id=$(docker compose ps -q "$dienst")
+            test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
+            start=$(date +%s%N)
+            docker stop "$id" > /dev/null
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$dienst: ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000
+            test "$code" -ne 137
+          done
 
       - name: Logs bei Fehler
         if: failure()
