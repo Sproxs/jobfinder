@@ -20,9 +20,10 @@ FROM php:8.5-fpm-trixie AS base
 # übernimmt beim ersten Start den Besitzer www-data.
 #
 # Die -dev-Pakete braucht nur das Kompilieren der Erweiterungen. Sie fliegen in derselben Schicht
-# wieder raus, nur die Laufzeit-Bibliotheken der Erweiterungen bleiben (ermittelt mit ldd, wie im
-# offiziellen PHP-Image). Git steht nur im Dev-Image; Composer im Produktions-Build lädt Zips.
-# Das hält das Image klein (PO-Entscheidung vom 11.12.2026, #131).
+# wieder raus, nur die Laufzeit-Bibliotheken der Erweiterungen bleiben (ermittelt mit ldd wie im
+# offiziellen PHP-Image; Zeilen „diversion by …“ von dpkg-query nennen keine Pakete). Git steht nur
+# im Dev-Image; Composer lädt im Produktions-Build Zips. Das hält das Image klein
+# (PO-Entscheidung vom 11.12.2026, #131).
 ARG POSTGRES_CLIENT_VERSION=18
 
 RUN set -eux; \
@@ -43,7 +44,8 @@ RUN set -eux; \
         | awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) { next }; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
         | sort -u \
         | xargs -r dpkg-query --search \
-        | cut -d: -f1 \
+        | awk -F: '$1 !~ /^diversion / { gsub(",", " ", $1); print $1 }' \
+        | xargs -rn1 \
         | sort -u \
         | xargs -r apt-mark manual; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
