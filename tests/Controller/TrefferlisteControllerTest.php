@@ -158,6 +158,7 @@ final class TrefferlisteControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/');
 
         self::assertSame(['suchprofil', false, '/suchprofile'], self::schritte($crawler)[1]);
+        self::assertSame('Suchprofil aktivieren', trim($crawler->filter('#schritt-suchprofil .schritt-kopf a')->text()));
         self::assertStringContainsString('deaktiviert', $crawler->filter('#schritt-suchprofil')->text());
     }
 
@@ -172,6 +173,31 @@ final class TrefferlisteControllerTest extends WebTestCase
 
         self::assertSame(['api-key', false, '/einstellungen'], self::schritte($crawler)[2]);
         self::assertStringContainsString('ungültig', $crawler->filter('#schritt-api-key')->text());
+    }
+
+    public function testNichtEntschluesselbarerApiKeyIstNichtErledigt(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->apiKeyNichtEntschluesselbar($anna, self::TAG1);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSame(['api-key', false, '/einstellungen'], self::schritte($crawler)[2]);
+        self::assertSame(
+            'API-Key ungültig: Der gespeicherte Key lässt sich nicht mehr entschlüsseln. Bitte in den Einstellungen neu eingeben.',
+            trim($crawler->filter('#schritt-api-key .schritt-fehlt')->text()),
+        );
+    }
+
+    public function testOhneApiKeyNurOffenOhneHinweis(): void
+    {
+        $this->anmelden('anna@example.org', apiKey: false);
+
+        $crawler = $this->client->request('GET', '/');
+
+        // Was zu tun ist, sagt der Schritt selbst; ein Hinweis „Kein API-Key hinterlegt“ wäre doppelt
+        self::assertSame(['api-key', false, '/einstellungen'], self::schritte($crawler)[2]);
+        self::assertCount(0, $crawler->filter('#schritt-api-key .schritt-fehlt'));
     }
 
     public function testNenntDenZeitpunktDesNaechstenRegulaerenLaufs(): void
