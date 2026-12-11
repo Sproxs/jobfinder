@@ -7,15 +7,19 @@ Werkzeug, das für einen Jobsuchenden laufend offene Stellen aus mehreren Quelle
 ### Arbeitsmarkt
 
 **Stelle**:
-Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis der Jobsuchende sie ausdrücklich trennt.
+Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis der Jobsuchende sie ausdrücklich trennt. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf. Hat sie nur manuelle Anzeigen anderer, gibt es sie für ihn nicht.
 _Avoid_: Job, Posting, Jobangebot
 
 **Anzeige**:
-Ein konkreter Eintrag zu einer Stelle in genau einer Quelle.
+Ein konkreter Eintrag zu einer Stelle in genau einer Quelle. Anzeigen der automatischen Quellen sehen alle Jobsuchenden; eine manuelle Anzeige sieht nur, wer sie hinzugefügt hat.
 _Avoid_: Listing, Inserat, Ausschreibung
 
+**Manuelle Anzeige**:
+Eine Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugefügt hat (per Text oder URL). Sie gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht sie. Sie hängt wie jede Anzeige an einer Stelle, die auch andere sehen können, wenn die Stelle zusätzlich Anzeigen anderer Quellen hat. Sie verschwindet nie von selbst und wird mit dem Konto ihres Jobsuchenden gelöscht.
+_Avoid_: private Stelle, eigene Stelle, manuelle Stelle
+
 **Quelle**:
-Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Adzuna, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL). Eine manuelle Anzeige verschwindet nie von selbst.
+Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Adzuna, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
 _Avoid_: Provider, Portal, Feed
 
 **Wiederveröffentlichung**:
@@ -44,6 +48,14 @@ _Avoid_: Distanz, Pendelweg
 
 ### Jobsuchender
 
+**Bestätigtes Konto**:
+Das Konto eines Jobsuchenden, dessen E-Mail-Adresse er über den Link aus der Bestätigungsmail bestätigt hat. Erst ein bestätigtes Konto ist aktiv: Vorher kann sich der Jobsuchende nicht anmelden. Konten von vor der offenen Beta gelten als bestätigt.
+_Avoid_: aktiviertes Konto, verifiziertes Konto, freigeschaltetes Konto
+
+**Löschfrist**:
+Die 7 Tage zwischen dem Antrag eines Jobsuchenden, sein Konto zu löschen, und der endgültigen Löschung. In der Löschfrist ruht das Konto: keine Anmeldung, keine Abfragen, kein Sichten, keine LLM-Calls. Bis zu ihrem Ende bricht der Link aus der Mail die Löschung ab, danach sind seine Daten weg, außer in Backups bis zu deren Rotation. Stellen bleiben.
+_Avoid_: Karenzzeit, Papierkorb, deaktiviertes Konto
+
 **Kandidatenprofil**:
 Lebenslauf und Prioritäten des Jobsuchenden. Maßstab für jede Bewertung.
 _Avoid_: Profil, CV, Nutzerprofil
@@ -57,7 +69,7 @@ Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn er irgendwo in Tit
 _Avoid_: Suchbegriff, Tag, Stichwort
 
 **Sichtung**:
-Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Jede bekannte Stelle hat pro Jobsuchendem genau eine Sichtung. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
+Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; gesichtet werden nur Stellen, die er sehen darf, also nicht solche mit nur manuellen Anzeigen anderer. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
 _Avoid_: Prüfung, Match, Filterergebnis
 
 **Treffer**:
