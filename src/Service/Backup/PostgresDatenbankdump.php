@@ -9,15 +9,74 @@ use Symfony\Component\Process\Exception\ExceptionInterface as ProcessException;
 use Symfony\Component\Process\Process;
 
 /**
- * Sichert mit `pg_dump` im komprimierten Custom-Format und spielt mit `pg_restore` zurück.
+ * Sichert mit `pg_dump` im komprimierten Custom-Format und spielt mit `pg_restore` und `psql` zurück.
  * Die Zugangsdaten kommen aus der Doctrine-Verbindung (DATABASE_URL) und gehen als
  * Umgebungsvariablen an die Programme, damit das Passwort nicht in der Prozessliste steht.
  *
- * Braucht pg_dump/pg_restore mindestens in der Version des Servers (im Image: PostgreSQL 18).
+ * Braucht pg_dump/pg_restore/psql mindestens in der Version des Servers (im Image: PostgreSQL 18).
  */
 final readonly class PostgresDatenbankdump implements Datenbankdump
 {
     public const int TIMEOUT_SEKUNDEN = 3600;
+
+    /**
+     * Entfernt alles, was ein Dump enthalten kann: Erweiterungen (außer plpgsql), eigene Schemas
+     * und im Schema `public` Tabellen, Sichten, Sequenzen, Funktionen und Typen. Das Schema
+     * `public` selbst bleibt mit Besitzer und Rechten stehen. Alle Befehle werden erst gesammelt
+     * und dann ausgeführt; IF EXISTS, weil CASCADE manches schon mitnimmt.
+     */
+    public const string ALLES_ENTFERNEN = <<<'SQL'
+        DO $entfernen$
+        DECLARE
+            befehle text[];
+            befehl text;
+        BEGIN
+            WITH erweiterungsobjekt AS (
+                SELECT classid, objid FROM pg_catalog.pg_depend WHERE deptype = 'e'
+            )
+            SELECT coalesce(array_agg(b.befehl ORDER BY b.schritt), '{}') INTO befehle FROM (
+                SELECT 1 AS schritt, format('DROP EXTENSION IF EXISTS %I CASCADE', x.extname) AS befehl
+                FROM pg_catalog.pg_extension x
+                WHERE x.extname <> 'plpgsql'
+                UNION ALL
+                SELECT 2, format('DROP SCHEMA IF EXISTS %I CASCADE', n.nspname)
+                FROM pg_catalog.pg_namespace n
+                WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('public', 'information_schema')
+                  AND NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = 'pg_catalog.pg_namespace'::regclass AND e.objid = n.oid)
+                UNION ALL
+                SELECT 3, format('DROP %s IF EXISTS public.%I CASCADE', CASE c.relkind
+                    WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'f' THEN 'FOREIGN TABLE'
+                    ELSE 'TABLE' END, c.relname)
+                FROM pg_catalog.pg_class c
+                WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+                  AND NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = 'pg_catalog.pg_class'::regclass AND e.objid = c.oid)
+                UNION ALL
+                -- Erst nach den Tabellen: Die Sequenz einer Identity-Spalte lässt sich nur mit ihr entfernen
+                SELECT 4, format('DROP SEQUENCE IF EXISTS public.%I CASCADE', c.relname)
+                FROM pg_catalog.pg_class c
+                WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S'
+                  AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid AND d.deptype IN ('e', 'i'))
+                UNION ALL
+                SELECT 5, format('DROP %s IF EXISTS public.%I(%s) CASCADE', CASE p.prokind
+                    WHEN 'a' THEN 'AGGREGATE' WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END,
+                    p.proname, pg_catalog.pg_get_function_identity_arguments(p.oid))
+                FROM pg_catalog.pg_proc p
+                WHERE p.pronamespace = 'public'::regnamespace
+                  AND NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = 'pg_catalog.pg_proc'::regclass AND e.objid = p.oid)
+                UNION ALL
+                SELECT 6, format('DROP %s IF EXISTS public.%I CASCADE', CASE t.typtype WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END, t.typname)
+                FROM pg_catalog.pg_type t
+                WHERE t.typnamespace = 'public'::regnamespace AND t.typtype IN ('e', 'd', 'r', 'c')
+                  AND (t.typtype <> 'c' OR (SELECT r.relkind FROM pg_catalog.pg_class r WHERE r.oid = t.typrelid) = 'c')
+                  AND NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = 'pg_catalog.pg_type'::regclass AND e.objid = t.oid)
+            ) b;
+
+            FOREACH befehl IN ARRAY befehle LOOP
+                EXECUTE befehl;
+            END LOOP;
+        END
+        $entfernen$
+        SQL;
 
     public function __construct(private Connection $verbindung)
     {
@@ -51,21 +110,81 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
         ];
     }
 
+    /**
+     * Ersetzt die Datenbank vollständig durch den Stand aus dem Dump, ganz oder gar nicht (#158).
+     *
+     * `pg_restore --clean` entfernt nur, was im Dump steht. Tabellen, Sequenzen und Typen aus
+     * Migrationen, die jünger sind als der Dump, blieben sonst stehen, während
+     * `doctrine_migration_versions` aus dem Dump diese Migrationen nicht mehr kennt; das nächste
+     * `doctrine:migrations:migrate` scheiterte dann an `CREATE TABLE …`. Deshalb entfernt
+     * {@see self::ALLES_ENTFERNEN} zuerst alles Eigene, danach spielt psql den Dump ein, den
+     * pg_restore als SQL liefert. Beides läuft in einer Transaktion, die nur dann ein COMMIT
+     * bekommt, wenn pg_restore die ganze Datei lesen konnte. Bricht pg_restore ab (beschädigte
+     * Datei) oder scheitert ein Befehl in psql, endet psql ohne COMMIT und PostgreSQL rollt
+     * alles zurück. Das SQL geht direkt von pg_restore an psql und landet in keiner Datei.
+     */
     public function wiederherstellen(string $datei): void
     {
         [$datenbank, $umgebung] = self::verbindungsdaten($this->verbindung->getParams());
 
-        $this->ausfuehren([
+        $pgRestore = new Process([
             'pg_restore',
-            '--clean', // vorhandene Tabellen vorher entfernen
-            '--if-exists',
             '--no-owner',
             '--no-privileges',
-            '--single-transaction', // ganz oder gar nicht
-            '--exit-on-error',
-            '--dbname='.$datenbank,
+            '--file=-', // SQL auf die Standardausgabe
             $datei,
-        ], $umgebung);
+        ], null, $umgebung, null, self::TIMEOUT_SEKUNDEN);
+
+        $psql = new Process([
+            'psql',
+            '--no-psqlrc',
+            '--quiet',
+            '--set=ON_ERROR_STOP=1', // beim ersten Fehler aufhören, ohne COMMIT
+            '--output=/dev/null', // Ergebnisse von SELECT setval(…) usw.; Fehler gehen auf stderr
+            '--file=-',
+            '--dbname='.$datenbank,
+        ], null, $umgebung + ['PGOPTIONS' => '-c client_min_messages=warning'], self::skript($pgRestore), self::TIMEOUT_SEKUNDEN);
+
+        $pgRestoreAbgebrochen = false;
+        try {
+            $pgRestore->start();
+            $psql->run();
+        } catch (ProcessException $e) {
+            throw new DatenbankdumpFehlgeschlagen(\sprintf('Wiederherstellen: %s', $e->getMessage()), previous: $e);
+        } finally {
+            // Hat psql vorzeitig aufgehört, wartet pg_restore sonst ewig auf den Abnehmer
+            $pgRestoreAbgebrochen = $pgRestore->isRunning();
+            $pgRestore->stop(0);
+        }
+
+        // Scheitert pg_restore selbst, ist das die Ursache; psql meldet dann höchstens Folgefehler
+        // (etwa eine abgeschnittene COPY-Zeile).
+        if (!$pgRestoreAbgebrochen && !$pgRestore->isSuccessful()) {
+            throw self::fehler($pgRestore, 'pg_restore');
+        }
+        if (!$psql->isSuccessful()) {
+            throw self::fehler($psql, 'psql');
+        }
+    }
+
+    /**
+     * Eingabe für psql: Transaktion öffnen, alles entfernen, das SQL von pg_restore Stück für
+     * Stück durchreichen und nur dann COMMIT, wenn pg_restore fehlerfrei zu Ende kam.
+     * Öffentlich nur für den Test; $pgRestore muss gestartet sein.
+     *
+     * @return \Generator<int, string>
+     */
+    public static function skript(Process $pgRestore): \Generator
+    {
+        yield "BEGIN;\n".self::ALLES_ENTFERNEN.";\n";
+
+        foreach ($pgRestore->getIterator(Process::ITER_SKIP_ERR) as $teil) {
+            yield $teil;
+        }
+
+        if (0 === $pgRestore->wait()) {
+            yield "\nCOMMIT;\n";
+        }
     }
 
     /**
@@ -109,9 +228,17 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
         }
 
         if (!$prozess->isSuccessful()) {
-            $ausgabe = trim($prozess->getErrorOutput()."\n".$prozess->getOutput());
-
-            throw new DatenbankdumpFehlgeschlagen('' !== $ausgabe ? $ausgabe : \sprintf('%s endete mit Code %d', $befehl[0], $prozess->getExitCode() ?? -1));
+            throw self::fehler($prozess, $befehl[0]);
         }
+    }
+
+    /**
+     * Nur die Fehlerausgabe: Die Standardausgabe von pg_restore ist der Inhalt der Datenbank.
+     */
+    private static function fehler(Process $prozess, string $programm): DatenbankdumpFehlgeschlagen
+    {
+        $ausgabe = trim($prozess->getErrorOutput());
+
+        return new DatenbankdumpFehlgeschlagen('' !== $ausgabe ? $ausgabe : \sprintf('%s endete mit Code %d', $programm, $prozess->getExitCode() ?? -1));
     }
 }
