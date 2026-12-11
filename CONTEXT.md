@@ -7,7 +7,7 @@ Werkzeug, das für einen Jobsuchenden laufend offene Stellen aus mehreren Quelle
 ### Arbeitsmarkt
 
 **Stelle**:
-Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis der Jobsuchende sie ausdrücklich trennt. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf. Hat sie nur manuelle Anzeigen anderer, sichtet er sie nicht. Ausnahme: Ein Treffer, der schon ab „Interessant“ steht, bleibt; der Jobsuchende sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
+Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis der Jobsuchende sie ausdrücklich trennt. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf, und nur mit deren Angaben. Hat sie außer manuellen Anzeigen anderer keine aktive Anzeige, sichtet er sie nicht. Ausnahme: Ein Treffer, der schon ab „Interessant“ steht, bleibt; der Jobsuchende sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
 _Avoid_: Job, Posting, Jobangebot
 
 **Anzeige**:
@@ -15,7 +15,7 @@ Ein konkreter Eintrag zu einer Stelle in genau einer Quelle. Anzeigen der automa
 _Avoid_: Listing, Inserat, Ausschreibung
 
 **Manuelle Anzeige**:
-Eine Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugefügt hat (per Text oder URL). Sie gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht sie. Sie hängt wie jede Anzeige an einer Stelle, die auch andere sehen können, wenn die Stelle zusätzlich Anzeigen anderer Quellen hat. Sie verschwindet nie von selbst und wird mit dem Konto ihres Jobsuchenden gelöscht.
+Eine Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugefügt hat (per Text oder URL). Sie gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht sie. Sie hängt wie jede Anzeige an einer Stelle, die auch andere sehen können, wenn die Stelle zusätzlich aktive Anzeigen anderer Quellen hat. Ihre Angaben (Orte, Beschreibung, Gehalt usw.) gelten nur für ihn, nicht für andere. Sie verschwindet nie von selbst und wird mit dem Konto ihres Jobsuchenden gelöscht.
 _Avoid_: private Stelle, eigene Stelle, manuelle Stelle
 
 **Quelle**:
@@ -49,7 +49,7 @@ _Avoid_: Distanz, Pendelweg
 ### Jobsuchender
 
 **Bestätigtes Konto**:
-Das Konto eines Jobsuchenden, dessen E-Mail-Adresse er über den Link aus der Bestätigungsmail bestätigt hat. Erst ein bestätigtes Konto ist aktiv: Vorher kann sich der Jobsuchende nicht anmelden. Konten von vor der offenen Beta gelten als bestätigt.
+Das Konto eines Jobsuchenden, dessen E-Mail-Adresse er über den Link aus der Bestätigungsmail bestätigt hat. Erst ein bestätigtes Konto ist aktiv: Vorher kann sich der Jobsuchende nicht anmelden. Konten von vor der offenen Beta und das erste Konto einer frischen Instanz gelten als bestätigt. Ein Konto, das nie bestätigt wird, wird 7 Tage nach der Registrierung gelöscht.
 _Avoid_: aktiviertes Konto, verifiziertes Konto, freigeschaltetes Konto
 
 **Löschfrist**:
@@ -69,7 +69,7 @@ Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn er irgendwo in Tit
 _Avoid_: Suchbegriff, Tag, Stichwort
 
 **Sichtung**:
-Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; gesichtet werden nur Stellen, die er sehen darf, also nicht solche mit nur manuellen Anzeigen anderer. Eine bestehende Sichtung einer solchen Stelle fällt beim nächsten Sichten weg, außer der Treffer steht ab „Interessant“. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
+Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; gesichtet werden nur Stellen, die er sehen darf, also nicht solche, deren einzige aktive Anzeigen manuelle Anzeigen anderer sind. Eine bestehende Sichtung einer solchen Stelle fällt beim nächsten Sichten weg, außer der Treffer steht ab „Interessant“. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
 _Avoid_: Prüfung, Match, Filterergebnis
 
 **Treffer**:
