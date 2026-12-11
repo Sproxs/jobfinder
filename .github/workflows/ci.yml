@@ -531,14 +531,16 @@ jobs:
         # In der ersten Sekunde nach dem Start ging das Signal früher verloren: bei app, solange Supervisor
         # noch keine Handler hat oder php-fpm und nginx gerade startet (stopwaitsecs in
         # docker/supervisor/supervisord.conf), bei worker und scheduler, bevor PHP seine Handler setzt
-        # (init: true in compose.prod.yaml). Je Dienst fünf Zeitpunkte in der ersten Sekunde, abwechselnd
-        # SIGTERM und STOPSIGNAL (SIGQUIT); die drei Dienste parallel. Je höchstens 5 s, nicht Exit 137.
+        # (init: true in compose.prod.yaml). Je Dienst sofort (bevor Supervisor bzw. PHP Handler hat) mit
+        # SIGTERM und mit dem STOPSIGNAL (SIGQUIT), dazu nach 0,3 s mit SIGTERM und nach 0,6 s mit SIGQUIT
+        # (Supervisor startet gerade die Programme); die drei Dienste parallel. Je höchstens 5 s, nicht Exit 137.
         run: |
           frueh_stoppen() {
-            local dienst=$1 id warten signal start dauer_ms code fehler=0
+            local dienst=$1 id punkt warten signal start dauer_ms code fehler=0
             id=$(docker compose ps -a -q "$dienst")
-            for warten in 0 0.2 0.4 0.6 0.8; do
-              case $warten in 0|0.4|0.8) signal=SIGTERM ;; *) signal=SIGQUIT ;; esac
+            for punkt in 0:SIGTERM 0:SIGQUIT 0.3:SIGTERM 0.6:SIGQUIT; do
+              warten=${punkt%%:*}
+              signal=${punkt#*:}
               docker start "$id" > /dev/null
               sleep "$warten"
               start=$(date +%s%N)
