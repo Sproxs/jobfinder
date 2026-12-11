@@ -7,7 +7,7 @@ Werkzeug, das für einen Jobsuchenden laufend offene Stellen aus mehreren Quelle
 ### Arbeitsmarkt
 
 **Stelle**:
-Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis der Jobsuchende sie ausdrücklich trennt. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf. Hat sie nur manuelle Anzeigen anderer, sichtet er sie nicht.
+Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis der Jobsuchende sie ausdrücklich trennt. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf. Hat sie nur manuelle Anzeigen anderer, sichtet er sie nicht. Ausnahme: Ein Treffer, der schon ab „Interessant“ steht, bleibt; der Jobsuchende sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
 _Avoid_: Job, Posting, Jobangebot
 
 **Anzeige**:
@@ -69,7 +69,7 @@ Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn er irgendwo in Tit
 _Avoid_: Suchbegriff, Tag, Stichwort
 
 **Sichtung**:
-Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; gesichtet werden nur Stellen, die er sehen darf, also nicht solche mit nur manuellen Anzeigen anderer. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
+Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; gesichtet werden nur Stellen, die er sehen darf, also nicht solche mit nur manuellen Anzeigen anderer. Eine bestehende Sichtung einer solchen Stelle fällt beim nächsten Sichten weg, außer der Treffer steht ab „Interessant“. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
 _Avoid_: Prüfung, Match, Filterergebnis
 
 **Treffer**:
