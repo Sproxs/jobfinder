@@ -19,7 +19,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * bewerten“ aus der Trefferliste mit Rückfrage zu Anzahl und restlichem Tageslimit. Beide schicken Messages an den
  * Worker, der jeweils eine zusätzliche Bewertung anlegt.
  *
- * Ohne Kandidatenprofil und ohne eingerichtetes LLM sind beide Buttons aus. Fremde Treffer gibt es für den
+ * Ohne Kandidatenprofil und ohne gültigen eigenen API-Key (ADR 0006) sind beide Buttons aus. Fremde Treffer gibt es für den
  * Jobsuchenden nicht (404).
  */
 final class NeuBewertenController extends AbstractController

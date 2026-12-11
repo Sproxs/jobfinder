@@ -23,7 +23,7 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 /**
  * „Neu bewerten“ (Konzept § 4.6): legt für einen Treffer eine zusätzliche Bewertung an; die früheren bleiben, aktuell
  * ist die neueste. Ist seit dem Wunsch schon eine Bewertung entstanden (wiederholte Zustellung, Nachholen), bleibt
- * es dabei.
+ * es dabei. Auch „ältere Treffer bewerten“ (AeltereTreffer) schickt diese Message; dort entsteht die erste Bewertung.
  *
  * Bei erreichtem Tageslimit und bei aufgebrauchtem Guthaben des Jobsuchenden findet kein Call statt; die Message geht
  * mit Wartezeit bis zum Beginn des nächsten Kalendertags (00:00 Europe/Berlin) zurück an den Worker, so wird am
