@@ -63,7 +63,7 @@ final class TrefferlisteControllerTest extends WebTestCase
 
     public function testOhneJedenTrefferErsteSchritteStattDesFilterhinweises(): void
     {
-        $this->anmelden('anna@example.org');
+        $this->anmelden('anna@example.org', apiKey: false);
 
         $crawler = $this->client->request('GET', '/');
 
@@ -90,7 +90,7 @@ final class TrefferlisteControllerTest extends WebTestCase
 
     public function testErledigteSchritteSindAbgehakt(): void
     {
-        $anna = $this->anmelden('anna@example.org');
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
         $this->wohnortSetzen($anna, 'Augsburg', 48.3705449, 10.8979522);
         $this->kandidatenprofilAnlegen($anna, self::TAG1);
         $this->suchprofilAnlegen($anna, 'PHP');
@@ -163,7 +163,7 @@ final class TrefferlisteControllerTest extends WebTestCase
 
     public function testUngueltigerApiKeyIstNichtErledigt(): void
     {
-        $anna = $this->anmelden('anna@example.org');
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
         $this->apiKeyHinterlegen($anna);
         $anna->apiKeyUngueltigMarkieren(new \DateTimeImmutable(self::TAG2));
         $this->em()->flush();
@@ -884,6 +884,8 @@ final class TrefferlisteControllerTest extends WebTestCase
     {
         $anna = $this->anmelden('anna@example.org', apiKey: false);
         $this->kandidatenprofilAnlegen($anna, self::TAG1);
+        // Ohne jeden Treffer stünden statt des Buttons die „Ersten Schritte“ da.
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Backend'), self::TAG2);
 
         $hinweis = $this->client->request('GET', '/')->filter('#alle-neu-bewerten-gesperrt');
 
