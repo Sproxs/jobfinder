@@ -276,6 +276,9 @@ Anzeige          (id, stelle_id, quelle, externe_id, url, rohdaten JSON,
 
 Ortscache        (anfrage, lat, lon, abgefragt_am)   -- Nominatim-Cache
 
+Drosselstand     (name, naechste_freigabe)   -- gemeinsamer Stand der Nominatim-Drossel über
+                                              -- alle Prozesse; naechste_freigabe in Unix-Sekunden
+
 Sichtung         (id, jobsuchender_id, stelle_id, ist_treffer, manuell_aufgenommen,
                   bestandene_suchprofile[], filtergruende JSON, entfernung_km,
                   gesichtet_am, treffer_seit, gemeldet_am,
@@ -306,7 +309,7 @@ LlmVerbrauch     (id, jobsuchender_id, zweck, modell, input_tokens, output_token
 BackupLauf       (id, gestartet, beendet, datei, groesse, fehler, drive_hochgeladen, drive_fehler)
 ```
 
-Global: Stelle, StellenOrt, Anzeige, AbfrageAnzeige, Ortscache, QuellenLauf, UnverarbeiteteMail, BackupLauf, Einstellung.
+Global: Stelle, StellenOrt, Anzeige, AbfrageAnzeige, Ortscache, Drosselstand, QuellenLauf, UnverarbeiteteMail, BackupLauf, Einstellung.
 Pro Jobsuchendem: Kandidatenprofil, Suchprofil, Sichtung, Bewertung, StandVerlauf.
 
 Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
