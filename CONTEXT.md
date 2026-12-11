@@ -7,7 +7,7 @@ Werkzeug, das für einen Jobsuchenden laufend offene Stellen aus mehreren Quelle
 ### Arbeitsmarkt
 
 **Stelle**:
-Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis der Jobsuchende sie ausdrücklich trennt. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf, und nur mit deren Angaben. Sind alle ihre aktiven Anzeigen manuelle Anzeigen anderer (mindestens eine), ist sie für ihn nicht mehr ausgeschrieben wie jede andere und er bekommt für sie keine neue Sichtung. Seine bestehende Sichtung und sein Treffer bleiben; er sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
+Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis ein Admin sie ausdrücklich trennt. Ein Jobsuchender kann eine Stelle nur für sich trennen (das gilt nur in seinen eigenen Ansichten) und schlägt damit dem Admin vor, sie für alle zu trennen. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf, und nur mit deren Angaben. Sind alle ihre aktiven Anzeigen manuelle Anzeigen anderer (mindestens eine), ist sie für ihn nicht mehr ausgeschrieben wie jede andere und er bekommt für sie keine neue Sichtung. Seine bestehende Sichtung und sein Treffer bleiben; er sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
 _Avoid_: Job, Posting, Jobangebot
 
 **Anzeige**:
@@ -49,11 +49,11 @@ _Avoid_: Distanz, Pendelweg
 ### Jobsuchender
 
 **Bestätigtes Konto**:
-Das Konto eines Jobsuchenden, dessen E-Mail-Adresse er über den Link aus der Bestätigungsmail bestätigt hat. Erst ein bestätigtes Konto ist aktiv: Vorher kann sich der Jobsuchende nicht anmelden. Konten von vor der offenen Beta und das erste Konto einer frischen Instanz gelten als bestätigt. Ein Konto, das nie bestätigt wird, wird 7 Tage nach der Registrierung gelöscht.
+Das Konto eines Jobsuchenden, dessen E-Mail-Adresse er über den Link aus der Bestätigungsmail bestätigt hat. Erst ein bestätigtes Konto ist aktiv: Vorher kann sich der Jobsuchende nicht anmelden. Konten von vor der offenen Beta und das erste Konto einer frischen Instanz gelten als bestätigt. Ein Konto, das nie bestätigt wird, wird gelöscht, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.
 _Avoid_: aktiviertes Konto, verifiziertes Konto, freigeschaltetes Konto
 
 **Löschfrist**:
-Die 7 Tage zwischen dem Antrag eines Jobsuchenden, sein Konto zu löschen, und der endgültigen Löschung. In der Löschfrist ruht das Konto: keine Anmeldung, keine Abfragen, kein Sichten, keine LLM-Calls. Bis zu ihrem Ende bricht der Link aus der Mail die Löschung ab, danach sind seine Daten weg, außer in Backups bis zu deren Rotation. Stellen bleiben.
+Die 7 Tage zwischen dem Antrag eines Jobsuchenden, sein Konto zu löschen, und der endgültigen Löschung. Mit dem Antrag werden alle Sitzungen des Kontos ungültig. In der Löschfrist ruht das Konto: keine Anmeldung, keine Abfragen, kein Sichten, keine LLM-Calls. Bis zu ihrem Ende bricht der Link aus der Mail die Löschung ab, danach sind seine Daten weg, außer in Backups bis zu deren Rotation. Stellen bleiben.
 _Avoid_: Karenzzeit, Papierkorb, deaktiviertes Konto
 
 **Kandidatenprofil**:
