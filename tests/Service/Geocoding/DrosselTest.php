@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Geocoding;
 
 use App\Service\Geocoding\Drossel;
+use App\Tests\UnterbrocheneUhrAttrappe;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -119,6 +120,34 @@ final class DrosselTest extends TestCase
             '2026-11-23 12:00:00',
             $uhr->now()->modify(\sprintf('-%d seconds', (int) Drossel::HOECHSTWARTEZEIT_SEKUNDEN))->format('Y-m-d H:i:s'),
         );
+    }
+
+    public function testUnterbrochenesWartenWartetBisZurFreigabeWeiter(): void
+    {
+        // Ein Signal (z. B. SIGTERM beim Stoppen des Workers) beendet sleep() vorzeitig,
+        // hier nach höchstens 0,3 s. Die Drossel wartet trotzdem die volle Sekunde (#131).
+        $uhr = new UnterbrocheneUhrAttrappe('2026-11-23 12:00:00', 0.3);
+        $drossel = new Drossel($uhr, new DrosselSpeicherImArbeitsspeicher());
+
+        $drossel->warteAufFreigabe();
+        self::assertSame(1.0, $drossel->warteAufFreigabe());
+
+        self::assertSame('12:00:01.000000', $uhr->now()->format('H:i:s.u'));
+        self::assertCount(4, $uhr->schlafzeiten);
+    }
+
+    public function testUnterbrochenesWartenHaeltDenAbstandAuchUeberMehrereAnfragen(): void
+    {
+        $uhr = new UnterbrocheneUhrAttrappe('2026-11-23 12:00:00', 0.5);
+        $speicher = new DrosselSpeicherImArbeitsspeicher();
+        $app = new Drossel($uhr, $speicher);
+        $worker = new Drossel($uhr, $speicher);
+
+        $app->warteAufFreigabe();
+        $worker->warteAufFreigabe();
+        $app->warteAufFreigabe();
+
+        self::assertSame('12:00:02.000000', $uhr->now()->format('H:i:s.u'));
     }
 
     private static function sekunden(MockClock $uhr): float

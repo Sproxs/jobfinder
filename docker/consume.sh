@@ -45,7 +45,8 @@ kind=$!
 # er noch startet, verwirft Symfony es (es gibt noch keinen Worker, den es stoppen könnte), und er
 # liefe weiter, bis docker stop ihn nach 10 s hart beendet (Exit 137, #131). Deshalb kein exec,
 # und ein Hintergrundprozess schickt das Signal alle 0,5 s erneut, bis der Consumer endet. Ein
-# Worker, der schon stoppt, vermerkt es nur im Log.
+# Worker, der schon stoppt, vermerkt es nur im Log. Jedes Signal bricht zwar ein sleep() in PHP ab,
+# die Drosseln der Quellen warten aber bis zum Zielzeitpunkt weiter (App\Service\Warten).
 signal=
 weiterreichen() {
     kill -s "$1" "$kind" 2>/dev/null || true

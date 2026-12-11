@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Ba;
 
+use App\Service\Warten;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -67,17 +68,10 @@ final class HttpBaJobsuche implements BaJobsuche
     private function warteAufFreigabe(): void
     {
         if (null !== $this->letzteAnfrage) {
-            $rest = $this->abstandSekunden - ($this->jetzt() - $this->letzteAnfrage);
-            if ($rest > 0) {
-                $this->uhr->sleep($rest);
-            }
+            // Auch wenn ein Signal den Schlaf unterbricht, den vollen Abstand einhalten.
+            Warten::bis($this->uhr, $this->letzteAnfrage + $this->abstandSekunden);
         }
 
-        $this->letzteAnfrage = $this->jetzt();
-    }
-
-    private function jetzt(): float
-    {
-        return (float) $this->uhr->now()->format('U.u');
+        $this->letzteAnfrage = Warten::sekunden($this->uhr);
     }
 }
