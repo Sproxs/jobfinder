@@ -11,6 +11,8 @@ imports:
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Sessions laufen nach 14 Tagen ohne Anfrage ab (#141, Konzept § 4.10)
+    jobfinder.session_lebensdauer: 1209600
 
 services:
     # default configuration for services in *this* file
@@ -36,7 +38,9 @@ services:
     Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler:
         arguments:
             - '@jobfinder.session_pdo'
-            - { lock_mode: !php/const Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler::LOCK_ADVISORY }
+            - lock_mode: !php/const Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler::LOCK_ADVISORY
+              # Ablaufzeitpunkt = jetzt + 14 Tage, unabhängig von session.gc_maxlifetime in php.ini
+              ttl: '%jobfinder.session_lebensdauer%'
 
 when@test:
     services:

@@ -16,8 +16,11 @@ framework:
         handler_id: Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler
         # 14 Tage ohne Anfrage, danach ist die Session abgelaufen. Jede Anfrage mit Session
         # verlängert sie (PdoSessionHandler::updateTimestamp).
-        gc_maxlifetime: 1209600
-        # Abgelaufene Sessions löscht PHP bei 1 von 100 Session-Starts (PdoSessionHandler::close).
+        # Derselbe Wert steht als `ttl` am Handler (config/services.yaml), damit er nicht vom
+        # php.ini-Wert abhängt.
+        gc_maxlifetime: '%jobfinder.session_lebensdauer%'
+        # Abgelaufene Sessions löscht PHP bei 1 von 100 Session-Starts (PdoSessionHandler::close),
+        # dazu stündlich der Scheduler (App\Message\SessionsAufraeumen), auch ohne Anfragen.
         gc_probability: 1
         gc_divisor: 100
         # Das Cookie gilt bis zum Schließen des Browsers; „angemeldet bleiben“ gibt es nicht.
