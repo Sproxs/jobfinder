@@ -322,18 +322,37 @@ jobs:
 
       - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
         # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
-        # 10 s, nach denen Docker hart beendet (Exit 137)
+        # 10 s, nach denen Docker hart beendet (Exit 137). Erst mit SIGTERM, dann nach einem Neustart
+        # mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
         run: |
+          pruefen() {
+            local dienst=$1 start=$2 id dauer_ms code
+            id=$(docker compose ps -a -q "$dienst")
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$dienst (${3}): ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+          }
           for dienst in app worker scheduler; do
             id=$(docker compose ps -q "$dienst")
             test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
             start=$(date +%s%N)
-            docker stop "$id" > /dev/null
-            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
-            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
-            echo "$dienst: ${dauer_ms} ms, Exit $code"
-            test "$dauer_ms" -lt 5000
-            test "$code" -ne 137
+            docker stop --signal SIGTERM "$id" > /dev/null
+            pruefen "$dienst" "$start" SIGTERM
+          done
+          seit=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          docker compose start app worker scheduler
+          for dienst in worker scheduler; do
+            for i in $(seq 1 120); do
+              if docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
+              sleep 0.5
+            done
+            docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
+          done
+          for dienst in app worker scheduler; do
+            start=$(date +%s%N)
+            docker compose stop "$dienst"
+            pruefen "$dienst" "$start" "docker compose stop"
           done
 
       - name: Logs bei Fehler
@@ -461,18 +480,37 @@ jobs:
 
       - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
         # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
-        # 10 s, nach denen Docker hart beendet (Exit 137)
+        # 10 s, nach denen Docker hart beendet (Exit 137). Erst mit SIGTERM, dann nach einem Neustart
+        # mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
         run: |
+          pruefen() {
+            local dienst=$1 start=$2 id dauer_ms code
+            id=$(docker compose ps -a -q "$dienst")
+            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+            echo "$dienst (${3}): ${dauer_ms} ms, Exit $code"
+            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+          }
           for dienst in app worker scheduler; do
             id=$(docker compose ps -q "$dienst")
             test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
             start=$(date +%s%N)
-            docker stop "$id" > /dev/null
-            dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
-            code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
-            echo "$dienst: ${dauer_ms} ms, Exit $code"
-            test "$dauer_ms" -lt 5000
-            test "$code" -ne 137
+            docker stop --signal SIGTERM "$id" > /dev/null
+            pruefen "$dienst" "$start" SIGTERM
+          done
+          seit=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          docker compose start app worker scheduler
+          for dienst in worker scheduler; do
+            for i in $(seq 1 120); do
+              if docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
+              sleep 0.5
+            done
+            docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
+          done
+          for dienst in app worker scheduler; do
+            start=$(date +%s%N)
+            docker compose stop "$dienst"
+            pruefen "$dienst" "$start" "docker compose stop"
           done
 
       - name: Logs bei Fehler
