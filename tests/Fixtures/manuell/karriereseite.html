@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<!--
+  Nachgebaute Stellenanzeige einer Firmen-Karriereseite (Aufbau wie bei gängigen Bewerbermanagement-Systemen:
+  Kopf mit Navigation, Cookie-Hinweis, JSON-LD, Anzeige im main, Fuß mit Impressum). Firma, Personen, Mailadresse
+  und Telefonnummer sind Platzhalter. Aus der Umgebung von #93 ließ sich keine echte Seite abrufen.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PHP-Entwickler (m/w/d) Symfony | Beispiel Software GmbH</title>
+  <link rel="stylesheet" href="/assets/app.3f9a1c.css">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0 }
+    .cookie-hinweis { position: fixed; bottom: 0 }
+    .stelle h1::after { content: "CSS-Inhalt, kein Text" }
+  </style>
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"JobPosting","title":"PHP-Entwickler (m/w/d) Symfony","hiringOrganization":{"@type":"Organization","name":"Beispiel Software GmbH"},"jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","postalCode":"82377","addressLocality":"Penzberg","addressCountry":"DE"}}}
+  </script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+</head>
+<body class="karriere">
+  <header class="kopf">
+    <a href="/" class="logo"><img src="/logo.svg" alt="Beispiel Software GmbH"></a>
+    <nav aria-label="Hauptnavigation">
+      <ul>
+        <li><a href="/ueber-uns">Über uns</a></li>
+        <li><a href="/jobs">Alle Stellen</a></li>
+        <li><a href="/kontakt">Kontakt</a></li>
+      </ul>
+    </nav>
+    <button type="button" class="menue" aria-expanded="false">Menü öffnen</button>
+  </header>
+
+  <div class="cookie-hinweis" hidden>
+    <p>Wir verwenden Cookies, um dir die bestmögliche Erfahrung zu bieten.</p>
+    <button type="button">Alle akzeptieren</button>
+  </div>
+
+  <main id="inhalt">
+    <article class="stelle">
+      <h1>PHP-Entwickler (m/w/d) Symfony</h1>
+      <ul class="eckdaten">
+        <li>Beispiel Software GmbH</li>
+        <li>82377 Penzberg &middot; Hybrid (2 Tage Homeoffice pro Woche)</li>
+        <li>Vollzeit, unbefristet</li>
+        <li>55.000&nbsp;€ – 70.000&nbsp;€ pro Jahr</li>
+      </ul>
+
+      <section>
+        <h2>Über uns</h2>
+        <p>
+          Die Beispiel Software GmbH entwickelt seit 2009 Software für die Logistik.
+          Unser Team aus 40 Menschen sitzt in Penzberg, eine halbe Stunde südlich von München.
+        </p>
+      </section>
+
+      <section>
+        <h2>Deine Aufgaben</h2>
+        <ul>
+          <li>Du entwickelst unsere Plattform mit <strong>PHP 8</strong> und <strong>Symfony</strong> weiter.</li>
+          <li>Du entwirfst REST-APIs und
+            sorgst für saubere Schnittstellen zu unseren Partnern.</li>
+          <li>Du schreibst Tests mit PHPUnit und reviewst den Code deiner Kolleginnen und Kollegen.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Dein Profil</h2>
+        <ul>
+          <li>Mehrere Jahre Erfahrung mit PHP, idealerweise mit Symfony oder Laravel</li>
+          <li>Sicher im Umgang mit PostgreSQL und Docker</li>
+          <li>Gute Deutschkenntnisse (mindestens C1)</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Was wir bieten</h2>
+        <p>30 Tage Urlaub, ein Jobrad, eine betriebliche Altersvorsorge<br>und ein Weiterbildungsbudget von 1.500&nbsp;€ im Jahr.</p>
+        <table class="leistungen">
+          <tr><th>Arbeitszeit</th><td>40 Stunden, Gleitzeit</td></tr>
+          <tr><th>Start</th><td>ab sofort</td></tr>
+        </table>
+      </section>
+
+      <section class="kontakt">
+        <h2>Kontakt</h2>
+        <p>Deine Ansprechpartnerin: Erika Muster, kontakt@example.org, Telefon +49 000 0000000</p>
+      </section>
+
+      <form action="/bewerben/4711" method="post" class="bewerbung">
+        <label>Vorname <input name="vorname"></label>
+        <label>Lebenslauf <input type="file" name="lebenslauf"></label>
+        <button type="submit">Jetzt bewerben</button>
+      </form>
+    </article>
+  </main>
+
+  <footer class="fuss">
+    <p>&copy; 2026 Beispiel Software GmbH &middot; <a href="/impressum">Impressum</a> &middot; <a href="/datenschutz">Datenschutz</a></p>
+  </footer>
+  <noscript><img src="https://tracking.example.org/pixel.gif" alt="Zählpixel"></noscript>
+  <script src="/assets/app.3f9a1c.js" defer></script>
+  <template id="vorlage"><p>Vorlage, nie sichtbar</p></template>
+  <svg aria-hidden="true"><text>SVG-Text</text></svg>
+</body>
+</html>

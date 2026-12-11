@@ -16,21 +16,30 @@ use App\Service\Geocoding\Geocodierung;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmFehler;
 use App\Service\Llm\LlmFehlergrund;
+use App\Service\StelleHinzufuegen\HttpSeitenabruf;
+use App\Service\StelleHinzufuegen\Seitenabruf;
+use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 use App\Tests\AsyncNachrichten;
 use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
+use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * Seite „Stelle hinzufügen“ (Konzept § 4.3 „Manuell“, § 4.7 Punkt 4): Text → „Vorausfüllen“ → Formular → bestätigen.
- * LLM und Geocoder sind Attrappen.
+ * Seite „Stelle hinzufügen“ (Konzept § 4.3 „Manuell“, § 4.7 Punkt 4): Text oder Link → „Vorausfüllen“ → Formular →
+ * bestätigen. LLM, Geocoder und Seitenabruf sind Attrappen; der Seitenabruf liefert gespeicherte Seiten aus
+ * tests/Fixtures/manuell/.
  */
 final class StelleHinzufuegenControllerTest extends WebTestCase
 {
@@ -41,10 +50,12 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
     use TestzustandZuruecksetzen;
 
     private const string TEXT = "Muster GmbH sucht PHP-Entwickler (m/w/d) in 82377 Penzberg.\n\nAufgaben: Symfony.";
+    private const string LINK = 'https://www.firma.example/jobs/4711';
 
     private KernelBrowser $client;
     private LlmAnbieterAttrappe $anbieter;
     private GeocoderAttrappe $geocoder;
+    private Seitenabruf $seitenabruf;
 
     protected function setUp(): void
     {
@@ -58,6 +69,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
             'beschreibung' => "## Aufgaben\n\nSymfony.",
         ]);
         $this->geocoder = new GeocoderAttrappe(Geocodierung::gefunden(47.7529, 11.3766));
+        $this->seitenabruf = SeitenabrufAttrappe::mitFixture('karriereseite.html');
     }
 
     public function testOhneAnmeldungGehtEsZurAnmeldung(): void
@@ -326,6 +338,162 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
         self::assertSame([], $this->em()->getRepository(Stelle::class)->findAll());
     }
 
+    public function testSeiteZeigtDasFeldFuerDenLink(): void
+    {
+        $this->anmelden('anna@example.org', mitKey: true);
+
+        $crawler = $this->client->request('GET', '/stelle-hinzufuegen');
+
+        $formular = $crawler->filter('#anzeigenlink form.per-link');
+        self::assertSame('/stelle-hinzufuegen/url', $formular->attr('action'));
+        self::assertSame('url', $formular->filter('input[name="link"]')->attr('type'));
+        self::assertSame('Abrufen und vorausfüllen', $formular->filter('button')->text());
+        self::assertNull($formular->filter('button')->attr('disabled'));
+        self::assertSelectorNotExists('#link-fehler');
+    }
+
+    public function testPerLinkWirdVorausgefuelltUndDerLinkWirdLinkDerAnzeige(): void
+    {
+        $this->anmelden('anna@example.org', mitKey: true);
+
+        $crawler = $this->perLink(self::LINK);
+
+        self::assertResponseIsSuccessful();
+        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
+        self::assertSame([self::LINK], $this->seitenabruf->urls);
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertStringStartsWith("<anzeige>\n# PHP-Entwickler (m/w/d) Symfony\n\n- Beispiel Software GmbH", $this->anbieter->anfragen[0]->eingabe, 'das LLM bekommt den lesbaren Text der Seite');
+        self::assertSelectorTextContains('#angaben .hinweis.erfolg', 'Vorausgefüllt aus der Seite der Anzeige');
+        self::assertSame('Muster GmbH', $this->feld($crawler, 'firma'));
+        self::assertSame('PHP-Entwickler (m/w/d)', $this->feld($crawler, 'titel'));
+        self::assertSame("82377 Penzberg\nMünchen", $this->feld($crawler, 'orte'));
+        self::assertSame(self::LINK, $this->feld($crawler, 'url'));
+        self::assertSame(self::LINK, $crawler->filter('input[name="link"]')->attr('value'));
+
+        $this->client->submit($crawler->filter('#angaben form')->form());
+
+        $stelle = $this->einzigeStelle();
+        self::assertSame('Muster GmbH', $stelle->getFirma());
+        self::assertSame(self::LINK, $stelle->getAnzeigen()[0]->getUrl());
+        self::assertSame('manuell', $stelle->getAnzeigen()[0]->getQuelle());
+    }
+
+    public function testOhneGueltigenApiKeyHoltDieSeiteDenTextTrotzdemAbUndLegtIhnInDieBeschreibung(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/stelle-hinzufuegen');
+        self::assertSame('Abrufen', $crawler->filter('form.per-link button')->text());
+        self::assertNull($crawler->filter('form.per-link button')->attr('disabled'), 'Abrufen geht auch ohne Key');
+        $crawler = $this->client->submit($crawler->filter('form.per-link')->form(['link' => self::LINK]));
+
+        self::assertResponseIsSuccessful();
+        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
+        self::assertSame([self::LINK], $this->seitenabruf->urls);
+        self::assertSame([], $this->anbieter->anfragen, 'kein LLM-Call');
+        self::assertSame([], $this->em()->getRepository(LlmVerbrauch::class)->findAll());
+        $hinweis = $crawler->filter('#angaben .hinweis.warnung')->text();
+        self::assertStringContainsString('Kein API-Key', $hinweis);
+        self::assertStringContainsString('Der Text der Seite steht in der Beschreibung', $hinweis);
+        self::assertSame('', $this->feld($crawler, 'firma'));
+        self::assertSame('', $this->feld($crawler, 'titel'));
+        self::assertSame('', $this->feld($crawler, 'orte'));
+        self::assertStringStartsWith("# PHP-Entwickler (m/w/d) Symfony\n\n- Beispiel Software GmbH\n", $this->feld($crawler, 'beschreibung'));
+        self::assertStringNotContainsString('dataLayer', $this->feld($crawler, 'beschreibung'));
+        self::assertSame(self::LINK, $this->feld($crawler, 'url'));
+    }
+
+    public function testScheitertDerAbrufSagtDieSeiteDasUndBietetDasEinfuegenAlsTextAn(): void
+    {
+        $this->seitenabruf = SeitenabrufAttrappe::mitFehler(SeitenabrufFehlgeschlagen::httpStatus(404));
+        $this->anmelden('anna@example.org', mitKey: true);
+
+        $crawler = $this->perLink(self::LINK);
+
+        self::assertResponseStatusCodeSame(422);
+        $fehler = $crawler->filter('#anzeigenlink #link-fehler');
+        self::assertStringContainsString('Die Seite antwortet mit HTTP 404.', $fehler->text());
+        self::assertStringContainsString('füge ihn unten ein', $fehler->text());
+        self::assertSame('#text', $fehler->filter('a')->attr('href'));
+        self::assertNotNull($crawler->filter('textarea[name="text"]')->attr('autofocus'), 'der Cursor steht im Textfeld');
+        self::assertSame(self::LINK, $crawler->filter('input[name="link"]')->attr('value'), 'der Link bleibt stehen');
+        self::assertSame(self::LINK, $this->feld($crawler, 'url'), 'der Link steht schon im Formular');
+        self::assertCount(0, $this->anbieter->anfragen);
+
+        // Der Text wird eingefügt: Der Link geht mit und wird Link der Anzeige.
+        $crawler = $this->client->submit($crawler->filter('form.vorausfuellen')->form(['text' => self::TEXT]));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('Muster GmbH', $this->feld($crawler, 'firma'));
+        self::assertSame(self::LINK, $this->feld($crawler, 'url'));
+        self::assertStringContainsString(self::TEXT, $this->anbieter->anfragen[0]->eingabe);
+    }
+
+    public function testKaumTextSagtDieSeiteDasUndBietetDasEinfuegenAlsTextAn(): void
+    {
+        $this->seitenabruf = SeitenabrufAttrappe::mitFixture('nur-javascript.html');
+        $this->anmelden('anna@example.org', mitKey: true);
+
+        $crawler = $this->perLink(self::LINK);
+
+        self::assertResponseStatusCodeSame(422);
+        $fehler = $crawler->filter('#link-fehler')->text();
+        self::assertStringContainsString('kaum Text', $fehler);
+        self::assertStringContainsString('JavaScript', $fehler);
+        self::assertSame('#text', $crawler->filter('#link-fehler a')->attr('href'));
+        self::assertSame([], $this->anbieter->anfragen, 'kein Call für kaum Text');
+        self::assertSame('', $this->feld($crawler, 'beschreibung'));
+    }
+
+    public function testUngueltigerLinkWirdNichtAbgerufen(): void
+    {
+        $this->anmelden('anna@example.org', mitKey: true);
+
+        foreach (['', 'www.firma.example/jobs', 'ftp://www.firma.example/stelle', 'javascript:alert(1)'] as $link) {
+            $crawler = $this->perLink($link);
+
+            self::assertResponseStatusCodeSame(422);
+            self::assertStringContainsString('mit http:// oder https://', $crawler->filter('#link-fehler')->text(), $link);
+        }
+        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
+        self::assertSame([], $this->seitenabruf->urls);
+    }
+
+    public function testInterneAdressenRuftDerServerNichtAb(): void
+    {
+        $anfragen = 0;
+        $this->seitenabruf = new HttpSeitenabruf(new NoPrivateNetworkHttpClient(new MockHttpClient(static function () use (&$anfragen): MockResponse {
+            ++$anfragen;
+
+            return new MockResponse('<h1>intern</h1>');
+        })), new NullLogger());
+        $this->anmelden('anna@example.org', mitKey: true);
+
+        foreach (['http://127.0.0.1:8080/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/', 'http://localhost/'] as $link) {
+            $crawler = $this->perLink($link);
+
+            self::assertResponseStatusCodeSame(422);
+            self::assertStringContainsString('Diese Adresse ruft der Jobfinder nicht ab', $crawler->filter('#link-fehler')->text(), $link);
+        }
+        self::assertSame(0, $anfragen);
+    }
+
+    public function testDerServerRuftSeitenNurAbgesichertAb(): void
+    {
+        self::assertInstanceOf(HttpSeitenabruf::class, self::getContainer()->get(Seitenabruf::class));
+    }
+
+    public function testPerLinkMitUngueltigemTokenErgibt403(): void
+    {
+        $this->anmelden('anna@example.org', mitKey: true);
+
+        $this->client->request('POST', '/stelle-hinzufuegen/url', ['_token' => 'falsch', 'link' => self::LINK]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
+        self::assertSame([], $this->seitenabruf->urls);
+    }
+
     public function testFremdeDatenSindNieZuSehen(): void
     {
         $anna = $this->anmelden('anna@example.org', mitKey: true);
@@ -366,6 +534,9 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
         if (!self::getContainer()->initialized(Geocoder::class)) {
             self::getContainer()->set(Geocoder::class, $this->geocoder);
         }
+        if (!self::getContainer()->initialized(Seitenabruf::class)) {
+            self::getContainer()->set(Seitenabruf::class, $this->seitenabruf);
+        }
 
         return $jobsuchender;
     }
@@ -375,6 +546,13 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/stelle-hinzufuegen');
 
         return $this->client->submit($crawler->filter('form.vorausfuellen')->form(['text' => $text]));
+    }
+
+    private function perLink(string $link): Crawler
+    {
+        $crawler = $this->client->request('GET', '/stelle-hinzufuegen');
+
+        return $this->client->submit($crawler->filter('form.per-link')->form(['link' => $link]));
     }
 
     private function csrfToken(): string

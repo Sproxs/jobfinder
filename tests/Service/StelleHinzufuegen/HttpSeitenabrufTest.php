@@ -1,0 +1,317 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\StelleHinzufuegen;
+
+use App\Service\StelleHinzufuegen\HttpSeitenabruf;
+use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+/**
+ * Abgesicherter Abruf einer fremden Seite für „Stelle per URL“ (Konzept § 4.3 „Manuell“, F7 in #86): nur http/https,
+ * nie an private, lokale oder Link-local-Adressen (auch nicht nach DNS-Auflösung oder Weiterleitung), höchstens 2 MB
+ * und 10 s. Ohne Netz: Der HTTP-Client ist ein MockHttpClient hinter dem echten Schutz von Symfony, die
+ * DNS-Auflösung kommt aus der Option „resolve“ (außer bei „localhost“, das /etc/hosts auflöst).
+ */
+final class HttpSeitenabrufTest extends TestCase
+{
+    private const string FIXTURES = __DIR__.'/../../Fixtures/manuell/';
+
+    /** Öffentliche Adressen für die Hosts der Tests; intern.firma.example zeigt ins interne Netz */
+    private const array DNS = [
+        'www.firma.example' => '93.184.215.14',
+        'jobs.firma.example' => '93.184.215.15',
+        'intern.firma.example' => '10.0.0.7',
+        'metadaten.firma.example' => '169.254.169.254',
+        'v6-intern.firma.example' => 'fd00::7',
+    ];
+
+    private const string URL = 'https://www.firma.example/jobs/4711';
+
+    private int $anfragen = 0;
+
+    public function testHoltDieSeitePerGetMitBegrenzterZeit(): void
+    {
+        $antwort = self::html((string) file_get_contents(self::FIXTURES.'karriereseite.html'));
+        $client = $this->client($antwort);
+
+        $seite = $this->abruf($client)->abrufen(self::URL);
+
+        self::assertSame(1, $this->anfragen);
+        self::assertSame('GET', $antwort->getRequestMethod());
+        self::assertSame(self::URL, $antwort->getRequestUrl());
+        $optionen = $antwort->getRequestOptions();
+        self::assertIsFloat($optionen['timeout']);
+        self::assertGreaterThan(9.0, $optionen['timeout']);
+        self::assertLessThanOrEqual(10.0, $optionen['timeout']);
+        self::assertIsFloat($optionen['max_duration']);
+        self::assertLessThanOrEqual(10.0, $optionen['max_duration']);
+        self::assertSame(0, $optionen['max_redirects'], 'Weiterleitungen folgt der Abruf selbst');
+        self::assertIsArray($optionen['headers']);
+        self::assertContains('Accept-Language: de-DE,de;q=0.9,en;q=0.5', $optionen['headers']);
+        self::assertSame('text/html', $seite->inhaltstyp);
+        self::assertSame('utf-8', $seite->zeichensatz);
+        self::assertStringStartsWith("# PHP-Entwickler (m/w/d) Symfony\n\n- Beispiel Software GmbH", $seite->text());
+    }
+
+    public function testZeichensatzAusDemHeader(): void
+    {
+        $client = $this->client(self::html((string) file_get_contents(self::FIXTURES.'jobboerse-latin1.html'), 'text/html; charset=ISO-8859-1'));
+
+        $seite = $this->abruf($client)->abrufen('http://jobs.firma.example/stelle?id=42');
+
+        self::assertSame('iso-8859-1', $seite->zeichensatz);
+        self::assertStringContainsString('Musterhandel Süd GmbH & Co. KG', $seite->text());
+    }
+
+    public function testEinfacherTextIstErlaubt(): void
+    {
+        $client = $this->client(self::html("Koch gesucht\r\n\r\nAb sofort.", 'text/plain'));
+
+        self::assertSame("Koch gesucht\n\nAb sofort.", $this->abruf($client)->abrufen(self::URL)->text());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function keinHttp(): iterable
+    {
+        yield 'ftp' => ['ftp://www.firma.example/stelle.txt'];
+        yield 'file' => ['file:///etc/passwd'];
+        yield 'gopher' => ['gopher://www.firma.example:70/_GET'];
+        yield 'javascript' => ['javascript:alert(1)'];
+        yield 'data' => ['data:text/html,<h1>Stelle</h1>'];
+        yield 'ohne Schema' => ['www.firma.example/jobs/4711'];
+        yield 'protokollrelativ' => ['//www.firma.example/jobs/4711'];
+        yield 'ohne Host' => ['https:///jobs/4711'];
+        yield 'mit Leerzeichen' => ['https://www.firma.example/jobs/47 11'];
+        yield 'leer' => [''];
+        yield 'zu lang' => ['https://www.firma.example/'.str_repeat('a', 2000)];
+    }
+
+    #[DataProvider('keinHttp')]
+    public function testNurHttpUndHttps(string $url): void
+    {
+        $client = $this->client(self::html('<p>nie abgerufen</p>'));
+
+        $this->fehlschlag($client, $url, 'Bitte gib einen vollständigen Link mit http:// oder https:// an.');
+        self::assertSame(0, $this->anfragen);
+    }
+
+    public function testHttpUndHttpsInGrossbuchstaben(): void
+    {
+        $client = $this->client([self::html('<p>eins</p>'), self::html('<p>zwei</p>')]);
+
+        self::assertSame('eins', $this->abruf($client)->abrufen('HTTPS://www.firma.example/a')->text());
+        self::assertSame('zwei', $this->abruf($client)->abrufen('Http://www.firma.example/b')->text());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function interneAdressen(): iterable
+    {
+        yield 'Loopback' => ['http://127.0.0.1/'];
+        yield 'Loopback mit Port' => ['http://127.1.2.3:8080/admin'];
+        yield '10.0.0.0/8' => ['http://10.0.0.1/'];
+        yield '172.16.0.0/12' => ['http://172.16.5.4/'];
+        yield '192.168.0.0/16' => ['http://192.168.178.1/'];
+        yield 'Link-local (Cloud-Metadaten)' => ['http://169.254.169.254/latest/meta-data/'];
+        yield '0.0.0.0' => ['http://0.0.0.0/'];
+        yield 'Carrier-grade NAT' => ['http://100.64.0.1/'];
+        yield 'IPv6 Loopback' => ['http://[::1]/'];
+        yield 'IPv6 Link-local' => ['http://[fe80::1]/'];
+        yield 'IPv6 Unique Local' => ['https://[fd00::1]/'];
+        yield 'IPv4 in IPv6' => ['http://[::ffff:127.0.0.1]/'];
+        yield 'Name, der auf 10.0.0.7 zeigt' => ['https://intern.firma.example/'];
+        yield 'Name, der auf 169.254.169.254 zeigt' => ['http://metadaten.firma.example/'];
+        yield 'Name, der auf fd00::7 zeigt' => ['http://v6-intern.firma.example/'];
+        yield 'localhost (aus /etc/hosts)' => ['http://localhost:8000/'];
+    }
+
+    #[DataProvider('interneAdressen')]
+    public function testNieAnPrivateLokaleOderLinkLocalAdressen(string $url): void
+    {
+        $client = $this->client(self::html('<p>intern</p>'));
+
+        $this->fehlschlag($client, $url, 'Diese Adresse ruft der Jobfinder nicht ab');
+        self::assertSame(0, $this->anfragen, 'keine Anfrage ins interne Netz');
+    }
+
+    public function testVerbindetSichDerClientDochMitEinerPrivatenAdresseBrichtDerAbrufAb(): void
+    {
+        // Etwa wenn sich die DNS-Antwort zwischen Prüfung und Verbindung ändert
+        $client = $this->client(new MockResponse('<p>intern</p>', ['primary_ip' => '10.0.0.7', 'response_headers' => ['Content-Type: text/html']]));
+
+        $this->fehlschlag($client, self::URL, 'Diese Adresse ruft der Jobfinder nicht ab');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function interneWeiterleitungen(): iterable
+    {
+        yield 'IP im internen Netz' => ['http://192.168.0.10/'];
+        yield 'Cloud-Metadaten' => ['http://169.254.169.254/latest/meta-data/'];
+        yield 'Name, der ins interne Netz zeigt' => ['https://intern.firma.example/stelle'];
+        yield 'localhost' => ['http://localhost/'];
+        yield 'anderes Schema' => ['file:///etc/passwd'];
+    }
+
+    #[DataProvider('interneWeiterleitungen')]
+    public function testAuchNichtNachWeiterleitung(string $ziel): void
+    {
+        $client = $this->client([
+            self::weiterleitung($ziel),
+            self::html('<p>intern</p>'),
+        ]);
+
+        $this->fehlschlag($client, self::URL, 'Diese Adresse ruft der Jobfinder nicht ab');
+        self::assertSame(1, $this->anfragen, 'die Weiterleitung wird nicht abgerufen');
+    }
+
+    public function testFolgtWeiterleitungenAufOeffentlicheAdressenMitDerRestzeit(): void
+    {
+        $ziel = self::html('<h1>Stelle</h1>');
+        $client = $this->client([
+            self::weiterleitung('https://jobs.firma.example/stelle/4711', 301),
+            $ziel,
+        ]);
+
+        $seite = $this->abruf($client)->abrufen('http://www.firma.example/s/4711');
+
+        self::assertSame('# Stelle', $seite->text());
+        self::assertSame(2, $this->anfragen);
+        self::assertSame('https://jobs.firma.example/stelle/4711', $ziel->getRequestUrl());
+        self::assertLessThanOrEqual(10.0, $ziel->getRequestOptions()['max_duration']);
+        self::assertLessThan(10.0, $ziel->getRequestOptions()['timeout'], 'die Zeit gilt für alle Weiterleitungen zusammen');
+    }
+
+    public function testHoechstensFuenfWeiterleitungen(): void
+    {
+        $client = $this->client(array_map(static fn (): MockResponse => self::weiterleitung('https://jobs.firma.example/weiter'), range(1, 6)));
+
+        $this->fehlschlag($client, self::URL, 'Die Seite leitet zu oft weiter.');
+        self::assertSame(6, $this->anfragen);
+    }
+
+    public function testZeitueberschreitung(): void
+    {
+        // Ein leerer Teil simuliert im MockHttpClient eine Zeitüberschreitung
+        $client = $this->client(new MockResponse((static function (): \Generator {
+            yield '<p>Anfang';
+            yield '';
+        })(), ['response_headers' => ['Content-Type: text/html']]));
+
+        $this->fehlschlag($client, self::URL, 'Die Seite hat nicht innerhalb von 10 Sekunden geantwortet.');
+    }
+
+    public function testHoechstensZweiMegabyteLautHeader(): void
+    {
+        $groesse = 2 * 1024 * 1024 + 1;
+        $client = $this->client(new MockResponse(str_repeat('x', $groesse), ['response_headers' => ['Content-Type: text/html', 'Content-Length: '.$groesse]]));
+
+        $this->fehlschlag($client, self::URL, 'Die Seite ist größer als 2 MB.');
+    }
+
+    public function testHoechstensZweiMegabyteBeimLesen(): void
+    {
+        $teil = str_repeat('<p>Stelle</p>', 1024);
+        $teile = (static function () use ($teil): \Generator {
+            for ($i = 0; $i < 200; ++$i) {
+                yield $teil;
+            }
+        })();
+        $client = $this->client(new MockResponse($teile, ['response_headers' => ['Content-Type: text/html']]));
+
+        $this->fehlschlag($client, self::URL, 'Die Seite ist größer als 2 MB.');
+    }
+
+    public function testGenauZweiMegabyteSindErlaubt(): void
+    {
+        $html = '<p>Stelle</p>'.str_repeat(' ', 2 * 1024 * 1024 - 13);
+        self::assertSame(2 * 1024 * 1024, \strlen($html));
+
+        self::assertSame('Stelle', $this->abruf($this->client(self::html($html)))->abrufen(self::URL)->text());
+    }
+
+    public function testHttpFehler(): void
+    {
+        $client = $this->client([
+            new MockResponse('<h1>Nicht gefunden</h1>', ['http_code' => 404]),
+            new MockResponse('', ['http_code' => 503]),
+        ]);
+
+        $this->fehlschlag($client, self::URL, 'Die Seite antwortet mit HTTP 404.');
+        $this->fehlschlag($client, self::URL, 'Die Seite antwortet mit HTTP 503.');
+    }
+
+    public function testKeineWebseite(): void
+    {
+        $client = $this->client(new MockResponse('%PDF-1.7', ['response_headers' => ['Content-Type: application/pdf']]));
+
+        $this->fehlschlag($client, self::URL, 'Unter dem Link liegt keine Webseite, sondern eine Datei vom Typ „application/pdf“.');
+    }
+
+    public function testVerbindungsfehler(): void
+    {
+        $client = $this->client(new MockResponse('', ['error' => 'Could not resolve host: www.firma.example']));
+
+        $this->fehlschlag($client, self::URL, 'Die Seite ließ sich nicht abrufen.');
+    }
+
+    /**
+     * Der Abruf über den echten Schutz von Symfony. Die Anfragen zählt der Test selbst, weil withOptions() den
+     * MockHttpClient klont und dessen Zähler dann nicht mehr steigt.
+     */
+    private function abruf(MockHttpClient $client): HttpSeitenabruf
+    {
+        return new HttpSeitenabruf((new NoPrivateNetworkHttpClient($client))->withOptions(['resolve' => self::DNS]), new NullLogger());
+    }
+
+    /**
+     * @param list<MockResponse>|MockResponse $antworten
+     */
+    private function client(array|MockResponse $antworten): MockHttpClient
+    {
+        $antworten = \is_array($antworten) ? $antworten : [$antworten];
+        $this->anfragen = 0;
+
+        return new MockHttpClient(function () use (&$antworten): MockResponse {
+            ++$this->anfragen;
+            $antwort = array_shift($antworten);
+            self::assertNotNull($antwort, 'mehr Anfragen als Antworten');
+
+            return $antwort;
+        });
+    }
+
+    /**
+     * @param non-empty-string $meldung
+     */
+    private function fehlschlag(MockHttpClient $client, string $url, string $meldung): void
+    {
+        try {
+            $this->abruf($client)->abrufen($url);
+            self::fail('Der Abruf hätte scheitern müssen.');
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            self::assertStringStartsWith($meldung, $e->getMessage());
+        }
+    }
+
+    private static function html(string $inhalt, string $typ = 'text/html; charset=utf-8'): MockResponse
+    {
+        return new MockResponse($inhalt, ['response_headers' => ['Content-Type: '.$typ]]);
+    }
+
+    private static function weiterleitung(string $ziel, int $status = 302): MockResponse
+    {
+        return new MockResponse('', ['http_code' => $status, 'redirect_url' => $ziel, 'response_headers' => ['Location: '.$ziel]]);
+    }
+}

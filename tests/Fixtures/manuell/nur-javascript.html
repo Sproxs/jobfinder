@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  Nachgebaute Seite einer Jobbörse, die die Anzeige erst per JavaScript lädt (Single-Page-App: leerer Wurzelknoten,
+  Hinweis im noscript, Daten erst nach einem API-Aufruf im Browser). Aus der Umgebung von #93 ließ sich keine echte
+  Seite abrufen.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Jobsuche</title>
+  <base href="/jobsuche/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="stylesheet" href="styles.8c1f2e.css">
+  <script>
+    window.__KONFIGURATION__ = {"api":"/api/v4/jobdetails","sprache":"de","stelle":"PHP-Entwickler (m/w/d) bei der Beispiel Software GmbH in Penzberg"};
+  </script>
+</head>
+<body>
+  <noscript>Bitte aktivieren Sie JavaScript, um die Jobsuche zu nutzen.</noscript>
+  <app-root>
+    <div class="ladeanzeige" aria-busy="true">Wird geladen …</div>
+  </app-root>
+  <script src="runtime.1a2b3c.js" type="module"></script>
+  <script src="polyfills.4d5e6f.js" type="module"></script>
+  <script src="main.7a8b9c.js" type="module"></script>
+</body>
+</html>

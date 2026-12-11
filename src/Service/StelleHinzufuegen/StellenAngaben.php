@@ -29,4 +29,9 @@ final readonly class StellenAngaben
     {
         return new self('', '', [], $text, null);
     }
+
+    public function mitUrl(string $url): self
+    {
+        return new self($this->firma, $this->titel, $this->orte, $this->beschreibung, $url);
+    }
 }

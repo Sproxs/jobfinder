@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\StelleHinzufuegen;
+
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+
+/**
+ * Abgesicherter Abruf einer fremden Seite (Konzept § 4.3 „Manuell“, F7 in #86). Weil der Server dabei eine beliebige
+ * Adresse abruft, die der Jobsuchende angibt:
+ *
+ * - nur http und https, auch bei jeder Weiterleitung;
+ * - nie an private, lokale oder Link-local-Adressen: Der Client ist immer Symfonys NoPrivateNetworkHttpClient. Er löst
+ *   den Namen selbst auf, prüft die IP, verbindet sich genau mit dieser IP (kein zweites DNS, kein DNS-Rebinding) und
+ *   bricht ab, wenn die Verbindung doch an einer privaten IP landet. Weiterleitungen folgt dieser Abruf selbst, jede
+ *   ist eine neue, ebenso geprüfte Anfrage;
+ * - höchstens 2 MB (laut Header und beim Lesen gezählt) und 10 s für alles zusammen, Weiterleitungen eingeschlossen.
+ *
+ * Erlaubt sind HTML, XHTML und einfacher Text; ohne Content-Type wird der Inhalt als HTML gelesen.
+ */
+#[AsAlias(Seitenabruf::class)]
+final readonly class HttpSeitenabruf implements Seitenabruf
+{
+    public const int MAX_BYTES = 2 * 1024 * 1024;
+    public const float MAX_SEKUNDEN = 10.0;
+    public const int MAX_WEITERLEITUNGEN = 5;
+
+    private const array INHALTSTYPEN = ['', 'text/html', 'application/xhtml+xml', 'text/plain'];
+
+    private const array HEADER = [
+        'User-Agent' => 'Mozilla/5.0 (compatible; Jobfinder/0.1; +https://github.com/Sproxs/jobfinder)',
+        'Accept' => 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+        'Accept-Language' => 'de-DE,de;q=0.9,en;q=0.5',
+    ];
+
+    public function __construct(
+        private NoPrivateNetworkHttpClient $client,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    public function abrufen(string $url): AbgerufeneSeite
+    {
+        if (!HttpUrl::istGueltig($url)) {
+            throw SeitenabrufFehlgeschlagen::ungueltigeUrl();
+        }
+
+        $start = hrtime(true);
+        try {
+            return $this->abrufenAb($url, $start);
+        } catch (TransportExceptionInterface $e) {
+            $this->logger->info('Abruf von {url} für „Stelle per URL“ gescheitert: {fehler}', ['url' => $url, 'fehler' => $e->getMessage()]);
+
+            throw match (true) {
+                str_contains($e->getMessage(), ' is blocked for ') => SeitenabrufFehlgeschlagen::nichtErlaubt(),
+                1 === preg_match('/timeout|timed out|max duration/i', $e->getMessage()) => SeitenabrufFehlgeschlagen::zeitUeberschritten(self::MAX_SEKUNDEN),
+                default => SeitenabrufFehlgeschlagen::nichtErreichbar(),
+            };
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            $this->logger->info('Abruf von {url} für „Stelle per URL“ gescheitert: {fehler}', ['url' => $url, 'fehler' => $e->getMessage()]);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @throws TransportExceptionInterface
+     * @throws SeitenabrufFehlgeschlagen
+     */
+    private function abrufenAb(string $url, int $start): AbgerufeneSeite
+    {
+        for ($weiterleitungen = 0;; ++$weiterleitungen) {
+            $antwort = $this->client->request('GET', $url, [
+                'headers' => self::HEADER,
+                'max_redirects' => 0,
+                'timeout' => self::restzeit($start),
+                'max_duration' => self::restzeit($start),
+                'buffer' => false,
+            ]);
+            $status = $antwort->getStatusCode();
+
+            if ($status >= 300 && $status < 400) {
+                $ziel = $antwort->getInfo('redirect_url');
+                $antwort->cancel();
+                if (!\is_string($ziel) || '' === $ziel) {
+                    throw SeitenabrufFehlgeschlagen::httpStatus($status);
+                }
+                if ($weiterleitungen >= self::MAX_WEITERLEITUNGEN) {
+                    throw SeitenabrufFehlgeschlagen::zuVieleWeiterleitungen();
+                }
+                if (!HttpUrl::istGueltig($ziel)) {
+                    throw SeitenabrufFehlgeschlagen::nichtErlaubt();
+                }
+                $url = $ziel;
+
+                continue;
+            }
+
+            if ($status >= 400 || $status < 200) {
+                $antwort->cancel();
+
+                throw SeitenabrufFehlgeschlagen::httpStatus($status);
+            }
+
+            return $this->lesen($antwort, $start);
+        }
+    }
+
+    /**
+     * @throws TransportExceptionInterface
+     */
+    private function lesen(ResponseInterface $antwort, int $start): AbgerufeneSeite
+    {
+        $header = $antwort->getHeaders(false);
+        $contentType = $header['content-type'][0] ?? '';
+        $inhaltstyp = strtolower(trim(explode(';', $contentType, 2)[0]));
+        if (!\in_array($inhaltstyp, self::INHALTSTYPEN, true)) {
+            $antwort->cancel();
+
+            throw SeitenabrufFehlgeschlagen::keineWebseite(mb_substr($inhaltstyp, 0, 100));
+        }
+        if ((int) ($header['content-length'][0] ?? 0) > self::MAX_BYTES) {
+            $antwort->cancel();
+
+            throw SeitenabrufFehlgeschlagen::zuGross(self::MAX_BYTES);
+        }
+
+        $inhalt = '';
+        foreach ($this->client->stream($antwort, self::restzeit($start)) as $teil) {
+            $inhalt .= $teil->getContent();
+            if (\strlen($inhalt) > self::MAX_BYTES) {
+                $antwort->cancel();
+
+                throw SeitenabrufFehlgeschlagen::zuGross(self::MAX_BYTES);
+            }
+            self::restzeit($start);
+        }
+
+        $zeichensatz = 1 === preg_match('/charset\s*=\s*["\']?([\w.:-]+)/i', $contentType, $treffer) ? strtolower($treffer[1]) : null;
+
+        return new AbgerufeneSeite($inhalt, $inhaltstyp, $zeichensatz);
+    }
+
+    /**
+     * Sekunden, die von den 10 s noch übrig sind.
+     *
+     * @throws SeitenabrufFehlgeschlagen wenn sie verbraucht sind
+     */
+    private static function restzeit(int $start): float
+    {
+        $rest = self::MAX_SEKUNDEN - (hrtime(true) - $start) / 1e9;
+        if ($rest <= 0.0) {
+            throw SeitenabrufFehlgeschlagen::zeitUeberschritten(self::MAX_SEKUNDEN);
+        }
+
+        return $rest;
+    }
+}
