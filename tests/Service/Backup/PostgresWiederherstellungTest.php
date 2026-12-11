@@ -103,8 +103,9 @@ final class PostgresWiederherstellungTest extends KernelTestCase
 
             $this->konsole(['command' => 'doctrine:migrations:migrate']);
             self::assertContains(self::MIGRATION_SESSIONS, $this->migrationsversionen());
-            $validierung = $this->konsole(['command' => 'doctrine:schema:validate']);
-            self::assertStringContainsString('in sync', $validierung);
+            // Exit-Code 0 nur, wenn Mapping und Datenbank „in sync“ sind (konsole() prüft ihn). Auf
+            // die Ausgabe ist kein Verlass: phpunit.dist.xml setzt SHELL_VERBOSITY=-1.
+            $this->konsole(['command' => 'doctrine:schema:validate']);
         } finally {
             $this->konsole(['command' => 'doctrine:migrations:migrate', '--allow-no-migration' => true]);
         }
