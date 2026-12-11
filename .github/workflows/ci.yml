@@ -413,7 +413,17 @@ jobs:
             test ! -e vendor/phpunit && test ! -e tests && test ! -e .env.local
             if command -v composer; then exit 1; fi
             test "$(stat -c %U src)" = root && test "$(stat -c %U var)" = www-data
+            # Klein gehalten (#131): kein Git, keine -dev-Pakete der Erweiterungen, die Erweiterungen laufen
+            if command -v git; then exit 1; fi
+            for paket in libicu-dev libpq-dev libzip-dev; do
+              if dpkg -s "$paket" >/dev/null 2>&1; then exit 1; fi
+            done
+            php -m > /tmp/module.txt
+            for modul in intl pcntl pdo_pgsql zip; do grep -qx "$modul" /tmp/module.txt; done
+            pg_dump --version
           '
+          # Größe des Images (unkomprimiert) fürs Protokoll
+          docker image inspect -f '{{.Size}}' jobfinder:ci | awk '{ printf "Image: %.0f MB\n", $1 / 1000000 }'
           docker run --rm -u www-data jobfinder:ci bin/console about | tee about.txt
           grep -E 'Environment +prod' about.txt
           grep -E 'Debug +false' about.txt

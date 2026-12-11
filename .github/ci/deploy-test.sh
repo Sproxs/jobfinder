@@ -146,8 +146,6 @@ for _ in $(seq 1 120); do
   sleep 0.5
 done
 export DEPLOY_PRUEF_CA="$SERVER/caddy-root.crt"
-# Anmeldeseite alle 0,5 s statt alle 5 s abfragen (36 Versuche, also bis zu 18 s); auf dem Server bleibt es bei 5 s
-export DEPLOY_PRUEF_ABSTAND=0.5
 pruefe "erster Start läuft mit alt" laeuft_mit alt
 sql "INSERT INTO einstellung (schluessel, wert) VALUES ('ci_deploy', 'start')"
 compose exec -T -u www-data app bin/console app:backup >/dev/null
@@ -184,10 +182,14 @@ pruefe "der älteste ist weg" bash -c '! grep -qx "$1" <<<"$2"' _ "$aeltester" "
 pruefe "läuft mit neu" laeuft_mit neu
 
 echo '── Ein Fehler bricht ab, der Stand bleibt'
-if deploy gibt-es-nicht; then
+# Das Image zieht deploy.sh während des Dumps im Hintergrund; den Fehler meldet trotzdem Schritt 2
+if ausgabe=$(deploy gibt-es-nicht 2>&1); then
+  printf '%s\n' "$ausgabe"
   echo 'FEHL deploy.sh mit unbekanntem Tag endet ohne Fehler' >&2
   exit 1
 fi
+printf '%s\n' "$ausgabe"
+pruefe "Abbruch im Schritt 2 (Image ziehen)" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
 pruefe "läuft weiter mit neu" laeuft_mit neu
 pruefe "Tag neu bleibt in .env.local" tag_in_env neu
 if "$SERVER/deploy.sh" 'neu; true'; then

@@ -365,10 +365,10 @@ Nach jedem Merge auf `main` rollt der Workflow „Deployment“ (`.github/workfl
 `deploy.sh <tag>` bricht beim ersten Fehler ab, dann ist der Workflow rot:
 
 1. Dump der Datenbank nach `/backups/vor-deploy-<Datum>-<Uhrzeit>.dump` (Volume `backups`, erstellt im Container `db`). Die letzten 3 bleiben. Die wöchentlichen Backups (`jobfinder-*.dump`), ihr Aufräumen und der Drive-Spiegel sehen diese Dateien nicht.
-2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen
+2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen; es lädt schon während des Dumps im Hintergrund, ein Fehler bricht trotzdem erst hier ab
 3. Migrations mit dem neuen Image (`compose run`), während der alte Stand noch läuft. Scheitert eine, bleibt alles beim alten
 4. `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, `app`, `worker` und `scheduler` neu starten und prüfen, dass sie mit dem neuen Image laufen
-5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen (bis zu 3 Minuten)
+5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen, alle 0,5 s, höchstens 3 Minuten lang
 
 Die Statusseite zeigt unter „Version“ den laufenden Image-Tag und den Commit, aus dem das Image gebaut wurde (mit Link).
 

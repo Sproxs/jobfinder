@@ -14,13 +14,13 @@
 #   1. Dump der Datenbank nach /backups/vor-deploy-<Datum>-<Uhrzeit>.dump (Volume backups),
 #      die letzten 3 bleiben. Die wöchentlichen Backups und der Drive-Spiegel sehen nur
 #      jobfinder-*.dump und bleiben davon unberührt.
-#   2. Image <image>:<tag> ziehen
+#   2. Image <image>:<tag> ziehen (lädt schon während des Dumps im Hintergrund)
 #   3. Migrations mit dem neuen Image
 #   4. Tag in .env.local schreiben (JOBFINDER_IMAGE_TAG), app, worker und scheduler neu starten
-#   5. https://<JOBFINDER_DOMAIN>/anmelden prüfen (über 127.0.0.1, ohne Umweg über DNS)
+#   5. https://<JOBFINDER_DOMAIN>/anmelden prüfen (über 127.0.0.1, ohne Umweg über DNS),
+#      alle 0,5 s, höchstens 3 Minuten lang
 #
-# Nur für die CI: DEPLOY_PRUEF_CA=<Datei> nimmt für Schritt 5 diese CA (Caddy mit local_certs),
-# DEPLOY_PRUEF_ABSTAND=<Sekunden> wartet in Schritt 5 so lange statt 5 s zwischen den 36 Versuchen.
+# Nur für die CI: DEPLOY_PRUEF_CA=<Datei> nimmt für Schritt 5 diese CA (Caddy mit local_certs).
 
 set -Eeuo pipefail
 
@@ -40,6 +40,11 @@ ok() { printf '  ✓ %s\n' "$1"; }
 abbruch() {
   local code="$1"
   trap - ERR
+  # Ein noch laufendes Ziehen im Hintergrund (Schritt 2) nicht weiterlaufen lassen
+  if [[ -n "${PULL_PID:-}" ]]; then
+    kill "$PULL_PID" 2>/dev/null || true
+  fi
+  rm -f "${PULL_LOG:-}"
   printf '\n✗ Deployment abgebrochen im Schritt „%s“ (Exit-Code %s).\n' "$AKTUELLER_SCHRITT" "$code" >&2
   printf '  Bis einschließlich Schritt 3 läuft der vorherige Stand unverändert weiter.\n' >&2
   exit "$code"
@@ -97,6 +102,17 @@ flock -w 600 9 || fehler "Ein anderes Deployment läuft seit über 10 Minuten; a
 
 printf 'Deployment von %s:%s (bisher: %s) in %s\n' "$IMAGE" "$TAG" "${VORHER:-main}" "$APP_DIR"
 
+# Schritt 2 beginnt schon hier im Hintergrund: Auf dem Server dauert das Ziehen meist länger als der
+# Dump, und beides braucht das andere nicht (PO-Entscheidung vom 11.12.2026, #131). Ein Wert aus der
+# Umgebung geht bei Compose dem aus .env.local vor.
+PULL_LOG=$(mktemp)
+# Ohne die ERR-Falle und mit exec: Einen Fehler meldet Schritt 2, und PULL_PID ist docker selbst.
+(
+  trap - ERR
+  JOBFINDER_IMAGE_TAG="$TAG" exec docker compose pull --quiet app worker scheduler
+) >"$PULL_LOG" 2>&1 &
+PULL_PID=$!
+
 # ── 1 ──────────────────────────────────────────────────────────────────────
 schritt "1/5 Dump vor dem Deploy"
 compose up -d --wait --wait-timeout 120 db
@@ -118,8 +134,14 @@ ok "/backups/$DUMP (die letzten $DUMPS_BEHALTEN bleiben)"
 
 # ── 2 ──────────────────────────────────────────────────────────────────────
 schritt "2/5 Image ziehen"
-# Ein Wert aus der Umgebung geht bei Compose dem aus .env.local vor
-JOBFINDER_IMAGE_TAG="$TAG" compose pull --quiet app worker scheduler
+pull_code=0
+wait "$PULL_PID" || pull_code=$?
+PULL_PID=
+if (( pull_code != 0 )); then
+  cat "$PULL_LOG" >&2
+fi
+rm -f "$PULL_LOG"
+(( pull_code == 0 )) || fehler "$IMAGE:$TAG ließ sich nicht ziehen (Exit-Code $pull_code, Ausgabe oben)."
 ok "$IMAGE:$TAG"
 
 # ── 3 ──────────────────────────────────────────────────────────────────────
@@ -145,20 +167,25 @@ done
 
 # ── 5 ──────────────────────────────────────────────────────────────────────
 schritt "5/5 Anmeldeseite prüfen"
-curl_optionen=(-fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1")
+curl_optionen=(-fsS --resolve "$DOMAIN:443:127.0.0.1")
 if [[ -n "${DEPLOY_PRUEF_CA:-}" ]]; then
   curl_optionen+=(--cacert "$DEPLOY_PRUEF_CA")
 fi
-for versuch in $(seq 1 36); do
+# Alle 0,5 s statt alle 5 s (PO-Entscheidung vom 11.12.2026, #131), mit einer festen Frist von
+# 3 Minuten statt einer Zahl von Versuchen: Ein Versuch darf nur so lange dauern, wie von der Frist
+# noch übrig ist (höchstens 10 s), die Prüfung endet also spätestens nach 3 Minuten.
+frist=$((SECONDS + 180))
+while (( SECONDS < frist )); do
+  rest=$((frist - SECONDS))
   # Erst die ganze Seite lesen, dann suchen: Bei `curl | grep -q` hört grep beim Treffer auf,
   # curl scheitert am Rest (Exit 23) und pipefail wertet den Versuch als Fehlschlag (#105)
-  if seite=$(curl "${curl_optionen[@]}" "https://$DOMAIN/anmelden" 2>/dev/null) \
+  if seite=$(curl "${curl_optionen[@]}" --max-time "$(( rest < 10 ? rest : 10 ))" "https://$DOMAIN/anmelden" 2>/dev/null) \
     && grep -q '<h1>Jobfinder</h1>' <<<"$seite"; then
     ok "https://$DOMAIN/anmelden antwortet"
     printf '\n✓ Deployment von %s fertig.\n' "$TAG"
     exit 0
   fi
-  (( versuch == 36 )) || sleep "${DEPLOY_PRUEF_ABSTAND:-5}"
+  sleep 0.5
 done
 compose logs --tail 30 app caddy >&2 || true
 fehler "https://$DOMAIN/anmelden antwortet nach 3 Minuten nicht (Logs von app und caddy oben)."
