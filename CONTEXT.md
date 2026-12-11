@@ -27,7 +27,7 @@ Eine Stelle, die aus allen Quellen verschwunden war und innerhalb von 90 Tagen m
 _Avoid_: Repost, Duplikat
 
 **Nicht mehr ausgeschrieben**:
-Eine Stelle, zu der aktuell keine Quelle mehr eine Anzeige liefert. Beendet nicht den Bewerbungsstand.
+Eine Stelle, zu der aktuell keine Quelle mehr eine Anzeige liefert, die der Jobsuchende sehen darf. Gilt deshalb je Jobsuchendem: Eine manuelle Anzeige hält die Stelle nur für den ausgeschrieben, der sie hinzugefügt hat; für andere zählen nur die Anzeigen anderer Quellen. Beendet nicht den Bewerbungsstand.
 _Avoid_: inaktiv, gelöscht, abgelaufen
 
 **Vermittlerstelle**:
@@ -69,7 +69,7 @@ Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn er irgendwo in Tit
 _Avoid_: Suchbegriff, Tag, Stichwort
 
 **Sichtung**:
-Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; gesichtet werden nur Stellen, die er sehen darf, also nicht solche, deren aktive Anzeigen alle manuelle Anzeigen anderer sind (mindestens eine). Eine bestehende Sichtung einer solchen Stelle fällt beim nächsten Sichten weg, außer der Treffer steht ab „Interessant“. Eine Stelle ganz ohne aktive Anzeige ist nicht mehr ausgeschrieben; ihre Sichtungen bleiben. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle noch ausgeschriebenen Stellen und für alle Treffer ab „Interessant“ neu berechnet.
+Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; gesichtet werden nur Stellen, die er sehen darf, also nicht solche, deren aktive Anzeigen alle manuelle Anzeigen anderer sind (mindestens eine). Eine bestehende Sichtung einer solchen Stelle fällt beim nächsten neuen Sichten weg, außer der Treffer steht ab „Interessant“. Weil die Stelle für ihn zugleich nicht mehr ausgeschrieben ist und Treffer bei „Neu“ an nicht mehr ausgeschriebenen Stellen sonst bleiben, ist offen, wie beides zusammengeht (Konzept § 8, B4). Eine Stelle ganz ohne aktive Anzeige ist nicht mehr ausgeschrieben; ihre Sichtungen bleiben. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle Stellen, die für ihn noch ausgeschrieben sind, und für alle Treffer ab „Interessant“ neu berechnet.
 _Avoid_: Prüfung, Match, Filterergebnis
 
 **Treffer**:
