@@ -365,10 +365,10 @@ Nach jedem Merge auf `main` rollt der Workflow „Deployment“ (`.github/workfl
 `deploy.sh <tag>` bricht beim ersten Fehler ab, dann ist der Workflow rot:
 
 1. Dump der Datenbank nach `/backups/vor-deploy-<Datum>-<Uhrzeit>.dump` (Volume `backups`, erstellt im Container `db`). Die letzten 3 bleiben. Die wöchentlichen Backups (`jobfinder-*.dump`), ihr Aufräumen und der Drive-Spiegel sehen diese Dateien nicht.
-2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen
+2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen; es lädt schon während des Dumps im Hintergrund, ein Fehler bricht trotzdem erst hier ab
 3. Migrations mit dem neuen Image (`compose run`), während der alte Stand noch läuft. Scheitert eine, bleibt alles beim alten
 4. `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, `app`, `worker` und `scheduler` neu starten und prüfen, dass sie mit dem neuen Image laufen
-5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen (bis zu 3 Minuten)
+5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen, alle 0,5 s, höchstens 3 Minuten lang
 
 Die Statusseite zeigt unter „Version“ den laufenden Image-Tag und den Commit, aus dem das Image gebaut wurde (mit Link).
 
@@ -418,15 +418,15 @@ Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Cad
 docker compose exec -u www-data app composer check
 ```
 
-Die Tests legen beim Start die Test-Datenbank (`jobfinder_test`) an und migrieren sie; jeder Test leert die Tabellen vorher.
+Die Tests laufen parallel mit ParaTest, ein Prozess je CPU-Kern. Jeder Prozess legt beim Start seine eigene Test-Datenbank (`jobfinder_test1`, `jobfinder_test2`, …) an und migriert sie; jeder Test leert die Tabellen vorher. Ein einzelner Lauf mit `vendor/bin/phpunit` nutzt `jobfinder_test` (`composer test:db` legt sie an).
 
 `composer check` führt nacheinander aus:
 
-- `composer test`: PHPUnit
+- `composer test`: PHPUnit, parallel mit ParaTest
 - `composer phpstan`: PHPStan, Level max, mit Symfony- und Doctrine-Extension
 - `composer cs`: PHP-CS-Fixer mit `@Symfony` (nur prüfen; beheben mit `composer cs:fix`)
 
-Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` direkt auf dem Runner aus (PHP 8.5 mit Postgres-Service). Im gebauten Docker-Compose-Setup läuft `composer check` nur bei Push auf `main`; auf PRs prüft der Smoke-Test dort nur Start, Migrationen, Worker, Anmeldeseite und Backup, `composer check` kommt allein aus dem Runner-Job. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).
+Die CI (`.github/workflows/ci.yml`) prüft auf jedem PR und auf `main` direkt auf dem Runner, in zwei parallelen Jobs: „PHPUnit (parallel)“ (PHP 8.5, Postgres im Arbeitsspeicher) und „PHPStan, PHP-CS-Fixer, ShellCheck“. Im gebauten Docker-Compose-Setup läuft `composer check` nur bei Push auf `main`; auf PRs prüft der Smoke-Test dort Start, Migrationen, Worker (auch, dass sie beim Stoppen nicht 10 s hängen), Anmeldeseite und Backup. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).
 
 ### Cloud-Sitzungen
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Geocoding;
 
+use App\Service\Warten;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
@@ -34,7 +35,7 @@ final class Drossel
      */
     public function warteAufFreigabe(): ?float
     {
-        $jetzt = self::sekunden($this->uhr->now());
+        $jetzt = Warten::sekunden($this->uhr);
         $zeitpunkt = $this->speicher->reserviere($jetzt, self::ABSTAND_SEKUNDEN, $jetzt + self::HOECHSTWARTEZEIT_SEKUNDEN);
         if (null === $zeitpunkt) {
             return null;
@@ -42,15 +43,9 @@ final class Drossel
 
         // Auf Mikrosekunden runden: die Differenz zweier Unix-Zeitpunkte hinterlässt Reste.
         $rest = round(max(0.0, $zeitpunkt - $jetzt), 6);
-        if ($rest > 0) {
-            $this->uhr->sleep($rest);
-        }
+        // Auch wenn ein Signal den Schlaf unterbricht, erst zum reservierten Zeitpunkt anfragen.
+        Warten::bis($this->uhr, $zeitpunkt);
 
         return $rest;
-    }
-
-    private static function sekunden(\DateTimeImmutable $zeitpunkt): float
-    {
-        return (float) $zeitpunkt->format('U.u');
     }
 }

@@ -50,7 +50,8 @@ final class PostgresDatenbankdumpTest extends KernelTestCase
 
         [$datenbank, $umgebung] = PostgresDatenbankdump::verbindungsdaten(self::getContainer()->get(Connection::class)->getParams());
 
-        self::assertStringEndsWith('_test', $datenbank);
+        // Unter ParaTest hat jeder Prozess eine eigene Testdatenbank mit TEST_TOKEN als Suffix (doctrine.yaml)
+        self::assertStringEndsWith('_test'.(getenv('TEST_TOKEN') ?: ''), $datenbank);
         self::assertArrayHasKey('PGHOST', $umgebung);
         self::assertArrayHasKey('PGUSER', $umgebung);
         self::assertArrayHasKey('PGPASSWORD', $umgebung);
