@@ -190,7 +190,13 @@ final class PostgresWiederherstellungTest extends KernelTestCase
      */
     private function migrationsversionen(): array
     {
-        return array_map(\strval(...), $this->verbindung()->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
+        $versionen = [];
+        foreach ($this->verbindung()->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version') as $version) {
+            self::assertIsString($version);
+            $versionen[] = $version;
+        }
+
+        return $versionen;
     }
 
     private function sichern(): string
