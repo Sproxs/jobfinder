@@ -43,7 +43,7 @@ final class GeocodeCommand extends Command
         $io->warning(\sprintf(
             '%s: unbekannt (%s)',
             $ort,
-            $ergebnis->istFehler ? 'Nominatim nicht erreichbar oder Antwort unerwartet, wird nicht gecacht' : 'kein Treffer',
+            $ergebnis->istFehler ? 'Nominatim nicht erreichbar, Antwort unerwartet oder keine Freigabe der Drossel, wird nicht gecacht' : 'kein Treffer',
         ));
 
         return Command::FAILURE;
