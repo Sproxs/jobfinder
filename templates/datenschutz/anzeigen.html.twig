@@ -36,7 +36,7 @@
                 <li><strong>Suchprofile:</strong> Suchbegriffe, Ausschlüsse, Umkreis, Remote-Wunsch und Mindestgehalt.</li>
                 <li><strong>Treffer:</strong> passende Stellen mit Bewerbungsstand, dem Verlauf aller Änderungen daran und eigenen Notizen.</li>
                 <li id="api-key"><strong>Anthropic-API-Key:</strong> Wer Treffer bewerten lassen will, hinterlegt in den Einstellungen seinen eigenen API-Key für sein Anthropic-Konto. Die App speichert ihn nur verschlüsselt und zeigt ihn nie wieder an, nur wann er hinterlegt wurde und seine letzten 4 Zeichen. Dazu kommen das eigene Tageslimit und die Zahl der Calls mit den verbrauchten Tokens je Tag.</li>
-                <li><strong>Session-Cookie und Sitzung:</strong> Nach der Anmeldung setzt die App ein Cookie, das die Sitzung erkennt. Es ist technisch notwendig und gilt, bis du den Browser schließt. Zur Sitzung speichert die App in ihrer Datenbank, wer angemeldet ist, mit den Angaben deines Kontos (unter anderem E-Mail-Adresse und Wohnort samt Koordinaten, ohne Passwort und API-Key). Es gibt kein Tracking, keine Werbung und keine Analyse-Dienste.</li>
+                <li><strong>Session-Cookie und Sitzung:</strong> Die App setzt schon vor der Anmeldung ein Cookie, das die Sitzung erkennt, etwa wenn sie zur Anmeldung weiterleitet. Es ist technisch notwendig und gilt, bis du den Browser schließt. Zur Sitzung speichert die App in ihrer Datenbank, wer angemeldet ist, mit den Angaben deines Kontos (unter anderem E-Mail-Adresse und Wohnort samt Koordinaten, ohne Passwort und API-Key). Es gibt kein Tracking, keine Werbung und keine Analyse-Dienste.</li>
                 <li><strong>Anmeldeversuche:</strong> Um das Erraten von Passwörtern zu bremsen, merkt sich die App für eine Minute, wie oft mit einer E-Mail-Adresse und IP-Adresse eine Anmeldung fehlgeschlagen ist.</li>
                 <li><strong>Zugriffsprotokolle:</strong> Der Webserver protokolliert Aufrufe mit IP-Adresse, Zeitpunkt und aufgerufener Adresse. Die Protokolle liegen als Docker-Logs auf dem Server und werden rotiert.</li>
             </ul>
@@ -67,7 +67,7 @@
             <h2>6. Speicherdauer</h2>
             <p>Die Daten eines Kontos bleiben gespeichert, solange das Konto besteht.</p>
             <p>Backups der Datenbank: die letzten 4 wöchentlichen (auf dem Server und in Google Drive) und die letzten 3 vor einem Deploy (nur auf dem Server). Ältere Backups werden automatisch gelöscht.</p>
-            <p>Sitzungen: bis 14 Tage nach der letzten Anfrage, danach werden sie automatisch gelöscht; beim Abmelden sofort. Sitzungen sind in keinem Backup enthalten.</p>
+            <p>Sitzungen nach der Anmeldung: bis 14 Tage nach der letzten Anfrage, danach werden sie automatisch gelöscht; beim Abmelden sofort. Sitzungen ohne Anmeldung, auch nach einem gescheiterten Anmeldeversuch: bis 24 Minuten nach der letzten Anfrage, danach werden sie ebenfalls automatisch gelöscht. Sitzungen sind in keinem Backup enthalten.</p>
             <p>Die Zugriffsprotokolle werden rotiert: höchstens 3 Dateien zu je 10 MB pro Dienst, ältere Einträge werden überschrieben.</p>
         </section>
 

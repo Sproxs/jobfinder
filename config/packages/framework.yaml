@@ -14,11 +14,10 @@ framework:
     # Neustart von `app` (Deployment) übersteht (#141). Handler: config/services.yaml.
     session:
         handler_id: Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler
-        # 14 Tage ohne Anfrage, danach ist die Session abgelaufen. Jede Anfrage mit Session
-        # verlängert sie (PdoSessionHandler::updateTimestamp).
-        # Derselbe Wert steht als `ttl` am Handler (config/services.yaml), damit er nicht vom
-        # php.ini-Wert abhängt.
-        gc_maxlifetime: '%jobfinder.session_lebensdauer%'
+        # Die Lebensdauer setzt der Handler über `ttl` (config/services.yaml): 14 Tage ohne Anfrage
+        # nach erfolgreicher Anmeldung, sonst 24 Minuten (App\Security\SessionLebensdauer). Jede
+        # Anfrage mit Session verlängert sie (PdoSessionHandler::updateTimestamp). gc_maxlifetime
+        # nutzt der PdoSessionHandler nicht, er löscht nach dem gespeicherten Ablaufzeitpunkt.
         # Abgelaufene Sessions löscht PHP bei 1 von 100 Session-Starts (PdoSessionHandler::close),
         # dazu stündlich der Scheduler (App\Message\SessionsAufraeumen), auch ohne Anfragen.
         gc_probability: 1
