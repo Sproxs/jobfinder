@@ -21,6 +21,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 /**
  * „Stelle per URL“ (Konzept § 4.3 „Manuell“): Seite abrufen, lesbaren Text daraus machen und damit vorausfüllen wie
@@ -36,9 +38,11 @@ final class UrlVorausfuellenTest extends KernelTestCase
 
     private LlmAnbieterAttrappe $anbieter;
     private MockClock $uhr;
+    private RateLimiterFactory $limiter;
 
     protected function setUp(): void
     {
+        $this->limiter = new RateLimiterFactory(['id' => 'url_abruf', 'policy' => 'fixed_window', 'limit' => UrlVorausfuellen::ABRUFE_PRO_STUNDE, 'interval' => '1 hour'], new InMemoryStorage());
         $this->uhr = new MockClock(new \DateTimeImmutable('2026-12-10 14:00:00', new \DateTimeZone('Europe/Berlin')));
         $this->anbieter = new LlmAnbieterAttrappe(daten: [
             'firma' => 'Beispiel Software GmbH',
@@ -161,6 +165,51 @@ final class UrlVorausfuellenTest extends KernelTestCase
         self::assertSame(trim($text), $ergebnis->angaben->beschreibung);
     }
 
+    public function testHoechstensDreissigAbrufeProStundeJeJobsuchendem(): void
+    {
+        self::assertSame(30, UrlVorausfuellen::ABRUFE_PRO_STUNDE);
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $abruf = SeitenabrufAttrappe::mitFixture('karriereseite.html');
+
+        for ($i = 0; $i < UrlVorausfuellen::ABRUFE_PRO_STUNDE; ++$i) {
+            $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
+        }
+
+        try {
+            $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
+            self::fail('Der 31. Abruf in einer Stunde hätte gedrosselt werden müssen.');
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            self::assertMatchesRegularExpression('/^Höchstens 30 Links pro Stunde ruft der Jobfinder für dich ab; der nächste geht ab \d\d:\d\d Uhr\.$/', $e->getMessage());
+        }
+        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_STUNDE, $abruf->urls, 'der gedrosselte Link wird nicht abgerufen');
+
+        // Die Drosselung gilt je Jobsuchendem.
+        $this->urlVorausfuellen($abruf)->vorausfuellen($bert, self::URL);
+        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_STUNDE + 1, $abruf->urls);
+    }
+
+    public function testAuchGescheiterteAbrufeZaehlen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $abruf = SeitenabrufAttrappe::mitFehler(SeitenabrufFehlgeschlagen::httpStatus(404));
+
+        for ($i = 0; $i < UrlVorausfuellen::ABRUFE_PRO_STUNDE; ++$i) {
+            try {
+                $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
+            } catch (SeitenabrufFehlgeschlagen) {
+            }
+        }
+
+        try {
+            $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
+            self::fail('Der 31. Abruf in einer Stunde hätte gedrosselt werden müssen.');
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            self::assertStringStartsWith('Höchstens 30 Links pro Stunde', $e->getMessage());
+        }
+        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_STUNDE, $abruf->urls);
+    }
+
     private function urlVorausfuellen(SeitenabrufAttrappe $abruf): UrlVorausfuellen
     {
         return new UrlVorausfuellen(
@@ -170,6 +219,7 @@ final class UrlVorausfuellenTest extends KernelTestCase
                 self::getContainer()->get(Prompts::class),
                 new NullLogger(),
             ),
+            $this->limiter,
         );
     }
 

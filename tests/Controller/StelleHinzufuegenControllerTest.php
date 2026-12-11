@@ -19,6 +19,7 @@ use App\Service\Llm\LlmFehlergrund;
 use App\Service\StelleHinzufuegen\HttpSeitenabruf;
 use App\Service\StelleHinzufuegen\Seitenabruf;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Service\StelleHinzufuegen\UrlVorausfuellen;
 use App\Tests\AsyncNachrichten;
 use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
@@ -35,6 +36,7 @@ use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * Seite „Stelle hinzufügen“ (Konzept § 4.3 „Manuell“, § 4.7 Punkt 4): Text oder Link → „Vorausfüllen“ → Formular →
@@ -476,6 +478,25 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
             self::assertStringContainsString('Diese Adresse ruft der Jobfinder nicht ab', $crawler->filter('#link-fehler')->text(), $link);
         }
         self::assertSame(0, $anfragen);
+    }
+
+    public function testIstDieDrosselungErreichtSagtDieSeiteDasUndRuftNichtsAb(): void
+    {
+        $anna = $this->anmelden('anna@example.org', mitKey: true);
+        /** @var RateLimiterFactoryInterface $limiter */
+        $limiter = self::getContainer()->get('limiter.url_abruf');
+        $limiter->create('jobsuchender-'.$anna->getId())->consume(UrlVorausfuellen::ABRUFE_PRO_STUNDE);
+
+        $crawler = $this->perLink(self::LINK);
+
+        self::assertResponseStatusCodeSame(422);
+        $fehler = $crawler->filter('#link-fehler');
+        self::assertStringContainsString('Höchstens 30 Links pro Stunde', $fehler->text());
+        self::assertSame('#text', $fehler->filter('a')->attr('href'), 'Einfügen als Text geht weiter');
+        self::assertSame(self::LINK, $this->feld($crawler, 'url'));
+        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
+        self::assertSame([], $this->seitenabruf->urls);
+        self::assertSame([], $this->anbieter->anfragen);
     }
 
     public function testDerServerRuftSeitenNurAbgesichertAb(): void
