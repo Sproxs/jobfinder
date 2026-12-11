@@ -418,15 +418,15 @@ Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Cad
 docker compose exec -u www-data app composer check
 ```
 
-Die Tests legen beim Start die Test-Datenbank (`jobfinder_test`) an und migrieren sie; jeder Test leert die Tabellen vorher.
+Die Tests laufen parallel mit ParaTest, ein Prozess je CPU-Kern. Jeder Prozess legt beim Start seine eigene Test-Datenbank (`jobfinder_test1`, `jobfinder_test2`, …) an und migriert sie; jeder Test leert die Tabellen vorher. Ein einzelner Lauf mit `vendor/bin/phpunit` nutzt `jobfinder_test` (`composer test:db` legt sie an).
 
 `composer check` führt nacheinander aus:
 
-- `composer test`: PHPUnit
+- `composer test`: PHPUnit, parallel mit ParaTest
 - `composer phpstan`: PHPStan, Level max, mit Symfony- und Doctrine-Extension
 - `composer cs`: PHP-CS-Fixer mit `@Symfony` (nur prüfen; beheben mit `composer cs:fix`)
 
-Die CI (`.github/workflows/ci.yml`) führt `composer check` auf jedem PR und auf `main` direkt auf dem Runner aus (PHP 8.5 mit Postgres-Service). Im gebauten Docker-Compose-Setup läuft `composer check` nur bei Push auf `main`; auf PRs prüft der Smoke-Test dort nur Start, Migrationen, Worker, Anmeldeseite und Backup, `composer check` kommt allein aus dem Runner-Job. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).
+Die CI (`.github/workflows/ci.yml`) prüft auf jedem PR und auf `main` direkt auf dem Runner, in zwei parallelen Jobs: „PHPUnit (parallel)“ (PHP 8.5, Postgres im Arbeitsspeicher) und „PHPStan, PHP-CS-Fixer, ShellCheck“. Im gebauten Docker-Compose-Setup läuft `composer check` nur bei Push auf `main`; auf PRs prüft der Smoke-Test dort Start, Migrationen, Worker (auch, dass sie beim Stoppen nicht 10 s hängen), Anmeldeseite und Backup. Außerdem baut sie das Produktions-Image, startet `compose.prod.yaml` mit Caddy (interne CA) und prüft die Anmeldeseite per HTTPS sowie Worker und Scheduler. Auf `main` pusht sie das Image danach in die Registry (siehe „Produktion“).
 
 ### Cloud-Sitzungen
 
