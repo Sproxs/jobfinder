@@ -18,6 +18,7 @@ use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Service\Trefferliste\Trefferzeile;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -33,6 +34,7 @@ final class TrefferlisteControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use LlmBauen;
 
     private const string TAG1 = '2026-11-27 09:00:00';
     private const string TAG2 = '2026-11-28 09:00:00';
@@ -607,11 +609,143 @@ final class TrefferlisteControllerTest extends WebTestCase
         self::assertCount(0, $this->client->request('GET', '/')->filter('#kandidatenprofil-geaendert'));
     }
 
-    private function anmelden(string $email): Jobsuchender
+    public function testOhneApiKeyStattNochNichtBewertetDerHinweisMitLinkZuDenEinstellungen(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+
+        $hinweis = $treffer->filter('.treffer-score');
+        self::assertSame('Bewertung aus: kein API-Key hinterlegt', trim($hinweis->text()));
+        self::assertSame('a', $hinweis->nodeName());
+        self::assertSame('/einstellungen', $hinweis->attr('href'));
+        self::assertStringNotContainsString('noch nicht bewertet', $treffer->text());
+    }
+
+    public function testMitUngueltigemApiKeyDerHinweisApiKeyUngueltig(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG2));
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+
+        $hinweis = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId().' .treffer-score');
+
+        self::assertSame('Bewertung aus: API-Key ungültig', trim($hinweis->text()));
+        self::assertSame('/einstellungen', $hinweis->attr('href'));
+    }
+
+    public function testEinNichtEntschluesselbarerKeyGiltWieEinUngueltiger(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->apiKeyNichtEntschluesselbar($anna, self::TAG1);
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
+
+        $hinweis = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId().' .treffer-score');
+
+        self::assertSame('Bewertung aus: API-Key ungültig', trim($hinweis->text()));
+    }
+
+    public function testVorhandeneBewertungenBleibenOhneUndMitUngueltigemKeySichtbar(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $bewertet = $this->trefferAnlegen($anna, $this->stelleAnlegen('Bewertet'), self::TAG2);
+        $this->bewertungAnlegen($bewertet, 81, self::TAG2, 'Passt gut.', ['tech_stack' => ['Symfony']]);
+        $unbewertet = $this->trefferAnlegen($anna, $this->stelleAnlegen('Unbewertet'), self::TAG3);
+
+        foreach (['ohne Key', 'mit ungültigem Key', 'mit nicht entschlüsselbarem Key'] as $fall) {
+            if ('mit ungültigem Key' === $fall) {
+                $this->apiKeyHinterlegen($anna);
+                $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
+            } elseif ('mit nicht entschlüsselbarem Key' === $fall) {
+                $this->apiKeyNichtEntschluesselbar($anna);
+            }
+            $crawler = $this->client->request('GET', '/');
+
+            $treffer = $crawler->filter('#treffer-'.$bewertet->getId());
+            self::assertSame('Score 81', trim($treffer->filter('.treffer-score')->text()), $fall);
+            self::assertSame('Passt gut.', trim($treffer->filter('.treffer-begruendung')->text()), $fall);
+            self::assertSame('Symfony', trim($treffer->filter('.treffer-tech-stack')->text()), $fall);
+            self::assertStringStartsWith('Bewertung aus:', trim($crawler->filter('#treffer-'.$unbewertet->getId().' .treffer-score')->text()), $fall);
+        }
+    }
+
+    public function testOhneGueltigenKeyKeinHinweisAufEinGeaendertesKandidatenprofil(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->kandidatenprofilAnlegen($anna, self::TAG2);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Neu, alt bewertet'), self::TAG1), 60, self::TAG1);
+        self::assertCount(1, $this->client->request('GET', '/')->filter('#kandidatenprofil-geaendert'), 'mit gültigem Key');
+
+        $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('#kandidatenprofil-geaendert'), 'mit ungültigem Key');
+        self::assertNotNull($crawler->filter('#alle-neu-bewerten')->attr('disabled'));
+
+        $this->apiKeyNichtEntschluesselbar($anna);
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('#kandidatenprofil-geaendert'), 'mit nicht entschlüsselbarem Key');
+        self::assertNotNull($crawler->filter('#alle-neu-bewerten')->attr('disabled'));
+
+        $this->apiKeyEntfernen($anna);
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#kandidatenprofil-geaendert'), 'ohne Key');
+    }
+
+    public function testOhneGueltigenKeyVerlinktDerHinweisAmButtonDieEinstellungen(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->kandidatenprofilAnlegen($anna, self::TAG1);
+
+        $hinweis = $this->client->request('GET', '/')->filter('#alle-neu-bewerten-gesperrt');
+
+        self::assertStringContainsString('Kein API-Key hinterlegt', $hinweis->text());
+        self::assertSame('/einstellungen', $hinweis->filter('a')->attr('href'));
+    }
+
+    public function testAeltereTrefferBewertenNurMitGueltigemKeyUndAelterenTreffern(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->kandidatenprofilAnlegen($anna, self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Älter 1'), self::TAG1);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Älter 2'), self::TAG1, stand: Bewerbungsstand::Interessant);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Danach'), self::TAG3);
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#aeltere-treffer-bewerten'), 'ohne Key');
+
+        $this->apiKeyHinterlegen($anna, am: self::TAG2);
+        $crawler = $this->client->request('GET', '/');
+        $hinweis = $crawler->filter('#aeltere-treffer');
+        self::assertStringContainsString('2 ältere Treffer sind noch nicht bewertet', $hinweis->text());
+        $knopf = $hinweis->filter('a#aeltere-treffer-bewerten');
+        self::assertSame('ältere Treffer bewerten', trim($knopf->text()));
+        self::assertSame('/treffer/aeltere-bewerten', $knopf->attr('href'));
+        self::assertCount(1, $crawler->filter('#alle-neu-bewerten'), 'getrennt von „alle offenen neu bewerten“');
+
+        $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#aeltere-treffer-bewerten'), 'mit ungültigem Key');
+
+        $this->apiKeyNichtEntschluesselbar($anna, self::TAG2);
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#aeltere-treffer-bewerten'), 'mit nicht entschlüsselbarem Key');
+    }
+
+    public function testOhneAeltereTrefferKeinKnopf(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Nach dem Key'), self::TAG1);
+
+        self::assertCount(0, $this->client->request('GET', '/')->filter('#aeltere-treffer'));
+    }
+
+    /**
+     * Mit eigenem API-Key, hinterlegt vor allen Treffern der Tests (sonst wäre jeder Treffer ein älterer, K7).
+     */
+    private function anmelden(string $email, bool $apiKey = true): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email);
         $this->client->disableReboot();
         $this->client->loginUser($jobsuchender);
+        if ($apiKey) {
+            $this->apiKeyHinterlegen($jobsuchender);
+        }
 
         return $jobsuchender;
     }

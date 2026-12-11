@@ -1,0 +1,49 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Ältere Treffer bewerten – Jobfinder{% endblock %}
+
+{% block body %}
+    <p><a href="{{ path('startseite') }}" class="zurueck">← zur Trefferliste</a></p>
+
+    <section class="karte" id="rueckfrage-aeltere-bewerten">
+        <h1>Ältere Treffer bewerten?</h1>
+
+        {% if rueckfrage.anzahl == 0 %}
+            <p class="rueckfrage-anzahl">Es gibt keine älteren Treffer (Neu, Interessant) ohne Bewertung.</p>
+        {% else %}
+            <p class="rueckfrage-anzahl">
+                {{ rueckfrage.anzahl|number_format(0, ',', '.') }}
+                {{ rueckfrage.anzahl == 1 ? 'älterer Treffer (Neu, Interessant) ohne Bewertung wird' : 'ältere Treffer (Neu, Interessant) ohne Bewertung werden' }}
+                bewertet, mit einem LLM-Call pro Treffer.
+            </p>
+            <p class="gedaempft">Älter heißt: Sie wurden zum Treffer, bevor du deinen aktuellen API-Key hinterlegt hast, und werden deshalb nicht automatisch bewertet.</p>
+            <p class="rueckfrage-tageslimit">
+                Restliches Tageslimit heute: {{ rueckfrage.restHeute|number_format(0, ',', '.') }} von {{ rueckfrage.tageslimit|number_format(0, ',', '.') }} LLM-Calls.
+            </p>
+            {% if rueckfrage.amNaechstenTag() > 0 %}
+                <p class="hinweis warnung rueckfrage-naechster-tag">
+                    {{ rueckfrage.amNaechstenTag()|number_format(0, ',', '.') }}
+                    {{ rueckfrage.amNaechstenTag() == 1 ? 'Treffer geht' : 'Treffer gehen' }}
+                    über das restliche Tageslimit und {{ rueckfrage.amNaechstenTag() == 1 ? 'wird' : 'werden' }} am nächsten Tag nachgeholt.
+                </p>
+            {% endif %}
+        {% endif %}
+
+        {% if sperrgrund %}
+            <p class="hinweis" id="aeltere-bewerten-gesperrt">
+                {{ sperrgrund }}
+                {{ include('neu_bewerten/_sperrgrund_link.html.twig') }}
+            </p>
+        {% endif %}
+
+        <form method="post" action="{{ path('treffer_aeltere_bewerten_starten') }}" class="formular" id="aeltere-bewerten-bestaetigen">
+            <input type="hidden" name="_token" value="{{ csrf_token('aeltere-treffer-bewerten') }}">
+            <div class="aktionen">
+                <button type="submit"{{ sperrgrund or rueckfrage.anzahl == 0 ? ' disabled' }}{% if sperrgrund %} aria-describedby="aeltere-bewerten-gesperrt"{% endif %}>
+                    {{- rueckfrage.anzahl > 0 ? 'Ja, ' ~ rueckfrage.anzahl|number_format(0, ',', '.') ~ ' bewerten' : 'Bewerten' -}}
+                </button>
+                <a href="{{ path('startseite') }}">abbrechen</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

@@ -29,6 +29,8 @@
                 <h2>Bewertung</h2>
                 {% if bewertung %}
                     {{ include('detailansicht/_bewertung.html.twig', {bewertung: bewertung}) }}
+                {% elseif bewertung_aus %}
+                    <p class="hinweis warnung" id="bewertung-aus">{{ bewertung_aus }} · <a href="{{ path('einstellungen') }}">zu den Einstellungen</a></p>
                 {% else %}
                     <p class="gedaempft" id="noch-nicht-bewertet">Noch nicht bewertet.</p>
                 {% endif %}
@@ -48,9 +50,7 @@
                         <button type="submit" disabled aria-describedby="neu-bewerten-gesperrt">Neu bewerten</button>
                         <small id="neu-bewerten-gesperrt" class="gedaempft">
                             {{ neu_bewerten_sperrgrund }}
-                            {% if neu_bewerten_sperrgrund == constant('App\\Service\\Bewertung\\NeuBewerten::OHNE_KANDIDATENPROFIL') %}
-                                <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil bearbeiten</a>
-                            {% endif %}
+                            {{ include('neu_bewerten/_sperrgrund_link.html.twig', {sperrgrund: neu_bewerten_sperrgrund}) }}
                         </small>
                     {% else %}
                         <button type="submit" class="zweitrangig">Neu bewerten</button>

@@ -11,7 +11,9 @@ use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
+use App\Service\Bewertung\AeltereTreffer;
 use App\Service\Bewertung\NeuBewerten;
+use App\Service\Llm\Llm;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Trefferliste\Trefferfilter;
 use App\Service\Trefferliste\Trefferliste;
@@ -28,7 +30,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Score, Kurzbegründung und Tech-Stack der aktuellen
  * Bewertung, dem Hinweis auf ein seit Bewertungen geändertes Kandidatenprofil, dem Button „alle offenen neu bewerten“
- * (NeuBewertenController) und den Schnellaktionen „Interessant“ und „Verwerfen“.
+ * (NeuBewertenController), dem Knopf „ältere Treffer bewerten“ (AeltereTrefferController) und den Schnellaktionen
+ * „Interessant“ und „Verwerfen“. Ohne gültigen API-Key steht bei Treffern ohne Bewertung, warum nicht bewertet wird;
+ * vorhandene Bewertungen bleiben sichtbar (ADR 0006, Q5).
  * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
  */
 final class TrefferlisteController extends AbstractController
@@ -39,6 +43,8 @@ final class TrefferlisteController extends AbstractController
         private readonly SuchprofilRepository $suchprofile,
         private readonly Bewerbungsstandwechsel $wechsel,
         private readonly NeuBewerten $neuBewerten,
+        private readonly AeltereTreffer $aeltereTreffer,
+        private readonly Llm $llm,
     ) {
     }
 
@@ -48,6 +54,9 @@ final class TrefferlisteController extends AbstractController
         $suchprofile = $this->suchprofile->vonJobsuchendem($jobsuchender);
         $filter = self::filter($request->query, $suchprofile);
         $seite = $this->trefferliste->seite($jobsuchender, $filter, max(1, $request->query->getInt('seite', 1)));
+        // Ohne gültigen API-Key: Hinweis statt „noch nicht bewertet“, kein Hinweis auf ein geändertes
+        // Kandidatenprofil und kein „ältere Treffer bewerten“ (ADR 0006, K5 und Q4)
+        $bewertungAus = $this->llm->zustand($jobsuchender)->bewertungAus();
 
         return $this->render('trefferliste/liste.html.twig', [
             'seite' => $seite,
@@ -56,8 +65,10 @@ final class TrefferlisteController extends AbstractController
             'staende' => Bewerbungsstand::cases(),
             'arbeitsmodelle' => Arbeitsmodell::cases(),
             'sortierungen' => Treffersortierung::cases(),
-            'veraltete_bewertungen' => $this->trefferliste->veralteteBewertungen($jobsuchender),
+            'veraltete_bewertungen' => null === $bewertungAus ? $this->trefferliste->veralteteBewertungen($jobsuchender) : 0,
             'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrund($jobsuchender),
+            'bewertung_aus' => $bewertungAus,
+            'aeltere_treffer' => null === $bewertungAus ? $this->aeltereTreffer->anzahl($jobsuchender) : 0,
             'jobsuchender' => $jobsuchender,
         ]);
     }

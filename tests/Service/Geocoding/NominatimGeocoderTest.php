@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Service\Geocoding;
 
 use App\Service\Geocoding\Drossel;
+use App\Service\Geocoding\DrosselSpeicher;
 use App\Service\Geocoding\Geocodierung;
 use App\Service\Geocoding\NominatimGeocoder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -108,7 +111,12 @@ final class NominatimGeocoderTest extends TestCase
             MockResponse::fromFile(self::FIXTURES.'penzberg.json'),
             MockResponse::fromFile(self::FIXTURES.'plz-82377.json'),
         ];
-        $geocoder = new NominatimGeocoder(new MockHttpClient($antworten), new Drossel($uhr), new NullLogger(), self::USER_AGENT);
+        $geocoder = new NominatimGeocoder(
+            new MockHttpClient($antworten),
+            new Drossel($uhr, new DrosselSpeicherImArbeitsspeicher()),
+            new NullLogger(),
+            self::USER_AGENT,
+        );
 
         $geocoder->geocode('Penzberg');
         $geocoder->geocode('82377');
@@ -116,16 +124,137 @@ final class NominatimGeocoderTest extends TestCase
         self::assertSame('2026-11-23 12:00:01', $uhr->now()->format('Y-m-d H:i:s'));
     }
 
+    public function testZweiGeocoderMitGemeinsamemSpeicherFragenHoechstensEinmalProSekundeAn(): void
+    {
+        // Zwei Prozesse (app-Anfrage und worker): je ein eigener Geocoder mit eigener Drossel,
+        // gemeinsam ist nur der Drosselspeicher (in Produktion die Datenbank).
+        $uhr = new MockClock('2026-11-23 12:00:00');
+        $speicher = new DrosselSpeicherImArbeitsspeicher();
+        $anfragezeiten = [];
+        $client = new MockHttpClient(static function () use ($uhr, &$anfragezeiten): MockResponse {
+            $anfragezeiten[] = (float) $uhr->now()->format('U.u');
+
+            return MockResponse::fromFile(self::FIXTURES.'penzberg.json');
+        });
+        $app = new NominatimGeocoder($client, new Drossel($uhr, $speicher), new NullLogger(), self::USER_AGENT);
+        $worker = new NominatimGeocoder($client, new Drossel($uhr, $speicher), new NullLogger(), self::USER_AGENT);
+
+        $app->geocode('Penzberg');
+        $worker->geocode('82377');
+        $uhr->sleep(0.4);
+        $app->geocode('Weilheim');
+        $worker->geocode('München');
+
+        self::assertCount(4, $anfragezeiten);
+        for ($i = 1; $i < 4; ++$i) {
+            self::assertGreaterThanOrEqual(1.0, round($anfragezeiten[$i] - $anfragezeiten[$i - 1], 6));
+        }
+        self::assertSame('2026-11-23 12:00:03', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testOhneFreigabeInnerhalbDerHoechstwartezeitUnbekanntOhneAnfrage(): void
+    {
+        $uhr = new MockClock('2026-11-23 12:00:00');
+        $speicher = new DrosselSpeicherImArbeitsspeicher();
+        $jetzt = (float) $uhr->now()->format('U.u');
+        $speicher->reserviere($jetzt, Drossel::HOECHSTWARTEZEIT_SEKUNDEN + 1.0, $jetzt);
+        $client = new MockHttpClient(MockResponse::fromFile(self::FIXTURES.'penzberg.json'));
+        $geocoder = new NominatimGeocoder($client, new Drossel($uhr, $speicher), new NullLogger(), self::USER_AGENT);
+
+        $ergebnis = $geocoder->geocode('Penzberg');
+
+        self::assertEquals(Geocodierung::fehler(), $ergebnis);
+        self::assertSame(0, $client->getRequestsCount());
+        self::assertSame('2026-11-23 12:00:00', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testOhneWartenGiltDasGanzeZeitbudgetAlsTimeout(): void
+    {
+        $antwort = MockResponse::fromFile(self::FIXTURES.'penzberg.json');
+        $geocoder = $this->geocoder(new MockHttpClient($antwort));
+
+        $geocoder->geocode('Penzberg');
+
+        self::assertSame(NominatimGeocoder::ZEITBUDGET_SEKUNDEN, $antwort->getRequestOptions()['timeout'] ?? null);
+        self::assertSame(NominatimGeocoder::ZEITBUDGET_SEKUNDEN, $antwort->getRequestOptions()['max_duration'] ?? null);
+    }
+
+    public function testWartezeitAufDieDrosselGehtVomTimeoutAb(): void
+    {
+        // Wartezeit auf die Freigabe und Anfrage zusammen bleiben im bisherigen Timeout von 10 s
+        $uhr = new MockClock('2026-11-23 12:00:00');
+        $speicher = new DrosselSpeicherImArbeitsspeicher();
+        $jetzt = (float) $uhr->now()->format('U.u');
+        $speicher->reserviere($jetzt, Drossel::HOECHSTWARTEZEIT_SEKUNDEN, $jetzt);
+        $antwort = MockResponse::fromFile(self::FIXTURES.'penzberg.json');
+        $geocoder = new NominatimGeocoder(new MockHttpClient($antwort), new Drossel($uhr, $speicher), new NullLogger(), self::USER_AGENT);
+
+        $ergebnis = $geocoder->geocode('Penzberg');
+
+        self::assertTrue($ergebnis->istBekannt());
+        $rest = NominatimGeocoder::ZEITBUDGET_SEKUNDEN - Drossel::HOECHSTWARTEZEIT_SEKUNDEN;
+        self::assertSame($rest, $antwort->getRequestOptions()['timeout'] ?? null);
+        self::assertSame($rest, $antwort->getRequestOptions()['max_duration'] ?? null);
+        self::assertSame('2026-11-23 12:00:05', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testDieHoechstwartezeitLaesstDerAnfrageZeit(): void
+    {
+        self::assertGreaterThanOrEqual(5.0, NominatimGeocoder::ZEITBUDGET_SEKUNDEN - Drossel::HOECHSTWARTEZEIT_SEKUNDEN);
+        self::assertSame(10.0, NominatimGeocoder::ZEITBUDGET_SEKUNDEN);
+    }
+
+    /**
+     * @return iterable<string, array{\Exception}>
+     */
+    public static function fehlerDerReservierung(): iterable
+    {
+        yield 'Datenbank nicht erreichbar' => [new \RuntimeException('Verbindung verloren')];
+        yield 'unerwarteter Drosselstand' => [new \UnexpectedValueException('Drosselstand ohne Zahl als Zeitpunkt.')];
+    }
+
+    #[DataProvider('fehlerDerReservierung')]
+    public function testFehlerDerReservierungIstUnbekanntOhneExceptionUndOhneAnfrage(\Exception $fehler): void
+    {
+        $speicher = new class($fehler) implements DrosselSpeicher {
+            public function __construct(private readonly \Exception $fehler)
+            {
+            }
+
+            public function reserviere(float $jetzt, float $abstandSekunden, float $spaetestens): ?float
+            {
+                throw $this->fehler;
+            }
+        };
+        $logger = new BufferingLogger();
+        $client = new MockHttpClient(MockResponse::fromFile(self::FIXTURES.'penzberg.json'));
+        $geocoder = new NominatimGeocoder($client, new Drossel(new MockClock(), $speicher), $logger, self::USER_AGENT);
+
+        $ergebnis = $geocoder->geocode('Penzberg');
+
+        self::assertEquals(Geocodierung::fehler(), $ergebnis);
+        self::assertSame(0, $client->getRequestsCount());
+        $logs = $logger->cleanLogs();
+        self::assertCount(1, $logs);
+        self::assertIsArray($logs[0]);
+        [$level, $nachricht, $kontext] = $logs[0];
+        self::assertSame(LogLevel::WARNING, $level);
+        self::assertIsString($nachricht);
+        self::assertStringContainsString('Nominatim-Drossel', $nachricht);
+        self::assertIsArray($kontext);
+        self::assertSame($fehler->getMessage(), $kontext['fehler'] ?? null);
+    }
+
     public function testLeererUserAgentIstNichtErlaubt(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        new NominatimGeocoder(new MockHttpClient(), new Drossel(new MockClock()), new NullLogger(), '  ');
+        new NominatimGeocoder(new MockHttpClient(), new Drossel(new MockClock(), new DrosselSpeicherImArbeitsspeicher()), new NullLogger(), '  ');
     }
 
     private function geocoder(MockHttpClient $client): NominatimGeocoder
     {
-        return new NominatimGeocoder($client, new Drossel(new MockClock()), new NullLogger(), self::USER_AGENT);
+        return new NominatimGeocoder($client, new Drossel(new MockClock(), new DrosselSpeicherImArbeitsspeicher()), new NullLogger(), self::USER_AGENT);
     }
 
     /**

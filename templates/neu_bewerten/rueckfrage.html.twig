@@ -31,9 +31,7 @@
         {% if sperrgrund %}
             <p class="hinweis" id="neu-bewerten-gesperrt">
                 {{ sperrgrund }}
-                {% if sperrgrund == constant('App\\Service\\Bewertung\\NeuBewerten::OHNE_KANDIDATENPROFIL') %}
-                    <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil bearbeiten</a>
-                {% endif %}
+                {{ include('neu_bewerten/_sperrgrund_link.html.twig') }}
             </p>
         {% endif %}
 
