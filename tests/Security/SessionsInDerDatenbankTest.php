@@ -5,8 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Security;
 
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler;
+use Symfony\Component\HttpFoundation\Session\Storage\NativeSessionStorage;
+use Symfony\Component\Security\Http\Event\LogoutEvent;
 
 /**
  * Sessions liegen in PostgreSQL (Tabelle `sessions`), damit eine Anmeldung einen Neustart von `app`
@@ -51,6 +58,8 @@ final class SessionsInDerDatenbankTest extends KernelTestCase
         $zeile = $this->verbindung->fetchAssociative("SELECT sess_lifetime, sess_time FROM sessions WHERE sess_id = 'sitzung-1'");
         self::assertIsArray($zeile);
         self::assertEqualsWithDelta(time(), $zeile['sess_time'], 5);
+        // sess_lifetime ist der Ablaufzeitpunkt: 14 Tage nach dem Schreiben
+        self::assertEqualsWithDelta(time() + self::VIERZEHN_TAGE, $zeile['sess_lifetime'], 5);
 
         // Ein neuer Handler (wie nach einem Neustart von app) liest dieselbe Session.
         self::ensureKernelShutdown();
@@ -87,6 +96,46 @@ final class SessionsInDerDatenbankTest extends KernelTestCase
         $handler->close();
 
         self::assertSame(['aktiv'], $this->verbindung->fetchFirstColumn('SELECT sess_id FROM sessions ORDER BY sess_id'));
+    }
+
+    /**
+     * Abmelden löscht die Session sofort aus der Datenbank, nicht erst nach 14 Tagen (Datenschutzerklärung,
+     * Speicherdauer). Die Web-Tests nutzen den Mock-Speicher, deshalb hier mit dem echten Session-Speicher von PHP
+     * und dem Handler aus der Konfiguration; abgemeldet wird über die Logout-Listener der Firewall `main`. Eigener
+     * Prozess, weil PHP eine Session nur startet, solange noch keine Ausgabe gesendet wurde.
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testAbmeldenLoeschtDieSessionSofort(): void
+    {
+        $handler = $this->handler();
+
+        $session = self::nativeSession($handler);
+        $session->set('angemeldet', true);
+        $session->save();
+        $id = $session->getId();
+        self::assertSame([$id], $this->verbindung->fetchFirstColumn('SELECT sess_id FROM sessions'));
+
+        // Nächste Anfrage mit demselben Cookie: Abmelden
+        $session = self::nativeSession($handler);
+        $session->setId($id);
+        $session->start();
+        $anfrage = Request::create('/abmelden');
+        $anfrage->setSession($session);
+        self::getContainer()->get('request_stack')->push($anfrage);
+        $firewall = self::getContainer()->get('security.event_dispatcher.main');
+        self::assertInstanceOf(EventDispatcherInterface::class, $firewall);
+        $firewall->dispatch(new LogoutEvent($anfrage, null));
+
+        self::assertNotContains($id, $this->verbindung->fetchFirstColumn('SELECT sess_id FROM sessions'));
+        $session->save();
+        self::assertNotContains($id, $this->verbindung->fetchFirstColumn('SELECT sess_id FROM sessions'));
+        self::assertFalse($session->has('angemeldet'));
+    }
+
+    private static function nativeSession(PdoSessionHandler $handler): Session
+    {
+        return new Session(new NativeSessionStorage(['use_cookies' => false, 'cache_limiter' => ''], $handler));
     }
 
     private function handler(): PdoSessionHandler
