@@ -104,8 +104,7 @@
             "@cs"
         ],
         "test": [
-            "@test:db",
-            "phpunit"
+            "paratest"
         ],
         "test:db": [
             "@php bin/console doctrine:database:create --env=test --if-not-exists --quiet",
@@ -128,6 +127,7 @@
         }
     },
     "require-dev": {
+        "brianium/paratest": "^7.20",
         "friendsofphp/php-cs-fixer": "^3.95",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan": "^2.3",
@@ -142,7 +142,8 @@
         "symfony/web-profiler-bundle": "7.4.*"
     },
     "scripts-descriptions": {
-        "check": "Führt PHPUnit, PHPStan und PHP-CS-Fixer aus",
+        "check": "Führt PHPUnit (parallel per ParaTest), PHPStan und PHP-CS-Fixer aus",
+        "test": "Führt PHPUnit parallel aus (ParaTest, ein Prozess je CPU-Kern, je Prozess eine eigene Testdatenbank)",
         "cs:fix": "Behebt Code-Style-Verstöße",
         "test:db": "Legt die Testdatenbank an und spielt die Migrations ein"
     }

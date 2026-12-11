@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Ba;
 
 use App\Service\Ba\HttpBaJobsuche;
+use App\Tests\UnterbrocheneUhrAttrappe;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -95,6 +96,21 @@ final class HttpBaJobsucheTest extends TestCase
         $client->suche(['was' => 'PHP', 'page' => 2], 'v6');
 
         self::assertSame('2026-11-24 12:00:00', $uhr->now()->format('Y-m-d H:i:s'));
+    }
+
+    public function testUnterbrochenesWartenHaeltDenAbstandTrotzdemEin(): void
+    {
+        // Ein Signal (z. B. SIGTERM beim Stoppen des Workers) beendet sleep() vorzeitig,
+        // hier nach höchstens 0,3 s. Der Abstand von 1 s bleibt trotzdem gewahrt (#131).
+        $uhr = new UnterbrocheneUhrAttrappe('2026-11-24 12:00:00', 0.3);
+        $client = new HttpBaJobsuche(new MockHttpClient([new MockResponse('{}'), new MockResponse('{}'), new MockResponse('{}')]), $uhr);
+
+        $client->suche(['was' => 'PHP'], 'v6');
+        $client->suche(['was' => 'PHP', 'page' => 2], 'v6');
+        $client->details('10001-1004048536-S');
+
+        self::assertSame('12:00:02.000000', $uhr->now()->format('H:i:s.u'));
+        self::assertCount(8, $uhr->schlafzeiten);
     }
 
     public function testNegativerAbstandWirdAbgelehnt(): void

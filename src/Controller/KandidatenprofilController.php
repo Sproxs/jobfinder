@@ -51,7 +51,7 @@ final class KandidatenprofilController extends AbstractController
                 ? 'Das Kandidatenprofil ist gespeichert. Weil sich der Wohnort geändert hat, werden deine Stellen neu gesichtet.'
                 : 'Das Kandidatenprofil ist gespeichert.');
             if (true === $gespeichert->wohnort?->istFehler) {
-                $this->addFlash('fehler', 'Der Wohnort konnte gerade nicht aufgelöst werden, weil der Ortsdienst nicht erreichbar war. Speichere später noch einmal.');
+                $this->addFlash('fehler', 'Der Wohnort konnte gerade nicht aufgelöst werden, weil der Ortsdienst nicht erreichbar oder ausgelastet war. Speichere später noch einmal.');
             }
 
             return $this->redirectToRoute('kandidatenprofil', status: Response::HTTP_SEE_OTHER);
