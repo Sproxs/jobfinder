@@ -754,7 +754,6 @@ Kleine Entscheidungen aus PR #132 (#131):
 
 ## Offene Fragen
 
-
 - Heartbeat-Ping auf dem Server (#73 ist geschlossen): Ist die verstümmelte `HEARTBEAT_PING_URL` in `.env.local` inzwischen korrigiert und zeigt healthchecks.io den Check als „up“? Bis zur Antwort nennt „Betrieb“ den zuletzt festgehaltenen Stand vom 08.12.2026.
 - Nachholen bei Fehlern, die nicht vorübergehend sind (#89, PR #114): Soll das stündliche Nachholen abbrechen, wenn der Key ungültig ist (Zugang), damit es das Tageslimit nicht mit abgewiesenen Calls aufbraucht? Und soll ein Treffer, dessen Bewertung dauerhaft scheitert, nach einer festen Zahl von Fehlversuchen nicht mehr nachgeholt werden (neues Feld pro Sichtung)? Bis zur Antwort gilt Konzept § 3: nachholen, solange das Tageslimit reicht. Empfehlung: Abbruch bei Zugang (HTTP 401/403) erlauben, weil dann jeder Call scheitert; Fehlversuche pro Sichtung erst, wenn solche Treffer im Betrieb auffallen. Den ersten Teil hat der PO am 10.12.2026 mit ADR 0006 (K5) entschieden: Ein mit 401/403 abgewiesener Key gilt als ungültig, danach keine Calls mehr für diesen Jobsuchenden (umgesetzt mit #118). Offen bleibt die Frage nach den Fehlversuchen pro Sichtung.
 
