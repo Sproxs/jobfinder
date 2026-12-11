@@ -15,6 +15,8 @@ use App\Entity\QuellenLaufArt;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
+use App\Message\Heartbeat;
+use App\Repository\EinstellungRepository;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
@@ -23,6 +25,7 @@ use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -171,28 +174,57 @@ final class TrefferlisteControllerTest extends WebTestCase
         self::assertStringContainsString('ungültig', $crawler->filter('#schritt-api-key')->text());
     }
 
-    public function testNennenDenZeitpunktDesNaechstenRegulaerenLaufs(): void
+    public function testNenntDenZeitpunktDesNaechstenRegulaerenLaufs(): void
     {
         self::mockTime(new \DateTimeImmutable('2026-12-11 10:00:00'));
         $this->anmelden('anna@example.org');
-        $this->quellenlaufAnlegen(QuellenLaufArt::Regulaer, '2026-12-11 07:30:00');
-        $this->quellenlaufAnlegen(QuellenLaufArt::Regulaer, '2026-12-11 09:00:00');
-        // Der Voll-Abgleich ist kein regulärer Lauf und verschiebt nichts
+        $this->heartbeat('2026-12-11 09:57:00');
+
+        $crawler = $this->client->request('GET', '/');
+
+        // Fester Takt ab 00:30 Uhr alle 4 Stunden, auch ganz ohne bisherigen Quellenlauf
+        self::assertStringContainsString('am 11.12.2026 um 12:30 Uhr, danach alle 4 Stunden', $crawler->filter('#schritt-abruf')->text());
+        self::assertStringNotContainsString('Scheduler', $crawler->filter('#schritt-abruf')->text());
+    }
+
+    public function testLaeufeVonHandVerschiebenDenZeitpunktNicht(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-11 10:00:00'));
+        $this->anmelden('anna@example.org');
+        $this->heartbeat('2026-12-11 09:57:00');
+        // app:ba:lauf speichert ebenfalls reguläre Läufe; der Scheduler behält seinen Takt
+        $this->quellenlaufAnlegen(QuellenLaufArt::Regulaer, '2026-12-11 09:47:00');
         $this->quellenlaufAnlegen(QuellenLaufArt::VollAbgleich, '2026-12-11 09:30:00');
 
         $crawler = $this->client->request('GET', '/');
 
-        self::assertStringContainsString('11.12.2026 um 13:00 Uhr', $crawler->filter('#schritt-abruf')->text());
+        self::assertStringContainsString('am 11.12.2026 um 12:30 Uhr', $crawler->filter('#schritt-abruf')->text());
     }
 
-    public function testOhneBisherigenLaufNurDasIntervall(): void
+    /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function schedulerSteht(): iterable
     {
+        yield 'noch nie ein Heartbeat' => [null];
+        yield 'Heartbeat überfällig' => ['2026-12-11 09:44:00'];
+    }
+
+    #[DataProvider('schedulerSteht')]
+    public function testOhneLaufendenSchedulerKeinZeitpunkt(?string $letzterHeartbeat): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-11 10:00:00'));
         $this->anmelden('anna@example.org');
+        if (null !== $letzterHeartbeat) {
+            $this->heartbeat($letzterHeartbeat);
+        }
 
         $crawler = $this->client->request('GET', '/');
 
-        self::assertStringContainsString('alle 4 Stunden', $crawler->filter('#schritt-abruf')->text());
-        self::assertStringNotContainsString(' Uhr', $crawler->filter('#schritt-abruf')->text());
+        $text = $crawler->filter('#schritt-abruf')->text();
+        self::assertStringContainsString('Scheduler oder Worker laufen gerade nicht', $text);
+        self::assertStringNotContainsString(' Uhr', $text);
+        self::assertCount(1, $crawler->filter('#schritt-abruf .schritt-fehlt'));
     }
 
     public function testFremdeTrefferUndSichtungenOhneTrefferZaehlenNichtAlsTreffer(): void
@@ -885,6 +917,12 @@ final class TrefferlisteControllerTest extends WebTestCase
         $this->em()->flush();
 
         return $suchprofil;
+    }
+
+    private function heartbeat(string $zeitpunkt): void
+    {
+        self::getContainer()->get(EinstellungRepository::class)->setzen(Heartbeat::EINSTELLUNG, (new \DateTimeImmutable($zeitpunkt))->format(\DATE_ATOM));
+        $this->em()->flush();
     }
 
     private function quellenlaufAnlegen(QuellenLaufArt $art, string $gestartet): QuellenLauf

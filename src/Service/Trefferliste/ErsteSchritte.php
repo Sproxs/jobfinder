@@ -23,10 +23,12 @@ final readonly class ErsteSchritte
         /** Mindestens ein aktives Suchprofil; nur daraus entstehen Abfragen */
         public bool $aktivesSuchprofil,
         public ApiKeyZustand $apiKey,
-        /** Voraussichtlicher Start des nächsten regulären BA-Laufs; null, solange es keinen gab */
+        /** Der Heartbeat ist nicht überfällig; sonst startet auch kein regulärer Abruf */
+        public bool $schedulerLaeuft,
+        /** Start des nächsten regulären BA-Laufs im Takt des Schedulers; null bei unlesbarem BA_LAUF_INTERVALL */
         public ?\DateTimeImmutable $naechsterAbruf,
-        /** Takt der regulären Läufe, lesbar, z. B. „alle 4 Stunden“ */
-        public string $abrufIntervall,
+        /** Takt der regulären Läufe, lesbar, z. B. „alle 4 Stunden“; null bei unlesbarem BA_LAUF_INTERVALL */
+        public ?string $abrufIntervall,
     ) {
     }
 

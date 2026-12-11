@@ -38,26 +38,6 @@ class QuellenLaufRepository extends ServiceEntityRepository
     }
 
     /**
-     * Der zuletzt gestartete Lauf einer Quelle und Art, egal ob beendet oder mit Fehler.
-     */
-    public function letzterGestarteter(string $quelle, QuellenLaufArt $art): ?QuellenLauf
-    {
-        /** @var QuellenLauf|null $lauf */
-        $lauf = $this->createQueryBuilder('l')
-            ->where('l.quelle = :quelle')
-            ->andWhere('l.art = :art')
-            ->setParameter('quelle', $quelle)
-            ->setParameter('art', $art)
-            ->orderBy('l.gestartet', 'DESC')
-            ->addOrderBy('l.id', 'DESC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $lauf;
-    }
-
-    /**
      * Der zuletzt gestartete abgeschlossene Lauf ohne Fehler zu einer Abfrage. Unvollständig (Seitenlimit,
      * 10.000er-Grenze) darf er sein; offene und abgebrochene Läufe zählen nicht.
      */

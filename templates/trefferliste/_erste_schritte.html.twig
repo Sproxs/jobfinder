@@ -65,13 +65,15 @@
                 <span class="schritt-titel">Auf den nächsten Abruf warten</span>
             </div>
             <p class="gedaempft">
-                {% if schritte.naechsterAbruf %}
-                    Der nächste reguläre Abruf startet voraussichtlich am {{ schritte.naechsterAbruf|date('d.m.Y') }} um {{ schritte.naechsterAbruf|date('H:i') }} Uhr, danach {{ schritte.abrufIntervall }}.
-                {% else %}
-                    Reguläre Abrufe laufen {{ schritte.abrufIntervall }}.
+                {% if schritte.schedulerLaeuft and schritte.naechsterAbruf %}
+                    Der nächste reguläre Abruf startet am {{ schritte.naechsterAbruf|date('d.m.Y') }} um {{ schritte.naechsterAbruf|date('H:i') }} Uhr
+                    {%- if schritte.abrufIntervall %}, danach {{ schritte.abrufIntervall }}{% endif %}.
                 {% endif %}
-                Neue Treffer erscheinen dann hier. Die letzten Abrufe stehen auf der <a href="{{ path('status') }}">Statusseite</a>.
+                Nach jedem Abruf erscheinen neue Treffer hier. Die letzten Abrufe stehen auf der <a href="{{ path('status') }}">Statusseite</a>.
             </p>
+            {% if not schritte.schedulerLaeuft %}
+                <p class="schritt-fehlt">Scheduler oder Worker laufen gerade nicht, deshalb startet kein regulärer Abruf. Sobald beide wieder laufen, geht es {{ schritte.abrufIntervall ?? 'im gewohnten Takt' }} weiter.</p>
+            {% endif %}
         </li>
     </ol>
 </section>

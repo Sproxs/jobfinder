@@ -9,6 +9,7 @@ use App\Entity\Suchprofil;
 use App\Repository\KandidatenprofilRepository;
 use App\Repository\SichtungRepository;
 use App\Service\Ba\NaechsterRegulaererLauf;
+use App\Service\Heartbeat\LetzterHeartbeat;
 use App\Service\Llm\ApiKeyZugang;
 
 /**
@@ -21,6 +22,7 @@ final readonly class ErsteSchritteAbfrage
         private KandidatenprofilRepository $kandidatenprofile,
         private ApiKeyZugang $apiKeyZugang,
         private NaechsterRegulaererLauf $naechsterLauf,
+        private LetzterHeartbeat $heartbeat,
     ) {
     }
 
@@ -44,6 +46,7 @@ final readonly class ErsteSchritteAbfrage
             [] !== $suchprofile,
             [] !== array_filter($suchprofile, static fn (Suchprofil $suchprofil): bool => $suchprofil->istAktiv()),
             $this->apiKeyZugang->zustand($jobsuchender),
+            !$this->heartbeat->istUeberfaellig(),
             $this->naechsterLauf->zeitpunkt(),
             $this->naechsterLauf->intervall(),
         );

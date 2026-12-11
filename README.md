@@ -94,7 +94,7 @@ docker compose exec -u www-data app bin/console app:ba:probe-aufteilung
 
 Vor dem Commit die Namen in der Facette `arbeitgeber` aller Antworten durch Platzhalter „Arbeitgeber 1“, „Arbeitgeber 2“ … ersetzen und `firma` auf Personennamen durchsehen. Die Facette zählt tausende Firmen, viele mit Inhabernamen, die die automatische Anonymisierung nicht erkennt; `BaFixturesTest` schlägt fehl, solange dort echte Namen stehen.
 
-Regulären BA-Lauf sofort starten (sonst alle 4 Stunden über den Scheduler, `BA_LAUF_INTERVALL`). Ohne Option übernimmt der Worker, mit `--sofort` läuft alles im Befehl und er zeigt pro Abfrage die Zahlen und die Gesamtzahl der Stellen; nur das Bewerten der neuen Treffer übernimmt auch dann der Worker:
+Regulären BA-Lauf sofort starten (sonst alle 4 Stunden über den Scheduler, `BA_LAUF_INTERVALL`, im festen Takt ab 00:30 Uhr; ein Lauf von Hand verschiebt den Takt nicht). Ohne Option übernimmt der Worker, mit `--sofort` läuft alles im Befehl und er zeigt pro Abfrage die Zahlen und die Gesamtzahl der Stellen; nur das Bewerten der neuen Treffer übernimmt auch dann der Worker:
 
 ```bash
 docker compose exec -u www-data app bin/console app:ba:lauf
@@ -135,7 +135,7 @@ Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren regi
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf, samstags um 3 Uhr den BA-Voll-Abgleich und stündlich das Nachholen fehlender Bewertungen; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf (00:30, 04:30, 08:30 …, in der Sommerzeit eine Stunde später), samstags um 3 Uhr den BA-Voll-Abgleich und stündlich das Nachholen fehlender Bewertungen; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
 
 Logs ansehen:
 

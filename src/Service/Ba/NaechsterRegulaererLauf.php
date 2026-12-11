@@ -4,80 +4,59 @@ declare(strict_types=1);
 
 namespace App\Service\Ba;
 
-use App\Entity\QuellenLaufArt;
-use App\Repository\QuellenLaufRepository;
 use App\Schedule;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Scheduler\Trigger\TriggerInterface;
 
 /**
- * Wann der nächste reguläre BA-Lauf voraussichtlich startet, für „Erste Schritte“ auf der leeren Trefferliste.
+ * Wann der nächste reguläre BA-Lauf startet, für „Erste Schritte“ auf der leeren Trefferliste.
  *
- * Der Scheduler verrät seinen nächsten Termin nicht. Geschätzt wird deshalb aus dem Start des letzten regulären
- * Quellenlaufs plus BA_LAUF_INTERVALL, so oft, bis der Zeitpunkt in der Zukunft liegt: Ein Lauf ohne Abfragen
- * (kein aktives Suchprofil) hinterlässt keinen Quellenlauf, der Takt geht trotzdem weiter.
+ * Der Scheduler startet reguläre Läufe in einem festen Takt (Schedule::baLaufTrigger()); dieselbe Rechnung liefert
+ * hier den nächsten Termin, ohne den Zustand des Schedulers zu lesen. Läufe von Hand (`app:ba:lauf`) und Neustarts
+ * des Schedulers verschieben ihn nicht. Ob der Scheduler überhaupt läuft, weiß der Heartbeat (LetzterHeartbeat).
  */
 final readonly class NaechsterRegulaererLauf
 {
-    private int $sekunden;
+    /** Null, wenn sich BA_LAUF_INTERVALL nicht lesen lässt; dann startet auch der Scheduler nicht */
+    private ?TriggerInterface $takt;
 
     public function __construct(
-        private QuellenLaufRepository $quellenlaeufe,
         private ClockInterface $uhr,
-        /* Abstand zwischen zwei regulären BA-Läufen wie im Scheduler, z. B. `4 hours` */
+        /* Abstand zwischen zwei regulären BA-Läufen wie im Scheduler, z. B. `4 hours`, `PT4H` oder `14400` */
         #[Autowire(env: 'BA_LAUF_INTERVALL')]
         string $intervall = Schedule::BA_LAUF_INTERVALL,
     ) {
-        $this->sekunden = self::sekunden($intervall);
+        try {
+            $takt = Schedule::baLaufTrigger($intervall);
+        } catch (\Exception) {
+            // Die Trefferliste soll an einem falsch gesetzten Intervall nicht scheitern; es fehlt nur der Zeitpunkt.
+            $takt = null;
+        }
+
+        $this->takt = $takt;
     }
 
     /**
-     * Voraussichtlicher Start des nächsten regulären Laufs; null, solange es noch keinen regulären Lauf gab.
+     * Start des nächsten regulären Laufs nach jetzt; null, wenn sich das Intervall nicht lesen lässt.
      */
     public function zeitpunkt(): ?\DateTimeImmutable
     {
-        $letzter = $this->quellenlaeufe->letzterGestarteter(BaNormalisierung::QUELLE, QuellenLaufArt::Regulaer);
-
-        return self::berechnen($letzter?->getGestartet(), $this->sekunden, $this->uhr->now());
+        return $this->nach($this->uhr->now());
     }
 
     /**
-     * Das Intervall lesbar, z. B. „alle 4 Stunden“.
+     * Der Takt lesbar, z. B. „alle 4 Stunden“; null, wenn sich das Intervall nicht lesen lässt.
      */
-    public function intervall(): string
+    public function intervall(): ?string
     {
-        return self::intervallLesbar($this->sekunden);
-    }
-
-    /**
-     * Erster Zeitpunkt nach $jetzt im Takt von $sekunden ab $letzterStart; null ohne letzten Start.
-     */
-    public static function berechnen(?\DateTimeImmutable $letzterStart, int $sekunden, \DateTimeImmutable $jetzt): ?\DateTimeImmutable
-    {
-        if (null === $letzterStart) {
+        $naechster = $this->zeitpunkt();
+        $uebernaechster = null === $naechster ? null : $this->nach($naechster);
+        if (null === $naechster || null === $uebernaechster) {
             return null;
         }
 
-        $abstand = $jetzt->getTimestamp() - $letzterStart->getTimestamp();
-        $takte = $abstand < 0 ? 1 : intdiv($abstand, $sekunden) + 1;
-
-        return $letzterStart->modify(\sprintf('+%d seconds', $takte * $sekunden));
-    }
-
-    /**
-     * Länge eines Intervalls wie `4 hours` in Sekunden, gerechnet wie Symfonys `RecurringMessage::every()`.
-     *
-     * @throws \InvalidArgumentException wenn das Intervall nicht positiv ist
-     */
-    public static function sekunden(string $intervall): int
-    {
-        $start = new \DateTimeImmutable('@0');
-        $sekunden = $start->modify('+'.$intervall)->getTimestamp() - $start->getTimestamp();
-        if ($sekunden <= 0) {
-            throw new \InvalidArgumentException(\sprintf('Ungültiges Intervall „%s“ für BA_LAUF_INTERVALL, erwartet z. B. „4 hours“.', $intervall));
-        }
-
-        return $sekunden;
+        return self::intervallLesbar($uebernaechster->getTimestamp() - $naechster->getTimestamp());
     }
 
     public static function intervallLesbar(int $sekunden): string
@@ -88,7 +67,20 @@ final readonly class NaechsterRegulaererLauf
         if (0 === $sekunden % 3600) {
             return \sprintf('alle %d Stunden', intdiv($sekunden, 3600));
         }
+        if (0 === $sekunden % 60) {
+            return \sprintf('alle %d Minuten', intdiv($sekunden, 60));
+        }
 
-        return \sprintf('alle %d Minuten', intdiv($sekunden, 60));
+        return \sprintf('alle %d Sekunden', $sekunden);
+    }
+
+    private function nach(\DateTimeImmutable $zeitpunkt): ?\DateTimeImmutable
+    {
+        try {
+            return $this->takt?->getNextRunDate($zeitpunkt);
+        } catch (\Exception) {
+            // z. B. ein Intervall, das den Termin nicht weiterschiebt (`0 days`)
+            return null;
+        }
     }
 }
