@@ -45,8 +45,11 @@ kind=$!
 # er noch startet, verwirft Symfony es (es gibt noch keinen Worker, den es stoppen könnte), und er
 # liefe weiter, bis docker stop ihn nach 10 s hart beendet (Exit 137, #131). Deshalb kein exec,
 # und ein Hintergrundprozess schickt das Signal alle 0,5 s erneut, bis der Consumer endet. Ein
-# Worker, der schon stoppt, vermerkt es nur im Log. Jedes Signal bricht zwar ein sleep() in PHP ab,
-# die Drosseln der Quellen warten aber bis zum Zielzeitpunkt weiter (App\Service\Warten).
+# Worker, der schon stoppt, vermerkt es nur im Log. Jedes Signal bricht ein sleep() in PHP ab. Die
+# Drosseln der Quellen warten trotzdem bis zum Zielzeitpunkt weiter (App\Service\Warten). Nicht
+# abgesichert ist das Warten des Anthropic-SDK vor seinen Wiederholungen (429, 529, 5xx, auch
+# retry-after): Bewertet ein stoppender Worker gerade, wiederholt er den LLM-Call ohne die volle
+# Wartezeit (siehe PROGRESS.md, „Bekannte Lücken“).
 signal=
 weiterreichen() {
     kill -s "$1" "$kind" 2>/dev/null || true

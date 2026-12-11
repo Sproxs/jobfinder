@@ -21,7 +21,7 @@ jobs:
       DATABASE_URL: postgresql://jobfinder:jobfinder@127.0.0.1:5432/jobfinder?serverVersion=18&charset=utf8
 
     steps:
-      - name: Datenbank und rclone im Hintergrund holen und starten
+      - name: Datenbank im Hintergrund holen und starten
         # Statt Service-Container: Ein Service startet vor dem ersten Schritt, und der Job wartet darauf.
         # So laufen Pull und Start der Datenbank parallel zu Checkout, PHP und composer install.
         # Daten im Arbeitsspeicher und ohne fsync: Es sind nur Testdaten, und jeder Test leert
