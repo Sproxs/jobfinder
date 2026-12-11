@@ -19,6 +19,7 @@ use App\Service\Bewertung\NeuBewerten;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -34,6 +35,7 @@ final class DetailansichtControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use LlmBauen;
     use ClockSensitiveTrait;
 
     private const string TAG1 = '2026-11-27 09:00:00';
@@ -419,6 +421,56 @@ final class DetailansichtControllerTest extends WebTestCase
         self::assertCount(0, $crawler->filter('details.fruehere-bewertungen'));
     }
 
+    public function testOhneApiKeyStattNochNichtBewertetDerHinweisMitLinkZuDenEinstellungen(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        $hinweis = $crawler->filter('#bewertung #bewertung-aus');
+        self::assertStringStartsWith('Bewertung aus: kein API-Key hinterlegt', self::text($hinweis));
+        self::assertSame('/einstellungen', $hinweis->filter('a')->attr('href'));
+        self::assertCount(0, $crawler->filter('#noch-nicht-bewertet'));
+    }
+
+    public function testMitUngueltigemApiKeyDerHinweisApiKeyUngueltig(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG2));
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        $hinweis = $crawler->filter('#bewertung #bewertung-aus');
+        self::assertStringStartsWith('Bewertung aus: API-Key ungültig', self::text($hinweis));
+        self::assertSame('/einstellungen', $hinweis->filter('a')->attr('href'));
+        self::assertCount(0, $crawler->filter('#noch-nicht-bewertet'));
+    }
+
+    public function testVorhandeneBewertungenBleibenOhneUndMitUngueltigemKeySichtbar(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->kandidatenprofilAnlegen($anna);
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+        $this->bewertungAnlegen($sichtung, '2026-11-28 10:15:00');
+        $this->bewertungAnlegen($sichtung, '2026-11-29 10:15:00', ['score' => 88, 'begruendung' => 'Passt sehr gut.', 'pro' => ['Symfony'], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+
+        foreach (['ohne Key' => false, 'mit ungültigem Key' => true] as $fall => $ungueltig) {
+            if ($ungueltig) {
+                $this->apiKeyHinterlegen($anna);
+                $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable(self::TAG3));
+            }
+            $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+            self::assertSame('Passt sehr gut.', self::text($crawler->filter('#bewertung > .bewertung .bewertung-begruendung')), $fall);
+            self::assertCount(1, $crawler->filter('details.fruehere-bewertungen .bewertung'), $fall);
+            self::assertCount(0, $crawler->filter('#bewertung-aus'), $fall);
+            self::assertNotNull($crawler->filter('form.detail-neu-bewerten button')->attr('disabled'), $fall.': Neu bewerten ist aus');
+            self::assertSame('/einstellungen', $crawler->filter('#neu-bewerten-gesperrt a')->attr('href'), $fall);
+        }
+    }
+
     public function testNurEineBewertungOhneFruehere(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -517,11 +569,17 @@ final class DetailansichtControllerTest extends WebTestCase
         self::assertSame('/', $this->client->getCrawler()->filter('a.zurueck')->attr('href'));
     }
 
-    private function anmelden(string $email): Jobsuchender
+    /**
+     * Mit eigenem API-Key, hinterlegt vor allen Treffern der Tests (sonst wäre jeder Treffer ein älterer, K7).
+     */
+    private function anmelden(string $email, bool $apiKey = true): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email);
         $this->client->disableReboot();
         $this->client->loginUser($jobsuchender);
+        if ($apiKey) {
+            $this->apiKeyHinterlegen($jobsuchender);
+        }
 
         return $jobsuchender;
     }

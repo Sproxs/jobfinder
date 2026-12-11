@@ -225,6 +225,36 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
+     * IDs der älteren Treffer des Jobsuchenden (ADR 0006, K7 und Q4): offen (Neu, Interessant), ohne Bewertung und
+     * nicht nach dem Hinterlegen seines aktuellen API-Keys zum Treffer geworden. Genau diese nimmt das automatische
+     * Bewerten und Nachholen nicht (TrefferBewertenMessageHandler, naechsterTrefferZumNachholen()). Ohne Key keine.
+     * Neueste Treffer zuerst, auch nicht mehr ausgeschriebene.
+     *
+     * @return list<int>
+     */
+    public function aeltereTrefferOhneBewertungIds(Jobsuchender $jobsuchender): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('si')
+            ->select('si.id')
+            ->join('si.jobsuchender', 'j')
+            ->andWhere('si.jobsuchender = :jobsuchender')
+            ->andWhere('si.istTreffer = true')
+            ->andWhere('si.bewerbungsstand IN (:offen)')
+            ->andWhere('NOT EXISTS (SELECT b.id FROM '.Bewertung::class.' b WHERE b.sichtung = si)')
+            ->andWhere('j.apiKeyHinterlegtAm IS NOT NULL')
+            ->andWhere('(si.trefferSeit IS NULL OR si.trefferSeit <= j.apiKeyHinterlegtAm)')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setParameter('offen', [Bewerbungsstand::Neu->value, Bewerbungsstand::Interessant->value])
+            ->orderBy('si.trefferSeit', 'DESC')
+            ->addOrderBy('si.id', 'DESC')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
      * Eine Sichtung des Jobsuchenden; null, wenn es sie nicht gibt oder sie einem anderen gehört.
      */
     public function sichtungDes(int $id, Jobsuchender $jobsuchender): ?Sichtung

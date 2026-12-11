@@ -325,8 +325,7 @@ final class NeuBewertenControllerTest extends WebTestCase
     {
         $this->llmEinsetzen();
         $anna = $this->anmelden('anna@example.org');
-        $anna->apiKeyLoeschen();
-        $this->em()->flush();
+        $this->apiKeyEntfernen($anna);
         $sichtung = $this->trefferAnlegen($anna, 'PHP-Entwickler');
 
         $crawler = $this->client->request('GET', '/');
@@ -336,6 +335,52 @@ final class NeuBewertenControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
         self::assertNotNull($crawler->filter('form.detail-neu-bewerten button')->attr('disabled'));
         self::assertStringContainsString(ApiKeyZustand::Fehlt->hinweis(), $crawler->filter('#neu-bewerten-gesperrt')->text());
+        self::assertSame('/einstellungen', $crawler->filter('#neu-bewerten-gesperrt a')->attr('href'));
+
+        $this->postAmButtonVorbeiWirdAbgelehnt($sichtung, $crawler, ApiKeyZustand::Fehlt);
+    }
+
+    public function testMitUngueltigemApiKeySindBeideButtonsAusUndEinPostSchicktNichts(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', profilGeaendertAm: '2026-12-05 10:00:00');
+        $sichtung = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->bewertungAnlegen($sichtung, 60, '2026-12-02 10:00:00');
+        $this->apiKeyAlsUngueltigMarkieren($anna, self::berlin('2026-12-09 10:00:00'));
+
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('#kandidatenprofil-geaendert'), 'kein Hinweis auf das geänderte Kandidatenprofil');
+        self::assertNotNull($crawler->filter('#alle-neu-bewerten')->attr('disabled'));
+        self::assertStringContainsString(ApiKeyZustand::Ungueltig->hinweis(), $crawler->filter('#alle-neu-bewerten-gesperrt')->text());
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertNotNull($crawler->filter('form.detail-neu-bewerten button')->attr('disabled'));
+        self::assertStringContainsString(ApiKeyZustand::Ungueltig->hinweis(), $crawler->filter('#neu-bewerten-gesperrt')->text());
+
+        $this->postAmButtonVorbeiWirdAbgelehnt($sichtung, $crawler, ApiKeyZustand::Ungueltig);
+    }
+
+    /**
+     * Ohne gültigen Key schicken weder „Neu bewerten“ noch „alle offenen neu bewerten“ eine Message, auch nicht mit
+     * gültigem CSRF-Token am Button vorbei.
+     */
+    private function postAmButtonVorbeiWirdAbgelehnt(Sichtung $sichtung, Crawler $detail, ApiKeyZustand $zustand): void
+    {
+        $detailToken = $this->token($detail, 'form.detail-neu-bewerten');
+        $crawler = $this->client->request('GET', '/treffer/neu-bewerten');
+        self::assertNotNull($crawler->filter('#alle-neu-bewerten-bestaetigen button')->attr('disabled'));
+        self::assertSame('/einstellungen', $crawler->filter('#neu-bewerten-gesperrt a')->attr('href'));
+        $alleToken = $this->token($crawler, '#alle-neu-bewerten-bestaetigen');
+
+        $this->client->request('POST', '/treffer/'.$sichtung->getId().'/neu-bewerten', ['_token' => $detailToken]);
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId(), 303);
+        self::assertStringContainsString($zustand->hinweis(), $this->client->followRedirect()->filter('.hinweis.fehler')->text());
+        $this->client->request('POST', '/treffer/neu-bewerten', ['_token' => $alleToken]);
+        self::assertResponseRedirects('/treffer/neu-bewerten', 303);
+        self::assertStringContainsString($zustand->hinweis(), $this->client->followRedirect()->filter('.hinweis.fehler')->text());
+
+        self::assertSame([], $this->asyncNachrichten(TrefferNeuBewerten::class));
+        self::assertSame([], $this->anbieter->anfragen);
     }
 
     private function llmEinsetzen(int $tageslimit = 300): void
