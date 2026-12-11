@@ -36,7 +36,6 @@ RUN install -d /usr/share/postgresql-common/pgdg \
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-jobfinder.ini
 COPY docker/nginx/default.conf /etc/nginx/sites-available/default
 COPY docker/supervisor/supervisord.conf /etc/supervisor/conf.d/jobfinder.conf
-COPY docker/consume.sh /usr/local/bin/jobfinder-consume
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 
 WORKDIR /app
@@ -87,6 +86,10 @@ ENV APP_ENV=prod \
 COPY --from=build /app /app
 RUN chown -R www-data:www-data /app/var
 
+# Start der Container worker und scheduler. Hier statt in base: Eine Änderung am Skript
+# macht so nur diese Schicht ungültig, nicht composer install und den Build-Cache davor.
+COPY docker/consume.sh /usr/local/bin/jobfinder-consume
+
 # Commit, aus dem das Image gebaut wurde (Statusseite). Die CI setzt ihn; als letzte Schicht,
 # damit alle Schichten davor aus dem Cache kommen.
 ARG JOBFINDER_COMMIT=""
@@ -108,6 +111,8 @@ RUN groupmod -o -g "${GID}" www-data \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/entrypoint.sh /usr/local/bin/jobfinder-entrypoint
+# Start der Container worker und scheduler (wie in prod spät, damit Änderungen wenig Cache kosten)
+COPY docker/consume.sh /usr/local/bin/jobfinder-consume
 
 ENV COMPOSER_HOME=/tmp/composer
 
