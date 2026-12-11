@@ -13,6 +13,7 @@ use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
+use App\Service\Trefferliste\ErsteSchritteAbfrage;
 use App\Service\Trefferliste\Trefferfilter;
 use App\Service\Trefferliste\Trefferliste;
 use App\Service\Trefferliste\Treffersortierung;
@@ -28,7 +29,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Score, Kurzbegründung und Tech-Stack der aktuellen
  * Bewertung, dem Hinweis auf ein seit Bewertungen geändertes Kandidatenprofil, dem Button „alle offenen neu bewerten“
- * (NeuBewertenController) und den Schnellaktionen „Interessant“ und „Verwerfen“.
+ * (NeuBewertenController) und den Schnellaktionen „Interessant“ und „Verwerfen“. Ohne jeden Treffer zeigt sie statt
+ * Filtern und Liste „Erste Schritte“ (ErsteSchritteAbfrage).
  * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
  */
 final class TrefferlisteController extends AbstractController
@@ -39,6 +41,7 @@ final class TrefferlisteController extends AbstractController
         private readonly SuchprofilRepository $suchprofile,
         private readonly Bewerbungsstandwechsel $wechsel,
         private readonly NeuBewerten $neuBewerten,
+        private readonly ErsteSchritteAbfrage $ersteSchritte,
     ) {
     }
 
@@ -59,6 +62,8 @@ final class TrefferlisteController extends AbstractController
             'veraltete_bewertungen' => $this->trefferliste->veralteteBewertungen($jobsuchender),
             'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrund($jobsuchender),
             'jobsuchender' => $jobsuchender,
+            // Nur bei leerem Ergebnis gefragt: Mit Treffern auf der Seite gibt es sicher welche.
+            'erste_schritte' => 0 === $seite->gesamt ? $this->ersteSchritte->abfragen($jobsuchender, $suchprofile) : null,
         ]);
     }
 

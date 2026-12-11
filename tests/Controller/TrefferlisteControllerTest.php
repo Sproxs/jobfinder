@@ -10,6 +10,8 @@ use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
+use App\Entity\QuellenLauf;
+use App\Entity\QuellenLaufArt;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Suchprofil;
@@ -18,10 +20,12 @@ use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Service\Trefferliste\Trefferzeile;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 
@@ -33,6 +37,8 @@ final class TrefferlisteControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use LlmBauen;
+    use ClockSensitiveTrait;
 
     private const string TAG1 = '2026-11-27 09:00:00';
     private const string TAG2 = '2026-11-28 09:00:00';
@@ -52,15 +58,168 @@ final class TrefferlisteControllerTest extends WebTestCase
         self::assertResponseRedirects('/anmelden');
     }
 
-    public function testOhneTrefferEinHinweis(): void
+    public function testOhneJedenTrefferErsteSchritteStattDesFilterhinweises(): void
     {
         $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'Treffer');
+        self::assertSelectorTextContains('#erste-schritte h2', 'Erste Schritte');
+        self::assertSelectorNotExists('#keine-treffer');
+        self::assertSelectorNotExists('#trefferfilter');
+        self::assertSame(
+            [
+                ['kandidatenprofil', false, '/kandidatenprofil'],
+                ['suchprofil', false, '/suchprofile/neu'],
+                ['api-key', false, '/einstellungen'],
+                ['abruf', false, '/status'],
+            ],
+            self::schritte($crawler),
+        );
+        self::assertStringContainsString('Kandidatenprofil mit Wohnort und Lebenslauf', $crawler->filter('#schritt-kandidatenprofil')->text());
+        self::assertStringContainsString('Suchprofil anlegen', $crawler->filter('#schritt-suchprofil')->text());
+        self::assertStringContainsString('optional', $crawler->filter('#schritt-api-key')->text());
+        self::assertStringContainsString('Bewertungen', $crawler->filter('#schritt-api-key')->text());
+        self::assertStringContainsString('nächsten Abruf', $crawler->filter('#schritt-abruf')->text());
+    }
+
+    public function testErledigteSchritteSindAbgehakt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->wohnortSetzen($anna, 'Augsburg', 48.3705449, 10.8979522);
+        $this->kandidatenprofilAnlegen($anna, self::TAG1);
+        $this->suchprofilAnlegen($anna, 'PHP');
+        $this->apiKeyHinterlegen($anna);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSame(
+            [
+                ['kandidatenprofil', true, '/kandidatenprofil'],
+                ['suchprofil', true, '/suchprofile/neu'],
+                ['api-key', true, '/einstellungen'],
+                ['abruf', false, '/status'],
+            ],
+            self::schritte($crawler),
+        );
+        self::assertStringContainsString('erledigt', $crawler->filter('#schritt-kandidatenprofil')->text());
+        self::assertStringNotContainsString('erledigt', $crawler->filter('#schritt-abruf')->text());
+    }
+
+    public function testKandidatenprofilOhneWohnortIstNichtErledigt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->kandidatenprofilAnlegen($anna, self::TAG1);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSame(['kandidatenprofil', false, '/kandidatenprofil'], self::schritte($crawler)[0]);
+        self::assertStringContainsString('Wohnort fehlt', $crawler->filter('#schritt-kandidatenprofil')->text());
+        self::assertStringNotContainsString('Lebenslauf fehlt', $crawler->filter('#schritt-kandidatenprofil')->text());
+    }
+
+    public function testWohnortOhneGefundeneKoordinatenIstNichtErledigt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->wohnortSetzen($anna, 'Nirgendwo');
+        $this->kandidatenprofilAnlegen($anna, self::TAG1);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSame(['kandidatenprofil', false, '/kandidatenprofil'], self::schritte($crawler)[0]);
+        self::assertStringContainsString('Wohnort fehlt', $crawler->filter('#schritt-kandidatenprofil')->text());
+    }
+
+    public function testWohnortOhneLebenslaufIstNichtErledigt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->wohnortSetzen($anna, 'Augsburg', 48.3705449, 10.8979522);
+        $this->kandidatenprofilAnlegen($anna, self::TAG1, lebenslauf: "  \n ");
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSame(['kandidatenprofil', false, '/kandidatenprofil'], self::schritte($crawler)[0]);
+        self::assertStringContainsString('Lebenslauf fehlt', $crawler->filter('#schritt-kandidatenprofil')->text());
+        self::assertStringNotContainsString('Wohnort fehlt', $crawler->filter('#schritt-kandidatenprofil')->text());
+    }
+
+    public function testNurDeaktivierteSuchprofileSindNichtErledigt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $suchprofil = $this->suchprofilAnlegen($anna, 'PHP');
+        $suchprofil->aktivSetzen(false, new \DateTimeImmutable(self::TAG2));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSame(['suchprofil', false, '/suchprofile'], self::schritte($crawler)[1]);
+        self::assertStringContainsString('deaktiviert', $crawler->filter('#schritt-suchprofil')->text());
+    }
+
+    public function testUngueltigerApiKeyIstNichtErledigt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->apiKeyHinterlegen($anna);
+        $anna->apiKeyUngueltigMarkieren(new \DateTimeImmutable(self::TAG2));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSame(['api-key', false, '/einstellungen'], self::schritte($crawler)[2]);
+        self::assertStringContainsString('ungültig', $crawler->filter('#schritt-api-key')->text());
+    }
+
+    public function testNennenDenZeitpunktDesNaechstenRegulaerenLaufs(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-11 10:00:00'));
+        $this->anmelden('anna@example.org');
+        $this->quellenlaufAnlegen(QuellenLaufArt::Regulaer, '2026-12-11 07:30:00');
+        $this->quellenlaufAnlegen(QuellenLaufArt::Regulaer, '2026-12-11 09:00:00');
+        // Der Voll-Abgleich ist kein regulärer Lauf und verschiebt nichts
+        $this->quellenlaufAnlegen(QuellenLaufArt::VollAbgleich, '2026-12-11 09:30:00');
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertStringContainsString('11.12.2026 um 13:00 Uhr', $crawler->filter('#schritt-abruf')->text());
+    }
+
+    public function testOhneBisherigenLaufNurDasIntervall(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertStringContainsString('alle 4 Stunden', $crawler->filter('#schritt-abruf')->text());
+        self::assertStringNotContainsString(' Uhr', $crawler->filter('#schritt-abruf')->text());
+    }
+
+    public function testFremdeTrefferUndSichtungenOhneTrefferZaehlenNichtAlsTreffer(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->trefferAnlegen($bert, $this->stelleAnlegen('Berts Treffer'), self::TAG1);
+        $this->sichtungAnlegen($anna, $this->stelleAnlegen('Gescheitert'), self::TAG1, new Sichtungsergebnis([], []));
+
+        $this->client->request('GET', '/');
+
+        self::assertSelectorExists('#erste-schritte');
+        self::assertSelectorNotExists('#keine-treffer');
+    }
+
+    public function testMitTrefferAberLeeremFilterergebnisBleibtDerBisherigeHinweis(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        // Standardfilter ist „Neu“: der verworfene Treffer erscheint nicht, ist aber ein Treffer
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Verworfen'), self::TAG1, stand: Bewerbungsstand::Verworfen);
 
         $this->client->request('GET', '/');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Treffer');
-        self::assertSelectorExists('#keine-treffer');
+        self::assertSelectorTextContains('#keine-treffer', 'Keine Treffer mit diesen Filtern.');
+        self::assertSelectorNotExists('#erste-schritte');
+        self::assertSelectorExists('#trefferfilter');
     }
 
     public function testZeigtDieAngabenEinesTreffers(): void
@@ -705,9 +864,9 @@ final class TrefferlisteControllerTest extends WebTestCase
         return $bewertung;
     }
 
-    private function kandidatenprofilAnlegen(Jobsuchender $jobsuchender, string $geaendertAm): Kandidatenprofil
+    private function kandidatenprofilAnlegen(Jobsuchender $jobsuchender, string $geaendertAm, string $lebenslauf = 'Lebenslauf'): Kandidatenprofil
     {
-        $profil = new Kandidatenprofil($jobsuchender, 'Lebenslauf', 'Prioritäten', new \DateTimeImmutable($geaendertAm));
+        $profil = new Kandidatenprofil($jobsuchender, $lebenslauf, 'Prioritäten', new \DateTimeImmutable($geaendertAm));
         $this->em()->persist($profil);
         $this->em()->flush();
 
@@ -726,6 +885,29 @@ final class TrefferlisteControllerTest extends WebTestCase
         $this->em()->flush();
 
         return $suchprofil;
+    }
+
+    private function quellenlaufAnlegen(QuellenLaufArt $art, string $gestartet): QuellenLauf
+    {
+        $lauf = new QuellenLauf('ba', $art, 'PHP in Augsburg', new \DateTimeImmutable($gestartet), 'schluessel');
+        $this->em()->persist($lauf);
+        $this->em()->flush();
+
+        return $lauf;
+    }
+
+    /**
+     * Schritte unter „Erste Schritte“ als [Kennung, erledigt, Ziel des Links], in Reihenfolge.
+     *
+     * @return list<array{string, bool, string}>
+     */
+    private static function schritte(Crawler $crawler): array
+    {
+        return $crawler->filter('#erste-schritte li.schritt')->each(static fn (Crawler $schritt): array => [
+            substr((string) $schritt->attr('id'), \strlen('schritt-')),
+            str_contains((string) $schritt->attr('class'), 'erledigt'),
+            (string) $schritt->filter('a')->first()->attr('href'),
+        ]);
     }
 
     /**

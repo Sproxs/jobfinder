@@ -1,0 +1,77 @@
+{# „Erste Schritte“ auf der Trefferliste, solange der Jobsuchende keinen einzigen Treffer hat (#142).
+   Variablen: schritte (App\Service\Trefferliste\ErsteSchritte), jobsuchender #}
+{% macro stand(erledigt) %}
+    {% if erledigt %}
+        <span class="etikett schritt-stand">erledigt</span>
+    {% else %}
+        <span class="etikett offen schritt-stand">offen</span>
+    {% endif %}
+{% endmacro %}
+
+<section class="karte erste-schritte" id="erste-schritte" aria-labelledby="erste-schritte-titel">
+    <h2 id="erste-schritte-titel">Erste Schritte</h2>
+    <p>Noch keine Treffer. Richte der Reihe nach ein, was noch offen ist. Danach sammelt Jobfinder Stellen ein, prüft sie gegen deine Suchprofile und zeigt hier die passenden.</p>
+
+    <ol class="schritte">
+        <li class="schritt{{ schritte.kandidatenprofilErledigt() ? ' erledigt' }}" id="schritt-kandidatenprofil">
+            <div class="schritt-kopf">
+                <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil mit Wohnort und Lebenslauf</a>
+                {{ _self.stand(schritte.kandidatenprofilErledigt()) }}
+            </div>
+            <p class="gedaempft">Vom Wohnort aus gilt der Umkreis deiner Suchprofile, am Lebenslauf misst die Bewertung jede Stelle.</p>
+            {% if not schritte.wohnortBekannt %}
+                <p class="schritt-fehlt">
+                    {%- if jobsuchender.wohnortLabel -%}
+                        Wohnort fehlt: „{{ jobsuchender.wohnortLabel }}“ wurde nicht gefunden.
+                    {%- else -%}
+                        Wohnort fehlt.
+                    {%- endif -%}
+                </p>
+            {% endif %}
+            {% if not schritte.lebenslaufVorhanden %}
+                <p class="schritt-fehlt">Lebenslauf fehlt.</p>
+            {% endif %}
+        </li>
+
+        <li class="schritt{{ schritte.suchprofilErledigt() ? ' erledigt' }}" id="schritt-suchprofil">
+            <div class="schritt-kopf">
+                {% if schritte.suchprofilVorhanden and not schritte.aktivesSuchprofil %}
+                    <a href="{{ path('suchprofile') }}">Suchprofil aktivieren</a>
+                {% else %}
+                    <a href="{{ path('suchprofil_anlegen') }}">Suchprofil anlegen</a>
+                {% endif %}
+                {{ _self.stand(schritte.suchprofilErledigt()) }}
+            </div>
+            <p class="gedaempft">Keywords, Umkreis und weitere harte Kriterien legen fest, welche Stellen eingesammelt werden und Treffer werden.</p>
+            {% if schritte.suchprofilVorhanden and not schritte.aktivesSuchprofil %}
+                <p class="schritt-fehlt">Alle Suchprofile sind deaktiviert. Abgefragt werden nur aktive.</p>
+            {% endif %}
+        </li>
+
+        <li class="schritt{{ schritte.apiKeyErledigt() ? ' erledigt' }}" id="schritt-api-key">
+            <div class="schritt-kopf">
+                <a href="{{ path('einstellungen') }}">Eigenen API-Key hinterlegen</a>
+                <span class="gedaempft">(optional, für Bewertungen)</span>
+                {{ _self.stand(schritte.apiKeyErledigt()) }}
+            </div>
+            <p class="gedaempft">Mit deinem Anthropic-API-Key bekommt jeder Treffer einen Score und eine Begründung. Ohne Key kommen Treffer trotzdem, nur unbewertet.</p>
+            {% if schritte.apiKey.value in ['ungueltig', 'neu_eingeben'] %}
+                <p class="schritt-fehlt">{{ schritte.apiKey.hinweis() }}</p>
+            {% endif %}
+        </li>
+
+        <li class="schritt" id="schritt-abruf">
+            <div class="schritt-kopf">
+                <span class="schritt-titel">Auf den nächsten Abruf warten</span>
+            </div>
+            <p class="gedaempft">
+                {% if schritte.naechsterAbruf %}
+                    Der nächste reguläre Abruf startet voraussichtlich am {{ schritte.naechsterAbruf|date('d.m.Y') }} um {{ schritte.naechsterAbruf|date('H:i') }} Uhr, danach {{ schritte.abrufIntervall }}.
+                {% else %}
+                    Reguläre Abrufe laufen {{ schritte.abrufIntervall }}.
+                {% endif %}
+                Neue Treffer erscheinen dann hier. Die letzten Abrufe stehen auf der <a href="{{ path('status') }}">Statusseite</a>.
+            </p>
+        </li>
+    </ol>
+</section>
