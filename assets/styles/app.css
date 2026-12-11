@@ -620,6 +620,16 @@ button.zweitrangig {
     color: var(--etikett-warnung);
 }
 
+/* Ohne gültigen API-Key statt „noch nicht bewertet“ (#119); verlinkt die Einstellungen */
+a.etikett {
+    text-decoration: none;
+}
+
+a.etikett:hover,
+a.etikett:focus-visible {
+    text-decoration: underline;
+}
+
 /* Score der aktuellen Bewertung (#90) */
 .etikett.score {
     background: var(--hinweis-hintergrund);
@@ -632,7 +642,8 @@ button.zweitrangig {
 }
 
 /* Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (#90) */
-#kandidatenprofil-geaendert {
+#kandidatenprofil-geaendert,
+#aeltere-treffer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -640,7 +651,8 @@ button.zweitrangig {
     margin-bottom: 1rem;
 }
 
-#kandidatenprofil-geaendert p {
+#kandidatenprofil-geaendert p,
+#aeltere-treffer p {
     flex-basis: 100%;
     margin: 0;
 }

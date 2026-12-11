@@ -79,6 +79,13 @@
             </div>
         {% endif %}
 
+        {% if aeltere_treffer > 0 %}
+            <div class="hinweis" id="aeltere-treffer">
+                <p>{{ aeltere_treffer|number_format(0, ',', '.') }} {{ aeltere_treffer == 1 ? 'älterer Treffer ist' : 'ältere Treffer sind' }} noch nicht bewertet. {{ aeltere_treffer == 1 ? 'Er wurde' : 'Sie wurden' }} zum Treffer, bevor du deinen API-Key hinterlegt hast, und {{ aeltere_treffer == 1 ? 'wird' : 'werden' }} nicht automatisch bewertet.</p>
+                <a class="knopf zweitrangig" id="aeltere-treffer-bewerten" href="{{ path('treffer_aeltere_bewerten') }}">ältere Treffer bewerten</a>
+            </div>
+        {% endif %}
+
         {% if not filter.nichtMehrAusgeschriebeneEinblenden %}
             <p class="gedaempft">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Interessant“ sind ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
         {% endif %}
@@ -96,6 +103,8 @@
                     <div class="treffer-etiketten">
                         {% if bewertung %}
                             <span class="etikett score treffer-score">Score {{ bewertung.score }}</span>
+                        {% elseif bewertung_aus %}
+                            <a class="etikett warnung treffer-score treffer-bewertung-aus" href="{{ path('einstellungen') }}" title="API-Key in den Einstellungen hinterlegen">{{ bewertung_aus }}</a>
                         {% else %}
                             <span class="etikett treffer-score">noch nicht bewertet</span>
                         {% endif %}
