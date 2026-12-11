@@ -214,6 +214,7 @@ Output (JSON):
    - Schnellaktionen: Interessant · Verwerfen (optionaler Verwerfgrund)
    - Hinweis „Kandidatenprofil seit X Bewertungen geändert“ mit Button „alle offenen neu bewerten“ (§ 4.6)
    - Nicht mehr ausgeschriebene Treffer im Stand Neu oder Interessant sind standardmäßig ausgeblendet. Ab „Beworben“ bleiben sie sichtbar.
+   - Hat der Jobsuchende noch keinen einzigen Treffer, steht statt Filtern und Liste „Erste Schritte“: 1. Kandidatenprofil mit Wohnort und Lebenslauf, 2. Suchprofil anlegen (erledigt mit einem aktiven), 3. eigenen API-Key hinterlegen (optional, für Bewertungen), 4. auf den nächsten Abruf warten, mit dem voraussichtlichen Zeitpunkt des nächsten regulären BA-Laufs (letzter regulärer Lauf plus `BA_LAUF_INTERVALL`). Erledigte Schritte sind abgehakt, jeder hat einen Link. Mit Treffern, aber leerem Filterergebnis bleibt „Keine Treffer mit diesen Filtern.“
 2. **Detailansicht:** Beschreibung (Markdown der Quelle formatiert wie auf deren Seite; fremdes HTML wird nicht ausgeführt, gespeichert und gesichtet wird der unveränderte Text), alle Orte und Anzeigen, Bewertung inkl. Pro/Contra, Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. Der Stand ist frei wählbar.
 3. **Sichtungen:** gescheiterte Sichtungen noch ausgeschriebener Stellen, neueste zuerst, mit Filtergründen pro Suchprofil, Aktion „trotzdem aufnehmen“
    - Filter: Suchprofil, an dem die Stelle gescheitert ist
