@@ -64,7 +64,6 @@ final class SessionsInDerDatenbankTest extends KernelTestCase
     {
         $optionen = self::getContainer()->getParameter('session.storage.options');
 
-        self::assertIsArray($optionen);
         self::assertSame(self::VIERZEHN_TAGE, $optionen['gc_maxlifetime']);
         // Das Cookie gilt bis zum Schließen des Browsers („angemeldet bleiben“ ist nicht im Umfang).
         self::assertSame(0, $optionen['cookie_lifetime']);
@@ -73,7 +72,6 @@ final class SessionsInDerDatenbankTest extends KernelTestCase
     public function testAbgelaufeneSessionsWerdenAufgeraeumt(): void
     {
         $optionen = self::getContainer()->getParameter('session.storage.options');
-        self::assertIsArray($optionen);
         // PHP ruft gc() bei gc_probability/gc_divisor der Session-Starts auf.
         self::assertGreaterThan(0, $optionen['gc_probability']);
         self::assertGreaterThan(0, $optionen['gc_divisor']);
