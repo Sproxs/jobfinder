@@ -35,7 +35,7 @@ final readonly class AeltereTreffer
      */
     public function anzahl(Jobsuchender $jobsuchender): int
     {
-        return \count($this->sichtungen->aeltereTrefferOhneBewertungIds($jobsuchender));
+        return $this->sichtungen->aeltereTrefferOhneBewertungAnzahl($jobsuchender);
     }
 
     /**

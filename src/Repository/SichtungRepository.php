@@ -235,8 +235,31 @@ class SichtungRepository extends ServiceEntityRepository
     public function aeltereTrefferOhneBewertungIds(Jobsuchender $jobsuchender): array
     {
         /** @var list<int|string> $ids */
-        $ids = $this->createQueryBuilder('si')
+        $ids = $this->aeltereTrefferOhneBewertung($jobsuchender)
             ->select('si.id')
+            ->orderBy('si.trefferSeit', 'DESC')
+            ->addOrderBy('si.id', 'DESC')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
+     * Wie viele ältere Treffer ohne Bewertung der Jobsuchende hat (dieselben wie aeltereTrefferOhneBewertungIds()),
+     * als eine COUNT-Abfrage für die Startseite.
+     */
+    public function aeltereTrefferOhneBewertungAnzahl(Jobsuchender $jobsuchender): int
+    {
+        return (int) $this->aeltereTrefferOhneBewertung($jobsuchender)
+            ->select('COUNT(si.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function aeltereTrefferOhneBewertung(Jobsuchender $jobsuchender): QueryBuilder
+    {
+        return $this->createQueryBuilder('si')
             ->join('si.jobsuchender', 'j')
             ->andWhere('si.jobsuchender = :jobsuchender')
             ->andWhere('si.istTreffer = true')
@@ -245,13 +268,7 @@ class SichtungRepository extends ServiceEntityRepository
             ->andWhere('j.apiKeyHinterlegtAm IS NOT NULL')
             ->andWhere('(si.trefferSeit IS NULL OR si.trefferSeit <= j.apiKeyHinterlegtAm)')
             ->setParameter('jobsuchender', $jobsuchender)
-            ->setParameter('offen', [Bewerbungsstand::Neu->value, Bewerbungsstand::Interessant->value])
-            ->orderBy('si.trefferSeit', 'DESC')
-            ->addOrderBy('si.id', 'DESC')
-            ->getQuery()
-            ->getSingleColumnResult();
-
-        return array_map(intval(...), $ids);
+            ->setParameter('offen', [Bewerbungsstand::Neu->value, Bewerbungsstand::Interessant->value]);
     }
 
     /**
