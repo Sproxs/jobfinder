@@ -6,6 +6,13 @@ services:
   app:
     volumes:
       - ${COMPOSER_CACHE_HOST_DIR:?COMPOSER_CACHE_HOST_DIR fehlt}:/tmp/composer/cache
+    # composer install samt Skripten braucht die Datenbank nicht (serverVersion steht in DATABASE_URL).
+    # app startet deshalb, sobald db läuft, statt erst, wenn db gesund ist: Die Initialisierung der
+    # neuen Datenbank (etwa 2,5 s) läuft dann neben composer install (#131). worker und scheduler
+    # warten weiter auf die gesunde Datenbank (compose.yaml).
+    depends_on:
+      db:
+        condition: service_started
     # Gesundheitsprüfung beim Start häufiger als in compose.yaml, damit „Container starten“ nicht
     # auf das nächste Prüfintervall wartet
     healthcheck:

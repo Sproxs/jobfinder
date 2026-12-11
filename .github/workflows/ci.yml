@@ -596,6 +596,12 @@ jobs:
         # /opt/jobfinder mit .env.local; zweiter Lauf ohne Änderung (bin/server-einrichten.sh)
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo debian:trixie bash .github/ci/server-einrichten-test.sh
 
+      - name: Stoppsignal an Worker und Scheduler (docker/consume.sh)
+        # Mit einer Attrappe für bin/console: Ein Signal, das der Consumer beim Start verwirft, kommt
+        # erneut; nach der Startfrist bekommt er es genau einmal, damit kein weiteres Signal das Warten
+        # des Anthropic-SDK vor einer Wiederholung abbricht (#131). Image wie im Schritt davor.
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo debian:trixie bash .github/ci/consume-test.sh
+
       - name: Workflows (actionlint)
         # SC2034: unbenutzte Zählvariablen in Warteschleifen
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -color -ignore SC2034

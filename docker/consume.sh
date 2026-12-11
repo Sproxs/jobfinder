@@ -36,6 +36,7 @@ done
 
 # Nach einer Stunde beendet sich der Consumer und Docker startet ihn neu (restart in compose.yaml).
 # So lädt er geänderten Code nach und wächst nicht unbegrenzt.
+gestartet=$(date +%s)
 setpriv --reuid=www-data --regid=www-data --init-groups \
     bin/console messenger:consume "$@" -vv --time-limit=3600 --memory-limit=256M &
 kind=$!
@@ -44,18 +45,22 @@ kind=$!
 # Der Consumer schließt die laufende Message ab und endet dann von selbst. Kommt das Signal, während
 # er noch startet, verwirft Symfony es (es gibt noch keinen Worker, den es stoppen könnte), und er
 # liefe weiter, bis docker stop ihn nach 10 s hart beendet (Exit 137, #131). Deshalb kein exec,
-# und ein Hintergrundprozess schickt das Signal alle 0,5 s erneut, bis der Consumer endet. Ein
-# Worker, der schon stoppt, vermerkt es nur im Log. Jedes Signal bricht ein sleep() in PHP ab. Die
-# Drosseln der Quellen warten trotzdem bis zum Zielzeitpunkt weiter (App\Service\Warten). Nicht
-# abgesichert ist das Warten des Anthropic-SDK vor seinen Wiederholungen (429, 529, 5xx, auch
-# retry-after): Bewertet ein stoppender Worker gerade, wiederholt er den LLM-Call ohne die volle
-# Wartezeit (siehe PROGRESS.md, „Bekannte Lücken“).
+# und ein Hintergrundprozess schickt das Signal alle 0,5 s erneut, bis der Consumer endet, aber nur
+# in den ersten STARTFRIST Sekunden nach seinem Start. Danach läuft der Worker sicher und bekommt das
+# Signal genau einmal, wie mit exec: Jedes weitere Signal würde ein sleep() in PHP abbrechen, auch das
+# Warten des Anthropic-SDK vor einer Wiederholung (429, 529, retry-after). Symfony setzt seine Handler
+# erst nach dem Booten des Kernels; bis dahin beendet das Signal PHP sofort. Zwischen den Handlern
+# und dem Worker holt der Consumer nur die Transporte aus dem Container, die Frist lässt viel Luft.
+# Die Drosseln der Quellen warten auch bei einem Signal innerhalb der Frist bis zum Zielzeitpunkt
+# weiter (App\Service\Warten). Geprüft in .github/ci/consume-test.sh.
+STARTFRIST=10
 signal=
 weiterreichen() {
     kill -s "$1" "$kind" 2>/dev/null || true
     if [ -z "$signal" ]; then
         signal=$1
-        (while sleep 0.5 && kill -s "$1" "$kind" 2>/dev/null; do :; done) &
+        (while sleep 0.5 && [ $(($(date +%s) - gestartet)) -lt "$STARTFRIST" ] \
+            && kill -s "$1" "$kind" 2>/dev/null; do :; done) &
     fi
 }
 trap 'weiterreichen INT' INT
