@@ -335,7 +335,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Außerhalb des Umkreises fehlen Remote-Stellen ohne Angabe zum Arbeitsmodell (ADR 0003) | Sichtungen einsehbar, „trotzdem aufnehmen“ |
 | Vermittler-Textmuster ungenau | Musterliste konfigurierbar; Sichtungen einsehbar, manuell aufnehmbar |
 | Firma + Titel verschmilzt verschiedene Positionen | Manuelles Trennen mit Trennregel |
-| Nominatim-Limit (1 Anfrage/s) | Cache, Geocoding asynchron im Worker |
+| Nominatim-Limit (1 Anfrage/s) | Cache, Drossel über alle Prozesse (gemeinsamer Stand in der Datenbank), Geocoding asynchron im Worker |
 | Mail-Layouts ändern sich | Parser pro Anbieter, Liste „unverarbeitet“ |
 | Bewertungen veralten | Datum sichtbar, Hinweis bei geändertem Kandidatenprofil, „alle offenen neu bewerten“ |
 | LLM-Kosten laufen aus dem Ruder | Kleines Modell als Standard, eigener API-Key je Jobsuchendem (jeder trägt seine Kosten), eigenes Tageslimit im Jobfinder, Ausgabenlimit in der eigenen Anthropic-Console, Verbrauch auf der Statusseite |

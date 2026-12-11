@@ -104,7 +104,7 @@ Umsetzung (#3):
 - User-Agent aus `NOMINATIM_USER_AGENT`. `.env` setzt App-Name und Repo-URL; die eigene Kontaktadresse gehört in `.env.local`.
 - Cache-Schlüssel ist die Anfrage getrimmt, mit zusammengefasstem Leerraum und kleingeschrieben („ PENZBERG “ = „penzberg“).
 - „Kein Treffer“ (leere Liste) wird dauerhaft gecacht. Technische Fehler (Netz, HTTP-Fehlerstatus wie 429/5xx, kaputte oder unerwartete Antwort) ergeben ebenfalls „unbekannt“, werden aber nicht gecacht, damit der nächste Aufruf es erneut versucht.
-- Die Drossel gilt pro Prozess.
+- Die Drossel gilt über alle Prozesse (#143): Jede Anfrage reserviert ihren Zeitpunkt atomar in der Tabelle `drosselstand` und wartet bis dahin, sodass app-Anfragen, Worker, Scheduler und Befehle zusammen höchstens 1 Anfrage/s stellen. Liegt die nächste Freigabe mehr als 5 s entfernt, wird nicht angefragt; das Ergebnis ist „unbekannt“ wie bei einem technischen Fehler (nicht gecacht).
 - Zum Ausprobieren: `bin/console app:geocode "<ort>"`
 - Live geprüft am 23.11.2026: Fixtures unter `tests/Fixtures/nominatim/` sind echte Antworten (Penzberg, 82377, kein Treffer). `lat`/`lon` kommen als Strings, „kein Treffer“ ist eine leere Liste mit HTTP 200.
 
