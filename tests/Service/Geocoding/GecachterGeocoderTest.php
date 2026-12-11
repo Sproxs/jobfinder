@@ -114,7 +114,7 @@ final class GecachterGeocoderTest extends KernelTestCase
 
     private function nominatim(MockHttpClient $client): NominatimGeocoder
     {
-        return new NominatimGeocoder($client, new Drossel(new MockClock()), new NullLogger(), 'Jobfinder-Test/1.0');
+        return new NominatimGeocoder($client, new Drossel(new MockClock(), new DrosselSpeicherImArbeitsspeicher()), new NullLogger(), 'Jobfinder-Test/1.0');
     }
 
     private function gecacht(Geocoder $innen): GecachterGeocoder

@@ -10,30 +10,40 @@ use Symfony\Component\Clock\ClockInterface;
  * Hält zwischen zwei Anfragen an Nominatim mindestens eine Sekunde Abstand
  * (Nutzungsrichtlinie: höchstens 1 Anfrage pro Sekunde).
  *
- * Gilt pro Prozess. Laufen mehrere Prozesse gleichzeitig, kann die Summe höher sein.
+ * Gilt über alle Prozesse: Jede Anfrage reserviert ihren Zeitpunkt im gemeinsamen
+ * DrosselSpeicher (in Produktion die Datenbank) und wartet bis dahin. Liegt der nächste
+ * freie Zeitpunkt mehr als HOECHSTWARTEZEIT_SEKUNDEN entfernt, gibt es keine Freigabe,
+ * damit das Speichern im Browser nicht beliebig lange wartet.
  */
 final class Drossel
 {
-    private const ABSTAND_SEKUNDEN = 1.0;
-
-    private ?\DateTimeImmutable $letzteAnfrage = null;
+    public const float ABSTAND_SEKUNDEN = 1.0;
+    public const float HOECHSTWARTEZEIT_SEKUNDEN = 5.0;
 
     public function __construct(
         private readonly ClockInterface $uhr,
+        private readonly DrosselSpeicher $speicher,
     ) {
     }
 
-    public function warteAufFreigabe(): void
+    /**
+     * Wartet, bis die nächste Anfrage erlaubt ist. false: keine Freigabe innerhalb der
+     * Höchstwartezeit, dann darf keine Anfrage gestellt werden.
+     */
+    public function warteAufFreigabe(): bool
     {
-        if (null !== $this->letzteAnfrage) {
-            $vergangen = self::sekunden($this->uhr->now()) - self::sekunden($this->letzteAnfrage);
-            $rest = self::ABSTAND_SEKUNDEN - $vergangen;
-            if ($rest > 0) {
-                $this->uhr->sleep($rest);
-            }
+        $jetzt = self::sekunden($this->uhr->now());
+        $zeitpunkt = $this->speicher->reserviere($jetzt, self::ABSTAND_SEKUNDEN, $jetzt + self::HOECHSTWARTEZEIT_SEKUNDEN);
+        if (null === $zeitpunkt) {
+            return false;
         }
 
-        $this->letzteAnfrage = $this->uhr->now();
+        $rest = $zeitpunkt - $jetzt;
+        if ($rest > 0) {
+            $this->uhr->sleep($rest);
+        }
+
+        return true;
     }
 
     private static function sekunden(\DateTimeImmutable $zeitpunkt): float

@@ -15,7 +15,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * Nutzungsrichtlinie: https://operations.osmfoundation.org/policies/nominatim/
  * - identifizierender User-Agent (kein Standard-User-Agent einer HTTP-Bibliothek)
- * - höchstens 1 Anfrage pro Sekunde (siehe Drossel)
+ * - höchstens 1 Anfrage pro Sekunde, über alle Prozesse (siehe Drossel)
  * - Ergebnisse cachen (siehe GecachterGeocoder)
  */
 #[AsAlias(Geocoder::class)]
@@ -42,7 +42,14 @@ final class NominatimGeocoder implements Geocoder
 
     public function geocode(string $anfrage): Geocodierung
     {
-        $this->drossel->warteAufFreigabe();
+        if (!$this->drossel->warteAufFreigabe()) {
+            $this->logger->warning('Nominatim-Drossel: keine Freigabe innerhalb von {sekunden} s für „{anfrage}“', [
+                'anfrage' => $anfrage,
+                'sekunden' => Drossel::HOECHSTWARTEZEIT_SEKUNDEN,
+            ]);
+
+            return Geocodierung::fehler();
+        }
 
         try {
             $antwort = $this->httpClient->request('GET', self::SUCH_URL, [
