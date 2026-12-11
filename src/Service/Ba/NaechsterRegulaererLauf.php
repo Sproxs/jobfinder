@@ -63,17 +63,13 @@ final readonly class NaechsterRegulaererLauf
 
     public static function intervallLesbar(int $sekunden): string
     {
-        if (3600 === $sekunden) {
-            return 'jede Stunde';
-        }
-        if (0 === $sekunden % 3600) {
-            return \sprintf('alle %d Stunden', intdiv($sekunden, 3600));
-        }
-        if (0 === $sekunden % 60) {
-            return \sprintf('alle %d Minuten', intdiv($sekunden, 60));
-        }
+        [$anzahl, $einzahl, $mehrzahl] = match (true) {
+            0 === $sekunden % 3600 => [intdiv($sekunden, 3600), 'jede Stunde', 'Stunden'],
+            0 === $sekunden % 60 => [intdiv($sekunden, 60), 'jede Minute', 'Minuten'],
+            default => [$sekunden, 'jede Sekunde', 'Sekunden'],
+        };
 
-        return \sprintf('alle %d Sekunden', $sekunden);
+        return 1 === $anzahl ? $einzahl : \sprintf('alle %d %s', $anzahl, $mehrzahl);
     }
 
     /**

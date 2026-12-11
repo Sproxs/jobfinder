@@ -118,6 +118,10 @@ final class NaechsterRegulaererLaufTest extends TestCase
         yield 'Stunden' => [4 * 3600, 'alle 4 Stunden'];
         yield 'Minuten' => [90 * 60, 'alle 90 Minuten'];
         yield 'Sekunden' => [4 * 3600 + 1, 'alle 14401 Sekunden'];
+        yield 'eine Minute' => [60, 'jede Minute'];
+        yield 'eine Sekunde' => [1, 'jede Sekunde'];
+        yield 'zwei Minuten' => [120, 'alle 2 Minuten'];
+        yield 'zwei Sekunden' => [2, 'alle 2 Sekunden'];
     }
 
     #[DataProvider('bezeichnungen')]
