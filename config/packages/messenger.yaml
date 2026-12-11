@@ -40,6 +40,8 @@ framework:
             App\Message\BewertungenNachholen: async
             # „Neu bewerten“ aus der Detailansicht und „alle offenen neu bewerten“
             App\Message\TrefferNeuBewerten: async
+            # Stündliches Löschen abgelaufener Sessions (#141)
+            App\Message\SessionsAufraeumen: async
 
 when@test:
     framework:

@@ -27,14 +27,28 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
     {
         [$datenbank, $umgebung] = self::verbindungsdaten($this->verbindung->getParams());
 
-        $this->ausfuehren([
+        $this->ausfuehren(self::sicherungsbefehl($datei, $datenbank), $umgebung);
+    }
+
+    /**
+     * Befehl für die Sicherung. Die Tabelle `sessions` kommt nur als leere Tabelle in den Dump:
+     * Eine Session-ID ist bis zu 14 Tage eine gültige Anmeldung (#141), sie gehört weder in ein
+     * Backup noch soll eine Wiederherstellung alte Sessions wiederbeleben. Gleiche Regel im
+     * Dump vor dem Deploy (bin/deploy.sh).
+     *
+     * @return list<string>
+     */
+    public static function sicherungsbefehl(string $datei, string $datenbank): array
+    {
+        return [
             'pg_dump',
             '--format=custom', // komprimiert, wiederherstellbar mit pg_restore
             '--no-owner',
             '--no-privileges',
+            '--exclude-table-data=sessions',
             '--file='.$datei,
             '--dbname='.$datenbank,
-        ], $umgebung);
+        ];
     }
 
     public function wiederherstellen(string $datei): void
