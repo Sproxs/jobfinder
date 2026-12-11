@@ -88,6 +88,15 @@ ist_pg_dump() {
   compose exec -T -u www-data app pg_restore --list "/backups/$1" >/dev/null
 }
 
+# Der Dump $1 hat die Daten von einstellung und die Tabelle sessions, aber nicht deren Daten (#141)
+ohne_sessions() {
+  local inhalt
+  inhalt=$(compose exec -T -u www-data app pg_restore --list "/backups/$1") || return 1
+  grep -qE ' TABLE DATA public einstellung( |$)' <<<"$inhalt" \
+    && grep -qE ' TABLE public sessions( |$)' <<<"$inhalt" \
+    && ! grep -qE ' TABLE DATA public sessions( |$)' <<<"$inhalt"
+}
+
 # Wert der Einstellung ci_deploy ist genau $1 (eine Zelle der Tabelle von dbal:run-sql)
 wert() {
   local ausgabe
@@ -138,9 +147,12 @@ done
 export DEPLOY_PRUEF_CA="$SERVER/caddy-root.crt"
 pruefe "erster Start läuft mit alt" laeuft_mit alt
 sql "INSERT INTO einstellung (schluessel, wert) VALUES ('ci_deploy', 'start')"
+# Eine Session, die in keinen Dump darf (#141)
+sql "INSERT INTO sessions (sess_id, sess_data, sess_lifetime, sess_time) VALUES ('ci_deploy', decode('78', 'hex'), 2147483647, 0)"
 compose exec -T -u www-data app bin/console app:backup >/dev/null
 woechentlich=$(compose exec -T app ls -1 /backups | grep '^jobfinder-')
 pruefe "ein wöchentliches Backup liegt vor" test -n "$woechentlich"
+pruefe "das wöchentliche Backup hat keine Sessions" ohne_sessions "$woechentlich"
 
 echo '── Deploy von neu'
 deploy neu
@@ -154,6 +166,7 @@ pruefe "Name vor-deploy-<Datum>-<Uhrzeit>.dump" bash -c '[[ "$1" =~ ^vor-deploy-
 pruefe "der Dump gehört www-data (lesbar für app:backup:wiederherstellen)" \
   compose exec -T app sh -c "test \"\$(stat -c '%U %a' /backups/$(neuester_dump))\" = 'www-data 600'"
 pruefe "der Dump ist ein pg_dump" ist_pg_dump "$(neuester_dump)"
+pruefe "der Dump vor dem Deploy hat keine Sessions" ohne_sessions "$(neuester_dump)"
 pruefe "das wöchentliche Backup ist unverändert" test "$(compose exec -T app ls -1 /backups | grep '^jobfinder-')" = "$woechentlich"
 
 echo '── Rollback ohne Datenbank: deploy.sh alt'

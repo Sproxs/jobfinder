@@ -121,7 +121,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('privates Werkzeug zur Stellensuche', $text);
         self::assertStringContainsString('nur auf Einladung', $text);
         // 3. Welche Daten verarbeitet werden
-        foreach (['Passwort nur als Hash', 'Kandidatenprofil', 'Lebenslauf', 'Prioritäten', 'Wohnort', 'Koordinaten', 'Suchprofile', 'Bewerbungsstand', 'Verlauf', 'Notizen', 'Session-Cookie', 'kein Tracking', 'IP-Adresse'] as $angabe) {
+        foreach (['Passwort nur als Hash', 'Kandidatenprofil', 'Lebenslauf', 'Prioritäten', 'Wohnort', 'Koordinaten', 'Suchprofile', 'Bewerbungsstand', 'Verlauf', 'Notizen', 'Session-Cookie', 'in ihrer Datenbank', 'kein Tracking', 'IP-Adresse'] as $angabe) {
             self::assertStringContainsString($angabe, $text);
         }
         // 4. Empfänger und Dienste
@@ -134,6 +134,9 @@ final class DatenschutzControllerTest extends WebTestCase
         // 6. Speicherdauer
         self::assertStringContainsString('die letzten 4 wöchentlichen', $text);
         self::assertStringContainsString('die letzten 3 vor einem Deploy', $text);
+        // Sessions in der Datenbank (#141): Speicherort, Speicherdauer, nicht in den Backups
+        self::assertStringContainsString('Sitzungen: bis 14 Tage nach der letzten Anfrage', $text);
+        self::assertStringContainsString('Sitzungen sind in keinem Backup enthalten', $text);
         // 7. Rechte der Betroffenen
         foreach (['Auskunft', 'Berichtigung', 'Löschung', 'Einschränkung', 'Datenübertragbarkeit', 'Widerspruch', 'Aufsichtsbehörde'] as $recht) {
             self::assertStringContainsString($recht, $text);

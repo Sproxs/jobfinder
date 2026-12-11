@@ -30,6 +30,20 @@ final class PostgresDatenbankdumpTest extends KernelTestCase
         self::assertSame(['PGHOST' => 'db', 'PGPORT' => '5432', 'PGUSER' => 'jobfinder', 'PGPASSWORD' => 'geheim'], $umgebung);
     }
 
+    public function testDieSicherungLaesstDieDatenDerSessionsWeg(): void
+    {
+        // Session-IDs sind 14 Tage gültige Anmeldungen (#141): Ein Backup enthält nur die
+        // leere Tabelle, eine Wiederherstellung belebt keine alten Sessions.
+        $befehl = PostgresDatenbankdump::sicherungsbefehl('/backups/jobfinder.dump', 'jobfinder');
+
+        self::assertSame('pg_dump', $befehl[0]);
+        self::assertContains('--exclude-table-data=sessions', $befehl);
+        self::assertContains('--format=custom', $befehl);
+        self::assertContains('--file=/backups/jobfinder.dump', $befehl);
+        self::assertContains('--dbname=jobfinder', $befehl);
+        self::assertNotContains('--exclude-table=sessions', $befehl, 'Die Tabelle selbst muss im Dump bleiben.');
+    }
+
     public function testFehlendeAngabenBleibenWeg(): void
     {
         [, $umgebung] = PostgresDatenbankdump::verbindungsdaten(['dbname' => 'jobfinder', 'host' => null]);
