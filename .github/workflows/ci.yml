@@ -349,6 +349,13 @@ jobs:
             done
             docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
           done
+          # app läuft, sobald php-fpm (9000) und nginx (80) Verbindungen annehmen
+          bereit='exit(@fsockopen("127.0.0.1", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
+          for i in $(seq 1 120); do
+            if docker compose exec -T app php -r "$bereit"; then break; fi
+            sleep 0.5
+          done
+          docker compose exec -T app php -r "$bereit"
           for dienst in app worker scheduler; do
             start=$(date +%s%N)
             docker compose stop "$dienst"
@@ -507,6 +514,13 @@ jobs:
             done
             docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
           done
+          # app läuft, sobald php-fpm (9000) und nginx (80) Verbindungen annehmen
+          bereit='exit(@fsockopen("127.0.0.1", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
+          for i in $(seq 1 120); do
+            if docker compose exec -T app php -r "$bereit"; then break; fi
+            sleep 0.5
+          done
+          docker compose exec -T app php -r "$bereit"
           for dienst in app worker scheduler; do
             start=$(date +%s%N)
             docker compose stop "$dienst"
