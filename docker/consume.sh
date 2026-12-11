@@ -4,10 +4,12 @@
 # Aufruf: jobfinder-consume <transport>
 set -e
 
-# Bis zum exec ist diese Shell PID 1 im Container. PID 1 ignoriert Signale ohne eigenen Handler;
-# `docker stop` würde dann 10 s warten und den Container hart beenden (Exit 137). Das Image erbt
-# von php-fpm STOPSIGNAL SIGQUIT, deshalb auch QUIT. Docker schickt das Signal nur an PID 1,
-# deshalb beendet der trap auch den gerade laufenden Befehl. Die Befehle laufen im Hintergrund
+# Eigene Signal-Handler bis zum exec. In compose.yaml und compose.prod.yaml ist docker-init PID 1
+# (init: true) und reicht das Signal an diese Shell weiter. Ohne init (z. B. `docker run`) ist die
+# Shell selbst PID 1; PID 1 ignoriert Signale ohne eigenen Handler, `docker stop` würde dann 10 s
+# warten und den Container hart beenden (Exit 137). Das Image erbt von php-fpm STOPSIGNAL SIGQUIT,
+# deshalb auch QUIT. Das Signal erreicht nur diese Shell, deshalb beendet der trap auch den gerade
+# laufenden Befehl. Die Befehle laufen im Hintergrund
 # mit `wait`, weil die Shell einen trap erst nach einem Vordergrundbefehl ausführt, `wait` aber
 # sofort unterbricht.
 kind=

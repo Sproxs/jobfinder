@@ -146,6 +146,8 @@ for _ in $(seq 1 120); do
   sleep 0.5
 done
 export DEPLOY_PRUEF_CA="$SERVER/caddy-root.crt"
+# Anmeldeseite alle 0,5 s statt alle 5 s abfragen (36 Versuche, also bis zu 18 s); auf dem Server bleibt es bei 5 s
+export DEPLOY_PRUEF_ABSTAND=0.5
 pruefe "erster Start läuft mit alt" laeuft_mit alt
 sql "INSERT INTO einstellung (schluessel, wert) VALUES ('ci_deploy', 'start')"
 compose exec -T -u www-data app bin/console app:backup >/dev/null

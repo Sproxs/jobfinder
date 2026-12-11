@@ -190,9 +190,9 @@ jobs:
         run: docker compose up -d --no-build --wait --wait-timeout 600
 
       - name: Worker und Scheduler stoppen sofort, auch beim Warten auf die Migrationen
-        # docker/consume.sh ist bis zum exec PID 1 und braucht eigene Signal-Handler, sonst wartet
-        # docker stop 10 s und beendet den Container hart (Exit 137). worker bekommt SIGTERM,
-        # scheduler das STOPSIGNAL des Images (SIGQUIT, von php-fpm geerbt).
+        # docker/consume.sh beendet sich und den laufenden Befehl auf das Signal, das docker-init
+        # (init: true) weiterreicht; sonst wartet docker stop 10 s und beendet den Container hart
+        # (Exit 137). worker bekommt SIGTERM, scheduler das STOPSIGNAL des Images (SIGQUIT, von php-fpm geerbt).
         run: |
           for dienst in worker scheduler; do
             for i in $(seq 1 60); do
@@ -526,6 +526,38 @@ jobs:
             docker compose stop "$dienst"
             pruefen "$dienst" "$start" "docker compose stop"
           done
+
+      - name: App, Worker und Scheduler stoppen auch direkt nach dem Start sofort
+        # In der ersten Sekunde nach dem Start ging das Signal früher verloren: bei app, solange Supervisor
+        # noch keine Handler hat oder php-fpm und nginx gerade startet (stopwaitsecs in
+        # docker/supervisor/supervisord.conf), bei worker und scheduler, bevor PHP seine Handler setzt
+        # (init: true in compose.prod.yaml). Je Dienst fünf Zeitpunkte in der ersten Sekunde, abwechselnd
+        # SIGTERM und STOPSIGNAL (SIGQUIT); die drei Dienste parallel. Je höchstens 5 s, nicht Exit 137.
+        run: |
+          frueh_stoppen() {
+            local dienst=$1 id warten signal start dauer_ms code fehler=0
+            id=$(docker compose ps -a -q "$dienst")
+            for warten in 0 0.2 0.4 0.6 0.8; do
+              case $warten in 0|0.4|0.8) signal=SIGTERM ;; *) signal=SIGQUIT ;; esac
+              docker start "$id" > /dev/null
+              sleep "$warten"
+              start=$(date +%s%N)
+              docker stop --signal "$signal" "$id" > /dev/null
+              dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+              code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
+              echo "$dienst ($signal ${warten} s nach dem Start): ${dauer_ms} ms, Exit $code"
+              if [ "$dauer_ms" -ge 5000 ] || [ "$code" -eq 137 ]; then fehler=1; fi
+            done
+            return "$fehler"
+          }
+          pids=()
+          for dienst in app worker scheduler; do
+            frueh_stoppen "$dienst" &
+            pids+=("$!")
+          done
+          ok=1
+          for pid in "${pids[@]}"; do wait "$pid" || ok=0; done
+          test "$ok" = 1
 
       - name: Logs bei Fehler
         if: failure()

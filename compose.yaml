@@ -10,6 +10,9 @@ x-app: &app
       UID: ${APP_UID:-1000}
       GID: ${APP_GID:-1000}
   image: jobfinder-app
+  # docker-init (tini) als PID 1 reicht das Stoppsignal weiter. Ohne Handler beendet es einen
+  # Prozess dann sofort, statt dass PID 1 es ignoriert und docker stop 10 s wartet (#131).
+  init: true
   volumes:
     - ./:/app
     # Datenbank-Backups (app:backup, wöchentlich über den Scheduler); BACKUP_VERZEICHNIS in .env
