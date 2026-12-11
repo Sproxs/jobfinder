@@ -138,6 +138,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fremd-Images im Hintergrund ziehen
+        # Gleich nach dem Checkout wie in prod und deploy, während Composer-Cache und Dev-Image laden;
+        # „Container starten“ braucht es danach sofort (Docker Hub braucht dafür bis zu 27 s, #131)
+        run: |
+          for image in postgres:18-alpine; do
+            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
+          done
+
       - name: Composer-Cache-Verzeichnis anlegen
         # Außerhalb des eingebundenen Projektordners. Vor dem Start anlegen,
         # sonst legt Docker es als root an und www-data kann nicht hineinschreiben.
@@ -157,13 +165,6 @@ jobs:
         run: |
           echo "APP_UID=$(id -u)" >> "$GITHUB_ENV"
           echo "APP_GID=$(id -g)" >> "$GITHUB_ENV"
-
-      - name: Fremd-Images im Hintergrund ziehen
-        # Während das Dev-Image baut; „Container starten“ braucht es danach sofort
-        run: |
-          for image in postgres:18-alpine; do
-            docker pull -q "$image" > "$RUNNER_TEMP/pull-${image%%:*}.log" 2>&1 &
-          done
 
       - name: Container bauen (Dev-Image, GHA-Cache)
         # Stufe dev wie in compose.yaml, Tag = image in compose.yaml. Eigener Cache-Scope neben prod;
