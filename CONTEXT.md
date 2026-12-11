@@ -15,8 +15,8 @@ Ein konkreter Eintrag zu einer Stelle in genau einer Quelle. Anzeigen der automa
 _Avoid_: Listing, Inserat, Ausschreibung
 
 **Manuelle Anzeige**:
-Eine Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugefügt hat (per Text oder URL). Sie gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht sie. Sie hängt wie jede Anzeige an einer Stelle, die auch andere sehen können, wenn die Stelle zusätzlich aktive Anzeigen anderer Quellen hat. Ihre Angaben (Orte, Beschreibung, Gehalt usw.) gelten nur für ihn, nicht für andere. Sie verschwindet nie von selbst und wird mit dem Konto ihres Jobsuchenden gelöscht.
-_Avoid_: private Stelle, eigene Stelle, manuelle Stelle
+Eine Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugefügt hat (per Text oder URL). Sie gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht sie. Sie hängt wie jede Anzeige an einer Stelle, die auch andere sehen können, wenn die Stelle zusätzlich aktive Anzeigen anderer Quellen hat. Ihre Angaben (Orte, Beschreibung, Gehalt usw.) gelten nur für ihn, nicht für andere. Sie verschwindet nie von selbst und wird mit dem Konto ihres Jobsuchenden gelöscht. Manuelle Anzeigen von vor der offenen Beta gehören dem ersten Admin-Konto. Nicht zu verwechseln mit einer „eigenen Stelle“: So heißt die Stelle, die beim Trennen für eine Anzeige entsteht; eine manuelle Anzeige hängt dagegen wie jede Anzeige an einer Stelle.
+_Avoid_: private Stelle, manuelle Stelle
 
 **Quelle**:
 Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Adzuna, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
