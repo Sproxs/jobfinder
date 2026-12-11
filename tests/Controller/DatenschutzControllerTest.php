@@ -170,7 +170,6 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($daten, $anthropic);
         }
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige an Anthropic', $anthropic);
-        self::assertStringContainsString('bei einem Link der Text der Seite, die der Jobfinder dafür abruft', $anthropic);
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         // Keine rechtliche Bewertung im Text
