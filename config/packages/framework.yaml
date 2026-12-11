@@ -9,8 +9,19 @@ framework:
     trusted_proxies: '%env(TRUSTED_PROXIES)%'
     trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host']
 
-    # Note that the session will be started ONLY if you read or write from it.
-    session: true
+    # Die Session startet nur, wenn sie gelesen oder geschrieben wird.
+    # Sessions liegen in PostgreSQL (Tabelle `sessions`, Migration), damit eine Anmeldung einen
+    # Neustart von `app` (Deployment) übersteht (#141). Handler: config/services.yaml.
+    session:
+        handler_id: Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler
+        # 14 Tage ohne Anfrage, danach ist die Session abgelaufen. Jede Anfrage mit Session
+        # verlängert sie (PdoSessionHandler::updateTimestamp).
+        gc_maxlifetime: 1209600
+        # Abgelaufene Sessions löscht PHP bei 1 von 100 Session-Starts (PdoSessionHandler::close).
+        gc_probability: 1
+        gc_divisor: 100
+        # Das Cookie gilt bis zum Schließen des Browsers; „angemeldet bleiben“ gibt es nicht.
+        cookie_lifetime: 0
 
     rate_limiter:
         # Fehlversuche mit dem Setup-Token bei der ersten Registrierung: 5 pro Minute je IP

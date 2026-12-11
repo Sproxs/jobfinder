@@ -340,6 +340,31 @@ jobs:
           test -n "$asset"
           https -f -o /dev/null "https://$DOMAIN$asset"
 
+      - name: Anmeldung übersteht einen neuen app-Container (Sessions in PostgreSQL, #141)
+        run: |
+          https() { curl -sS --cacert caddy-root.crt --resolve "$DOMAIN:443:127.0.0.1" "$@"; }
+          angemeldet() {
+            test "$(https -b cookies.txt -c cookies.txt -o startseite.html -w '%{http_code}' "https://$DOMAIN/")" = 200
+            grep -q 'Abmelden' startseite.html
+          }
+          # Die erste Registrierung (ohne Setup-Token) meldet gleich an. Zustandsloses CSRF-Token
+          # der Formulare: Platzhalter „csrf-token“ plus passender Origin-Header.
+          test "$(https -c cookies.txt -o /dev/null -w '%{http_code} %{redirect_url}' -H "Origin: https://$DOMAIN" \
+            --data-urlencode 'registrierung[email]=smoke@example.org' \
+            --data-urlencode 'registrierung[passwort][first]=smoke-test-passwort' \
+            --data-urlencode 'registrierung[passwort][second]=smoke-test-passwort' \
+            --data-urlencode 'registrierung[_token]=csrf-token' \
+            "https://$DOMAIN/registrieren")" = "302 https://$DOMAIN/"
+          angemeldet
+          test "$(docker compose exec -T db psql -U jobfinder -d jobfinder -tAc 'SELECT count(*) FROM sessions')" -ge 1
+          # Wie beim Deployment: neuer Container, also auch ein leeres /tmp
+          docker compose up -d --force-recreate --no-deps --wait app
+          for i in $(seq 1 30); do
+            if https -f -o /dev/null "https://$DOMAIN/anmelden"; then break; fi
+            sleep 2
+          done
+          angemeldet
+
       - name: Worker und Scheduler laufen
         run: |
           for dienst in worker scheduler; do
