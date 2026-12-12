@@ -41,8 +41,8 @@ final class AuslastungsabfrageTest extends KernelTestCase
     {
         self::bootKernel();
         $this->em = self::getContainer()->get(EntityManagerInterface::class);
-        // 10:00 in Berlin ist 09:00 UTC
-        self::mockTime(new \DateTimeImmutable('2026-11-25 10:00:00', new \DateTimeZone('Europe/Berlin')));
+        // in der Zeitzone von PHP, wie die Zeitpunkte der Läufe; so laufen die Tests in jeder Zeitzone gleich
+        self::mockTime(new \DateTimeImmutable('2026-11-25 10:00:00'));
     }
 
     private function auslastung(?int $frei = 50 * self::GB, bool $heartbeatUeberfaellig = false): Auslastung
@@ -66,8 +66,12 @@ final class AuslastungsabfrageTest extends KernelTestCase
         $this->em->flush();
     }
 
-    private function messageAnlegen(string $faelligAbUtc): void
+    /**
+     * Der Doctrine-Transport speichert seine Zeitpunkte in UTC; die Angabe hier ist Ortszeit (Zeitzone von PHP).
+     */
+    private function messageAnlegen(string $faelligAb): void
     {
+        $faelligAbUtc = (new \DateTimeImmutable($faelligAb))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         self::getContainer()->get(Connection::class)->insert('messenger_messages', [
             'body' => '{}',
             'headers' => '{}',
@@ -198,13 +202,13 @@ final class AuslastungsabfrageTest extends KernelTestCase
 
     public function testStauInDerWarteschlangeFaerbtDieAmpelMessagesFuerSpaeterNicht(): void
     {
-        $this->messageAnlegen('2026-11-25 23:00:00');
+        $this->messageAnlegen('2026-11-26 00:00:00');
         self::assertSame(Ampel::Gruen, $this->auslastung()->ampel->ampel);
 
-        $this->messageAnlegen('2026-11-25 08:40:00');
+        $this->messageAnlegen('2026-11-25 09:40:00');
         self::assertSame(Ampel::Gelb, $this->auslastung()->ampel->ampel);
 
-        $this->messageAnlegen('2026-11-25 07:59:00');
+        $this->messageAnlegen('2026-11-25 08:59:00');
         self::assertSame(Ampel::Rot, $this->auslastung()->ampel->ampel);
     }
 

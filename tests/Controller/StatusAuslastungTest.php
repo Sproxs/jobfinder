@@ -40,14 +40,14 @@ final class StatusAuslastungTest extends WebTestCase
     protected function setUp(): void
     {
         $this->client = static::createClient();
-        // 10:00 in Berlin ist 09:00 UTC
-        self::mockTime(new \DateTimeImmutable('2026-11-25 10:00:00', new \DateTimeZone('Europe/Berlin')));
+        // in der Zeitzone von PHP, wie die Zeitpunkte der Läufe; so laufen die Tests in jeder Zeitzone gleich
+        self::mockTime(new \DateTimeImmutable('2026-11-25 10:00:00'));
     }
 
     private function statusseite(?int $frei = 50 * self::GB, bool $mitHeartbeat = true): Crawler
     {
         if ($mitHeartbeat) {
-            self::getContainer()->get(EinstellungRepository::class)->setzen(Heartbeat::EINSTELLUNG, '2026-11-25T09:57:00+01:00');
+            self::getContainer()->get(EinstellungRepository::class)->setzen(Heartbeat::EINSTELLUNG, (new \DateTimeImmutable('2026-11-25 09:57:00'))->format(\DATE_ATOM));
         }
         $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
         self::getContainer()->set(Speicherplatz::class, new SpeicherplatzAttrappe($frei));
@@ -58,8 +58,12 @@ final class StatusAuslastungTest extends WebTestCase
         return $crawler;
     }
 
-    private function messageAnlegen(string $faelligAbUtc): void
+    /**
+     * Der Doctrine-Transport speichert seine Zeitpunkte in UTC; die Angabe hier ist Ortszeit (Zeitzone von PHP).
+     */
+    private function messageAnlegen(string $faelligAb): void
     {
+        $faelligAbUtc = (new \DateTimeImmutable($faelligAb))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         self::getContainer()->get(Connection::class)->insert('messenger_messages', [
             'body' => '{}',
             'headers' => '{}',
@@ -107,10 +111,10 @@ final class StatusAuslastungTest extends WebTestCase
 
     public function testWarteschlangeZeigtWartendeAlterUndMessagesFuerSpaeterGetrennt(): void
     {
-        $this->messageAnlegen('2026-11-25 08:40:00');
-        $this->messageAnlegen('2026-11-25 08:59:00');
-        // wartet am Tageslimit bis 00:00 Europe/Berlin
-        $this->messageAnlegen('2026-11-25 23:00:00');
+        $this->messageAnlegen('2026-11-25 09:40:00');
+        $this->messageAnlegen('2026-11-25 09:59:00');
+        // wartet am Tageslimit bis 00:00
+        $this->messageAnlegen('2026-11-26 00:00:00');
 
         $crawler = $this->statusseite();
 
@@ -126,7 +130,7 @@ final class StatusAuslastungTest extends WebTestCase
 
     public function testMessagesFuerSpaeterSindKeinStau(): void
     {
-        $this->messageAnlegen('2026-11-25 23:00:00');
+        $this->messageAnlegen('2026-11-26 00:00:00');
 
         $crawler = $this->statusseite();
 

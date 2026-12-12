@@ -42,8 +42,14 @@ final class WarteschlangenabfrageTest extends KernelTestCase
         return $nachTransport;
     }
 
+    private static function utc(string $ortszeit): string
+    {
+        return (new \DateTimeImmutable($ortszeit))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
     /**
      * Legt eine Message so in die Tabelle, wie der Doctrine-Transport sie speichert: Zeitpunkte in UTC.
+     * Die Angaben hier sind Ortszeit (Zeitzone von PHP), damit die Tests in jeder Zeitzone gleich laufen.
      */
     private function messageAnlegen(string $faelligAb, string $queue = 'default', ?string $inArbeitSeit = null): void
     {
@@ -51,21 +57,20 @@ final class WarteschlangenabfrageTest extends KernelTestCase
             'body' => '{}',
             'headers' => '{}',
             'queue_name' => $queue,
-            'created_at' => '2026-11-25 08:00:00',
-            'available_at' => $faelligAb,
-            'delivered_at' => $inArbeitSeit,
+            'created_at' => self::utc('2026-11-25 09:00:00'),
+            'available_at' => self::utc($faelligAb),
+            'delivered_at' => null === $inArbeitSeit ? null : self::utc($inArbeitSeit),
         ]);
     }
 
-    private function um10UhrBerlin(): void
+    private function um10Uhr(): void
     {
-        // 10:00 in Berlin ist 09:00 UTC
-        self::mockTime(new \DateTimeImmutable('2026-11-25 10:00:00', new \DateTimeZone('Europe/Berlin')));
+        self::mockTime(new \DateTimeImmutable('2026-11-25 10:00:00'));
     }
 
     public function testOhneMessagesStehtAsyncMitNullDa(): void
     {
-        $this->um10UhrBerlin();
+        $this->um10Uhr();
 
         $warteschlangen = $this->warteschlangen();
 
@@ -78,10 +83,10 @@ final class WarteschlangenabfrageTest extends KernelTestCase
 
     public function testZaehltWartendeUndNenntDasAlterDerAeltesten(): void
     {
-        $this->um10UhrBerlin();
-        $this->messageAnlegen('2026-11-25 08:40:00');
-        $this->messageAnlegen('2026-11-25 08:55:00');
-        $this->messageAnlegen('2026-11-25 09:00:00');
+        $this->um10Uhr();
+        $this->messageAnlegen('2026-11-25 09:40:00');
+        $this->messageAnlegen('2026-11-25 09:55:00');
+        $this->messageAnlegen('2026-11-25 10:00:00');
 
         $async = $this->warteschlangen()['async'];
 
@@ -92,12 +97,12 @@ final class WarteschlangenabfrageTest extends KernelTestCase
 
     public function testMessagesFuerSpaeterZaehlenGetrenntUndNichtAlsStau(): void
     {
-        $this->um10UhrBerlin();
-        // wartet am Tageslimit bis 00:00 Europe/Berlin = 23:00 UTC
-        $this->messageAnlegen('2026-11-25 23:00:00');
-        $this->messageAnlegen('2026-11-25 23:00:00');
-        $this->messageAnlegen('2026-11-25 09:00:01');
-        $this->messageAnlegen('2026-11-25 08:58:00');
+        $this->um10Uhr();
+        // wartet am Tageslimit bis 00:00
+        $this->messageAnlegen('2026-11-26 00:00:00');
+        $this->messageAnlegen('2026-11-26 00:00:00');
+        $this->messageAnlegen('2026-11-25 10:00:01');
+        $this->messageAnlegen('2026-11-25 09:58:00');
 
         $async = $this->warteschlangen()['async'];
 
@@ -105,13 +110,13 @@ final class WarteschlangenabfrageTest extends KernelTestCase
         self::assertSame(3, $async->spaeter);
         self::assertSame(120, $async->aeltesteWartetSekunden, 'das Alter zählt nur fällige Messages');
         self::assertNotNull($async->naechsteSpaetereAb);
-        self::assertSame('2026-11-25 09:00:01', $async->naechsteSpaetereAb->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'));
+        self::assertSame('2026-11-25 10:00:01', $async->naechsteSpaetereAb->format('Y-m-d H:i:s'));
     }
 
     public function testNurMessagesFuerSpaeterSindKeinStau(): void
     {
-        $this->um10UhrBerlin();
-        $this->messageAnlegen('2026-11-25 23:00:00');
+        $this->um10Uhr();
+        $this->messageAnlegen('2026-11-26 00:00:00');
 
         $async = $this->warteschlangen()['async'];
 
@@ -122,8 +127,8 @@ final class WarteschlangenabfrageTest extends KernelTestCase
 
     public function testEineMessageInArbeitZaehltAlsWartend(): void
     {
-        $this->um10UhrBerlin();
-        $this->messageAnlegen('2026-11-25 08:30:00', inArbeitSeit: '2026-11-25 08:31:00');
+        $this->um10Uhr();
+        $this->messageAnlegen('2026-11-25 09:30:00', inArbeitSeit: '2026-11-25 09:31:00');
 
         $async = $this->warteschlangen()['async'];
 
@@ -133,10 +138,10 @@ final class WarteschlangenabfrageTest extends KernelTestCase
 
     public function testWeitereTransporteStehenEinzelnDerFailureTransportNicht(): void
     {
-        $this->um10UhrBerlin();
-        $this->messageAnlegen('2026-11-25 08:50:00');
-        $this->messageAnlegen('2026-11-25 08:00:00', queue: 'mails');
-        $this->messageAnlegen('2026-11-25 07:00:00', queue: 'failed');
+        $this->um10Uhr();
+        $this->messageAnlegen('2026-11-25 09:50:00');
+        $this->messageAnlegen('2026-11-25 09:00:00', queue: 'mails');
+        $this->messageAnlegen('2026-11-25 08:00:00', queue: 'failed');
 
         $warteschlangen = $this->warteschlangen();
 
