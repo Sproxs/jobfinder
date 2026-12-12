@@ -77,7 +77,7 @@ final class TrefferlisteControllerTest extends WebTestCase
                 ['kandidatenprofil', false, '/kandidatenprofil'],
                 ['suchprofil', false, '/suchprofile/neu'],
                 ['api-key', false, '/einstellungen'],
-                ['abruf', false, '/status'],
+                ['abruf', false, '/suchprofile'],
             ],
             self::schritte($crawler),
         );
@@ -86,6 +86,9 @@ final class TrefferlisteControllerTest extends WebTestCase
         self::assertStringContainsString('optional', $crawler->filter('#schritt-api-key')->text());
         self::assertStringContainsString('Bewertungen', $crawler->filter('#schritt-api-key')->text());
         self::assertStringContainsString('nächsten Abruf', $crawler->filter('#schritt-abruf')->text());
+        self::assertStringContainsString('Keywords deiner aktiven Suchprofile', $crawler->filter('#schritt-abruf')->text());
+        // Die Statusseite sehen laut ADR 0007 (E4) nur Admins: Kein Schritt verlinkt sie.
+        self::assertSelectorNotExists('#erste-schritte a[href="/status"]');
     }
 
     public function testErledigteSchritteSindAbgehakt(): void
@@ -103,7 +106,7 @@ final class TrefferlisteControllerTest extends WebTestCase
                 ['kandidatenprofil', true, '/kandidatenprofil'],
                 ['suchprofil', true, '/suchprofile/neu'],
                 ['api-key', true, '/einstellungen'],
-                ['abruf', false, '/status'],
+                ['abruf', false, '/suchprofile'],
             ],
             self::schritte($crawler),
         );

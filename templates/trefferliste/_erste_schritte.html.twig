@@ -64,12 +64,13 @@
             <div class="schritt-kopf">
                 <span class="schritt-titel">Auf den nächsten Abruf warten</span>
             </div>
+            {# Der Link führt zu den Suchprofilen, nicht zur Statusseite: Die sehen laut ADR 0007 (E4) nur Admins (#135). #}
             <p class="gedaempft">
                 {% if schritte.schedulerLaeuft and schritte.naechsterAbruf %}
                     Der nächste reguläre Abruf startet am {{ schritte.naechsterAbruf|date('d.m.Y') }} um {{ schritte.naechsterAbruf|date('H:i') }} Uhr
                     {%- if schritte.abrufIntervall %}, danach {{ schritte.abrufIntervall }}{% endif %}.
                 {% endif %}
-                Nach jedem Abruf erscheinen neue Treffer hier. Die letzten Abrufe stehen auf der <a href="{{ path('status') }}">Statusseite</a>.
+                Nach jedem Abruf erscheinen neue Treffer hier. Abgerufen werden Stellen zu den Keywords deiner aktiven <a href="{{ path('suchprofile') }}">Suchprofile</a>.
             </p>
             {% if not schritte.schedulerLaeuft %}
                 <p class="schritt-fehlt">Scheduler oder Worker laufen gerade nicht, deshalb startet kein regulärer Abruf. Sobald beide wieder laufen, geht es {{ schritte.abrufIntervall ?? 'im gewohnten Takt' }} weiter.</p>
