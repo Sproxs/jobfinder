@@ -72,8 +72,11 @@ final class LebenslaufPdfController extends AbstractController
         if ($bestaetigung->isSubmitted() && $bestaetigung->isValid()) {
             /** @var array{lebenslauf: ?string} $daten */
             $daten = $bestaetigung->getData();
-            $this->bearbeitung->lebenslaufErsetzen($jobsuchender, $daten['lebenslauf'] ?? '');
-            $this->addFlash('erfolg', 'Der Lebenslauf aus dem PDF ist übernommen.');
+            if ($this->bearbeitung->lebenslaufErsetzen($jobsuchender, $daten['lebenslauf'] ?? '')) {
+                $this->addFlash('erfolg', 'Der Lebenslauf aus dem PDF ist übernommen.');
+            } else {
+                $this->addFlash('fehler', 'Der Lebenslauf aus dem PDF ist nicht übernommen. Dein Lebenslauf bleibt unverändert.');
+            }
 
             return $this->redirectToRoute('kandidatenprofil', status: Response::HTTP_SEE_OTHER);
         }
