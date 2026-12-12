@@ -395,6 +395,10 @@ pruefe "genau ein Paar aus web und app bleibt" ein_paar
 pruefe "Stand 2 steht genau einmal in .env.local" stand_in_env 2
 pruefe "web leitet an das app zum Stand 2" web_und_app_zum_stand 2
 pruefe "Caddy leitet wieder an den Dienst web" caddy_im_normalzustand
+# Was deploy.sh angelegt hat, passt zu compose.prod.yaml und .env.local: Compose ersetzt nichts
+ids_vorher=$(compose ps -q | sort)
+compose up -d
+pruefe "ein docker compose up von Hand ersetzt danach keinen Container" test "$(compose ps -q | sort)" = "$ids_vorher"
 pruefe "Tag steht genau einmal in .env.local" tag_in_env neu
 pruefe ".env.local behält die Rechte 600" test "$(stat -c %a "$SERVER/.env.local")" = 600
 pruefe "app meldet den Commit von neu" commit_im_app "$COMMIT_NEU"

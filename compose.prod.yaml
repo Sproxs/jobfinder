@@ -39,6 +39,10 @@ x-app: &app
     TRUSTED_PROXIES: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
     # Laufender Image-Tag für die Statusseite; bin/deploy.sh schreibt ihn in .env.local
     JOBFINDER_IMAGE_TAG: ${JOBFINDER_IMAGE_TAG:-main}
+    # Stand des Deployments (siehe web). Ausdrücklich hier, obwohl env_file ihn auch lieferte:
+    # bin/deploy.sh schreibt ihn erst nach dem Wechsel in .env.local, und ohne diese Zeile sähe
+    # Compose danach eine geänderte Umgebung und legte app beim nächsten up von Hand neu an (#153).
+    JOBFINDER_STAND: ${JOBFINDER_STAND:-0}
   volumes:
     # Datenbank-Backups (app:backup, wöchentlich über den Scheduler)
     - backups:/backups
