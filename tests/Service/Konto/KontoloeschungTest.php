@@ -295,19 +295,27 @@ final class KontoloeschungTest extends KernelTestCase
         self::assertSame([$schluessel('Java'), $schluessel('Symfony')], $zuordnungen);
     }
 
-    /** Auch Läufe früherer, inzwischen geänderter Suchprofile des Kontos verschwinden: Sie stammen aus keinem Suchprofil mehr. */
-    public function testLaeufeAusFrueherenSuchprofilenDesKontosVerschwindenMit(): void
+    /**
+     * Gelöscht werden nur Einträge zu Abfragen, die aus den Suchprofilen des gelöschten Kontos stammen (auch den
+     * inaktiven) und aus keinem Suchprofil eines verbleibenden Kontos (ADR 0007, „Suchdaten nach der Löschung“).
+     */
+    public function testEintraegeZuAbfragenAusInaktivenSuchprofilenDesKontosVerschwindenMit(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
         $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->wohnortSetzen($anna, 'Köln', 50.94, 6.96);
         $this->wohnortSetzen($bert, 'Köln', 50.94, 6.96);
         $this->suchprofilAnlegen($anna, 'Heute', ['PHP']);
+        $this->suchprofilAnlegen($anna, 'Ruht', ['Rust'], aktiv: false);
         $this->suchprofilAnlegen($bert, 'Inaktiv', ['Go'], aktiv: false);
 
-        $frueher = new BaAbfrage('Perl', 'Bonn', 20, false);
-        $inaktiv = new BaAbfrage('Go', 'Köln', 30, false);
-        $this->em()->persist(new QuellenLauf('ba', QuellenLaufArt::Regulaer, $frueher->bezeichnung(), new \DateTimeImmutable(self::JETZT), $frueher->schluessel()));
-        $this->em()->persist(new QuellenLauf('ba', QuellenLaufArt::Regulaer, $inaktiv->bezeichnung(), new \DateTimeImmutable(self::JETZT), $inaktiv->schluessel()));
+        $anzeige = $this->baAnzeigeAnlegen();
+        $php = new BaAbfrage('PHP', 'Köln', 30, false);
+        $rust = new BaAbfrage('Rust', 'Köln', 30, false);
+        $go = new BaAbfrage('Go', 'Köln', 30, false);
+        foreach ([$php, $rust, $go] as $abfrage) {
+            $this->suchdatenAnlegen($abfrage, $anzeige);
+        }
         // Ein Lauf ohne Abfrage (künftige Quellen wie Feed oder Postfach) gehört zu keinem Konto.
         $this->em()->persist(new QuellenLauf('feed', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable(self::JETZT)));
         $this->em()->flush();
@@ -316,10 +324,97 @@ final class KontoloeschungTest extends KernelTestCase
         self::mockTime(new \DateTimeImmutable('2026-12-20 00:00:00'));
         self::assertSame(1, $this->loeschung()->faelligeLoeschen());
 
+        // Die Abfrage aus Berts inaktivem Suchprofil bleibt, der Lauf ohne Abfrage auch.
+        self::assertSame([$go->schluessel(), null], $this->schluesselDerLaeufe());
+        self::assertSame([$go->schluessel()], $this->schluesselDerZuordnungen());
+    }
+
+    /**
+     * Einträge zu Abfragen, die heute aus keinem Suchprofil mehr stammen (aus geänderten oder gelöschten
+     * Suchprofilen, nach geändertem Wohnort), bleiben: Wem sie gehörten, ist nirgends gespeichert, sie können von
+     * einem anderen Konto stammen. Die Löschung eines Kontos rührt die Suchdaten anderer Konten nicht an.
+     */
+    public function testEintraegeAusFrueherenSuchprofilenAndererKontenBleiben(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->wohnortSetzen($anna, 'Köln', 50.94, 6.96);
+        $this->wohnortSetzen($bert, 'Köln', 50.94, 6.96);
+        $this->suchprofilAnlegen($anna, 'Heute', ['PHP']);
+        // Bert suchte früher von Bonn aus nach „Perl“; sein Suchprofil hat er inzwischen geändert.
+        $this->suchprofilAnlegen($bert, 'Heute', ['Java']);
+
+        $anzeige = $this->baAnzeigeAnlegen();
+        $php = new BaAbfrage('PHP', 'Köln', 30, false);
+        $java = new BaAbfrage('Java', 'Köln', 30, false);
+        $bertsFruehere = new BaAbfrage('Perl', 'Bonn', 20, false);
+        foreach ([$php, $java, $bertsFruehere] as $abfrage) {
+            $this->suchdatenAnlegen($abfrage, $anzeige);
+        }
+        $this->em()->flush();
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-20 00:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        self::assertSame([$java->schluessel(), $bertsFruehere->schluessel()], $this->schluesselDerLaeufe());
+        self::assertSame([$java->schluessel(), $bertsFruehere->schluessel()], $this->schluesselDerZuordnungen());
+    }
+
+    /** Ohne fälliges Konto bleibt jeder Eintrag, auch zu Abfragen, die aus keinem Suchprofil stammen. */
+    public function testOhneFaelligesKontoBleibenAlleSuchdaten(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->suchprofilAnlegen($anna, 'Heute', ['PHP']);
+        $anzeige = $this->baAnzeigeAnlegen();
+        $this->suchdatenAnlegen(BaAbfrage::deutschlandweit('PHP', false), $anzeige);
+        $this->suchdatenAnlegen(new BaAbfrage('Perl', 'Bonn', 20, false), $anzeige);
+        $this->em()->flush();
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:59'));
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+
+        self::assertCount(2, $this->schluesselDerLaeufe());
+        self::assertCount(2, $this->schluesselDerZuordnungen());
+    }
+
+    private function baAnzeigeAnlegen(): Anzeige
+    {
+        $stelle = new Stelle('Beispiel GmbH', 'Entwickler', new \DateTimeImmutable(self::JETZT));
+        $anzeige = new Anzeige($stelle, 'ba', 'ba-suchdaten', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($stelle);
+        $this->em()->persist($anzeige);
+
+        return $anzeige;
+    }
+
+    /** Ein Lauf der Abfrage und die Zuordnung der Anzeige zu ihr; ohne flush. */
+    private function suchdatenAnlegen(BaAbfrage $abfrage, Anzeige $anzeige): void
+    {
+        $jetzt = new \DateTimeImmutable(self::JETZT);
+        $this->em()->persist(new QuellenLauf('ba', QuellenLaufArt::Regulaer, $abfrage->bezeichnung(), $jetzt, $abfrage->schluessel()));
+        $this->em()->persist(new AbfrageAnzeige($abfrage->schluessel(), $anzeige, $jetzt, $jetzt));
+    }
+
+    /**
+     * @return list<string|null>
+     */
+    private function schluesselDerLaeufe(): array
+    {
         $this->em()->clear();
-        $laeufe = array_map(static fn (QuellenLauf $lauf): ?string => $lauf->getAbfrageSchluessel(), $this->em()->getRepository(QuellenLauf::class)->findBy([], ['id' => 'ASC']));
-        // Die Abfrage aus Berts inaktivem Suchprofil bleibt: Sie stammt (auch) aus einem Suchprofil eines anderen Kontos.
-        self::assertSame([$inaktiv->schluessel(), null], $laeufe);
+
+        return array_map(static fn (QuellenLauf $lauf): ?string => $lauf->getAbfrageSchluessel(), $this->em()->getRepository(QuellenLauf::class)->findBy([], ['id' => 'ASC']));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function schluesselDerZuordnungen(): array
+    {
+        $this->em()->clear();
+
+        return array_map(static fn (AbfrageAnzeige $eintrag): string => $eintrag->getAbfrageSchluessel(), $this->em()->getRepository(AbfrageAnzeige::class)->findBy([], ['id' => 'ASC']));
     }
 
     private function loeschung(): Kontoloeschung

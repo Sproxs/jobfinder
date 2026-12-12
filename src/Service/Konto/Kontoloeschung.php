@@ -194,12 +194,15 @@ final readonly class Kontoloeschung
      * manuellen Anzeigen und alle Links (JobsuchenderRepository::loescheBeantragtBis). Stellen und die Anzeigen
      * anderer Quellen bleiben.
      *
-     * Danach verschwinden die Suchdaten des Kontos (vom PO am 11.12.2026 entschieden): die Einträge in `QuellenLauf`
-     * und `AbfrageAnzeige`, deren Abfrage aus keinem Suchprofil eines verbleibenden Kontos stammt, auch keinem
-     * inaktiven. Das trifft die Abfragen, die nur das gelöschte Konto gestellt hat, auch die aus seinen früheren,
-     * inzwischen geänderten oder gelöschten Suchprofilen: Wem ein solcher alter Eintrag gehörte, ist nirgends
-     * festgehalten, deshalb gehen mit ihnen auch die alten Einträge anderer Konten zu Abfragen, die heute niemand
-     * mehr stellt. Abfragen, die (auch) ein verbleibendes Konto stellt, bleiben samt ihren Einträgen.
+     * Dazu verschwinden die Suchdaten des Kontos (ADR 0007, „Suchdaten nach der Löschung“; vom PO am 11.12.2026
+     * entschieden): die Einträge in `QuellenLauf` und `AbfrageAnzeige`, deren Abfrage nur aus Suchprofilen dieses
+     * Kontos stammt, aktiven wie inaktiven. Abfragen, die auch ein Suchprofil eines verbleibenden Kontos ergibt,
+     * bleiben samt ihren Einträgen.
+     *
+     * Einträge zu Abfragen, die heute aus keinem Suchprofil mehr stammen (geänderte oder gelöschte Suchprofile,
+     * geänderter Wohnort), bleiben ebenfalls: Wem sie gehörten, ist nirgends gespeichert, sie können von einem
+     * anderen Konto stammen. Darunter sind auch die aus früheren Suchprofilen des gelöschten Kontos (bekannte
+     * Lücke, `PROGRESS.md`).
      *
      * Leert den EntityManager, wenn etwas gelöscht wurde; vorher geladene Entitäten sind danach nicht mehr verwaltet.
      *
@@ -210,14 +213,29 @@ final readonly class Kontoloeschung
         $grenze = $this->clock->now()->modify(\sprintf('-%d days', Jobsuchender::LOESCHFRIST_TAGE));
 
         $geloescht = $this->entityManager->wrapInTransaction(function () use ($grenze): int {
+            // Vor dem Löschen lesen: Mit dem Konto verschwinden seine Suchprofile (ON DELETE CASCADE).
+            $faellige = [];
+            $bleibende = [];
+            foreach ($this->suchprofile->alleMitJobsuchendem() as $suchprofil) {
+                $beantragt = $suchprofil->getJobsuchender()->getLoeschungBeantragtAm();
+                if (null !== $beantragt && $beantragt <= $grenze) {
+                    $faellige[] = $suchprofil;
+                } else {
+                    $bleibende[] = $suchprofil;
+                }
+            }
+
             $geloescht = $this->jobsuchende->loescheBeantragtBis($grenze);
             if (0 === $geloescht) {
                 return 0;
             }
-            // Die Suchprofile der gelöschten Konten sind schon weg (ON DELETE CASCADE).
-            $bleiben = BaAbfragen::schluesselAuchInaktiver($this->suchprofile->alleMitJobsuchendem());
-            $this->quellenLaeufe->loescheAusserDenAbfragen(BaNormalisierung::QUELLE, $bleiben);
-            $this->abfrageAnzeigen->loescheAusserDenAbfragen(BaNormalisierung::QUELLE, $bleiben);
+
+            $nurDerGeloeschten = array_values(array_diff(
+                BaAbfragen::schluesselAuchInaktiver($faellige),
+                BaAbfragen::schluesselAuchInaktiver($bleibende),
+            ));
+            $this->quellenLaeufe->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);
+            $this->abfrageAnzeigen->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);
 
             return $geloescht;
         });

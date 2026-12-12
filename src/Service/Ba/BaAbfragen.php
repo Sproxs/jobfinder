@@ -45,8 +45,8 @@ final readonly class BaAbfragen
     /**
      * Die Schlüssel (BaAbfrage::schluessel()) aller Abfragen, die aus diesen Suchprofilen stammen können, auch aus
      * inaktiven: Ein Suchprofil, das gerade nicht abfragt, hat seine Abfrage früher gestellt oder stellt sie
-     * wieder, sobald es aktiv ist. Danach richtet sich, welche Suchdaten die endgültige Löschung eines Kontos
-     * stehen lässt (Konzept § 4.1).
+     * wieder, sobald es aktiv ist. Danach richtet sich, welche Abfragen nur aus den Suchprofilen eines Kontos
+     * stammen und deren Suchdaten die endgültige Löschung deshalb entfernt (Konzept § 4.1).
      *
      * @param iterable<Suchprofil> $suchprofile
      *

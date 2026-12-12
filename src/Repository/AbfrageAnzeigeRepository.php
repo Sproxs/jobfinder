@@ -55,24 +55,22 @@ class AbfrageAnzeigeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Löscht die Zuordnungen der Anzeigen einer Quelle zu Abfragen, die nicht unter den angegebenen sind.
+     * Löscht die Zuordnungen der Anzeigen einer Quelle zu den angegebenen Abfragen. Alle anderen bleiben.
      *
-     * @param list<string> $abfrageSchluessel die Abfragen, deren Zuordnungen bleiben
+     * @param list<string> $abfrageSchluessel die Abfragen, deren Zuordnungen verschwinden
      *
      * @return int Zahl der gelöschten Zuordnungen
      */
-    public function loescheAusserDenAbfragen(string $quelle, array $abfrageSchluessel): int
+    public function loescheDerAbfragen(string $quelle, array $abfrageSchluessel): int
     {
-        $sql = 'DELETE FROM abfrage_anzeige z USING anzeige a WHERE a.id = z.anzeige_id AND a.quelle = :quelle';
-        $parameter = ['quelle' => $quelle];
-        $typen = [];
-        // Eine leere Liste ergäbe „NOT IN (NULL)“ und träfe nichts.
-        if ([] !== $abfrageSchluessel) {
-            $sql .= ' AND z.abfrage_schluessel NOT IN (:schluessel)';
-            $parameter['schluessel'] = $abfrageSchluessel;
-            $typen['schluessel'] = ArrayParameterType::STRING;
+        if ([] === $abfrageSchluessel) {
+            return 0;
         }
 
-        return (int) $this->getEntityManager()->getConnection()->executeStatement($sql, $parameter, $typen);
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM abfrage_anzeige z USING anzeige a WHERE a.id = z.anzeige_id AND a.quelle = :quelle AND z.abfrage_schluessel IN (:schluessel)',
+            ['quelle' => $quelle, 'schluessel' => $abfrageSchluessel],
+            ['schluessel' => ArrayParameterType::STRING],
+        );
     }
 }

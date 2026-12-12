@@ -40,7 +40,7 @@ class SuchprofilRepository extends ServiceEntityRepository
 
     /**
      * Alle Suchprofile aller Jobsuchenden samt Jobsuchendem (für den Wohnort), auch inaktive und die von Konten in
-     * der Löschfrist: alles, woraus eine Abfrage stammen kann (endgültige Löschung, Konzept § 4.1).
+     * der Löschfrist: alles, woraus heute eine Abfrage stammen kann (endgültige Löschung, Konzept § 4.1).
      *
      * @return list<Suchprofil> nach ID sortiert
      */
