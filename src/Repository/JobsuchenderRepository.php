@@ -127,15 +127,21 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
      * manuellen Anzeigen samt deren Orten; der API-Key steht am Konto selbst. Stellen und die Anzeigen anderer
      * Quellen bleiben.
      *
-     * @return int Zahl der gelöschten Konten
+     * @return list<int> IDs der gelöschten Konten
      */
-    public function loescheBeantragtBis(\DateTimeImmutable $grenze): int
+    public function loescheBeantragtBis(\DateTimeImmutable $grenze): array
     {
-        return (int) $this->getEntityManager()->getConnection()->executeStatement(
-            'DELETE FROM jobsuchender WHERE loeschung_beantragt_am IS NOT NULL AND loeschung_beantragt_am <= :grenze',
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'DELETE FROM jobsuchender WHERE loeschung_beantragt_am IS NOT NULL AND loeschung_beantragt_am <= :grenze RETURNING id',
             ['grenze' => $grenze],
             ['grenze' => Types::DATETIME_IMMUTABLE],
         );
+
+        return array_map(static function (mixed $id): int {
+            \assert(\is_int($id) || \is_string($id));
+
+            return (int) $id;
+        }, $ids);
     }
 
     /**

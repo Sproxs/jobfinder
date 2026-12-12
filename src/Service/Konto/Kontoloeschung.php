@@ -14,6 +14,7 @@ use App\Repository\JobsuchenderRepository;
 use App\Repository\KontoLinkRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\SuchprofilRepository;
+use App\Security\SessionsEinesKontos;
 use App\Service\Ba\BaAbfragen;
 use App\Service\Ba\BaNormalisierung;
 use Doctrine\DBAL\LockMode;
@@ -25,8 +26,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 /**
  * „Konto löschen“ mit Löschfrist (Konzept § 4.1, ADR 0007 E5, Glossar „Löschfrist“).
  *
- * Der Antrag (beantragen) beginnt die Löschfrist von 7 Tagen: Das Konto ruht, alle seine Sitzungen sind ungültig,
- * und eine Mail nennt den Löschtermin und den Link „Löschung abbrechen“. Der Link trägt ein zufälliges Token, von
+ * Der Antrag (beantragen) beginnt die Löschfrist von 7 Tagen: Das Konto ruht, alle seine Sitzungen sind ungültig
+ * und aus der Tabelle `sessions` entfernt, und eine Mail nennt den Löschtermin und den Link „Löschung abbrechen“. Der Link trägt ein zufälliges Token, von
  * dem nur der Hash gespeichert ist, gilt bis zum Löschtermin und einmal. Der Abruf des Links allein ändert nichts
  * (istAbbrechbar); abgebrochen wird erst mit dem Knopf auf seiner Seite (abbrechen), sonst höbe der Link-Scanner
  * eines Postfachs die Löschung auf. Ein täglicher Task löscht fällige Konten endgültig (faelligeLoeschen).
@@ -50,6 +51,7 @@ final readonly class Kontoloeschung
         private Mailversand $mailversand,
         private MessageBusInterface $bus,
         private UserPasswordHasherInterface $passwordHasher,
+        private SessionsEinesKontos $sessions,
         private ClockInterface $clock,
     ) {
     }
@@ -78,6 +80,10 @@ final readonly class Kontoloeschung
      * Alle Sitzungen des Kontos werden ungültig, wie beim Passwort-Reset: Das Passwort bleibt dasselbe, bekommt aber
      * einen neuen Hash, und jede Sitzung trägt einen Hash des alten (Jobsuchender::__serialize). Symfony meldet sie
      * bei der nächsten Anfrage ab. Das gilt auch dann noch, wenn die Löschung später abgebrochen wird.
+     *
+     * Die Sessions des Kontos verschwinden zudem sofort aus der Tabelle `sessions`: Sie enthalten den serialisierten
+     * Jobsuchenden mit E-Mail und Wohnort und blieben sonst bis zum Ablauf ihrer Lebensdauer (14 Tage) stehen, also
+     * über die endgültige Löschung hinaus (SessionsEinesKontos).
      *
      * @return bool false, wenn das Passwort nicht stimmt oder das Konto schon in der Löschfrist ist; nichts geändert
      *
@@ -108,6 +114,7 @@ final readonly class Kontoloeschung
             $jetzt = $this->clock->now();
             $konto->loeschungBeantragen($jetzt);
             $konto->setPasswort($this->passwordHasher->hashPassword($konto, $passwort));
+            $this->sessions->loeschen([$id]);
 
             $this->links->loeschen($konto, KontoLinkZweck::LoeschungAbbrechen);
             // Platzhalter: der Hash eines Tokens, das sofort verworfen wird. Bis der Worker das Token der Mail
@@ -208,8 +215,9 @@ final readonly class Kontoloeschung
     /**
      * Löscht die Konten endgültig, deren Löschfrist abgelaufen ist (täglicher Task). Mit dem Konto verschwinden
      * Kandidatenprofil, Suchprofile, Sichtungen mit Verlauf und Bewertungen, API-Key, LLM-Verbrauch, seine
-     * manuellen Anzeigen und alle Links (JobsuchenderRepository::loescheBeantragtBis). Stellen und die Anzeigen
-     * anderer Quellen bleiben.
+     * manuellen Anzeigen und alle Links (JobsuchenderRepository::loescheBeantragtBis), dazu seine Sessions in der
+     * Tabelle `sessions`, falls seit dem Antrag doch eine entstanden ist (SessionsEinesKontos). Stellen und die
+     * Anzeigen anderer Quellen bleiben.
      *
      * Dazu verschwinden die Suchdaten des Kontos (ADR 0007, „Suchdaten nach der Löschung“; vom PO am 11.12.2026
      * entschieden): die Einträge in `QuellenLauf` und `AbfrageAnzeige`, deren Abfrage nur aus Suchprofilen dieses
@@ -242,10 +250,11 @@ final readonly class Kontoloeschung
                 }
             }
 
-            $geloescht = $this->jobsuchende->loescheBeantragtBis($grenze);
-            if (0 === $geloescht) {
+            $geloeschteIds = $this->jobsuchende->loescheBeantragtBis($grenze);
+            if ([] === $geloeschteIds) {
                 return 0;
             }
+            $this->sessions->loeschen($geloeschteIds);
 
             $nurDerGeloeschten = array_values(array_diff(
                 BaAbfragen::schluesselAuchInaktiver($faellige),
@@ -254,7 +263,7 @@ final readonly class Kontoloeschung
             $this->quellenLaeufe->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);
             $this->abfrageAnzeigen->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);
 
-            return $geloescht;
+            return \count($geloeschteIds);
         });
 
         if ($geloescht > 0) {

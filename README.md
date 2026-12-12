@@ -66,7 +66,7 @@ Weitere Einstellungen in `.env`:
 
 ### Mailversand
 
-Der Jobfinder verschickt Mails (bisher die Bestätigungsmail nach der Registrierung, Konzept § 4.1). Die Anfrage legt nur den Auftrag als Message in den Transport `async`; die Mail erzeugt und verschickt der Container `worker` über `MAILER_DSN`. Scheitert der Versand, versucht der Worker es dreimal erneut, danach liegt die Message im Failure-Transport (siehe „Worker und Scheduler“).
+Der Jobfinder verschickt Mails (bisher die Bestätigungsmail nach der Registrierung, den Link zum Zurücksetzen des Passworts und die Mail zum Löschantrag mit dem Link „Löschung abbrechen“, Konzept § 4.1). Die Anfrage legt nur den Auftrag als Message in den Transport `async`; die Mail erzeugt und verschickt der Container `worker` über `MAILER_DSN`. Scheitert der Versand, versucht der Worker es dreimal erneut, danach liegt die Message im Failure-Transport (siehe „Worker und Scheduler“).
 
 - `MAILER_DSN`: Zugang zum Mailserver, nur in `.env.local`. Der Platzhalter `null://null` in `.env` verschickt nichts. Solange `MAILER_DSN` den null-Transport nennt, nimmt der Jobfinder keinen Antrag auf „Konto löschen“ an (die Mail mit dem Link „Löschung abbrechen“ käme nie an); die Rückfrage sagt dann, man solle sich an den Admin wenden.
 - `MAILER_ABSENDER`: Absender aller Mails, als Adresse oder `Name <Adresse>` (Platzhalter `Jobfinder <jobfinder@example.org>`).
