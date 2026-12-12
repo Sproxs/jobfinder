@@ -7,10 +7,12 @@ namespace App\Service\Konto;
 use App\Entity\Jobsuchender;
 use App\Entity\KontoLink;
 use App\Entity\KontoLinkZweck;
+use App\Message\BestaetigungsmailSenden;
 use App\Repository\KontoLinkRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
 /**
@@ -19,6 +21,9 @@ use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
  * Der Link trägt ein zufälliges Token, von dem nur der Hash gespeichert ist, gilt 48 Stunden und ist einmal
  * nutzbar. Er trägt außerdem das Passwort der Registrierung als Hash: Es gilt erst mit dem Klick. Jeder neue Link
  * macht ältere ungültig.
+ *
+ * Das Token entsteht erst im Worker, unmittelbar vor dem Versand der Mail (mailVerschicken): Die Message dorthin
+ * trägt nur die ID des Links. So steht das Token nirgends in der Datenbank, auch nicht in `messenger_messages`.
  */
 final readonly class Bestaetigung
 {
@@ -28,14 +33,16 @@ final readonly class Bestaetigung
         private EntityManagerInterface $entityManager,
         private KontoLinkRepository $links,
         private Bestaetigungsmail $mail,
+        private MessageBusInterface $bus,
         private PasswordHasherFactoryInterface $hasherFactory,
         private ClockInterface $clock,
     ) {
     }
 
     /**
-     * Stellt einem unbestätigten Konto einen neuen Bestätigungslink aus und schickt ihn per Mail. Ältere Links
-     * des Kontos gelten danach nicht mehr. Der Aufrufer speichert (flush).
+     * Stellt einem unbestätigten Konto einen neuen Bestätigungslink aus und beauftragt den Worker, ihn per Mail
+     * zu schicken. Ältere Links des Kontos gelten danach nicht mehr. Speichert selbst (flush), weil die Message
+     * die ID des Links braucht; läuft der Aufrufer in einer Transaktion, gehören Link und Message dazu.
      *
      * @param string $passwortHash Hash des Passworts, das mit dem Klick auf diesen Link gilt
      */
@@ -46,24 +53,63 @@ final readonly class Bestaetigung
         }
 
         $jetzt = $this->clock->now();
-        $gueltigBis = $jetzt->modify(\sprintf('+%d hours', self::GUELTIG_STUNDEN));
-        // 32 zufällige Bytes, als base64url 43 Zeichen
-        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
 
         // Ein gerade erst angelegtes Konto hat noch keine ID und keine älteren Links.
         if (null !== $jobsuchender->getId()) {
             $this->links->loeschen($jobsuchender, KontoLinkZweck::Bestaetigen);
         }
-        $this->entityManager->persist(new KontoLink(
+        // Platzhalter: der Hash eines Tokens, das sofort verworfen wird. Bis der Worker das Token der Mail erzeugt,
+        // lässt sich der Link deshalb mit nichts einlösen.
+        $link = new KontoLink(
             $jobsuchender,
             KontoLinkZweck::Bestaetigen,
-            KontoLink::hashFuer($token),
+            KontoLink::hashFuer(self::neuesToken()),
             $jetzt,
-            $gueltigBis,
+            $jetzt->modify(\sprintf('+%d hours', self::GUELTIG_STUNDEN)),
             $passwortHash,
-        ));
+        );
+        $this->entityManager->persist($link);
+        $this->entityManager->flush();
 
-        $this->mail->senden($jobsuchender, $token, $gueltigBis);
+        $this->bus->dispatch(new BestaetigungsmailSenden($link->getId() ?? throw new \LogicException('Der Link hat nach dem Speichern keine ID.')));
+    }
+
+    /**
+     * Läuft im Worker: erzeugt das Token des Links, speichert dessen Hash und verschickt die Mail mit dem Link.
+     * Gilt der Link nicht mehr (ersetzt, eingelöst, abgelaufen, Konto schon bestätigt), geht keine Mail raus.
+     *
+     * Scheitert der Versand, wiederholt der Worker die Message; jeder Versuch erzeugt ein neues Token, es gilt
+     * immer nur das zuletzt erzeugte.
+     */
+    public function mailVerschicken(int $kontoLinkId): void
+    {
+        $token = self::neuesToken();
+
+        $link = $this->entityManager->wrapInTransaction(function () use ($kontoLinkId, $token): ?KontoLink {
+            $link = $this->links->findeUndSperre($kontoLinkId);
+            if (null === $link
+                || !$link->istGueltig($this->clock->now())
+                || $link->getJobsuchender()->istBestaetigt()
+            ) {
+                return null;
+            }
+            $link->tokenErsetzen(KontoLink::hashFuer($token));
+
+            return $link;
+        });
+        if (null === $link) {
+            return;
+        }
+
+        $this->mail->senden($link->getJobsuchender(), $token, $link->getGueltigBis());
+    }
+
+    /**
+     * 32 zufällige Bytes, als base64url 43 Zeichen.
+     */
+    private static function neuesToken(): string
+    {
+        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }
 
     /**

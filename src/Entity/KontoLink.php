@@ -10,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Link aus einer Mail an einen Jobsuchenden (Konzept § 5, ADR 0007). Gespeichert ist nur der Hash des Tokens;
- * das Token selbst steht nur in der Mail. Ein Link ist einmal einlösbar und nur bis `gueltigBis`.
+ * das Token selbst steht nur in der Mail und entsteht erst, wenn der Worker sie erzeugt. Ein Link ist einmal einlösbar und nur bis `gueltigBis`.
  *
  * Der Bestätigungslink trägt zusätzlich das Passwort der Registrierung als Hash: Es gilt erst mit dem Klick (B3).
  */
@@ -112,6 +112,15 @@ class KontoLink
     public function getEingeloestAm(): ?\DateTimeImmutable
     {
         return $this->eingeloestAm;
+    }
+
+    /**
+     * Ersetzt das Token des Links: Ab jetzt löst ihn nur noch das neue Token ein. Der Worker ruft das auf, wenn er
+     * die Mail mit dem Link erzeugt.
+     */
+    public function tokenErsetzen(string $tokenHash): void
+    {
+        $this->tokenHash = $tokenHash;
     }
 
     /**

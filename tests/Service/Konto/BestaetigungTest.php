@@ -7,8 +7,11 @@ namespace App\Tests\Service\Konto;
 use App\Entity\Jobsuchender;
 use App\Entity\KontoLink;
 use App\Entity\KontoLinkZweck;
+use App\Message\BestaetigungsmailSenden;
 use App\Repository\KontoLinkRepository;
 use App\Service\Konto\Bestaetigung;
+use App\Tests\AsyncNachrichten;
+use App\Tests\BestaetigungsmailsVerschicken;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -23,6 +26,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class BestaetigungTest extends KernelTestCase
 {
     use TestzustandZuruecksetzen;
+    use AsyncNachrichten;
+    use BestaetigungsmailsVerschicken;
     use ClockSensitiveTrait;
 
     private const string PASSWORT = 'ein-langes-passwort';
@@ -57,13 +62,14 @@ final class BestaetigungTest extends KernelTestCase
     }
 
     /**
-     * Stellt einen Link aus und liefert das Token aus der Mail.
+     * Stellt einen Link aus, lässt den Worker die Mail verschicken und liefert das Token aus der Mail.
      */
     private function ausstellen(Jobsuchender $jobsuchender, string $passwort = self::PASSWORT): string
     {
         $vorher = \count(self::getMailerMessages());
         $this->bestaetigung()->linkAusstellen($jobsuchender, $this->hash($jobsuchender, $passwort));
         $this->entityManager()->flush();
+        $this->bestaetigungsmailsVerschicken();
 
         return $this->tokenAusMail($vorher);
     }
@@ -104,6 +110,106 @@ final class BestaetigungTest extends KernelTestCase
         $zeilen = $this->entityManager()->getConnection()->fetchAllAssociative('SELECT * FROM konto_link');
         self::assertStringNotContainsString($token, (string) json_encode($zeilen));
         self::assertNotSame($this->ausstellen($this->unbestaetigt('andere@example.org')), $token);
+    }
+
+    /**
+     * Auch der Transport des Workers (Tabelle `messenger_messages`, samt Failure-Transport) liegt in der
+     * Datenbank: Die Message trägt nur die ID des Links, Token und Mail entstehen erst im Worker.
+     */
+    public function testTokenStehtAuchNichtInDenMessagesInDerDatenbank(): void
+    {
+        $jobsuchender = $this->unbestaetigt();
+        $verbindung = $this->entityManager()->getConnection();
+
+        $this->bestaetigung()->linkAusstellen($jobsuchender, $this->hash($jobsuchender));
+        $this->entityManager()->flush();
+
+        // Vor dem Worker: eine Message mit der ID des Links, noch keine Mail, kein Link in der Message.
+        $link = $this->links()[0];
+        $nachrichten = $this->asyncNachrichten(BestaetigungsmailSenden::class);
+        self::assertCount(1, $nachrichten);
+        self::assertSame($link->getId(), $nachrichten[0]->kontoLinkId);
+        self::assertEmailCount(0);
+        self::assertQueuedEmailCount(0);
+        $platzhalter = $link->getTokenHash();
+        $wartend = (string) json_encode($verbindung->fetchAllAssociative('SELECT * FROM messenger_messages'));
+        self::assertStringNotContainsString('registrieren/bestaetigen', $wartend);
+        self::assertStringNotContainsString($platzhalter, $wartend);
+        self::assertSame(1, substr_count($wartend, 'BestaetigungsmailSenden'));
+
+        self::assertSame(1, $this->bestaetigungsmailsVerschicken());
+
+        // Nach dem Worker: Die Mail ist raus, nichts davon wurde in den Transport gelegt.
+        $token = $this->tokenAusMail(0);
+        self::assertQueuedEmailCount(0);
+        $this->entityManager()->clear();
+        self::assertSame(hash('sha256', $token), $this->links()[0]->getTokenHash());
+        self::assertNotSame($platzhalter, $this->links()[0]->getTokenHash());
+        $danach = (string) json_encode($verbindung->fetchAllAssociative('SELECT * FROM messenger_messages'));
+        self::assertStringNotContainsString($token, $danach);
+        self::assertStringNotContainsString('registrieren/bestaetigen', $danach);
+    }
+
+    /** Bis der Worker die Mail verschickt hat, lässt sich der Link mit keinem Token einlösen. */
+    public function testVorDemVersandIstDerLinkNichtEinloesbar(): void
+    {
+        $jobsuchender = $this->unbestaetigt();
+        $this->bestaetigung()->linkAusstellen($jobsuchender, $this->hash($jobsuchender));
+        $this->entityManager()->flush();
+
+        self::assertFalse($this->bestaetigung()->einloesen($this->links()[0]->getTokenHash()));
+        self::assertTrue($this->bestaetigung()->passwortPasst($jobsuchender, self::PASSWORT), 'Das Passwort gilt schon als „richtig“.');
+    }
+
+    /** Scheitert der Versand, wiederholt der Worker die Message: Jeder Versuch erzeugt ein neues Token. */
+    public function testWiederholterVersandErzeugtEinNeuesTokenUndNurDasGilt(): void
+    {
+        $jobsuchender = $this->unbestaetigt();
+        $this->bestaetigung()->linkAusstellen($jobsuchender, $this->hash($jobsuchender));
+        $this->entityManager()->flush();
+        $id = $this->links()[0]->getId();
+        self::assertNotNull($id);
+
+        $this->bestaetigung()->mailVerschicken($id);
+        $this->bestaetigung()->mailVerschicken($id);
+
+        $erstes = $this->tokenAusMail(0);
+        $zweites = $this->tokenAusMail(1);
+        self::assertNotSame($erstes, $zweites);
+        self::assertFalse($this->bestaetigung()->einloesen($erstes));
+        self::assertTrue($this->bestaetigung()->einloesen($zweites));
+    }
+
+    /** Für einen ersetzten, eingelösten oder abgelaufenen Link geht keine Mail mehr raus. */
+    public function testFuerEinenUngueltigenLinkGehtKeineMailRaus(): void
+    {
+        $jobsuchender = $this->unbestaetigt();
+        $this->bestaetigung()->linkAusstellen($jobsuchender, $this->hash($jobsuchender));
+        $this->entityManager()->flush();
+        $ersetzt = $this->links()[0]->getId();
+        self::assertNotNull($ersetzt);
+        $this->bestaetigung()->linkAusstellen($jobsuchender, $this->hash($jobsuchender));
+        $this->entityManager()->flush();
+        $aktuell = $this->links()[0]->getId();
+        self::assertNotNull($aktuell);
+
+        $this->bestaetigung()->mailVerschicken($ersetzt);
+        self::assertEmailCount(0);
+
+        $this->bestaetigung()->mailVerschicken($aktuell);
+        self::assertEmailCount(1);
+        self::assertTrue($this->bestaetigung()->einloesen($this->tokenAusMail(0)));
+        $this->bestaetigung()->mailVerschicken($aktuell);
+        self::assertEmailCount(1, message: 'eingelöst');
+
+        $spaet = $this->unbestaetigt('spaet@example.org');
+        $this->bestaetigung()->linkAusstellen($spaet, $this->hash($spaet));
+        $this->entityManager()->flush();
+        $abgelaufen = $this->links()[1]->getId();
+        self::assertNotNull($abgelaufen);
+        self::mockTime('2026-12-14 10:00:00');
+        $this->bestaetigung()->mailVerschicken($abgelaufen);
+        self::assertEmailCount(1, message: 'abgelaufen');
     }
 
     public function testMailGehtAnDieAdresseDesKontosMitLinkUndFrist(): void
@@ -212,6 +318,7 @@ final class BestaetigungTest extends KernelTestCase
 
         self::mockTime('2026-12-13 10:00:00');
         self::assertTrue($this->bestaetigung()->erneutSenden($jobsuchender));
+        $this->bestaetigungsmailsVerschicken();
         $neu = $this->tokenAusMail(1);
 
         self::assertNotSame($alt, $neu);

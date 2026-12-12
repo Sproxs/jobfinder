@@ -6,6 +6,7 @@ namespace App\Tests\Controller;
 
 use App\Repository\JobsuchenderRepository;
 use App\Service\Registrierung;
+use App\Tests\BestaetigungsmailsVerschicken;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,6 +18,7 @@ use Symfony\Component\Mime\Email;
 final class AnmeldungControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
+    use BestaetigungsmailsVerschicken;
     use JobsuchendeAnlegen;
     use ClockSensitiveTrait;
 
@@ -111,6 +113,7 @@ final class AnmeldungControllerTest extends WebTestCase
 
     private function linkAusMail(): string
     {
+        $this->bestaetigungsmailsVerschicken();
         $mails = self::getMailerMessages();
         $mail = end($mails);
         self::assertInstanceOf(Email::class, $mail);
@@ -158,7 +161,7 @@ final class AnmeldungControllerTest extends WebTestCase
         // Ohne den Hinweis gibt es auch kein erneutes Senden.
         $this->erneutSendenOhneFormular();
         self::assertResponseRedirects('/anmelden');
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
     }
 
     public function testMailErneutSendenSchicktEinenNeuenLinkUndMachtDenAltenUngueltig(): void
@@ -170,7 +173,7 @@ final class AnmeldungControllerTest extends WebTestCase
         $this->client->submitForm('Mail erneut senden');
 
         self::assertResponseRedirects('/anmelden');
-        self::assertQueuedEmailCount(1);
+        $this->assertBestaetigungsmails(1);
         $mail = self::getMailerMessage();
         self::assertNotNull($mail);
         self::assertEmailAddressContains($mail, 'To', 'neu@example.org');
@@ -198,7 +201,7 @@ final class AnmeldungControllerTest extends WebTestCase
             $this->client->followRedirect();
             $this->client->submitForm('Mail erneut senden');
             self::assertResponseRedirects('/anmelden');
-            self::assertQueuedEmailCount(1);
+            $this->assertBestaetigungsmails(1);
         }
 
         // Das vierte Mal innerhalb der Stunde: keine Mail mehr.
@@ -208,7 +211,7 @@ final class AnmeldungControllerTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(429);
         self::assertSelectorTextContains('.hinweis.fehler', 'Zu viele Mails');
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
     }
 
     /** Ist das Konto inzwischen bestätigt, schickt „Mail erneut senden“ nichts mehr. */
@@ -223,7 +226,7 @@ final class AnmeldungControllerTest extends WebTestCase
         $this->client->submit($formular);
 
         self::assertResponseRedirects('/anmelden');
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         $this->client->followRedirect();
         self::assertSelectorTextContains('.hinweis.fehler', 'Es wurde keine Mail gesendet');
     }
@@ -237,7 +240,7 @@ final class AnmeldungControllerTest extends WebTestCase
         $this->client->request('POST', '/registrieren/erneut-senden', ['_token' => 'falsch']);
 
         self::assertResponseStatusCodeSame(403);
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
     }
 
     public function testNachDerBestaetigungGehtDieAnmeldungOhneHinweis(): void

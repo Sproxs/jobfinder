@@ -42,6 +42,8 @@ framework:
             App\Message\TrefferNeuBewerten: async
             # Stündliches Löschen abgelaufener Sessions (#141)
             App\Message\SessionsAufraeumen: async
+            # Bestätigungsmail: Token und Mail entstehen erst im Worker, die Message trägt nur die ID des Links (#137)
+            App\Message\BestaetigungsmailSenden: async
             # Tägliches Löschen nie bestätigter Konten (#137)
             App\Message\UnbestaetigteKontenLoeschen: async
 

@@ -15,6 +15,7 @@ use App\Service\Registrierung;
 use App\Service\RegistrierungGeschlossen;
 use App\Service\SetupToken;
 use App\Service\SetupTokenFalsch;
+use App\Tests\BestaetigungsmailsVerschicken;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +28,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class RegistrierungTest extends KernelTestCase
 {
     use TestzustandZuruecksetzen;
+    use BestaetigungsmailsVerschicken;
     use ClockSensitiveTrait;
 
     private const string PASSWORT = 'ein-langes-passwort';
@@ -84,7 +86,7 @@ final class RegistrierungTest extends KernelTestCase
         self::assertFalse($ergebnis->mailVerschickt);
         self::assertTrue($ergebnis->jobsuchender->istBestaetigt());
         self::assertSame('2026-12-12 10:00:00', $ergebnis->jobsuchender->getBestaetigtAm()?->format('Y-m-d H:i:s'));
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         self::assertSame(0, self::getContainer()->get(KontoLinkRepository::class)->count());
     }
 
@@ -99,7 +101,7 @@ final class RegistrierungTest extends KernelTestCase
         self::assertFalse($ergebnis->jobsuchender->istBestaetigt());
         self::assertFalse($ergebnis->jobsuchender->istAdmin());
         self::assertSame('', $ergebnis->jobsuchender->getPassword(), 'Das Passwort gilt erst mit dem Klick auf den Link.');
-        self::assertQueuedEmailCount(1);
+        $this->assertBestaetigungsmails(1);
         $mail = self::getMailerMessage();
         self::assertNotNull($mail);
         self::assertEmailAddressContains($mail, 'To', 'zweite@example.org');
@@ -126,7 +128,7 @@ final class RegistrierungTest extends KernelTestCase
         self::assertTrue($ergebnis->mailVerschickt);
         self::assertSame(2, self::getContainer()->get(JobsuchenderRepository::class)->count(), 'kein zweites Konto zur selben Adresse');
         self::assertSame('2026-12-12 10:00:00', $ergebnis->jobsuchender->getRegistriertAm()->format('Y-m-d H:i:s'));
-        self::assertQueuedEmailCount(2);
+        $this->assertBestaetigungsmails(2);
 
         $bestaetigung = self::getContainer()->get(Bestaetigung::class);
         self::assertFalse($bestaetigung->einloesen($alt));
@@ -148,7 +150,7 @@ final class RegistrierungTest extends KernelTestCase
         self::assertSame($erster->getId(), $ergebnis->jobsuchender->getId());
         self::assertSame($hashVorher, $ergebnis->jobsuchender->getPassword());
         self::assertSame(1, self::getContainer()->get(JobsuchenderRepository::class)->count());
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         self::assertSame(0, self::getContainer()->get(KontoLinkRepository::class)->count());
     }
 
@@ -162,6 +164,7 @@ final class RegistrierungTest extends KernelTestCase
 
     private function tokenAusMail(int $index): string
     {
+        $this->bestaetigungsmailsVerschicken();
         $mail = self::getMailerMessages()[$index] ?? null;
         self::assertInstanceOf(Email::class, $mail);
         if (1 !== preg_match('#/registrieren/bestaetigen/([A-Za-z0-9_-]+)#', (string) $mail->getTextBody(), $treffer)) {

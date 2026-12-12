@@ -65,7 +65,7 @@ Weitere Einstellungen in `.env`:
 
 ### Mailversand
 
-Der Jobfinder verschickt Mails (bisher die Bestätigungsmail nach der Registrierung, Konzept § 4.1). Die Anfrage legt jede Mail nur als Message in den Transport `async`; verschickt wird sie vom Container `worker` über `MAILER_DSN`. Scheitert der Versand, versucht der Worker es dreimal erneut, danach liegt die Message im Failure-Transport (siehe „Worker und Scheduler“).
+Der Jobfinder verschickt Mails (bisher die Bestätigungsmail nach der Registrierung, Konzept § 4.1). Die Anfrage legt nur den Auftrag als Message in den Transport `async`; die Mail erzeugt und verschickt der Container `worker` über `MAILER_DSN`. Scheitert der Versand, versucht der Worker es dreimal erneut, danach liegt die Message im Failure-Transport (siehe „Worker und Scheduler“).
 
 - `MAILER_DSN`: Zugang zum Mailserver, nur in `.env.local`. Der Platzhalter `null://null` in `.env` verschickt nichts.
 - `MAILER_ABSENDER`: Absender aller Mails, als Adresse oder `Name <Adresse>` (Platzhalter `Jobfinder <jobfinder@example.org>`).
@@ -87,7 +87,7 @@ MAILER_ABSENDER="Jobfinder <ADRESSE@gmail.com>"
 
 Der Server-Wizard fragt diese Werte nicht ab. Ohne eingerichteten Versand kommt keine Bestätigungsmail an, neue Konten lassen sich dann nicht bestätigen; nur das erste Konto einer Instanz (der Admin) gilt ohne Mail als bestätigt. Gmail begrenzt den Versand (für ein normales Konto rund 500 Empfänger pro Tag).
 
-Das Token eines Bestätigungslinks steht nur in der Mail; in der Datenbank steht sein Hash. Solange die Mail noch nicht verschickt ist, liegt sie samt Link in der Tabelle `messenger_messages`, nach dreimal gescheitertem Versand im Failure-Transport, bis jemand die Message erneut ausführt oder entfernt.
+Das Token eines Bestätigungslinks steht nur in der Mail; in der Datenbank steht sein Hash. Die Message an den Worker (`BestaetigungsmailSenden`) trägt nur die ID des Links: Token und Mail entstehen erst im Worker, der die Mail sofort verschickt. In der Tabelle `messenger_messages` steht deshalb nie ein Link, auch nicht im Failure-Transport nach dreimal gescheitertem Versand. Jeder Versuch erzeugt ein neues Token; `messenger:failed:retry` schickt die Mail nach, solange der Link noch gilt (48 Stunden ab der Registrierung).
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
 

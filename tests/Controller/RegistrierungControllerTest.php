@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\Jobsuchender;
+use App\Message\BestaetigungsmailSenden;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\KontoLinkRepository;
 use App\Service\Registrierung;
 use App\Tests\AsyncNachrichten;
+use App\Tests\BestaetigungsmailsVerschicken;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use PHPUnit\Framework\Attributes\After;
@@ -21,6 +23,7 @@ use Symfony\Component\Mime\Email;
 final class RegistrierungControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
+    use BestaetigungsmailsVerschicken;
     use JobsuchendeAnlegen;
     use AsyncNachrichten;
     use ClockSensitiveTrait;
@@ -75,6 +78,7 @@ final class RegistrierungControllerTest extends WebTestCase
      */
     private function linkAusMail(): string
     {
+        $this->bestaetigungsmailsVerschicken();
         $mail = self::getMailerMessage();
         self::assertInstanceOf(Email::class, $mail);
         if (1 !== preg_match('#http://localhost:8080(/registrieren/bestaetigen/[A-Za-z0-9_-]+)#', (string) $mail->getTextBody(), $treffer)) {
@@ -96,7 +100,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->registrieren('erste@example.org', self::TEST_PASSWORT);
 
         self::assertResponseRedirects('/');
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         $this->client->followRedirect();
         self::assertSelectorTextContains('.nutzer', 'erste@example.org');
 
@@ -121,7 +125,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->registrieren('Neu@Example.org', self::TEST_PASSWORT);
 
         self::assertResponseRedirects('/registrieren/gesendet');
-        self::assertQueuedEmailCount(1);
+        $this->assertBestaetigungsmails(1);
         $mail = self::getMailerMessage();
         self::assertNotNull($mail);
         self::assertEmailAddressContains($mail, 'To', 'neu@example.org');
@@ -142,16 +146,27 @@ final class RegistrierungControllerTest extends WebTestCase
         self::assertResponseRedirects('/anmelden');
     }
 
-    /** Mails gehen über den Worker: Die Anfrage legt sie nur in den Transport `async`. */
+    /**
+     * Mails gehen über den Worker: Die Anfrage legt nur den Auftrag mit der ID des Links in den Transport `async`.
+     * Token und Mail entstehen erst im Worker, die fertige Mail liegt nie im Transport.
+     */
     public function testBestaetigungsmailGehtAlsMessageAnDenWorkerMitAbsenderAusDerKonfiguration(): void
     {
         $this->adminUndOffeneRegistrierung();
 
         $this->registrieren('neu@example.org', self::TEST_PASSWORT);
 
-        $nachrichten = $this->asyncNachrichten(SendEmailMessage::class);
+        $nachrichten = $this->asyncNachrichten(BestaetigungsmailSenden::class);
         self::assertCount(1, $nachrichten);
-        $mail = $nachrichten[0]->getMessage();
+        $links = self::getContainer()->get(KontoLinkRepository::class)->findAll();
+        self::assertCount(1, $links);
+        self::assertSame($links[0]->getId(), $nachrichten[0]->kontoLinkId);
+        self::assertCount(0, $this->asyncNachrichten(SendEmailMessage::class));
+        self::assertEmailCount(0);
+
+        $this->assertBestaetigungsmails(1);
+        self::assertCount(0, $this->asyncNachrichten(SendEmailMessage::class));
+        $mail = self::getMailerMessage();
         self::assertInstanceOf(Email::class, $mail);
         self::assertSame('neu@example.org', $mail->getTo()[0]->getAddress());
         // MAILER_ABSENDER aus .env
@@ -225,7 +240,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->registrieren('Neu@Example.org', 'passwort-der-zweiten-registrierung');
 
         self::assertResponseRedirects('/registrieren/gesendet');
-        self::assertQueuedEmailCount(1);
+        $this->assertBestaetigungsmails(1);
         $zweiterLink = $this->linkAusMail();
         self::assertNotSame($ersterLink, $zweiterLink);
         self::assertSame(2, self::getContainer()->get(JobsuchenderRepository::class)->count());
@@ -251,13 +266,13 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->registrieren('ganz-neu@example.org', self::TEST_PASSWORT);
         $statusNeu = $this->client->getResponse()->getStatusCode();
         $zielNeu = $this->client->getResponse()->headers->get('Location');
-        self::assertQueuedEmailCount(1);
+        $this->assertBestaetigungsmails(1);
         $seiteNeu = $this->client->followRedirect()->filter('main')->html();
 
         $this->registrieren('Admin@Example.org', 'ein-ganz-anderes-passwort');
         self::assertSame($statusNeu, $this->client->getResponse()->getStatusCode());
         self::assertSame($zielNeu, $this->client->getResponse()->headers->get('Location'));
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         self::assertSame($seiteNeu, $this->client->followRedirect()->filter('main')->html());
         self::assertSelectorTextNotContains('main', 'admin@example.org');
 
@@ -275,6 +290,7 @@ final class RegistrierungControllerTest extends WebTestCase
         for ($nummer = 1; $nummer <= 5; ++$nummer) {
             $this->registrieren(\sprintf('neu-%d@example.org', $nummer), self::TEST_PASSWORT);
             self::assertResponseRedirects('/registrieren/gesendet');
+            $this->assertBestaetigungsmails(1);
         }
 
         // Die sechste Registrierung innerhalb der Stunde wird abgewiesen: kein Konto, keine Mail.
@@ -282,7 +298,7 @@ final class RegistrierungControllerTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(429);
         self::assertSelectorTextContains('form', 'Zu viele Registrierungen');
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         self::assertNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu-6@example.org'));
 
         // Eine andere IP ist nicht betroffen.
@@ -290,7 +306,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->registrieren('neu-6@example.org', self::TEST_PASSWORT);
 
         self::assertResponseRedirects('/registrieren/gesendet');
-        self::assertQueuedEmailCount(1);
+        $this->assertBestaetigungsmails(1);
     }
 
     /** Ungültige Eingaben lösen keine Mail aus und zählen deshalb nicht für die Drossel. */
@@ -401,7 +417,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->registrieren('erste@example.org', self::TEST_PASSWORT, setupToken: 'geheimes-setup-token');
 
         self::assertResponseRedirects('/');
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         $jobsuchender = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('erste@example.org');
         self::assertNotNull($jobsuchender);
         self::assertTrue($jobsuchender->istAdmin());
@@ -442,7 +458,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->client->submit($formular);
 
         self::assertSelectorTextContains('h2', 'Registrierung geschlossen');
-        self::assertQueuedEmailCount(0);
+        $this->assertBestaetigungsmails(0);
         self::assertSame(1, self::getContainer()->get(JobsuchenderRepository::class)->count());
     }
 

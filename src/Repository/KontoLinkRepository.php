@@ -8,6 +8,8 @@ use App\Entity\Jobsuchender;
 use App\Entity\KontoLink;
 use App\Entity\KontoLinkZweck;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -27,6 +29,25 @@ class KontoLinkRepository extends ServiceEntityRepository
         }
 
         return $this->findOneBy(['tokenHash' => KontoLink::hashFuer($token), 'zweck' => $zweck]);
+    }
+
+    /**
+     * Liest den Link frisch aus der Datenbank und sperrt seine Zeile bis zum Ende der Transaktion.
+     *
+     * @return KontoLink|null null, wenn es ihn nicht mehr gibt (z. B. durch einen neueren ersetzt)
+     */
+    public function findeUndSperre(int $id): ?KontoLink
+    {
+        /** @var KontoLink|null $link */
+        $link = $this->createQueryBuilder('l')
+            ->where('l.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
+
+        return $link;
     }
 
     /**
