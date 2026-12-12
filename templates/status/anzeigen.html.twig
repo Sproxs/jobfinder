@@ -7,6 +7,109 @@
 {% block body %}
     <h1>Status</h1>
 
+    {% set auslastung = status.auslastung %}
+    {% set ampel = auslastung.ampel %}
+    {% set ampelklassen = {gruen: 'erfolg', gelb: 'warnung', rot: 'fehler'} %}
+    <section class="ampel hinweis {{ ampelklassen[ampel.ampel.value] }}" id="ampel" data-ampel="{{ ampel.ampel.value }}">
+        <p class="ampel-stand">Auslastung: <strong>{{ ampel.ampel.bezeichnung() }}</strong></p>
+        {% if ampel.gruende is empty %}
+            <p>Kein Stau in der Warteschlange, der reguläre BA-Lauf bleibt im Takt, der Heartbeat kommt, und es ist genug Speicherplatz frei.</p>
+        {% else %}
+            <ul class="ampel-gruende">
+                {% for grund in ampel.gruende %}
+                    <li data-ampel="{{ grund.ampel.value }}">{{ grund.ampel.bezeichnung() }}: {{ grund.text }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <p><a href="#auslastung">Einzelheiten zur Auslastung</a></p>
+    </section>
+
+    <section class="karte auslastung" id="auslastung">
+        <h2>Auslastung</h2>
+
+        <h3>Warteschlange</h3>
+        <div class="tabelle-rahmen">
+            <table class="tabelle schmal-gestapelt" id="warteschlange">
+                <thead>
+                    <tr>
+                        <th>Transport</th>
+                        <th class="zahlspalte">Wartend</th>
+                        <th>Älteste wartet seit</th>
+                        <th class="zahlspalte">In Arbeit</th>
+                        <th>In Arbeit seit</th>
+                        <th class="zahlspalte">Für später</th>
+                        <th>Nächste fällig</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for warteschlange in auslastung.warteschlangen %}
+                        <tr data-transport="{{ warteschlange.transport }}">
+                            <td data-spalte="Transport"><code>{{ warteschlange.transport }}</code></td>
+                            <td class="zahlspalte wartend" data-spalte="Wartend">{{ warteschlange.wartend }}</td>
+                            <td class="aelteste" data-spalte="Älteste wartet seit">{{ warteschlange.aeltesteWartetSekunden|dauer }}</td>
+                            <td class="zahlspalte in-arbeit" data-spalte="In Arbeit">{{ warteschlange.inArbeit }}</td>
+                            <td class="in-arbeit-seit" data-spalte="In Arbeit seit">{{ warteschlange.inArbeitSeitSekunden|dauer }}</td>
+                            <td class="zahlspalte spaeter" data-spalte="Für später">{{ warteschlange.spaeter }}</td>
+                            <td class="zeit naechste" data-spalte="Nächste fällig">{{ warteschlange.naechsteSpaetereAb ? warteschlange.naechsteSpaetereAb|date('d.m.Y H:i') : '–' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="gedaempft">„Wartend“ sind fällige Messages, die der Worker noch nicht geholt hat. „In Arbeit“ ist, was er gerade verarbeitet, mit der Dauer seit dem Holen; das zählt nicht als Stau. „Für später“ wartet absichtlich bis zu einem Zeitpunkt (z. B. am Tageslimit bis 00:00 Uhr oder vor einer Wiederholung) und zählt nicht als Stau. Fehlgeschlagene Messages stehen unten für sich.</p>
+
+        <h3>BA-Läufe</h3>
+        <dl class="angaben" id="ba-laeufe">
+            <dt>Takt der regulären Läufe</dt>
+            <dd class="takt">{{ auslastung.taktSekunden is null ? 'nicht lesbar (BA_LAUF_INTERVALL)' : 'alle ' ~ auslastung.taktSekunden|dauer }}</dd>
+            <dt>Letzter regulärer Lauf</dt>
+            <dd class="regulaer">
+                {% if auslastung.regulaererLauf %}
+                    {{ _self.lauf(auslastung.regulaererLauf, auslastung, true) }}
+                {% else %}
+                    noch keiner abgeschlossen
+                {% endif %}
+            </dd>
+            {% if auslastung.offenerRegulaererLauf %}
+                <dt>Regulärer Lauf, läuft oder abgebrochen</dt>
+                <dd class="regulaer-offen">{{ _self.lauf(auslastung.offenerRegulaererLauf, auslastung, true) }}</dd>
+            {% endif %}
+            <dt>Letzter Voll-Abgleich</dt>
+            <dd class="voll-abgleich">
+                {% if auslastung.vollAbgleich %}
+                    {{ _self.lauf(auslastung.vollAbgleich, auslastung, false) }}
+                {% else %}
+                    noch keiner abgeschlossen
+                {% endif %}
+            </dd>
+            {% if auslastung.offenerVollAbgleich %}
+                <dt>Voll-Abgleich, läuft oder abgebrochen</dt>
+                <dd class="voll-abgleich-offen">{{ _self.lauf(auslastung.offenerVollAbgleich, auslastung, false) }}</dd>
+            {% endif %}
+        </dl>
+        <p class="gedaempft">Die Laufzeit reicht vom Start der ersten bis zum Ende der letzten Abfrage eines Laufs.</p>
+
+        <h3>Umfang</h3>
+        <dl class="angaben" id="umfang">
+            <dt>Jobsuchende</dt>
+            <dd class="jobsuchende">{{ auslastung.umfang.jobsuchende }}</dd>
+            <dt>Aktive Suchprofile</dt>
+            <dd class="suchprofile">{{ auslastung.umfang.aktiveSuchprofile }}</dd>
+            <dt>BA-Abfragen pro Lauf</dt>
+            <dd class="ba-abfragen">{{ auslastung.umfang.baAbfragenProLauf }}</dd>
+            <dt>Stellen mit aktiver Anzeige</dt>
+            <dd class="stellen">{{ auslastung.umfang.stellenMitAktiverAnzeige }}</dd>
+        </dl>
+
+        <h3>Speicherplatz</h3>
+        <dl class="angaben" id="speicherplatz">
+            <dt>Frei auf dem Volume mit den Backups</dt>
+            <dd class="frei">{{ auslastung.freierSpeicherBytes is null ? 'nicht messbar' : auslastung.freierSpeicherBytes|dateigroesse }}</dd>
+            <dt>Größe der Datenbank</dt>
+            <dd class="datenbank">{{ auslastung.datenbankBytes|dateigroesse }}</dd>
+        </dl>
+    </section>
+
     <div class="statuskacheln">
         <section class="karte" id="scheduler">
             <h2>Scheduler</h2>
@@ -90,57 +193,15 @@
     </div>
 
     <section class="karte" id="llm">
-        {% set llm = status.llm %}
         <h2>LLM</h2>
-        {% if not llm.istEingerichtet() %}
-            <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet: {{ llm.apiKey.hinweis() }} Für dich finden keine Calls statt, deine Treffer bleiben unbewertet. <a href="{{ path('einstellungen') }}">Zu den Einstellungen</a></p>
-        {% endif %}
-        <p class="modell">Modell: <code>{{ llm.modell }}</code></p>
-        <p class="limit">Heute {{ llm.eigeneCallsHeute }} von {{ llm.tageslimit }} Calls (dein Tageslimit, Kalendertag in Europe/Berlin, alle Zwecke).</p>
-        {% if llm.tageslimitErreicht() %}
-            <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
-        {% endif %}
-        {% if llm.zeilen is empty %}
+        <p class="modell">Eingestelltes Modell für neue Calls: <code>{{ status.llmModell }}</code></p>
+        {% if status.llmVerbrauch.zeilen is empty %}
             <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
         {% else %}
             <p class="gedaempft alle-jobsuchenden">Calls und Tokens aller Jobsuchenden zusammen:</p>
-            <div class="tabelle-rahmen">
-                <table class="tabelle">
-                    <thead>
-                        <tr>
-                            <th>Zweck</th>
-                            <th class="zahlspalte">Calls heute</th>
-                            <th class="zahlspalte">Tokens heute (Input / Output)</th>
-                            <th class="zahlspalte">Calls {{ llm_tage }} Tage</th>
-                            <th class="zahlspalte">Tokens {{ llm_tage }} Tage (Input / Output)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for zeile in llm.zeilen %}
-                            <tr>
-                                <td>{{ zeile.zweck.bezeichnung() }}</td>
-                                <td class="zahlspalte">{{ zeile.heute.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ zeile.heute.inputTokens|number_format(0, ',', '.') }} / {{ zeile.heute.outputTokens|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ zeile.dreissigTage.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ zeile.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ zeile.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                    {% if llm.zeilen|length > 1 %}
-                        <tfoot>
-                            <tr class="summe">
-                                <th>Zusammen</th>
-                                <td class="zahlspalte">{{ llm.heute.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ llm.heute.inputTokens|number_format(0, ',', '.') }} / {{ llm.heute.outputTokens|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ llm.dreissigTage.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ llm.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ llm.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
-                            </tr>
-                        </tfoot>
-                    {% endif %}
-                </table>
-            </div>
+            {{ include('_llm_verbrauch.html.twig', {verbrauch: status.llmVerbrauch, stapeln: 'schmal-gestapelt'}) }}
         {% endif %}
-        <p class="gedaempft">Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
+        <p class="gedaempft">Jeder Call läuft über den API-Key des Jobsuchenden, für den er stattfindet. Den eigenen Key, das eigene Tageslimit und den eigenen Verbrauch zeigen die <a href="{{ path('einstellungen') }}#konto">Einstellungen</a>. Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
     </section>
 
     <section class="karte" id="quellenlaeufe">
@@ -148,9 +209,9 @@
         {% if status.quellenlaeufe is empty %}
             <p class="gedaempft">Noch keine Quellenläufe.</p>
         {% else %}
-            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }}, neueste zuerst.</p>
+            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }} aller Abfragen, neueste zuerst.</p>
             <div class="tabelle-rahmen">
-                <table class="tabelle">
+                <table class="tabelle schmal-gestapelt">
                     <thead>
                         <tr>
                             <th>Quelle</th>
@@ -168,20 +229,20 @@
                     <tbody>
                         {% for lauf in status.quellenlaeufe %}
                             <tr{% if lauf.fehler %} class="mit-fehler"{% endif %}>
-                                <td>{{ lauf.quelle }}</td>
-                                <td>{{ lauf.art.bezeichnung() }}</td>
-                                <td>{{ lauf.abfrage ?? '–' }}</td>
-                                <td class="zeit">{{ lauf.gestartet|date('d.m.Y H:i') }}</td>
+                                <td data-spalte="Quelle">{{ lauf.quelle }}</td>
+                                <td data-spalte="Art">{{ lauf.art.bezeichnung() }}</td>
+                                <td data-spalte="Abfrage">{{ lauf.abfrage ?? '–' }}</td>
+                                <td class="zeit" data-spalte="Gestartet">{{ lauf.gestartet|date('d.m.Y H:i') }}</td>
                                 {% if lauf.istBeendet() %}
-                                    <td class="zeit">{{ lauf.beendet|date('d.m.Y H:i') }}</td>
-                                    <td class="zahlspalte">{{ lauf.abgerufen }}</td>
-                                    <td class="zahlspalte">{{ lauf.neu }}</td>
-                                    <td class="zahlspalte">{{ lauf.aktualisiert }}</td>
-                                    <td>{{ lauf.istVollstaendig() ? 'ja' : 'nein' }}</td>
+                                    <td class="zeit" data-spalte="Beendet">{{ lauf.beendet|date('d.m.Y H:i') }}</td>
+                                    <td class="zahlspalte" data-spalte="Abgerufen">{{ lauf.abgerufen }}</td>
+                                    <td class="zahlspalte" data-spalte="Neu">{{ lauf.neu }}</td>
+                                    <td class="zahlspalte" data-spalte="Aktualisiert">{{ lauf.aktualisiert }}</td>
+                                    <td data-spalte="Vollständig">{{ lauf.istVollstaendig() ? 'ja' : 'nein' }}</td>
                                 {% else %}
-                                    <td colspan="5" class="gedaempft">läuft oder abgebrochen</td>
+                                    <td colspan="5" class="gedaempft" data-spalte="Ergebnis">läuft oder abgebrochen</td>
                                 {% endif %}
-                                <td class="fehlertext">{{ lauf.fehler ?? '' }}</td>
+                                <td class="fehlertext{{ lauf.fehler ? '' : ' leer' }}" data-spalte="Fehler">{{ lauf.fehler ?? '' }}</td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -190,3 +251,14 @@
         {% endif %}
     </section>
 {% endblock %}
+
+{# Ein ganzer BA-Lauf in einer Zeile; mit_takt: Laufzeit zusätzlich im Verhältnis zum Takt der regulären Läufe #}
+{% macro lauf(lauf, auslastung, mit_takt) %}
+    gestartet {{ lauf.gestartet|date('d.m.Y H:i') }} Uhr,
+    {% if lauf.istAbgeschlossen() %}
+        {{ lauf.abfragen }} {{ lauf.abfragen == 1 ? 'Abfrage' : 'Abfragen' }}, Laufzeit {{ lauf.sekunden(auslastung.zeitpunkt)|dauer }}
+    {%- else %}
+        {{ lauf.beendeteAbfragen }} von {{ lauf.abfragen }} {{ lauf.abfragen == 1 ? 'Abfrage' : 'Abfragen' }} fertig, bisher {{ lauf.sekunden(auslastung.zeitpunkt)|dauer }}
+    {%- endif %}
+    {%- if mit_takt and auslastung.prozentDesTakts(lauf) is not null %} ({{ auslastung.prozentDesTakts(lauf) }} % des Takts){% endif %}
+{% endmacro %}

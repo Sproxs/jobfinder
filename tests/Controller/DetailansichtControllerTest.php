@@ -22,6 +22,7 @@ use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -353,6 +354,37 @@ final class DetailansichtControllerTest extends WebTestCase
         self::assertNull($this->neuGeladen($sichtung)->getNotizen());
     }
 
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function datengrundlagen(): iterable
+    {
+        yield 'gut' => ['gut', 'Datengrundlage gut', false];
+        yield 'mittel' => ['mittel', 'Datengrundlage mittel', false];
+        yield 'dünn' => ['duenn', 'Datengrundlage dünn', true];
+    }
+
+    #[DataProvider('datengrundlagen')]
+    public function testZeigtDieDatengrundlageUndNurBeiDuennDenHinweis(string $wert, string $etikett, bool $hinweis): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
+        $this->bewertungAnlegen($sichtung, '2026-11-29 10:15:00', ['score' => 55, 'begruendung' => 'Passt teilweise.', 'pro' => [], 'contra' => [], 'datengrundlage' => $wert, 'aus_text' => []]);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+
+        self::assertResponseIsSuccessful();
+        $bewertung = $crawler->filter('#bewertung')->children('.bewertung');
+        self::assertSame($etikett, self::text($bewertung->filter('.bewertung-datengrundlage')));
+        self::assertStringNotContainsStringIgnoringCase('konfidenz', self::text($crawler->filter('#bewertung')));
+        $hinweise = $bewertung->filter('.bewertung-datengrundlage-hinweis');
+        if ($hinweis) {
+            self::assertSame('Nur ein Ausschnitt der Anzeige lag vor – Anzeige selbst lesen', self::text($hinweise));
+        } else {
+            self::assertCount(0, $hinweise);
+        }
+    }
+
     public function testZeigtDieBewertungUndFruehereAufklappbar(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -362,7 +394,7 @@ final class DetailansichtControllerTest extends WebTestCase
             'begruendung' => 'Erste Einschätzung.',
             'pro' => ['PHP'],
             'contra' => [],
-            'konfidenz' => 'niedrig',
+            'datengrundlage' => 'duenn',
             'aus_text' => [],
         ], modell: 'claude-haiku-5-5', promptVersion: 1);
         $this->bewertungAnlegen($sichtung, '2026-11-29 16:40:00', [
@@ -370,7 +402,7 @@ final class DetailansichtControllerTest extends WebTestCase
             'begruendung' => 'Symfony direkt gefragt, hybrid.',
             'pro' => ['Symfony', 'Hybrid'],
             'contra' => ['5 Jahre Erfahrung gefordert'],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => ['gehalt_min' => 55000, 'gehalt_max' => 65000, 'arbeitsmodell' => 'hybrid', 'tech_stack' => ['Symfony', 'Docker'], 'seniority' => 'mid'],
         ], modell: 'claude-sonnet-5-5', promptVersion: 2);
 
@@ -381,7 +413,8 @@ final class DetailansichtControllerTest extends WebTestCase
         $aktuelle = $bereich->children('.bewertung');
         self::assertCount(1, $aktuelle, 'die aktuelle steht offen');
         self::assertSame('Score 78', self::text($aktuelle->filter('.bewertung-score')));
-        self::assertSame('Konfidenz hoch', self::text($aktuelle->filter('.bewertung-konfidenz')));
+        self::assertSame('Datengrundlage gut', self::text($aktuelle->filter('.bewertung-datengrundlage')));
+        self::assertCount(0, $aktuelle->filter('.bewertung-datengrundlage-hinweis'), 'bei „gut“ kein Hinweis');
         self::assertSame('Symfony direkt gefragt, hybrid.', self::text($aktuelle->filter('.bewertung-begruendung')));
         self::assertSame(['Symfony', 'Hybrid'], $aktuelle->filter('.bewertung-pro li')->each(static fn (Crawler $li): string => self::text($li)));
         self::assertSame(['5 Jahre Erfahrung gefordert'], $aktuelle->filter('.bewertung-contra li')->each(static fn (Crawler $li): string => self::text($li)));
@@ -400,7 +433,8 @@ final class DetailansichtControllerTest extends WebTestCase
         $frueher = $fruehere->filter('.bewertung');
         self::assertCount(1, $frueher);
         self::assertSame('Score 61', self::text($frueher->filter('.bewertung-score')));
-        self::assertSame('Konfidenz niedrig', self::text($frueher->filter('.bewertung-konfidenz')));
+        self::assertSame('Datengrundlage dünn', self::text($frueher->filter('.bewertung-datengrundlage')));
+        self::assertSame('Nur ein Ausschnitt der Anzeige lag vor – Anzeige selbst lesen', self::text($frueher->filter('.bewertung-datengrundlage-hinweis')));
         self::assertSame('Erste Einschätzung.', self::text($frueher->filter('.bewertung-begruendung')));
         self::assertSame(['–'], $frueher->filter('.bewertung-contra li')->each(static fn (Crawler $li): string => self::text($li)));
         self::assertCount(0, $frueher->filter('.bewertung-aus-text'), 'ohne Angaben aus dem Text kein Abschnitt dazu');
@@ -468,7 +502,7 @@ final class DetailansichtControllerTest extends WebTestCase
         $this->kandidatenprofilAnlegen($anna);
         $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG1);
         $this->bewertungAnlegen($sichtung, '2026-11-28 10:15:00');
-        $this->bewertungAnlegen($sichtung, '2026-11-29 10:15:00', ['score' => 88, 'begruendung' => 'Passt sehr gut.', 'pro' => ['Symfony'], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+        $this->bewertungAnlegen($sichtung, '2026-11-29 10:15:00', ['score' => 88, 'begruendung' => 'Passt sehr gut.', 'pro' => ['Symfony'], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => []]);
 
         foreach (['ohne Key', 'mit ungültigem Key', 'mit nicht entschlüsselbarem Key'] as $fall) {
             if ('mit ungültigem Key' === $fall) {
@@ -683,7 +717,7 @@ final class DetailansichtControllerTest extends WebTestCase
      */
     private function bewertungAnlegen(Sichtung $sichtung, string $am, ?array $antwort = null, string $modell = 'claude-haiku-5-5', int $promptVersion = 1): Bewertung
     {
-        $antwort ??= ['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'mittel', 'aus_text' => []];
+        $antwort ??= ['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'mittel', 'aus_text' => []];
         $bewertung = new Bewertung($sichtung, Bewertungsantwort::pruefen($antwort), $modell, $promptVersion, new \DateTimeImmutable($am));
         $this->em()->persist($bewertung);
         $this->em()->flush();

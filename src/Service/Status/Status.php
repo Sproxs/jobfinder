@@ -8,7 +8,7 @@ use App\Entity\BackupLauf;
 use App\Entity\QuellenLauf;
 
 /**
- * Was die Statusseite zeigt.
+ * Was die Statusseite dem Admin zeigt (Konzept § 4.7 Punkt 5, ADR 0007, E4).
  */
 final readonly class Status
 {
@@ -39,8 +39,12 @@ final readonly class Status
         public bool $driveWarnung,
         /** Laufender Image-Tag und Commit */
         public Laufversion $version,
-        /** LLM-Verbrauch heute und in den letzten 30 Tagen, Tageslimit und Modell */
-        public LlmUebersicht $llm,
+        /** LLM_MODELL */
+        public string $llmModell,
+        /** LLM-Verbrauch aller Jobsuchenden heute und in den letzten 30 Tagen, als Summen je Zweck */
+        public LlmVerbrauchstabelle $llmVerbrauch,
+        /** Warteschlange, BA-Läufe, Umfang, Speicherplatz und die Ampel dazu (ADR 0007, E7) */
+        public Auslastung $auslastung,
     ) {
     }
 }

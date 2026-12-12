@@ -51,9 +51,18 @@ final class StatusControllerTest extends WebTestCase
         self::assertResponseRedirects('/anmelden');
     }
 
-    public function testNavigationVerlinktDieStatusseite(): void
+    public function testOhneAdminRolleGibtEs403(): void
     {
         $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/status');
+
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testNavigationVerlinktDieStatusseiteFuerAdmins(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/');
         $this->client->clickLink('Status');
@@ -62,9 +71,20 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Status');
     }
 
-    public function testOhneDatenGibtEsHinweise(): void
+    public function testNavigationZeigtDenLinkNurAdmins(): void
     {
         $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+
+        $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('.navigation a[href="/einstellungen"]');
+        self::assertSelectorNotExists('.navigation a[href="/status"]');
+    }
+
+    public function testOhneDatenGibtEsHinweise(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -79,7 +99,7 @@ final class StatusControllerTest extends WebTestCase
     public function testZeigtDasLetzteBackup(): void
     {
         $this->backupAnlegen('2026-11-22 03:00:00', groesse: 3 * 1024 * 1024);
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -93,7 +113,7 @@ final class StatusControllerTest extends WebTestCase
     {
         $this->backupAnlegen('2026-11-15 03:00:00');
         $this->backupAnlegen('2026-11-22 03:00:00', fehler: 'pg_dump: error: connection refused');
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -105,7 +125,7 @@ final class StatusControllerTest extends WebTestCase
     public function testMarkiertEinBackupAelterAls8Tage(): void
     {
         $this->backupAnlegen('2026-11-15 03:00:00');
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -124,7 +144,7 @@ final class StatusControllerTest extends WebTestCase
         $em->persist($kaputt);
         $em->persist($laufend);
         $em->flush();
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $crawler = $this->client->request('GET', '/status');
 
@@ -152,6 +172,45 @@ final class StatusControllerTest extends WebTestCase
         self::assertStringContainsString('ja', $dritte);
     }
 
+    /**
+     * Bei 390 px reicht die Breite weder für die sechs Spalten des LLM-Verbrauchs noch für die zehn der
+     * Quellenläufe. Beide Tabellen sind deshalb als `schmal-gestapelt` ausgezeichnet (unter 40rem jede Zeile als
+     * Block, siehe `GestapelteTabellenTest`), und jede Zelle trägt ihren Spaltennamen, der dann vor dem Wert steht.
+     */
+    public function testAlleTabellenStehenAufSchmalenBildschirmenGestapelt(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $fertig = new QuellenLauf('ba', QuellenLaufArt::VollAbgleich, 'was=PHP wo=München', new \DateTimeImmutable('2026-11-25 08:00:00'));
+        $fertig->beenden(new \DateTimeImmutable('2026-11-25 08:03:00'), abgerufen: 120, neu: 7, aktualisiert: 113, vollstaendig: true);
+        $kaputt = new QuellenLauf('ba', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-11-25 09:00:00'));
+        $kaputt->beenden(new \DateTimeImmutable('2026-11-25 09:00:05'), abgerufen: 0, neu: 0, aktualisiert: 0, vollstaendig: false, fehler: 'HTTP 503');
+        $em->persist($fertig);
+        $em->persist($kaputt);
+        $em->persist(new QuellenLauf('ba', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-11-25 09:58:00')));
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $admin);
+        $this->llmCallAnlegen('2026-11-24 09:00:00', LlmZweck::Probe, 60, 15, $admin, modell: 'claude-sonnet-5-5');
+        $this->client->loginUser($admin);
+
+        $crawler = $this->client->request('GET', '/status');
+
+        self::assertCount(3, $crawler->filter('table'), 'Warteschlange, LLM-Verbrauch und Quellenläufe');
+        self::assertCount(1, $crawler->filter('#auslastung .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
+        self::assertCount(1, $crawler->filter('#llm .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
+        self::assertCount(1, $crawler->filter('#quellenlaeufe .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
+        $zellen = $crawler->filter('tbody td, tfoot td');
+        self::assertGreaterThan(30, $zellen->count());
+        foreach ($zellen as $zelle) {
+            self::assertInstanceOf(\DOMElement::class, $zelle);
+            self::assertNotSame('', $zelle->getAttribute('data-spalte'), 'Zelle ohne Spaltennamen: '.trim($zelle->textContent));
+        }
+        // Ein offener Lauf hat eine Zelle statt fünf, ohne Fehler bleibt die Zeile „Fehler“ gestapelt weg
+        self::assertSame('Ergebnis', $crawler->filter('#quellenlaeufe tbody tr')->eq(0)->filter('td[colspan]')->attr('data-spalte'));
+        self::assertCount(2, $crawler->filter('#quellenlaeufe td.fehlertext.leer'));
+        self::assertCount(1, $crawler->filter('#quellenlaeufe td.fehlertext:not(.leer)'));
+        self::assertCount(0, $crawler->filter('.inhalt [style]'), 'Keine Breiten oder Umbruchregeln am Element');
+    }
+
     public function testZeigtDieZahlDerFehlgeschlagenenMessages(): void
     {
         /** @var TransportInterface $failed */
@@ -159,7 +218,7 @@ final class StatusControllerTest extends WebTestCase
         $failed->send(new Envelope(new Heartbeat()));
         $failed->send(new Envelope(new Heartbeat()));
         $failed->send(new Envelope(new Heartbeat()));
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -172,7 +231,7 @@ final class StatusControllerTest extends WebTestCase
         $einstellungen = self::getContainer()->get(EinstellungRepository::class);
         $einstellungen->setzen(Heartbeat::EINSTELLUNG, '2026-11-25T09:57:00+01:00');
         self::getContainer()->get(EntityManagerInterface::class)->flush();
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
         self::assertSelectorTextContains('#scheduler', '25.11.2026 09:57');
@@ -186,7 +245,7 @@ final class StatusControllerTest extends WebTestCase
     public function testZeigtObDerPingAnHealthchecksEingerichtetIst(): void
     {
         self::getContainer()->set(HeartbeatPing::class, new HeartbeatPingAttrappe(eingerichtet: true));
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -196,7 +255,7 @@ final class StatusControllerTest extends WebTestCase
     public function testZeigtWennDerPingAnHealthchecksNichtEingerichtetIst(): void
     {
         self::getContainer()->set(HeartbeatPing::class, new HeartbeatPingAttrappe(eingerichtet: false));
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -206,7 +265,7 @@ final class StatusControllerTest extends WebTestCase
 
     public function testOhnePingUrlInDerUmgebungIstDerPingNichtEingerichtet(): void
     {
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -215,7 +274,7 @@ final class StatusControllerTest extends WebTestCase
 
     public function testOhneDriveWerteInDerUmgebungIstGoogleDriveNichtEingerichtet(): void
     {
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -226,7 +285,7 @@ final class StatusControllerTest extends WebTestCase
     public function testZeigtDenLetztenUploadNachGoogleDrive(): void
     {
         self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
         $this->backupAnlegen('2026-11-22 03:00:00', driveHochgeladen: '2026-11-22 03:04:00');
 
         $this->client->request('GET', '/status');
@@ -238,7 +297,7 @@ final class StatusControllerTest extends WebTestCase
     public function testEingerichtetOhneUploadGibtEinenHinweis(): void
     {
         self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -249,7 +308,7 @@ final class StatusControllerTest extends WebTestCase
     public function testEinFehlgeschlagenerUploadStehtRotMitDemLetztenErfolgreichen(): void
     {
         self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
         $this->backupAnlegen('2026-11-15 03:00:00', driveHochgeladen: '2026-11-15 03:04:00');
         $this->backupAnlegen('2026-11-22 03:00:00', driveFehler: 'googleapi: Error 401: Invalid Credentials');
 
@@ -265,7 +324,7 @@ final class StatusControllerTest extends WebTestCase
     public function testEinFehlgeschlagenerUploadOhneFruehereUploads(): void
     {
         self::getContainer()->set(DriveSpiegel::class, new DriveSpiegelAttrappe());
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
         $this->backupAnlegen('2026-11-22 03:00:00', driveFehler: 'kaputt');
 
         $this->client->request('GET', '/status');
@@ -277,7 +336,7 @@ final class StatusControllerTest extends WebTestCase
     public function testZeigtDenLaufendenImageTagUndCommit(): void
     {
         self::getContainer()->set(Laufversion::class, new Laufversion('sha-abc1234', 'abc1234def5678901234567890abcdef12345678'));
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -289,7 +348,7 @@ final class StatusControllerTest extends WebTestCase
     public function testZeigtDenCommitAuchBeimTagMain(): void
     {
         self::getContainer()->set(Laufversion::class, new Laufversion('main', 'fedcba9876543210fedcba9876543210fedcba98'));
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -299,7 +358,7 @@ final class StatusControllerTest extends WebTestCase
 
     public function testOhneImageTagUndCommitLaeuftKeinProduktionsImage(): void
     {
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
@@ -307,83 +366,62 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorNotExists('#version a');
     }
 
-    public function testOhneApiKeyIstDasLlmFuerDenAngemeldetenNichtEingerichtet(): void
+    public function testOhneLlmCallsGibtEsEinenHinweisUndNichtsZumEigenenKonto(): void
     {
-        $this->client->loginUser($this->jobsuchendenAnlegen('nutzer@example.org'));
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
 
         $this->client->request('GET', '/status');
 
-        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'LLM nicht eingerichtet');
-        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'Kein API-Key hinterlegt');
-        self::assertSelectorExists('#llm .nicht-eingerichtet a[href="/einstellungen"]');
-        self::assertSelectorTextNotContains('#llm', 'ANTHROPIC_API_KEY');
         self::assertSelectorTextContains('#llm .modell', 'claude-haiku-5-5');
-        self::assertSelectorTextContains('#llm .limit', 'Heute 0 von 300 Calls');
         self::assertSelectorTextContains('#llm', 'Keine LLM-Calls in den letzten 30 Tagen');
-    }
-
-    public function testMitUngueltigemApiKeySagtDieSeiteEs(): void
-    {
-        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
-        $this->apiKeyHinterlegen($jobsuchender);
-        $jobsuchender->apiKeyUngueltigMarkieren(new \DateTimeImmutable('2026-11-24 10:00:00'));
-        self::getContainer()->get(EntityManagerInterface::class)->flush();
-        $this->client->loginUser($jobsuchender);
-
-        $this->client->request('GET', '/status');
-
-        self::assertSelectorTextContains('#llm .nicht-eingerichtet', 'API-Key ungültig');
-    }
-
-    public function testDasLimitIstDasEigeneDesAngemeldeten(): void
-    {
-        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
-        $this->apiKeyHinterlegen($jobsuchender);
-        $jobsuchender->setTageslimit(2);
-        $andere = $this->jobsuchendenAnlegen('andere@example.org');
-        // jetzt: 25.11.2026 10:00 in Berlin
-        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 10, 1, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 10, 1, $andere);
-        $this->llmCallAnlegen('2026-11-25 09:30:00', LlmZweck::Bewerten, 10, 1, $andere);
-        $this->client->loginUser($jobsuchender);
-
-        $this->client->request('GET', '/status');
-
+        // Key, Tageslimit und eigene Calls stehen in den Einstellungen (ADR 0007, E4)
         self::assertSelectorNotExists('#llm .nicht-eingerichtet');
-        self::assertSelectorTextContains('#llm .limit', 'Heute 1 von 2 Calls');
-        self::assertSelectorNotExists('#llm .fehler');
+        self::assertSelectorNotExists('#llm .limit');
+        self::assertSelectorTextNotContains('#llm', 'Tageslimit erreicht');
     }
 
-    public function testZeigtCallsUndTokensHeuteUndIn30TagenJeZweckMitLimitUndModell(): void
+    public function testZeigtDenVerbrauchAllerJobsuchendenAlsSummenOhneDenEigenen(): void
     {
-        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-sonnet-5-5'));
-        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
-        $this->apiKeyHinterlegen($jobsuchender);
-        // jetzt: 25.11.2026 10:00 in Berlin
-        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $jobsuchender);
-        $this->llmCallAnlegen('2026-10-27 00:00:00', LlmZweck::Bewerten, 2000, 300, $jobsuchender);
-        $this->llmCallAnlegen('2026-10-26 23:59:00', LlmZweck::Bewerten, 99999, 9999, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15, $jobsuchender);
-        $this->client->loginUser($jobsuchender);
+        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-opus-5-5'));
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($admin);
+        $admin->setTageslimit(2);
+        $andere = $this->jobsuchendenAnlegen('andere@example.org');
+        // jetzt: 25.11.2026 10:00 in Berlin; LLM_MODELL hat in den 30 Tagen von Haiku auf Sonnet gewechselt
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $admin, modell: 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $andere, modell: 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $admin, modell: 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-10-27 00:00:00', LlmZweck::Bewerten, 2000, 300, $andere);
+        $this->llmCallAnlegen('2026-10-26 23:59:00', LlmZweck::Bewerten, 99999, 9999, $andere);
+        $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15, $andere);
+        $this->client->loginUser($admin);
 
         $crawler = $this->client->request('GET', '/status');
 
-        self::assertSelectorNotExists('#llm .nicht-eingerichtet');
-        self::assertSelectorTextContains('#llm .modell', 'claude-sonnet-5-5');
-        self::assertSelectorTextContains('#llm .limit', 'Heute 2 von 300 Calls');
+        // Über der Tabelle steht die aktuelle Einstellung, in der Tabelle das Modell der Calls
+        self::assertSelectorTextContains('#llm .modell', 'Eingestelltes Modell');
+        self::assertSelectorTextContains('#llm .modell', 'claude-opus-5-5');
+        self::assertSelectorTextNotContains('#llm table', 'claude-opus-5-5');
+        self::assertSelectorTextContains('#llm .alle-jobsuchenden', 'aller Jobsuchenden');
+        // Das eigene Tageslimit (2, mit 1 Call heute) erscheint hier nicht mehr
+        self::assertSelectorNotExists('#llm .limit');
         self::assertSelectorNotExists('#llm .fehler');
+        self::assertSelectorTextNotContains('#llm', 'von 2 Calls');
+        self::assertSelectorExists('#llm a[href="/einstellungen#konto"]');
 
         $zeilen = $crawler->filter('#llm tbody tr');
-        self::assertCount(2, $zeilen);
+        self::assertCount(3, $zeilen);
         self::assertSame(
-            ['Bewerten', '2', '9.000 / 1.100', '4', '14.000 / 1.800'],
+            ['Bewerten', 'claude-haiku-5-5', '0', '0 / 0', '1', '2.000 / 300'],
             $zeilen->eq(0)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
         self::assertSame(
-            ['Testanfrage', '0', '0 / 0', '1', '60 / 15'],
+            ['Bewerten', 'claude-sonnet-5-5', '2', '9.000 / 1.100', '3', '12.000 / 1.500'],
             $zeilen->eq(1)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['Testanfrage', 'claude-haiku-5-5', '0', '0 / 0', '1', '60 / 15'],
+            $zeilen->eq(2)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
         self::assertSame(
             ['2', '9.000 / 1.100', '5', '14.060 / 1.815'],
@@ -391,26 +429,10 @@ final class StatusControllerTest extends WebTestCase
         );
     }
 
-    public function testWarntWennDasTageslimitErreichtIst(): void
-    {
-        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe());
-        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
-        for ($i = 0; $i < 300; ++$i) {
-            $this->llmCallAnlegen('2026-11-25 08:00:00', LlmZweck::Bewerten, 1, 1, $jobsuchender, flush: false);
-        }
-        self::getContainer()->get(EntityManagerInterface::class)->flush();
-        $this->client->loginUser($jobsuchender);
-
-        $this->client->request('GET', '/status');
-
-        self::assertSelectorTextContains('#llm .limit', 'Heute 300 von 300 Calls');
-        self::assertSelectorTextContains('#llm .fehler', 'Tageslimit erreicht');
-    }
-
-    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, bool $flush = true): void
+    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, bool $flush = true, string $modell = 'claude-haiku-5-5'): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, 'claude-haiku-5-5', $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
+        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, $modell, $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
         if ($flush) {
             $em->flush();
         }

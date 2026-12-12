@@ -44,6 +44,18 @@ jobs:
           echo "RCLONE_IMAGE_TAG=$version" >> "$GITHUB_ENV"
           docker pull -q "rclone/rclone:$version" > "$RUNNER_TEMP/rclone-pull.log" 2>&1 &
 
+      - name: PostgreSQL-Client 18 im Hintergrund installieren
+        # Für tests/Service/Backup/PostgresWiederherstellungTest.php: pg_dump, pg_restore und psql
+        # in der Version des Servers (wie POSTGRES_CLIENT_VERSION im Dockerfile), aus dem PGDG-Repository
+        run: |
+          (
+            pgdg=/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+            if [ ! -x "$pgdg" ]; then sudo apt-get update && sudo apt-get install -y postgresql-common; fi
+            sudo "$pgdg" -y \
+              && sudo apt-get install -y --no-install-recommends postgresql-client-18 \
+              && touch "$RUNNER_TEMP/pg-client.fertig"
+          ) > "$RUNNER_TEMP/pg-client.log" 2>&1 &
+
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
@@ -63,6 +75,15 @@ jobs:
 
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PostgreSQL-Client 18 bereit
+        # Vorrang vor dem vorinstallierten Client des Runners
+        run: |
+          for i in $(seq 1 240); do test -e "$RUNNER_TEMP/pg-client.fertig" && break; sleep 0.5; done
+          cat "$RUNNER_TEMP/pg-client.log"
+          test -e "$RUNNER_TEMP/pg-client.fertig"
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/18/bin/psql --version | grep ' 18\.'
 
       - name: rclone installieren
         run: |
@@ -280,9 +301,16 @@ jobs:
           # Der Worker, der die wöchentlichen Backups schreibt, sieht dasselbe Volume
           docker compose exec -T -u www-data worker test -s "/backups/$datei"
           sql "UPDATE einstellung SET wert = 'nachher' WHERE schluessel = 'ci_probe'"
+          # Was eine Migration nach dem Backup angelegt hätte (#158): Tabelle samt Eintrag in
+          # doctrine_migration_versions. Das Wiederherstellen entfernt beides.
+          sql "CREATE TABLE ci_neuere_migration (id INT)"
+          sql "INSERT INTO doctrine_migration_versions (version, executed_at, execution_time) VALUES ('DoctrineMigrations\\VersionCiNeuer', NOW(), 1)"
           docker compose stop worker scheduler
           docker compose exec -T -u www-data app bin/console app:backup:wiederherstellen "$datei" --force
+          sql "SELECT count(*) AS anzahl FROM pg_tables WHERE tablename = 'ci_neuere_migration'" | grep -xE '[[:space:]]*0[[:space:]]*'
+          sql "SELECT count(*) AS anzahl FROM doctrine_migration_versions WHERE version LIKE '%CiNeuer'" | grep -xE '[[:space:]]*0[[:space:]]*'
           docker compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction
+          docker compose exec -T -u www-data app bin/console doctrine:schema:validate
           sql "SELECT wert FROM einstellung WHERE schluessel = 'ci_probe'" | grep -w vorher
           # Die Wiederherstellung belebt keine Session wieder
           sql "SELECT count(*) AS anzahl FROM sessions" | grep -xE '[[:space:]]*0[[:space:]]*'

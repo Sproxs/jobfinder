@@ -14,7 +14,7 @@ FROM rclone/rclone:${RCLONE_VERSION} AS rclone
 
 FROM php:8.5-fpm-trixie AS base
 
-# PostgreSQL-Client (pg_dump/pg_restore für die Backups) aus dem offiziellen PGDG-Repository,
+# PostgreSQL-Client (pg_dump, pg_restore und psql für die Backups) aus dem offiziellen PGDG-Repository,
 # weil er mindestens die Version des Servers (postgres:18 in compose.yaml) haben muss;
 # Debian trixie bringt nur 17 mit. /backups ist das Ziel der Backups; das Volume `backups`
 # übernimmt beim ersten Start den Besitzer www-data.
@@ -51,7 +51,7 @@ RUN set -eux; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
     rm -rf /var/lib/apt/lists/*; \
     php -m | grep -qx intl; php -m | grep -qx pdo_pgsql; php -m | grep -qx zip; php -m | grep -qx pcntl; \
-    pg_dump --version; \
+    pg_dump --version; pg_restore --version; psql --version; \
     install -d -o www-data -g www-data /backups
 
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-jobfinder.ini

@@ -6,7 +6,7 @@ namespace App\Service\Backup;
 
 /**
  * Sichert die Datenbank in eine Datei und spielt sie wieder ein.
- * Implementierung: PostgresDatenbankdump (pg_dump/pg_restore).
+ * Implementierung: PostgresDatenbankdump (pg_dump, pg_restore und psql).
  */
 interface Datenbankdump
 {

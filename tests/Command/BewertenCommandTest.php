@@ -178,7 +178,7 @@ final class BewertenCommandTest extends KernelTestCase
         $this->profilAnlegen($anna);
         $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
         $zweiter = $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
-        $this->anbieter->daten = self::antwort(['konfidenz' => 'sehr hoch']);
+        $this->anbieter->daten = self::antwort(['datengrundlage' => 'sehr gut']);
         $befehl = $this->befehl();
 
         $status = $befehl->execute(['--email' => self::ANNA]);
@@ -190,7 +190,7 @@ final class BewertenCommandTest extends KernelTestCase
         self::assertMatchesRegularExpression('/Input-Tokens\s+9\.600/u', $ausgabe);
         self::assertStringContainsString('Sichtung '.$erster->getId(), $ausgabe);
         self::assertStringContainsString('Sichtung '.$zweiter->getId(), $ausgabe);
-        self::assertStringContainsString('konfidenz', $ausgabe);
+        self::assertStringContainsString('datengrundlage', $ausgabe);
         self::assertSame(0, self::getContainer()->get(BewertungRepository::class)->count([]));
     }
 
@@ -372,14 +372,29 @@ final class BewertenCommandTest extends KernelTestCase
         self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => self::ANNA, '--zeigen' => true]));
 
         $ausgabe = $befehl->getDisplay();
-        foreach (['Score', 'Begründung', 'Pro', 'Contra'] as $spalte) {
+        foreach (['Score', 'Datengrundlage', 'Begründung', 'Pro', 'Contra'] as $spalte) {
             self::assertStringContainsString($spalte, $ausgabe);
         }
+        self::assertStringNotContainsString('Konfidenz', $ausgabe);
+        self::assertMatchesRegularExpression('/\s78\s+gut\s/u', $ausgabe);
         self::assertMatchesRegularExpression('/'.$treffer->getId().'\s+.*PHP-Entwickler.*\s78\s/u', $ausgabe);
         self::assertStringContainsString('Symfony direkt gefragt.', $ausgabe);
         self::assertStringContainsString('+ Symfony', $ausgabe);
         self::assertStringContainsString('+ Hybrid', $ausgabe);
         self::assertStringContainsString('− Vor Ort', $ausgabe);
+    }
+
+    public function testZeigenNenntDieDatengrundlageDuennMitUmlaut(): void
+    {
+        $anna = $this->mitKey('anna@example.org');
+        $this->profilAnlegen($anna);
+        $this->trefferAnlegen($anna, 'PHP-Entwickler', '2026-12-01 10:00:00');
+        $this->anbieter->daten = self::antwort(['datengrundlage' => 'duenn']);
+        $befehl = $this->befehl();
+
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--email' => self::ANNA, '--zeigen' => true]));
+
+        self::assertMatchesRegularExpression('/\s78\s+dünn\s/u', $befehl->getDisplay());
     }
 
     public function testOhneZeigenKeineTabelleDerBewertungen(): void
@@ -413,7 +428,7 @@ final class BewertenCommandTest extends KernelTestCase
             'begruendung' => 'Symfony direkt gefragt.',
             'pro' => ['Symfony', 'Hybrid'],
             'contra' => ['Vor Ort'],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => [],
         ], $ersetzen);
     }

@@ -5,19 +5,20 @@ declare(strict_types=1);
 namespace App\Service\Status;
 
 use App\Entity\BackupLauf;
-use App\Entity\Jobsuchender;
 use App\Repository\BackupLaufRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Scheduler\Wochentermin;
 use App\Service\Backup\DriveSpiegel;
 use App\Service\Heartbeat\HeartbeatPing;
 use App\Service\Heartbeat\LetzterHeartbeat;
+use App\Service\Llm\Llm;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 
 /**
- * Sammelt die Daten für die Statusseite (Konzept § 4.7 Punkt 5).
+ * Sammelt die Daten für die Statusseite (Konzept § 4.7 Punkt 5). Sie gehört dem Admin und zeigt nichts zum Konto
+ * des Angemeldeten; das steht in den Einstellungen (Kontouebersicht, ADR 0007, E4).
  */
 final readonly class Statusabfrage
 {
@@ -39,17 +40,17 @@ final readonly class Statusabfrage
         private ClockInterface $uhr,
         private Laufversion $version,
         private LlmVerbrauchsabfrage $llmVerbrauch,
+        private Llm $llm,
+        private Auslastungsabfrage $auslastung,
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan,
     ) {
     }
 
-    /**
-     * @param Jobsuchender $angemeldet für API-Key und Tageslimit im Abschnitt LLM
-     */
-    public function abfragen(Jobsuchender $angemeldet): Status
+    public function abfragen(): Status
     {
         $letzterHeartbeat = $this->heartbeat->zeitpunkt();
+        $heartbeatUeberfaellig = $this->heartbeat->istUeberfaellig();
         $letztesBackup = $this->backuplaeufe->letzter();
         $driveEingerichtet = $this->drive->istEingerichtet();
         $letzterDriveVersuch = $driveEingerichtet ? $this->backuplaeufe->letzterDriveVersuch() : null;
@@ -58,7 +59,7 @@ final readonly class Statusabfrage
             $this->quellenlaeufe->letzte(self::ANZAHL_QUELLENLAEUFE),
             $this->failureTransport->getMessageCount(),
             $letzterHeartbeat,
-            $this->heartbeat->istUeberfaellig(),
+            $heartbeatUeberfaellig,
             $this->heartbeatPing->istEingerichtet(),
             $letztesBackup,
             null === $letztesBackup || $letztesBackup->istErfolgreich() ? $letztesBackup : $this->backuplaeufe->letzterErfolgreicher(),
@@ -69,7 +70,9 @@ final readonly class Statusabfrage
             $driveEingerichtet ? $this->backuplaeufe->letzterDriveUpload()?->getDriveHochgeladen() : null,
             null !== $letzterDriveVersuch?->getDriveFehler(),
             $this->version,
-            $this->llmVerbrauch->abfragen($angemeldet),
+            $this->llm->modell(),
+            $this->llmVerbrauch->allerJobsuchenden(),
+            $this->auslastung->abfragen($heartbeatUeberfaellig),
         );
     }
 

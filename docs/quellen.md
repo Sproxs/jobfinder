@@ -74,7 +74,7 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 
 **Folgen**
 - **Adzuna schätzt Gehälter.** Ist `salary_is_predicted = 1`, ist das laut Glossar *kein* Gehalt und wird verworfen.
-- Die Beschreibung ist nur ein Ausschnitt, deshalb bekommt die Bewertung `konfidenz: niedrig` (wie bei Alert-Mails).
+- Die Beschreibung ist nur ein Ausschnitt, deshalb bekommt die Bewertung `datengrundlage: duenn` (wie bei Alert-Mails).
 - Kein Remote-Feld und kein Vermittler-Flag, also nur Textmuster.
 - Bei ca. 1.000 Calls/Monat bleiben grob 30 Calls pro Tag. Das reicht nur für wenige Abfragen und Seiten, daher ein festes Tagesbudget im Adapter.
 - Adzuna aggregiert andere Börsen, es wird also viele Überschneidungen mit der BA geben.

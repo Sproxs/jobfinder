@@ -10,6 +10,7 @@ use App\Message\BaLaufStarten;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\StelleRepository;
 use App\Service\Ba\BaLauf;
+use App\Service\Ba\BaVollAbgleichAbschluss;
 use App\Service\Sichtung\Sichten;
 use App\Service\Sichtung\Sichtenbilanz;
 use Doctrine\ORM\EntityManagerInterface;
@@ -34,6 +35,7 @@ abstract class BaLaufAusfuehren extends Command
         private readonly StelleRepository $stellen,
         private readonly EntityManagerInterface $entityManager,
         private readonly Sichten $sichten,
+        private readonly BaVollAbgleichAbschluss $vollAbgleichAbschluss,
     ) {
         parent::__construct();
     }
@@ -53,7 +55,7 @@ abstract class BaLaufAusfuehren extends Command
 
         if (!$input->getOption('sofort')) {
             $this->bus->dispatch(new BaLaufStarten($this->art()));
-            $io->success($name.' an den Worker übergeben. Die Ergebnisse stehen auf der Statusseite (/status).');
+            $io->success($name.' an den Worker übergeben. Die Ergebnisse stehen auf der Statusseite (/status, nur für Admins).');
 
             return Command::SUCCESS;
         }
@@ -61,6 +63,9 @@ abstract class BaLaufAusfuehren extends Command
         $auftraege = $this->baLauf->starten($this->art());
         if ([] === $auftraege) {
             $io->warning('Keine aktiven Suchprofile, also keine BA-Abfragen.');
+            if ($vollAbgleich) {
+                $io->writeln(self::ohneLaufendeAbfrage($this->vollAbgleichAbschluss->ohneAbfragen()));
+            }
 
             return Command::SUCCESS;
         }
@@ -91,6 +96,9 @@ abstract class BaLaufAusfuehren extends Command
             }
         }
 
+        // Nach der letzten Abfrage: Anzeigen, deren Abfragen alle nicht mehr laufen (nur im Voll-Abgleich)
+        $ohneLaufendeAbfrage = $vollAbgleich ? $this->vollAbgleichAbschluss->nachLauf($ids[array_key_last($ids)]) : null;
+
         $this->entityManager->clear();
         $laeufe = array_values(array_filter(array_map($this->laeufe->find(...), $ids)));
         $io->table(
@@ -107,6 +115,9 @@ abstract class BaLaufAusfuehren extends Command
                 $lauf->getFehler() ?? '',
             ], $laeufe),
         );
+        if ($vollAbgleich) {
+            $io->writeln(self::ohneLaufendeAbfrage($ohneLaufendeAbfrage));
+        }
         $io->writeln(\sprintf('Stellen insgesamt: %d', $this->stellen->count()));
         $io->writeln(\sprintf('Gesichtet: %d Sichtungen, %d neue Treffer, %d zurückgefallen', $gesichtet->sichtungen, $gesichtet->neueTreffer, $gesichtet->zurueckgefallen));
 
@@ -119,5 +130,16 @@ abstract class BaLaufAusfuehren extends Command
         $io->success(\sprintf('%d Abfragen abgeschlossen.', \count($laeufe)));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Getrennt von der Spalte „Verschwunden“ der Abfragen: Anzeigen, die verschwunden sind, weil ihre Abfragen
+     * alle nicht mehr laufen (Konzept § 4.3). Null: Die Regel wurde nicht angewendet.
+     */
+    private static function ohneLaufendeAbfrage(?int $anzahl): string
+    {
+        return null === $anzahl
+            ? 'Verschwunden, Abfrage läuft nicht mehr: nicht geprüft, weil der Voll-Abgleich unvollständig ist'
+            : \sprintf('Verschwunden, Abfrage läuft nicht mehr: %d', $anzahl);
     }
 }

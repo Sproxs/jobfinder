@@ -8,15 +8,15 @@ use App\Entity\Jobsuchender;
 use App\Entity\LlmZweck;
 use App\Repository\LlmVerbrauchRepository;
 use App\Service\Llm\Kalendertag;
-use App\Service\Llm\Llm;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * Sammelt den LLM-Verbrauch für die Statusseite. „Heute“ ist der Kalendertag in Europe/Berlin wie beim
- * Tageslimit, „30 Tage“ sind heute und die 29 Kalendertage davor.
+ * Sammelt den LLM-Verbrauch je Zweck und Modell (das Modell, das am Call protokolliert ist, nicht das aktuell
+ * eingestellte). „Heute“ ist der Kalendertag in Europe/Berlin wie beim Tageslimit, „30 Tage“
+ * sind heute und die 29 Kalendertage davor.
  *
- * API-Key und Tageslimit sind die des angemeldeten Jobsuchenden (ADR 0006); die Tabelle zeigt bis #119 weiter alle
- * Jobsuchenden zusammen.
+ * Die Statusseite zeigt dem Admin die Summen aller Jobsuchenden, die Einstellungen zeigen jedem nur den eigenen
+ * Verbrauch (ADR 0007, E4).
  */
 final readonly class LlmVerbrauchsabfrage
 {
@@ -24,39 +24,47 @@ final readonly class LlmVerbrauchsabfrage
 
     public function __construct(
         private LlmVerbrauchRepository $verbrauch,
-        private Llm $llm,
         private ClockInterface $uhr,
     ) {
     }
 
-    public function abfragen(Jobsuchender $angemeldet): LlmUebersicht
+    /**
+     * Summen aller Jobsuchenden.
+     */
+    public function allerJobsuchenden(): LlmVerbrauchstabelle
+    {
+        return $this->tabelle(null);
+    }
+
+    /**
+     * Nur die Calls dieses Jobsuchenden.
+     */
+    public function eines(Jobsuchender $jobsuchender): LlmVerbrauchstabelle
+    {
+        return $this->tabelle($jobsuchender);
+    }
+
+    private function tabelle(?Jobsuchender $jobsuchender): LlmVerbrauchstabelle
     {
         $jetzt = $this->uhr->now();
-        $heute = $this->verbrauch->summenJeZweckSeit(Kalendertag::beginn($jetzt));
-        $dreissigTage = $this->verbrauch->summenJeZweckSeit(Kalendertag::beginn($jetzt, self::TAGE - 1));
+        $heute = $this->verbrauch->summenJeZweckUndModellSeit(Kalendertag::beginn($jetzt), $jobsuchender);
+        $dreissigTage = $this->verbrauch->summenJeZweckUndModellSeit(Kalendertag::beginn($jetzt, self::TAGE - 1), $jobsuchender);
 
         $zeilen = [];
         $summeHeute = new LlmSumme();
         $summeDreissig = new LlmSumme();
         foreach (LlmZweck::cases() as $zweck) {
-            if (!isset($dreissigTage[$zweck->value])) {
-                continue;
+            $jeModell = $dreissigTage[$zweck->value] ?? [];
+            ksort($jeModell, \SORT_STRING);
+            foreach ($jeModell as $modell => $werte) {
+                $zeile = new LlmZweckzeile($zweck, (string) $modell, self::summe($heute[$zweck->value][$modell] ?? null), self::summe($werte));
+                $zeilen[] = $zeile;
+                $summeHeute = $summeHeute->plus($zeile->heute);
+                $summeDreissig = $summeDreissig->plus($zeile->dreissigTage);
             }
-            $zeile = new LlmZweckzeile($zweck, self::summe($heute[$zweck->value] ?? null), self::summe($dreissigTage[$zweck->value]));
-            $zeilen[] = $zeile;
-            $summeHeute = $summeHeute->plus($zeile->heute);
-            $summeDreissig = $summeDreissig->plus($zeile->dreissigTage);
         }
 
-        return new LlmUebersicht(
-            $this->llm->zustand($angemeldet),
-            $this->llm->modell(),
-            $this->llm->tageslimit($angemeldet),
-            $this->llm->callsHeute($angemeldet),
-            $zeilen,
-            $summeHeute,
-            $summeDreissig,
-        );
+        return new LlmVerbrauchstabelle($zeilen, $summeHeute, $summeDreissig);
     }
 
     /**
