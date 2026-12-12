@@ -39,11 +39,12 @@ final class Sichtungsliste
         $zeilen = [];
         foreach ($gescheitert as $sichtung) {
             $stelle = $sichtung->getStelle();
+            $ansicht = $sichtung->getStellenansicht();
             $zeilen[] = new Sichtungszeile(
                 $sichtung,
                 $this->entfernungsmessung->naechsterOrt($jobsuchender, $stelle),
-                max(0, \count($stelle->getOrte()) - 1),
-                $stelle->anzeigenZumVerlinken(),
+                max(0, \count($ansicht->getOrte()) - 1),
+                $ansicht->anzeigenZumVerlinken(),
             );
         }
 

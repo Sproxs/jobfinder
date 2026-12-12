@@ -9,6 +9,10 @@
         {% if profil %}Zuletzt geändert am {{ profil.geaendertAm|date('d.m.Y, H:i') }} Uhr.{% endif %}
     </p>
 
+    {% if sperre %}
+        <p id="kandidatenprofil-sperre" class="hinweis fehler">{{ sperre.hinweis }}</p>
+    {% endif %}
+
     <section class="karte">
         {{ form_start(formular, {attr: {class: 'formular', novalidate: 'novalidate'}}) }}
             {{ form_row(formular.lebenslauf) }}
@@ -34,10 +38,12 @@
     </section>
 
     {# Ohne Turbo: Die Bestätigungsseite kommt als direkte Antwort auf den Upload, nicht per Weiterleitung. #}
+    {% if not sperre %}
     <section class="karte">
         {{ form_start(pdfFormular, {attr: {id: 'lebenslauf-pdf', class: 'formular', novalidate: 'novalidate', 'data-turbo': 'false'}}) }}
             {{ form_row(pdfFormular.pdf) }}
             <button type="submit">PDF lesen</button>
         {{ form_end(pdfFormular) }}
     </section>
+    {% endif %}
 {% endblock %}

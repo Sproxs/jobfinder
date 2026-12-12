@@ -1,11 +1,14 @@
-{# Eine Bewertung (Konzept § 4.6): Score, Konfidenz, Begründung, Pro/Contra, Angaben aus dem Anzeigentext
+{# Eine Bewertung (Konzept § 4.6): Score, Datengrundlage (bei „dünn“ mit Hinweis), Begründung, Pro/Contra, Angaben aus dem Anzeigentext
    (gekennzeichnet, nur zur Anzeige), Modell, Prompt-Version und Datum. #}
 {% set aus_text = bewertung.ausText %}
 <div class="bewertung">
     <div class="bewertung-kopf">
         <span class="etikett score bewertung-score">Score {{ bewertung.score }}</span>
-        <span class="etikett bewertung-konfidenz">Konfidenz {{ bewertung.konfidenz.bezeichnung() }}</span>
+        <span class="etikett bewertung-datengrundlage">Datengrundlage {{ bewertung.datengrundlage.bezeichnung() }}</span>
     </div>
+    {% if bewertung.datengrundlage.value == 'duenn' %}
+        <p class="hinweis bewertung-datengrundlage-hinweis">Nur ein Ausschnitt der Anzeige lag vor – Anzeige selbst lesen</p>
+    {% endif %}
 
     <p class="bewertung-begruendung">{{ bewertung.begruendung }}</p>
 

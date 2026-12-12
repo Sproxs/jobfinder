@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Link ungültig – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Dieser Link gilt nicht mehr</h2>
+
+        <p class="hinweis fehler" role="alert">Der Bestätigungslink ist abgelaufen, schon benutzt oder durch einen neueren ersetzt.</p>
+        <p>Hast du deine Adresse schon bestätigt, kannst du dich <a href="{{ path('anmelden') }}">anmelden</a>. Sonst nimm den Link aus der neuesten Mail oder <a href="{{ path('registrieren') }}">registriere dich erneut</a>, dann kommt eine neue Mail.</p>
+    </section>
+{% endblock %}

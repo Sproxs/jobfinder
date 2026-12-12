@@ -58,6 +58,16 @@ services:
       db:
         condition: service_healthy
 
+  # Mail-Catcher nur für die Entwicklung: nimmt alle Mails per SMTP an (mailpit:1025, siehe .env.dev) und
+  # verschickt nichts. Oberfläche zum Ansehen der Mails: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
+
   db:
     image: postgres:18-alpine
     environment:

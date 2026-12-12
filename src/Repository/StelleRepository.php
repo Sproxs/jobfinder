@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
@@ -17,6 +18,13 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class StelleRepository extends ServiceEntityRepository
 {
+    /**
+     * DQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `s` (Konzept § 4.4
+     * Punkt 4, B2): eine aktive Anzeige einer anderen Quelle oder eine eigene aktive manuelle Anzeige.
+     */
+    private const string NOCH_AUSGESCHRIEBEN = '(s.nichtMehrAusgeschriebenSeit IS NULL OR EXISTS ('
+        .'SELECT ea.id FROM '.Anzeige::class.' ea WHERE ea.stelle = s AND ea.hinzugefuegtVon = :jobsuchender AND ea.verschwundenSeit IS NULL))';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Stelle::class);
@@ -24,35 +32,48 @@ class StelleRepository extends ServiceEntityRepository
 
     /**
      * Die zuletzt gesehene Stelle mit diesem Fingerprint, wenn sie seit `$gesehenSeit` gesehen
-     * wurde (Konzept § 4.4 Punkt 2); sonst null.
+     * wurde (Konzept § 4.4 Punkt 2); sonst null. „Zuletzt gesehen“ an der Stelle zählt nur für Anzeigen anderer
+     * Quellen als „manuell“ (und das Anlegen der Stelle). Für die manuelle Anzeige eines Jobsuchenden gilt eine
+     * Stelle außerdem als gesehen, wenn eine seiner eigenen manuellen Anzeigen an ihr seitdem gesehen wurde;
+     * manuelle Anzeigen anderer zählen nie (ADR 0007, E6).
+     *
+     * @param ?Jobsuchender $hinzugefuegtVon bei einer manuellen Anzeige: wem sie gehört
      */
-    public function zuletztGeseheneMitFingerprint(string $fingerprint, \DateTimeImmutable $gesehenSeit): ?Stelle
+    public function zuletztGeseheneMitFingerprint(string $fingerprint, \DateTimeImmutable $gesehenSeit, ?Jobsuchender $hinzugefuegtVon = null): ?Stelle
     {
-        $stelle = $this->createQueryBuilder('s')
+        $abfrage = $this->createQueryBuilder('s')
             ->where('s.fingerprint = :fingerprint')
-            ->andWhere('s.zuletztGesehen >= :seit')
             ->setParameter('fingerprint', $fingerprint)
             ->setParameter('seit', $gesehenSeit, Types::DATETIME_IMMUTABLE)
             ->orderBy('s.zuletztGesehen', 'DESC')
             ->addOrderBy('s.id', 'DESC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
+            ->setMaxResults(1);
+        if (null === $hinzugefuegtVon) {
+            $abfrage->andWhere('s.zuletztGesehen >= :seit');
+        } else {
+            $abfrage
+                ->andWhere('s.zuletztGesehen >= :seit OR EXISTS ('
+                    .'SELECT za.id FROM '.Anzeige::class.' za WHERE za.stelle = s AND za.hinzugefuegtVon = :hinzugefuegtVon AND za.zuletztGesehen >= :seit)')
+                ->setParameter('hinzugefuegtVon', $hinzugefuegtVon);
+        }
+        $stelle = $abfrage->getQuery()->getOneOrNullResult();
 
         return $stelle instanceof Stelle ? $stelle : null;
     }
 
     /**
-     * Alle noch ausgeschriebenen Stellen (Testlauf, Konzept § 4.2).
+     * Alle Stellen, die für den Jobsuchenden noch ausgeschrieben sind (Testlauf, Konzept § 4.2): ohne die, deren
+     * aktive Anzeigen alle manuelle Anzeigen anderer sind (§ 4.5).
      *
      * @return list<int> IDs, aufsteigend
      */
-    public function idsNochAusgeschrieben(): array
+    public function idsNochAusgeschrieben(Jobsuchender $jobsuchender): array
     {
         /** @var list<int> $ids */
         $ids = $this->createQueryBuilder('s')
             ->select('s.id')
-            ->where('s.nichtMehrAusgeschriebenSeit IS NULL')
+            ->where(self::NOCH_AUSGESCHRIEBEN)
+            ->setParameter('jobsuchender', $jobsuchender)
             ->orderBy('s.id')
             ->getQuery()
             ->getSingleColumnResult();
@@ -61,13 +82,14 @@ class StelleRepository extends ServiceEntityRepository
     }
 
     /**
-     * Die Stellen mit diesen IDs samt ihren Orten in einer Abfrage, nach ID.
+     * Die Stellen mit diesen IDs samt ihren Orten und Anzeigen in einer Abfrage, nach ID. Beides braucht
+     * Stelle::fuer(), um die Stelle so zu zeigen, wie ein Jobsuchender sie sieht.
      *
      * @param list<int> $ids
      *
      * @return list<Stelle>
      */
-    public function mitOrten(array $ids): array
+    public function mitOrtenUndAnzeigen(array $ids): array
     {
         if ([] === $ids) {
             return [];
@@ -75,8 +97,9 @@ class StelleRepository extends ServiceEntityRepository
 
         /** @var list<Stelle> $stellen */
         $stellen = $this->createQueryBuilder('s')
-            ->addSelect('o')
+            ->addSelect('o', 'a')
             ->leftJoin('s.orte', 'o')
+            ->leftJoin('s.anzeigen', 'a')
             ->where('s.id IN (:ids)')
             ->setParameter('ids', $ids)
             ->orderBy('s.id')
@@ -87,8 +110,8 @@ class StelleRepository extends ServiceEntityRepository
     }
 
     /**
-     * Die Stellen, die neues Sichten für den Jobsuchenden prüft (Konzept § 3, § 4.5): alle noch
-     * ausgeschriebenen Stellen plus alle seine Treffer ab „Interessant“.
+     * Die Stellen, die neues Sichten für den Jobsuchenden prüft (Konzept § 3, § 4.5): alle Stellen, die für ihn
+     * noch ausgeschrieben sind, plus alle seine Treffer ab „Interessant“.
      *
      * @return list<int> IDs, aufsteigend
      */
@@ -105,7 +128,7 @@ class StelleRepository extends ServiceEntityRepository
         /** @var list<int> $ids */
         $ids = $this->createQueryBuilder('s')
             ->select('s.id')
-            ->where('s.nichtMehrAusgeschriebenSeit IS NULL')
+            ->where(self::NOCH_AUSGESCHRIEBEN)
             ->orWhere(\sprintf('EXISTS (%s)', $treffer->getDQL()))
             ->setParameter('jobsuchender', $jobsuchender)
             ->setParameter('neu', Bewerbungsstand::Neu->value)

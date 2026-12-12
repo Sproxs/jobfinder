@@ -569,7 +569,7 @@ final class SichtenTest extends KernelTestCase
      */
     private function bewertungAnlegen(Sichtung $sichtung, array $ausText = []): void
     {
-        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => $ausText]);
+        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => $ausText]);
         $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable(self::JETZT)));
         $this->em()->flush();
     }

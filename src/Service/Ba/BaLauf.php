@@ -39,6 +39,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * - sie zu dieser Abfrage gehört (ein früherer Lauf dieser Abfrage hat sie gefunden, siehe AbfrageAnzeige),
  * - die Suche sie jetzt nicht geliefert hat und
  * - auch sonst kein Lauf sie seit dem Start des Voll-Abgleichs gesehen hat (`zuletzt_gesehen` davor).
+ *
+ * Anzeigen, deren Abfragen alle nicht mehr laufen, verschwinden nach der letzten Abfrage eines vollständigen
+ * Voll-Abgleichs (BaVollAbgleichAbschluss).
  */
 final readonly class BaLauf
 {

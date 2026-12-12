@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Sichtung;
 
-use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 use App\Service\Zuordnung\Normalisierung;
 
 /**
@@ -30,7 +30,7 @@ final class Ausschlusslisten
      *
      * @param list<string> $ausgeschlosseneFirmen
      */
-    public function firmengrund(array $ausgeschlosseneFirmen, Stelle $stelle): ?string
+    public function firmengrund(array $ausgeschlosseneFirmen, Stellenansicht $stelle): ?string
     {
         foreach ($ausgeschlosseneFirmen as $eintrag) {
             $normalisiert = $this->normalisierung->firma($eintrag);
@@ -47,7 +47,7 @@ final class Ausschlusslisten
      *
      * @param list<string> $ausgeschlosseneBranchen
      */
-    public function branchengrund(array $ausgeschlosseneBranchen, Stelle $stelle): ?string
+    public function branchengrund(array $ausgeschlosseneBranchen, Stellenansicht $stelle): ?string
     {
         $branche = $stelle->getBranche();
         if (null === $branche || '' === self::vergleichbar($branche)) {
