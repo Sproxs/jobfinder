@@ -1,0 +1,439 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Konto;
+
+use App\Entity\AbfrageAnzeige;
+use App\Entity\Anzeige;
+use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
+use App\Entity\Jobsuchender;
+use App\Entity\Kandidatenprofil;
+use App\Entity\KontoLink;
+use App\Entity\KontoLinkZweck;
+use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
+use App\Entity\QuellenLauf;
+use App\Entity\QuellenLaufArt;
+use App\Entity\Sichtung;
+use App\Entity\StandVerlauf;
+use App\Entity\Stelle;
+use App\Entity\StellenOrt;
+use App\Entity\Suchprofil;
+use App\Message\LoeschmailSenden;
+use App\Message\NeuesSichten;
+use App\Repository\JobsuchenderRepository;
+use App\Repository\KontoLinkRepository;
+use App\Service\Ba\BaAbfrage;
+use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Konto\Kontoloeschung;
+use App\Service\Konto\LetzterAdmin;
+use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Tests\AsyncNachrichten;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmBauen;
+use App\Tests\LoeschmailsVerschicken;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Mime\Email;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+
+/**
+ * Konto löschen mit 7 Tagen Löschfrist (#139, Konzept § 4.1, ADR 0007 E5): Antrag, Link „Löschung abbrechen“ und
+ * die endgültige Löschung.
+ */
+final class KontoloeschungTest extends KernelTestCase
+{
+    use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
+    use LlmBauen;
+    use AsyncNachrichten;
+    use LoeschmailsVerschicken;
+    use ClockSensitiveTrait;
+
+    private const string JETZT = '2026-12-12 10:00:00';
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+    }
+
+    public function testDerAntragBeginntDieLoeschfristUndSchicktDieMailUeberDenWorker(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+
+        $anna = $this->geladen('anna@example.org');
+        self::assertTrue($anna->istInLoeschfrist());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $anna->getLoeschungBeantragtAm());
+        self::assertEquals(new \DateTimeImmutable('2026-12-19 10:00:00'), $anna->getLoeschtermin());
+
+        // Der Link gilt bis zum Löschtermin; die Message trägt nur seine ID.
+        $link = $this->link($anna);
+        self::assertEquals(new \DateTimeImmutable('2026-12-19 10:00:00'), $link->getGueltigBis());
+        self::assertEquals([new LoeschmailSenden((int) $link->getId())], $this->asyncNachrichten(LoeschmailSenden::class));
+        self::assertCount(0, self::getMailerMessages());
+
+        $token = $this->tokenAusLoeschmail();
+
+        $mail = self::getMailerMessages()[0];
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertSame('anna@example.org', $mail->getTo()[0]->getAddress());
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString('19.12.2026', $text);
+        self::assertStringContainsString('Löschung abbrechen', $text);
+        self::assertStringContainsString('http://localhost:8080/konto-loeschung-abbrechen/'.$token, $text);
+
+        // In der Datenbank steht nur der Hash des Tokens.
+        self::assertSame(KontoLink::hashFuer($token), $this->link($anna)->getTokenHash());
+        self::assertStringNotContainsString($token, $this->link($anna)->getTokenHash());
+    }
+
+    public function testMitFalschemPasswortPassiertNichts(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+
+        self::assertFalse($this->loeschung()->beantragen($anna, 'das-falsche-passwort'));
+
+        self::assertFalse($this->geladen('anna@example.org')->istInLoeschfrist());
+        self::assertSame([], $this->asyncNachrichten(LoeschmailSenden::class));
+    }
+
+    /** Alle Sitzungen des Kontos enden wie beim Passwort-Reset: Der Hash des Passworts ist danach ein anderer. */
+    public function testDerAntragMachtAlleSitzungenUngueltig(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $vorher = $anna->getPassword();
+
+        self::assertTrue($this->loeschung()->beantragen($anna, self::TEST_PASSWORT));
+
+        $anna = $this->geladen('anna@example.org');
+        self::assertNotSame($vorher, $anna->getPassword());
+        self::assertTrue(self::getContainer()->get(UserPasswordHasherInterface::class)->isPasswordValid($anna, self::TEST_PASSWORT));
+    }
+
+    public function testDerLetzteAdminKannSeinKontoNichtLoeschen(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->jobsuchendenAnlegen('anna@example.org');
+
+        self::assertTrue($this->loeschung()->istLetzterAdmin($admin));
+        try {
+            $this->loeschung()->beantragen($admin, self::TEST_PASSWORT);
+            self::fail('Der letzte Admin darf sein Konto nicht löschen.');
+        } catch (LetzterAdmin) {
+        }
+
+        self::assertFalse($this->geladen('admin@example.org')->istInLoeschfrist());
+        self::assertSame([], $this->asyncNachrichten(LoeschmailSenden::class));
+    }
+
+    public function testEinAdminKannSeinKontoLoeschenSolangeEinAndererBleibt(): void
+    {
+        $erster = $this->jobsuchendenAnlegen('erster@example.org', istAdmin: true);
+        $zweiter = $this->jobsuchendenAnlegen('zweiter@example.org', istAdmin: true);
+
+        self::assertFalse($this->loeschung()->istLetzterAdmin($erster));
+        self::assertTrue($this->loeschung()->beantragen($erster, self::TEST_PASSWORT));
+
+        // Ein Admin in der Löschfrist zählt nicht mehr: Der zweite ist jetzt der letzte.
+        $zweiter = $this->geladen('zweiter@example.org');
+        self::assertTrue($this->loeschung()->istLetzterAdmin($zweiter));
+        $this->expectException(LetzterAdmin::class);
+        $this->loeschung()->beantragen($zweiter, self::TEST_PASSWORT);
+    }
+
+    public function testDerLinkBrichtDieLoeschungAbUndGiltNurEinmal(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        $token = $this->tokenAusLoeschmail();
+
+        // Der Abruf allein ändert nichts.
+        self::assertTrue($this->loeschung()->istAbbrechbar($token));
+        self::assertTrue($this->geladen('anna@example.org')->istInLoeschfrist());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:59'));
+        self::assertTrue($this->loeschung()->abbrechen($token));
+
+        $anna = $this->geladen('anna@example.org');
+        self::assertFalse($anna->istInLoeschfrist());
+        self::assertNull($anna->getLoeschungBeantragtAm());
+        self::assertFalse($this->loeschung()->istAbbrechbar($token));
+        self::assertFalse($this->loeschung()->abbrechen($token));
+
+        // Was in der Löschfrist nicht gesichtet wurde, holt ein neues Sichten nach.
+        self::assertEquals([new NeuesSichten((int) $anna->getId())], $this->asyncNachrichten(NeuesSichten::class));
+
+        // Der tägliche Task löscht das Konto nicht mehr.
+        self::mockTime(new \DateTimeImmutable('2026-12-30 10:00:00'));
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+        self::assertNotNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('anna@example.org'));
+    }
+
+    public function testDerLinkGiltNurBisZumLoeschtermin(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        $token = $this->tokenAusLoeschmail();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+
+        self::assertFalse($this->loeschung()->istAbbrechbar($token));
+        self::assertFalse($this->loeschung()->abbrechen($token));
+        self::assertTrue($this->geladen('anna@example.org')->istInLoeschfrist());
+    }
+
+    public function testEinFalschesTokenBrichtNichtsAb(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        $this->tokenAusLoeschmail();
+
+        self::assertFalse($this->loeschung()->istAbbrechbar('irgendein-anderes-token'));
+        self::assertFalse($this->loeschung()->abbrechen('irgendein-anderes-token'));
+        self::assertTrue($this->geladen('anna@example.org')->istInLoeschfrist());
+    }
+
+    /** Ein Link „Passwort zurücksetzen“ bricht keine Löschung ab, auch wenn jemand sein Token dort einsetzt. */
+    public function testNurEinLinkMitDemZweckLoeschungAbbrechenBrichtAb(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        $jetzt = new \DateTimeImmutable(self::JETZT);
+        $this->em()->persist(new KontoLink($this->geladen('anna@example.org'), KontoLinkZweck::PasswortZuruecksetzen, KontoLink::hashFuer('anderes-token'), $jetzt, $jetzt->modify('+1 hour')));
+        $this->em()->flush();
+
+        self::assertFalse($this->loeschung()->abbrechen('anderes-token'));
+        self::assertTrue($this->geladen('anna@example.org')->istInLoeschfrist());
+    }
+
+    public function testVorAblaufDerLoeschfristWirdNichtsGeloescht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->datenAnlegen($anna, 'PHP');
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:59'));
+
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+        self::assertNotNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('anna@example.org'));
+        self::assertSame(1, $this->anzahl(Suchprofil::class));
+    }
+
+    public function testNachDerLoeschfristSindDieDatenDesKontosWegUndDieDesAnderenUnberuehrt(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->apiKeyHinterlegen($anna);
+        $this->apiKeyHinterlegen($bert);
+        $this->wohnortSetzen($anna, 'Köln', 50.94, 6.96);
+        $this->wohnortSetzen($bert, 'Köln', 50.94, 6.96);
+
+        // Stelle aus der BA, die beide gesichtet haben
+        $baStelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $baAnzeige = new Anzeige($baStelle, 'ba', 'ba-1', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($baStelle);
+        $this->em()->persist($baAnzeige);
+        $this->em()->persist(new StellenOrt($baStelle, 'Köln', '50667', 50.94, 6.96));
+        $this->em()->flush();
+
+        $annasDaten = $this->datenAnlegen($anna, 'PHP', $baStelle);
+        $bertsDaten = $this->datenAnlegen($bert, 'Java', $baStelle);
+
+        // Abfragen: „php“ nur von Anna, „java“ nur von Bert, „symfony“ von beiden
+        $this->suchprofilAnlegen($anna, 'Gemeinsam A', ['Symfony']);
+        $this->suchprofilAnlegen($bert, 'Gemeinsam B', ['Symfony']);
+        foreach (['PHP', 'Java', 'Symfony'] as $keyword) {
+            $abfrage = new BaAbfrage($keyword, 'Köln', 30, false);
+            $lauf = new QuellenLauf('ba', QuellenLaufArt::Regulaer, $abfrage->bezeichnung(), new \DateTimeImmutable(self::JETZT), $abfrage->schluessel());
+            $this->em()->persist($lauf);
+            $this->em()->persist(new AbfrageAnzeige($abfrage->schluessel(), $baAnzeige, new \DateTimeImmutable(self::JETZT), new \DateTimeImmutable(self::JETZT)));
+        }
+        $this->em()->flush();
+
+        $vorher = $this->zaehlen();
+        self::assertSame(['anzeigen' => 3, 'kandidatenprofile' => 2, 'suchprofile' => 4, 'sichtungen' => 4, 'verlauf' => 4, 'bewertungen' => 2, 'llm_verbrauch' => 2, 'stellen' => 3, 'orte' => 3], $vorher);
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        $this->tokenAusLoeschmail();
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        self::assertNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('anna@example.org'));
+        self::assertSame([], self::getContainer()->get(KontoLinkRepository::class)->findAll());
+
+        // Übrig ist nur, was Bert gehört; Stellen und die BA-Anzeige bleiben.
+        self::assertSame(['anzeigen' => 2, 'kandidatenprofile' => 1, 'suchprofile' => 2, 'sichtungen' => 2, 'verlauf' => 2, 'bewertungen' => 1, 'llm_verbrauch' => 1, 'stellen' => 3, 'orte' => 2], $this->zaehlen());
+        self::assertNotNull($this->em()->find(Anzeige::class, $baAnzeige->getId()));
+        self::assertNull($this->em()->find(Anzeige::class, $annasDaten['manuelle_anzeige']));
+        self::assertNotNull($this->em()->find(Anzeige::class, $bertsDaten['manuelle_anzeige']));
+
+        $bert = $this->geladen('bert@example.org');
+        self::assertNotNull($bert->getApiKeyVerschluesselt());
+        self::assertSame('Köln', $bert->getWohnortLabel());
+        $bertsProfil = $this->em()->getRepository(Kandidatenprofil::class)->findOneBy(['jobsuchender' => $bert]);
+        self::assertNotNull($bertsProfil);
+        self::assertSame('Lebenslauf von bert@example.org', $bertsProfil->getLebenslauf());
+        foreach ($this->em()->getRepository(Sichtung::class)->findAll() as $sichtung) {
+            self::assertSame('bert@example.org', $sichtung->getJobsuchender()->getEmail());
+            self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        }
+
+        // Suchdaten: Läufe und Zuordnungen der Abfrage, die nur aus Annas Suchprofilen stammt, sind weg.
+        $schluessel = static fn (string $keyword): string => (new BaAbfrage($keyword, 'Köln', 30, false))->schluessel();
+        $laeufe = array_map(static fn (QuellenLauf $lauf): ?string => $lauf->getAbfrageSchluessel(), $this->em()->getRepository(QuellenLauf::class)->findBy([], ['id' => 'ASC']));
+        self::assertSame([$schluessel('Java'), $schluessel('Symfony')], $laeufe);
+        $zuordnungen = array_map(static fn (AbfrageAnzeige $eintrag): string => $eintrag->getAbfrageSchluessel(), $this->em()->getRepository(AbfrageAnzeige::class)->findBy([], ['id' => 'ASC']));
+        self::assertSame([$schluessel('Java'), $schluessel('Symfony')], $zuordnungen);
+    }
+
+    /** Auch Läufe früherer, inzwischen geänderter Suchprofile des Kontos verschwinden: Sie stammen aus keinem Suchprofil mehr. */
+    public function testLaeufeAusFrueherenSuchprofilenDesKontosVerschwindenMit(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->wohnortSetzen($bert, 'Köln', 50.94, 6.96);
+        $this->suchprofilAnlegen($anna, 'Heute', ['PHP']);
+        $this->suchprofilAnlegen($bert, 'Inaktiv', ['Go'], aktiv: false);
+
+        $frueher = new BaAbfrage('Perl', 'Bonn', 20, false);
+        $inaktiv = new BaAbfrage('Go', 'Köln', 30, false);
+        $this->em()->persist(new QuellenLauf('ba', QuellenLaufArt::Regulaer, $frueher->bezeichnung(), new \DateTimeImmutable(self::JETZT), $frueher->schluessel()));
+        $this->em()->persist(new QuellenLauf('ba', QuellenLaufArt::Regulaer, $inaktiv->bezeichnung(), new \DateTimeImmutable(self::JETZT), $inaktiv->schluessel()));
+        // Ein Lauf ohne Abfrage (künftige Quellen wie Feed oder Postfach) gehört zu keinem Konto.
+        $this->em()->persist(new QuellenLauf('feed', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable(self::JETZT)));
+        $this->em()->flush();
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-20 00:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        $laeufe = array_map(static fn (QuellenLauf $lauf): ?string => $lauf->getAbfrageSchluessel(), $this->em()->getRepository(QuellenLauf::class)->findBy([], ['id' => 'ASC']));
+        // Die Abfrage aus Berts inaktivem Suchprofil bleibt: Sie stammt (auch) aus einem Suchprofil eines anderen Kontos.
+        self::assertSame([$inaktiv->schluessel(), null], $laeufe);
+    }
+
+    private function loeschung(): Kontoloeschung
+    {
+        return self::getContainer()->get(Kontoloeschung::class);
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    private function geladen(string $email): Jobsuchender
+    {
+        $this->em()->clear();
+        $jobsuchender = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail($email);
+        self::assertNotNull($jobsuchender);
+
+        return $jobsuchender;
+    }
+
+    private function link(Jobsuchender $jobsuchender): KontoLink
+    {
+        $this->em()->clear();
+        $links = self::getContainer()->get(KontoLinkRepository::class)->findBy(['jobsuchender' => $jobsuchender->getId(), 'zweck' => KontoLinkZweck::LoeschungAbbrechen]);
+        self::assertCount(1, $links);
+
+        return $links[0];
+    }
+
+    /**
+     * @param class-string $klasse
+     */
+    private function anzahl(string $klasse): int
+    {
+        return $this->em()->getRepository($klasse)->count([]);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function zaehlen(): array
+    {
+        return [
+            'anzeigen' => $this->anzahl(Anzeige::class),
+            'kandidatenprofile' => $this->anzahl(Kandidatenprofil::class),
+            'suchprofile' => $this->anzahl(Suchprofil::class),
+            'sichtungen' => $this->anzahl(Sichtung::class),
+            'verlauf' => $this->anzahl(StandVerlauf::class),
+            'bewertungen' => $this->anzahl(Bewertung::class),
+            'llm_verbrauch' => $this->anzahl(LlmVerbrauch::class),
+            'stellen' => $this->anzahl(Stelle::class),
+            'orte' => $this->anzahl(StellenOrt::class),
+        ];
+    }
+
+    /**
+     * Alles, was ein Konto an Daten haben kann: Kandidatenprofil, Suchprofil, eine manuelle Anzeige samt Ort an
+     * einer eigenen Stelle, Sichtungen (Treffer mit Verlauf, eine davon bewertet) und LLM-Verbrauch.
+     *
+     * @return array{manuelle_anzeige: int}
+     */
+    private function datenAnlegen(Jobsuchender $jobsuchender, string $keyword, ?Stelle $gemeinsameStelle = null): array
+    {
+        $jetzt = new \DateTimeImmutable(self::JETZT);
+        $jobsuchender = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($jobsuchender);
+        $email = $jobsuchender->getEmail();
+
+        $this->em()->persist(new Kandidatenprofil($jobsuchender, 'Lebenslauf von '.$email, 'Prioritäten von '.$email, $jetzt));
+        $this->suchprofilAnlegen($jobsuchender, $keyword, [$keyword]);
+
+        $eigeneStelle = new Stelle('Privat AG', $keyword.' bei '.$email, $jetzt);
+        $manuell = new Anzeige($eigeneStelle, 'manuell', 'manuell-'.$email, $jetzt, $jobsuchender);
+        $this->em()->persist($eigeneStelle);
+        $this->em()->persist($manuell);
+        $this->em()->persist(new StellenOrt($eigeneStelle, 'Bonn', '53111', 50.73, 7.1, $manuell));
+
+        $stellen = [$eigeneStelle];
+        if (null !== $gemeinsameStelle) {
+            $stellen[] = $gemeinsameStelle;
+        }
+        foreach ($stellen as $nummer => $stelle) {
+            $sichtung = new Sichtung($jobsuchender, $stelle, $jetzt);
+            $sichtung->manuellAufnehmen($jetzt);
+            $this->em()->persist($sichtung);
+            if (0 === $nummer) {
+                $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => []]);
+                $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, $jetzt));
+            }
+        }
+        $this->em()->persist(new LlmVerbrauch($jobsuchender, LlmZweck::Bewerten, 'claude-haiku-5-5', 100, 20, $jetzt));
+        $this->em()->flush();
+
+        return ['manuelle_anzeige' => (int) $manuell->getId()];
+    }
+
+    /**
+     * @param list<string> $keywords
+     */
+    private function suchprofilAnlegen(Jobsuchender $jobsuchender, string $name, array $keywords, bool $aktiv = true): Suchprofil
+    {
+        $jobsuchender = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($jobsuchender);
+        $angaben = new SuchprofilAngaben();
+        $angaben->name = $name;
+        $angaben->aktiv = $aktiv;
+        $angaben->keywords = $keywords;
+        $angaben->umkreisKm = 30;
+        $suchprofil = new Suchprofil($jobsuchender, new \DateTimeImmutable(self::JETZT));
+        $suchprofil->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($suchprofil);
+        $this->em()->flush();
+
+        return $suchprofil;
+    }
+}

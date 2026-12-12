@@ -39,9 +39,34 @@ final readonly class BaAbfragen
      */
     public static function ausSuchprofilen(iterable $suchprofile): array
     {
+        return array_values(self::nachSchluessel($suchprofile, false));
+    }
+
+    /**
+     * Die Schlüssel (BaAbfrage::schluessel()) aller Abfragen, die aus diesen Suchprofilen stammen können, auch aus
+     * inaktiven: Ein Suchprofil, das gerade nicht abfragt, hat seine Abfrage früher gestellt oder stellt sie
+     * wieder, sobald es aktiv ist. Danach richtet sich, welche Suchdaten die endgültige Löschung eines Kontos
+     * stehen lässt (Konzept § 4.1).
+     *
+     * @param iterable<Suchprofil> $suchprofile
+     *
+     * @return list<string>
+     */
+    public static function schluesselAuchInaktiver(iterable $suchprofile): array
+    {
+        return array_keys(self::nachSchluessel($suchprofile, true));
+    }
+
+    /**
+     * @param iterable<Suchprofil> $suchprofile
+     *
+     * @return array<string, BaAbfrage>
+     */
+    private static function nachSchluessel(iterable $suchprofile, bool $auchInaktive): array
+    {
         $abfragen = [];
         foreach ($suchprofile as $suchprofil) {
-            if (!$suchprofil->istAktiv()) {
+            if (!$auchInaktive && !$suchprofil->istAktiv()) {
                 continue;
             }
             foreach ($suchprofil->getKeywords() as $keyword) {
@@ -52,7 +77,7 @@ final readonly class BaAbfragen
             }
         }
 
-        return array_values($abfragen);
+        return $abfragen;
     }
 
     private static function abfrage(Suchprofil $suchprofil, string $keyword): ?BaAbfrage

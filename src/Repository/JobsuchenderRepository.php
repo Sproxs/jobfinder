@@ -7,7 +7,9 @@ namespace App\Repository;
 use App\Entity\Jobsuchender;
 use App\Entity\KontoLinkZweck;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bridge\Doctrine\Security\User\UserLoaderInterface;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
@@ -33,13 +35,14 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
-     * Zahl der bestätigten Konten (Umfang auf der Statusseite, Konzept § 4.7).
+     * Zahl der bestätigten Konten außerhalb der Löschfrist (Umfang auf der Statusseite, Konzept § 4.7).
      */
     public function anzahlBestaetigter(): int
     {
         return (int) $this->createQueryBuilder('j')
             ->select('COUNT(j.id)')
             ->where('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->getQuery()
             ->getSingleScalarResult();
     }
@@ -72,6 +75,66 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
                 'zweck' => KontoLinkZweck::Bestaetigen->value,
             ],
             ['grenze' => Types::DATETIME_IMMUTABLE, 'jetzt' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    /**
+     * Liest das Konto frisch aus der Datenbank und sperrt dabei die Zeilen aller Admins und die des Kontos bis zum
+     * Ende der Transaktion. So entscheiden zwei Admins, die gleichzeitig ihr Konto löschen, nacheinander, wer der
+     * letzte ist.
+     */
+    public function findeUndSperreMitAdmins(int $id): ?Jobsuchender
+    {
+        /** @var list<Jobsuchender> $konten */
+        $konten = $this->createQueryBuilder('j')
+            ->where('j.id = :id OR j.istAdmin = true')
+            ->setParameter('id', $id)
+            ->orderBy('j.id')
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getResult();
+
+        foreach ($konten as $konto) {
+            if ($konto->getId() === $id) {
+                return $konto;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Ob es außer diesem Konto einen Admin gibt, der bleibt: bestätigt und nicht in der Löschfrist.
+     */
+    public function gibtEsAnderenAdmin(Jobsuchender $jobsuchender): bool
+    {
+        return (int) $this->createQueryBuilder('j')
+            ->select('COUNT(j.id)')
+            ->where('j.istAdmin = true')
+            ->andWhere('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->andWhere('j.id <> :id')
+            ->setParameter('id', $jobsuchender->getId())
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
+    /**
+     * Löscht die Konten endgültig, deren Löschung spätestens zu diesem Zeitpunkt beantragt wurde (Konzept § 4.1).
+     * Mit dem Konto verschwindet über die Fremdschlüssel (ON DELETE CASCADE) alles, was nur ihm gehört:
+     * Kandidatenprofil, Suchprofile, Sichtungen mit Verlauf und Bewertungen, LLM-Verbrauch, Links und seine
+     * manuellen Anzeigen samt deren Orten; der API-Key steht am Konto selbst. Stellen und die Anzeigen anderer
+     * Quellen bleiben.
+     *
+     * @return int Zahl der gelöschten Konten
+     */
+    public function loescheBeantragtBis(\DateTimeImmutable $grenze): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM jobsuchender WHERE loeschung_beantragt_am IS NOT NULL AND loeschung_beantragt_am <= :grenze',
+            ['grenze' => $grenze],
+            ['grenze' => Types::DATETIME_IMMUTABLE],
         );
     }
 

@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\AbfrageAnzeige;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -51,5 +52,27 @@ class AbfrageAnzeigeRepository extends ServiceEntityRepository
                 $typen,
             );
         }
+    }
+
+    /**
+     * Löscht die Zuordnungen der Anzeigen einer Quelle zu Abfragen, die nicht unter den angegebenen sind.
+     *
+     * @param list<string> $abfrageSchluessel die Abfragen, deren Zuordnungen bleiben
+     *
+     * @return int Zahl der gelöschten Zuordnungen
+     */
+    public function loescheAusserDenAbfragen(string $quelle, array $abfrageSchluessel): int
+    {
+        $sql = 'DELETE FROM abfrage_anzeige z USING anzeige a WHERE a.id = z.anzeige_id AND a.quelle = :quelle';
+        $parameter = ['quelle' => $quelle];
+        $typen = [];
+        // Eine leere Liste ergäbe „NOT IN (NULL)“ und träfe nichts.
+        if ([] !== $abfrageSchluessel) {
+            $sql .= ' AND z.abfrage_schluessel NOT IN (:schluessel)';
+            $parameter['schluessel'] = $abfrageSchluessel;
+            $typen['schluessel'] = ArrayParameterType::STRING;
+        }
+
+        return (int) $this->getEntityManager()->getConnection()->executeStatement($sql, $parameter, $typen);
     }
 }

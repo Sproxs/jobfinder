@@ -173,7 +173,7 @@ class SichtungRepository extends ServiceEntityRepository
      * angegebenen Stelle dieser Reihenfolge (Treffer seit, dann ID); ohne Angabe von vorn. So geht das Nachholen
      * einen Treffer nach dem anderen durch, auch wenn einer davon ohne Bewertung bleibt.
      *
-     * Nur Treffer von Jobsuchenden mit hinterlegtem, nicht als ungültig markiertem API-Key, die nach dem Hinterlegen
+     * Nur Treffer von Jobsuchenden außerhalb der Löschfrist mit hinterlegtem, nicht als ungültig markiertem API-Key, die nach dem Hinterlegen
      * dieses Keys entstanden sind, und nur solange das Tageslimit des Jobsuchenden heute noch Calls zulässt (sein
      * eigener Wert, sonst $standardTageslimit). Treffer der übrigen werden übersprungen und halten das Nachholen
      * nicht auf.
@@ -190,6 +190,7 @@ class SichtungRepository extends ServiceEntityRepository
             ->join('si.jobsuchender', 'j')
             ->andWhere('j.apiKeyVerschluesselt IS NOT NULL')
             ->andWhere('j.apiKeyUngueltigSeit IS NULL')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->andWhere('si.trefferSeit > j.apiKeyHinterlegtAm')
             ->andWhere('(SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn) < COALESCE(j.tageslimit, :standardTageslimit)')
             ->setParameter('tagesbeginn', $tagesbeginn, 'datetime_immutable')

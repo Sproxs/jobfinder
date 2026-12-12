@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Löschung abbrechen – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Löschung abbrechen</h2>
+
+        <p>Für dein Konto beim Jobfinder ist die Löschung beantragt. Mit dem Knopf brichst du sie ab: Dein Konto und alle deine Daten bleiben, und du kannst dich wieder anmelden.</p>
+
+        <form method="post" action="{{ path('konto_loeschung_abbrechen_einloesen', {token: token}) }}" class="formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('konto-loeschung-abbrechen') }}">
+            <button type="submit">Löschung abbrechen</button>
+        </form>
+
+        <p class="gedaempft">Soll dein Konto gelöscht werden, musst du nichts tun.</p>
+    </section>
+{% endblock %}

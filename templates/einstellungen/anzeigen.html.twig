@@ -185,6 +185,20 @@
         </div>
     </section>
 
+    <section class="karte" id="konto-loeschen">
+        <h2>Konto löschen</h2>
+        {% if letzter_admin %}
+            <p class="gedaempft">Du bist der einzige Admin dieses Jobfinders und kannst dein Konto deshalb nicht löschen.</p>
+        {% else %}
+            <p class="gedaempft">
+                Löscht dein Konto mit allen deinen Daten. Nach einer Rückfrage mit deinem Passwort bist du abgemeldet;
+                endgültig gelöscht wird nach {{ loeschfrist_tage }} Tagen, bis dahin kannst du die Löschung über einen
+                Link aus einer Mail abbrechen.
+            </p>
+            <p><a class="knopf zweitrangig" href="{{ path('konto_loeschen') }}">Konto löschen …</a></p>
+        {% endif %}
+    </section>
+
     {% if is_granted('ROLE_ADMIN') %}
         <section class="karte" id="registrierung">
             <h2>Registrierung</h2>

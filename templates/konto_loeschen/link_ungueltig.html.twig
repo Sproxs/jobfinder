@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Link ungültig – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Dieser Link gilt nicht mehr</h2>
+
+        <p class="hinweis fehler" role="alert">Der Link „Löschung abbrechen“ ist schon benutzt oder abgelaufen.</p>
+        <p>Hast du die Löschung schon abgebrochen, kannst du dich <a href="{{ path('anmelden') }}">anmelden</a>. Ist der Löschtermin vorbei, ist das Konto gelöscht.</p>
+    </section>
+{% endblock %}

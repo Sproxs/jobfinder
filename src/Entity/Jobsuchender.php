@@ -18,6 +18,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\UniqueConstraint(name: 'uniq_jobsuchender_email', columns: ['email'])]
 class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    /** Löschfrist: so viele Tage liegen zwischen dem Löschantrag und der endgültigen Löschung (ADR 0007, E5). */
+    public const int LOESCHFRIST_TAGE = 7;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -46,6 +49,14 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
      */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $bestaetigtAm = null;
+
+    /**
+     * Seit wann die Löschung des Kontos beantragt ist (Glossar „Löschfrist“); null = kein Antrag. Solange der Wert
+     * gesetzt ist, ruht das Konto: keine Anmeldung, keine Abfragen, kein Sichten, keine LLM-Calls. 7 Tage danach
+     * löscht ein täglicher Task das Konto endgültig (ADR 0007, E5).
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $loeschungBeantragtAm = null;
 
     /** Wohnort, wie der Jobsuchende ihn eingegeben hat (Ort oder PLZ). */
     #[ORM\Column(length: 255, nullable: true)]
@@ -141,6 +152,41 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function bestaetigen(\DateTimeImmutable $am): void
     {
         $this->bestaetigtAm ??= $am;
+    }
+
+    public function getLoeschungBeantragtAm(): ?\DateTimeImmutable
+    {
+        return $this->loeschungBeantragtAm;
+    }
+
+    /**
+     * In der Löschfrist ruht das Konto (Glossar „Löschfrist“), bis der Link aus der Mail die Löschung abbricht oder
+     * das Konto endgültig gelöscht ist.
+     */
+    public function istInLoeschfrist(): bool
+    {
+        return null !== $this->loeschungBeantragtAm;
+    }
+
+    /**
+     * Ab wann das Konto endgültig gelöscht wird: 7 Tage nach dem Antrag; null ohne Antrag.
+     */
+    public function getLoeschtermin(): ?\DateTimeImmutable
+    {
+        return $this->loeschungBeantragtAm?->modify(\sprintf('+%d days', self::LOESCHFRIST_TAGE));
+    }
+
+    /**
+     * Beginnt die Löschfrist. Ein früherer Antrag bleibt stehen.
+     */
+    public function loeschungBeantragen(\DateTimeImmutable $am): void
+    {
+        $this->loeschungBeantragtAm ??= $am;
+    }
+
+    public function loeschungAbbrechen(): void
+    {
+        $this->loeschungBeantragtAm = null;
     }
 
     public function getWohnortLabel(): ?string

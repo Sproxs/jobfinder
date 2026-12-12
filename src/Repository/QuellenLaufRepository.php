@@ -8,6 +8,7 @@ use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Service\Status\Laufzeit;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -36,6 +37,29 @@ class QuellenLaufRepository extends ServiceEntityRepository
             ->getResult();
 
         return $laeufe;
+    }
+
+    /**
+     * Löscht die Läufe einer Quelle, deren Abfrage nicht unter den angegebenen ist. Läufe ohne Abfrage (Quellen
+     * ohne Abfrage, z. B. Feed oder Postfach) bleiben.
+     *
+     * @param list<string> $abfrageSchluessel die Abfragen, deren Läufe bleiben
+     *
+     * @return int Zahl der gelöschten Läufe
+     */
+    public function loescheAusserDenAbfragen(string $quelle, array $abfrageSchluessel): int
+    {
+        $sql = 'DELETE FROM quellen_lauf WHERE quelle = :quelle AND abfrage_schluessel IS NOT NULL';
+        $parameter = ['quelle' => $quelle];
+        $typen = [];
+        // Eine leere Liste ergäbe „NOT IN (NULL)“ und träfe nichts.
+        if ([] !== $abfrageSchluessel) {
+            $sql .= ' AND abfrage_schluessel NOT IN (:schluessel)';
+            $parameter['schluessel'] = $abfrageSchluessel;
+            $typen['schluessel'] = ArrayParameterType::STRING;
+        }
+
+        return (int) $this->getEntityManager()->getConnection()->executeStatement($sql, $parameter, $typen);
     }
 
     /**

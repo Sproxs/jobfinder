@@ -8,6 +8,7 @@ use App\Entity\QuellenLaufArt;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
+use App\Message\FaelligeKontenLoeschen;
 use App\Message\Heartbeat;
 use App\Message\SessionsAufraeumen;
 use App\Message\UnbestaetigteKontenLoeschen;
@@ -337,6 +338,27 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(UnbestaetigteKontenLoeschen::class, $messages[0]->envelope);
+    }
+
+    /** Konten, deren Löschfrist abgelaufen ist, löscht ein täglicher Task endgültig (Konzept § 4.1, #139). */
+    public function testFaelligeKontenWerdenTaeglichEndgueltigGeloescht(): void
+    {
+        $loeschen = self::nachricht(FaelligeKontenLoeschen::class);
+        $trigger = $loeschen->getTrigger();
+
+        self::assertSame('every 1 day', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-12 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(24 * 3600, $zweiter->getTimestamp() - $erster->getTimestamp());
+
+        $kontext = new MessageContext('default', $loeschen->getId(), $trigger, new \DateTimeImmutable());
+        $messages = [...$loeschen->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(FaelligeKontenLoeschen::class, $messages[0]->envelope);
     }
 
     private static function vollAbgleich(?Schedule $schedule = null): RecurringMessage

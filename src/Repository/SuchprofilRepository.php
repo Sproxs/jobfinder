@@ -39,7 +39,27 @@ class SuchprofilRepository extends ServiceEntityRepository
     }
 
     /**
+     * Alle Suchprofile aller Jobsuchenden samt Jobsuchendem (für den Wohnort), auch inaktive und die von Konten in
+     * der Löschfrist: alles, woraus eine Abfrage stammen kann (endgültige Löschung, Konzept § 4.1).
+     *
+     * @return list<Suchprofil> nach ID sortiert
+     */
+    public function alleMitJobsuchendem(): array
+    {
+        /** @var list<Suchprofil> $suchprofile */
+        $suchprofile = $this->createQueryBuilder('s')
+            ->addSelect('j')
+            ->join('s.jobsuchender', 'j')
+            ->orderBy('s.id')
+            ->getQuery()
+            ->getResult();
+
+        return $suchprofile;
+    }
+
+    /**
      * Aktive Suchprofile aller Jobsuchenden samt Jobsuchendem (für den Wohnort), für die Abfragen an die Quellen.
+     * Konten in der Löschfrist ruhen: Ihre Suchprofile ergeben keine Abfragen (Konzept § 4.3, ADR 0007 E5).
      *
      * @return list<Suchprofil> nach ID sortiert
      */
@@ -50,6 +70,7 @@ class SuchprofilRepository extends ServiceEntityRepository
             ->addSelect('j')
             ->join('s.jobsuchender', 'j')
             ->andWhere('s.aktiv = true')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->orderBy('s.id')
             ->getQuery()
             ->getResult();
@@ -58,7 +79,8 @@ class SuchprofilRepository extends ServiceEntityRepository
     }
 
     /**
-     * IDs der Jobsuchenden mit mindestens einem aktiven Suchprofil, für das Sichten nach dem Zuordnen.
+     * IDs der Jobsuchenden mit mindestens einem aktiven Suchprofil, für das Sichten nach dem Zuordnen. Für Konten
+     * in der Löschfrist wird nicht gesichtet (Konzept § 4.5).
      *
      * @return list<int> aufsteigend
      */
@@ -67,7 +89,9 @@ class SuchprofilRepository extends ServiceEntityRepository
         /** @var list<int|string> $ids */
         $ids = $this->createQueryBuilder('s')
             ->select('DISTINCT IDENTITY(s.jobsuchender) AS id')
+            ->join('s.jobsuchender', 'j')
             ->andWhere('s.aktiv = true')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->orderBy('id')
             ->getQuery()
             ->getSingleColumnResult();
