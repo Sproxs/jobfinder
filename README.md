@@ -4,7 +4,7 @@ Sammelt laufend Stellenanzeigen aus mehreren Quellen, prüft sie gegen eigene Su
 
 - Konzept: `docs/konzept-phase-1.md`
 - Glossar: `CONTEXT.md`
-- Stand: `PROGRESS.md`
+- Betrieb, bekannte Lücken, offene Fragen: `PROGRESS.md`
 - Regeln für die Umsetzung: `CLAUDE.md`
 
 ## Voraussetzungen

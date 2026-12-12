@@ -8,7 +8,8 @@ Symfony 7.4 (LTS) · PostgreSQL · Docker Compose · Twig + Symfony UX/Turbo. De
 - `docs/konzept-phase-1.md`: Fachregeln, Pipeline, Datenmodell, Roadmap. Lesen: den Abschnitt, den dein Ticket verlinkt.
 - `docs/adr/`: Grundsatzentscheidungen. Lesen, bevor du an Filtern, Sichtung oder Bewertung arbeitest.
 - `docs/quellen.md`: Felder, Limits und Eigenheiten der Quellen. Lesen, bevor du an einem Quellen-Adapter arbeitest.
-- `PROGRESS.md`: tatsächlicher Stand von `main`.
+- `PROGRESS.md`: was nirgends sonst steht: Betrieb, bekannte Lücken, offene Fragen.
+- `docs/archiv/progress-bis-2026-12-11.md`: alter Inhalt von `PROGRESS.md` bis 11.12.2026 (Erledigt, Abweichungen vom Konzept), nicht mehr gepflegt. Nur bei Bedarf lesen, etwa um eine frühere Entscheidung nachzuschlagen; nicht beim Sitzungsstart.
 - **GitHub Issues**: die Tickets. Ein Ticket = eine Sitzung = ein PR.
 - **Draft-PRs** mit Abschnitt „Übergabe“: angefangene Tickets aus früheren Sitzungen.
 
@@ -26,7 +27,7 @@ Symfony 7.4 (LTS) · PostgreSQL · Docker Compose · Twig + Symfony UX/Turbo. De
 3. **Fachlogik test-first:** Test schreiben und *rot* sehen, dann minimal implementieren bis *grün*, dann aufräumen. Gilt für Normalisieren, Zuordnen, Sichten (Keywords, Entfernung, Gehalts-Regex, Vermittler-Muster), Bewerbungsstand und Auswahl der Tagesmail.
 4. **Adapter, Infrastruktur, UI** umsetzen. Quellen-Adapter testen gegen gespeicherte echte Antworten in `tests/Fixtures/<quelle>/`.
 5. **Prüfen:** `composer check` (PHPUnit, PHPStan Level max, PHP-CS-Fixer) läuft grün. In Cloud-Sitzungen mit `bin/check-cloud.sh` (README, Abschnitt „Cloud-Sitzungen“). Bei UI-Änderungen: einmal im Browser durchklicken, Screenshot für den PR.
-6. **Doku nachziehen:** `CONTEXT.md`, Konzept, ADRs und `docs/quellen.md` anpassen, wenn das Ticket sie berührt. `PROGRESS.md` aktualisieren (siehe unten).
+6. **Doku nachziehen:** `CONTEXT.md`, Konzept, ADRs und `docs/quellen.md` anpassen, wenn das Ticket sie berührt. `PROGRESS.md` nur anpassen, wenn das Ticket Betrieb, eine bekannte Lücke oder eine offene Frage berührt (siehe unten).
 7. **PR öffnen** gegen `main` nach `.github/pull_request_template.md`, mit `Closes #<nr>`. Fertig, wenn die CI grün ist und im PR jedes Abnahmekriterium mit Beleg abgehakt ist. Den Merge macht der Nutzer.
 
 ## Sitzungsende ohne fertiges Ticket
@@ -55,7 +56,7 @@ Passen Konzept, Glossar oder Ticket nicht zur Realität, entscheidet die Größe
 
 Nach der Antwort ziehst du die Doku im selben PR nach.
 
-**Klein: selbst entscheiden und vermerken.** Dazu gehören interne Struktur, technische Benennung, Texte und Layout der UI, Dev-Abhängigkeiten und Defaults ohne fachliche Wirkung. Jede kleine Entscheidung steht im PR unter „Entscheidungen“ und in `PROGRESS.md` unter „Abweichungen vom Konzept“.
+**Klein: selbst entscheiden und vermerken.** Dazu gehören interne Struktur, technische Benennung, Texte und Layout der UI, Dev-Abhängigkeiten und Defaults ohne fachliche Wirkung. Jede kleine Entscheidung steht im PR unter „Entscheidungen“. Legt sie Verhalten fest, das das Konzept beschreibt oder offenlässt, ergänzt der PR die betroffene Stelle im Konzept in einem Satz. Eine eigene Liste im Repo gibt es nicht.
 
 ## Code
 
@@ -80,11 +81,12 @@ Neue Tickets folgen `.github/ISSUE_TEMPLATE/ticket.md`, gehören zu einem Meilen
 
 ## PROGRESS.md
 
-Beschreibt den Stand von `main`, so wie er nach dem Merge des PRs sein wird, nicht Pläne oder Absichten. Jeder PR aktualisiert die Datei:
-- **Meilensteine:** Status pro Meilenstein (offen / in Arbeit / fertig)
-- **Erledigt:** eine Zeile pro Ticket mit Datum und PR
-- **Abweichungen vom Konzept:** jede kleine Entscheidung, mit PR
+Enthält nur, was nirgends sonst steht, und beschreibt den Stand von `main`, so wie er nach dem Merge des PRs sein wird, nicht Pläne oder Absichten:
+- **Kopf:** Datum und höchstens drei Sätze Überblick
+- **Betrieb:** Stand des Servers und der Dienste drumherum
 - **Bekannte Lücken:** was bewusst fehlt oder halbfertig ist, technische Schulden
 - **Offene Fragen:** was auf eine Antwort des Nutzers wartet
 
-Stimmt ein Eintrag nicht mehr mit dem Code überein, korrigierst du ihn im selben PR.
+Was erledigt ist, zeigen die GitHub-Meilensteine, geschlossene Issues und gemergte PRs; kleine Entscheidungen stehen im PR (siehe „Abweichungen“).
+
+Ein PR ändert die Datei nur, wenn er Betrieb, eine bekannte Lücke oder eine offene Frage hinzufügt, ändert oder erledigt. Sonst bleibt sie unverändert. Stimmt ein Eintrag nicht mehr mit dem Code überein, korrigierst du ihn im selben PR.
