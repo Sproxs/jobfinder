@@ -34,6 +34,7 @@ final class BackupWiederherstellenCommand extends Command
             ->addOption('force', null, InputOption::VALUE_NONE, 'Ohne Rückfrage wiederherstellen')
             ->setHelp(<<<'HILFE'
                 Ersetzt den <info>gesamten</info> Inhalt der Datenbank durch den Stand aus dem Backup.
+                Tabellen, die nicht im Backup stehen (etwa aus neueren Migrationen), werden entfernt.
                 Vorher Worker und Scheduler stoppen (<info>docker compose stop worker scheduler</info>),
                 danach <info>doctrine:migrations:migrate</info> ausführen und beide wieder starten (siehe README).
                 HILFE)
@@ -61,7 +62,7 @@ final class BackupWiederherstellenCommand extends Command
         }
 
         if (!$input->getOption('force')) {
-            $io->warning(\sprintf('Die Datenbank wird vollständig durch den Stand aus %s ersetzt. Alles, was seitdem dazukam, geht verloren. Worker und Scheduler sollten gestoppt sein.', $pfad));
+            $io->warning(\sprintf('Die Datenbank wird vollständig durch den Stand aus %s ersetzt. Alles, was seitdem dazukam, geht verloren, auch Tabellen, die nicht im Backup stehen. Worker und Scheduler sollten gestoppt sein.', $pfad));
             if (!$io->askQuestion(new ConfirmationQuestion('Wirklich wiederherstellen? (ja/nein)', false, '/^(j|y)/i'))) {
                 $io->text('Abgebrochen, nichts geändert.');
 
