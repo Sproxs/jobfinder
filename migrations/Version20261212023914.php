@@ -12,7 +12,7 @@ use Doctrine\Migrations\AbstractMigration;
  * von“ und trägt ihre Angaben (Firma, Titel, Beschreibung) selbst, ein Ort aus einer manuellen Anzeige hängt an ihr.
  * `stelle.nicht_mehr_ausgeschrieben_seit` und `stelle.zuletzt_gesehen` richten sich nur noch nach den Anzeigen
  * anderer Quellen. `stelle.beschreibung_seit` merkt, seit wann die Stelle ihre Beschreibung hat.
- * Ob `stelle.zuletzt_gesehen` so bleibt, ist offen (Frage an den PO in PR #162, Konzept § 4.4 Punkt 2).
+ * Für `stelle.zuletzt_gesehen` hat der PO das am 12.12.2026 so entschieden (Konzept § 4.4 Punkt 2, § 8).
  *
  * Altdaten: Alle bestehenden manuellen Anzeigen gehören dem ersten Admin-Konto (vom PO am 11.12.2026 entschieden,
  * Konzept § 4.3, § 8); gibt es keins, bleiben sie ohne und niemand sieht sie. Bei Stellen, die nur manuelle Anzeigen
