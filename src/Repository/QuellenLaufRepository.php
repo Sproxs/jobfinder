@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
+use App\Service\Status\Laufzeit;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -89,5 +90,74 @@ class QuellenLaufRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
 
         return $lauf;
+    }
+
+    /**
+     * Der zuletzt gestartete ganze Lauf einer Quelle: Alle Abfragen eines Laufs tragen denselben Start
+     * (BaLauf::starten()). Auch ein Lauf mit offenen Abfragen (läuft noch oder abgebrochen).
+     */
+    public function letzterLauf(string $quelle, QuellenLaufArt $art): ?Laufzeit
+    {
+        return $this->lauf($quelle, $art, false);
+    }
+
+    /**
+     * Der zuletzt gestartete ganze Lauf einer Quelle, dessen Abfragen alle abgeschlossen sind, mit oder ohne Fehler.
+     */
+    public function letzterAbgeschlossenerLauf(string $quelle, QuellenLaufArt $art): ?Laufzeit
+    {
+        return $this->lauf($quelle, $art, true);
+    }
+
+    private function lauf(string $quelle, QuellenLaufArt $art, bool $nurAbgeschlossen): ?Laufzeit
+    {
+        $abfrage = $this->createQueryBuilder('l')
+            ->select('l.gestartet AS gestartet', 'COUNT(l.id) AS abfragen', 'COUNT(l.beendet) AS beendete', 'MAX(l.beendet) AS beendet')
+            ->where('l.quelle = :quelle')
+            ->andWhere('l.art = :art')
+            ->setParameter('quelle', $quelle)
+            ->setParameter('art', $art)
+            ->groupBy('l.gestartet')
+            ->orderBy('l.gestartet', 'DESC')
+            ->setMaxResults(1);
+        if ($nurAbgeschlossen) {
+            $abfrage->having('COUNT(l.id) = COUNT(l.beendet)');
+        }
+
+        $zeile = $abfrage->getQuery()->getOneOrNullResult();
+        if (!\is_array($zeile)) {
+            return null;
+        }
+
+        $gestartet = self::zeitpunkt($zeile['gestartet'] ?? null);
+        if (null === $gestartet) {
+            return null;
+        }
+
+        return new Laufzeit(
+            $gestartet,
+            is_numeric($zeile['abfragen'] ?? null) ? (int) $zeile['abfragen'] : 0,
+            is_numeric($zeile['beendete'] ?? null) ? (int) $zeile['beendete'] : 0,
+            self::zeitpunkt($zeile['beendet'] ?? null),
+        );
+    }
+
+    /**
+     * Aggregate wie MAX() liefert Doctrine als Text in der Zeitzone von PHP, Felder als Objekt.
+     */
+    private static function zeitpunkt(mixed $wert): ?\DateTimeImmutable
+    {
+        if ($wert instanceof \DateTimeImmutable) {
+            return $wert;
+        }
+        if (!\is_string($wert)) {
+            return null;
+        }
+
+        try {
+            return new \DateTimeImmutable($wert);
+        } catch (\Exception) {
+            return null;
+        }
     }
 }

@@ -129,4 +129,14 @@ final class NaechsterRegulaererLaufTest extends TestCase
     {
         self::assertSame($erwartet, NaechsterRegulaererLauf::intervallLesbar($sekunden));
     }
+
+    public function testTaktInSekundenFuerDenVergleichMitDerLaufzeit(): void
+    {
+        $uhr = new MockClock(new \DateTimeImmutable('2026-12-11 10:00:00'));
+
+        self::assertSame(4 * 3600, (new NaechsterRegulaererLauf($uhr, '4 hours'))->taktSekunden());
+        self::assertSame(1800, (new NaechsterRegulaererLauf($uhr, 'PT30M'))->taktSekunden());
+        self::assertSame(86400, (new NaechsterRegulaererLauf($uhr, '1 day'))->taktSekunden());
+        self::assertNull((new NaechsterRegulaererLauf($uhr, 'kein Intervall'))->taktSekunden());
+    }
 }

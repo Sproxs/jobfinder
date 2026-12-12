@@ -7,6 +7,105 @@
 {% block body %}
     <h1>Status</h1>
 
+    {% set auslastung = status.auslastung %}
+    {% set ampel = auslastung.ampel %}
+    {% set ampelklassen = {gruen: 'erfolg', gelb: 'warnung', rot: 'fehler'} %}
+    <section class="ampel hinweis {{ ampelklassen[ampel.ampel.value] }}" id="ampel" data-ampel="{{ ampel.ampel.value }}">
+        <p class="ampel-stand">Auslastung: <strong>{{ ampel.ampel.bezeichnung() }}</strong></p>
+        {% if ampel.gruende is empty %}
+            <p>Kein Stau in der Warteschlange, der reguläre BA-Lauf bleibt im Takt, der Heartbeat kommt, und es ist genug Speicherplatz frei.</p>
+        {% else %}
+            <ul class="ampel-gruende">
+                {% for grund in ampel.gruende %}
+                    <li data-ampel="{{ grund.ampel.value }}">{{ grund.ampel.bezeichnung() }}: {{ grund.text }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <p><a href="#auslastung">Einzelheiten zur Auslastung</a></p>
+    </section>
+
+    <section class="karte auslastung" id="auslastung">
+        <h2>Auslastung</h2>
+
+        <h3>Warteschlange</h3>
+        <div class="tabelle-rahmen">
+            <table class="tabelle schmal-gestapelt" id="warteschlange">
+                <thead>
+                    <tr>
+                        <th>Transport</th>
+                        <th class="zahlspalte">Wartend</th>
+                        <th>Älteste wartet seit</th>
+                        <th class="zahlspalte">Für später</th>
+                        <th>Nächste fällig</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for warteschlange in auslastung.warteschlangen %}
+                        <tr data-transport="{{ warteschlange.transport }}">
+                            <td data-spalte="Transport"><code>{{ warteschlange.transport }}</code></td>
+                            <td class="zahlspalte wartend" data-spalte="Wartend">{{ warteschlange.wartend }}</td>
+                            <td class="aelteste" data-spalte="Älteste wartet seit">{{ warteschlange.aeltesteWartetSekunden|dauer }}</td>
+                            <td class="zahlspalte spaeter" data-spalte="Für später">{{ warteschlange.spaeter }}</td>
+                            <td class="zeit naechste" data-spalte="Nächste fällig">{{ warteschlange.naechsteSpaetereAb ? warteschlange.naechsteSpaetereAb|date('d.m.Y H:i') : '–' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="gedaempft">„Wartend“ sind fällige Messages, auch die gerade verarbeitete. „Für später“ wartet absichtlich bis zu einem Zeitpunkt (z. B. am Tageslimit bis 00:00 Uhr oder vor einer Wiederholung) und zählt nicht als Stau. Fehlgeschlagene Messages stehen unten für sich.</p>
+
+        <h3>BA-Läufe</h3>
+        <dl class="angaben" id="ba-laeufe">
+            <dt>Takt der regulären Läufe</dt>
+            <dd class="takt">{{ auslastung.taktSekunden is null ? 'nicht lesbar (BA_LAUF_INTERVALL)' : 'alle ' ~ auslastung.taktSekunden|dauer }}</dd>
+            <dt>Letzter regulärer Lauf</dt>
+            <dd class="regulaer">
+                {% if auslastung.regulaererLauf %}
+                    {{ _self.lauf(auslastung.regulaererLauf, auslastung, true) }}
+                {% else %}
+                    noch keiner abgeschlossen
+                {% endif %}
+            </dd>
+            {% if auslastung.offenerRegulaererLauf %}
+                <dt>Regulärer Lauf, läuft oder abgebrochen</dt>
+                <dd class="regulaer-offen">{{ _self.lauf(auslastung.offenerRegulaererLauf, auslastung, true) }}</dd>
+            {% endif %}
+            <dt>Letzter Voll-Abgleich</dt>
+            <dd class="voll-abgleich">
+                {% if auslastung.vollAbgleich %}
+                    {{ _self.lauf(auslastung.vollAbgleich, auslastung, false) }}
+                {% else %}
+                    noch keiner abgeschlossen
+                {% endif %}
+            </dd>
+            {% if auslastung.offenerVollAbgleich %}
+                <dt>Voll-Abgleich, läuft oder abgebrochen</dt>
+                <dd class="voll-abgleich-offen">{{ _self.lauf(auslastung.offenerVollAbgleich, auslastung, false) }}</dd>
+            {% endif %}
+        </dl>
+        <p class="gedaempft">Die Laufzeit reicht vom Start der ersten bis zum Ende der letzten Abfrage eines Laufs.</p>
+
+        <h3>Umfang</h3>
+        <dl class="angaben" id="umfang">
+            <dt>Jobsuchende</dt>
+            <dd class="jobsuchende">{{ auslastung.umfang.jobsuchende }}</dd>
+            <dt>Aktive Suchprofile</dt>
+            <dd class="suchprofile">{{ auslastung.umfang.aktiveSuchprofile }}</dd>
+            <dt>BA-Abfragen pro Lauf</dt>
+            <dd class="ba-abfragen">{{ auslastung.umfang.baAbfragenProLauf }}</dd>
+            <dt>Stellen mit aktiver Anzeige</dt>
+            <dd class="stellen">{{ auslastung.umfang.stellenMitAktiverAnzeige }}</dd>
+        </dl>
+
+        <h3>Speicherplatz</h3>
+        <dl class="angaben" id="speicherplatz">
+            <dt>Frei auf dem Volume mit den Backups</dt>
+            <dd class="frei">{{ auslastung.freierSpeicherBytes is null ? 'nicht messbar' : auslastung.freierSpeicherBytes|dateigroesse }}</dd>
+            <dt>Größe der Datenbank</dt>
+            <dd class="datenbank">{{ auslastung.datenbankBytes|dateigroesse }}</dd>
+        </dl>
+    </section>
+
     <div class="statuskacheln">
         <section class="karte" id="scheduler">
             <h2>Scheduler</h2>
@@ -148,3 +247,14 @@
         {% endif %}
     </section>
 {% endblock %}
+
+{# Ein ganzer BA-Lauf in einer Zeile; mit_takt: Laufzeit zusätzlich im Verhältnis zum Takt der regulären Läufe #}
+{% macro lauf(lauf, auslastung, mit_takt) %}
+    gestartet {{ lauf.gestartet|date('d.m.Y H:i') }} Uhr,
+    {% if lauf.istAbgeschlossen() %}
+        {{ lauf.abfragen }} {{ lauf.abfragen == 1 ? 'Abfrage' : 'Abfragen' }}, Laufzeit {{ lauf.sekunden(auslastung.zeitpunkt)|dauer }}
+    {%- else %}
+        {{ lauf.beendeteAbfragen }} von {{ lauf.abfragen }} {{ lauf.abfragen == 1 ? 'Abfrage' : 'Abfragen' }} fertig, bisher {{ lauf.sekunden(auslastung.zeitpunkt)|dauer }}
+    {%- endif %}
+    {%- if mit_takt and auslastung.prozentDesTakts(lauf) is not null %} ({{ auslastung.prozentDesTakts(lauf) }} % des Takts){% endif %}
+{% endmacro %}

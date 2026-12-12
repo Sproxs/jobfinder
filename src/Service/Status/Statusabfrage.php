@@ -41,6 +41,7 @@ final readonly class Statusabfrage
         private Laufversion $version,
         private LlmVerbrauchsabfrage $llmVerbrauch,
         private Llm $llm,
+        private Auslastungsabfrage $auslastung,
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan,
     ) {
@@ -49,6 +50,7 @@ final readonly class Statusabfrage
     public function abfragen(): Status
     {
         $letzterHeartbeat = $this->heartbeat->zeitpunkt();
+        $heartbeatUeberfaellig = $this->heartbeat->istUeberfaellig();
         $letztesBackup = $this->backuplaeufe->letzter();
         $driveEingerichtet = $this->drive->istEingerichtet();
         $letzterDriveVersuch = $driveEingerichtet ? $this->backuplaeufe->letzterDriveVersuch() : null;
@@ -57,7 +59,7 @@ final readonly class Statusabfrage
             $this->quellenlaeufe->letzte(self::ANZAHL_QUELLENLAEUFE),
             $this->failureTransport->getMessageCount(),
             $letzterHeartbeat,
-            $this->heartbeat->istUeberfaellig(),
+            $heartbeatUeberfaellig,
             $this->heartbeatPing->istEingerichtet(),
             $letztesBackup,
             null === $letztesBackup || $letztesBackup->istErfolgreich() ? $letztesBackup : $this->backuplaeufe->letzterErfolgreicher(),
@@ -70,6 +72,7 @@ final readonly class Statusabfrage
             $this->version,
             $this->llm->modell(),
             $this->llmVerbrauch->allerJobsuchenden(),
+            $this->auslastung->abfragen($heartbeatUeberfaellig),
         );
     }
 

@@ -61,6 +61,18 @@ final readonly class NaechsterRegulaererLauf
         return null === $this->zeitpunkt() ? null : $this->taktLesbar;
     }
 
+    /**
+     * Abstand zwischen den nächsten beiden regulären Läufen in Sekunden, für den Vergleich mit der Laufzeit in der
+     * Auslastung (Konzept § 4.7); null, wenn sich das Intervall nicht lesen lässt.
+     */
+    public function taktSekunden(): ?int
+    {
+        $naechster = $this->zeitpunkt();
+        $uebernaechster = null === $naechster ? null : $this->nach($naechster);
+
+        return null === $naechster || null === $uebernaechster ? null : $uebernaechster->getTimestamp() - $naechster->getTimestamp();
+    }
+
     public static function intervallLesbar(int $sekunden): string
     {
         [$anzahl, $einzahl, $mehrzahl] = match (true) {
