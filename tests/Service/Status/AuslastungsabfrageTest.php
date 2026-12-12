@@ -126,6 +126,8 @@ final class AuslastungsabfrageTest extends KernelTestCase
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
         $ben = $this->jobsuchendenAnlegen('ben@example.org');
         $this->jobsuchendenAnlegen('ohne-suchprofil@example.org');
+        // Unbestätigte Konten zählen nicht zum Umfang (Konzept § 4.7: bestätigte Jobsuchende)
+        $this->em->persist(new Jobsuchender('unbestaetigt@example.org', new \DateTimeImmutable('2026-11-25 08:00:00')));
         $this->suchprofilAnlegen($anna, ['PHP', 'Symfony']);
         $this->suchprofilAnlegen($anna, ['Java'], aktiv: false);
         // dieselbe Abfrage wie bei Anna: wird zusammengelegt

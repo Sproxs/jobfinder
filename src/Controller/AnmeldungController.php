@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Security\KontoUnbestaetigt;
 use App\Service\Registrierung;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,6 +26,8 @@ final class AnmeldungController extends AbstractController
         return $this->render('anmeldung/anmelden.html.twig', [
             'letzte_email' => $authenticationUtils->getLastUsername(),
             'fehler' => $fehler,
+            // Nur nach richtigem Passwort (UnbestaetigtesKontoListener): Hinweis mit „Mail erneut senden“
+            'konto_unbestaetigt' => $fehler instanceof KontoUnbestaetigt,
             'registrierung_offen' => $registrierung->istOffen(),
         ], new Response(status: null === $fehler ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
     }

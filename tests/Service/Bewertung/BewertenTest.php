@@ -25,6 +25,7 @@ use App\Service\Llm\Prompts;
 use App\Service\Llm\TageslimitErreicht;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\KandidatenprofilRoh;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
 use App\Tests\TestzustandZuruecksetzen;
@@ -36,6 +37,7 @@ use Symfony\Component\Clock\MockClock;
 final class BewertenTest extends KernelTestCase
 {
     use JobsuchendeAnlegen;
+    use KandidatenprofilRoh;
     use LlmBauen;
     use TestzustandZuruecksetzen;
 
@@ -187,6 +189,24 @@ final class BewertenTest extends KernelTestCase
         self::assertSame([], self::getContainer()->get(LlmVerbrauchRepository::class)->findAll());
     }
 
+    public function testMitNichtEntschluesselbaremKandidatenprofilKeinCall(): void
+    {
+        // #152: Weder Geheimtext noch ein halbes Kandidatenprofil geht ans LLM
+        $jobsuchender = $this->mitKey('a@example.org');
+        $this->profilAnlegen($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid');
+        $this->kandidatenprofilRohSchreiben($jobsuchender, $this->kandidatenprofilRoh($jobsuchender)['lebenslauf'], self::mitAnderemSchluesselVerschluesselt('Hybrid'));
+        $this->em()->clear();
+        $jobsuchender = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertInstanceOf(Jobsuchender::class, $jobsuchender);
+        $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler');
+
+        $ergebnis = $this->bewerten()->bewerten($sichtung);
+
+        self::assertSame(Bewertungsausgang::OhneKandidatenprofil, $ergebnis->ausgang);
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame([], self::getContainer()->get(LlmVerbrauchRepository::class)->findAll());
+    }
+
     public function testVerworfeneAbsagenUndSichtungenOhneTrefferWerdenNichtBewertet(): void
     {
         $jobsuchender = $this->mitKey('a@example.org');
@@ -243,7 +263,7 @@ final class BewertenTest extends KernelTestCase
             'begruendung' => 'Symfony direkt gefragt.',
             'pro' => ['Symfony'],
             'contra' => ['Vor Ort'],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => ['tech_stack' => ['PHP', 'Symfony']],
         ], $ersetzen);
     }

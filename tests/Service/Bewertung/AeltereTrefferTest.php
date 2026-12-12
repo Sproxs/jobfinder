@@ -54,7 +54,7 @@ final class AeltereTrefferTest extends KernelTestCase
             'begruendung' => 'Passt ordentlich.',
             'pro' => ['Symfony'],
             'contra' => [],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => [],
         ]);
         self::mockTime(self::berlin(self::JETZT));
@@ -242,7 +242,7 @@ final class AeltereTrefferTest extends KernelTestCase
 
     private function bewertungAnlegen(Sichtung $sichtung): void
     {
-        $antwort = Bewertungsantwort::pruefen(['score' => 50, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+        $antwort = Bewertungsantwort::pruefen(['score' => 50, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => []]);
         $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable('2026-12-02 10:00:00')));
         $this->em()->flush();
     }

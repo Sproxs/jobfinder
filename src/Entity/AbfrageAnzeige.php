@@ -10,8 +10,9 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Eine Anzeige gehört zu einer Abfrage, weil ein Lauf dieser Abfrage sie gefunden hat (Konzept § 4.3, § 5).
- * Der Voll-Abgleich lässt nur Anzeigen der eigenen Abfrage verschwinden; Anzeigen aus gelöschten oder
- * geänderten Suchprofilen gehören zu einer Abfrage, die nicht mehr läuft, und bleiben deshalb unberührt.
+ * Der Voll-Abgleich einer Abfrage lässt nur ihre eigenen Anzeigen verschwinden. Anzeigen, deren Abfragen alle
+ * nicht mehr laufen (aus gelöschten, geänderten oder deaktivierten Suchprofilen), verschwinden am Ende eines
+ * vollständigen Voll-Abgleichs (BaVollAbgleichAbschluss).
  *
  * Geschrieben wird über AbfrageAnzeigeRepository::merken() (ein Upsert pro Lauf), nicht über den EntityManager.
  */

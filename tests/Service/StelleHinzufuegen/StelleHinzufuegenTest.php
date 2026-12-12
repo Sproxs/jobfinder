@@ -293,7 +293,7 @@ final class StelleHinzufuegenTest extends KernelTestCase
             'begruendung' => 'Symfony direkt gefragt.',
             'pro' => ['Symfony'],
             'contra' => [],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => [],
         ]);
         self::getContainer()->set(Llm::class, $this->llmBauen($anbieter));

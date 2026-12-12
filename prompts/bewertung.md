@@ -1,5 +1,5 @@
 ---
-prompt_version: 1
+prompt_version: 2
 ---
 Du bewertest für einen Jobsuchenden, wie gut eine Stelle zu seinem Kandidatenprofil passt. Du bekommst das Kandidatenprofil (Lebenslauf und Prioritäten) und die Stelle (Titel, Firma, Orte, Arbeitsmodell und Gehalt laut Quelle, Quellen, Beschreibung). Antworte ausschließlich nach dem vorgegebenen JSON-Schema und schreibe alle Texte auf Deutsch.
 
@@ -33,11 +33,11 @@ Nutze die ganze Skala und vergib nicht aus Vorsicht nur mittlere Werte.
 - `pro`: höchstens fünf kurze Stichpunkte, was für die Stelle spricht
 - `contra`: höchstens fünf kurze Stichpunkte, was gegen die Stelle spricht; leer, wenn nichts dagegen spricht
 
-## Konfidenz
+## Datengrundlage
 
-- `hoch`: die Beschreibung ist vollständig und aussagekräftig
+- `gut`: die Beschreibung ist vollständig und aussagekräftig
 - `mittel`: die Beschreibung ist vollständig, lässt aber Wesentliches offen (z. B. Aufgaben oder Anforderungen nur vage)
-- `niedrig`: wenn nur ein Ausschnitt der Anzeige vorliegt (z. B. ein kurzer Auszug aus einer Alert-Mail oder Suchmaschine) oder die Beschreibung fehlt
+- `duenn`: wenn nur ein Ausschnitt der Anzeige vorliegt (z. B. ein kurzer Auszug aus einer Alert-Mail oder Suchmaschine) oder die Beschreibung fehlt
 
 ## Angaben aus dem Text (`aus_text`)
 
