@@ -104,7 +104,7 @@
             {% if konto.llmVerbrauch.zeilen is empty %}
                 <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
             {% else %}
-                {{ include('_llm_verbrauch.html.twig', {verbrauch: konto.llmVerbrauch, gestapelt: true}) }}
+                {{ include('_llm_verbrauch.html.twig', {verbrauch: konto.llmVerbrauch, stapeln: 'gestapelt'}) }}
             {% endif %}
             <p class="gedaempft">Nur deine eigenen Calls. Die Kosten zeigt die Anthropic-Console.</p>
         </div>

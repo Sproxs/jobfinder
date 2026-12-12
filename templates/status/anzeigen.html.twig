@@ -96,7 +96,7 @@
             <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
         {% else %}
             <p class="gedaempft alle-jobsuchenden">Calls und Tokens aller Jobsuchenden zusammen:</p>
-            {{ include('_llm_verbrauch.html.twig', {verbrauch: status.llmVerbrauch, gestapelt: false}) }}
+            {{ include('_llm_verbrauch.html.twig', {verbrauch: status.llmVerbrauch, stapeln: 'schmal-gestapelt'}) }}
         {% endif %}
         <p class="gedaempft">Jeder Call läuft über den API-Key des Jobsuchenden, für den er stattfindet. Den eigenen Key, das eigene Tageslimit und den eigenen Verbrauch zeigen die <a href="{{ path('einstellungen') }}#konto">Einstellungen</a>. Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
     </section>
@@ -108,7 +108,7 @@
         {% else %}
             <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }} aller Abfragen, neueste zuerst.</p>
             <div class="tabelle-rahmen">
-                <table class="tabelle">
+                <table class="tabelle schmal-gestapelt">
                     <thead>
                         <tr>
                             <th>Quelle</th>
@@ -126,20 +126,20 @@
                     <tbody>
                         {% for lauf in status.quellenlaeufe %}
                             <tr{% if lauf.fehler %} class="mit-fehler"{% endif %}>
-                                <td>{{ lauf.quelle }}</td>
-                                <td>{{ lauf.art.bezeichnung() }}</td>
-                                <td>{{ lauf.abfrage ?? '–' }}</td>
-                                <td class="zeit">{{ lauf.gestartet|date('d.m.Y H:i') }}</td>
+                                <td data-spalte="Quelle">{{ lauf.quelle }}</td>
+                                <td data-spalte="Art">{{ lauf.art.bezeichnung() }}</td>
+                                <td data-spalte="Abfrage">{{ lauf.abfrage ?? '–' }}</td>
+                                <td class="zeit" data-spalte="Gestartet">{{ lauf.gestartet|date('d.m.Y H:i') }}</td>
                                 {% if lauf.istBeendet() %}
-                                    <td class="zeit">{{ lauf.beendet|date('d.m.Y H:i') }}</td>
-                                    <td class="zahlspalte">{{ lauf.abgerufen }}</td>
-                                    <td class="zahlspalte">{{ lauf.neu }}</td>
-                                    <td class="zahlspalte">{{ lauf.aktualisiert }}</td>
-                                    <td>{{ lauf.istVollstaendig() ? 'ja' : 'nein' }}</td>
+                                    <td class="zeit" data-spalte="Beendet">{{ lauf.beendet|date('d.m.Y H:i') }}</td>
+                                    <td class="zahlspalte" data-spalte="Abgerufen">{{ lauf.abgerufen }}</td>
+                                    <td class="zahlspalte" data-spalte="Neu">{{ lauf.neu }}</td>
+                                    <td class="zahlspalte" data-spalte="Aktualisiert">{{ lauf.aktualisiert }}</td>
+                                    <td data-spalte="Vollständig">{{ lauf.istVollstaendig() ? 'ja' : 'nein' }}</td>
                                 {% else %}
-                                    <td colspan="5" class="gedaempft">läuft oder abgebrochen</td>
+                                    <td colspan="5" class="gedaempft" data-spalte="Ergebnis">läuft oder abgebrochen</td>
                                 {% endif %}
-                                <td class="fehlertext">{{ lauf.fehler ?? '' }}</td>
+                                <td class="fehlertext{{ lauf.fehler ? '' : ' leer' }}" data-spalte="Fehler">{{ lauf.fehler ?? '' }}</td>
                             </tr>
                         {% endfor %}
                     </tbody>

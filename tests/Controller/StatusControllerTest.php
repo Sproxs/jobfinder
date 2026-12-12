@@ -172,6 +172,44 @@ final class StatusControllerTest extends WebTestCase
         self::assertStringContainsString('ja', $dritte);
     }
 
+    /**
+     * Bei 390 px reicht die Breite weder für die sechs Spalten des LLM-Verbrauchs noch für die zehn der
+     * Quellenläufe. Beide Tabellen sind deshalb als `schmal-gestapelt` ausgezeichnet (unter 40rem jede Zeile als
+     * Block, siehe `GestapelteTabellenTest`), und jede Zelle trägt ihren Spaltennamen, der dann vor dem Wert steht.
+     */
+    public function testAlleTabellenStehenAufSchmalenBildschirmenGestapelt(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $fertig = new QuellenLauf('ba', QuellenLaufArt::VollAbgleich, 'was=PHP wo=München', new \DateTimeImmutable('2026-11-25 08:00:00'));
+        $fertig->beenden(new \DateTimeImmutable('2026-11-25 08:03:00'), abgerufen: 120, neu: 7, aktualisiert: 113, vollstaendig: true);
+        $kaputt = new QuellenLauf('ba', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-11-25 09:00:00'));
+        $kaputt->beenden(new \DateTimeImmutable('2026-11-25 09:00:05'), abgerufen: 0, neu: 0, aktualisiert: 0, vollstaendig: false, fehler: 'HTTP 503');
+        $em->persist($fertig);
+        $em->persist($kaputt);
+        $em->persist(new QuellenLauf('ba', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-11-25 09:58:00')));
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $admin);
+        $this->llmCallAnlegen('2026-11-24 09:00:00', LlmZweck::Probe, 60, 15, $admin, modell: 'claude-sonnet-5-5');
+        $this->client->loginUser($admin);
+
+        $crawler = $this->client->request('GET', '/status');
+
+        self::assertCount(2, $crawler->filter('table'), 'LLM-Verbrauch und Quellenläufe');
+        self::assertCount(1, $crawler->filter('#llm .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
+        self::assertCount(1, $crawler->filter('#quellenlaeufe .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
+        $zellen = $crawler->filter('tbody td, tfoot td');
+        self::assertGreaterThan(30, $zellen->count());
+        foreach ($zellen as $zelle) {
+            self::assertInstanceOf(\DOMElement::class, $zelle);
+            self::assertNotSame('', $zelle->getAttribute('data-spalte'), 'Zelle ohne Spaltennamen: '.trim($zelle->textContent));
+        }
+        // Ein offener Lauf hat eine Zelle statt fünf, ohne Fehler bleibt die Zeile „Fehler“ gestapelt weg
+        self::assertSame('Ergebnis', $crawler->filter('#quellenlaeufe tbody tr')->eq(0)->filter('td[colspan]')->attr('data-spalte'));
+        self::assertCount(2, $crawler->filter('#quellenlaeufe td.fehlertext.leer'));
+        self::assertCount(1, $crawler->filter('#quellenlaeufe td.fehlertext:not(.leer)'));
+        self::assertCount(0, $crawler->filter('.inhalt [style]'), 'Keine Breiten oder Umbruchregeln am Element');
+    }
+
     public function testZeigtDieZahlDerFehlgeschlagenenMessages(): void
     {
         /** @var TransportInterface $failed */

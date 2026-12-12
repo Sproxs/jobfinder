@@ -479,7 +479,8 @@ button.link.gefaehrlich {
 
 /* Tabellen in der schmalen Inhaltsspalte (Übersicht zum eigenen Konto in den Einstellungen): Für alle Spalten
    nebeneinander reicht die Breite nicht, schon gar nicht bei 390 px. Jede Zeile steht deshalb als Block, der
-   Spaltenname (data-spalte) vor dem Wert. Nichts scrollt seitlich. */
+   Spaltenname (data-spalte) vor dem Wert. Nichts scrollt seitlich. Gilt in jeder Breite; die Tabellen der
+   Statusseite stapeln erst auf schmalen Bildschirmen (.tabelle.schmal-gestapelt weiter unten). */
 .tabelle.gestapelt,
 .tabelle.gestapelt tbody,
 .tabelle.gestapelt tfoot,
@@ -528,6 +529,59 @@ button.link.gefaehrlich {
 /* Ohne Fehler bleibt die Zeile „Fehler“ weg */
 .tabelle.gestapelt td.leer {
     display: none;
+}
+
+/* Tabellen der breiten Statusseite: ab 40rem Breite eine gewöhnliche Tabelle, darunter (also auch bei 390 px)
+   gestapelt wie oben, damit auch innerhalb der Karte nichts seitlich scrollt. Die Regeln sind dieselben wie für
+   .tabelle.gestapelt, nur hinter der Media Query; GestapelteTabellenTest prüft, dass beide übereinstimmen. */
+@media (max-width: 40rem) {
+    .tabelle.schmal-gestapelt,
+    .tabelle.schmal-gestapelt tbody,
+    .tabelle.schmal-gestapelt tfoot,
+    .tabelle.schmal-gestapelt tr,
+    .tabelle.schmal-gestapelt td,
+    .tabelle.schmal-gestapelt tfoot th {
+        display: block;
+    }
+
+    .tabelle.schmal-gestapelt thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .tabelle.schmal-gestapelt tr {
+        padding: 0.6rem 0;
+        border-bottom: 1px solid var(--rand);
+    }
+
+    .tabelle.schmal-gestapelt td,
+    .tabelle.schmal-gestapelt tfoot th {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.1rem 0;
+        border-bottom: 0;
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    .tabelle.schmal-gestapelt td::before {
+        content: attr(data-spalte);
+        flex: none;
+        max-width: 50%;
+        color: var(--gedaempft);
+        font-weight: 600;
+        text-align: left;
+        overflow-wrap: break-word;
+    }
+
+    .tabelle.schmal-gestapelt td.leer {
+        display: none;
+    }
 }
 
 .kontoteil h3 {

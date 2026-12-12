@@ -8,9 +8,11 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Gestapelte Tabellen in `assets/styles/app.css` (#135): Die Tabellen der Übersicht zum eigenen Konto stehen in der
- * schmalen Inhaltsspalte Zeile für Zeile untereinander, damit bei 390 px nichts seitlich scrollt. Der Test hält die
- * Regeln fest, auf denen das beruht; dass die Einstellungen ihre Tabellen so auszeichnen, prüft
- * `EinstellungenKontouebersichtTest`. Die Prüfung im Browser bei 390 px ersetzt er nicht.
+ * schmalen Inhaltsspalte Zeile für Zeile untereinander, damit bei 390 px nichts seitlich scrollt
+ * (`.tabelle.gestapelt`, in jeder Breite). Die Tabellen der breiten Statusseite stapeln mit denselben Regeln erst
+ * unter 40rem (`.tabelle.schmal-gestapelt`), also auch bei 390 px. Der Test hält die Regeln fest, auf denen das
+ * beruht; dass die Seiten ihre Tabellen so auszeichnen, prüfen `EinstellungenKontouebersichtTest` und
+ * `StatusControllerTest`. Die Prüfung im Browser bei 390 px ersetzt er nicht.
  */
 final class GestapelteTabellenTest extends TestCase
 {
@@ -63,9 +65,26 @@ final class GestapelteTabellenTest extends TestCase
         self::assertSame('hidden', $kopf['overflow'] ?? null);
     }
 
-    public function testBreiteTabellenScrollenInIhremRahmenStattMitDerSeite(): void
+    public function testSchmalGestapelteTabellenStapelnUnter40remMitDenselbenRegeln(): void
     {
-        // Die nicht gestapelten Tabellen der Statusseite
+        $immer = self::nurMit(self::regeln(), '.tabelle.gestapelt');
+        $schmal = self::nurMit(self::regelnSchmalerBildschirme(), '.tabelle.schmal-gestapelt');
+
+        self::assertNotSame([], $immer);
+        $erwartet = [];
+        foreach ($immer as $selektor => $deklarationen) {
+            $erwartet[str_replace('.tabelle.gestapelt', '.tabelle.schmal-gestapelt', $selektor)] = $deklarationen;
+        }
+        // 390 px liegen unter 40rem (640 px bei 16 px Schriftgröße): Dort gilt für die Tabellen der Statusseite
+        // Regel für Regel dasselbe wie für die der Einstellungen, also scrollt auch dort nichts in der Karte
+        self::assertSame($erwartet, $schmal);
+    }
+
+    public function testSchmalGestapelteTabellenBleibenAbVierzigRemTabellen(): void
+    {
+        // Auf oberster Ebene, also ohne Media Query, gibt es keine Regel für sie
+        self::assertSame([], self::nurMit(self::regeln(), '.tabelle.schmal-gestapelt'));
+        // Zwischen 40rem und der Breite, ab der alle Spalten passen, scrollt die Tabelle in ihrem Rahmen statt mit der Seite
         self::assertSame('auto', self::regeln()['.tabelle-rahmen']['overflow-x'] ?? null);
     }
 
@@ -76,7 +95,40 @@ final class GestapelteTabellenTest extends TestCase
      */
     private static function regeln(): array
     {
-        $css = (string) preg_replace('/@media[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/', '', self::css());
+        return self::zerlegen((string) preg_replace('/@media[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/', '', self::css()));
+    }
+
+    /**
+     * Deklarationen je Selektor aus allen Blöcken `@media (max-width: 40rem)`.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private static function regelnSchmalerBildschirme(): array
+    {
+        preg_match_all('/@media \(max-width: 40rem\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/', self::css(), $bloecke);
+
+        return self::zerlegen(implode("\n", $bloecke[1]));
+    }
+
+    /**
+     * @param array<string, array<string, string>> $regeln
+     *
+     * @return array<string, array<string, string>>
+     */
+    private static function nurMit(array $regeln, string $anfang): array
+    {
+        return array_filter(
+            $regeln,
+            static fn (string $selektor): bool => 1 === preg_match('/^'.preg_quote($anfang, '/').'(?![\w-])/', $selektor),
+            \ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    private static function zerlegen(string $css): array
+    {
         preg_match_all('/([^{}]+)\{([^{}]*)\}/', $css, $bloecke, \PREG_SET_ORDER);
 
         $regeln = [];

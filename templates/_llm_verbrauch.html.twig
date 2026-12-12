@@ -1,12 +1,12 @@
 {#
     Calls und Tokens heute und in den letzten 30 Tagen je Zweck und Modell (das Modell der Calls).
-    verbrauch: LlmVerbrauchstabelle, llm_tage: Zahl der Tage, gestapelt: auf schmalen Bildschirmen Zeile für Zeile
-    untereinander statt als breite Tabelle (Einstellungen).
+    verbrauch: LlmVerbrauchstabelle, llm_tage: Zahl der Tage, stapeln: 'gestapelt' (Einstellungen: in jeder Breite
+    Zeile für Zeile untereinander) oder 'schmal-gestapelt' (Statusseite: erst unter 40rem, sonst als Tabelle).
 #}
 {% set tokens_heute = 'Tokens heute (Input / Output)' %}
 {% set tokens_tage = 'Tokens ' ~ llm_tage ~ ' Tage (Input / Output)' %}
 <div class="tabelle-rahmen">
-    <table class="tabelle{{ gestapelt ? ' gestapelt' : '' }}">
+    <table class="tabelle {{ stapeln }}">
         <thead>
             <tr>
                 <th>Zweck</th>
