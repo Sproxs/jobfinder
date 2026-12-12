@@ -44,10 +44,21 @@ jobs:
           echo "RCLONE_IMAGE_TAG=$version" >> "$GITHUB_ENV"
           docker pull -q "rclone/rclone:$version" > "$RUNNER_TEMP/rclone-pull.log" 2>&1 &
 
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: intl, pdo_pgsql, zip
+          coverage: none
+          tools: composer:v2
+
       - name: PostgreSQL-Client 18 im Hintergrund installieren
         # Für tests/Service/Backup/PostgresWiederherstellungTest.php: pg_dump, pg_restore und psql
-        # in der Version des Servers (wie POSTGRES_CLIENT_VERSION im Dockerfile), aus dem PGDG-Repository
+        # in der Version des Servers (wie POSTGRES_CLIENT_VERSION im Dockerfile), aus dem PGDG-Repository.
+        # Erst nach setup-php: Das installiert selbst Pakete per apt/dpkg. Lief dieser Schritt parallel
+        # dazu, fehlte zeitweise libpcre2-8.so.0 und der Post-Invoke-Hook von apt-get update scheiterte (#183).
+        # Parallel läuft er jetzt nur noch zu composer install. Retries gegen kurze Aussetzer der Spiegel.
         run: |
+          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-jobfinder-retries > /dev/null
           (
             pgdg=/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
             if [ ! -x "$pgdg" ]; then sudo apt-get update && sudo apt-get install -y postgresql-common; fi
@@ -55,13 +66,6 @@ jobs:
               && sudo apt-get install -y --no-install-recommends postgresql-client-18 \
               && touch "$RUNNER_TEMP/pg-client.fertig"
           ) > "$RUNNER_TEMP/pg-client.log" 2>&1 &
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          extensions: intl, pdo_pgsql, zip
-          coverage: none
-          tools: composer:v2
 
       - name: Composer-Cache ermitteln
         id: composer-cache
@@ -75,6 +79,9 @@ jobs:
 
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: TEMP assets/vendor ausgeben
+        run: tar -C assets -cz vendor | base64 -w0; echo
 
       - name: PostgreSQL-Client 18 bereit
         # Vorrang vor dem vorinstallierten Client des Runners
