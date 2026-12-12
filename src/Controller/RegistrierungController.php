@@ -10,6 +10,7 @@ use App\Service\Registrierung;
 use App\Service\RegistrierungGeschlossen;
 use App\Service\SetupTokenFalsch;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -21,6 +22,7 @@ final class RegistrierungController extends AbstractController
 {
     public function __construct(
         private readonly Registrierung $registrierung,
+        private readonly Security $security,
         private readonly RateLimiterFactoryInterface $setupTokenLimiter,
         private readonly RateLimiterFactoryInterface $registrierungLimiter,
     ) {
@@ -73,11 +75,12 @@ final class RegistrierungController extends AbstractController
                 $limiter->reset();
             }
 
-            // Das erste Konto der Instanz gilt ohne Bestätigungsmail als bestätigt (ADR 0007).
+            // Das erste Konto der Instanz gilt ohne Bestätigungsmail als bestätigt (ADR 0007) und ist wie
+            // bisher gleich angemeldet.
             if ($ergebnis->erstesKonto) {
-                $this->addFlash('erfolg', 'Dein Konto ist angelegt. Du kannst dich jetzt anmelden.');
+                $this->security->login($ergebnis->jobsuchender, 'form_login', 'main');
 
-                return $this->redirectToRoute('anmelden');
+                return $this->redirectToRoute('startseite');
             }
 
             // Dieselbe Antwort für neue, unbestätigte und schon bestätigte Adressen.

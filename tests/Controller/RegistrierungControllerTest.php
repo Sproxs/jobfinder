@@ -90,15 +90,15 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->setupTokenKonfigurieren('');
     }
 
-    /** Das erste Konto der Instanz gilt ohne Bestätigungsmail als bestätigt (ADR 0007). */
-    public function testErsteRegistrierungMachtZumAdminUndIstOhneMailBestaetigt(): void
+    /** Das erste Konto der Instanz gilt ohne Bestätigungsmail als bestätigt (ADR 0007) und ist gleich angemeldet. */
+    public function testErsteRegistrierungMeldetAnMachtZumAdminUndIstOhneMailBestaetigt(): void
     {
         $this->registrieren('erste@example.org', self::TEST_PASSWORT);
 
-        self::assertResponseRedirects('/anmelden');
+        self::assertResponseRedirects('/');
         self::assertQueuedEmailCount(0);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('.hinweis.erfolg', 'Du kannst dich jetzt anmelden.');
+        self::assertSelectorTextContains('.nutzer', 'erste@example.org');
 
         $jobsuchender = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('erste@example.org');
         self::assertNotNull($jobsuchender);
@@ -106,10 +106,10 @@ final class RegistrierungControllerTest extends WebTestCase
         self::assertTrue($jobsuchender->istBestaetigt());
         self::assertNotSame(self::TEST_PASSWORT, $jobsuchender->getPassword());
         self::assertFalse(self::getContainer()->get(Registrierung::class)->istOffen());
+        self::assertSame(0, self::getContainer()->get(KontoLinkRepository::class)->count());
 
-        // Nach der Registrierung ist niemand angemeldet; die Anmeldung geht sofort.
-        $this->client->request('GET', '/');
-        self::assertResponseRedirects('/anmelden');
+        // Auch die Anmeldung mit dem Passwort geht sofort.
+        $this->client->submitForm('Abmelden');
         $this->anmelden('erste@example.org', self::TEST_PASSWORT);
         self::assertResponseRedirects('/');
     }
@@ -400,7 +400,7 @@ final class RegistrierungControllerTest extends WebTestCase
 
         $this->registrieren('erste@example.org', self::TEST_PASSWORT, setupToken: 'geheimes-setup-token');
 
-        self::assertResponseRedirects('/anmelden');
+        self::assertResponseRedirects('/');
         self::assertQueuedEmailCount(0);
         $jobsuchender = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('erste@example.org');
         self::assertNotNull($jobsuchender);
@@ -478,7 +478,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->client->setServerParameter('REMOTE_ADDR', '192.0.2.7');
         $this->registrieren('erste@example.org', self::TEST_PASSWORT, setupToken: 'geheimes-setup-token');
 
-        self::assertResponseRedirects('/anmelden');
+        self::assertResponseRedirects('/');
         self::assertSame(1, self::getContainer()->get(JobsuchenderRepository::class)->count());
     }
 }
