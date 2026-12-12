@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Service\Bewertung;
 
 use App\Entity\Arbeitsmodell;
+use App\Entity\Datengrundlage;
 use App\Service\Bewertung\Bewerten;
 use App\Service\Llm\Prompts;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Prüft `prompts/bewertung.md` (Konzept § 4.6): Version, feste Rubrik und die Regel zur Konfidenz.
+ * Prüft `prompts/bewertung.md` (Konzept § 4.6): Version, feste Rubrik und die Regel zur Datengrundlage.
  */
 final class BewertungPromptTest extends TestCase
 {
-    public function testHatEineVersion(): void
+    public function testHatVersionZwei(): void
     {
-        self::assertGreaterThanOrEqual(1, $this->prompt()->version);
+        self::assertSame(2, $this->prompt()->version);
     }
 
     public function testNenntDieFesteRubrik(): void
@@ -28,17 +29,28 @@ final class BewertungPromptTest extends TestCase
         self::assertStringContainsString('Prioritäten', $text);
     }
 
-    public function testKonfidenzNiedrigWennNurEinAusschnittVorliegt(): void
-    {
-        self::assertMatchesRegularExpression('/`niedrig`[^\n]*nur ein Ausschnitt/u', $this->prompt()->text);
-    }
-
-    public function testNenntDieWerteFuerKonfidenzUndArbeitsmodell(): void
+    public function testHatDenAbschnittDatengrundlage(): void
     {
         $text = $this->prompt()->text;
 
-        foreach (['niedrig', 'mittel', 'hoch'] as $konfidenz) {
-            self::assertStringContainsString('`'.$konfidenz.'`', $text);
+        self::assertMatchesRegularExpression('/^## Datengrundlage$/mu', $text);
+        self::assertStringNotContainsStringIgnoringCase('konfidenz', $text);
+        foreach (['niedrig', 'hoch'] as $alt) {
+            self::assertStringNotContainsString('`'.$alt.'`', $text);
+        }
+    }
+
+    public function testDatengrundlageDuennWennNurEinAusschnittVorliegtOderDieBeschreibungFehlt(): void
+    {
+        self::assertMatchesRegularExpression('/`duenn`[^\n]*nur ein Ausschnitt[^\n]*Beschreibung fehlt/u', $this->prompt()->text);
+    }
+
+    public function testNenntDieWerteFuerDatengrundlageUndArbeitsmodell(): void
+    {
+        $text = $this->prompt()->text;
+
+        foreach (Datengrundlage::cases() as $datengrundlage) {
+            self::assertStringContainsString('`'.$datengrundlage->value.'`', $text);
         }
         foreach ([Arbeitsmodell::Remote, Arbeitsmodell::Hybrid, Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::VorOrt] as $arbeitsmodell) {
             self::assertStringContainsString('`'.$arbeitsmodell->value.'`', $text);

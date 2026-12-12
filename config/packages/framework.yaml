@@ -31,6 +31,17 @@ framework:
             policy: fixed_window
             limit: 5
             interval: '1 minute'
+        # Registrierungen: 5 pro Stunde je IP (ADR 0007, E2; #137). Die erste Registrierung mit Setup-Token
+        # zählt nicht mit, sie hat die Drossel oben.
+        registrierung:
+            policy: fixed_window
+            limit: 5
+            interval: '1 hour'
+        # „Mail erneut senden“ für ein unbestätigtes Konto: 3 pro Stunde je Konto (#137)
+        bestaetigung_erneut_senden:
+            policy: fixed_window
+            limit: 3
+            interval: '1 hour'
         # Prüfungen eines eigenen API-Keys bei Anthropic: 5 pro Stunde je Jobsuchendem (ADR 0006, Q7)
         api_key_pruefung:
             policy: fixed_window

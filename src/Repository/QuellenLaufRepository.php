@@ -102,6 +102,16 @@ class QuellenLaufRepository extends ServiceEntityRepository
     }
 
     /**
+     * Die Läufe eines Voll-Abgleichs: BaLauf::starten() gibt allen Abfragen eines Laufs denselben Startzeitpunkt.
+     *
+     * @return list<QuellenLauf>
+     */
+    public function desVollAbgleichs(string $quelle, \DateTimeImmutable $gestartet): array
+    {
+        return $this->findBy(['quelle' => $quelle, 'art' => QuellenLaufArt::VollAbgleich, 'gestartet' => $gestartet], ['id' => 'ASC']);
+    }
+
+    /**
      * Der zuletzt gestartete ganze Lauf einer Quelle, dessen Abfragen alle abgeschlossen sind, mit oder ohne Fehler.
      */
     public function letzterAbgeschlossenerLauf(string $quelle, QuellenLaufArt $art): ?Laufzeit

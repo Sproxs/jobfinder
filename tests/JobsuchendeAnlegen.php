@@ -9,7 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
- * Legt Jobsuchende direkt in der Datenbank an, ohne den Weg über die Registrierung.
+ * Legt Jobsuchende direkt in der Datenbank an, ohne den Weg über die Registrierung, mit bestätigtem Konto.
  */
 trait JobsuchendeAnlegen
 {
@@ -20,6 +20,7 @@ trait JobsuchendeAnlegen
         $container = self::getContainer();
         $jobsuchender = new Jobsuchender($email, new \DateTimeImmutable());
         $jobsuchender->setIstAdmin($istAdmin);
+        $jobsuchender->bestaetigen($jobsuchender->getRegistriertAm());
         $jobsuchender->setPasswort($container->get(UserPasswordHasherInterface::class)->hashPassword($jobsuchender, $passwort));
 
         $entityManager = $container->get(EntityManagerInterface::class);

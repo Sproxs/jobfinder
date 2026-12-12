@@ -222,8 +222,9 @@ final class BaVollAbgleichTest extends KernelTestCase
     }
 
     /**
-     * Die Anzeigen gehören nur zu „Symfony“ (z. B. aus einem inzwischen gelöschten oder geänderten Suchprofil).
-     * Der Voll-Abgleich von „PHP“ findet sie nicht, darf sie aber auch nicht verschwinden lassen.
+     * Die Anzeigen gehören nur zu „Symfony“. Der Abgleich der Abfrage „PHP“ findet sie nicht, lässt sie aber
+     * auch nicht verschwinden: Das entscheidet der Abgleich von „Symfony“ oder, wenn „Symfony“ nicht mehr läuft,
+     * der Abschluss des Voll-Abgleichs (BaVollAbgleichAbschlussTest).
      */
     public function testAnzeigenAndererAbfragenBleibenUnberuehrt(): void
     {

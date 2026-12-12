@@ -4,7 +4,7 @@
 #   export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
 #   docker compose up -d
 # COMPOSE_ENV_FILES (oder --env-file) liefert die Werte für ${…} in dieser Datei,
-# env_file reicht sie an app, worker und scheduler weiter.
+# env_file reicht sie an app, worker und scheduler weiter (nicht an web und caddy).
 
 name: jobfinder
 
@@ -34,18 +34,23 @@ x-app: &app
     DATABASE_URL: postgresql://${POSTGRES_USER:-jobfinder}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env.local}@db:5432/${POSTGRES_DB:-jobfinder}?serverVersion=18&charset=utf8
     # Für absolute URLs außerhalb von Anfragen (Konsole, Mails)
     DEFAULT_URI: https://${JOBFINDER_DOMAIN:?JOBFINDER_DOMAIN fehlt in .env.local}
-    # Caddy erreicht app über das Docker-Netz; nur diese privaten Netze dürfen X-Forwarded-* setzen.
-    # app veröffentlicht keinen Port, von außen kommt also niemand direkt an.
+    # Caddy erreicht web und web erreicht app über das Docker-Netz; nur diese privaten Netze dürfen
+    # X-Forwarded-* setzen. web und app veröffentlichen keinen Port, von außen kommt also niemand direkt an.
     TRUSTED_PROXIES: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
     # Laufender Image-Tag für die Statusseite; bin/deploy.sh schreibt ihn in .env.local
     JOBFINDER_IMAGE_TAG: ${JOBFINDER_IMAGE_TAG:-main}
+    # Stand des Deployments (siehe web). Ausdrücklich hier, obwohl env_file ihn auch lieferte:
+    # bin/deploy.sh schreibt ihn erst nach dem Wechsel in .env.local, und ohne diese Zeile sähe
+    # Compose danach eine geänderte Umgebung und legte app beim nächsten up von Hand neu an (#153).
+    JOBFINDER_STAND: ${JOBFINDER_STAND:-0}
   volumes:
     # Datenbank-Backups (app:backup, wöchentlich über den Scheduler)
     - backups:/backups
 
 services:
-  # Holt und erneuert das Zertifikat (Let's Encrypt) für JOBFINDER_DOMAIN und leitet an app weiter.
-  # Einziger Dienst mit veröffentlichten Ports.
+  # Holt und erneuert das Zertifikat (Let's Encrypt) für JOBFINDER_DOMAIN und leitet an web weiter.
+  # Einziger Dienst mit veröffentlichten Ports. Während eines Deployments legt bin/deploy.sh ihn
+  # mit „caddy reload“ auf einzelne web-Container fest (#153, Caddyfile unten).
   caddy:
     <<: *logging
     image: caddy:2-alpine
@@ -59,6 +64,10 @@ services:
       # Zusätzliche globale Caddy-Optionen, z. B. „local_certs“ für eine interne CA statt
       # Let's Encrypt (CI-Smoke-Test) oder „email du@example.org“ für Hinweise von Let's Encrypt
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    labels:
+      # Hash des Abschnitts „configs:“ unten; bin/deploy.sh schreibt ihn in .env.local. Compose legt
+      # caddy bei einem geänderten Caddyfile sonst nicht neu an, erst das geänderte Label tut es (#157).
+      de.jobfinder.caddyfile-stand: ${JOBFINDER_CADDYFILE_STAND:-}
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile
@@ -67,10 +76,51 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
+      - web
+
+  # Nginx aus demselben Image: liefert public/ (kompilierte Assets) aus und reicht PHP-Anfragen an
+  # php-fpm in app weiter (docker/nginx/default.conf im Image). Ohne Secrets und ohne Volume;
+  # bin/deploy.sh ersetzt web mit jedem Deploy, damit die Assets zum Code in app passen.
+  #
+  # Deployment ohne Unterbrechung (#153): web und app gehören paarweise zusammen. Während eines
+  # Deployments laufen kurz zwei Paare, das bisherige und das neue. Damit das bisherige web nicht
+  # schon vor dem Healthcheck an das neue app weiterleitet, findet web sein app nicht über den Namen
+  # des Dienstes („app“ wären dann beide), sondern über den Alias app-stand-<JOBFINDER_STAND>, den nur
+  # das app desselben Deployments trägt. bin/deploy.sh zählt JOBFINDER_STAND bei jedem Deployment
+  # weiter und schreibt ihn in .env.local; ohne Eintrag (erster Start) gilt 0.
+  web:
+    <<: *logging
+    image: ${JOBFINDER_IMAGE:-ghcr.io/sproxs/jobfinder}:${JOBFINDER_IMAGE_TAG:-main}
+    restart: unless-stopped
+    init: true
+    environment:
+      JOBFINDER_FPM: app-stand-${JOBFINDER_STAND:-0}
+    labels:
+      # Daran erkennt bin/deploy.sh das Paar aus web und app, das gerade aktiv ist
+      de.jobfinder.stand: ${JOBFINDER_STAND:-0}
+    # Trägt den Alias in die Nginx-Konfiguration des Containers ein (dort steht „app“) und startet
+    # dann nginx. Hier statt im Image, damit auch ein Rollback auf ein Image von vor #153 geht.
+    # $$ verhindert, dass Compose die Variable ersetzt; die Shell im Container ersetzt sie.
+    command:
+      - sh
+      - -ec
+      - |
+        sed -i "s/^\( *set \$$jobfinder_fpm \).*/\1$${JOBFINDER_FPM}:9000;/" /etc/nginx/sites-available/default
+        grep -q "set \$$jobfinder_fpm $${JOBFINDER_FPM}:9000;" /etc/nginx/sites-available/default
+        exec nginx -g "daemon off;"
+    depends_on:
       - app
 
+  # php-fpm (Standardbefehl des Images), ein Prozess pro Container statt Supervisor (#157)
   app:
     <<: *app
+    labels:
+      de.jobfinder.stand: ${JOBFINDER_STAND:-0}
+    networks:
+      default:
+        aliases:
+          # Unter diesem Namen findet web das app desselben Deployments (siehe web)
+          - app-stand-${JOBFINDER_STAND:-0}
     depends_on:
       db:
         condition: service_healthy
@@ -79,6 +129,11 @@ services:
   worker:
     <<: *app
     command: ["jobfinder-consume", "async"]
+    # Beim Stoppen schließt der Worker die laufende Message ab (docker/consume.sh). Dafür bekommt
+    # er 5 Minuten statt der 10 s von Docker, erst dann beendet Docker ihn hart und die Message
+    # liefe später noch einmal (PO-Entscheidung vom 12.12.2026, #153). bin/deploy.sh stoppt mit
+    # derselben Frist.
+    stop_grace_period: 5m
     depends_on:
       db:
         condition: service_healthy
@@ -116,7 +171,14 @@ services:
       - backups:/backups
 
 configs:
+  # Nach einer Änderung hier legt bin/deploy.sh caddy neu an (Label de.jobfinder.caddyfile-stand).
   # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)
+  #
+  # Upstream: Im Normalzustand „web:80“, der Name des Dienstes. Während eines Deployments laufen
+  # kurz zwei web-Container; bin/deploy.sh legt Caddy dann mit „caddy reload“ und
+  # JOBFINDER_WEB_UPSTREAM auf die Namen der Container fest (#153). lb_policy first: Alle neuen
+  # Anfragen gehen an den ersten genannten; der zweite steht nur noch da, bis seine laufenden
+  # Anfragen fertig sind. Startet Caddy neu, gilt wieder „web:80“.
   caddyfile:
     content: |
       {
@@ -125,7 +187,9 @@ configs:
 
       {$$JOBFINDER_DOMAIN} {
       	encode zstd gzip
-      	reverse_proxy app:80
+      	reverse_proxy {$$JOBFINDER_WEB_UPSTREAM:web:80} {
+      		lb_policy first
+      	}
       }
 
 volumes:

@@ -10,6 +10,12 @@
         {% if fehler %}
             <p class="hinweis fehler" role="alert">{{ fehler.messageKey|trans(fehler.messageData, 'security') }}</p>
         {% endif %}
+        {% if konto_unbestaetigt %}
+            <form method="post" action="{{ path('registrieren_erneut_senden') }}" class="erneut-senden">
+                <input type="hidden" name="_token" value="{{ csrf_token('bestaetigung_erneut_senden') }}">
+                <p>Keine Mail bekommen oder Link abgelaufen? <button type="submit" class="zweitrangig">Mail erneut senden</button></p>
+            </form>
+        {% endif %}
 
         <form method="post" action="{{ path('anmelden') }}" class="formular">
             <label for="email">E-Mail</label>

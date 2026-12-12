@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Form\RegistrierungType;
-use App\Service\EmailBereitsRegistriert;
+use App\Service\Konto\Bestaetigung;
 use App\Service\Registrierung;
 use App\Service\RegistrierungGeschlossen;
 use App\Service\SetupTokenFalsch;
@@ -24,11 +24,12 @@ final class RegistrierungController extends AbstractController
         private readonly Registrierung $registrierung,
         private readonly Security $security,
         private readonly RateLimiterFactoryInterface $setupTokenLimiter,
+        private readonly RateLimiterFactoryInterface $registrierungLimiter,
     ) {
     }
 
     #[Route('/registrieren', name: 'registrieren', methods: ['GET', 'POST'])]
-    public function __invoke(Request $request): Response
+    public function registrieren(Request $request): Response
     {
         if (null !== $this->getUser()) {
             return $this->redirectToRoute('startseite');
@@ -54,28 +55,46 @@ final class RegistrierungController extends AbstractController
                 return $this->fehler($formular, 'setupToken', 'Zu viele Fehlversuche mit dem Setup-Token. Bitte in einer Minute erneut versuchen.', Response::HTTP_TOO_MANY_REQUESTS);
             }
 
+            // Registrierungen sind je IP gedrosselt (ADR 0007, E2): Jede löst eine Mail aus, auch an fremde
+            // Adressen. Die erste Registrierung mit Setup-Token hat ihre eigene Drossel oben.
+            if (!$mitSetupToken && !$this->registrierungLimiter->create($request->getClientIp() ?? 'unbekannt')->consume()->isAccepted()) {
+                return $this->fehler($formular, 'email', 'Zu viele Registrierungen von deinem Anschluss. Bitte später erneut versuchen.', Response::HTTP_TOO_MANY_REQUESTS);
+            }
+
             try {
-                $jobsuchender = $this->registrierung->registrieren($daten['email'], $daten['passwort'], $setupToken);
+                $ergebnis = $this->registrierung->registrieren($daten['email'], $daten['passwort'], $setupToken);
             } catch (RegistrierungGeschlossen) {
                 return $this->render('registrierung/geschlossen.html.twig');
             } catch (SetupTokenFalsch $fehler) {
                 // Ohne Feld (der letzte Jobsuchende wurde inzwischen gelöscht) steht der Fehler
                 // am Formular; die neu geladene Seite zeigt dann das Feld.
                 return $this->fehler($formular, 'setupToken', $fehler->getMessage());
-            } catch (EmailBereitsRegistriert $fehler) {
-                return $this->fehler($formular, 'email', $fehler->getMessage());
             }
 
             if ($mitSetupToken) {
                 $limiter->reset();
             }
 
-            $this->security->login($jobsuchender, 'form_login', 'main');
+            // Das erste Konto der Instanz gilt ohne Bestätigungsmail als bestätigt (ADR 0007) und ist wie
+            // bisher gleich angemeldet.
+            if ($ergebnis->erstesKonto) {
+                $this->security->login($ergebnis->jobsuchender, 'form_login', 'main');
 
-            return $this->redirectToRoute('startseite');
+                return $this->redirectToRoute('startseite');
+            }
+
+            // Dieselbe Antwort für neue, unbestätigte und schon bestätigte Adressen.
+            return $this->redirectToRoute('registrieren_gesendet');
         }
 
         return $this->render('registrierung/formular.html.twig', ['formular' => $formular]);
+    }
+
+    /** Nach der Registrierung: Hinweis auf die Bestätigungsmail, für jede Adresse derselbe. */
+    #[Route('/registrieren/gesendet', name: 'registrieren_gesendet', methods: ['GET'])]
+    public function gesendet(): Response
+    {
+        return $this->render('registrierung/gesendet.html.twig', ['gueltig_stunden' => Bestaetigung::GUELTIG_STUNDEN]);
     }
 
     /**

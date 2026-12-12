@@ -6,8 +6,8 @@ namespace App\Tests\Repository;
 
 use App\Entity\Arbeitsmodell;
 use App\Entity\Bewertung;
+use App\Entity\Datengrundlage;
 use App\Entity\Jobsuchender;
-use App\Entity\Konfidenz;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Repository\BewertungRepository;
@@ -36,7 +36,7 @@ final class BewertungRepositoryTest extends KernelTestCase
         self::assertSame('Bewertung mit 78', $bewertung->getBegruendung());
         self::assertSame(['Symfony', 'Hybrid'], $bewertung->getPro());
         self::assertSame(['5 Jahre Erfahrung gefordert'], $bewertung->getContra());
-        self::assertSame(Konfidenz::Mittel, $bewertung->getKonfidenz());
+        self::assertSame(Datengrundlage::Mittel, $bewertung->getDatengrundlage());
         self::assertSame(55000, $bewertung->getAusText()->gehaltMin);
         self::assertSame(65000, $bewertung->getAusText()->gehaltMax);
         self::assertSame(Arbeitsmodell::Hybrid, $bewertung->getAusText()->arbeitsmodell);
@@ -50,7 +50,7 @@ final class BewertungRepositoryTest extends KernelTestCase
     public function testLeereAngabenAusDemTextBleibenLeer(): void
     {
         $sichtung = $this->trefferAnlegen($this->jobsuchendenAnlegen('a@example.org'));
-        $antwort = Bewertungsantwort::pruefen(['score' => 10, 'begruendung' => 'Passt nicht.', 'pro' => [], 'contra' => [], 'konfidenz' => 'niedrig']);
+        $antwort = Bewertungsantwort::pruefen(['score' => 10, 'begruendung' => 'Passt nicht.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'duenn']);
         $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable()));
         $this->em()->flush();
         $this->em()->clear();
@@ -135,7 +135,7 @@ final class BewertungRepositoryTest extends KernelTestCase
             'begruendung' => 'Bewertung mit '.$score,
             'pro' => ['Symfony', 'Hybrid'],
             'contra' => ['5 Jahre Erfahrung gefordert'],
-            'konfidenz' => 'mittel',
+            'datengrundlage' => 'mittel',
             'aus_text' => ['gehalt_min' => 55000, 'gehalt_max' => 65000, 'arbeitsmodell' => 'hybrid', 'tech_stack' => ['Symfony', 'Docker'], 'seniority' => 'senior'],
         ]);
         $this->em()->persist(new Bewertung($this->sichtung($sichtung), $antwort, $modell, $promptVersion, new \DateTimeImmutable($am)));

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\Bewertung;
 
+use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
 use App\Entity\Kandidatenprofil;
 use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 
 /**
  * Baut die Eingabe einer Bewertung (Konzept § 4.6): das Kandidatenprofil (Lebenslauf, Prioritäten) und die Stelle
@@ -21,11 +23,13 @@ final readonly class Bewertungseingabe
     /** Bezeichnung bekannter Quellen; unbekannte erscheinen mit ihrer Kennung */
     private const array QUELLEN = [
         'ba' => 'Bundesagentur für Arbeit',
-        'manuell' => 'manuell erfasst',
+        Anzeige::QUELLE_MANUELL => 'manuell erfasst',
     ];
 
     public function fuer(Kandidatenprofil $profil, Stelle $stelle): string
     {
+        // Die Stelle, wie der Jobsuchende sie sieht: mit seinen manuellen Anzeigen, ohne die anderer (ADR 0007, E6)
+        $stelle = $stelle->fuer($profil->getJobsuchender());
         $prioritaeten = trim($profil->getPrioritaeten());
 
         return implode("\n", [
@@ -52,7 +56,7 @@ final readonly class Bewertungseingabe
         ]);
     }
 
-    private function orte(Stelle $stelle): string
+    private function orte(Stellenansicht $stelle): string
     {
         $orte = [];
         foreach ($stelle->getOrte() as $ort) {
@@ -70,7 +74,7 @@ final readonly class Bewertungseingabe
     /**
      * Das von der Quelle eindeutig angegebene Gehalt (Glossar „Gehalt“), Jahresbrutto Vollzeit.
      */
-    private function gehalt(Stelle $stelle): string
+    private function gehalt(Stellenansicht $stelle): string
     {
         $min = $stelle->getGehaltMin();
         $max = $stelle->getGehaltMax();
@@ -90,7 +94,7 @@ final readonly class Bewertungseingabe
         return $stelle->istGehaltHochgerechnet() ? $text.' (aus einem Stundenlohn hochgerechnet)' : $text;
     }
 
-    private function quellen(Stelle $stelle): string
+    private function quellen(Stellenansicht $stelle): string
     {
         $quellen = [];
         foreach ($stelle->getAnzeigen() as $anzeige) {
@@ -101,7 +105,7 @@ final readonly class Bewertungseingabe
         return [] === $quellen ? 'unbekannt' : implode('; ', $quellen);
     }
 
-    private function beschreibung(Stelle $stelle): string
+    private function beschreibung(Stellenansicht $stelle): string
     {
         $beschreibung = trim((string) $stelle->getBeschreibung());
 

@@ -8,6 +8,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -23,12 +24,14 @@ final class KandidatenprofilType extends AbstractType
                 'required' => false,
                 'help' => 'Als Text, z. B. aus deinem CV kopiert, oder unten als PDF hochladen. Er ist der Maßstab für jede Bewertung.',
                 'attr' => ['rows' => 16],
+                'disabled' => $options['inhalt_gesperrt'],
             ])
             ->add('prioritaeten', TextareaType::class, [
                 'label' => 'Prioritäten',
                 'required' => false,
                 'help' => 'Was dir bei einer Stelle wichtig ist und was nicht, in deinen Worten.',
                 'attr' => ['rows' => 6],
+                'disabled' => $options['inhalt_gesperrt'],
             ])
             ->add('wohnort', TextType::class, [
                 'label' => 'Wohnort',
@@ -37,5 +40,13 @@ final class KandidatenprofilType extends AbstractType
                 'attr' => ['autocomplete' => 'address-level2'],
                 'constraints' => [new Assert\Length(max: 255)],
             ]);
+    }
+
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        // true: Lebenslauf und Prioritäten sind gesperrt (KandidatenprofilSperre); abgeschickte Werte dafür
+        // werden ignoriert
+        $resolver->setDefault('inhalt_gesperrt', false);
+        $resolver->setAllowedTypes('inhalt_gesperrt', 'bool');
     }
 }

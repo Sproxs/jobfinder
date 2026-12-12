@@ -11,6 +11,7 @@ use App\Service\Geocoding\Geocodierung;
 use App\Service\KandidatenprofilBearbeitung;
 use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\KandidatenprofilRoh;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -26,6 +27,7 @@ final class LebenslaufPdfControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use KandidatenprofilRoh;
 
     private const string FIXTURES = __DIR__.'/../Fixtures/lebenslauf/';
 
@@ -165,6 +167,23 @@ final class LebenslaufPdfControllerTest extends WebTestCase
         $this->client->request('POST', '/kandidatenprofil/lebenslauf-pdf', ['lebenslauf_pdf' => ['_token' => 'falsch']]);
 
         $this->assertFehlerUndNichtsUeberschrieben('');
+    }
+
+    public function testLaesstSichDasProfilNichtEntschluesselnWirdDerTextAusDemPdfNichtUebernommen(): void
+    {
+        $this->hochladen(self::FIXTURES.'lebenslauf.pdf');
+        // Zwischen Lesen und Übernehmen passt der Server-Schlüssel nicht mehr zum Gespeicherten
+        $this->kandidatenprofilRohSchreiben($this->jobsuchender, self::mitAnderemSchluesselVerschluesselt('alter Lebenslauf'), self::mitAnderemSchluesselVerschluesselt('Hybrid'));
+        $vorher = $this->kandidatenprofilRoh($this->jobsuchender);
+        self::getContainer()->get(EntityManagerInterface::class)->clear();
+
+        $this->client->submitForm('Übernehmen');
+
+        self::assertResponseRedirects('/kandidatenprofil', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'nicht übernommen');
+        self::assertSelectorExists('#kandidatenprofil-sperre');
+        self::assertSame($vorher, $this->kandidatenprofilRoh($this->jobsuchender));
     }
 
     public function testUebernehmenOhneGueltigesCsrfTokenWirdAbgelehnt(): void

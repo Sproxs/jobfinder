@@ -21,10 +21,12 @@ Beim ersten Start installiert der `app`-Container die Composer-Abhängigkeiten, 
 
 | Container | Inhalt |
 |---|---|
-| `app` | PHP 8.5 (FPM) und Nginx, gestartet von Supervisor (Stufe `dev` im `Dockerfile`); der Projektordner ist nach `/app` eingebunden |
+| `app` | PHP 8.5 (php-fpm, Stufe `dev` im `Dockerfile`); der Projektordner ist nach `/app` eingebunden. Installiert beim ersten Start die Composer-Abhängigkeiten |
+| `web` | Nginx aus demselben Image: liefert `public/` aus und reicht PHP-Anfragen an `app` weiter. Einziger Container mit dem Port der App (`APP_PORT`); solange `app` noch installiert, antwortet er mit 502 |
 | `worker` | Messenger-Consumer für den Transport `async` (gleiches Image wie `app`) |
 | `scheduler` | Arbeitet den Zeitplan aus `src/Schedule.php` ab und reicht fällige Aufgaben an den Worker weiter |
 | `db` | PostgreSQL 18, Daten im Volume `db_data` |
+| `mailpit` | Mail-Catcher nur für die Entwicklung: fängt alle Mails ab, statt sie zu verschicken; ansehen unter http://localhost:8025 (siehe „Mailversand“) |
 
 Die Datenbank-Backups liegen im Volume `backups` (in den Containern unter `/backups`), siehe „Backups“.
 
@@ -32,7 +34,8 @@ Die Datenbank-Backups liegen im Volume `backups` (in den Containern unter `/back
 
 Anpassen per Umgebungsvariable beim Start:
 
-- `APP_PORT`: Port auf dem Host (Standard `8080`)
+- `APP_PORT`: Port auf dem Host (Standard `8080`). Wer ihn ändert, setzt in `.env.local` auch `DEFAULT_URI=http://localhost:<port>`, sonst zeigen die Links in den Mails auf den falschen Port
+- `MAILPIT_PORT`: Port der Oberfläche des Mail-Catchers auf dem Host (Standard `8025`)
 - `APP_UID` / `APP_GID`: deine Nutzer-ID, damit Dateien im Projektordner dir gehören (Standard `1000`). Weicht deine ab: `APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build`
 
 Stoppen mit `docker compose down`. `docker compose down -v` löscht die Datenbank **und die Backups** (beides sind Volumes).
@@ -47,6 +50,7 @@ APP_SECRET=<zufälliger Wert, z. B. aus: openssl rand -hex 16>
 
 Weitere Einstellungen in `.env`:
 
+- `MAILER_DSN`, `MAILER_ABSENDER`: Mailversand, siehe „Mailversand“ unten
 - `REGISTRIERUNG_SETUP_TOKEN`: Setup-Token für die erste Registrierung. Ist es gesetzt, zeigt die Registrierung, solange es noch keinen Nutzer gibt, ein Feld „Setup-Token“; nur wer das Token kennt, wird der erste Nutzer und damit Admin. Fehlversuche werden gedrosselt (5 pro Minute je IP). Ab dem zweiten Nutzer spielt es keine Rolle mehr. Leer (Standard) = ohne Token, wie lokal üblich. Auf einem öffentlich erreichbaren Server immer in `.env.local` setzen, z. B. mit `openssl rand -hex 24`.
 - `BA_VOLL_ABGLEICH_ZEITPLAN`: wann der wöchentliche BA-Voll-Abgleich läuft, englischer Wochentag und Uhrzeit (Standard `saturday 03:00`); muss mindestens eine Stunde vom Backup entfernt liegen, sonst startet der Scheduler nicht
 - `HEARTBEAT_PING_URL`: Ping-URL eines Checks bei healthchecks.io (z. B. `https://hc-ping.com/<check-id>`). Der Heartbeat ruft sie alle 5 Minuten per GET auf (Timeout 5 s); bleibt der Ping aus, schickt healthchecks.io eine Mail. Ein fehlgeschlagener Ping wird nicht wiederholt, nur im Log gewarnt (ohne die geheime Check-ID). Die Check-ID steht in keinem Log-Eintrag, auch nicht in den Anfragen des HTTP-Clients (`GET https://hc-ping.com/***`). Leer (Standard) = kein Ping. Die URL ist ein Secret und gehört nur in `.env.local`. Die Statusseite zeigt, ob der Ping eingerichtet ist.
@@ -57,8 +61,34 @@ Weitere Einstellungen in `.env`:
 - Einen API-Key des Servers für das LLM gibt es nicht (ADR 0006): Jeder Jobsuchende hinterlegt in den Einstellungen seinen eigenen Anthropic-API-Key (Anthropic-Console, „API Keys“), und jeder LLM-Call (Bewertung, Vorausfüllen, Testanfrage) geht mit dem Key des Jobsuchenden raus, für den er stattfindet. Ohne gültigen Key findet für ihn kein Call statt, seine Treffer bleiben ohne Fehler unbewertet. Meldet Anthropic 401/403, gilt der Key als ungültig, bis er einen neuen hinterlegt; meldet Anthropic aufgebrauchtes Guthaben, gehen für ihn bis Mitternacht keine Calls mehr raus. Kein Key steht in einem Log-Eintrag: Das Log ersetzt jedes Muster `sk-ant-…` durch `***`.
 - `LLM_MODELL`: Modell für alle LLM-Calls (Standard `claude-haiku-5-5`, z. B. `claude-sonnet-5-5` für bessere, aber rund zwanzigmal teurere Bewertungen)
 - `LLM_TAGESLIMIT`: Standard-Tageslimit, höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin) und Jobsuchendem, alle Zwecke zusammen (Standard `300`). Jeder Jobsuchende kann in den Einstellungen einen eigenen Wert setzen (0 = keine Calls); das Limit des einen hält den anderen nicht auf. Ist es erreicht, findet für ihn bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit, das jeder in seiner Anthropic-Console setzt.
-- `LLM_KEY_SCHLUESSEL`: Server-Schlüssel, mit dem die eigenen API-Keys der Jobsuchenden verschlüsselt in der Datenbank stehen (`sodium_crypto_secretbox`, ADR 0006): 32 Byte, base64, nur in `.env.local`. Auf dem Server erzeugt ihn `bin/wizard-server.sh` (auch nachträglich auf einem bestehenden Server, ohne einen vorhandenen zu überschreiben) und zeigt ihn dabei einmal an; lokal z. B. `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`. Leer = in den Einstellungen lässt sich kein API-Key speichern, die Seite sagt es. Der Schlüssel liegt **nicht** im Backup: Er gehört in den Passwortmanager. Geht er verloren oder wird eine Datenbank mit einem anderen Schlüssel wiederhergestellt, gilt jeder gespeicherte Key als „neu eingeben“. Einen Wechsel des Schlüssels (Rotation) gibt es nicht.
+- `LLM_KEY_SCHLUESSEL`: Server-Schlüssel, mit dem die eigenen API-Keys der Jobsuchenden und Lebenslauf und Prioritäten jedes Kandidatenprofils (#152) verschlüsselt in der Datenbank stehen (`sodium_crypto_secretbox`, ADR 0006): 32 Byte, base64, nur in `.env.local`. Auf dem Server erzeugt ihn `bin/wizard-server.sh` (auch nachträglich auf einem bestehenden Server, ohne einen vorhandenen zu überschreiben) und zeigt ihn dabei einmal an; lokal z. B. `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`. Leer = in den Einstellungen lässt sich kein API-Key speichern und im Kandidatenprofil weder Lebenslauf noch Prioritäten (auch lokal: ohne Schlüssel in `.env.local` bleibt nur der Wohnort speicherbar), die Seiten sagen es. Der Schlüssel liegt **nicht** im Backup: Er gehört in den Passwortmanager. Geht er verloren oder wird eine Datenbank mit einem anderen Schlüssel wiederhergestellt, gilt jeder gespeicherte Key als „neu eingeben“, und Lebenslauf und Prioritäten lassen sich nicht entschlüsseln: Das Kandidatenprofil zeigt dann einen Hinweis und überschreibt nichts, bis der richtige Schlüssel wieder gesetzt ist. Einen Wechsel des Schlüssels (Rotation) gibt es nicht. Lebensläufe und Prioritäten von vor #152 verschlüsselt die Migration. Ist dabei kein gültiger Schlüssel gesetzt und steht noch etwas im Klartext, bricht sie ab und ändert nichts (auf dem Server scheitert damit das Deployment, lokal `doctrine:migrations:migrate`): Schlüssel setzen und erneut migrieren. Ohne Klartext läuft sie auch ohne Schlüssel durch. Altbestand, der anders in die Datenbank kommt, verschlüsselt `bin/console app:kandidatenprofil:verschluesseln` (`docker compose exec -u www-data app bin/console app:kandidatenprofil:verschluesseln`, auf dem Server in `/opt/jobfinder`; mehrfaches Ausführen schadet nicht, der Befehl nennt die Zahl).
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
+
+### Mailversand
+
+Der Jobfinder verschickt Mails (bisher die Bestätigungsmail nach der Registrierung, Konzept § 4.1). Die Anfrage legt nur den Auftrag als Message in den Transport `async`; die Mail erzeugt und verschickt der Container `worker` über `MAILER_DSN`. Scheitert der Versand, versucht der Worker es dreimal erneut, danach liegt die Message im Failure-Transport (siehe „Worker und Scheduler“).
+
+- `MAILER_DSN`: Zugang zum Mailserver, nur in `.env.local`. Der Platzhalter `null://null` in `.env` verschickt nichts.
+- `MAILER_ABSENDER`: Absender aller Mails, als Adresse oder `Name <Adresse>` (Platzhalter `Jobfinder <jobfinder@example.org>`).
+- `DEFAULT_URI`: Adresse, unter der der Jobfinder erreichbar ist. Damit beginnen die Links in den Mails (nicht mit dem Host der Anfrage). `compose.prod.yaml` setzt sie auf `https://<JOBFINDER_DOMAIN>`.
+
+**Lokal** fängt der Mail-Catcher [Mailpit](https://mailpit.axllent.org/) aus `compose.yaml` alle Mails ab: `.env.dev` setzt dafür `MAILER_DSN=smtp://mailpit:1025`, die Mails stehen unter http://localhost:8025. Nichts verlässt den Rechner. `.env.dev` gilt nur mit `APP_ENV=dev` und überschreibt dort `.env.local`; wer lokal einen anderen Mailserver will, trägt ihn in `.env.dev.local` ein.
+
+**Auf dem Server** über Gmail SMTP mit App-Passwort (Konzept § 2, § 4.10). In `/opt/jobfinder/.env.local` eintragen (Rechte 600) und danach `app`, `worker` und `scheduler` neu starten, z. B. mit `bin/deploy.sh <aktueller Tag>` oder `docker compose -f compose.prod.yaml --env-file .env.local up -d`:
+
+```dotenv
+MAILER_DSN=smtp://ADRESSE%40gmail.com:APPPASSWORT@smtp.gmail.com:587
+MAILER_ABSENDER="Jobfinder <ADRESSE@gmail.com>"
+```
+
+1. Im Google-Konto, das die Mails verschicken soll, die Bestätigung in zwei Schritten einschalten und unter https://myaccount.google.com/apppasswords ein App-Passwort anlegen.
+2. In `MAILER_DSN` steht die Gmail-Adresse als Nutzer mit `%40` statt `@`, dahinter das App-Passwort ohne Leerzeichen (16 Buchstaben). Port 587 verschlüsselt mit STARTTLS.
+3. `MAILER_ABSENDER` nennt dieselbe Gmail-Adresse; eine andere Absenderadresse ersetzt Gmail durch die des Kontos.
+4. Prüfen: als zweites Konto registrieren (Registrierung in den Einstellungen öffnen) und die Bestätigungsmail abwarten. Kommt keine, zeigt die Statusseite die fehlgeschlagene Message mit der Fehlermeldung des Mailservers.
+
+Der Server-Wizard fragt diese Werte nicht ab. Ohne eingerichteten Versand kommt keine Bestätigungsmail an, neue Konten lassen sich dann nicht bestätigen; nur das erste Konto einer Instanz (der Admin) gilt ohne Mail als bestätigt. Gmail begrenzt den Versand (für ein normales Konto rund 500 Empfänger pro Tag).
+
+Das Token eines Bestätigungslinks steht nur in der Mail; in der Datenbank steht sein Hash. Die Message an den Worker (`BestaetigungsmailSenden`) trägt nur die ID des Links: Token und Mail entstehen erst im Worker, der die Mail sofort verschickt. In der Tabelle `messenger_messages` steht deshalb nie ein Link, auch nicht im Failure-Transport nach dreimal gescheitertem Versand. Jeder Versuch erzeugt ein neues Token; `messenger:failed:retry` schickt die Mail nach, solange der Link noch gilt (48 Stunden ab der Registrierung).
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
 
@@ -101,7 +131,7 @@ docker compose exec -u www-data app bin/console app:ba:lauf
 docker compose exec -u www-data app bin/console app:ba:lauf --sofort
 ```
 
-Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. Abfragen mit mehr als 10.000 Treffern werden dafür in Teilabfragen zerlegt. `--sofort` zeigt zusätzlich, wie viele Anzeigen verschwunden sind und wie viele Teilabfragen es gab:
+Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. Abfragen mit mehr als 10.000 Treffern werden dafür in Teilabfragen zerlegt. Nach einem vollständigen Voll-Abgleich verschwinden außerdem die BA-Anzeigen, deren Abfragen alle nicht mehr laufen (Suchprofil gelöscht, geändert oder deaktiviert). `--sofort` zeigt zusätzlich, wie viele Anzeigen verschwunden sind und wie viele Teilabfragen es gab, und getrennt davon „Verschwunden, Abfrage läuft nicht mehr“:
 
 ```bash
 docker compose exec -u www-data app bin/console app:ba:voll-abgleich
@@ -121,7 +151,7 @@ LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`
 docker compose exec -u www-data app bin/console app:llm:probe --email=du@example.org
 ```
 
-Treffer bewerten: bewertet die Treffer ohne Bewertung des Jobsuchenden aus `--email` (Pflicht, ein Bewerten für alle auf einmal gibt es nicht) gegen sein Kandidatenprofil (Prompt `prompts/bewertung.md`, ein LLM-Call pro Treffer, mit seinem API-Key und seinem Tageslimit), älteste zuerst, nicht bei „Verworfen“ und „Absage“, auch Treffer von vor dem Hinterlegen des Keys. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab; ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet. Am Ende stehen die Zahl der Bewertungen, Fehler (z. B. eine ungültige Antwort, Einzelheiten im Log) und die verbrauchten Tokens; ist das Tageslimit erreicht, das Guthaben aufgebraucht oder weist Anthropic den Key ab, hört der Befehl mit einem Hinweis auf. `--sichtung` nimmt nur einen Treffer (die ID steht in der URL der Detailansicht), `--anzahl` begrenzt die Zahl, `--zeigen` gibt Score, Konfidenz, Begründung und Pro/Contra der neuen Bewertungen als Tabelle aus:
+Treffer bewerten: bewertet die Treffer ohne Bewertung des Jobsuchenden aus `--email` (Pflicht, ein Bewerten für alle auf einmal gibt es nicht) gegen sein Kandidatenprofil (Prompt `prompts/bewertung.md`, ein LLM-Call pro Treffer, mit seinem API-Key und seinem Tageslimit), älteste zuerst, nicht bei „Verworfen“ und „Absage“, auch Treffer von vor dem Hinterlegen des Keys. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab; ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet. Am Ende stehen die Zahl der Bewertungen, Fehler (z. B. eine ungültige Antwort, Einzelheiten im Log) und die verbrauchten Tokens; ist das Tageslimit erreicht, das Guthaben aufgebraucht oder weist Anthropic den Key ab, hört der Befehl mit einem Hinweis auf. `--sichtung` nimmt nur einen Treffer (die ID steht in der URL der Detailansicht), `--anzahl` begrenzt die Zahl, `--zeigen` gibt Score, Datengrundlage, Begründung und Pro/Contra der neuen Bewertungen als Tabelle aus:
 
 ```bash
 docker compose exec -u www-data app bin/console app:bewerten --email=du@example.org --anzahl=10 --zeigen
@@ -131,7 +161,7 @@ Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen
 
 ## Erster Start
 
-Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
+Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin und gilt ohne Bestätigungsmail als bestätigt, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“. Jedes weitere Konto ist erst aktiv, nachdem der Link aus der Bestätigungsmail geöffnet und dort der Knopf „E-Mail-Adresse bestätigen“ gedrückt wurde (48 Stunden gültig; der Abruf des Links allein bestätigt nichts); lokal steht die Mail im Mail-Catcher unter http://localhost:8025 (siehe „Mailversand“). Nie bestätigte Konten löscht der Scheduler täglich, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.
 
 ## Worker und Scheduler
 
@@ -253,7 +283,7 @@ Ohne Server, nur mit rclone auf dem eigenen Rechner: `rclone config` → neues R
 
 ## Produktion
 
-Auf dem Server läuft statt des Dev-Setups das fertige Produktions-Image (Stufe `prod` im `Dockerfile`): Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets stecken im Image, `APP_ENV=prod`, kein eingebundener Projektordner, kein `composer install` beim Start. Die CI baut es bei jedem PR und Push und legt es nach jedem Push auf `main` mit grüner CI in der GitHub Container Registry ab:
+Auf dem Server läuft statt des Dev-Setups das fertige Produktions-Image (Stufe `prod` im `Dockerfile`): Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets stecken im Image, `APP_ENV=prod`, kein eingebundener Projektordner, kein `composer install` beim Start. Es baut auf `debian:trixie-slim` auf und enthält keinen Compiler: PHP samt Erweiterungen kommt fertig gebaut aus der Stufe `base` (offizielles PHP-Image), dazu nur die Laufzeit-Bibliotheken; fehlt eine davon oder lädt ein Modul nicht, bricht schon der Build ab. Die CI baut es bei jedem PR und Push und legt es nach jedem Push auf `main` mit grüner CI in der GitHub Container Registry ab:
 
 - `ghcr.io/sproxs/jobfinder:sha-<kurzer SHA>`: ein Tag pro Commit auf `main`
 - `ghcr.io/sproxs/jobfinder:main`: immer der neueste Stand von `main`
@@ -265,7 +295,8 @@ Das Paket ist privat wie das Repo. Zum Ziehen meldet sich der Server einmal mit 
 | Container | Inhalt |
 |---|---|
 | `caddy` | Reverse-Proxy, holt und erneuert das Zertifikat von Let's Encrypt für `JOBFINDER_DOMAIN`, leitet http auf https um. Einziger Container mit veröffentlichten Ports (80, 443) |
-| `app` | PHP-FPM und Nginx aus dem Produktions-Image |
+| `web` | Nginx aus dem Produktions-Image: liefert die kompilierten Assets aus und reicht PHP-Anfragen an `app` weiter. Bekommt keine Secrets und kein Volume |
+| `app` | php-fpm aus dem Produktions-Image |
 | `worker`, `scheduler` | wie im Dev-Setup, aus demselben Image |
 | `db` | PostgreSQL 18 |
 
@@ -301,11 +332,12 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `APP_SECRET` | Symfony-Secret (Sessions, CSRF) |
 | `POSTGRES_PASSWORD` | Passwort der Datenbank; `POSTGRES_USER` und `POSTGRES_DB` sind optional (Standard `jobfinder`) |
 | `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`); den Tag schreibt `deploy.sh` (siehe „Deployment“), die Statusseite zeigt ihn samt Commit |
+| `JOBFINDER_CADDYFILE_STAND` | schreibt `deploy.sh`, nicht von Hand setzen: Hash des Caddyfiles in `compose.prod.yaml`, steht als Label an `caddy`. Ändert er sich, legt der Deploy `caddy` neu an (siehe „Deployment“) |
 | `CADDY_GLOBAL_OPTIONS` | optionale globale Caddy-Optionen, z. B. `email du@example.org` für Hinweise von Let's Encrypt oder `local_certs` für eine interne CA statt Let's Encrypt (CI) |
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
 | `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL` | Verantwortlicher auf der Seite `/datenschutz`, siehe „Konfiguration“; keine Secrets, aber personenbezogen und deshalb nicht im Repo |
 | `LLM_MODELL`, `LLM_TAGESLIMIT` | LLM für die Bewertung (Modell und Standard-Tageslimit), siehe „Konfiguration“; die API-Keys hinterlegt jeder Jobsuchende selbst |
-| `LLM_KEY_SCHLUESSEL` | Server-Schlüssel für die verschlüsselt gespeicherten API-Keys der Jobsuchenden, siehe „Konfiguration“; ein Secret, das nicht im Backup liegt |
+| `LLM_KEY_SCHLUESSEL` | Server-Schlüssel für die verschlüsselt gespeicherten API-Keys, Lebensläufe und Prioritäten der Jobsuchenden, siehe „Konfiguration“; ein Secret, das nicht im Backup liegt |
 | `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Client-Secret, Passwort und Salt sind Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
 
@@ -320,7 +352,7 @@ docker compose up -d
 docker compose exec -u www-data app bin/console doctrine:migrations:migrate --no-interaction
 ```
 
-`worker` und `scheduler` warten, bis die Datenbank migriert ist. Konsolenbefehle laufen auch hier als `www-data` (sonst gehören neue Cache-Dateien root), die Befehle aus „Konsolenbefehle im Container“ und „Backups“ gelten unverändert. Logs: `docker compose logs -f app worker scheduler caddy`.
+`worker` und `scheduler` warten, bis die Datenbank migriert ist. Konsolenbefehle laufen auch hier als `www-data` (sonst gehören neue Cache-Dateien root), die Befehle aus „Konsolenbefehle im Container“ und „Backups“ gelten unverändert. Logs: `docker compose logs -f app web worker scheduler caddy`.
 
 Das Produktions-Image lokal ausprobieren: `compose.prod.yaml` und ein eigenes `.env.local` in einen leeren Ordner legen (das `.env.local` im Projektordner gehört dem Dev-Setup) und dort starten. Für `localhost` nimmt Caddy von selbst eine interne CA, der Browser warnt also. Der Projektname `jobfinder-prod` trennt Container und Volumes vom Dev-Setup, das ebenfalls `jobfinder` heißt; die Ports 80 und 443 müssen frei sein.
 
@@ -367,12 +399,32 @@ Nach jedem Merge auf `main` rollt der Workflow „Deployment“ (`.github/workfl
 `deploy.sh <tag>` bricht beim ersten Fehler ab, dann ist der Workflow rot:
 
 1. Dump der Datenbank nach `/backups/vor-deploy-<Datum>-<Uhrzeit>.dump` (Volume `backups`, erstellt im Container `db`). Die letzten 3 bleiben. Die wöchentlichen Backups (`jobfinder-*.dump`), ihr Aufräumen und der Drive-Spiegel sehen diese Dateien nicht.
-2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen; es lädt schon während des Dumps im Hintergrund, ein Fehler bricht trotzdem erst hier ab
+2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen; es lädt schon während des Dumps im Hintergrund, ein Fehler bricht trotzdem erst hier ab. Ein Image von vor #157 lehnt das Skript hier ab (siehe „Rollback“)
 3. Migrations mit dem neuen Image (`compose run`), während der alte Stand noch läuft. Scheitert eine, bleibt alles beim alten
-4. `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, `app`, `worker` und `scheduler` neu starten und prüfen, dass sie mit dem neuen Image laufen
-5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen, alle 0,5 s, höchstens 3 Minuten lang
+4. `web` und `app` ohne Unterbrechung wechseln. `web` (Nginx) und `app` (php-fpm) gehören paarweise zusammen; `deploy.sh` zählt bei jedem Deployment einen Stand weiter (`JOBFINDER_STAND` in `.env.local`), und jedes `web` reicht PHP-Anfragen nur an das `app` mit demselben Stand weiter. Ablauf: Caddy auf den laufenden `web`-Container festlegen, ein zweites Paar mit dem neuen Image starten, seinen Healthcheck abwarten (das neue `web` liefert mit dem neuen `app` die Anmeldeseite aus, ohne Caddy; alle 0,5 s, höchstens 3 Minuten), Caddy auf das neue `web` umschalten und die Anmeldeseite über Caddy prüfen, `JOBFINDER_IMAGE_TAG=<tag>` und `JOBFINDER_STAND` in `.env.local` schreiben, die Anfragen am bisherigen `web` zu Ende laufen lassen (höchstens 60 s) und das bisherige Paar beenden. Scheitert der Healthcheck oder die Prüfung über Caddy, bleibt das bisherige Paar aktiv, das neue wird entfernt, und das Skript bricht ab (Rollback); `worker` und `scheduler` laufen dann unverändert weiter. `caddy` läuft bei alledem weiter, außer sein Caddyfile (Abschnitt `configs:` in `compose.prod.yaml`) hat sich geändert: Docker Compose legt einen Container wegen eines geänderten Config-Inhalts allein nicht neu an, er liefe mit dem alten Caddyfile weiter. Deshalb schreibt `deploy.sh` den Hash des Abschnitts als `JOBFINDER_CADDYFILE_STAND` in `.env.local`, `compose.prod.yaml` setzt ihn als Label an `caddy`, und ein geänderter Hash ersetzt den Container zu Beginn von Schritt 4. Nach einer Änderung am Caddyfile von Hand deshalb `deploy.sh <laufender Tag>` aufrufen oder `docker compose up -d --force-recreate caddy`
+5. `worker` und `scheduler` stoppen, erst danach mit dem neuen Image starten (nie zwei gleichzeitig), und prüfen, dass `app`, `web`, `worker` und `scheduler` je einmal mit dem neuen Image laufen. Der Worker schließt beim Stoppen die laufende Message ab und hat dafür 5 Minuten (`stop_grace_period` in `compose.prod.yaml`, `deploy.sh` stoppt mit derselben Frist; PO-Entscheidung vom 12.12.2026, #153). Das Deployment wartet hier so lange, wie die Message braucht; die Seite ist dabei schon gewechselt und erreichbar. Endet der Worker nach 5 Minuten trotzdem hart, warnt das Skript und macht weiter; die Message wird nach einer Stunde erneut zugestellt und läuft dann noch einmal
+6. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen, alle 0,5 s, höchstens 3 Minuten lang
+
+Die Seite bleibt während des Deployments erreichbar (#153, ADR 0004). Zwei Ausnahmen: Ändert sich das Caddyfile in `compose.prod.yaml`, legt Schritt 4 den Container `caddy` neu an, und die Seite ist kurz weg. Und läuft beim Deployment kein Paar aus `web` und `app` zum Stand in `.env.local` (Wartungsfenster, erster Start, Container von vor #153), startet Schritt 4 beide ohne Wechsel. Beides trifft einmal das erste Deployment mit #153 (siehe unten).
+
+Nach einem Deployment heißen die Container `jobfinder-web-2`, `jobfinder-app-2` und so weiter; `docker compose exec app …` und `docker compose logs web` gehen wie bisher über den Namen des Dienstes.
+
+**Migrationen** müssen mit der alten und der neuen Version des Codes funktionieren, denn Schritt 3 läuft, während der alte Stand noch arbeitet (Regel und Beispiele: Konzept § 4.10, „Migrationen“). Was das nicht kann, wird auf mehrere Deployments verteilt (erst erweitern, später aufräumen). Geht auch das nicht, braucht das Deployment ein Wartungsfenster mit Unterbrechung: vor dem Merge des PRs auf dem Server
+
+```bash
+ssh deploy@<server>
+cd /opt/jobfinder
+export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
+docker compose stop app worker scheduler
+```
+
+und danach mergen. Das Deployment migriert dann ohne laufenden alten Stand und startet `app`, `web`, `worker` und `scheduler` mit dem neuen Image.
 
 Die Statusseite zeigt unter „Version“ den laufenden Image-Tag und den Commit, aus dem das Image gebaut wurde (mit Link).
+
+**Erster Deploy nach #153** (Deployment ohne Unterbrechung): Der Workflow kopiert die neue `compose.prod.yaml` und das neue `deploy.sh` auf den Server. Dieses eine Mal ist die Seite noch für einige Sekunden nicht erreichbar: Schritt 4 legt `caddy` neu an (sein Caddyfile nennt den Upstream jetzt über `JOBFINDER_WEB_UPSTREAM`), und `web` und `app` von vor #153 bilden noch kein Paar (ihr `web` spricht jedes `app` unter dem Namen des Dienstes an, auch ein neues vor dessen Healthcheck), deshalb ersetzt das Skript sie ohne Wechsel. Die Zertifikate liegen im Volume `caddy_data` und bleiben. Danach steht `JOBFINDER_STAND=1` in `.env.local`, und jedes weitere Deployment wechselt ohne Unterbrechung. Die CI spielt genau diesen Übergang durch (Start mit der `compose.prod.yaml` von vor #153, dann Deploy mit den neuen Dateien); auf dem Server ist er damit nicht bestätigt. Antwortet die Seite danach nicht: `cd /opt/jobfinder && export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local && docker compose up -d --force-recreate caddy web app` und die Seite erneut abrufen.
+
+**Rollback auf ein Image von vor #153** geht mit dem heutigen `deploy.sh` und der heutigen `compose.prod.yaml`, solange das Image nach #157 gebaut ist: Den Namen seines `app` trägt `compose.prod.yaml` beim Start von `web` in die Nginx-Konfiguration ein, das Image muss dafür nichts mitbringen.
 
 **Secrets in GitHub** (Repository → Settings → Secrets and variables → Actions), erzeugt von `bin/wizard-server.sh` (Stage „Automatisches Deployment“):
 
@@ -397,6 +449,21 @@ ssh deploy@<server>
 
 Migrations laufen dabei nicht zurück. Der ältere Code arbeitet dann mit dem neueren Schema; das geht, solange die Migrationen dazwischen nur hinzufügen.
 
+**Grenze bei #157:** Images von vor #157 starten nginx und php-fpm über Supervisor in einem Container und passen nicht zur heutigen `compose.prod.yaml` mit dem eigenen Container `web`. `deploy.sh` bricht bei so einem Tag im Schritt 2 ab, der laufende Stand bleibt. Wer wirklich so weit zurück muss, nimmt `compose.prod.yaml` und `bin/deploy.sh` aus dem Commit des Images dazu und entfernt den Container `web`:
+
+```bash
+# auf dem eigenen Rechner, im Repo; 1a2b3c4 ist der Commit des Images sha-1a2b3c4
+git show 1a2b3c4:compose.prod.yaml > /tmp/compose.prod.yaml
+git show 1a2b3c4:bin/deploy.sh > /tmp/deploy.sh
+scp /tmp/compose.prod.yaml /tmp/deploy.sh deploy@<server>:/opt/jobfinder/
+ssh deploy@<server>
+chmod +x /opt/jobfinder/deploy.sh
+/opt/jobfinder/deploy.sh sha-1a2b3c4
+cd /opt/jobfinder && docker compose -f compose.prod.yaml --env-file .env.local up -d --remove-orphans   # entfernt web
+```
+
+Das nächste automatische Deployment bringt den heutigen Aufbau zurück. Geübt ist dieser Weg nicht (die CI prüft nur, dass `deploy.sh` ein solches Image ablehnt).
+
 **Mit Datenbank** (eine Migration oder der neue Code hat Daten beschädigt): den Dump einspielen, den `deploy.sh` vor dem fehlerhaften Deployment geschrieben hat, und danach den älteren Tag ausrollen. Alles, was seit diesem Dump dazukam, ist weg.
 
 ```bash
@@ -412,7 +479,7 @@ docker compose exec -u www-data app bin/console app:backup:wiederherstellen vor-
 
 Weil jedes Deployment (auch das Rollback) einen neuen Dump schreibt und nur 3 bleiben, vorher eine Kopie ziehen. Das Wiederherstellen entfernt auch die Tabellen, die eine Migration des fehlerhaften Deployments angelegt hat, denn sie stehen nicht im Dump (Abschnitt „Backups“). `deploy.sh` migriert danach mit dem älteren Image; das Schema aus dem Dump passt zu ihm.
 
-Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start, Deploy, beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag (`.github/ci/deploy-test.sh`).
+Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start im Stand von vor #153 (`.github/ci/vor-153/compose.prod.yaml`), erster Deploy danach mit den neuen Dateien (`caddy` wird neu angelegt, `web` und `app` werden einmal ohne Wechsel ersetzt), Deploy (`caddy` läuft weiter), beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag und bei einem Image von vor #157 (`.github/ci/deploy-test.sh`). Zum Deployment ohne Unterbrechung prüft sie: Während eines Deployments schickt eine Schleife fortlaufend Anfragen an die Anmeldeseite, keine scheitert; das neue Paar aus `web` und `app` startet, bevor das bisherige endet, und `worker` und `scheduler` enden, bevor ihre Nachfolger starten (Ereignisse von Docker); ein Image, dessen `app` die Anmeldeseite nicht liefert, lässt das bisherige Paar aktiv und bricht mit Rollback ab, ohne dass eine Anfrage scheitert; ein überzähliges Paar und ein Deployment ohne laufende `app` gehen gut aus; eine Message, die beim Wechsel noch läuft und länger als 10 s braucht, schließt der Worker ab, bevor er endet (Exit-Code 0, die Message ist danach aus dem Transport gelöscht).
 
 ## Prüfen
 

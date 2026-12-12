@@ -65,7 +65,7 @@ final class TrefferzeileTest extends TestCase
             'begruendung' => $begruendung,
             'pro' => [],
             'contra' => [],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => [],
         ]);
 
