@@ -514,17 +514,36 @@ gesperrt() {
   return 1
 }
 pruefe "die Zeile scheduler_heartbeat ist gesperrt" gesperrt
-# Die Message so, wie der Messenger sie in den Transport schreibt (PhpSerializer)
+# Der Worker wartet auf eine Benachrichtigung von PostgreSQL (pg_notify) und sieht sonst nur einmal
+# pro Minute nach (check_delayed_interval). Er hört zu, sobald er nach einer leeren Abfrage
+# LISTEN "messenger_messages" ausgeführt hat; ab dann hält PostgreSQL jede Benachrichtigung für ihn
+# bereit, auch wenn er sie erst bei der nächsten Abfrage abholt. Davor ginge sie verloren.
+zuhoerend() {
+  local _
+  for _ in $(seq 1 50); do
+    [[ "$(psql_db "SELECT count(*) FROM pg_stat_activity WHERE state = 'idle' AND query LIKE 'LISTEN \"messenger_messages\"%'")" -ge 1 ]] && return 0
+    sleep 0.2
+  done
+  return 1
+}
+pruefe "der Worker hört auf Benachrichtigungen" zuhoerend
+# Die Message so, wie der Messenger sie in den Transport schreibt (PhpSerializer, Doctrine-Transport
+# 7.4): Zeitstempel auf die Sekunde abgeschnitten (PHP formatiert ohne Bruchteil) und genau eine
+# Benachrichtigung in derselben Transaktion wie das Einfügen, wie in Produktion.
+# Ursache von #180: Der Test schrieb früher now(). Die Spalten haben TIMESTAMP(0), PostgreSQL rundet
+# dort ab ,5 auf die nächste Sekunde, available_at lag dann in der Zukunft. Fragte der Worker auf die
+# Benachrichtigung hin noch vor dieser Sekunde nach, fand er nichts, hatte die Benachrichtigung
+# verbraucht und sah erst nach einer Minute wieder nach. Wiederholen: hier now() statt
+# date_trunc('second', now()) einsetzen und kurz vor einer halben Sekunde einfügen (PROGRESS.md, #180).
 nachricht=$(compose exec -T app php -r '
   require "/app/vendor/autoload.php";
   echo addslashes(serialize(new Symfony\Component\Messenger\Envelope(new App\Message\Heartbeat())));
 ')
 message_id=$(psql_db "INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at)
-  VALUES (\$ci\$${nachricht}\$ci\$, '[]', 'default', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id")
+  VALUES (\$ci\$${nachricht}\$ci\$, '[]', 'default', date_trunc('second', now() AT TIME ZONE 'UTC'),
+    date_trunc('second', now() AT TIME ZONE 'UTC')) RETURNING id;
+  SELECT pg_notify('messenger_messages', 'default')")
 pruefe "die Message liegt im Transport" bash -c '[[ "$1" =~ ^[0-9]+$ ]]' _ "$message_id"
-# Der Worker wartet auf eine Benachrichtigung von PostgreSQL und sieht sonst nur einmal pro Minute
-# nach; der Messenger benachrichtigt beim Schreiben genauso (pg_notify mit Tabelle und Queue)
-psql_db "SELECT pg_notify('messenger_messages', 'default')" >/dev/null
 in_arbeit() {
   local _
   for _ in $(seq 1 100); do
