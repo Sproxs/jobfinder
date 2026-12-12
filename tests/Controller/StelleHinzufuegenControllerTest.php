@@ -357,7 +357,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
 
     public function testPerLinkWirdVorausgefuelltUndDerLinkWirdLinkDerAnzeige(): void
     {
-        $this->anmelden('anna@example.org', mitKey: true);
+        $anna = $this->anmelden('anna@example.org', mitKey: true);
 
         $crawler = $this->perLink(self::LINK);
 
@@ -375,7 +375,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
 
         $this->client->submit($crawler->filter('#angaben form')->form());
 
-        $stelle = $this->einzigeStelle();
+        $stelle = $this->einzigeStelle()->fuer($anna);
         self::assertSame('Muster GmbH', $stelle->getFirma());
         self::assertSame(self::LINK, $stelle->getAnzeigen()[0]->getUrl());
         self::assertSame('manuell', $stelle->getAnzeigen()[0]->getQuelle());
