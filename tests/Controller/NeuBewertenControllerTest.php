@@ -57,7 +57,7 @@ final class NeuBewertenControllerTest extends WebTestCase
             'begruendung' => 'Nach dem neuen Lebenslauf weniger passend.',
             'pro' => ['Symfony'],
             'contra' => ['Vor Ort'],
-            'konfidenz' => 'mittel',
+            'datengrundlage' => 'mittel',
             'aus_text' => [],
         ]);
     }
@@ -443,7 +443,7 @@ final class NeuBewertenControllerTest extends WebTestCase
 
     private function bewertungAnlegen(Sichtung $sichtung, int $score, string $amInBerlin): void
     {
-        $antwort = Bewertungsantwort::pruefen(['score' => $score, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+        $antwort = Bewertungsantwort::pruefen(['score' => $score, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => []]);
         $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, self::berlin($amInBerlin)));
         $this->em()->flush();
     }

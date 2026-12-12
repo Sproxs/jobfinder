@@ -131,7 +131,7 @@ final class BewertenCommand extends Command
             if (null !== $ergebnis->bewertung) {
                 $bewertungen[] = $ergebnis->bewertung;
             } elseif (Bewertungsausgang::Fehler === $ergebnis->ausgang) {
-                $fehler[] = \sprintf('Sichtung %d (%s): %s', $sichtung->getId(), $sichtung->getStelle()->getTitel(), $ergebnis->fehler);
+                $fehler[] = \sprintf('Sichtung %d (%s): %s', $sichtung->getId(), $sichtung->getStellenansicht()->getTitel(), $ergebnis->fehler);
                 // Key abgewiesen (jetzt als ungültig markiert) oder nicht mehr nutzbar: Jeder weitere Versuch endete gleich
                 if (\in_array($ergebnis->fehlergrund, [LlmFehlergrund::Zugang, LlmFehlergrund::NichtEingerichtet], true)) {
                     $uebrig = \count($treffer) - $nummer - 1;
@@ -179,7 +179,7 @@ final class BewertenCommand extends Command
     private function tabelle(SymfonyStyle $io, array $bewertungen): void
     {
         $tabelle = $io->createTable();
-        $tabelle->setHeaders(['Sichtung', 'Stelle', 'Score', 'Konfidenz', 'Begründung', 'Pro / Contra']);
+        $tabelle->setHeaders(['Sichtung', 'Stelle', 'Score', 'Datengrundlage', 'Begründung', 'Pro / Contra']);
         $tabelle->setColumnMaxWidth(1, 30);
         $tabelle->setColumnMaxWidth(4, self::BREITE_BEGRUENDUNG);
         $tabelle->setColumnMaxWidth(5, 40);
@@ -188,12 +188,12 @@ final class BewertenCommand extends Command
             if ($nummer > 0) {
                 $tabelle->addRow(new TableSeparator());
             }
-            $stelle = $bewertung->getSichtung()->getStelle();
+            $stelle = $bewertung->getSichtung()->getStellenansicht();
             $tabelle->addRow([
                 (string) $bewertung->getSichtung()->getId(),
                 $stelle->getTitel()."\n".$stelle->getFirma(),
                 (string) $bewertung->getScore(),
-                $bewertung->getKonfidenz()->bezeichnung(),
+                $bewertung->getDatengrundlage()->bezeichnung(),
                 $bewertung->getBegruendung(),
                 implode("\n", array_merge(
                     array_map(static fn (string $pro): string => '+ '.$pro, $bewertung->getPro()),

@@ -12,7 +12,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Einschätzung eines Treffers gegen das Kandidatenprofil (Glossar „Bewertung“, Konzept § 4.6, § 5): Score,
- * Begründung, Pro/Contra, Konfidenz und die Angaben aus dem Anzeigentext, versioniert nach Modell und
+ * Begründung, Pro/Contra, Datengrundlage und die Angaben aus dem Anzeigentext, versioniert nach Modell und
  * Prompt-Version.
  *
  * Eine Bewertung wird nie geändert: Neu bewerten legt eine weitere an, frühere bleiben erhalten. Aktuell ist die
@@ -49,8 +49,8 @@ class Bewertung
     #[ORM\Column(type: Types::JSON)]
     private readonly array $contra;
 
-    #[ORM\Column(length: 10, enumType: Konfidenz::class)]
-    private readonly Konfidenz $konfidenz;
+    #[ORM\Column(length: 10, enumType: Datengrundlage::class)]
+    private readonly Datengrundlage $datengrundlage;
 
     /** @var Gespeichert */
     #[ORM\Column(type: Types::JSON)]
@@ -74,7 +74,7 @@ class Bewertung
         $this->begruendung = $antwort->begruendung;
         $this->pro = $antwort->pro;
         $this->contra = $antwort->contra;
-        $this->konfidenz = $antwort->konfidenz;
+        $this->datengrundlage = $antwort->datengrundlage;
         $this->ausText = $antwort->ausText->zumSpeichern();
         $this->modell = $modell;
         $this->promptVersion = $promptVersion;
@@ -118,9 +118,9 @@ class Bewertung
         return $this->contra;
     }
 
-    public function getKonfidenz(): Konfidenz
+    public function getDatengrundlage(): Datengrundlage
     {
-        return $this->konfidenz;
+        return $this->datengrundlage;
     }
 
     public function getAusText(): AngabenAusText

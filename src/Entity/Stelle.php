@@ -16,6 +16,11 @@ use Doctrine\ORM\Mapping as ORM;
  * ausgeschrieben sein und mehrere Anzeigen haben. Normalisierte Firma, normalisierter Titel und
  * Fingerprint werden bei jeder Änderung von Firma oder Titel neu gesetzt (§ 4.4 Punkt 2).
  * Global, nicht pro Jobsuchendem.
+ *
+ * Manuelle Anzeigen sind privat (ADR 0007, E6; § 4.4): Die Felder und Methoden dieser Klasse beschreiben die Stelle,
+ * wie sie für alle gilt, also nur aus den Anzeigen anderer Quellen; das gilt auch für „nicht mehr ausgeschrieben“
+ * (§ 4.4 Punkt 4, B2), getOrte() und getAnzeigen(). Wie ein bestimmter Jobsuchender die Stelle sieht, mit seinen
+ * eigenen manuellen Anzeigen und deren Angaben, liefert fuer().
  */
 #[ORM\Entity(repositoryClass: StelleRepository::class)]
 #[ORM\Index(name: 'idx_stelle_fingerprint', columns: ['fingerprint'])]
@@ -48,6 +53,14 @@ class Stelle
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $beschreibung = null;
 
+    /**
+     * Seit wann die Stelle ihre Beschreibung hat. Damit bleibt für einen Jobsuchenden die Beschreibung seiner
+     * manuellen Anzeige, wenn er sie schon kannte, bevor die Stelle eine bekam (§ 4.4, siehe fuer()). null = von
+     * Anfang an oder keine Beschreibung.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $beschreibungSeit = null;
+
     /** Von der Quelle angegeben; null = unbekannt (z. B. immer bei der BA) */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $branche = null;
@@ -77,7 +90,11 @@ class Stelle
     #[ORM\Column]
     private \DateTimeImmutable $zuletztGesehen;
 
-    /** Seit wann keine Quelle mehr eine Anzeige zur Stelle liefert; null = noch ausgeschrieben */
+    /**
+     * Seit wann keine andere Quelle als „manuell“ mehr eine Anzeige zur Stelle liefert; null = noch ausgeschrieben.
+     * Eine Stelle, die nur manuelle Anzeigen hat, trägt den Zeitpunkt von Anfang an. Für den Jobsuchenden mit
+     * einer eigenen aktiven manuellen Anzeige ist die Stelle trotzdem ausgeschrieben, siehe fuer().
+     */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $nichtMehrAusgeschriebenSeit = null;
 
@@ -114,35 +131,47 @@ class Stelle
         $this->fingerprint = $normalisierung->fingerprintAusNormalisiert($this->firmaNormalisiert, $this->titelNormalisiert);
     }
 
-    public function ortHinzufuegen(string $label, ?string $plz, ?float $lat, ?float $lon): StellenOrt
+    /**
+     * @param ?Anzeige $aus die manuelle Anzeige, aus der der Ort stammt; er gilt dann nur für den, der sie
+     *                      hinzugefügt hat. null = aus einer anderen Quelle, gilt für alle
+     */
+    public function ortHinzufuegen(string $label, ?string $plz, ?float $lat, ?float $lon, ?Anzeige $aus = null): StellenOrt
     {
-        $ort = new StellenOrt($this, $label, $plz, $lat, $lon);
+        $ort = new StellenOrt($this, $label, $plz, $lat, $lon, $aus);
         $this->orte->add($ort);
 
         return $ort;
     }
 
     /**
-     * Fügt den Ort hinzu, wenn die Stelle ihn noch nicht hat (siehe StellenOrt::istGleicherOrt()).
+     * Fügt den Ort hinzu, wenn die Stelle ihn noch nicht hat (siehe StellenOrt::istGleicherOrt()). Ein Ort aus einer
+     * manuellen Anzeige wird mit den Orten verglichen, die ihr Jobsuchender sieht, jeder andere nur mit den Orten,
+     * die für alle gelten (§ 4.4).
+     *
+     * @param ?Anzeige $aus siehe ortHinzufuegen()
      *
      * @return bool ob der Ort neu war
      */
-    public function ortErgaenzen(string $label, ?string $plz, ?float $lat, ?float $lon): bool
+    public function ortErgaenzen(string $label, ?string $plz, ?float $lat, ?float $lon, ?Anzeige $aus = null): bool
     {
+        $eigentuemer = $aus?->getHinzugefuegtVon();
         foreach ($this->orte as $ort) {
-            if ($ort->istGleicherOrt($label, $plz)) {
+            $sichtbar = null === $ort->getAnzeige() || (null !== $eigentuemer && $ort->darfSehen($eigentuemer));
+            if ($sichtbar && $ort->istGleicherOrt($label, $plz)) {
                 return false;
             }
         }
 
-        $this->ortHinzufuegen($label, $plz, $lat, $lon);
+        $this->ortHinzufuegen($label, $plz, $lat, $lon, $aus);
 
         return true;
     }
 
     /**
-     * Eine Quelle hat eine Anzeige zur Stelle geliefert: zuletzt gesehen setzen, die Stelle
-     * ist (wieder) ausgeschrieben (§ 4.4 Punkt 4).
+     * Eine andere Quelle als „manuell“ hat eine Anzeige zur Stelle geliefert: zuletzt gesehen setzen, die Stelle
+     * ist (wieder) ausgeschrieben (§ 4.4 Punkt 4). Eine manuelle Anzeige ruft das nicht auf: Sie ist privat und
+     * ändert für alle anderen weder „zuletzt gesehen“ (das 90-Tage-Fenster der Zuordnung, § 4.4 Punkt 2) noch
+     * „nicht mehr ausgeschrieben“ (B2).
      */
     public function gesehen(\DateTimeImmutable $am): void
     {
@@ -153,22 +182,124 @@ class Stelle
     }
 
     /**
-     * Keine Quelle liefert mehr eine Anzeige zur Stelle. Ein schon gesetzter Zeitpunkt bleibt stehen.
+     * Keine andere Quelle als „manuell“ liefert mehr eine Anzeige zur Stelle. Ein schon gesetzter Zeitpunkt bleibt
+     * stehen.
      */
     public function alsNichtMehrAusgeschriebenMarkieren(\DateTimeImmutable $am): void
     {
         $this->nichtMehrAusgeschriebenSeit ??= $am;
     }
 
+    /**
+     * Ob die Stelle eine aktive Anzeige einer anderen Quelle als „manuell“ hat. Manuelle Anzeigen zählen nicht: Sie
+     * halten die Stelle nur für den ausgeschrieben, der sie hinzugefügt hat (§ 4.4 Punkt 4, B2).
+     */
     public function hatAktiveAnzeige(): bool
     {
         foreach ($this->anzeigen as $anzeige) {
-            if ($anzeige->istAktiv()) {
+            if (!$anzeige->istManuell() && $anzeige->istAktiv()) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Ob je eine andere Quelle als „manuell“ eine Anzeige zur Stelle geliefert hat, auch eine inzwischen
+     * verschwundene. Erst dann stammen Firma und Titel der Stelle aus einer Anzeige, die alle sehen (§ 4.4).
+     */
+    public function hatAnzeigeAndererQuelle(): bool
+    {
+        foreach ($this->anzeigen as $anzeige) {
+            if (!$anzeige->istManuell()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Die Stelle, wie dieser Jobsuchende sie sieht (Glossar „Stelle“, § 4.4): die Anzeigen anderer Quellen und
+     * seine eigenen manuellen Anzeigen, mit deren Angaben. Es gelten dieselben Regeln wie beim Zuordnen, nur über die
+     * Anzeigen, die er sehen darf, in der Reihenfolge, in der sie zur Stelle kamen:
+     * - Firma und Titel kommen von der ersten Anzeige.
+     * - Die Beschreibung kommt von der ersten Anzeige, die eine hat; die bekannte bleibt. Hat die Stelle ihre erst
+     *   bekommen, nachdem er eine eigene manuelle Anzeige mit Beschreibung hinzugefügt hatte, bleibt für ihn seine.
+     * - Orte: die für alle geltenden und die seiner manuellen Anzeigen, jeder Ort einmal.
+     * - Ausgeschrieben ist die Stelle für ihn auch, solange eine eigene manuelle Anzeige aktiv ist (Punkt 4, B2).
+     * Manuelle Anzeigen tragen weder Branche, Arbeitsmodell, Gehalt noch Vermittlerstelle; die gelten für alle gleich.
+     */
+    public function fuer(Jobsuchender $jobsuchender): Stellenansicht
+    {
+        $sichtbar = [];
+        $eigeneVorher = [];
+        $eigeneNachher = [];
+        $hatAndereQuelle = false;
+        $eigeneAktiv = false;
+        foreach ($this->anzeigen as $anzeige) {
+            if (!$anzeige->istManuell()) {
+                $hatAndereQuelle = true;
+                $sichtbar[] = $anzeige;
+                continue;
+            }
+            if (!$anzeige->gehoert($jobsuchender)) {
+                continue;
+            }
+
+            $sichtbar[] = $anzeige;
+            $eigeneAktiv = $eigeneAktiv || $anzeige->istAktiv();
+            if ($hatAndereQuelle) {
+                $eigeneNachher[] = $anzeige;
+            } else {
+                $eigeneVorher[] = $anzeige;
+            }
+        }
+
+        $erste = $eigeneVorher[0] ?? null;
+        $beschreibung = null;
+        foreach ($eigeneVorher as $anzeige) {
+            $beschreibung ??= $anzeige->getBeschreibung();
+        }
+        foreach ($eigeneNachher as $anzeige) {
+            // Seine Anzeige kam, bevor die Stelle ihre Beschreibung hatte: Für ihn war seine zuerst bekannt.
+            if (null === $this->beschreibung || (null !== $this->beschreibungSeit && $anzeige->getAbgerufenAm() < $this->beschreibungSeit)) {
+                $beschreibung ??= $anzeige->getBeschreibung();
+            }
+        }
+        $beschreibung ??= $this->beschreibung;
+
+        $orte = [];
+        foreach ($this->orte as $ort) {
+            if (!$ort->darfSehen($jobsuchender)) {
+                continue;
+            }
+            foreach ($orte as $vorhanden) {
+                if ($vorhanden->istGleicherOrt($ort->getLabel(), $ort->getPlz())) {
+                    continue 2;
+                }
+            }
+            $orte[] = $ort;
+        }
+
+        return new Stellenansicht(
+            $this,
+            $erste?->getFirma() ?? $this->firma,
+            $erste?->getTitel() ?? $this->titel,
+            $beschreibung,
+            $orte,
+            $sichtbar,
+            $eigeneAktiv ? null : $this->nichtMehrAusgeschriebenSeit,
+        );
+    }
+
+    /**
+     * Die Stelle, wie sie für alle gilt: ohne manuelle Anzeigen und deren Angaben.
+     */
+    public function fuerAlle(): Stellenansicht
+    {
+        return new Stellenansicht($this, $this->firma, $this->titel, $this->beschreibung, $this->getOrte(), $this->getAnzeigen(), $this->nichtMehrAusgeschriebenSeit);
     }
 
     /**
@@ -218,9 +349,18 @@ class Stelle
         return $this->beschreibung;
     }
 
-    public function setBeschreibung(?string $beschreibung): void
+    /**
+     * @param ?\DateTimeImmutable $seit wann die Stelle die Beschreibung bekommen hat; null = von Anfang an
+     */
+    public function setBeschreibung(?string $beschreibung, ?\DateTimeImmutable $seit = null): void
     {
         $this->beschreibung = $beschreibung;
+        $this->beschreibungSeit = null === $beschreibung ? null : $seit;
+    }
+
+    public function getBeschreibungSeit(): ?\DateTimeImmutable
+    {
+        return $this->beschreibungSeit;
     }
 
     public function getBranche(): ?string
@@ -298,49 +438,44 @@ class Stelle
     }
 
     /**
-     * Ob mindestens ein Ort Koordinaten hat; nur dann lässt sich eine Entfernung messen.
-     */
-    public function hatOrtMitKoordinaten(): bool
-    {
-        return $this->orte->exists(static fn (int $schluessel, StellenOrt $ort): bool => $ort->hatKoordinaten());
-    }
-
-    /**
+     * Die Orte, die für alle gelten, also ohne die aus manuellen Anzeigen (siehe fuer()).
+     *
      * @return list<StellenOrt>
      */
     public function getOrte(): array
+    {
+        return array_values($this->orte->filter(static fn (StellenOrt $ort): bool => null === $ort->getAnzeige())->toArray());
+    }
+
+    /**
+     * Die Anzeigen, die alle sehen, also ohne die manuellen (siehe fuer()).
+     *
+     * @return list<Anzeige>
+     */
+    public function getAnzeigen(): array
+    {
+        return array_values($this->anzeigen->filter(static fn (Anzeige $anzeige): bool => !$anzeige->istManuell())->toArray());
+    }
+
+    /**
+     * Alle Orte der Stelle, auch die aus manuellen Anzeigen aller Jobsuchenden. Nur für Wartung und Tests, nie für
+     * eine Ansicht: Was ein Jobsuchender sehen darf, liefert fuer().
+     *
+     * @return list<StellenOrt>
+     */
+    public function alleOrte(): array
     {
         return array_values($this->orte->toArray());
     }
 
     /**
-     * @return list<Anzeige>
-     */
-    public function getAnzeigen(): array
-    {
-        return array_values($this->anzeigen->toArray());
-    }
-
-    /**
-     * Pro Quelle die zuletzt gesehene aktive Anzeige mit Link, in der Reihenfolge, in der die Quellen zur
-     * Stelle kamen (Links in Trefferliste und Sichtungen).
+     * Alle Anzeigen der Stelle, auch die manuellen aller Jobsuchenden. Nur für Wartung und Tests, nie für eine
+     * Ansicht: Was ein Jobsuchender sehen darf, liefert fuer().
      *
      * @return list<Anzeige>
      */
-    public function anzeigenZumVerlinken(): array
+    public function alleAnzeigen(): array
     {
-        $proQuelle = [];
-        foreach ($this->anzeigen as $anzeige) {
-            if (!$anzeige->istAktiv() || null === $anzeige->getUrl()) {
-                continue;
-            }
-
-            $bisher = $proQuelle[$anzeige->getQuelle()] ?? null;
-            if (null === $bisher || $anzeige->getZuletztGesehen() > $bisher->getZuletztGesehen()) {
-                $proQuelle[$anzeige->getQuelle()] = $anzeige;
-            }
-        }
-
-        return array_values($proQuelle);
+        return array_values($this->anzeigen->toArray());
     }
 }

@@ -26,7 +26,10 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 180)]
     private string $email;
 
-    /** Passwort-Hash, nie der Klartext. */
+    /**
+     * Passwort-Hash, nie der Klartext. Leer, solange das Konto unbestätigt ist: Das Passwort der Registrierung
+     * steht bis zum Klick am Bestätigungslink (KontoLink) und gilt erst danach (Konzept § 4.1, B3).
+     */
     #[ORM\Column]
     private string $passwort = '';
 
@@ -35,6 +38,14 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $registriertAm;
+
+    /**
+     * Seit wann das Konto bestätigt ist (Glossar „Bestätigtes Konto“); null = unbestätigt, keine Anmeldung.
+     * Konten von vor der offenen Beta sind per Migration bestätigt, das erste Konto einer Instanz ab der
+     * Registrierung (ADR 0007).
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $bestaetigtAm = null;
 
     /** Wohnort, wie der Jobsuchende ihn eingegeben hat (Ort oder PLZ). */
     #[ORM\Column(length: 255, nullable: true)]
@@ -112,6 +123,24 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function getRegistriertAm(): \DateTimeImmutable
     {
         return $this->registriertAm;
+    }
+
+    public function getBestaetigtAm(): ?\DateTimeImmutable
+    {
+        return $this->bestaetigtAm;
+    }
+
+    public function istBestaetigt(): bool
+    {
+        return null !== $this->bestaetigtAm;
+    }
+
+    /**
+     * Macht das Konto zum bestätigten Konto. Ein früherer Zeitpunkt bleibt stehen.
+     */
+    public function bestaetigen(\DateTimeImmutable $am): void
+    {
+        $this->bestaetigtAm ??= $am;
     }
 
     public function getWohnortLabel(): ?string

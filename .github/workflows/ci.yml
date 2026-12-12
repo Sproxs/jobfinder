@@ -358,20 +358,22 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker compose exec -T -u www-data app composer check
 
-      - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
-        # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
-        # 10 s, nach denen Docker hart beendet (Exit 137). Erst mit SIGTERM, dann nach einem Neustart
-        # mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
+      - name: App, Web, Worker und Scheduler stoppen im laufenden Betrieb sofort
+        # Wie bei einem Deploy (docker compose up ersetzt die Container): worker und scheduler je
+        # höchstens 5 s statt der 10 s, nach denen Docker hart beendet (Exit 137); app (php-fpm) und
+        # web (nginx) haben keinen Supervisor mehr vor sich und enden in unter 1,5 s (#157). Erst mit
+        # SIGTERM, dann nach einem Neustart mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
         run: |
           pruefen() {
-            local dienst=$1 start=$2 id dauer_ms code
+            local dienst=$1 start=$2 id dauer_ms code grenze_ms=5000
+            case "$dienst" in app|web) grenze_ms=1500 ;; esac
             id=$(docker compose ps -a -q "$dienst")
             dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
             code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
-            echo "$dienst (${3}): ${dauer_ms} ms, Exit $code"
-            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+            echo "$dienst (${3}): ${dauer_ms} ms (Grenze ${grenze_ms} ms), Exit $code"
+            test "$dauer_ms" -lt "$grenze_ms" && test "$code" -ne 137
           }
-          for dienst in app worker scheduler; do
+          for dienst in app web worker scheduler; do
             id=$(docker compose ps -q "$dienst")
             test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
             start=$(date +%s%N)
@@ -379,7 +381,7 @@ jobs:
             pruefen "$dienst" "$start" SIGTERM
           done
           seit=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          docker compose start app worker scheduler
+          docker compose start app web worker scheduler
           for dienst in worker scheduler; do
             for i in $(seq 1 120); do
               if docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
@@ -387,14 +389,15 @@ jobs:
             done
             docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
           done
-          # app läuft, sobald php-fpm (9000) und nginx (80) Verbindungen annehmen
-          bereit='exit(@fsockopen("127.0.0.1", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
+          # app und web laufen, sobald php-fpm (app:9000) und nginx (80) Verbindungen annehmen;
+          # geprüft aus web, das app über das Docker-Netz erreicht
+          bereit='exit(@fsockopen("app", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
           for i in $(seq 1 120); do
-            if docker compose exec -T app php -r "$bereit"; then break; fi
+            if docker compose exec -T web php -r "$bereit"; then break; fi
             sleep 0.5
           done
-          docker compose exec -T app php -r "$bereit"
-          for dienst in app worker scheduler; do
+          docker compose exec -T web php -r "$bereit"
+          for dienst in app web worker scheduler; do
             start=$(date +%s%N)
             docker compose stop "$dienst"
             pruefen "$dienst" "$start" "docker compose stop"
@@ -459,7 +462,20 @@ jobs:
             php -m > /tmp/module.txt
             for modul in intl pcntl pdo_pgsql zip; do grep -qx "$modul" /tmp/module.txt; done
             pg_dump --version
+            # Kein Compiler und kein Supervisor (#157): weder die Programme noch ihre Pakete,
+            # auch nicht die Helfer des PHP-Images zum Bauen von Erweiterungen
+            for programm in gcc g++ cc c++ cpp make autoconf phpize php-config docker-php-ext-install supervisord; do
+              if command -v "$programm"; then exit 1; fi
+            done
+            for paket in gcc g++ cpp make autoconf dpkg-dev libc6-dev supervisor; do
+              if dpkg -s "$paket" >/dev/null 2>&1; then exit 1; fi
+            done
+            test ! -e /usr/local/include/php
+            # Ein Prozess pro Container: Standardbefehl ist php-fpm, nginx ist für web dabei
+            php-fpm --test
+            nginx -t
           '
+          test "$(docker image inspect -f '{{json .Config.Cmd}} {{.Config.StopSignal}}' jobfinder:ci)" = '["php-fpm"] SIGQUIT'
           # Größe des Images (unkomprimiert) fürs Protokoll
           docker image inspect -f '{{.Size}}' jobfinder:ci | awk '{ printf "Image: %.0f MB\n", $1 / 1000000 }'
           docker run --rm -u www-data jobfinder:ci bin/console about | tee about.txt
@@ -488,7 +504,7 @@ jobs:
         run: |
           docker compose config --format json > config.json
           test "$(jq -r '.services | to_entries[] | select(.value.ports) | .key' config.json)" = caddy
-          jq -e '[.services[].logging.options."max-size"] | length == 5 and all(. == "10m")' config.json
+          jq -e '[.services[].logging.options."max-size"] | length == 6 and all(. == "10m")' config.json
           test "$(jq '[.services[] | select(.build or .volumes[]?.type == "bind")] | length' config.json)" = 0
 
       - name: Container starten
@@ -516,7 +532,7 @@ jobs:
           grep -q 'Datenschutzerklärung' datenschutz.html
           # Caddy leitet http auf https um
           test "$(curl -sS --resolve "$DOMAIN:80:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "http://$DOMAIN/anmelden")" = "308 https://$DOMAIN/anmelden"
-          # Kompilierte Assets liefert Nginx aus public/assets
+          # Kompilierte Assets liefert Nginx (web) aus public/assets
           asset=$(grep -o '/assets/[^"]*\.css' anmelden.html | head -n 1)
           test -n "$asset"
           https -f -o /dev/null "https://$DOMAIN$asset"
@@ -558,20 +574,22 @@ jobs:
           done
           docker compose exec -T -u www-data app bin/console debug:scheduler | grep 'App\\Message\\Heartbeat'
 
-      - name: App, Worker und Scheduler stoppen im laufenden Betrieb sofort
-        # Wie bei einem Deploy (docker compose up ersetzt die Container): je höchstens 5 s statt der
-        # 10 s, nach denen Docker hart beendet (Exit 137). Erst mit SIGTERM, dann nach einem Neustart
-        # mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
+      - name: App, Web, Worker und Scheduler stoppen im laufenden Betrieb sofort
+        # Wie bei einem Deploy (docker compose up ersetzt die Container): worker und scheduler je
+        # höchstens 5 s statt der 10 s, nach denen Docker hart beendet (Exit 137); app (php-fpm) und
+        # web (nginx) haben keinen Supervisor mehr vor sich und enden in unter 1,5 s (#157). Erst mit
+        # SIGTERM, dann nach einem Neustart mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
         run: |
           pruefen() {
-            local dienst=$1 start=$2 id dauer_ms code
+            local dienst=$1 start=$2 id dauer_ms code grenze_ms=5000
+            case "$dienst" in app|web) grenze_ms=1500 ;; esac
             id=$(docker compose ps -a -q "$dienst")
             dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
             code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
-            echo "$dienst (${3}): ${dauer_ms} ms, Exit $code"
-            test "$dauer_ms" -lt 5000 && test "$code" -ne 137
+            echo "$dienst (${3}): ${dauer_ms} ms (Grenze ${grenze_ms} ms), Exit $code"
+            test "$dauer_ms" -lt "$grenze_ms" && test "$code" -ne 137
           }
-          for dienst in app worker scheduler; do
+          for dienst in app web worker scheduler; do
             id=$(docker compose ps -q "$dienst")
             test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
             start=$(date +%s%N)
@@ -579,7 +597,7 @@ jobs:
             pruefen "$dienst" "$start" SIGTERM
           done
           seit=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          docker compose start app worker scheduler
+          docker compose start app web worker scheduler
           for dienst in worker scheduler; do
             for i in $(seq 1 120); do
               if docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'; then break; fi
@@ -587,29 +605,32 @@ jobs:
             done
             docker compose logs --since "$seit" --no-log-prefix "$dienst" | grep -q 'Consuming messages from transport'
           done
-          # app läuft, sobald php-fpm (9000) und nginx (80) Verbindungen annehmen
-          bereit='exit(@fsockopen("127.0.0.1", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
+          # app und web laufen, sobald php-fpm (app:9000) und nginx (80) Verbindungen annehmen;
+          # geprüft aus web, das app über das Docker-Netz erreicht
+          bereit='exit(@fsockopen("app", 9000) && @fsockopen("127.0.0.1", 80) ? 0 : 1);'
           for i in $(seq 1 120); do
-            if docker compose exec -T app php -r "$bereit"; then break; fi
+            if docker compose exec -T web php -r "$bereit"; then break; fi
             sleep 0.5
           done
-          docker compose exec -T app php -r "$bereit"
-          for dienst in app worker scheduler; do
+          docker compose exec -T web php -r "$bereit"
+          for dienst in app web worker scheduler; do
             start=$(date +%s%N)
             docker compose stop "$dienst"
             pruefen "$dienst" "$start" "docker compose stop"
           done
 
-      - name: App, Worker und Scheduler stoppen auch direkt nach dem Start sofort
-        # In der ersten Sekunde nach dem Start ging das Signal früher verloren: bei app, solange Supervisor
-        # noch keine Handler hat oder php-fpm und nginx gerade startet (stopwaitsecs in
-        # docker/supervisor/supervisord.conf), bei worker und scheduler, bevor PHP seine Handler setzt
-        # (init: true in compose.prod.yaml). Je Dienst sofort (bevor Supervisor bzw. PHP Handler hat) mit
-        # SIGTERM und mit dem STOPSIGNAL (SIGQUIT), dazu nach 0,3 s mit SIGTERM und nach 0,6 s mit SIGQUIT
-        # (Supervisor startet gerade die Programme); die drei Dienste parallel. Je höchstens 5 s, nicht Exit 137.
+      - name: App, Web, Worker und Scheduler stoppen auch direkt nach dem Start sofort
+        # In der ersten Sekunde nach dem Start ging das Signal früher verloren: bei worker und scheduler,
+        # bevor PHP seine Handler setzt (init: true in compose.prod.yaml), bei app, solange Supervisor
+        # php-fpm und nginx gerade startete (2–3 s). Seit #157 gibt es keinen Supervisor mehr: php-fpm (app)
+        # und nginx (web) sind der einzige Prozess hinter docker-init und enden auf das Signal selbst.
+        # Je Dienst sofort (bevor der Prozess eigene Handler hat) mit SIGTERM und mit dem STOPSIGNAL
+        # (SIGQUIT), dazu nach 0,3 s mit SIGTERM und nach 0,6 s mit SIGQUIT; die vier Dienste parallel.
+        # app und web je unter 1,5 s (gemessen höchstens 0,8 s, „deutlich unter 2 s“ laut #157), worker und scheduler je höchstens 5 s, nie Exit 137.
         run: |
           frueh_stoppen() {
-            local dienst=$1 id punkt warten signal start dauer_ms code fehler=0
+            local dienst=$1 id punkt warten signal start dauer_ms code fehler=0 grenze_ms=5000
+            case "$dienst" in app|web) grenze_ms=1500 ;; esac
             id=$(docker compose ps -a -q "$dienst")
             for punkt in 0:SIGTERM 0:SIGQUIT 0.3:SIGTERM 0.6:SIGQUIT; do
               warten=${punkt%%:*}
@@ -620,13 +641,13 @@ jobs:
               docker stop --signal "$signal" "$id" > /dev/null
               dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
               code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
-              echo "$dienst ($signal ${warten} s nach dem Start): ${dauer_ms} ms, Exit $code"
-              if [ "$dauer_ms" -ge 5000 ] || [ "$code" -eq 137 ]; then fehler=1; fi
+              echo "$dienst ($signal ${warten} s nach dem Start): ${dauer_ms} ms (Grenze ${grenze_ms} ms), Exit $code"
+              if [ "$dauer_ms" -ge "$grenze_ms" ] || [ "$code" -eq 137 ]; then fehler=1; fi
             done
             return "$fehler"
           }
           pids=()
-          for dienst in app worker scheduler; do
+          for dienst in app web worker scheduler; do
             frueh_stoppen "$dienst" &
             pids+=("$!")
           done
@@ -699,9 +720,11 @@ jobs:
           cache-from: type=gha,scope=prod
 
       - name: bin/deploy.sh durchspielen
-        # Wie auf dem Server, nur ohne SSH: erster Start, Deploy ohne Unterbrechung (Anfragen in einer
-        # Schleife, keine scheitert; worker und scheduler nie doppelt), Rollback bei gescheitertem
-        # Healthcheck, Rollback ohne und mit Datenbank, die letzten 3 Dumps, Abbruch bei einem Fehler
+        # Wie auf dem Server, nur ohne SSH: Start im Stand von vor #153, erster Deploy danach
+        # (caddy wird neu angelegt, web und app werden einmal ohne Wechsel ersetzt), Deploy ohne
+        # Unterbrechung (Anfragen in einer Schleife, keine scheitert; worker und scheduler nie
+        # doppelt), Rollback bei gescheitertem Healthcheck, eine laufende Message beim Wechsel,
+        # Rollback ohne und mit Datenbank, die letzten 3 Dumps, Abbruch bei einem Fehler
         # (.github/ci/deploy-test.sh)
         run: .github/ci/deploy-test.sh
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Bewertung;
 
 use App\Entity\Arbeitsmodell;
-use App\Entity\Konfidenz;
+use App\Entity\Datengrundlage;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Bewertung\UngueltigeBewertungsantwort;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,7 +21,7 @@ final class BewertungsantwortTest extends TestCase
         self::assertSame('Symfony-Erfahrung direkt gefragt, hybrid.', $antwort->begruendung);
         self::assertSame(['Symfony', 'Hybrid'], $antwort->pro);
         self::assertSame(['5 Jahre Erfahrung gefordert'], $antwort->contra);
-        self::assertSame(Konfidenz::Hoch, $antwort->konfidenz);
+        self::assertSame(Datengrundlage::Gut, $antwort->datengrundlage);
         self::assertSame(55000, $antwort->ausText->gehaltMin);
         self::assertSame(65000, $antwort->ausText->gehaltMax);
         self::assertSame(Arbeitsmodell::Hybrid, $antwort->ausText->arbeitsmodell);
@@ -64,10 +64,10 @@ final class BewertungsantwortTest extends TestCase
         self::assertSame(100, Bewertungsantwort::pruefen(self::gueltig(['score' => 100]))->score);
     }
 
-    public function testJedeKonfidenzAusDerListe(): void
+    public function testJedeDatengrundlageAusDerListe(): void
     {
-        foreach (['niedrig' => Konfidenz::Niedrig, 'mittel' => Konfidenz::Mittel, 'hoch' => Konfidenz::Hoch] as $wert => $konfidenz) {
-            self::assertSame($konfidenz, Bewertungsantwort::pruefen(self::gueltig(['konfidenz' => $wert]))->konfidenz);
+        foreach (['duenn' => Datengrundlage::Duenn, 'mittel' => Datengrundlage::Mittel, 'gut' => Datengrundlage::Gut] as $wert => $datengrundlage) {
+            self::assertSame($datengrundlage, Bewertungsantwort::pruefen(self::gueltig(['datengrundlage' => $wert]))->datengrundlage);
         }
     }
 
@@ -129,9 +129,14 @@ final class BewertungsantwortTest extends TestCase
         yield 'Pro keine Liste' => [self::gueltig(['pro' => 'Symfony']), 'pro'];
         yield 'Pro mit Zahl' => [self::gueltig(['pro' => ['Symfony', 3]]), 'pro'];
         yield 'Contra als Objekt' => [self::gueltig(['contra' => ['a' => 'b']]), 'contra'];
-        yield 'Konfidenz fehlt' => [$ohne('konfidenz'), 'konfidenz'];
-        yield 'Konfidenz nicht in der Liste' => [self::gueltig(['konfidenz' => 'sehr hoch']), 'konfidenz'];
-        yield 'Konfidenz groß geschrieben' => [self::gueltig(['konfidenz' => 'Hoch']), 'konfidenz'];
+        yield 'Datengrundlage fehlt' => [$ohne('datengrundlage'), 'datengrundlage fehlt oder ist nicht gut, mittel oder duenn'];
+        yield 'Datengrundlage nicht in der Liste' => [self::gueltig(['datengrundlage' => 'sehr gut']), 'datengrundlage'];
+        yield 'Datengrundlage groß geschrieben' => [self::gueltig(['datengrundlage' => 'Gut']), 'datengrundlage'];
+        yield 'Datengrundlage mit Umlaut' => [self::gueltig(['datengrundlage' => 'dünn']), 'datengrundlage'];
+        yield 'Datengrundlage mit altem Wert hoch' => [self::gueltig(['datengrundlage' => 'hoch']), 'datengrundlage'];
+        yield 'Datengrundlage mit altem Wert niedrig' => [self::gueltig(['datengrundlage' => 'niedrig']), 'datengrundlage'];
+        yield 'altes Feld konfidenz zusätzlich' => [self::gueltig(['konfidenz' => 'hoch']), 'unbekanntes Feld konfidenz'];
+        yield 'altes Feld konfidenz statt datengrundlage' => [[...$ohne('datengrundlage'), 'konfidenz' => 'hoch'], 'unbekanntes Feld konfidenz'];
         yield 'Angaben aus dem Text als Liste' => [self::gueltig(['aus_text' => ['hybrid']]), 'aus_text'];
         yield 'Angaben aus dem Text als Text' => [self::gueltig(['aus_text' => 'hybrid']), 'aus_text'];
         yield 'Gehalt als Text' => [self::gueltig(['aus_text' => ['gehalt_min' => '55000']]), 'gehalt_min'];
@@ -165,8 +170,9 @@ final class BewertungsantwortTest extends TestCase
 
         self::assertSame('object', $schema['type']);
         self::assertSame(['additionalProperties' => false], array_intersect_key($schema, ['additionalProperties' => true]));
-        self::assertSame(['score', 'begruendung', 'pro', 'contra', 'konfidenz', 'aus_text'], $schema['required']);
-        self::assertSame(['niedrig', 'mittel', 'hoch'], $schema['properties']['konfidenz']['enum']);
+        self::assertSame(['score', 'begruendung', 'pro', 'contra', 'datengrundlage', 'aus_text'], $schema['required']);
+        self::assertSame(['gut', 'mittel', 'duenn'], $schema['properties']['datengrundlage']['enum']);
+        self::assertArrayNotHasKey('konfidenz', $schema['properties']);
         self::assertSame(array_map(static fn (Arbeitsmodell $a): string => $a->value, Arbeitsmodell::cases()), $schema['properties']['aus_text']['properties']['arbeitsmodell']['enum']);
         self::assertSame(['gehalt_min', 'gehalt_max', 'arbeitsmodell', 'tech_stack', 'seniority'], array_keys($schema['properties']['aus_text']['properties']));
         self::assertArrayNotHasKey('required', $schema['properties']['aus_text']);
@@ -186,7 +192,7 @@ final class BewertungsantwortTest extends TestCase
             'begruendung' => 'Symfony-Erfahrung direkt gefragt, hybrid.',
             'pro' => ['Symfony', 'Hybrid'],
             'contra' => ['5 Jahre Erfahrung gefordert'],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => [
                 'gehalt_min' => 55000,
                 'gehalt_max' => 65000,

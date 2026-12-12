@@ -10,24 +10,33 @@
 # Rollback auf einen früheren Stand: dasselbe mit einem älteren Tag (README, „Deployment“).
 # Migrations laufen dabei nicht zurück; dafür gibt es den Dump vor dem Deploy.
 #
-# Ohne Unterbrechung (#153, ADR 0004): Der neue app-Container startet neben dem alten. Caddy leitet
-# erst an ihn weiter, wenn er die Anmeldeseite ausliefert; danach endet der alte. Migrations laufen
-# vorher, während der alte Stand noch arbeitet, und müssen deshalb mit dem alten und dem neuen Stand
-# funktionieren (Konzept § 4.10). worker und scheduler laufen nie doppelt: erst stoppen, dann starten.
+# Ohne Unterbrechung (#153, ADR 0004): Ein neues Paar aus web (nginx) und app (php-fpm) startet neben
+# dem bisherigen. Caddy leitet erst an das neue web weiter, wenn es zusammen mit dem neuen app die
+# Anmeldeseite ausliefert; danach endet das bisherige Paar. Migrations laufen vorher, während der
+# alte Stand noch arbeitet, und müssen deshalb mit dem alten und dem neuen Stand funktionieren
+# (Konzept § 4.10). worker und scheduler laufen nie doppelt: erst stoppen, dann starten.
 #
 # Schritte, jeder bricht bei einem Fehler ab (Exit-Code ≠ 0):
 #   1. Dump der Datenbank nach /backups/vor-deploy-<Datum>-<Uhrzeit>.dump (Volume backups),
 #      die letzten 3 bleiben. Die wöchentlichen Backups und der Drive-Spiegel sehen nur
 #      jobfinder-*.dump und bleiben davon unberührt.
-#   2. Image <image>:<tag> ziehen (lädt schon während des Dumps im Hintergrund)
+#   2. Image <image>:<tag> ziehen (lädt schon während des Dumps im Hintergrund); ein Image von
+#      vor #157 (nginx und php-fpm über Supervisor in einem Container) lehnt das Skript hier ab
 #   3. Migrations mit dem neuen Image
-#   4. app wechseln: Caddy auf den laufenden app-Container festlegen, einen zweiten mit dem neuen
-#      Image starten, dessen Healthcheck abwarten (Anmeldeseite direkt im Container, alle 0,5 s,
-#      höchstens 3 Minuten), Caddy auf den neuen umschalten, über Caddy prüfen, Tag in .env.local
-#      schreiben (JOBFINDER_IMAGE_TAG), den alten beenden. Scheitert der Healthcheck oder die
-#      Prüfung über Caddy, bleibt der alte aktiv, der neue wird entfernt (Rollback), Abbruch.
-#      Läuft kein app-Container (Wartungsfenster, erster Start), startet app ohne Wechsel.
-#   5. worker und scheduler stoppen, dann mit dem neuen Image starten
+#   4. web und app wechseln: caddy neu anlegen, falls sich sein Caddyfile in compose.prod.yaml
+#      geändert hat (JOBFINDER_CADDYFILE_STAND; nur dann kurze Unterbrechung). Caddy auf den
+#      laufenden web-Container festlegen, ein zweites Paar aus web und app mit dem neuen Image
+#      starten (das neue web kennt nur das neue app, das bisherige nur das bisherige:
+#      JOBFINDER_STAND), dessen Healthcheck abwarten (Anmeldeseite direkt im neuen web, alle 0,5 s,
+#      höchstens 3 Minuten), Caddy auf das neue web umschalten, über Caddy prüfen, Tag und Stand in
+#      .env.local schreiben (JOBFINDER_IMAGE_TAG, JOBFINDER_STAND), das bisherige Paar beenden.
+#      Scheitert der Healthcheck oder die Prüfung über Caddy, bleibt das bisherige Paar aktiv, das
+#      neue wird entfernt (Rollback), Abbruch.
+#      Läuft kein Paar aus web und app zum Stand in .env.local (Wartungsfenster, erster Start,
+#      Container von vor #153), starten beide ohne Wechsel, also mit kurzer Unterbrechung.
+#   5. worker und scheduler stoppen, dann mit dem neuen Image starten. Der Worker bekommt
+#      5 Minuten, um die laufende Message abzuschließen (PO-Entscheidung vom 12.12.2026, #153);
+#      endet er trotzdem hart, warnt das Skript und macht weiter.
 #   6. https://<JOBFINDER_DOMAIN>/anmelden prüfen (über 127.0.0.1, ohne Umweg über DNS),
 #      alle 0,5 s, höchstens 3 Minuten lang
 #
@@ -40,10 +49,16 @@ APP_DIR="${JOBFINDER_DIR:-/opt/jobfinder}"
 ENV_DATEI=.env.local
 DUMPS_BEHALTEN=3
 HEALTH_FRIST="${DEPLOY_HEALTH_FRIST:-180}"
-# So lange dürfen Anfragen, die beim Umschalten noch am alten app-Container laufen, zu Ende laufen
+# So lange dürfen Anfragen, die beim Umschalten noch am bisherigen web-Container laufen, zu Ende laufen
 AUSLAUF_FRIST=60
-# Im Container caddy; den Upstream setzt {$JOBFINDER_APP_UPSTREAM:app:80} (compose.prod.yaml)
+# So lange darf der Worker beim Stoppen die laufende Message abschließen, bevor Docker ihn hart
+# beendet (wie stop_grace_period in compose.prod.yaml; hier noch einmal, weil ein Container, den
+# eine compose.prod.yaml von vor #153 angelegt hat, die Frist nicht kennt)
+STOPP_FRIST=300
+# Im Container caddy; den Upstream setzt {$JOBFINDER_WEB_UPSTREAM:web:80} (compose.prod.yaml)
 CADDYFILE=/etc/caddy/Caddyfile
+# Label an web und app mit dem Wert von JOBFINDER_STAND, mit dem sie angelegt wurden
+STAND_LABEL=de.jobfinder.stand
 STANDARD_IMAGE=ghcr.io/sproxs/jobfinder
 
 AKTUELLER_SCHRITT="Vorbereitung"
@@ -62,14 +77,15 @@ abbruch() {
     kill "$PULL_PID" 2>/dev/null || true
   fi
   rm -f "${PULL_LOG:-}"
-  # Rollback in Schritt 4: Caddy zurück auf den alten app-Container, den neuen entfernen
+  # Rollback in Schritt 4: Caddy zurück auf den bisherigen web-Container, das neue Paar entfernen
   if [[ -n "${ROLLBACK_ALT:-}" ]]; then
     caddy_upstream "$ROLLBACK_ALT" || true
-    if [[ -n "${ROLLBACK_NEU:-}" ]]; then
-      docker rm -f "$ROLLBACK_NEU" >/dev/null 2>&1 || true
-    fi
+    local neu
+    for neu in "${ROLLBACK_NEU[@]}"; do
+      docker rm -f "$neu" >/dev/null 2>&1 || true
+    done
     caddy_upstream || true
-    printf '\n  Rollback: Der bisherige app-Container %s bleibt aktiv, der neue ist entfernt.\n' "$ROLLBACK_ALT" >&2
+    printf '\n  Rollback: Das bisherige Paar aus web und app (%s) bleibt aktiv, das neue ist entfernt.\n' "$ROLLBACK_ALT" >&2
   fi
   printf '\n✗ Deployment abgebrochen im Schritt „%s“ (Exit-Code %s).\n' "$AKTUELLER_SCHRITT" "$code" >&2
   printf '  Bis einschließlich Schritt 4 läuft der vorherige Stand weiter (Schritt 3 hat die Datenbank\n' >&2
@@ -105,9 +121,9 @@ caddy_admin() {
   return 1
 }
 
-# Legt fest, an welche app-Container Caddy weiterleitet: Namen der Container, der erste bekommt
+# Legt fest, an welche web-Container Caddy weiterleitet: Namen der Container, der erste bekommt
 # alle neuen Anfragen (lb_policy first), weitere stehen nur noch in der Konfiguration, damit Caddy
-# ihre laufenden Anfragen weiter zählt. Ohne Namen: alle app-Container über den Namen des Dienstes
+# ihre laufenden Anfragen weiter zählt. Ohne Namen: alle web-Container über den Namen des Dienstes
 # (Normalzustand, wie nach einem Neustart von Caddy). caddy reload liest das Caddyfile mit der
 # Umgebung dieses Aufrufs und tauscht die Konfiguration im laufenden Caddy, ohne Verbindungen zu
 # trennen; laufende Anfragen laufen dabei weiter.
@@ -116,26 +132,28 @@ caddy_upstream() {
   for name in "$@"; do
     ziel+="${ziel:+ }$name:80"
   done
-  if ! ausgabe=$(compose exec -T ${ziel:+-e "JOBFINDER_APP_UPSTREAM=$ziel"} caddy \
+  if ! ausgabe=$(compose exec -T ${ziel:+-e "JOBFINDER_WEB_UPSTREAM=$ziel"} caddy \
     caddy reload --config "$CADDYFILE" --adapter caddyfile 2>&1); then
     printf '%s\n' "$ausgabe" >&2
     return 1
   fi
   # Wirkt nur, wenn der laufende Caddy das Caddyfile mit dem Platzhalter hat: nachlesen statt annehmen
   ausgabe=$(caddy_admin /config/) || return 1
-  grep -q "\"upstreams\":\[{\"dial\":\"${1:-app}:80\"}" <<<"$ausgabe"
+  grep -q "\"upstreams\":\[{\"dial\":\"${1:-web}:80\"}" <<<"$ausgabe"
 }
 
-# Hat Caddy keine laufende Anfrage mehr an den app-Container $1? (Admin-API von Caddy im Container)
+# Hat Caddy keine laufende Anfrage mehr an den web-Container $1? (Admin-API von Caddy im Container)
 ohne_laufende_anfragen() {
   local ausgabe
   ausgabe=$(caddy_admin /reverse_proxy/upstreams) || return 1
   grep -q "\"address\":\"$1:80\",\"num_requests\":0[,}]" <<<"$ausgabe"
 }
 
-# Healthcheck eines app-Containers: Liefert er selbst (Nginx und PHP-FPM, ohne Caddy) die Anmeldeseite?
-# Mit PHP statt curl, das Image braucht dafür kein weiteres Werkzeug. Die Seite liest die Datenbank.
-app_gesund() {
+# Healthcheck eines Paars: Liefert der web-Container $1 (ohne Caddy) zusammen mit seinem app die
+# Anmeldeseite? web erreicht nur das app mit demselben JOBFINDER_STAND (compose.prod.yaml). Mit PHP
+# statt curl, das Image braucht dafür kein weiteres Werkzeug (web läuft mit demselben Image wie
+# app). Die Seite liest die Datenbank.
+web_gesund() {
   # shellcheck disable=SC2016
   docker exec "$1" php -r '
     $kontext = stream_context_create(["http" => [
@@ -147,12 +165,14 @@ app_gesund() {
   ' "$DOMAIN" >/dev/null 2>&1
 }
 
-# Wartet bis zu $2 Sekunden, alle 0,5 s, bis der app-Container $1 gesund ist
-auf_app_warten() {
-  local frist=$((SECONDS + $2))
+# Wartet bis zu $3 Sekunden, alle 0,5 s, bis das Paar aus web-Container $1 und app-Container $2
+# gesund ist
+auf_paar_warten() {
+  local frist=$((SECONDS + $3))
   while (( SECONDS < frist )); do
     [[ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == true ]] || return 1
-    if app_gesund "$1"; then
+    [[ "$(docker inspect -f '{{.State.Running}}' "$2" 2>/dev/null)" == true ]] || return 1
+    if web_gesund "$1"; then
       return 0
     fi
     sleep 0.5
@@ -187,6 +207,31 @@ container_name() {
   local name
   name=$(docker inspect -f '{{.Name}}' "$1")
   printf '%s' "${name#/}"
+}
+
+# ID des laufenden Containers von Dienst $1, der mit JOBFINDER_STAND=$2 angelegt wurde; leer, wenn
+# es keinen gibt (auch bei Containern von vor #153, die das Label nicht tragen)
+container_zum_stand() {
+  local id
+  while read -r id; do
+    if [[ -n "$id" && "$(docker inspect -f "{{index .Config.Labels \"$STAND_LABEL\"}}" "$id")" == "$2" ]]; then
+      printf '%s' "$id"
+      return 0
+    fi
+  done < <(compose ps -q --status running "$1")
+  return 0
+}
+
+# Die ID des Containers von Dienst $1, der nicht $2 ist (auch ein gestoppter); leer, wenn es keinen gibt
+anderer_container() {
+  local id
+  while read -r id; do
+    if [[ -n "$id" && "$id" != "$2" ]]; then
+      printf '%s' "$id"
+      return 0
+    fi
+  done < <(compose ps -a -q "$1")
+  return 0
 }
 
 # Wert aus .env.local (letzte Zeile gewinnt, wie bei Compose); leer, wenn nicht gesetzt
@@ -243,7 +288,7 @@ PULL_LOG=$(mktemp)
 # Ohne die ERR-Falle und mit exec: Einen Fehler meldet Schritt 2, und PULL_PID ist docker selbst.
 (
   trap - ERR
-  JOBFINDER_IMAGE_TAG="$TAG" exec docker compose pull --quiet app worker scheduler
+  JOBFINDER_IMAGE_TAG="$TAG" exec docker compose pull --quiet app web worker scheduler
 ) >"$PULL_LOG" 2>&1 &
 PULL_PID=$!
 
@@ -278,6 +323,13 @@ if (( pull_code != 0 )); then
 fi
 rm -f "$PULL_LOG"
 (( pull_code == 0 )) || fehler "$IMAGE:$TAG ließ sich nicht ziehen (Exit-Code $pull_code, Ausgabe oben)."
+# Images von vor #157 starten nginx und php-fpm über Supervisor in einem Container. Zu dieser
+# compose.prod.yaml mit dem eigenen Dienst web passen sie nicht (web fände dort kein php-fpm):
+# abbrechen, solange der laufende Stand noch unberührt ist.
+standardbefehl=$(docker image inspect -f '{{json .Config.Cmd}}' "$IMAGE:$TAG")
+if [[ "$standardbefehl" == *supervisord* ]]; then
+  fehler "$IMAGE:$TAG ist ein Stand von vor #157 (Supervisor) und passt nicht zu dieser compose.prod.yaml (README, Abschnitt Rollback)."
+fi
 ok "$IMAGE:$TAG"
 
 # ── 3 ──────────────────────────────────────────────────────────────────────
@@ -289,104 +341,150 @@ JOBFINDER_IMAGE_TAG="$TAG" compose run --rm --no-deps -T -u www-data app \
 ok "Datenbank auf dem Stand von $TAG"
 
 # ── 4 ──────────────────────────────────────────────────────────────────────
-schritt "4/6 app wechseln"
-# Ein geändertes Caddyfile übernimmt Compose nur, wenn sich der Dienst caddy ändert (Label
-# jobfinder.caddyfile in compose.prod.yaml); sonst ändert dieser Aufruf nichts.
+schritt "4/6 web und app wechseln"
+# Compose legt einen Container nicht neu an, wenn sich nur der Inhalt einer Config (configs: …
+# content:) ändert: caddy liefe mit dem alten Caddyfile weiter. Deshalb steht der Hash des Abschnitts
+# „configs:“ als Label an caddy (compose.prod.yaml); ändert er sich, ersetzt das up unten caddy
+# (kurze Unterbrechung, nur bei einer solchen Änderung). In .env.local statt nur in der Umgebung,
+# damit ein docker compose up von Hand caddy nicht ersetzt. Sonst ändert das up nichts.
+caddyfile=$(awk '/^configs:/ { drin = 1; print; next } /^[^ #]/ { drin = 0 } drin' compose.prod.yaml)
+[[ -n "$caddyfile" ]] || fehler "Abschnitt configs: fehlt in $APP_DIR/compose.prod.yaml."
+caddyfile_stand=$(sha256sum <<<"$caddyfile")
+caddyfile_stand="${caddyfile_stand:0:16}"
+if [[ "$(env_wert JOBFINDER_CADDYFILE_STAND)" != "$caddyfile_stand" ]]; then
+  env_setzen JOBFINDER_CADDYFILE_STAND "$caddyfile_stand"
+  ok "Caddyfile geändert: caddy wird neu angelegt (JOBFINDER_CADDYFILE_STAND=$caddyfile_stand)"
+fi
 compose up -d --no-deps --wait --wait-timeout 120 caddy
-# Reste eines hart abgebrochenen Deployments: gestoppte app-Container würde --no-recreate unten
-# mit dem alten Image wieder starten
-compose rm -f app >/dev/null 2>&1
-mapfile -t laufende < <(compose ps -q --status running app)
 
-if (( ${#laufende[@]} == 0 )); then
-  # Nichts, was weiterlaufen könnte (Wartungsfenster, erster Start): app einfach starten
-  JOBFINDER_IMAGE_TAG="$TAG" compose up -d --no-deps --wait --wait-timeout 300 app
-  NEU=$(compose ps -q --status running app)
-  if ! auf_app_warten "$NEU" "$HEALTH_FRIST"; then
-    docker logs --tail 30 "$NEU" >&2 || true
-    fehler "Der app-Container liefert die Anmeldeseite nach $HEALTH_FRIST s nicht (Logs oben)."
+# web und app gehören paarweise zusammen: web erreicht nur das app, das mit demselben
+# JOBFINDER_STAND angelegt wurde (Alias app-stand-<n>, compose.prod.yaml). Das neue Paar bekommt
+# den nächsten Stand; ohne Eintrag in .env.local gilt 0 wie in compose.prod.yaml.
+STAND_ALT=$(env_wert JOBFINDER_STAND)
+STAND_ALT="${STAND_ALT:-0}"
+if [[ "$STAND_ALT" =~ ^[0-9]+$ ]]; then
+  STAND_NEU=$((10#$STAND_ALT + 1))
+else
+  STAND_NEU=1
+fi
+# Reste eines hart abgebrochenen Deployments: gestoppte Container von web und app würde
+# --no-recreate unten mit dem alten Image wieder starten
+compose rm -f app web >/dev/null 2>&1
+ALT_WEB=$(container_zum_stand web "$STAND_ALT")
+ALT_APP=$(container_zum_stand app "$STAND_ALT")
+
+if [[ -z "$ALT_WEB" || -z "$ALT_APP" ]]; then
+  # Kein laufendes Paar zum Stand in .env.local (Wartungsfenster, erster Start, Container von vor
+  # #153, deren web jedes app unter dem Namen des Dienstes anspricht): Hier gibt es nichts, was
+  # sauber weiterlaufen könnte. Compose ersetzt, was da ist, und startet beide mit dem neuen Image.
+  JOBFINDER_IMAGE_TAG="$TAG" JOBFINDER_STAND="$STAND_NEU" \
+    compose up -d --no-deps --wait --wait-timeout 300 app web
+  NEU_WEB=$(container_zum_stand web "$STAND_NEU")
+  NEU_APP=$(container_zum_stand app "$STAND_NEU")
+  [[ -n "$NEU_WEB" && -n "$NEU_APP" ]] || fehler "web oder app läuft nach dem Start nicht."
+  if ! auf_paar_warten "$NEU_WEB" "$NEU_APP" "$HEALTH_FRIST"; then
+    docker logs --tail 30 "$NEU_APP" >&2 || true
+    docker logs --tail 30 "$NEU_WEB" >&2 || true
+    fehler "web und app liefern die Anmeldeseite nach $HEALTH_FRIST s nicht (Logs oben)."
   fi
   env_setzen JOBFINDER_IMAGE_TAG "$TAG"
-  ok "app lief nicht und ist mit $IMAGE:$TAG gestartet (kein Wechsel ohne Unterbrechung)"
+  env_setzen JOBFINDER_STAND "$STAND_NEU"
+  ok "kein laufendes Paar aus web und app zum Stand $STAND_ALT: beide sind mit $IMAGE:$TAG gestartet (kein Wechsel ohne Unterbrechung)"
 else
-  # Der aktive Container: der mit dem bisherigen Tag, sonst der erste. Mehr als einer läuft nur
-  # nach einem hart abgebrochenen Deployment; die übrigen enden, sobald Caddy festgelegt ist.
-  ALT="${laufende[0]}"
-  for id in "${laufende[@]}"; do
-    if [[ "$(docker inspect -f '{{.Config.Image}}' "$id")" == "$IMAGE:${VORHER:-main}" ]]; then
-      ALT="$id"
-      break
-    fi
-  done
-  ALT_NAME=$(container_name "$ALT")
-  caddy_upstream "$ALT_NAME" \
-    || fehler "Caddy lässt sich nicht auf $ALT_NAME festlegen (läuft caddy mit dem Caddyfile aus compose.prod.yaml?)."
-  ROLLBACK_ALT="$ALT_NAME"
-  for id in "${laufende[@]}"; do
-    if [[ "$id" != "$ALT" ]]; then
-      docker rm -f "$id" >/dev/null
-      ok "überzähligen app-Container entfernt: ${id::12}"
-    fi
-  done
-  ok "Caddy leitet nur an $ALT_NAME (bisheriger Stand)"
-
-  # --no-recreate lässt den alten stehen, --scale app=2 stellt einen zweiten mit dem neuen Image daneben
-  JOBFINDER_IMAGE_TAG="$TAG" compose up -d --no-deps --no-recreate --scale app=2 app
-  NEU=
+  ALT_WEB_NAME=$(container_name "$ALT_WEB")
+  ALT_APP_NAME=$(container_name "$ALT_APP")
+  caddy_upstream "$ALT_WEB_NAME" \
+    || fehler "Caddy lässt sich nicht auf $ALT_WEB_NAME festlegen (läuft caddy mit dem Caddyfile aus compose.prod.yaml?)."
+  ROLLBACK_ALT="$ALT_WEB_NAME"
+  ROLLBACK_NEU=()
+  # Mehr als ein Container je Dienst läuft nur nach einem hart abgebrochenen Deployment; die
+  # übrigen enden jetzt, wo Caddy festgelegt ist. Das bisherige web spricht sie nicht an.
   while read -r id; do
-    if [[ "$id" != "$ALT" ]]; then NEU="$id"; fi
-  done < <(compose ps -a -q app)
-  [[ -n "$NEU" ]] || fehler "Der zweite app-Container ist nicht entstanden."
-  ROLLBACK_NEU="$NEU"
-  NEU_NAME=$(container_name "$NEU")
-  image=$(docker inspect -f '{{.Config.Image}}' "$NEU")
-  [[ "$image" == "$IMAGE:$TAG" ]] || fehler "$NEU_NAME läuft mit $image statt $IMAGE:$TAG."
-  ok "$NEU_NAME mit $IMAGE:$TAG gestartet, $ALT_NAME bedient weiter alle Anfragen"
+    if [[ -n "$id" && "$id" != "$ALT_WEB" && "$id" != "$ALT_APP" ]]; then
+      docker rm -f "$id" >/dev/null
+      ok "überzähligen Container entfernt: ${id::12}"
+    fi
+  done < <(compose ps -q --status running web app)
+  ok "Caddy leitet nur an $ALT_WEB_NAME (bisheriger Stand, mit $ALT_APP_NAME)"
 
-  if ! auf_app_warten "$NEU" "$HEALTH_FRIST"; then
-    docker logs --tail 30 "$NEU" >&2 || true
-    fehler "Healthcheck gescheitert: $NEU_NAME liefert die Anmeldeseite nach $HEALTH_FRIST s nicht (Logs oben)."
+  # --no-recreate lässt das bisherige Paar stehen, --scale stellt je einen zweiten Container mit dem
+  # neuen Image und dem neuen Stand daneben
+  JOBFINDER_IMAGE_TAG="$TAG" JOBFINDER_STAND="$STAND_NEU" \
+    compose up -d --no-deps --no-recreate --scale app=2 --scale web=2 app web
+  NEU_WEB=$(anderer_container web "$ALT_WEB")
+  NEU_APP=$(anderer_container app "$ALT_APP")
+  if [[ -n "$NEU_WEB" ]]; then ROLLBACK_NEU+=("$NEU_WEB"); fi
+  if [[ -n "$NEU_APP" ]]; then ROLLBACK_NEU+=("$NEU_APP"); fi
+  [[ -n "$NEU_WEB" && -n "$NEU_APP" ]] || fehler "Das zweite Paar aus web und app ist nicht entstanden."
+  NEU_WEB_NAME=$(container_name "$NEU_WEB")
+  NEU_APP_NAME=$(container_name "$NEU_APP")
+  for id in "$NEU_WEB" "$NEU_APP"; do
+    read -r image stand < <(docker inspect -f "{{.Config.Image}} {{index .Config.Labels \"$STAND_LABEL\"}}" "$id")
+    [[ "$image" == "$IMAGE:$TAG" ]] || fehler "$(container_name "$id") läuft mit $image statt $IMAGE:$TAG."
+    [[ "$stand" == "$STAND_NEU" ]] || fehler "$(container_name "$id") trägt den Stand $stand statt $STAND_NEU."
+  done
+  ok "$NEU_WEB_NAME und $NEU_APP_NAME mit $IMAGE:$TAG gestartet, $ALT_WEB_NAME bedient weiter alle Anfragen"
+
+  if ! auf_paar_warten "$NEU_WEB" "$NEU_APP" "$HEALTH_FRIST"; then
+    docker logs --tail 30 "$NEU_APP" >&2 || true
+    docker logs --tail 30 "$NEU_WEB" >&2 || true
+    fehler "Healthcheck gescheitert: $NEU_WEB_NAME liefert die Anmeldeseite nach $HEALTH_FRIST s nicht (Logs oben)."
   fi
-  ok "Healthcheck: $NEU_NAME liefert die Anmeldeseite"
+  ok "Healthcheck: $NEU_WEB_NAME liefert mit $NEU_APP_NAME die Anmeldeseite"
 
-  # Neue Anfragen gehen ab jetzt an den neuen; der alte bleibt für seine laufenden Anfragen bekannt
-  caddy_upstream "$NEU_NAME" "$ALT_NAME" || fehler "Caddy lässt sich nicht auf $NEU_NAME umschalten."
+  # Neue Anfragen gehen ab jetzt an das neue web; das bisherige bleibt für seine laufenden Anfragen bekannt
+  caddy_upstream "$NEU_WEB_NAME" "$ALT_WEB_NAME" || fehler "Caddy lässt sich nicht auf $NEU_WEB_NAME umschalten."
   if ! auf_anmeldeseite_warten 30; then
     compose logs --tail 30 caddy >&2 || true
-    fehler "https://$DOMAIN/anmelden antwortet über $NEU_NAME nach 30 s nicht (Logs von caddy oben)."
+    fehler "https://$DOMAIN/anmelden antwortet über $NEU_WEB_NAME nach 30 s nicht (Logs von caddy oben)."
   fi
-  ok "Caddy leitet an $NEU_NAME, https://$DOMAIN/anmelden antwortet"
+  ok "Caddy leitet an $NEU_WEB_NAME, https://$DOMAIN/anmelden antwortet"
 
   # Ab hier gilt der neue Stand, kein Rollback mehr
   env_setzen JOBFINDER_IMAGE_TAG "$TAG"
+  env_setzen JOBFINDER_STAND "$STAND_NEU"
   ROLLBACK_ALT=
-  ROLLBACK_NEU=
-  # Anfragen, die noch am alten Container laufen, zu Ende laufen lassen
+  ROLLBACK_NEU=()
+  # Anfragen, die noch am bisherigen web laufen, zu Ende laufen lassen
   frist=$((SECONDS + AUSLAUF_FRIST))
-  until ohne_laufende_anfragen "$ALT_NAME"; do
+  until ohne_laufende_anfragen "$ALT_WEB_NAME"; do
     if (( SECONDS >= frist )); then
-      printf '  ! %s hat nach %s s noch laufende Anfragen; sie brechen jetzt ab.\n' "$ALT_NAME" "$AUSLAUF_FRIST" >&2
+      printf '  ! %s hat nach %s s noch laufende Anfragen; sie brechen jetzt ab.\n' "$ALT_WEB_NAME" "$AUSLAUF_FRIST" >&2
       break
     fi
     sleep 0.5
   done
-  docker stop "$ALT" >/dev/null
-  docker rm "$ALT" >/dev/null
-  ok "$ALT_NAME beendet, nachdem seine laufenden Anfragen fertig waren"
-  caddy_upstream || fehler "Caddy lässt sich nicht auf den Dienst app zurückstellen."
+  # Erst web, dann app: Ohne das bisherige web bekommt das bisherige app keine Anfragen mehr
+  docker stop "$ALT_WEB" >/dev/null
+  docker rm "$ALT_WEB" >/dev/null
+  docker stop "$ALT_APP" >/dev/null
+  docker rm "$ALT_APP" >/dev/null
+  ok "$ALT_WEB_NAME und $ALT_APP_NAME beendet, nachdem ihre laufenden Anfragen fertig waren"
+  caddy_upstream || fehler "Caddy lässt sich nicht auf den Dienst web zurückstellen."
 fi
-ok "JOBFINDER_IMAGE_TAG=$TAG in $ENV_DATEI"
+ok "JOBFINDER_IMAGE_TAG=$TAG und JOBFINDER_STAND=$STAND_NEU in $ENV_DATEI"
 
 # ── 5 ──────────────────────────────────────────────────────────────────────
 schritt "5/6 worker und scheduler ersetzen"
 # Erst stoppen, dann starten: Nie verarbeiten zwei Worker dieselbe Message, nie lösen zwei Scheduler
-# denselben Task aus. Der Worker schließt die laufende Message ab (docker/consume.sh).
-compose stop worker scheduler
+# denselben Task aus. Der Worker schließt die laufende Message ab (docker/consume.sh) und hat dafür
+# STOPP_FRIST Sekunden; so lange wartet dieser Schritt höchstens. web und app sind schon gewechselt,
+# die Seite bleibt dabei erreichbar.
+mapfile -t alte_worker < <(compose ps -q --status running worker)
+compose stop -t "$STOPP_FRIST" scheduler worker
 laufende_consumer=$(compose ps -q --status running worker scheduler)
 [[ -z "$laufende_consumer" ]] || fehler "worker oder scheduler läuft nach dem Stoppen noch."
 ok "worker und scheduler gestoppt"
+# Exit-Code 137: Docker hat den Worker nach der Frist hart beendet (SIGKILL). Kein Abbruch, der
+# neue Stand läuft schon; die Message bleibt im Transport und wird erneut zugestellt.
+for id in "${alte_worker[@]}"; do
+  if [[ -n "$id" && "$(docker inspect -f '{{.State.ExitCode}}' "$id" 2>/dev/null)" == 137 ]]; then
+    printf '  ! Der Worker hat seine laufende Message nach %s s nicht abgeschlossen und wurde hart beendet.\n' "$STOPP_FRIST" >&2
+    printf '    Sie wird nach einer Stunde erneut zugestellt und läuft dann noch einmal von vorn.\n' >&2
+  fi
+done
 compose up -d --no-deps --wait --wait-timeout 300 worker scheduler
-for dienst in app worker scheduler; do
+for dienst in app web worker scheduler; do
   mapfile -t ids < <(compose ps -q --status running "$dienst")
   (( ${#ids[@]} == 1 )) || fehler "$dienst läuft ${#ids[@]}-mal statt einmal."
   image=$(docker inspect -f '{{.Config.Image}}' "${ids[0]}")
@@ -403,5 +501,5 @@ if auf_anmeldeseite_warten 180; then
   printf '\n✓ Deployment von %s fertig.\n' "$TAG"
   exit 0
 fi
-compose logs --tail 30 app caddy >&2 || true
-fehler "https://$DOMAIN/anmelden antwortet nach 3 Minuten nicht (Logs von app und caddy oben)."
+compose logs --tail 30 app web caddy >&2 || true
+fehler "https://$DOMAIN/anmelden antwortet nach 3 Minuten nicht (Logs von app, web und caddy oben)."

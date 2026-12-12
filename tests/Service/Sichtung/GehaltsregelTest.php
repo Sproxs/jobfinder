@@ -85,6 +85,6 @@ final class GehaltsregelTest extends TestCase
         $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable('2026-11-28 10:00:00'));
         $stelle->setGehalt($min, $max, $hochgerechnet);
 
-        return (new Gehaltsregel())->grund($mindestgehalt, $stelle);
+        return (new Gehaltsregel())->grund($mindestgehalt, $stelle->fuerAlle());
     }
 }

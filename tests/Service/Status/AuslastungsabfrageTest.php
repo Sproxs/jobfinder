@@ -126,6 +126,8 @@ final class AuslastungsabfrageTest extends KernelTestCase
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
         $ben = $this->jobsuchendenAnlegen('ben@example.org');
         $this->jobsuchendenAnlegen('ohne-suchprofil@example.org');
+        // Unbestätigte Konten zählen nicht zum Umfang (Konzept § 4.7: bestätigte Jobsuchende)
+        $this->em->persist(new Jobsuchender('unbestaetigt@example.org', new \DateTimeImmutable('2026-11-25 08:00:00')));
         $this->suchprofilAnlegen($anna, ['PHP', 'Symfony']);
         $this->suchprofilAnlegen($anna, ['Java'], aktiv: false);
         // dieselbe Abfrage wie bei Anna: wird zusammengelegt
@@ -135,7 +137,11 @@ final class AuslastungsabfrageTest extends KernelTestCase
         $mitZweiAnzeigen = new Stelle('Muster GmbH', 'Entwicklerin', $gesehen);
         $this->em->persist($mitZweiAnzeigen);
         $this->em->persist(new Anzeige($mitZweiAnzeigen, 'ba', 'A-1', $gesehen));
-        $this->em->persist(new Anzeige($mitZweiAnzeigen, 'manuell', 'M-1', $gesehen));
+        $this->em->persist(new Anzeige($mitZweiAnzeigen, Anzeige::QUELLE_MANUELL, 'M-1', $gesehen, $anna));
+        // nur eine manuelle Anzeige (privat, #140): zählt serverweit mit, „gleich welcher Quelle“
+        $nurManuell = new Stelle('Privat GmbH', 'Entwicklerin', $gesehen);
+        $this->em->persist($nurManuell);
+        $this->em->persist(new Anzeige($nurManuell, Anzeige::QUELLE_MANUELL, 'M-2', $gesehen, $ben));
         $teilsVerschwunden = new Stelle('Beispiel AG', 'Entwickler', $gesehen);
         $this->em->persist($teilsVerschwunden);
         $verschwunden = new Anzeige($teilsVerschwunden, 'ba', 'A-2', $gesehen);
@@ -154,7 +160,7 @@ final class AuslastungsabfrageTest extends KernelTestCase
         self::assertSame(3, $umfang->jobsuchende);
         self::assertSame(2, $umfang->aktiveSuchprofile);
         self::assertSame(2, $umfang->baAbfragenProLauf);
-        self::assertSame(2, $umfang->stellenMitAktiverAnzeige);
+        self::assertSame(3, $umfang->stellenMitAktiverAnzeige);
     }
 
     public function testLaufzeitenDerBaLaeufeUndVergleichMitDemTakt(): void
