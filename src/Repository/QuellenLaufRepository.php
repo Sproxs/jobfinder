@@ -8,6 +8,7 @@ use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Service\Status\Laufzeit;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -36,6 +37,26 @@ class QuellenLaufRepository extends ServiceEntityRepository
             ->getResult();
 
         return $laeufe;
+    }
+
+    /**
+     * Löscht die Läufe einer Quelle zu den angegebenen Abfragen. Alle anderen Läufe bleiben, auch die ohne Abfrage.
+     *
+     * @param list<string> $abfrageSchluessel die Abfragen, deren Läufe verschwinden
+     *
+     * @return int Zahl der gelöschten Läufe
+     */
+    public function loescheDerAbfragen(string $quelle, array $abfrageSchluessel): int
+    {
+        if ([] === $abfrageSchluessel) {
+            return 0;
+        }
+
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM quellen_lauf WHERE quelle = :quelle AND abfrage_schluessel IN (:schluessel)',
+            ['quelle' => $quelle, 'schluessel' => $abfrageSchluessel],
+            ['schluessel' => ArrayParameterType::STRING],
+        );
     }
 
     /**

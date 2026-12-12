@@ -84,6 +84,28 @@
         </form>
     </section>
 
+    <section class="karte" id="passwort">
+        <h2>Passwort ändern</h2>
+        <form method="post" action="{{ path('einstellungen_passwort') }}" class="formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('passwort-aendern') }}">
+            <div>
+                <label for="altes_passwort">Altes Passwort</label>
+                <input type="password" id="altes_passwort" name="altes_passwort" autocomplete="current-password" required>
+            </div>
+            <div>
+                <label for="neues_passwort">Neues Passwort</label>
+                <input type="password" id="neues_passwort" name="neues_passwort" autocomplete="new-password" minlength="{{ passwort_mindestlaenge }}" required>
+                <p class="help-text">Mindestens {{ passwort_mindestlaenge }} Zeichen.</p>
+            </div>
+            <div>
+                <label for="neues_passwort_wiederholung">Neues Passwort wiederholen</label>
+                <input type="password" id="neues_passwort_wiederholung" name="neues_passwort_wiederholung" autocomplete="new-password" required>
+                <p class="help-text">Hier bleibst du angemeldet; auf anderen Geräten endet die Anmeldung mit dem neuen Passwort.</p>
+            </div>
+            <button type="submit">Passwort ändern</button>
+        </form>
+    </section>
+
     <section class="karte" id="konto">
         <h2>Übersicht zu deinem Konto</h2>
         <p class="gedaempft">
@@ -161,6 +183,21 @@
                 {% endif %}
             {% endif %}
         </div>
+    </section>
+
+    <section class="karte" id="konto-loeschen">
+        <h2>Konto löschen</h2>
+        {% if letzter_admin %}
+            <p class="gedaempft">Du bist der einzige Admin dieses Jobfinders und kannst dein Konto deshalb nicht löschen.</p>
+        {% else %}
+            <p class="gedaempft">
+                Löscht dein Konto und die Daten dazu; was genau gelöscht wird und was bleibt, steht in der Rückfrage.
+                Nach der Rückfrage mit deinem Passwort bist du abgemeldet;
+                endgültig gelöscht wird nach {{ loeschfrist_tage }} Tagen, bis dahin kannst du die Löschung über einen
+                Link aus einer Mail abbrechen.
+            </p>
+            <p><a class="knopf zweitrangig" href="{{ path('konto_loeschen') }}">Konto löschen …</a></p>
+        {% endif %}
     </section>
 
     {% if is_granted('ROLE_ADMIN') %}

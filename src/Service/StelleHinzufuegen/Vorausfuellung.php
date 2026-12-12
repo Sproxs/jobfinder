@@ -26,4 +26,12 @@ final readonly class Vorausfuellung
     {
         return new self(StellenAngaben::leerMitText($text), false, $hinweis);
     }
+
+    /**
+     * Dieselbe Vorausfüllung mit der URL als Link zur Anzeige („Stelle per URL“).
+     */
+    public function mitUrl(string $url): self
+    {
+        return new self($this->angaben->mitUrl($url), $this->vorausgefuellt, $this->hinweis);
+    }
 }

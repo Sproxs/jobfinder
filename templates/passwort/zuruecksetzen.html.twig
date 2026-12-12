@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Neues Passwort – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Neues Passwort vergeben</h2>
+
+        {% for meldung in fehler %}
+            <p class="hinweis fehler" role="alert">{{ meldung }}</p>
+        {% endfor %}
+
+        <form method="post" action="{{ path('passwort_zuruecksetzen_speichern', {token: token}) }}" class="formular" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('passwort-zuruecksetzen') }}">
+
+            <div>
+                <label for="passwort">Neues Passwort</label>
+                <input type="password" id="passwort" name="passwort" autocomplete="new-password" minlength="{{ mindestlaenge }}" required autofocus>
+                <p class="help-text">Mindestens {{ mindestlaenge }} Zeichen.</p>
+            </div>
+
+            <div>
+                <label for="passwort_wiederholung">Neues Passwort wiederholen</label>
+                <input type="password" id="passwort_wiederholung" name="passwort_wiederholung" autocomplete="new-password" required>
+            </div>
+
+            <button type="submit">Passwort speichern</button>
+        </form>
+
+        <p class="gedaempft">Mit dem neuen Passwort enden alle Anmeldungen deines Kontos, auch die auf anderen Geräten.</p>
+    </section>
+{% endblock %}

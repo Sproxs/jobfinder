@@ -1,0 +1,15 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Passwort vergessen – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Passwort vergessen</h2>
+
+        <p class="hinweis fehler" role="alert">Zu viele Anfragen in kurzer Zeit. Bitte in einer Stunde erneut versuchen.</p>
+        <p class="gedaempft">Hast du schon eine Mail bekommen, gilt der Link aus der neuesten weiter.</p>
+
+        <p><a href="{{ path('anmelden') }}">Zur Anmeldung</a></p>
+    </section>
+{% endblock %}

@@ -29,6 +29,8 @@
             <button type="submit">Anmelden</button>
         </form>
 
+        <p><a href="{{ path('passwort_vergessen') }}">Passwort vergessen?</a></p>
+
         {% if registrierung_offen %}
             <p>Noch kein Konto? <a href="{{ path('registrieren') }}">Registrieren</a></p>
         {% endif %}

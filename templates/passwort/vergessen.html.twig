@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Passwort vergessen – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Passwort vergessen</h2>
+
+        <p>Gib die E-Mail-Adresse deines Kontos an. Wir schicken dir einen Link, über den du ein neues Passwort vergibst.</p>
+
+        {% if fehler %}
+            <p class="hinweis fehler" role="alert">{{ fehler }}</p>
+        {% endif %}
+
+        <form method="post" action="{{ path('passwort_vergessen') }}" class="formular" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('passwort-vergessen') }}">
+
+            <label for="email">E-Mail</label>
+            <input type="email" id="email" name="email" value="{{ email }}" autocomplete="email" required autofocus>
+
+            <button type="submit">Link senden</button>
+        </form>
+
+        <p><a href="{{ path('anmelden') }}">Zur Anmeldung</a></p>
+    </section>
+{% endblock %}

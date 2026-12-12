@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Security;
 
+use App\Service\Konto\Kontoloeschung;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\DBAL\Connection;
@@ -193,6 +194,81 @@ final class SessionsInDerDatenbankTest extends KernelTestCase
         $session->save();
         self::assertNotContains($id, $this->verbindung->fetchFirstColumn('SELECT sess_id FROM sessions'));
         self::assertFalse($session->has('angemeldet'));
+    }
+
+    /**
+     * Der Löschantrag entfernt alle Sessions des Kontos aus der Tabelle, auch die auf anderen Geräten (#139): Sie
+     * enthalten den serialisierten Jobsuchenden samt E-Mail und blieben sonst bis zu 14 Tage stehen, also über die
+     * endgültige Löschung hinaus. Die Sessions anderer Konten bleiben, auch die eines Kontos, dessen ID mit der ID
+     * des gelöschten beginnt (1 und 11).
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testDerLoeschantragEntferntDieSessionsDesKontos(): void
+    {
+        [$anna, $andere] = $this->kontenAnlegen();
+        $annasSessions = [$this->anmelden('anna@example.org'), $this->anmelden('anna@example.org')];
+        $andereSession = $this->anmelden($andere->getEmail());
+        foreach ($annasSessions as $id) {
+            self::assertStringContainsString('anna@example.org', $this->sitzung($id)['daten']);
+        }
+
+        self::assertTrue(self::getContainer()->get(Kontoloeschung::class)->beantragen($anna, self::TEST_PASSWORT));
+
+        self::assertSame([$andereSession], $this->verbindung->fetchFirstColumn('SELECT sess_id FROM sessions'));
+    }
+
+    /**
+     * Entsteht in der Löschfrist doch eine Session des Kontos, verschwindet sie spätestens mit der endgültigen
+     * Löschung (#139).
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testDieEndgueltigeLoeschungEntferntDieSessionsDesKontos(): void
+    {
+        [, $andere] = $this->kontenAnlegen();
+        $annasSession = $this->anmelden('anna@example.org');
+        $andereSession = $this->anmelden($andere->getEmail());
+        self::assertStringContainsString('anna@example.org', $this->sitzung($annasSession)['daten']);
+        $this->verbindung->executeStatement(
+            "UPDATE jobsuchender SET loeschung_beantragt_am = NOW() - INTERVAL '8 days' WHERE email = 'anna@example.org'",
+        );
+
+        self::assertSame(1, self::getContainer()->get(Kontoloeschung::class)->faelligeLoeschen());
+
+        self::assertSame([$andereSession], $this->verbindung->fetchFirstColumn('SELECT sess_id FROM sessions'));
+    }
+
+    /**
+     * Anna bekommt die ID 1, das zurückgegebene andere Konto die ID 11.
+     *
+     * @return array{\App\Entity\Jobsuchender, \App\Entity\Jobsuchender}
+     */
+    private function kontenAnlegen(): array
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $andere = $anna;
+        for ($nr = 2; $nr <= 11; ++$nr) {
+            $andere = $this->jobsuchendenAnlegen(\sprintf('konto%d@example.org', $nr));
+        }
+        self::assertSame(1, $anna->getId());
+        self::assertSame(11, $andere->getId());
+
+        return [$anna, $andere];
+    }
+
+    /**
+     * Anmelden in einer neuen Session (eigene Session-ID, wie ein weiteres Gerät).
+     *
+     * @return string Session-ID nach der Anmeldung
+     */
+    private function anmelden(string $email): string
+    {
+        [$antwort, $id] = $this->anfrage(self::anmeldung($email, self::TEST_PASSWORT), bin2hex(random_bytes(16)));
+        self::assertWeiterleitung('/', $antwort);
+        self::assertStringContainsString('_security_main', $this->sitzung($id)['daten']);
+
+        return $id;
     }
 
     /**
