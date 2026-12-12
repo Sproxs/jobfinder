@@ -43,6 +43,8 @@ final readonly class Status
         public string $llmModell,
         /** LLM-Verbrauch aller Jobsuchenden heute und in den letzten 30 Tagen, als Summen je Zweck */
         public LlmVerbrauchstabelle $llmVerbrauch,
+        /** Warteschlange, BA-Läufe, Umfang, Speicherplatz und die Ampel dazu (ADR 0007, E7) */
+        public Auslastung $auslastung,
     ) {
     }
 }

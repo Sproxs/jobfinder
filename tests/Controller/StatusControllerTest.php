@@ -194,7 +194,8 @@ final class StatusControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/status');
 
-        self::assertCount(2, $crawler->filter('table'), 'LLM-Verbrauch und Quellenläufe');
+        self::assertCount(3, $crawler->filter('table'), 'Warteschlange, LLM-Verbrauch und Quellenläufe');
+        self::assertCount(1, $crawler->filter('#auslastung .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
         self::assertCount(1, $crawler->filter('#llm .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
         self::assertCount(1, $crawler->filter('#quellenlaeufe .tabelle-rahmen > table.tabelle.schmal-gestapelt'));
         $zellen = $crawler->filter('tbody td, tfoot td');

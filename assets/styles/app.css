@@ -426,6 +426,34 @@ button.link.gefaehrlich {
     font-size: 1.15rem;
 }
 
+/* Ampel der Auslastung oben auf der Statusseite: Farben von .hinweis.erfolg, .warnung und .fehler */
+.ampel {
+    margin-bottom: 1.5rem;
+}
+
+.ampel p,
+.ampel ul {
+    margin: 0 0 0.4rem;
+}
+
+.ampel p:last-child {
+    margin-bottom: 0;
+}
+
+.ampel-stand {
+    font-size: 1.15rem;
+}
+
+.ampel-gruende {
+    padding-left: 1.2rem;
+    overflow-wrap: break-word;
+}
+
+.auslastung h3 {
+    margin: 1.5rem 0 0.4rem;
+    font-size: 1rem;
+}
+
 .zahl {
     margin: 0;
     font-size: 2rem;
