@@ -83,8 +83,12 @@ container_ids() {
 
 # Caddy leitet wieder an den Dienst app weiter, nicht mehr an einen einzelnen Container
 caddy_im_normalzustand() {
-  local konfiguration
-  konfiguration=$(compose exec -T caddy wget -qO- http://localhost:2019/config/) || return 1
+  local konfiguration="" _
+  # Nach einem caddy reload startet auch der Admin-Endpunkt neu: kurz wiederholen
+  for _ in $(seq 1 25); do
+    konfiguration=$(compose exec -T caddy wget -qO- http://localhost:2019/config/ 2>/dev/null) && break
+    sleep 0.2
+  done
   grep -q '"upstreams":\[{"dial":"app:80"}\]' <<<"$konfiguration"
 }
 

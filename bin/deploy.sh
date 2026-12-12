@@ -89,6 +89,21 @@ compose() {
   docker compose "$@"
 }
 
+# Liest $1 aus der Admin-API von Caddy (nur im Container erreichbar). Bis zu 5 s lang alle 0,2 s:
+# Nach einem caddy reload startet Caddy auch den Admin-Endpunkt neu und lehnt einen Moment lang
+# Verbindungen ab.
+caddy_admin() {
+  local versuch
+  for versuch in $(seq 1 25); do
+    if compose exec -T caddy wget -qO- "http://localhost:2019$1" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.2
+  done
+  printf '  ✗ Die Admin-API von Caddy antwortet nicht (%s, %s Versuche).\n' "$1" "$versuch" >&2
+  return 1
+}
+
 # Legt fest, an welche app-Container Caddy weiterleitet: Namen der Container, der erste bekommt
 # alle neuen Anfragen (lb_policy first), weitere stehen nur noch in der Konfiguration, damit Caddy
 # ihre laufenden Anfragen weiter zählt. Ohne Namen: alle app-Container über den Namen des Dienstes
@@ -106,14 +121,14 @@ caddy_upstream() {
     return 1
   fi
   # Wirkt nur, wenn der laufende Caddy das Caddyfile mit dem Platzhalter hat: nachlesen statt annehmen
-  ausgabe=$(compose exec -T caddy wget -qO- http://localhost:2019/config/) || return 1
+  ausgabe=$(caddy_admin /config/) || return 1
   grep -q "\"upstreams\":\[{\"dial\":\"${1:-app}:80\"}" <<<"$ausgabe"
 }
 
 # Hat Caddy keine laufende Anfrage mehr an den app-Container $1? (Admin-API von Caddy im Container)
 ohne_laufende_anfragen() {
   local ausgabe
-  ausgabe=$(compose exec -T caddy wget -qO- http://localhost:2019/reverse_proxy/upstreams) || return 1
+  ausgabe=$(caddy_admin /reverse_proxy/upstreams) || return 1
   grep -q "\"address\":\"$1:80\",\"num_requests\":0[,}]" <<<"$ausgabe"
 }
 
