@@ -66,12 +66,21 @@ final class KontoLoeschenControllerTest extends WebTestCase
 
         $this->client->request('GET', '/einstellungen');
         self::assertSelectorTextContains('#konto-loeschen h2', 'Konto löschen');
+        // Kein pauschales Versprechen: Nicht alle Daten verschwinden (Stellen, frühere Suchdaten #182, Backups).
+        self::assertSelectorTextNotContains('#konto-loeschen', 'allen deinen Daten');
+        self::assertSelectorTextContains('#konto-loeschen', 'was bleibt');
         $this->client->clickLink('Konto löschen …');
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Konto löschen');
         self::assertSelectorTextContains('#konto-loeschen', 'Willst du dein Konto wirklich löschen?');
         self::assertSelectorTextContains('#konto-loeschen', '7 Tage');
+        // Gelöscht werden die eigenen Anzeigen, nicht die Stellen; die Rückfrage nennt, was bleibt.
+        self::assertSelectorTextContains('#konto-loeschen', 'die Anzeigen, die du selbst hinzugefügt hast');
+        self::assertSelectorTextNotContains('#konto-loeschen', 'die Stellen, die du selbst hinzugefügt hast');
+        self::assertSelectorTextContains('#konto-loeschen', 'Was bleibt: die Stellen selbst mit Firma und Titel');
+        self::assertSelectorTextContains('#konto-loeschen', 'die du vorher geändert oder gelöscht hast, bleiben vorerst gespeichert');
+        self::assertSelectorTextContains('#konto-loeschen', 'In Backups bleiben deine Daten');
         self::assertSelectorExists('form[action="/einstellungen/konto-loeschen"] input[type=password][name=passwort][required]');
         self::assertSelectorExists('form[action="/einstellungen/konto-loeschen"] input[type=hidden][name=_token]');
         self::assertSelectorTextContains('#konto-loeschen a[href="/einstellungen"]', 'Nein');
