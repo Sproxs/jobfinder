@@ -553,6 +553,14 @@ jobs:
           asset=$(grep -o '/assets/[^"]*\.css' anmelden.html | head -n 1)
           test -n "$asset"
           https -f -o /dev/null "https://$DOMAIN$asset"
+          # Turbo und Stimulus stehen in der Importmap und kommen unverändert aus dem eingecheckten
+          # assets/vendor/ (#183)
+          for paket in turbo/turbo stimulus/stimulus; do
+            pfad=$(grep -o "/assets/vendor/@hotwired/${paket}\.index-[^\"]*\.js" anmelden.html | head -n 1)
+            test -n "$pfad"
+            https -f -o paket.js "https://$DOMAIN$pfad"
+            cmp paket.js "assets/vendor/@hotwired/${paket}.index.js"
+          done
 
       - name: Anmeldung übersteht einen neuen app-Container (Sessions in PostgreSQL, #141)
         run: |
