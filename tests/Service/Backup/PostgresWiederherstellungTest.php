@@ -25,6 +25,14 @@ final class PostgresWiederherstellungTest extends KernelTestCase
     /** Legt die Tabelle `sessions` an (#141) und hat ein down(). */
     private const string MIGRATION_SESSIONS = 'DoctrineMigrations\Version20261211083352';
 
+    /** Was selteneObjekteAnlegen() anlegt, wie es selteneObjekte() zählt. */
+    private const array SELTENE_OBJEKTE = [
+        'Collation' => 1,
+        'Wörterbuch der Volltextsuche' => 1,
+        'Konfiguration der Volltextsuche' => 1,
+        'Operator' => 1,
+    ];
+
     /** @var list<string> */
     private array $dateien = [];
 
@@ -40,10 +48,22 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         $verbindung->executeStatement('DROP SCHEMA IF EXISTS probe_schema CASCADE');
         $verbindung->executeStatement('DROP EXTENSION IF EXISTS citext CASCADE');
         $verbindung->executeStatement('DROP VIEW IF EXISTS probe_sicht');
-        $verbindung->executeStatement('DROP TABLE IF EXISTS probe_neue_tabelle, probe_nach_dump, probe_gross, probe_mit_pruefung, probe_nachschlag CASCADE');
+        $verbindung->executeStatement('DROP TABLE IF EXISTS probe_neue_tabelle, probe_nach_dump, probe_gross, probe_mit_pruefung, probe_nachschlag, probe_mit_sortierung CASCADE');
         $verbindung->executeStatement('DROP SEQUENCE IF EXISTS probe_sequenz');
         $verbindung->executeStatement('DROP FUNCTION IF EXISTS probe_funktion(), probe_pruefung(integer) CASCADE');
         $verbindung->executeStatement('DROP TYPE IF EXISTS probe_status');
+        $verbindung->executeStatement('DROP OPERATOR CLASS IF EXISTS probe_klasse USING btree CASCADE');
+        $verbindung->executeStatement('DROP OPERATOR FAMILY IF EXISTS probe_klasse USING btree CASCADE');
+        $verbindung->executeStatement('DROP OPERATOR FAMILY IF EXISTS probe_familie USING btree CASCADE');
+        $verbindung->executeStatement('DROP OPERATOR IF EXISTS public.===(integer, integer) CASCADE');
+        $verbindung->executeStatement('DROP TEXT SEARCH CONFIGURATION IF EXISTS probe_suche CASCADE');
+        $verbindung->executeStatement('DROP TEXT SEARCH DICTIONARY IF EXISTS probe_woerterbuch CASCADE');
+        $verbindung->executeStatement('DROP TEXT SEARCH PARSER IF EXISTS probe_zerleger CASCADE');
+        $verbindung->executeStatement('DROP TEXT SEARCH TEMPLATE IF EXISTS probe_vorlage CASCADE');
+        $verbindung->executeStatement('DROP CONVERSION IF EXISTS probe_konvertierung CASCADE');
+        $verbindung->executeStatement('DROP COLLATION IF EXISTS probe_sortierung CASCADE');
+        $verbindung->executeStatement('DROP PUBLICATION IF EXISTS probe_veroeffentlichung');
+        $verbindung->executeStatement('SELECT lo_unlink(oid) FROM pg_largeobject_metadata');
         $verbindung->executeStatement("DELETE FROM doctrine_migration_versions WHERE version LIKE 'DoctrineMigrations\\\\Probe%'");
         $verbindung->executeStatement("DELETE FROM einstellung WHERE schluessel LIKE 'probe_%'");
         $verbindung->executeStatement('DELETE FROM sessions');
@@ -85,6 +105,58 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         self::assertFalse($verbindung->fetchOne("SELECT 1 FROM pg_extension WHERE extname = 'citext'"));
         self::assertSame($versionen, $this->migrationsversionen(), 'doctrine_migration_versions entspricht dem Dump.');
         self::assertSame('vorher', $verbindung->fetchOne("SELECT wert FROM einstellung WHERE schluessel = 'probe_wert'"));
+    }
+
+    public function testEntferntAuchSeltenereObjektartenDieNichtImDumpStehen(): void
+    {
+        $dump = $this->sichern();
+
+        // Was im Schema public außer Tabellen, Sichten, Sequenzen, Funktionen und Typen liegen kann
+        $verbindung = $this->verbindung();
+        $this->selteneObjekteAnlegen();
+        $verbindung->executeStatement('CREATE OPERATOR FAMILY probe_familie USING btree');
+        $verbindung->executeStatement('CREATE OPERATOR CLASS probe_klasse FOR TYPE integer USING btree AS OPERATOR 1 <, FUNCTION 1 btint4cmp(integer, integer)');
+        $verbindung->executeStatement('CREATE TEXT SEARCH PARSER probe_zerleger (START = prsd_start, GETTOKEN = prsd_nexttoken, END = prsd_end, LEXTYPES = prsd_lextype)');
+        $verbindung->executeStatement('CREATE TEXT SEARCH TEMPLATE probe_vorlage (LEXIZE = dsimple_lexize)');
+        $verbindung->executeStatement("CREATE CONVERSION probe_konvertierung FOR 'LATIN1' TO 'UTF8' FROM iso8859_1_to_utf8");
+        self::assertSame(self::SELTENE_OBJEKTE + [
+            'Operatorfamilie' => 2, // probe_familie und die Familie, die mit probe_klasse entsteht
+            'Operatorklasse' => 1,
+            'Zerleger der Volltextsuche' => 1,
+            'Vorlage der Volltextsuche' => 1,
+            'Konvertierung' => 1,
+        ], array_filter($this->selteneObjekte()));
+
+        $this->dump()->wiederherstellen($dump);
+
+        self::assertSame([], array_filter($this->selteneObjekte()), 'Nichts davon steht im Dump, also ist alles weg.');
+    }
+
+    public function testEinDumpMitSeltenerenObjektartenLaesstSichEinspielen(): void
+    {
+        // Der Dump enthält auch Objekte, die in keinem Schema liegen und die das Entfernen deshalb
+        // stehen lässt: ein Large Object und eine Publikation. pg_restore ersetzt sie selbst.
+        $verbindung = $this->verbindung();
+        $this->selteneObjekteAnlegen();
+        $verbindung->executeStatement('CREATE TABLE probe_mit_sortierung (name TEXT COLLATE probe_sortierung)');
+        $verbindung->executeStatement("INSERT INTO probe_mit_sortierung VALUES ('vorher')");
+        $verbindung->executeStatement('CREATE PUBLICATION probe_veroeffentlichung');
+        $largeObject = $verbindung->fetchOne("SELECT lo_from_bytea(0, 'vorher'::bytea)");
+        $dump = $this->sichern();
+
+        // Zweimal: in die unveränderte und in die gerade wiederhergestellte Datenbank
+        foreach (['unverändert', 'wiederhergestellt'] as $stand) {
+            $this->verbindung()->executeStatement("UPDATE probe_mit_sortierung SET name = 'nachher'");
+
+            $this->dump()->wiederherstellen($dump);
+
+            $verbindung = $this->verbindung();
+            self::assertSame(self::SELTENE_OBJEKTE, array_filter($this->selteneObjekte()), $stand);
+            self::assertSame(['vorher'], $verbindung->fetchFirstColumn('SELECT name FROM probe_mit_sortierung'), $stand);
+            self::assertSame(1, $verbindung->fetchOne("SELECT count(*) FROM pg_publication WHERE pubname = 'probe_veroeffentlichung'"), $stand);
+            self::assertSame('vorher', $verbindung->fetchOne("SELECT convert_from(lo_get(?), 'UTF8')", [$largeObject]), $stand);
+            self::assertSame(1, $verbindung->fetchOne('SELECT count(*) FROM pg_largeobject_metadata'), $stand);
+        }
     }
 
     public function testNachEinemAelterenDumpLaufenDieMigrationenWiederDurch(): void
@@ -184,6 +256,47 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         $verbindung = $this->verbindung();
         self::assertSame(['bleibt'], $verbindung->fetchFirstColumn('SELECT name FROM probe_nach_dump'), 'Die Tabelle, die nicht im Dump steht, ist noch da.');
         self::assertSame('nach dem Dump', $verbindung->fetchOne("SELECT wert FROM einstellung WHERE schluessel = 'probe_wert'"));
+    }
+
+    /**
+     * Objekte, die ohne Superuser entstehen und sich als Teil eines Dumps wieder einspielen lassen.
+     */
+    private function selteneObjekteAnlegen(): void
+    {
+        $verbindung = $this->verbindung();
+        $verbindung->executeStatement('CREATE COLLATION probe_sortierung FROM "C"');
+        $verbindung->executeStatement('CREATE TEXT SEARCH DICTIONARY probe_woerterbuch (TEMPLATE = simple)');
+        $verbindung->executeStatement('CREATE TEXT SEARCH CONFIGURATION probe_suche (COPY = simple)');
+        // Mit einer eingebauten Funktion, damit der Operator nicht schon mit einer eigenen verschwindet
+        $verbindung->executeStatement('CREATE OPERATOR public.=== (LEFTARG = integer, RIGHTARG = integer, FUNCTION = pg_catalog.int4eq)');
+    }
+
+    /**
+     * Anzahl der eigenen Objekte im Schema public je Art, außer Tabellen, Sichten, Sequenzen,
+     * Funktionen und Typen.
+     *
+     * @return array<string, int>
+     */
+    private function selteneObjekte(): array
+    {
+        $anzahl = [];
+        foreach ([
+            'Collation' => ['pg_collation', 'collnamespace'],
+            'Wörterbuch der Volltextsuche' => ['pg_ts_dict', 'dictnamespace'],
+            'Konfiguration der Volltextsuche' => ['pg_ts_config', 'cfgnamespace'],
+            'Operator' => ['pg_operator', 'oprnamespace'],
+            'Operatorfamilie' => ['pg_opfamily', 'opfnamespace'],
+            'Operatorklasse' => ['pg_opclass', 'opcnamespace'],
+            'Zerleger der Volltextsuche' => ['pg_ts_parser', 'prsnamespace'],
+            'Vorlage der Volltextsuche' => ['pg_ts_template', 'tmplnamespace'],
+            'Konvertierung' => ['pg_conversion', 'connamespace'],
+        ] as $art => [$katalog, $spalte]) {
+            $wert = $this->verbindung()->fetchOne(\sprintf("SELECT count(*) FROM pg_catalog.%s WHERE %s = 'public'::regnamespace", $katalog, $spalte));
+            self::assertIsInt($wert);
+            $anzahl[$art] = $wert;
+        }
+
+        return $anzahl;
     }
 
     /**

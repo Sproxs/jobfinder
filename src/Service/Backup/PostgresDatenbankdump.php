@@ -20,10 +20,17 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
     public const int TIMEOUT_SEKUNDEN = 3600;
 
     /**
-     * Entfernt alles, was ein Dump enthalten kann: Erweiterungen (außer plpgsql), eigene Schemas
-     * und im Schema `public` Tabellen, Sichten, Sequenzen, Funktionen und Typen. Das Schema
-     * `public` selbst bleibt mit Besitzer und Rechten stehen. Alle Befehle werden erst gesammelt
-     * und dann ausgeführt; IF EXISTS, weil CASCADE manches schon mitnimmt.
+     * Entfernt Erweiterungen (außer plpgsql), eigene Schemas und alles im Schema `public`:
+     * Tabellen, Sichten, Sequenzen, Funktionen, Typen, Collations, Konvertierungen, Operatoren
+     * samt Klassen und Familien sowie die Objekte der Volltextsuche. Das Schema `public` selbst
+     * bleibt mit Besitzer und Rechten stehen. Alle Befehle werden erst gesammelt und dann
+     * ausgeführt; IF EXISTS, weil CASCADE manches schon mitnimmt.
+     *
+     * Nicht entfernt wird, was in keinem Schema liegt: Event-Trigger, Publikationen,
+     * Subskriptionen, Foreign-Data-Wrapper und ihre Server, Sprachen, Casts, Transformationen,
+     * Zugriffsmethoden und Large Objects, soweit sie nicht an einer Erweiterung oder einem
+     * entfernten Objekt hängen. Sie gehören nicht unbedingt dem Jobfinder. Stehen sie im Dump,
+     * ersetzt sie `pg_restore --clean --if-exists` ({@see self::wiederherstellen()}).
      */
     public const string ALLES_ENTFERNEN = <<<'SQL'
         DO $entfernen$
@@ -69,6 +76,30 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
                 WHERE t.typnamespace = 'public'::regnamespace AND t.typtype IN ('e', 'd', 'r', 'c')
                   AND (t.typtype <> 'c' OR (SELECT r.relkind FROM pg_catalog.pg_class r WHERE r.oid = t.typrelid) = 'c')
                   AND NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = 'pg_catalog.pg_type'::regclass AND e.objid = t.oid)
+                UNION ALL
+                -- Alles Übrige im Schema public; pg_identify_object liefert Art und Namen so, wie DROP sie erwartet
+                SELECT 7, format('DROP %s IF EXISTS %s CASCADE', upper(i.type), i.identity)
+                FROM (
+                    SELECT 'pg_catalog.pg_collation'::regclass AS classid, oid AS objid FROM pg_catalog.pg_collation WHERE collnamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_conversion'::regclass, oid FROM pg_catalog.pg_conversion WHERE connamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_operator'::regclass, oid FROM pg_catalog.pg_operator WHERE oprnamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_opclass'::regclass, oid FROM pg_catalog.pg_opclass WHERE opcnamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_opfamily'::regclass, oid FROM pg_catalog.pg_opfamily WHERE opfnamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_ts_config'::regclass, oid FROM pg_catalog.pg_ts_config WHERE cfgnamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_ts_dict'::regclass, oid FROM pg_catalog.pg_ts_dict WHERE dictnamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_ts_parser'::regclass, oid FROM pg_catalog.pg_ts_parser WHERE prsnamespace = 'public'::regnamespace
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_ts_template'::regclass, oid FROM pg_catalog.pg_ts_template WHERE tmplnamespace = 'public'::regnamespace
+                ) o
+                CROSS JOIN LATERAL pg_catalog.pg_identify_object(o.classid, o.objid, 0) i
+                WHERE NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = o.classid AND e.objid = o.objid)
             ) b;
 
             FOREACH befehl IN ARRAY befehle LOOP
@@ -111,17 +142,24 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
     }
 
     /**
-     * Ersetzt die Datenbank vollständig durch den Stand aus dem Dump, ganz oder gar nicht (#158).
+     * Ersetzt den Inhalt der Datenbank durch den Stand aus dem Dump, ganz oder gar nicht (#158).
      *
      * `pg_restore --clean` entfernt nur, was im Dump steht. Tabellen, Sequenzen und Typen aus
      * Migrationen, die jünger sind als der Dump, blieben sonst stehen, während
      * `doctrine_migration_versions` aus dem Dump diese Migrationen nicht mehr kennt; das nächste
      * `doctrine:migrations:migrate` scheiterte dann an `CREATE TABLE …`. Deshalb entfernt
-     * {@see self::ALLES_ENTFERNEN} zuerst alles Eigene, danach spielt psql den Dump ein, den
-     * pg_restore als SQL liefert. Beides läuft in einer Transaktion, die nur dann ein COMMIT
-     * bekommt, wenn pg_restore die ganze Datei lesen konnte. Bricht pg_restore ab (beschädigte
-     * Datei) oder scheitert ein Befehl in psql, endet psql ohne COMMIT und PostgreSQL rollt
-     * alles zurück. Das SQL geht direkt von pg_restore an psql und landet in keiner Datei.
+     * {@see self::ALLES_ENTFERNEN} zuerst alles in den Schemas, danach spielt psql den Dump ein,
+     * den pg_restore als SQL liefert.
+     *
+     * `--clean --if-exists` bleibt trotzdem: Damit ersetzt pg_restore auch die Objekte aus dem
+     * Dump, die in keinem Schema liegen und deshalb noch da sind (etwa eine Publikation oder ein
+     * Large Object); ohne die Option scheiterte das Einspielen an „already exists“. Solche
+     * Objekte, die erst nach dem Dump entstanden sind, bleiben stehen.
+     *
+     * Entfernen und Einspielen laufen in einer Transaktion, die nur dann ein COMMIT bekommt,
+     * wenn pg_restore die ganze Datei lesen konnte. Bricht pg_restore ab (beschädigte Datei) oder
+     * scheitert ein Befehl in psql, endet psql ohne COMMIT und PostgreSQL rollt alles zurück.
+     * Das SQL geht direkt von pg_restore an psql und landet in keiner Datei.
      */
     public function wiederherstellen(string $datei): void
     {
@@ -129,6 +167,8 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
 
         $pgRestore = new Process([
             'pg_restore',
+            '--clean', // ersetzt auch, was ALLES_ENTFERNEN stehen lässt (Objekte außerhalb von Schemas)
+            '--if-exists',
             '--no-owner',
             '--no-privileges',
             '--file=-', // SQL auf die Standardausgabe
