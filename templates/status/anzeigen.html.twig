@@ -35,6 +35,8 @@
                         <th>Transport</th>
                         <th class="zahlspalte">Wartend</th>
                         <th>Älteste wartet seit</th>
+                        <th class="zahlspalte">In Arbeit</th>
+                        <th>In Arbeit seit</th>
                         <th class="zahlspalte">Für später</th>
                         <th>Nächste fällig</th>
                     </tr>
@@ -45,6 +47,8 @@
                             <td data-spalte="Transport"><code>{{ warteschlange.transport }}</code></td>
                             <td class="zahlspalte wartend" data-spalte="Wartend">{{ warteschlange.wartend }}</td>
                             <td class="aelteste" data-spalte="Älteste wartet seit">{{ warteschlange.aeltesteWartetSekunden|dauer }}</td>
+                            <td class="zahlspalte in-arbeit" data-spalte="In Arbeit">{{ warteschlange.inArbeit }}</td>
+                            <td class="in-arbeit-seit" data-spalte="In Arbeit seit">{{ warteschlange.inArbeitSeitSekunden|dauer }}</td>
                             <td class="zahlspalte spaeter" data-spalte="Für später">{{ warteschlange.spaeter }}</td>
                             <td class="zeit naechste" data-spalte="Nächste fällig">{{ warteschlange.naechsteSpaetereAb ? warteschlange.naechsteSpaetereAb|date('d.m.Y H:i') : '–' }}</td>
                         </tr>
@@ -52,7 +56,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="gedaempft">„Wartend“ sind fällige Messages, auch die gerade verarbeitete. „Für später“ wartet absichtlich bis zu einem Zeitpunkt (z. B. am Tageslimit bis 00:00 Uhr oder vor einer Wiederholung) und zählt nicht als Stau. Fehlgeschlagene Messages stehen unten für sich.</p>
+        <p class="gedaempft">„Wartend“ sind fällige Messages, die der Worker noch nicht geholt hat. „In Arbeit“ ist, was er gerade verarbeitet, mit der Dauer seit dem Holen; das zählt nicht als Stau. „Für später“ wartet absichtlich bis zu einem Zeitpunkt (z. B. am Tageslimit bis 00:00 Uhr oder vor einer Wiederholung) und zählt nicht als Stau. Fehlgeschlagene Messages stehen unten für sich.</p>
 
         <h3>BA-Läufe</h3>
         <dl class="angaben" id="ba-laeufe">

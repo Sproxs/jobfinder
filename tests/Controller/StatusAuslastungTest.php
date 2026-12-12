@@ -61,15 +61,17 @@ final class StatusAuslastungTest extends WebTestCase
     /**
      * Der Doctrine-Transport speichert seine Zeitpunkte in UTC; die Angabe hier ist Ortszeit (Zeitzone von PHP).
      */
-    private function messageAnlegen(string $faelligAb): void
+    private function messageAnlegen(string $faelligAb, ?string $inArbeitSeit = null): void
     {
-        $faelligAbUtc = (new \DateTimeImmutable($faelligAb))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $utc = new \DateTimeZone('UTC');
+        $faelligAbUtc = (new \DateTimeImmutable($faelligAb))->setTimezone($utc)->format('Y-m-d H:i:s');
         self::getContainer()->get(Connection::class)->insert('messenger_messages', [
             'body' => '{}',
             'headers' => '{}',
             'queue_name' => 'default',
             'created_at' => $faelligAbUtc,
             'available_at' => $faelligAbUtc,
+            'delivered_at' => null === $inArbeitSeit ? null : (new \DateTimeImmutable($inArbeitSeit))->setTimezone($utc)->format('Y-m-d H:i:s'),
         ]);
     }
 
@@ -126,6 +128,32 @@ final class StatusAuslastungTest extends WebTestCase
         self::assertSame('26.11.2026 00:00', self::text($crawler, $zeile.' .naechste'));
         self::assertSelectorExists('#ampel[data-ampel="gelb"].hinweis.warnung');
         self::assertSelectorTextContains('#ampel .ampel-gruende li[data-ampel="gelb"]', 'Die älteste wartende Message wartet seit 20 Min.');
+    }
+
+    public function testMessageInArbeitStehtGetrenntUndIstKeinStau(): void
+    {
+        // der Worker arbeitet seit 08:01 an einer einzigen langen Message, sonst wartet nichts
+        $this->messageAnlegen('2026-11-25 08:00:00', inArbeitSeit: '2026-11-25 08:01:00');
+
+        $crawler = $this->statusseite();
+
+        $zeile = '#warteschlange tr[data-transport="async"]';
+        self::assertSame('0', self::text($crawler, $zeile.' .wartend'));
+        self::assertSame('–', self::text($crawler, $zeile.' .aelteste'));
+        self::assertSame('1', self::text($crawler, $zeile.' .in-arbeit'));
+        self::assertSame('1 Std. 59 Min.', self::text($crawler, $zeile.' .in-arbeit-seit'));
+        self::assertSelectorExists('#ampel[data-ampel="gruen"]');
+        self::assertSelectorNotExists('#ampel .ampel-gruende');
+    }
+
+    public function testOhneMessageInArbeitStehtKeineDauer(): void
+    {
+        $this->messageAnlegen('2026-11-25 09:59:00');
+
+        $crawler = $this->statusseite();
+
+        self::assertSame('0', self::text($crawler, '#warteschlange .in-arbeit'));
+        self::assertSame('–', self::text($crawler, '#warteschlange .in-arbeit-seit'));
     }
 
     public function testMessagesFuerSpaeterSindKeinStau(): void

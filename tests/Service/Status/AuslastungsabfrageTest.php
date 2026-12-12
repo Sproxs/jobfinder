@@ -69,15 +69,17 @@ final class AuslastungsabfrageTest extends KernelTestCase
     /**
      * Der Doctrine-Transport speichert seine Zeitpunkte in UTC; die Angabe hier ist Ortszeit (Zeitzone von PHP).
      */
-    private function messageAnlegen(string $faelligAb): void
+    private function messageAnlegen(string $faelligAb, ?string $inArbeitSeit = null): void
     {
-        $faelligAbUtc = (new \DateTimeImmutable($faelligAb))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $utc = new \DateTimeZone('UTC');
+        $faelligAbUtc = (new \DateTimeImmutable($faelligAb))->setTimezone($utc)->format('Y-m-d H:i:s');
         self::getContainer()->get(Connection::class)->insert('messenger_messages', [
             'body' => '{}',
             'headers' => '{}',
             'queue_name' => 'default',
             'created_at' => $faelligAbUtc,
             'available_at' => $faelligAbUtc,
+            'delivered_at' => null === $inArbeitSeit ? null : (new \DateTimeImmutable($inArbeitSeit))->setTimezone($utc)->format('Y-m-d H:i:s'),
         ]);
     }
 
@@ -210,6 +212,19 @@ final class AuslastungsabfrageTest extends KernelTestCase
 
         $this->messageAnlegen('2026-11-25 08:59:00');
         self::assertSame(Ampel::Rot, $this->auslastung()->ampel->ampel);
+    }
+
+    public function testEineMessageInArbeitIstKeinStau(): void
+    {
+        // der Worker arbeitet seit 08:01 an einer einzigen langen Message, sonst wartet nichts
+        $this->messageAnlegen('2026-11-25 08:00:00', inArbeitSeit: '2026-11-25 08:01:00');
+
+        $auslastung = $this->auslastung();
+
+        self::assertSame(Ampel::Gruen, $auslastung->ampel->ampel);
+        self::assertSame([], $auslastung->ampel->gruende);
+        self::assertSame(0, $auslastung->warteschlangen[0]->wartend);
+        self::assertSame(1, $auslastung->warteschlangen[0]->inArbeit);
     }
 
     public function testUeberfaelligerHeartbeatIstRot(): void

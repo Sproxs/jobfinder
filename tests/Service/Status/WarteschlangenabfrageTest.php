@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
 
 /**
  * Warteschlange für die Auslastung (#136): wartende Messages je Transport, Alter der ältesten und getrennt die
- * Messages, die bis zu einem späteren Zeitpunkt warten.
+ * Messages, die bis zu einem späteren Zeitpunkt warten, und die Messages, die der Worker gerade verarbeitet.
  */
 final class WarteschlangenabfrageTest extends KernelTestCase
 {
@@ -125,15 +125,45 @@ final class WarteschlangenabfrageTest extends KernelTestCase
         self::assertNull($async->aeltesteWartetSekunden);
     }
 
-    public function testEineMessageInArbeitZaehltAlsWartend(): void
+    public function testEineMessageInArbeitZaehltNichtAlsWartend(): void
     {
         $this->um10Uhr();
+        // der Worker arbeitet seit 09:31 an ihr; sonst wartet nichts
         $this->messageAnlegen('2026-11-25 09:30:00', inArbeitSeit: '2026-11-25 09:31:00');
 
         $async = $this->warteschlangen()['async'];
 
-        self::assertSame(1, $async->wartend);
-        self::assertSame(30 * 60, $async->aeltesteWartetSekunden);
+        self::assertSame(0, $async->wartend);
+        self::assertNull($async->aeltesteWartetSekunden, 'eine Message in Arbeit wartet nicht');
+        self::assertSame(0, $async->spaeter);
+        self::assertSame(1, $async->inArbeit);
+        self::assertSame(29 * 60, $async->inArbeitSeitSekunden, 'die Dauer zählt, seit der Worker sie geholt hat');
+    }
+
+    public function testDasAlterDerAeltestenWartendenUebergehtMessagesInArbeit(): void
+    {
+        $this->um10Uhr();
+        $this->messageAnlegen('2026-11-25 08:00:00', inArbeitSeit: '2026-11-25 09:50:00');
+        $this->messageAnlegen('2026-11-25 09:55:00');
+        $this->messageAnlegen('2026-11-25 09:58:00');
+
+        $async = $this->warteschlangen()['async'];
+
+        self::assertSame(2, $async->wartend);
+        self::assertSame(5 * 60, $async->aeltesteWartetSekunden);
+        self::assertSame(1, $async->inArbeit);
+        self::assertSame(10 * 60, $async->inArbeitSeitSekunden);
+    }
+
+    public function testOhneMessageInArbeitFehltDieDauer(): void
+    {
+        $this->um10Uhr();
+        $this->messageAnlegen('2026-11-25 09:55:00');
+
+        $async = $this->warteschlangen()['async'];
+
+        self::assertSame(0, $async->inArbeit);
+        self::assertNull($async->inArbeitSeitSekunden);
     }
 
     public function testWeitereTransporteStehenEinzelnDerFailureTransportNicht(): void
