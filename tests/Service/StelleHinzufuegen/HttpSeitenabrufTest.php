@@ -47,24 +47,23 @@ final class HttpSeitenabrufTest extends TestCase
 
     private LoggerInterface $logger;
 
-    /** @var list<array{meldung: string, kontext: array<mixed>}> */
-    private array $log = [];
+    /** @var \ArrayObject<int, array{meldung: string, kontext: array<mixed>}> */
+    private \ArrayObject $log;
 
     protected function setUp(): void
     {
-        $this->log = [];
-        $log = &$this->log;
-        $this->logger = new class($log) extends AbstractLogger {
+        $this->log = new \ArrayObject();
+        $this->logger = new class($this->log) extends AbstractLogger {
             /**
-             * @param list<array{meldung: string, kontext: array<mixed>}> $log
+             * @param \ArrayObject<int, array{meldung: string, kontext: array<mixed>}> $log
              */
-            public function __construct(private array &$log)
+            public function __construct(private readonly \ArrayObject $log)
             {
             }
 
             public function log($level, string|\Stringable $message, array $context = []): void
             {
-                $this->log[] = ['meldung' => (string) $message, 'kontext' => $context];
+                $this->log->append(['meldung' => (string) $message, 'kontext' => $context]);
             }
         };
         $this->namen = new NamensaufloesungAttrappe(self::DNS);
@@ -394,12 +393,13 @@ final class HttpSeitenabrufTest extends TestCase
         $this->fehlschlag($client, $url, 'Die Seite antwortet mit HTTP 404.');
         $this->fehlschlag($client, $url, 'Die Seite ließ sich nicht abrufen.');
 
-        self::assertCount(2, $this->log);
-        foreach ($this->log as $eintrag) {
+        $log = $this->log->getArrayCopy();
+        self::assertCount(2, $log);
+        foreach ($log as $eintrag) {
             self::assertSame(self::URL, $eintrag['kontext']['url'] ?? null);
         }
-        self::assertSame('Die Seite antwortet mit HTTP 404.', $this->log[0]['kontext']['fehler'] ?? null);
-        $alles = json_encode($this->log, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+        self::assertSame('Die Seite antwortet mit HTTP 404.', $log[0]['kontext']['fehler'] ?? null);
+        $alles = json_encode($log, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
         self::assertStringNotContainsString('geheim123', $alles);
         self::assertStringNotContainsString('erika', $alles);
         self::assertStringNotContainsString('bewerben', $alles);
@@ -409,7 +409,7 @@ final class HttpSeitenabrufTest extends TestCase
     {
         $this->abruf($this->client(self::html('<h1>Stelle</h1>')))->abrufen(self::URL.'?token=geheim123');
 
-        self::assertSame([], $this->log);
+        self::assertSame([], $this->log->getArrayCopy());
     }
 
     /**
