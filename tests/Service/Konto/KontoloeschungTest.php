@@ -29,11 +29,14 @@ use App\Service\Ba\BaAbfrage;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\LetzterAdmin;
+use App\Service\Konto\Mailversand;
+use App\Service\Konto\MailversandFehlt;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmBauen;
 use App\Tests\LoeschmailsVerschicken;
+use App\Tests\MailversandAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -130,6 +133,32 @@ final class KontoloeschungTest extends KernelTestCase
         }
 
         self::assertFalse($this->geladen('admin@example.org')->istInLoeschfrist());
+        self::assertSame([], $this->asyncNachrichten(LoeschmailSenden::class));
+    }
+
+    /**
+     * Ohne eingerichteten Mailversand bekäme der Jobsuchende keinen Link „Löschung abbrechen“ und könnte sich in der
+     * Löschfrist nicht anmelden; der Antrag wird deshalb nicht angenommen (Entscheidung des PO vom 12.12.2026).
+     */
+    public function testOhneEingerichtetenMailversandWirdDerAntragNichtAngenommen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $passwortHashVorher = $anna->getPassword();
+        self::getContainer()->set(Mailversand::class, new MailversandAttrappe(eingerichtet: false));
+
+        self::assertFalse($this->loeschung()->istMailversandEingerichtet());
+        try {
+            $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+            self::fail('Ohne eingerichteten Mailversand darf der Antrag nicht angenommen werden.');
+        } catch (MailversandFehlt) {
+        }
+
+        $anna = $this->geladen('anna@example.org');
+        self::assertFalse($anna->istInLoeschfrist());
+        self::assertNull($anna->getLoeschungBeantragtAm());
+        // Das Passwort bekam keinen neuen Hash: Die Sitzungen bleiben gültig.
+        self::assertSame($passwortHashVorher, $anna->getPassword());
+        self::assertSame([], self::getContainer()->get(KontoLinkRepository::class)->findAll());
         self::assertSame([], $this->asyncNachrichten(LoeschmailSenden::class));
     }
 
@@ -257,6 +286,13 @@ final class KontoloeschungTest extends KernelTestCase
         }
         $this->em()->flush();
 
+        // Links: Bert hat einen eigenen, Anna dazu einen älteren mit anderem Zweck.
+        $jetzt = new \DateTimeImmutable(self::JETZT);
+        $this->em()->persist(new KontoLink($anna, KontoLinkZweck::PasswortZuruecksetzen, KontoLink::hashFuer('annas-token'), $jetzt, $jetzt->modify('+1 hour')));
+        $bertsLink = new KontoLink($bert, KontoLinkZweck::PasswortZuruecksetzen, KontoLink::hashFuer('berts-token'), $jetzt, $jetzt->modify('+30 days'));
+        $this->em()->persist($bertsLink);
+        $this->em()->flush();
+
         $vorher = $this->zaehlen();
         self::assertSame(['anzeigen' => 3, 'kandidatenprofile' => 2, 'suchprofile' => 4, 'sichtungen' => 4, 'verlauf' => 4, 'bewertungen' => 2, 'llm_verbrauch' => 2, 'stellen' => 3, 'orte' => 3], $vorher);
 
@@ -268,7 +304,12 @@ final class KontoloeschungTest extends KernelTestCase
 
         $this->em()->clear();
         self::assertNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('anna@example.org'));
-        self::assertSame([], self::getContainer()->get(KontoLinkRepository::class)->findAll());
+        // Von den Links bleibt nur Berts.
+        $links = self::getContainer()->get(KontoLinkRepository::class)->findAll();
+        self::assertCount(1, $links);
+        self::assertSame($bertsLink->getId(), $links[0]->getId());
+        self::assertSame('bert@example.org', $links[0]->getJobsuchender()->getEmail());
+        self::assertSame(KontoLink::hashFuer('berts-token'), $links[0]->getTokenHash());
 
         // Übrig ist nur, was Bert gehört; Stellen und die BA-Anzeige bleiben.
         self::assertSame(['anzeigen' => 2, 'kandidatenprofile' => 1, 'suchprofile' => 2, 'sichtungen' => 2, 'verlauf' => 2, 'bewertungen' => 1, 'llm_verbrauch' => 1, 'stellen' => 3, 'orte' => 2], $this->zaehlen());
