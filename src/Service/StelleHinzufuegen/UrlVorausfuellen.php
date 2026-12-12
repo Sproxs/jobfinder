@@ -16,9 +16,9 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * Scheitert der Abruf oder steht kaum Text auf der Seite (z. B. weil sie die Anzeige erst per JavaScript lädt), gibt es
  * nichts vorzufüllen: SeitenabrufFehlgeschlagen mit einer Meldung, die Seite bietet dann das Einfügen als Text an.
  *
- * Höchstens {@see self::ABRUFE_PRO_STUNDE} Abrufe pro Stunde je Jobsuchendem, gescheiterte eingeschlossen: Sonst könnte
- * jeder Angemeldete den Server beliebig viele fremde Seiten abrufen lassen. Ist die Grenze erreicht, wird nichts
- * abgerufen; das Einfügen als Text geht weiter.
+ * Höchstens {@see self::ABRUFE_PRO_MINUTE} Abrufe pro Minute je Jobsuchendem, gescheiterte eingeschlossen (vom PO am
+ * 11.12.2026 entschieden, Konzept § 8): Sonst könnte jeder Angemeldete den Server beliebig viele fremde Seiten abrufen
+ * lassen. Ist die Grenze erreicht, wird nichts abgerufen; das Einfügen als Text geht weiter.
  */
 final readonly class UrlVorausfuellen
 {
@@ -26,7 +26,7 @@ final readonly class UrlVorausfuellen
     public const int MIN_TEXT = 200;
 
     /** Muss zu framework.rate_limiter.url_abruf passen */
-    public const int ABRUFE_PRO_STUNDE = 30;
+    public const int ABRUFE_PRO_MINUTE = 5;
 
     public function __construct(
         private Seitenabruf $seitenabruf,
@@ -40,9 +40,8 @@ final readonly class UrlVorausfuellen
      */
     public function vorausfuellen(Jobsuchender $jobsuchender, string $url): Vorausfuellung
     {
-        $limit = $this->urlAbrufLimiter->create('jobsuchender-'.$jobsuchender->getId())->consume();
-        if (!$limit->isAccepted()) {
-            throw SeitenabrufFehlgeschlagen::zuVieleAbrufe($limit->getRetryAfter());
+        if (!$this->urlAbrufLimiter->create('jobsuchender-'.$jobsuchender->getId())->consume()->isAccepted()) {
+            throw SeitenabrufFehlgeschlagen::zuVieleAbrufe();
         }
 
         $text = $this->seitenabruf->abrufen($url)->text();

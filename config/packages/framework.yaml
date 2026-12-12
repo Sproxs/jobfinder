@@ -36,12 +36,13 @@ framework:
             policy: fixed_window
             limit: 5
             interval: '1 hour'
-        # Abrufe für „Stelle per URL“: 30 pro Stunde je Jobsuchendem, damit der Server nicht als
-        # ungedrosselter Abruf-Proxy taugt (#93); autowirebar als $urlAbrufLimiter
+        # Abrufe für „Stelle per URL“: 5 pro Minute je Jobsuchendem, damit der Server nicht als
+        # ungedrosselter Abruf-Proxy taugt (#93, vom PO am 11.12.2026 entschieden); autowirebar
+        # als $urlAbrufLimiter
         url_abruf:
             policy: fixed_window
-            limit: 30
-            interval: '1 hour'
+            limit: 5
+            interval: '1 minute'
 
     #esi: true
     #fragments: true
