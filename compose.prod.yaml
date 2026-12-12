@@ -4,7 +4,7 @@
 #   export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
 #   docker compose up -d
 # COMPOSE_ENV_FILES (oder --env-file) liefert die Werte für ${…} in dieser Datei,
-# env_file reicht sie an app, worker und scheduler weiter.
+# env_file reicht sie an app, worker und scheduler weiter (nicht an web und caddy).
 
 name: jobfinder
 
@@ -34,8 +34,8 @@ x-app: &app
     DATABASE_URL: postgresql://${POSTGRES_USER:-jobfinder}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env.local}@db:5432/${POSTGRES_DB:-jobfinder}?serverVersion=18&charset=utf8
     # Für absolute URLs außerhalb von Anfragen (Konsole, Mails)
     DEFAULT_URI: https://${JOBFINDER_DOMAIN:?JOBFINDER_DOMAIN fehlt in .env.local}
-    # Caddy erreicht app über das Docker-Netz; nur diese privaten Netze dürfen X-Forwarded-* setzen.
-    # app veröffentlicht keinen Port, von außen kommt also niemand direkt an.
+    # Caddy erreicht web und web erreicht app über das Docker-Netz; nur diese privaten Netze dürfen
+    # X-Forwarded-* setzen. web und app veröffentlichen keinen Port, von außen kommt also niemand direkt an.
     TRUSTED_PROXIES: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
     # Laufender Image-Tag für die Statusseite; bin/deploy.sh schreibt ihn in .env.local
     JOBFINDER_IMAGE_TAG: ${JOBFINDER_IMAGE_TAG:-main}
@@ -44,7 +44,7 @@ x-app: &app
     - backups:/backups
 
 services:
-  # Holt und erneuert das Zertifikat (Let's Encrypt) für JOBFINDER_DOMAIN und leitet an app weiter.
+  # Holt und erneuert das Zertifikat (Let's Encrypt) für JOBFINDER_DOMAIN und leitet an web weiter.
   # Einziger Dienst mit veröffentlichten Ports.
   caddy:
     <<: *logging
@@ -59,6 +59,10 @@ services:
       # Zusätzliche globale Caddy-Optionen, z. B. „local_certs“ für eine interne CA statt
       # Let's Encrypt (CI-Smoke-Test) oder „email du@example.org“ für Hinweise von Let's Encrypt
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    labels:
+      # Hash des Abschnitts „configs:“ unten; bin/deploy.sh schreibt ihn in .env.local. Compose legt
+      # caddy bei einem geänderten Caddyfile sonst nicht neu an, erst das geänderte Label tut es (#157).
+      de.jobfinder.caddyfile-stand: ${JOBFINDER_CADDYFILE_STAND:-}
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile
@@ -67,8 +71,21 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
+      - web
+
+  # Nginx aus demselben Image: liefert public/ (kompilierte Assets) aus und reicht PHP-Anfragen an
+  # php-fpm in app weiter (docker/nginx/default.conf im Image). Ohne Secrets und ohne Volume;
+  # bin/deploy.sh startet web mit jedem Deploy neu, damit die Assets zum Code in app passen.
+  web:
+    <<: *logging
+    image: ${JOBFINDER_IMAGE:-ghcr.io/sproxs/jobfinder}:${JOBFINDER_IMAGE_TAG:-main}
+    restart: unless-stopped
+    init: true
+    command: ["nginx", "-g", "daemon off;"]
+    depends_on:
       - app
 
+  # php-fpm (Standardbefehl des Images), ein Prozess pro Container statt Supervisor (#157)
   app:
     <<: *app
     depends_on:
@@ -116,6 +133,7 @@ services:
       - backups:/backups
 
 configs:
+  # Nach einer Änderung hier legt bin/deploy.sh caddy neu an (Label de.jobfinder.caddyfile-stand).
   # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)
   caddyfile:
     content: |
@@ -125,7 +143,7 @@ configs:
 
       {$$JOBFINDER_DOMAIN} {
       	encode zstd gzip
-      	reverse_proxy app:80
+      	reverse_proxy web:80
       }
 
 volumes:

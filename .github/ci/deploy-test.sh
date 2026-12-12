@@ -2,9 +2,9 @@
 # Die Prüfungen in bash -c '…' expandieren erst dort, nicht hier
 # shellcheck disable=SC2016
 #
-# Spielt bin/deploy.sh gegen compose.prod.yaml durch, ohne SSH (#69): erster Start wie nach dem
-# Server-Wizard, Deploy eines neuen Stands, Rollback ohne und mit Datenbank, Aufräumen der Dumps,
-# Abbruch bei einem Fehler. Die Images kommen aus einer lokalen Registry, deploy.sh zieht sie also
+# Spielt bin/deploy.sh gegen compose.prod.yaml durch, ohne SSH (#69): erster Start im Aufbau von
+# vor #157 (.github/ci/vor-157/compose.prod.yaml), erster Deploy mit den neuen Dateien, Deploy eines
+# neuen Stands, Rollback ohne und mit Datenbank, Aufräumen der Dumps, Abbruch bei einem Fehler. Die Images kommen aus einer lokalen Registry, deploy.sh zieht sie also
 # wirklich.
 #
 # Voraussetzung: Produktions-Image jobfinder:ci (mit JOBFINDER_COMMIT), Ports 80, 443 und 5000 frei.
@@ -53,7 +53,7 @@ trap aufraeumen EXIT
 
 laeuft_mit() {
   local dienst id
-  for dienst in app worker scheduler; do
+  for dienst in app web worker scheduler; do
     id=$(compose ps -q "$dienst")
     [[ -n "$id" ]] || return 1
     [[ "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' "$id")" == "true $IMAGE:$1" ]] || return 1
@@ -63,6 +63,20 @@ laeuft_mit() {
 tag_in_env() {
   [[ "$(grep -c '^JOBFINDER_IMAGE_TAG=' "$SERVER/.env.local")" == 1 ]] \
     && grep -qx "JOBFINDER_IMAGE_TAG=$1" "$SERVER/.env.local"
+}
+
+# Die Anmeldeseite antwortet über Caddy (wie Schritt 5 von deploy.sh, hier ein Versuch)
+anmeldeseite() {
+  local seite
+  seite=$(curl -fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" --cacert "$DEPLOY_PRUEF_CA" "https://$DOMAIN/anmelden") || return 1
+  grep -q '<h1>Jobfinder</h1>' <<<"$seite"
+}
+
+# Das Caddyfile im laufenden Container caddy leitet an $1 weiter (app vor #157, web danach)
+caddy_leitet_an() {
+  local inhalt
+  inhalt=$(compose exec -T caddy cat /etc/caddy/Caddyfile) || return 1
+  grep -qE "^[[:space:]]*reverse_proxy $1:80[[:space:]]*$" <<<"$inhalt"
 }
 
 commit_im_app() {
@@ -133,18 +147,29 @@ docker push -q "$IMAGE:neu" >/dev/null
 echo '   neu gepusht'
 docker push -q "$IMAGE:alt" >/dev/null
 echo '   alt gepusht'
+# Ein Stand von vor #157: nginx und php-fpm in einem Container, Standardbefehl supervisord. Statt des
+# echten Supervisors startet ein Skript dieses Namens beide; nginx findet php-fpm unter dem Namen
+# „app“, also im eigenen Container. Damit beginnt der Test, und deploy.sh muss den Stand ablehnen.
+docker build -q -t "$IMAGE:vor-157" - >/dev/null <<'EOF'
+FROM jobfinder:ci
+RUN printf '#!/bin/sh\nphp-fpm -D\nexec nginx -g "daemon off;"\n' > /usr/local/bin/supervisord \
+    && chmod 755 /usr/local/bin/supervisord
+CMD ["supervisord", "-n"]
+EOF
+docker push -q "$IMAGE:vor-157" >/dev/null
+echo '   vor-157 gepusht'
 # Nur noch in der Registry: deploy.sh muss sie ziehen
-docker rmi "$IMAGE:neu" "$IMAGE:alt" >/dev/null
+docker rmi "$IMAGE:neu" "$IMAGE:alt" "$IMAGE:vor-157" >/dev/null
 
-echo '── Server wie nach bin/wizard-server.sh, erster Start mit alt'
-cp "$PROJEKT/compose.prod.yaml" "$PROJEKT/bin/deploy.sh" "$SERVER/"
+echo '── Server im Aufbau von vor #157 (Caddy leitet an app), erster Start mit vor-157'
+cp "$PROJEKT/.github/ci/vor-157/compose.prod.yaml" "$SERVER/compose.prod.yaml"
 cat > "$SERVER/.env.local" <<EOF
 APP_SECRET=$(openssl rand -hex 16)
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 JOBFINDER_DOMAIN=$DOMAIN
 JOBFINDER_IMAGE=$IMAGE
 CADDY_GLOBAL_OPTIONS=local_certs
-JOBFINDER_IMAGE_TAG=alt
+JOBFINDER_IMAGE_TAG=vor-157
 EOF
 chmod 600 "$SERVER/.env.local"
 compose pull --quiet
@@ -155,7 +180,24 @@ for _ in $(seq 1 120); do
   sleep 0.5
 done
 export DEPLOY_PRUEF_CA="$SERVER/caddy-root.crt"
-pruefe "erster Start läuft mit alt" laeuft_mit alt
+pruefe "kein Container web" test -z "$(compose ps -a -q web 2>/dev/null)"
+pruefe "Caddy leitet an app weiter" caddy_leitet_an app
+pruefe "die Anmeldeseite antwortet im alten Aufbau" anmeldeseite
+caddy_vor_157=$(compose ps -q caddy)
+
+echo '── Erster Deploy nach #157: neue compose.prod.yaml und neues deploy.sh, Deploy von alt'
+# Wie der Workflow „Deployment“: beide Dateien ersetzen, dann deploy.sh. Compose legt caddy wegen des
+# geänderten Caddyfiles allein nicht neu an; deploy.sh sorgt dafür (JOBFINDER_CADDYFILE_STAND).
+cp "$PROJEKT/compose.prod.yaml" "$PROJEKT/bin/deploy.sh" "$SERVER/"
+deploy alt
+pruefe "app, web, worker und scheduler laufen mit alt" laeuft_mit alt
+pruefe "caddy ist neu angelegt" test "$(compose ps -q caddy)" != "$caddy_vor_157"
+pruefe "Caddy leitet an web weiter" caddy_leitet_an web
+pruefe "die Anmeldeseite antwortet" anmeldeseite
+pruefe "Stand des Caddyfiles steht genau einmal in .env.local" \
+  test "$(grep -cE '^JOBFINDER_CADDYFILE_STAND=[0-9a-f]{16}$' "$SERVER/.env.local")" = 1
+pruefe "ein Dump vor dem Deploy" test "$(dumps | wc -l)" = 1
+caddy_nach_157=$(compose ps -q caddy)
 sql "INSERT INTO einstellung (schluessel, wert) VALUES ('ci_deploy', 'start')"
 # Eine Session, die in keinen Dump darf (#141)
 sql "INSERT INTO sessions (sess_id, sess_data, sess_lifetime, sess_time) VALUES ('ci_deploy', decode('78', 'hex'), 2147483647, 0)"
@@ -166,12 +208,13 @@ pruefe "das wöchentliche Backup hat keine Sessions" ohne_sessions "$woechentlic
 
 echo '── Deploy von neu'
 deploy neu
-pruefe "app, worker und scheduler laufen mit neu" laeuft_mit neu
+pruefe "app, web, worker und scheduler laufen mit neu" laeuft_mit neu
 pruefe "Tag steht genau einmal in .env.local" tag_in_env neu
 pruefe ".env.local behält die Rechte 600" test "$(stat -c %a "$SERVER/.env.local")" = 600
 pruefe "app meldet den Commit von neu" commit_im_app "$COMMIT_NEU"
 pruefe "Migrations sind aktuell" compose exec -T -u www-data app bin/console doctrine:migrations:up-to-date
-pruefe "ein Dump vor dem Deploy" test "$(dumps | wc -l)" = 1
+pruefe "caddy läuft weiter (Caddyfile unverändert)" test "$(compose ps -q caddy)" = "$caddy_nach_157"
+pruefe "zwei Dumps" test "$(dumps | wc -l)" = 2
 pruefe "Name vor-deploy-<Datum>-<Uhrzeit>.dump" bash -c '[[ "$1" =~ ^vor-deploy-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.dump$ ]]' _ "$(neuester_dump)"
 pruefe "der Dump gehört www-data (lesbar für app:backup:wiederherstellen)" \
   compose exec -T app sh -c "test \"\$(stat -c '%U %a' /backups/$(neuester_dump))\" = 'www-data 600'"
@@ -184,11 +227,10 @@ deploy alt
 pruefe "läuft wieder mit alt" laeuft_mit alt
 pruefe "Tag alt in .env.local" tag_in_env alt
 pruefe "app meldet den Commit von alt" commit_im_app "$COMMIT_ALT"
-pruefe "zwei Dumps" test "$(dumps | wc -l)" = 2
+pruefe "drei Dumps" test "$(dumps | wc -l)" = 3
 
 echo '── Nur die letzten 3 Dumps bleiben'
 aeltester=$(dumps | tail -n 1)
-deploy neu
 deploy neu
 pruefe "drei Dumps" test "$(dumps | wc -l)" = 3
 pruefe "der älteste ist weg" bash -c '! grep -qx "$1" <<<"$2"' _ "$aeltester" "$(dumps)"
@@ -205,6 +247,18 @@ fi
 ende_letzter_deploy=$(date +%s)
 printf '%s\n' "$ausgabe"
 pruefe "Abbruch im Schritt 2 (Image ziehen)" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
+pruefe "läuft weiter mit neu" laeuft_mit neu
+pruefe "Tag neu bleibt in .env.local" tag_in_env neu
+# Ein Image von vor #157 passt nicht zum Dienst web: Abbruch, bevor sich etwas ändert
+if ausgabe=$(deploy vor-157 2>&1); then
+  printf '%s\n' "$ausgabe"
+  echo 'FEHL deploy.sh rollt ein Image von vor #157 aus' >&2
+  exit 1
+fi
+ende_letzter_deploy=$(date +%s)
+printf '%s\n' "$ausgabe"
+pruefe "Abbruch im Schritt 2 bei einem Image mit Supervisor" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
+pruefe "die Meldung nennt den Grund" grep -q 'Stand von vor #157' <<<"$ausgabe"
 pruefe "läuft weiter mit neu" laeuft_mit neu
 pruefe "Tag neu bleibt in .env.local" tag_in_env neu
 if "$SERVER/deploy.sh" 'neu; true'; then

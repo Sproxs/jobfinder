@@ -1,6 +1,6 @@
 # Lokale Entwicklung: `docker compose up -d`, dann http://localhost:8080
 
-# Gemeinsame Einstellungen für app, worker und scheduler: dasselbe Image, derselbe Projektordner
+# Gemeinsame Einstellungen für app, web, worker und scheduler: dasselbe Image, derselbe Projektordner
 x-app: &app
   build:
     context: .
@@ -19,10 +19,9 @@ x-app: &app
     - backups:/backups
 
 services:
+  # php-fpm (Standardbefehl des Images); davor composer install beim ersten Start (docker/entrypoint.sh)
   app:
     <<: *app
-    ports:
-      - "${APP_PORT:-8080}:80"
     depends_on:
       db:
         condition: service_healthy
@@ -35,6 +34,17 @@ services:
       retries: 3
       start_period: 10m
       start_interval: 2s
+
+  # Nginx: liefert public/ aus und reicht PHP-Anfragen an php-fpm in app weiter
+  # (docker/nginx/default.conf). Eigener entrypoint: composer install macht nur app.
+  # Solange app noch installiert, antwortet web mit 502.
+  web:
+    <<: *app
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      - app
 
   # Verarbeitet die Messages im Transport async (Pipeline-Schritte, Heartbeat)
   worker:
