@@ -259,13 +259,17 @@ final class PasswortVergessenControllerTest extends WebTestCase
         self::mockTime('2026-12-12 10:00:00');
         $this->jobsuchendenAnlegen('nutzer@example.org');
         $link = $this->linkAnfragen('nutzer@example.org');
+        // Das Formular wird vor dem Ablauf geladen, sein CSRF-Token ist also gültig.
+        $formular = $this->client->request('GET', $link)->selectButton('Passwort speichern')->form();
+        self::assertResponseIsSuccessful();
 
         self::mockTime('2026-12-12 11:00:01');
         $this->client->request('GET', $link);
         self::assertResponseStatusCodeSame(410);
 
-        $this->client->request('POST', $link, ['passwort' => self::NEUES_PASSWORT, 'passwort_wiederholung' => self::NEUES_PASSWORT]);
-        self::assertContains($this->client->getResponse()->getStatusCode(), [403, 410]);
+        // Auch das Speichern scheitert am Ablauf, nicht am CSRF-Token.
+        $this->client->submit($formular, ['passwort' => self::NEUES_PASSWORT, 'passwort_wiederholung' => self::NEUES_PASSWORT]);
+        self::assertResponseStatusCodeSame(410);
         self::assertTrue($this->passwortGilt('nutzer@example.org', self::TEST_PASSWORT));
     }
 
