@@ -90,57 +90,15 @@
     </div>
 
     <section class="karte" id="llm">
-        {% set llm = status.llm %}
         <h2>LLM</h2>
-        {% if not llm.istEingerichtet() %}
-            <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet: {{ llm.apiKey.hinweis() }} Für dich finden keine Calls statt, deine Treffer bleiben unbewertet. <a href="{{ path('einstellungen') }}">Zu den Einstellungen</a></p>
-        {% endif %}
-        <p class="modell">Modell: <code>{{ llm.modell }}</code></p>
-        <p class="limit">Heute {{ llm.eigeneCallsHeute }} von {{ llm.tageslimit }} Calls (dein Tageslimit, Kalendertag in Europe/Berlin, alle Zwecke).</p>
-        {% if llm.tageslimitErreicht() %}
-            <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
-        {% endif %}
-        {% if llm.zeilen is empty %}
+        <p class="modell">Modell: <code>{{ status.llmModell }}</code></p>
+        {% if status.llmVerbrauch.zeilen is empty %}
             <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
         {% else %}
             <p class="gedaempft alle-jobsuchenden">Calls und Tokens aller Jobsuchenden zusammen:</p>
-            <div class="tabelle-rahmen">
-                <table class="tabelle">
-                    <thead>
-                        <tr>
-                            <th>Zweck</th>
-                            <th class="zahlspalte">Calls heute</th>
-                            <th class="zahlspalte">Tokens heute (Input / Output)</th>
-                            <th class="zahlspalte">Calls {{ llm_tage }} Tage</th>
-                            <th class="zahlspalte">Tokens {{ llm_tage }} Tage (Input / Output)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for zeile in llm.zeilen %}
-                            <tr>
-                                <td>{{ zeile.zweck.bezeichnung() }}</td>
-                                <td class="zahlspalte">{{ zeile.heute.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ zeile.heute.inputTokens|number_format(0, ',', '.') }} / {{ zeile.heute.outputTokens|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ zeile.dreissigTage.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ zeile.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ zeile.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                    {% if llm.zeilen|length > 1 %}
-                        <tfoot>
-                            <tr class="summe">
-                                <th>Zusammen</th>
-                                <td class="zahlspalte">{{ llm.heute.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ llm.heute.inputTokens|number_format(0, ',', '.') }} / {{ llm.heute.outputTokens|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ llm.dreissigTage.calls|number_format(0, ',', '.') }}</td>
-                                <td class="zahlspalte">{{ llm.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ llm.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
-                            </tr>
-                        </tfoot>
-                    {% endif %}
-                </table>
-            </div>
+            {{ include('_llm_verbrauch.html.twig', {verbrauch: status.llmVerbrauch, gestapelt: false}) }}
         {% endif %}
-        <p class="gedaempft">Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
+        <p class="gedaempft">Jeder Call läuft über den API-Key des Jobsuchenden, für den er stattfindet. Den eigenen Key, das eigene Tageslimit und den eigenen Verbrauch zeigen die <a href="{{ path('einstellungen') }}#konto">Einstellungen</a>. Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
     </section>
 
     <section class="karte" id="quellenlaeufe">
@@ -148,7 +106,7 @@
         {% if status.quellenlaeufe is empty %}
             <p class="gedaempft">Noch keine Quellenläufe.</p>
         {% else %}
-            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }}, neueste zuerst.</p>
+            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }} aller Abfragen, neueste zuerst.</p>
             <div class="tabelle-rahmen">
                 <table class="tabelle">
                     <thead>

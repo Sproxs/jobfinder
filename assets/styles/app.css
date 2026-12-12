@@ -477,6 +477,64 @@ button.link.gefaehrlich {
     color: var(--fehler);
 }
 
+/* Tabellen in der schmalen Inhaltsspalte (Übersicht zum eigenen Konto in den Einstellungen): Für alle Spalten
+   nebeneinander reicht die Breite nicht, schon gar nicht bei 390 px. Jede Zeile steht deshalb als Block, der
+   Spaltenname (data-spalte) vor dem Wert. Nichts scrollt seitlich. */
+.tabelle.gestapelt,
+.tabelle.gestapelt tbody,
+.tabelle.gestapelt tfoot,
+.tabelle.gestapelt tr,
+.tabelle.gestapelt td,
+.tabelle.gestapelt tfoot th {
+    display: block;
+}
+
+/* Die Spaltenköpfe bleiben für Screenreader, sichtbar sind die Namen an jedem Wert */
+.tabelle.gestapelt thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.tabelle.gestapelt tr {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--rand);
+}
+
+.tabelle.gestapelt td,
+.tabelle.gestapelt tfoot th {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.1rem 0;
+    border-bottom: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.tabelle.gestapelt td::before {
+    content: attr(data-spalte);
+    flex: none;
+    max-width: 50%;
+    color: var(--gedaempft);
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: break-word;
+}
+
+/* Ohne Fehler bleibt die Zeile „Fehler“ weg */
+.tabelle.gestapelt td.leer {
+    display: none;
+}
+
+.kontoteil h3 {
+    margin: 1.5rem 0 0.4rem;
+    font-size: 1rem;
+}
+
 .karte > .fehlertext {
     color: var(--fehler);
     font-size: 0.9rem;

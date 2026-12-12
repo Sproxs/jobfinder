@@ -53,7 +53,7 @@ abstract class BaLaufAusfuehren extends Command
 
         if (!$input->getOption('sofort')) {
             $this->bus->dispatch(new BaLaufStarten($this->art()));
-            $io->success($name.' an den Worker übergeben. Die Ergebnisse stehen auf der Statusseite (/status).');
+            $io->success($name.' an den Worker übergeben. Die Ergebnisse stehen auf der Statusseite (/status, nur für Admins).');
 
             return Command::SUCCESS;
         }

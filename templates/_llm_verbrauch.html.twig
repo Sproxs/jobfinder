@@ -1,0 +1,42 @@
+{#
+    Calls und Tokens heute und in den letzten 30 Tagen je Zweck.
+    verbrauch: LlmVerbrauchstabelle, llm_tage: Zahl der Tage, gestapelt: auf schmalen Bildschirmen Zeile für Zeile
+    untereinander statt als breite Tabelle (Einstellungen).
+#}
+{% set tokens_heute = 'Tokens heute (Input / Output)' %}
+{% set tokens_tage = 'Tokens ' ~ llm_tage ~ ' Tage (Input / Output)' %}
+<div class="tabelle-rahmen">
+    <table class="tabelle{{ gestapelt ? ' gestapelt' : '' }}">
+        <thead>
+            <tr>
+                <th>Zweck</th>
+                <th class="zahlspalte">Calls heute</th>
+                <th class="zahlspalte">{{ tokens_heute }}</th>
+                <th class="zahlspalte">Calls {{ llm_tage }} Tage</th>
+                <th class="zahlspalte">{{ tokens_tage }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for zeile in verbrauch.zeilen %}
+                <tr>
+                    <td data-spalte="Zweck">{{ zeile.zweck.bezeichnung() }}</td>
+                    <td class="zahlspalte" data-spalte="Calls heute">{{ zeile.heute.calls|number_format(0, ',', '.') }}</td>
+                    <td class="zahlspalte" data-spalte="{{ tokens_heute }}">{{ zeile.heute.inputTokens|number_format(0, ',', '.') }} / {{ zeile.heute.outputTokens|number_format(0, ',', '.') }}</td>
+                    <td class="zahlspalte" data-spalte="Calls {{ llm_tage }} Tage">{{ zeile.dreissigTage.calls|number_format(0, ',', '.') }}</td>
+                    <td class="zahlspalte" data-spalte="{{ tokens_tage }}">{{ zeile.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ zeile.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+        {% if verbrauch.zeilen|length > 1 %}
+            <tfoot>
+                <tr class="summe">
+                    <th>Zusammen</th>
+                    <td class="zahlspalte" data-spalte="Calls heute">{{ verbrauch.heute.calls|number_format(0, ',', '.') }}</td>
+                    <td class="zahlspalte" data-spalte="{{ tokens_heute }}">{{ verbrauch.heute.inputTokens|number_format(0, ',', '.') }} / {{ verbrauch.heute.outputTokens|number_format(0, ',', '.') }}</td>
+                    <td class="zahlspalte" data-spalte="Calls {{ llm_tage }} Tage">{{ verbrauch.dreissigTage.calls|number_format(0, ',', '.') }}</td>
+                    <td class="zahlspalte" data-spalte="{{ tokens_tage }}">{{ verbrauch.dreissigTage.inputTokens|number_format(0, ',', '.') }} / {{ verbrauch.dreissigTage.outputTokens|number_format(0, ',', '.') }}</td>
+                </tr>
+            </tfoot>
+        {% endif %}
+    </table>
+</div>

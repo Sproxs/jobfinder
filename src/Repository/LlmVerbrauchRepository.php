@@ -44,20 +44,24 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
     }
 
     /**
-     * Calls und Tokens ab $seit je Zweck, alle Jobsuchenden.
+     * Calls und Tokens ab $seit je Zweck: ohne $jobsuchender die Summen aller Jobsuchenden (Statusseite), sonst nur
+     * die dieses Jobsuchenden (Übersicht zum eigenen Konto, ADR 0007, E4).
      *
      * @return array<string, array{calls: int, inputTokens: int, outputTokens: int}> Schlüssel ist der Wert von LlmZweck
      */
-    public function summenJeZweckSeit(\DateTimeImmutable $seit): array
+    public function summenJeZweckSeit(\DateTimeImmutable $seit, ?Jobsuchender $jobsuchender = null): array
     {
-        /** @var list<array{zweck: \App\Entity\LlmZweck, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
-        $zeilen = $this->createQueryBuilder('v')
+        $abfrage = $this->createQueryBuilder('v')
             ->select('v.zweck AS zweck', 'COUNT(v.id) AS calls', 'SUM(v.inputTokens) AS inputTokens', 'SUM(v.outputTokens) AS outputTokens')
             ->where('v.am >= :seit')
             ->setParameter('seit', $seit)
-            ->groupBy('v.zweck')
-            ->getQuery()
-            ->getArrayResult();
+            ->groupBy('v.zweck');
+        if (null !== $jobsuchender) {
+            $abfrage->andWhere('v.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender->getId());
+        }
+
+        /** @var list<array{zweck: \App\Entity\LlmZweck, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
+        $zeilen = $abfrage->getQuery()->getArrayResult();
 
         $summen = [];
         foreach ($zeilen as $zeile) {

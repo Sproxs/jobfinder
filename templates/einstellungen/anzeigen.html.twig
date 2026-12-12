@@ -84,6 +84,86 @@
         </form>
     </section>
 
+    <section class="karte" id="konto">
+        <h2>Übersicht zu deinem Konto</h2>
+        <p class="gedaempft">
+            Welche API-Aufrufe für dein Konto stattfinden: LLM-Calls mit deinem API-Key und die Abrufe der Quellen für
+            deine Suchprofile. Das siehst nur du.
+        </p>
+
+        <div id="konto-llm" class="kontoteil">
+            <h3>LLM-Calls</h3>
+            <p class="api-key-zustand">API-Key: <strong>{{ konto.apiKey.bezeichnung() }}</strong></p>
+            {% if not konto.apiKey.istBereit() %}
+                <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet: {{ konto.apiKey.hinweis() }} Für dich finden keine Calls statt, deine Treffer bleiben unbewertet.</p>
+            {% endif %}
+            <p class="limit">Heute {{ konto.callsHeute }} von {{ konto.tageslimit }} Calls (dein Tageslimit, Kalendertag in Europe/Berlin, alle Zwecke).</p>
+            {% if konto.tageslimitErreicht() %}
+                <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
+            {% endif %}
+            <p class="modell">Modell: <code>{{ konto.modell }}</code></p>
+            {% if konto.llmVerbrauch.zeilen is empty %}
+                <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
+            {% else %}
+                {{ include('_llm_verbrauch.html.twig', {verbrauch: konto.llmVerbrauch, gestapelt: true}) }}
+            {% endif %}
+            <p class="gedaempft">Nur deine eigenen Calls. Die Kosten zeigt die Anthropic-Console.</p>
+        </div>
+
+        <div id="konto-quellenlaeufe" class="kontoteil">
+            <h3>Quellenläufe</h3>
+            {% if not konto.hatAbfragen %}
+                <p class="gedaempft">Du hast kein aktives Suchprofil, deshalb wird für dich keine Quelle abgefragt. <a href="{{ path('suchprofile') }}">Zu den Suchprofilen</a></p>
+            {% else %}
+                <p class="gedaempft zusammengelegt">
+                    Die Abrufe für die Abfragen aus deinen aktiven Suchprofilen. Stellen mehrere Jobsuchende dieselbe
+                    Abfrage, wird sie zusammengelegt und nur einmal abgerufen; die Zahlen gelten pro Abfrage, nicht
+                    pro Jobsuchendem. Abfragen anderer erscheinen hier nicht.
+                </p>
+                {% if konto.quellenlaeufe is empty %}
+                    <p class="gedaempft">Noch kein Quellenlauf für deine Abfragen. Der nächste reguläre Abruf holt sie.</p>
+                {% else %}
+                    <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }}, neueste zuerst.</p>
+                    <div class="tabelle-rahmen">
+                        <table class="tabelle gestapelt">
+                            <thead>
+                                <tr>
+                                    <th>Quelle</th>
+                                    <th>Art</th>
+                                    <th>Suchbegriff</th>
+                                    <th>Gestartet</th>
+                                    <th class="zahlspalte">Abgerufen</th>
+                                    <th class="zahlspalte">Neu</th>
+                                    <th>Vollständig</th>
+                                    <th>Fehler</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for eintrag in konto.quellenlaeufe %}
+                                    {% set lauf = eintrag.lauf %}
+                                    <tr{% if lauf.fehler %} class="mit-fehler"{% endif %}>
+                                        <td data-spalte="Quelle">{{ lauf.quelle }}</td>
+                                        <td data-spalte="Art">{{ lauf.art.bezeichnung() }}</td>
+                                        <td data-spalte="Suchbegriff">{{ eintrag.suchbegriff }}</td>
+                                        <td class="zeit" data-spalte="Gestartet">{{ lauf.gestartet|date('d.m.Y H:i') }}</td>
+                                        {% if lauf.istBeendet() %}
+                                            <td class="zahlspalte" data-spalte="Abgerufen">{{ lauf.abgerufen }}</td>
+                                            <td class="zahlspalte" data-spalte="Neu">{{ lauf.neu }}</td>
+                                            <td data-spalte="Vollständig">{{ lauf.istVollstaendig() ? 'ja' : 'nein' }}</td>
+                                        {% else %}
+                                            <td colspan="3" class="gedaempft" data-spalte="Ergebnis">läuft oder abgebrochen</td>
+                                        {% endif %}
+                                        <td class="fehlertext{{ lauf.fehler ? '' : ' leer' }}" data-spalte="Fehler">{{ lauf.fehler ?? '' }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </section>
+
     {% if is_granted('ROLE_ADMIN') %}
         <section class="karte" id="registrierung">
             <h2>Registrierung</h2>
