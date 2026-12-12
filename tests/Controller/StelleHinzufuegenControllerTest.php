@@ -448,6 +448,68 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
         self::assertSame('', $this->feld($crawler, 'beschreibung'));
     }
 
+    /**
+     * Ohne gültigen API-Key ist „Vorausfüllen“ am Textfeld gesperrt: Der Hinweis schickt deshalb in die Beschreibung
+     * des Formulars „Angaben zur Stelle“, das sich absenden lässt.
+     */
+    public function testOhneApiKeyVerweistDerHinweisNachGescheitertemAbrufAufDieBeschreibung(): void
+    {
+        $this->seitenabruf = SeitenabrufAttrappe::mitFehler(SeitenabrufFehlgeschlagen::httpStatus(404));
+        $anna = $this->anmelden('anna@example.org');
+
+        $crawler = $this->perLink(self::LINK);
+
+        self::assertResponseStatusCodeSame(422);
+        $fehler = $crawler->filter('#anzeigenlink #link-fehler');
+        self::assertStringContainsString('Die Seite antwortet mit HTTP 404.', $fehler->text());
+        $this->assertHinweisVerweistAufDieBeschreibung($crawler);
+        self::assertSame(self::LINK, $this->feld($crawler, 'url'), 'der Link steht schon im Formular');
+
+        // Der Weg, den der Hinweis nennt, lässt sich absenden: Text in die Beschreibung, Rest von Hand.
+        $this->client->submit($crawler->filter('#angaben form')->form([
+            'stelle_hinzufuegen[firma]' => 'Muster GmbH',
+            'stelle_hinzufuegen[titel]' => 'PHP-Entwickler',
+            'stelle_hinzufuegen[beschreibung]' => self::TEXT,
+        ]));
+
+        $stelle = $this->einzigeStelle()->fuer($anna);
+        self::assertSame(self::TEXT, $stelle->getBeschreibung());
+        self::assertSame(self::LINK, $stelle->getAnzeigen()[0]->getUrl());
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testOhneApiKeyVerweistDerHinweisBeiKaumTextAufDieBeschreibung(): void
+    {
+        $this->seitenabruf = SeitenabrufAttrappe::mitFixture('nur-javascript.html');
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->perLink(self::LINK);
+
+        self::assertResponseStatusCodeSame(422);
+        $fehler = $crawler->filter('#link-fehler')->text();
+        self::assertStringContainsString('kaum Text', $fehler);
+        self::assertStringContainsString('JavaScript', $fehler);
+        $this->assertHinweisVerweistAufDieBeschreibung($crawler);
+        self::assertSame('', $this->feld($crawler, 'beschreibung'));
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testOhneApiKeyVerweistDerHinweisAnDerDrosselungAufDieBeschreibung(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        /** @var RateLimiterFactoryInterface $limiter */
+        $limiter = self::getContainer()->get('limiter.url_abruf');
+        $limiter->create('jobsuchender-'.$anna->getId())->consume(UrlVorausfuellen::ABRUFE_PRO_MINUTE);
+
+        $crawler = $this->perLink(self::LINK);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Höchstens 5 Links pro Minute', $crawler->filter('#link-fehler')->text());
+        $this->assertHinweisVerweistAufDieBeschreibung($crawler);
+        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
+        self::assertSame([], $this->seitenabruf->urls);
+    }
+
     public function testUngueltigerLinkWirdNichtAbgerufen(): void
     {
         $this->anmelden('anna@example.org', mitKey: true);
@@ -581,6 +643,25 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/stelle-hinzufuegen');
 
         return $this->client->submit($crawler->filter('form.per-link')->form(['link' => $link]));
+    }
+
+    /**
+     * Ohne gültigen Key: Der Hinweis nennt die Beschreibung im Formular „Angaben zur Stelle“ und verlinkt sie, nicht
+     * das Textfeld mit dem gesperrten „Vorausfüllen“.
+     */
+    private function assertHinweisVerweistAufDieBeschreibung(Crawler $crawler): void
+    {
+        $fehler = $crawler->filter('#link-fehler');
+        self::assertStringContainsString('in die Beschreibung', $fehler->text());
+        self::assertStringContainsString('Angaben zur Stelle', $fehler->text());
+        self::assertStringNotContainsString('füge ihn unten ein', $fehler->text());
+        self::assertSame('#stelle_hinzufuegen_beschreibung', $fehler->filter('a')->attr('href'));
+        $beschreibung = $crawler->filter('#angaben form textarea#stelle_hinzufuegen_beschreibung');
+        self::assertCount(1, $beschreibung, 'das Ziel des Links gibt es');
+        self::assertNotNull($beschreibung->attr('autofocus'), 'der Cursor steht in der Beschreibung');
+        self::assertNull($crawler->filter('textarea[name="text"]')->attr('autofocus'), 'nicht im Textfeld, das sich ohne Key nicht absenden lässt');
+        self::assertNotNull($crawler->filter('form.vorausfuellen button')->attr('disabled'));
+        self::assertNull($crawler->filter('#angaben form button[type="submit"]')->attr('disabled'), 'das Formular lässt sich absenden');
     }
 
     private function csrfToken(): string

@@ -378,13 +378,13 @@ final class HttpSeitenabrufTest extends TestCase
     }
 
     /**
-     * Im Query-String eines Links stehen oft Tracking-Tokens oder die Mailadresse aus einem Job-Alert: Ins Log kommen
-     * nur Schema, Host und Pfad, und als Fehler die Meldung für den Jobsuchenden, nicht die des Clients (die nennt die
-     * ganze URL).
+     * Im Pfad und im Query-String eines Links können personenbezogene Angaben oder Tokens stehen (Tracking-Tokens, die
+     * Mailadresse aus einem Job-Alert): Ins Log kommt nur der Host, und als Fehler die Meldung für den Jobsuchenden,
+     * nicht die des Clients (die nennt die ganze URL).
      */
-    public function testImLogStehtDerLinkOhneQueryStringUndFragment(): void
+    public function testImLogStehtVomLinkNurDerHost(): void
     {
-        $url = self::URL.'?token=geheim123&mail=erika%40firma.example#bewerben';
+        $url = 'https://erika:passwort@www.firma.example:8443/bewerber/erika-mustermann/t0k3n?token=geheim123&mail=erika%40firma.example#bewerben';
         $client = $this->client([
             new MockResponse('', ['http_code' => 404]),
             new MockResponse('', ['error' => 'Could not resolve host for "'.$url.'"']),
@@ -396,13 +396,30 @@ final class HttpSeitenabrufTest extends TestCase
         $log = $this->log->getArrayCopy();
         self::assertCount(2, $log);
         foreach ($log as $eintrag) {
-            self::assertSame(self::URL, $eintrag['kontext']['url'] ?? null);
+            self::assertSame(['host', 'fehler'], array_keys($eintrag['kontext']));
+            self::assertSame('www.firma.example', $eintrag['kontext']['host']);
         }
-        self::assertSame('Die Seite antwortet mit HTTP 404.', $log[0]['kontext']['fehler'] ?? null);
+        self::assertSame('Die Seite antwortet mit HTTP 404.', $log[0]['kontext']['fehler']);
+        self::assertSame('Die Seite ließ sich nicht abrufen.', $log[1]['kontext']['fehler']);
         $alles = json_encode($log, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
-        self::assertStringNotContainsString('geheim123', $alles);
-        self::assertStringNotContainsString('erika', $alles);
-        self::assertStringNotContainsString('bewerben', $alles);
+        foreach (['bewerber', 'mustermann', 't0k3n', 'geheim123', 'erika', 'passwort', 'bewerben', '8443', 'https'] as $teil) {
+            self::assertStringNotContainsString($teil, $alles);
+        }
+    }
+
+    /**
+     * Der User-Agent geht an beliebige fremde Server: Er nennt nur den Namen der Anwendung, kein Konto, kein Repo und
+     * keine Kontaktadresse des Betreibers.
+     */
+    public function testDerUserAgentNenntWederKontoNochRepo(): void
+    {
+        $antwort = self::html('<h1>Stelle</h1>');
+
+        $this->abruf($this->client($antwort))->abrufen(self::URL);
+
+        $header = $antwort->getRequestOptions()['headers'];
+        self::assertIsArray($header);
+        self::assertContains('User-Agent: Mozilla/5.0 (compatible; Jobfinder/0.1)', $header);
     }
 
     public function testEinGelungenerAbrufSchreibtNichtsInsLog(): void
