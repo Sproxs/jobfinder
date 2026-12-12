@@ -14,7 +14,8 @@
 #   1. Dump der Datenbank nach /backups/vor-deploy-<Datum>-<Uhrzeit>.dump (Volume backups),
 #      die letzten 3 bleiben. Die wöchentlichen Backups und der Drive-Spiegel sehen nur
 #      jobfinder-*.dump und bleiben davon unberührt.
-#   2. Image <image>:<tag> ziehen (lädt schon während des Dumps im Hintergrund)
+#   2. Image <image>:<tag> ziehen (lädt schon während des Dumps im Hintergrund); ein Image von
+#      vor #157 (nginx und php-fpm über Supervisor in einem Container) lehnt das Skript hier ab
 #   3. Migrations mit dem neuen Image
 #   4. Tag in .env.local schreiben (JOBFINDER_IMAGE_TAG), app, web, worker und scheduler neu starten
 #   5. https://<JOBFINDER_DOMAIN>/anmelden prüfen (über 127.0.0.1, ohne Umweg über DNS),
@@ -144,6 +145,13 @@ if (( pull_code != 0 )); then
 fi
 rm -f "$PULL_LOG"
 (( pull_code == 0 )) || fehler "$IMAGE:$TAG ließ sich nicht ziehen (Exit-Code $pull_code, Ausgabe oben)."
+# Images von vor #157 starten nginx und php-fpm über Supervisor in einem Container. Zu dieser
+# compose.prod.yaml mit dem eigenen Dienst web passen sie nicht (web fände dort kein php-fpm):
+# abbrechen, solange der laufende Stand noch unberührt ist.
+standardbefehl=$(docker image inspect -f '{{json .Config.Cmd}}' "$IMAGE:$TAG")
+if [[ "$standardbefehl" == *supervisord* ]]; then
+  fehler "$IMAGE:$TAG ist ein Stand von vor #157 (Supervisor) und passt nicht zu dieser compose.prod.yaml (README, Abschnitt Rollback)."
+fi
 ok "$IMAGE:$TAG"
 
 # ── 3 ──────────────────────────────────────────────────────────────────────

@@ -21,7 +21,8 @@ Beim ersten Start installiert der `app`-Container die Composer-Abhängigkeiten, 
 
 | Container | Inhalt |
 |---|---|
-| `app` | PHP 8.5 (FPM) und Nginx, gestartet von Supervisor (Stufe `dev` im `Dockerfile`); der Projektordner ist nach `/app` eingebunden |
+| `app` | PHP 8.5 (php-fpm, Stufe `dev` im `Dockerfile`); der Projektordner ist nach `/app` eingebunden. Installiert beim ersten Start die Composer-Abhängigkeiten |
+| `web` | Nginx aus demselben Image: liefert `public/` aus und reicht PHP-Anfragen an `app` weiter. Einziger Container mit dem Port der App (`APP_PORT`); solange `app` noch installiert, antwortet er mit 502 |
 | `worker` | Messenger-Consumer für den Transport `async` (gleiches Image wie `app`) |
 | `scheduler` | Arbeitet den Zeitplan aus `src/Schedule.php` ab und reicht fällige Aufgaben an den Worker weiter |
 | `db` | PostgreSQL 18, Daten im Volume `db_data` |
@@ -282,7 +283,7 @@ Ohne Server, nur mit rclone auf dem eigenen Rechner: `rclone config` → neues R
 
 ## Produktion
 
-Auf dem Server läuft statt des Dev-Setups das fertige Produktions-Image (Stufe `prod` im `Dockerfile`): Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets stecken im Image, `APP_ENV=prod`, kein eingebundener Projektordner, kein `composer install` beim Start. Die CI baut es bei jedem PR und Push und legt es nach jedem Push auf `main` mit grüner CI in der GitHub Container Registry ab:
+Auf dem Server läuft statt des Dev-Setups das fertige Produktions-Image (Stufe `prod` im `Dockerfile`): Code, Abhängigkeiten ohne Dev-Pakete und kompilierte Assets stecken im Image, `APP_ENV=prod`, kein eingebundener Projektordner, kein `composer install` beim Start. Es baut auf `debian:trixie-slim` auf und enthält keinen Compiler: PHP samt Erweiterungen kommt fertig gebaut aus der Stufe `base` (offizielles PHP-Image), dazu nur die Laufzeit-Bibliotheken; fehlt eine davon oder lädt ein Modul nicht, bricht schon der Build ab. Die CI baut es bei jedem PR und Push und legt es nach jedem Push auf `main` mit grüner CI in der GitHub Container Registry ab:
 
 - `ghcr.io/sproxs/jobfinder:sha-<kurzer SHA>`: ein Tag pro Commit auf `main`
 - `ghcr.io/sproxs/jobfinder:main`: immer der neueste Stand von `main`
@@ -294,7 +295,8 @@ Das Paket ist privat wie das Repo. Zum Ziehen meldet sich der Server einmal mit 
 | Container | Inhalt |
 |---|---|
 | `caddy` | Reverse-Proxy, holt und erneuert das Zertifikat von Let's Encrypt für `JOBFINDER_DOMAIN`, leitet http auf https um. Einziger Container mit veröffentlichten Ports (80, 443) |
-| `app` | PHP-FPM und Nginx aus dem Produktions-Image |
+| `web` | Nginx aus dem Produktions-Image: liefert die kompilierten Assets aus und reicht PHP-Anfragen an `app` weiter. Bekommt keine Secrets und kein Volume |
+| `app` | php-fpm aus dem Produktions-Image |
 | `worker`, `scheduler` | wie im Dev-Setup, aus demselben Image |
 | `db` | PostgreSQL 18 |
 
@@ -349,7 +351,7 @@ docker compose up -d
 docker compose exec -u www-data app bin/console doctrine:migrations:migrate --no-interaction
 ```
 
-`worker` und `scheduler` warten, bis die Datenbank migriert ist. Konsolenbefehle laufen auch hier als `www-data` (sonst gehören neue Cache-Dateien root), die Befehle aus „Konsolenbefehle im Container“ und „Backups“ gelten unverändert. Logs: `docker compose logs -f app worker scheduler caddy`.
+`worker` und `scheduler` warten, bis die Datenbank migriert ist. Konsolenbefehle laufen auch hier als `www-data` (sonst gehören neue Cache-Dateien root), die Befehle aus „Konsolenbefehle im Container“ und „Backups“ gelten unverändert. Logs: `docker compose logs -f app web worker scheduler caddy`.
 
 Das Produktions-Image lokal ausprobieren: `compose.prod.yaml` und ein eigenes `.env.local` in einen leeren Ordner legen (das `.env.local` im Projektordner gehört dem Dev-Setup) und dort starten. Für `localhost` nimmt Caddy von selbst eine interne CA, der Browser warnt also. Der Projektname `jobfinder-prod` trennt Container und Volumes vom Dev-Setup, das ebenfalls `jobfinder` heißt; die Ports 80 und 443 müssen frei sein.
 
@@ -396,12 +398,14 @@ Nach jedem Merge auf `main` rollt der Workflow „Deployment“ (`.github/workfl
 `deploy.sh <tag>` bricht beim ersten Fehler ab, dann ist der Workflow rot:
 
 1. Dump der Datenbank nach `/backups/vor-deploy-<Datum>-<Uhrzeit>.dump` (Volume `backups`, erstellt im Container `db`). Die letzten 3 bleiben. Die wöchentlichen Backups (`jobfinder-*.dump`), ihr Aufräumen und der Drive-Spiegel sehen diese Dateien nicht.
-2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen; es lädt schon während des Dumps im Hintergrund, ein Fehler bricht trotzdem erst hier ab
+2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen; es lädt schon während des Dumps im Hintergrund, ein Fehler bricht trotzdem erst hier ab. Ein Image von vor #157 lehnt das Skript hier ab (siehe „Rollback“)
 3. Migrations mit dem neuen Image (`compose run`), während der alte Stand noch läuft. Scheitert eine, bleibt alles beim alten
-4. `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, `app`, `worker` und `scheduler` neu starten und prüfen, dass sie mit dem neuen Image laufen
+4. `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, `app`, `web`, `worker` und `scheduler` neu starten und prüfen, dass sie mit dem neuen Image laufen
 5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen, alle 0,5 s, höchstens 3 Minuten lang
 
 Die Statusseite zeigt unter „Version“ den laufenden Image-Tag und den Commit, aus dem das Image gebaut wurde (mit Link).
+
+**Erster Deploy nach #157** (nginx und php-fpm als eigene Container, Image ohne Compiler): Er läuft wie jeder andere von selbst, von Hand ist nichts zu tun. Der Workflow kopiert die neue `compose.prod.yaml` und das neue `deploy.sh` auf den Server; Schritt 4 legt dort den neuen Container `web` an, startet `app` als reines php-fpm und ersetzt `caddy`, weil dessen Konfiguration jetzt an `web` statt an `app` weiterleitet (die Zertifikate liegen im Volume `caddy_data` und bleiben). Die Seite ist dabei wie bei jedem Deploy für einige Sekunden nicht erreichbar. Das Ziehen dauert dieses eine Mal länger, weil das neue Image bis auf die Debian-Grundschicht keine Schicht mit dem alten teilt. Danach zeigt `docker compose ps` sechs Container: `caddy`, `web`, `app`, `worker`, `scheduler`, `db`.
 
 **Secrets in GitHub** (Repository → Settings → Secrets and variables → Actions), erzeugt von `bin/wizard-server.sh` (Stage „Automatisches Deployment“):
 
@@ -426,6 +430,21 @@ ssh deploy@<server>
 
 Migrations laufen dabei nicht zurück. Der ältere Code arbeitet dann mit dem neueren Schema; das geht, solange die Migrationen dazwischen nur hinzufügen.
 
+**Grenze bei #157:** Images von vor #157 starten nginx und php-fpm über Supervisor in einem Container und passen nicht zur heutigen `compose.prod.yaml` mit dem eigenen Container `web`. `deploy.sh` bricht bei so einem Tag im Schritt 2 ab, der laufende Stand bleibt. Wer wirklich so weit zurück muss, nimmt `compose.prod.yaml` und `bin/deploy.sh` aus dem Commit des Images dazu und entfernt den Container `web`:
+
+```bash
+# auf dem eigenen Rechner, im Repo; 1a2b3c4 ist der Commit des Images sha-1a2b3c4
+git show 1a2b3c4:compose.prod.yaml > /tmp/compose.prod.yaml
+git show 1a2b3c4:bin/deploy.sh > /tmp/deploy.sh
+scp /tmp/compose.prod.yaml /tmp/deploy.sh deploy@<server>:/opt/jobfinder/
+ssh deploy@<server>
+chmod +x /opt/jobfinder/deploy.sh
+/opt/jobfinder/deploy.sh sha-1a2b3c4
+cd /opt/jobfinder && docker compose -f compose.prod.yaml --env-file .env.local up -d --remove-orphans   # entfernt web
+```
+
+Das nächste automatische Deployment bringt den heutigen Aufbau zurück. Geübt ist dieser Weg nicht (die CI prüft nur, dass `deploy.sh` ein solches Image ablehnt).
+
 **Mit Datenbank** (eine Migration oder der neue Code hat Daten beschädigt): den Dump einspielen, den `deploy.sh` vor dem fehlerhaften Deployment geschrieben hat, und danach den älteren Tag ausrollen. Alles, was seit diesem Dump dazukam, ist weg.
 
 ```bash
@@ -441,7 +460,7 @@ docker compose exec -u www-data app bin/console app:backup:wiederherstellen vor-
 
 Weil jedes Deployment (auch das Rollback) einen neuen Dump schreibt und nur 3 bleiben, vorher eine Kopie ziehen. Das Wiederherstellen entfernt auch die Tabellen, die eine Migration des fehlerhaften Deployments angelegt hat, denn sie stehen nicht im Dump (Abschnitt „Backups“). `deploy.sh` migriert danach mit dem älteren Image; das Schema aus dem Dump passt zu ihm.
 
-Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start, Deploy, beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag (`.github/ci/deploy-test.sh`).
+Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start, Deploy, beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag und bei einem Image von vor #157 (`.github/ci/deploy-test.sh`).
 
 ## Prüfen
 

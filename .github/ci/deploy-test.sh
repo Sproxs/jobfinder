@@ -133,8 +133,12 @@ docker push -q "$IMAGE:neu" >/dev/null
 echo '   neu gepusht'
 docker push -q "$IMAGE:alt" >/dev/null
 echo '   alt gepusht'
+# Ein Stand von vor #157: Standardbefehl Supervisor statt php-fpm (nur der Befehl zählt, gestartet wird er nie)
+printf 'FROM jobfinder:ci\nCMD ["supervisord", "-n"]\n' | docker build -q -t "$IMAGE:vor-157" - >/dev/null
+docker push -q "$IMAGE:vor-157" >/dev/null
+echo '   vor-157 gepusht'
 # Nur noch in der Registry: deploy.sh muss sie ziehen
-docker rmi "$IMAGE:neu" "$IMAGE:alt" >/dev/null
+docker rmi "$IMAGE:neu" "$IMAGE:alt" "$IMAGE:vor-157" >/dev/null
 
 echo '── Server wie nach bin/wizard-server.sh, erster Start mit alt'
 cp "$PROJEKT/compose.prod.yaml" "$PROJEKT/bin/deploy.sh" "$SERVER/"
@@ -205,6 +209,18 @@ fi
 ende_letzter_deploy=$(date +%s)
 printf '%s\n' "$ausgabe"
 pruefe "Abbruch im Schritt 2 (Image ziehen)" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
+pruefe "läuft weiter mit neu" laeuft_mit neu
+pruefe "Tag neu bleibt in .env.local" tag_in_env neu
+# Ein Image von vor #157 passt nicht zum Dienst web: Abbruch, bevor sich etwas ändert
+if ausgabe=$(deploy vor-157 2>&1); then
+  printf '%s\n' "$ausgabe"
+  echo 'FEHL deploy.sh rollt ein Image von vor #157 aus' >&2
+  exit 1
+fi
+ende_letzter_deploy=$(date +%s)
+printf '%s\n' "$ausgabe"
+pruefe "Abbruch im Schritt 2 bei einem Image mit Supervisor" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
+pruefe "die Meldung nennt den Grund" grep -q 'Stand von vor #157' <<<"$ausgabe"
 pruefe "läuft weiter mit neu" laeuft_mit neu
 pruefe "Tag neu bleibt in .env.local" tag_in_env neu
 if "$SERVER/deploy.sh" 'neu; true'; then
