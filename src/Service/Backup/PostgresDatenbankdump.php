@@ -20,11 +20,15 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
     public const int TIMEOUT_SEKUNDEN = 3600;
 
     /**
-     * Entfernt Erweiterungen (außer plpgsql), eigene Schemas und alles im Schema `public`:
-     * Tabellen, Sichten, Sequenzen, Funktionen, Typen, Collations, Konvertierungen, Operatoren
-     * samt Klassen und Familien sowie die Objekte der Volltextsuche. Das Schema `public` selbst
-     * bleibt mit Besitzer und Rechten stehen. Alle Befehle werden erst gesammelt und dann
-     * ausgeführt; IF EXISTS, weil CASCADE manches schon mitnimmt.
+     * Entfernt Erweiterungen (außer plpgsql), eigene Schemas und im Schema `public` Tabellen,
+     * Sichten, Sequenzen, Funktionen, Prozeduren, Aggregate, Typen (Enum, Domain, Range,
+     * Composite, Shell-Typ), Collations, Konvertierungen, Operatoren samt Klassen und Familien
+     * sowie die Objekte der Volltextsuche. Das Schema `public` selbst bleibt mit Besitzer und
+     * Rechten stehen. Alle Befehle werden erst gesammelt und dann ausgeführt; IF EXISTS, weil
+     * CASCADE manches schon mitnimmt.
+     *
+     * Ein eigener Basistyp (`CREATE TYPE … (INPUT = …)`, nur als Superuser mit C-Funktionen)
+     * verschwindet nur mit seinen Funktionen im Schema `public`; geprüft ist das nicht.
      *
      * Nicht entfernt wird, was in keinem Schema liegt: Event-Trigger, Publikationen,
      * Subskriptionen, Foreign-Data-Wrapper und ihre Server, Sprachen, Casts, Transformationen,
@@ -64,16 +68,20 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
                 WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S'
                   AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid AND d.deptype IN ('e', 'i'))
                 UNION ALL
+                -- Ohne Funktionen, die intern an einem Typ hängen (Konstruktoren eines Range-Typs): Sie
+                -- lassen sich nur mit dem Typ entfernen (Schritt 6). Ein Aggregat ohne Argumente heißt (*).
                 SELECT 5, format('DROP %s IF EXISTS public.%I(%s) CASCADE', CASE p.prokind
                     WHEN 'a' THEN 'AGGREGATE' WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END,
-                    p.proname, pg_catalog.pg_get_function_identity_arguments(p.oid))
+                    p.proname, CASE WHEN p.prokind = 'a' AND pg_catalog.pg_get_function_identity_arguments(p.oid) = ''
+                        THEN '*' ELSE pg_catalog.pg_get_function_identity_arguments(p.oid) END)
                 FROM pg_catalog.pg_proc p
                 WHERE p.pronamespace = 'public'::regnamespace
-                  AND NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = 'pg_catalog.pg_proc'::regclass AND e.objid = p.oid)
+                  AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype IN ('e', 'i'))
                 UNION ALL
+                -- Enum, Domain, Range, Composite und Shell-Typen (deklariert, aber nicht definiert)
                 SELECT 6, format('DROP %s IF EXISTS public.%I CASCADE', CASE t.typtype WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END, t.typname)
                 FROM pg_catalog.pg_type t
-                WHERE t.typnamespace = 'public'::regnamespace AND t.typtype IN ('e', 'd', 'r', 'c')
+                WHERE t.typnamespace = 'public'::regnamespace AND (t.typtype IN ('e', 'd', 'r', 'c') OR NOT t.typisdefined)
                   AND (t.typtype <> 'c' OR (SELECT r.relkind FROM pg_catalog.pg_class r WHERE r.oid = t.typrelid) = 'c')
                   AND NOT EXISTS (SELECT 1 FROM erweiterungsobjekt e WHERE e.classid = 'pg_catalog.pg_type'::regclass AND e.objid = t.oid)
                 UNION ALL
@@ -180,6 +188,10 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
             '--no-psqlrc',
             '--quiet',
             '--set=ON_ERROR_STOP=1', // beim ersten Fehler aufhören, ohne COMMIT
+            // Von einem Fehler nur die Hauptzeile: DETAIL, QUERY und CONTEXT nennen das SQL und
+            // die Zeile aus den Daten des Dumps, an der es scheiterte
+            '--set=VERBOSITY=terse',
+            '--set=SHOW_CONTEXT=never',
             '--output=/dev/null', // Ergebnisse von SELECT setval(…) usw.; Fehler gehen auf stderr
             '--file=-',
             '--dbname='.$datenbank,
@@ -274,6 +286,10 @@ final readonly class PostgresDatenbankdump implements Datenbankdump
 
     /**
      * Nur die Fehlerausgabe: Die Standardausgabe von pg_restore ist der Inhalt der Datenbank.
+     * Frei von Daten ist auch die Fehlerausgabe nicht von selbst. psql läuft deshalb mit
+     * VERBOSITY=terse und meldet nur die Hauptzeile des Fehlers, ohne SQL und ohne die
+     * betroffene Datenzeile. Die Hauptzeile selbst kann bei manchen Fehlern noch einen einzelnen
+     * Wert nennen (etwa `invalid input syntax for type integer: "…"`).
      */
     private static function fehler(Process $prozess, string $programm): DatenbankdumpFehlgeschlagen
     {

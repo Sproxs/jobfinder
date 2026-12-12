@@ -33,6 +33,17 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         'Operator' => 1,
     ];
 
+    /** Was typenUndRoutinenAnlegen() anlegt, wie es typenUndRoutinen() meldet. */
+    private const array TYPEN_UND_ROUTINEN = [
+        'Typ probe_bereich' => true,
+        'Typ probe_plz' => true,
+        'Typ probe_paar' => true,
+        'Routine probe_bereich' => true,
+        'Routine probe_zaehler' => true,
+        'Routine probe_summe' => true,
+        'Routine probe_prozedur' => true,
+    ];
+
     /** @var list<string> */
     private array $dateien = [];
 
@@ -48,10 +59,18 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         $verbindung->executeStatement('DROP SCHEMA IF EXISTS probe_schema CASCADE');
         $verbindung->executeStatement('DROP EXTENSION IF EXISTS citext CASCADE');
         $verbindung->executeStatement('DROP VIEW IF EXISTS probe_sicht');
+        $verbindung->executeStatement('DROP MATERIALIZED VIEW IF EXISTS probe_materialisiert');
+        $verbindung->executeStatement('DROP TABLE IF EXISTS probe_partitioniert CASCADE');
         $verbindung->executeStatement('DROP TABLE IF EXISTS probe_neue_tabelle, probe_nach_dump, probe_gross, probe_mit_pruefung, probe_nachschlag, probe_mit_sortierung CASCADE');
         $verbindung->executeStatement('DROP SEQUENCE IF EXISTS probe_sequenz');
         $verbindung->executeStatement('DROP FUNCTION IF EXISTS probe_funktion(), probe_pruefung(integer) CASCADE');
         $verbindung->executeStatement('DROP TYPE IF EXISTS probe_status');
+        $verbindung->executeStatement('DROP TABLE IF EXISTS probe_mit_bereich CASCADE');
+        $verbindung->executeStatement('DROP AGGREGATE IF EXISTS probe_zaehler(*)');
+        $verbindung->executeStatement('DROP AGGREGATE IF EXISTS probe_summe(integer)');
+        $verbindung->executeStatement('DROP PROCEDURE IF EXISTS probe_prozedur()');
+        $verbindung->executeStatement('DROP TYPE IF EXISTS probe_bereich, probe_paar, probe_huelle CASCADE');
+        $verbindung->executeStatement('DROP DOMAIN IF EXISTS probe_plz CASCADE');
         $verbindung->executeStatement('DROP OPERATOR CLASS IF EXISTS probe_klasse USING btree CASCADE');
         $verbindung->executeStatement('DROP OPERATOR FAMILY IF EXISTS probe_klasse USING btree CASCADE');
         $verbindung->executeStatement('DROP OPERATOR FAMILY IF EXISTS probe_familie USING btree CASCADE');
@@ -85,6 +104,9 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         $verbindung->executeStatement("CREATE TYPE probe_status AS ENUM ('neu', 'alt')");
         $verbindung->executeStatement("CREATE FUNCTION probe_funktion() RETURNS integer LANGUAGE sql AS 'SELECT 1'");
         $verbindung->executeStatement('CREATE VIEW probe_sicht AS SELECT id FROM probe_neue_tabelle');
+        $verbindung->executeStatement('CREATE MATERIALIZED VIEW probe_materialisiert AS SELECT 1 AS wert');
+        $verbindung->executeStatement('CREATE TABLE probe_partitioniert (id INT) PARTITION BY RANGE (id)');
+        $verbindung->executeStatement('CREATE TABLE probe_partition PARTITION OF probe_partitioniert FOR VALUES FROM (1) TO (10)');
         $verbindung->executeStatement('CREATE SCHEMA probe_schema');
         $verbindung->executeStatement('CREATE TABLE probe_schema.tabelle (id INT)');
         $verbindung->executeStatement('CREATE EXTENSION citext');
@@ -99,12 +121,57 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         self::assertNull($verbindung->fetchOne("SELECT to_regclass('public.probe_neue_tabelle_nummer_seq')"));
         self::assertNull($verbindung->fetchOne("SELECT to_regclass('public.probe_sequenz')"));
         self::assertNull($verbindung->fetchOne("SELECT to_regclass('public.probe_sicht')"));
+        self::assertNull($verbindung->fetchOne("SELECT to_regclass('public.probe_materialisiert')"));
+        self::assertNull($verbindung->fetchOne("SELECT to_regclass('public.probe_partitioniert')"));
+        self::assertNull($verbindung->fetchOne("SELECT to_regclass('public.probe_partition')"));
         self::assertNull($verbindung->fetchOne("SELECT to_regtype('public.probe_status')"));
         self::assertNull($verbindung->fetchOne("SELECT to_regprocedure('public.probe_funktion()')"));
         self::assertFalse($verbindung->fetchOne("SELECT 1 FROM pg_namespace WHERE nspname = 'probe_schema'"));
         self::assertFalse($verbindung->fetchOne("SELECT 1 FROM pg_extension WHERE extname = 'citext'"));
         self::assertSame($versionen, $this->migrationsversionen(), 'doctrine_migration_versions entspricht dem Dump.');
         self::assertSame('vorher', $verbindung->fetchOne("SELECT wert FROM einstellung WHERE schluessel = 'probe_wert'"));
+    }
+
+    public function testEntferntTypenUndRoutinenDieNichtImDumpStehen(): void
+    {
+        $dump = $this->sichern();
+
+        $this->typenUndRoutinenAnlegen();
+        $verbindung = $this->verbindung();
+        // Deklariert, aber nie definiert
+        $verbindung->executeStatement('CREATE TYPE probe_huelle');
+        self::assertEquals(self::TYPEN_UND_ROUTINEN + ['Typ probe_huelle' => true], array_filter($this->typenUndRoutinen()));
+
+        $this->dump()->wiederherstellen($dump);
+
+        self::assertSame([], array_filter($this->typenUndRoutinen()), 'Nichts davon steht im Dump, also ist alles weg.');
+    }
+
+    public function testEinDumpMitTypenUndRoutinenLaesstSichEinspielen(): void
+    {
+        // Die Konstruktorfunktionen eines Range-Typs lassen sich nicht einzeln entfernen, und ein
+        // Aggregat ohne Argumente heißt beim Entfernen probe_zaehler(*)
+        $this->typenUndRoutinenAnlegen();
+        $verbindung = $this->verbindung();
+        $verbindung->executeStatement('CREATE TABLE probe_mit_bereich (bereich probe_bereich, plz probe_plz, paar probe_paar)');
+        $verbindung->executeStatement("INSERT INTO probe_mit_bereich VALUES (probe_bereich(1, 5), '12345', ROW(1, 2))");
+        $dump = $this->sichern();
+
+        // Zweimal: in die unveränderte und in die gerade wiederhergestellte Datenbank
+        foreach (['unverändert', 'wiederhergestellt'] as $stand) {
+            $this->verbindung()->executeStatement('DELETE FROM probe_mit_bereich');
+
+            $this->dump()->wiederherstellen($dump);
+
+            $verbindung = $this->verbindung();
+            self::assertSame(self::TYPEN_UND_ROUTINEN, array_filter($this->typenUndRoutinen()), $stand);
+            self::assertSame(
+                [['bereich' => '[1,5)', 'plz' => '12345', 'paar' => '(1,2)']],
+                $verbindung->fetchAllAssociative('SELECT bereich::text, plz::text, paar::text FROM probe_mit_bereich'),
+                $stand,
+            );
+            self::assertEquals(1, $verbindung->fetchOne('SELECT probe_zaehler(*) FROM probe_mit_bereich'), $stand);
+        }
     }
 
     public function testEntferntAuchSeltenereObjektartenDieNichtImDumpStehen(): void
@@ -221,8 +288,8 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         $verbindung = $this->verbindung();
         $verbindung->executeStatement('CREATE TABLE probe_nachschlag (wert INT)');
         $verbindung->executeStatement("CREATE FUNCTION probe_pruefung(integer) RETURNS boolean LANGUAGE sql AS 'SELECT count(*) >= 0 FROM probe_nachschlag'");
-        $verbindung->executeStatement('CREATE TABLE probe_mit_pruefung (wert INT CHECK (probe_pruefung(wert)))');
-        $verbindung->executeStatement('INSERT INTO probe_mit_pruefung VALUES (1)');
+        $verbindung->executeStatement('CREATE TABLE probe_mit_pruefung (wert INT CHECK (probe_pruefung(wert)), name TEXT)');
+        $verbindung->executeStatement("INSERT INTO probe_mit_pruefung VALUES (1, 'probe-inhalt-einer-zeile')");
         $dump = $this->sichern();
         $verbindung->executeStatement('CREATE TABLE probe_nach_dump (name TEXT)');
         $verbindung->executeStatement("INSERT INTO probe_nach_dump VALUES ('bleibt')");
@@ -233,6 +300,11 @@ final class PostgresWiederherstellungTest extends KernelTestCase
             self::fail('Das Einspielen muss an der Prüfung scheitern.');
         } catch (DatenbankdumpFehlgeschlagen $e) {
             self::assertStringContainsString('probe_nachschlag', $e->getMessage());
+            // Nur die Fehlerzeile: keine Zeile aus den Daten des Dumps, kein SQL, kein Kontext
+            self::assertStringNotContainsString('probe-inhalt-einer-zeile', $e->getMessage());
+            self::assertStringNotContainsString('SELECT', $e->getMessage());
+            self::assertStringNotContainsString('COPY', $e->getMessage());
+            self::assertSame(1, substr_count($e->getMessage(), "\n") + 1, $e->getMessage());
         }
 
         $this->assertUnveraendertNachDemDump();
@@ -256,6 +328,41 @@ final class PostgresWiederherstellungTest extends KernelTestCase
         $verbindung = $this->verbindung();
         self::assertSame(['bleibt'], $verbindung->fetchFirstColumn('SELECT name FROM probe_nach_dump'), 'Die Tabelle, die nicht im Dump steht, ist noch da.');
         self::assertSame('nach dem Dump', $verbindung->fetchOne("SELECT wert FROM einstellung WHERE schluessel = 'probe_wert'"));
+    }
+
+    /**
+     * Typen außer Enum sowie Aggregate und eine Prozedur; die Aggregate mit eingebauten
+     * Funktionen, damit sie nicht schon mit einer eigenen verschwinden.
+     */
+    private function typenUndRoutinenAnlegen(): void
+    {
+        $verbindung = $this->verbindung();
+        $verbindung->executeStatement('CREATE TYPE probe_bereich AS RANGE (subtype = integer)');
+        $verbindung->executeStatement("CREATE DOMAIN probe_plz AS text CHECK (VALUE ~ '^[0-9]{5}$')");
+        $verbindung->executeStatement('CREATE TYPE probe_paar AS (links integer, rechts integer)');
+        $verbindung->executeStatement("CREATE AGGREGATE probe_zaehler(*) (SFUNC = pg_catalog.int8inc, STYPE = bigint, INITCOND = '0')");
+        $verbindung->executeStatement('CREATE AGGREGATE probe_summe(integer) (SFUNC = pg_catalog.int4pl, STYPE = integer)');
+        $verbindung->executeStatement("CREATE PROCEDURE probe_prozedur() LANGUAGE sql AS 'SELECT 1'");
+    }
+
+    /**
+     * Welche Typen und Routinen der Tests es im Schema public gibt.
+     *
+     * @return array<string, bool>
+     */
+    private function typenUndRoutinen(): array
+    {
+        $verbindung = $this->verbindung();
+        $vorhanden = [];
+        foreach (['probe_bereich', 'probe_plz', 'probe_paar', 'probe_huelle'] as $typ) {
+            $vorhanden['Typ '.$typ] = false !== $verbindung->fetchOne("SELECT 1 FROM pg_catalog.pg_type WHERE typnamespace = 'public'::regnamespace AND typname = ?", [$typ]);
+        }
+        // Darunter die beiden Konstruktorfunktionen des Range-Typs
+        foreach (['probe_bereich', 'probe_zaehler', 'probe_summe', 'probe_prozedur'] as $routine) {
+            $vorhanden['Routine '.$routine] = false !== $verbindung->fetchOne("SELECT 1 FROM pg_catalog.pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = ?", [$routine]);
+        }
+
+        return $vorhanden;
     }
 
     /**
