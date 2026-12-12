@@ -174,6 +174,16 @@ final class RegistrierungControllerTest extends WebTestCase
         self::assertSame('Jobfinder', $mail->getFrom()[0]->getName());
     }
 
+    /**
+     * Der Link aus der Mail zeigt nur die Seite mit dem Knopf (PO 12.12.2026); erst der Knopf löst ihn ein.
+     */
+    private function knopfDruecken(string $link): void
+    {
+        $this->client->request('GET', $link);
+        self::assertResponseIsSuccessful();
+        $this->client->submitForm('E-Mail-Adresse bestätigen');
+    }
+
     public function testKlickAufDenBestaetigungslinkBestaetigtUndDanachGehtDieAnmeldung(): void
     {
         $this->adminUndOffeneRegistrierung();
@@ -181,6 +191,13 @@ final class RegistrierungControllerTest extends WebTestCase
         $link = $this->linkAusMail();
 
         $this->client->request('GET', $link);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h2', 'E-Mail-Adresse bestätigen');
+        self::assertSelectorExists(\sprintf('form[method="post"][action="%s"] input[name="_token"]', $link));
+        self::assertSelectorNotExists('.nutzer');
+
+        $this->client->submitForm('E-Mail-Adresse bestätigen');
 
         self::assertResponseRedirects('/anmelden');
         $this->client->followRedirect();
@@ -195,18 +212,75 @@ final class RegistrierungControllerTest extends WebTestCase
         self::assertSelectorTextContains('.nutzer', 'neu@example.org');
     }
 
+    /**
+     * Postfächer lassen Links in Mails von Scannern vorab öffnen: Der Abruf allein darf nichts bestätigen
+     * (PO 12.12.2026), sonst wäre ein Konto ohne Klick des Inhabers aktiv, mit dem Passwort eines Fremden.
+     */
+    public function testAbrufDesBestaetigungslinksAlleinBestaetigtNichts(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+        $this->registrieren('neu@example.org', self::TEST_PASSWORT);
+        $link = $this->linkAusMail();
+
+        // Ein Scanner ruft den Link ab, auch mehrfach und ohne Cookies.
+        $this->client->request('GET', $link);
+        self::assertResponseIsSuccessful();
+        $this->client->getCookieJar()->clear();
+        $this->client->request('GET', $link);
+        self::assertResponseIsSuccessful();
+
+        $jobsuchende = self::getContainer()->get(JobsuchenderRepository::class);
+        $neu = $jobsuchende->findeMitEmail('neu@example.org');
+        self::assertNotNull($neu);
+        self::assertFalse($neu->istBestaetigt());
+        self::assertSame('', $neu->getPassword(), 'Das Passwort gilt erst mit dem Knopf.');
+        self::assertNull(self::getContainer()->get(KontoLinkRepository::class)->findAll()[0]->getEingeloestAm());
+
+        $this->anmelden('neu@example.org', self::TEST_PASSWORT);
+        self::assertResponseRedirects('/anmelden');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'Dein Konto ist noch nicht bestätigt.');
+
+        // Der Link ist danach nicht verbraucht: Der Inhaber kann noch bestätigen.
+        $this->knopfDruecken($link);
+        self::assertResponseRedirects('/anmelden');
+        self::getContainer()->get('doctrine')->getManager()->clear();
+        self::assertTrue(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu@example.org')?->istBestaetigt());
+    }
+
+    public function testBestaetigenBrauchtCsrfToken(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+        $this->registrieren('neu@example.org', self::TEST_PASSWORT);
+        $link = $this->linkAusMail();
+
+        $this->client->request('POST', $link);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('POST', $link, ['_token' => 'falsch']);
+        self::assertResponseStatusCodeSame(403);
+
+        self::assertFalse(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu@example.org')?->istBestaetigt());
+    }
+
     public function testBestaetigungslinkIstNurEinmalNutzbar(): void
     {
         $this->adminUndOffeneRegistrierung();
         $this->registrieren('neu@example.org', self::TEST_PASSWORT);
         $link = $this->linkAusMail();
 
-        $this->client->request('GET', $link);
+        // Die Seite ist zweimal offen (z. B. in zwei Tabs), der Knopf wirkt nur einmal.
+        $formular = $this->client->request('GET', $link)->selectButton('E-Mail-Adresse bestätigen')->form();
+        $this->client->submit($formular);
         self::assertResponseRedirects('/anmelden');
+
+        $this->client->submit($formular);
+        self::assertResponseStatusCodeSame(410);
+        self::assertSelectorTextContains('h2', 'Dieser Link gilt nicht mehr');
 
         $this->client->request('GET', $link);
         self::assertResponseStatusCodeSame(410);
         self::assertSelectorTextContains('h2', 'Dieser Link gilt nicht mehr');
+        self::assertSelectorNotExists('form');
     }
 
     public function testBestaetigungslinkGiltNach48StundenNichtMehr(): void
@@ -215,12 +289,18 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->adminUndOffeneRegistrierung();
         $this->registrieren('neu@example.org', self::TEST_PASSWORT);
         $link = $this->linkAusMail();
+        $formular = $this->client->request('GET', $link)->selectButton('E-Mail-Adresse bestätigen')->form();
 
         self::mockTime('2026-12-14 10:00:01');
         $this->client->request('GET', $link);
 
         self::assertResponseStatusCodeSame(410);
         self::assertSelectorTextContains('.hinweis.fehler', 'abgelaufen');
+        self::assertSelectorNotExists('form');
+
+        // Auch der Knopf einer Seite, die vor Ablauf geöffnet wurde, bestätigt danach nichts mehr.
+        $this->client->submit($formular);
+        self::assertResponseStatusCodeSame(410);
         self::assertFalse(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu@example.org')?->istBestaetigt());
     }
 
@@ -229,6 +309,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->client->request('GET', '/registrieren/bestaetigen/gibt-es-nicht');
 
         self::assertResponseStatusCodeSame(410);
+        self::assertSelectorNotExists('form');
     }
 
     public function testErneuteRegistrierungMitUnbestaetigterAdresseSchicktEineNeueMail(): void
@@ -248,7 +329,7 @@ final class RegistrierungControllerTest extends WebTestCase
         // Der ältere Link gilt nicht mehr; es gilt das Passwort der Registrierung, deren Link geklickt wird (B3).
         $this->client->request('GET', $ersterLink);
         self::assertResponseStatusCodeSame(410);
-        $this->client->request('GET', $zweiterLink);
+        $this->knopfDruecken($zweiterLink);
         self::assertResponseRedirects('/anmelden');
 
         $this->anmelden('neu@example.org', 'passwort-der-ersten-registrierung');

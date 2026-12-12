@@ -20,7 +20,8 @@ use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
  *
  * Der Link trägt ein zufälliges Token, von dem nur der Hash gespeichert ist, gilt 48 Stunden und ist einmal
  * nutzbar. Er trägt außerdem das Passwort der Registrierung als Hash: Es gilt erst mit dem Klick. Jeder neue Link
- * macht ältere ungültig.
+ * macht ältere ungültig. Der Abruf des Links allein bestätigt nichts (istEinloesbar); „Klick“ ist der Knopf auf der
+ * Seite, die der Link zeigt (einloesen).
  *
  * Das Token entsteht erst im Worker, unmittelbar vor dem Versand der Mail (mailVerschicken): Die Message dorthin
  * trägt nur die ID des Links. So steht das Token nirgends in der Datenbank, auch nicht in `messenger_messages`.
@@ -113,6 +114,25 @@ final readonly class Bestaetigung
     }
 
     /**
+     * Ob sich das Token aus einem Bestätigungslink jetzt einlösen ließe. Prüft nur und ändert nichts: Das ist der
+     * Abruf des Links aus der Mail, den auch der Link-Scanner eines Postfachs macht (vom PO am 12.12.2026
+     * entschieden, Konzept § 4.1). Eingelöst wird erst mit dem Knopf auf der Seite (einloesen).
+     */
+    public function istEinloesbar(string $token): bool
+    {
+        $link = $this->links->findeMitToken($token, KontoLinkZweck::Bestaetigen);
+
+        return null !== $link && $this->giltNoch($link);
+    }
+
+    private function giltNoch(KontoLink $link): bool
+    {
+        return $link->istGueltig($this->clock->now())
+            && null !== $link->getPasswortHash()
+            && !$link->getJobsuchender()->istBestaetigt();
+    }
+
+    /**
      * Löst das Token aus einem Bestätigungslink ein: Das Konto ist danach bestätigt, und es gilt das Passwort der
      * Registrierung, zu der der Link gehört.
      *
@@ -133,7 +153,7 @@ final readonly class Bestaetigung
             $jetzt = $this->clock->now();
             $jobsuchender = $link->getJobsuchender();
             $passwortHash = $link->getPasswortHash();
-            if (!$link->istGueltig($jetzt) || null === $passwortHash || $jobsuchender->istBestaetigt()) {
+            if (null === $passwortHash || !$this->giltNoch($link)) {
                 return false;
             }
 

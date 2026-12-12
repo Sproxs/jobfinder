@@ -160,7 +160,7 @@ Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen
 
 ## Erster Start
 
-Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin und gilt ohne Bestätigungsmail als bestätigt, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“. Jedes weitere Konto ist erst aktiv, nachdem der Link aus der Bestätigungsmail geklickt wurde (48 Stunden gültig); lokal steht die Mail im Mail-Catcher unter http://localhost:8025 (siehe „Mailversand“). Nie bestätigte Konten löscht der Scheduler täglich, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.
+Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin und gilt ohne Bestätigungsmail als bestätigt, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“. Jedes weitere Konto ist erst aktiv, nachdem der Link aus der Bestätigungsmail geöffnet und dort der Knopf „E-Mail-Adresse bestätigen“ gedrückt wurde (48 Stunden gültig; der Abruf des Links allein bestätigt nichts); lokal steht die Mail im Mail-Catcher unter http://localhost:8025 (siehe „Mailversand“). Nie bestätigte Konten löscht der Scheduler täglich, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.
 
 ## Worker und Scheduler
 

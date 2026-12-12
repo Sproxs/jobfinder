@@ -14,6 +14,6 @@ final class KontoUnbestaetigt extends CustomUserMessageAccountStatusException
 {
     public function __construct()
     {
-        parent::__construct('Dein Konto ist noch nicht bestätigt. Bitte klicke den Link aus der Bestätigungsmail.');
+        parent::__construct('Dein Konto ist noch nicht bestätigt. Bitte öffne den Link aus der Bestätigungsmail und bestätige dort deine E-Mail-Adresse.');
     }
 }

@@ -185,6 +185,7 @@ final class AnmeldungControllerTest extends WebTestCase
         $this->client->request('GET', $alterLink);
         self::assertResponseStatusCodeSame(410);
         $this->client->request('GET', $neuerLink);
+        $this->client->submitForm('E-Mail-Adresse bestätigen');
         self::assertResponseRedirects('/anmelden');
 
         // Es gilt weiter das Passwort der Registrierung.
@@ -222,6 +223,7 @@ final class AnmeldungControllerTest extends WebTestCase
         $crawler = $this->client->followRedirect();
         $formular = $crawler->selectButton('Mail erneut senden')->form();
         $this->client->request('GET', $link);
+        $this->client->submitForm('E-Mail-Adresse bestätigen');
 
         $this->client->submit($formular);
 
@@ -247,6 +249,7 @@ final class AnmeldungControllerTest extends WebTestCase
     {
         $link = $this->unbestaetigtRegistrieren('neu@example.org');
         $this->client->request('GET', $link);
+        $this->client->submitForm('E-Mail-Adresse bestätigen');
         self::assertResponseRedirects('/anmelden');
 
         $this->anmelden('neu@example.org', self::TEST_PASSWORT);

@@ -246,6 +246,43 @@ final class BestaetigungTest extends KernelTestCase
         self::assertSame('2026-12-13 08:00:00', $this->links()[0]->getEingeloestAm()?->format('Y-m-d H:i:s'));
     }
 
+    /** Die Seite mit dem Knopf fragt nur, ob der Link noch gilt; das löst nichts ein (PO 12.12.2026). */
+    public function testIstEinloesbarPrueftNurUndLoestNichtsEin(): void
+    {
+        $jobsuchender = $this->unbestaetigt();
+        $token = $this->ausstellen($jobsuchender);
+
+        self::assertTrue($this->bestaetigung()->istEinloesbar($token));
+        self::assertTrue($this->bestaetigung()->istEinloesbar($token));
+        self::assertFalse($this->bestaetigung()->istEinloesbar('gibt-es-nicht'));
+        self::assertFalse($this->bestaetigung()->istEinloesbar(''));
+
+        $this->entityManager()->clear();
+        $gespeichert = $this->entityManager()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($gespeichert);
+        self::assertFalse($gespeichert->istBestaetigt());
+        self::assertSame('', $gespeichert->getPassword());
+        self::assertNull($this->links()[0]->getEingeloestAm());
+
+        self::assertTrue($this->bestaetigung()->einloesen($token));
+        self::assertFalse($this->bestaetigung()->istEinloesbar($token), 'Ein eingelöster Link ist nicht mehr einlösbar.');
+    }
+
+    public function testIstEinloesbarGiltNichtFuerAbgelaufeneUndErsetzteLinks(): void
+    {
+        $jobsuchender = $this->unbestaetigt();
+        $alt = $this->ausstellen($jobsuchender);
+        $neu = $this->ausstellen($jobsuchender);
+
+        self::assertFalse($this->bestaetigung()->istEinloesbar($alt));
+        self::assertTrue($this->bestaetigung()->istEinloesbar($neu));
+
+        self::mockTime('2026-12-14 09:59:59');
+        self::assertTrue($this->bestaetigung()->istEinloesbar($neu));
+        self::mockTime('2026-12-14 10:00:00');
+        self::assertFalse($this->bestaetigung()->istEinloesbar($neu));
+    }
+
     public function testLinkIstNurEinmalNutzbar(): void
     {
         $token = $this->ausstellen($this->unbestaetigt());

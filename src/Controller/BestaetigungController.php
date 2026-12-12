@@ -15,7 +15,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Bestätigungslink aus der Mail und „Mail erneut senden“ (Konzept § 4.1, ADR 0007 E2).
+ * Bestätigungslink aus der Mail, der Knopf auf seiner Seite und „Mail erneut senden“ (Konzept § 4.1, ADR 0007 E2).
  */
 final class BestaetigungController extends AbstractController
 {
@@ -27,18 +27,43 @@ final class BestaetigungController extends AbstractController
     }
 
     /**
-     * Der Link aus der Bestätigungsmail. Danach ist das Konto bestätigt; angemeldet wird hier niemand.
+     * Der Link aus der Bestätigungsmail zeigt nur die Seite mit dem Knopf „E-Mail-Adresse bestätigen“. Der Abruf
+     * bestätigt nichts: Postfächer lassen Links in Mails von Scannern vorab öffnen, und das Konto wäre sonst ohne
+     * Klick des Inhabers aktiv, mit dem Passwort dessen, der es registriert hat (vom PO am 12.12.2026 entschieden).
      */
     #[Route('/registrieren/bestaetigen/{token}', name: 'registrieren_bestaetigen', requirements: ['token' => '[A-Za-z0-9_-]+'], methods: ['GET'])]
     public function bestaetigen(string $token): Response
     {
+        if (!$this->bestaetigung->istEinloesbar($token)) {
+            return $this->linkUngueltig();
+        }
+
+        return $this->render('registrierung/bestaetigen.html.twig', ['token' => $token]);
+    }
+
+    /**
+     * Der Knopf auf der Seite des Bestätigungslinks. Danach ist das Konto bestätigt; angemeldet wird hier niemand.
+     */
+    #[Route('/registrieren/bestaetigen/{token}', name: 'registrieren_bestaetigen_einloesen', requirements: ['token' => '[A-Za-z0-9_-]+'], methods: ['POST'])]
+    public function einloesen(string $token, Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('konto_bestaetigen', $request->request->getString('_token'))) {
+            // Kein AccessDeniedException: Die Firewall leitete Unangemeldete damit zur Anmeldung weiter.
+            throw new AccessDeniedHttpException('Ungültiges CSRF-Token.');
+        }
+
         if (!$this->bestaetigung->einloesen($token)) {
-            return $this->render('registrierung/link_ungueltig.html.twig', response: new Response(status: Response::HTTP_GONE));
+            return $this->linkUngueltig();
         }
 
         $this->addFlash('erfolg', 'Deine E-Mail-Adresse ist bestätigt. Du kannst dich jetzt anmelden.');
 
         return $this->redirectToRoute('anmelden');
+    }
+
+    private function linkUngueltig(): Response
+    {
+        return $this->render('registrierung/link_ungueltig.html.twig', response: new Response(status: Response::HTTP_GONE));
     }
 
     /**
