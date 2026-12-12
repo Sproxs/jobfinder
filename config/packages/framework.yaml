@@ -42,6 +42,16 @@ framework:
             policy: fixed_window
             limit: 3
             interval: '1 hour'
+        # „Passwort vergessen?“: 5 Anfragen pro Stunde je IP und 3 pro Stunde je Adresse (ADR 0007, E3; #138).
+        # Beide zählen jede Anfrage, egal ob es zu der Adresse ein Konto gibt.
+        passwort_vergessen_ip:
+            policy: fixed_window
+            limit: 5
+            interval: '1 hour'
+        passwort_vergessen_adresse:
+            policy: fixed_window
+            limit: 3
+            interval: '1 hour'
         # Prüfungen eines eigenen API-Keys bei Anthropic: 5 pro Stunde je Jobsuchendem (ADR 0006, Q7)
         api_key_pruefung:
             policy: fixed_window

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Jobsuchender;
+use App\Security\PasswortRegeln;
 use App\Service\Konto\KontouebersichtAbfrage;
+use App\Service\Konto\PasswortZuruecksetzung;
 use App\Service\Llm\ApiKeyHinterlegung;
 use App\Service\Llm\ApiKeyNichtGespeichert;
 use App\Service\Registrierung;
@@ -15,14 +17,16 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006) und die Übersicht
- * zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen Abfragen (ADR 0007, E4), für Admins
- * der Schalter „Registrierung offen/zu“. Tagesmail- und Funkstille-Einstellungen folgen in M6.
+ * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), „Passwort ändern“
+ * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
+ * Abfragen (ADR 0007, E4), für Admins der Schalter „Registrierung offen/zu“. Tagesmail- und Funkstille-Einstellungen folgen in M6.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
@@ -37,6 +41,9 @@ final class EinstellungenController extends AbstractController
         private readonly ApiKeyHinterlegung $apiKeyHinterlegung,
         private readonly KontouebersichtAbfrage $kontouebersicht,
         private readonly EntityManagerInterface $entityManager,
+        private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly ValidatorInterface $validator,
+        private readonly PasswortZuruecksetzung $passwortZuruecksetzung,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -51,6 +58,7 @@ final class EinstellungenController extends AbstractController
             'api_key_speicherbar' => $this->apiKeyHinterlegung->istEingerichtet(),
             'pruefungen_pro_stunde' => ApiKeyHinterlegung::PRUEFUNGEN_PRO_STUNDE,
             'tageslimit' => $jobsuchender->getTageslimit(),
+            'passwort_mindestlaenge' => PasswortRegeln::MINDESTLAENGE,
             'standard_tageslimit' => $this->standardTageslimit,
             'konto' => $this->kontouebersicht->abfragen($jobsuchender),
             'llm_tage' => LlmVerbrauchsabfrage::TAGE,
@@ -108,6 +116,40 @@ final class EinstellungenController extends AbstractController
         $this->addFlash('erfolg', null === $tageslimit
             ? \sprintf('Das Tageslimit ist wieder der Standard (%d Calls pro Tag).', $this->standardTageslimit)
             : \sprintf('Das Tageslimit ist gespeichert: %d Calls pro Tag.', $tageslimit));
+
+        return $this->redirectToRoute('einstellungen', status: Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * „Passwort ändern“ mit altem und neuem Passwort (Konzept § 4.1). Die Sitzung, in der das geschieht, bleibt
+     * angemeldet; alle anderen Sitzungen des Kontos enden mit dem neuen Passwort (Jobsuchender::__serialize), und
+     * offene Links „Passwort zurücksetzen“ gelten nicht mehr.
+     */
+    #[Route('/einstellungen/passwort', name: 'einstellungen_passwort', methods: ['POST'])]
+    public function passwortAendern(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('passwort-aendern', $request);
+
+        $neu = $request->request->getString('neues_passwort');
+        $fehler = null;
+        if (!$this->passwordHasher->isPasswordValid($jobsuchender, $request->request->getString('altes_passwort'))) {
+            $fehler = 'Das alte Passwort stimmt nicht.';
+        } elseif (\count($verstoesse = $this->validator->validate($neu, PasswortRegeln::constraints())) > 0) {
+            $fehler = (string) $verstoesse->get(0)->getMessage();
+        } elseif ($neu !== $request->request->getString('neues_passwort_wiederholung')) {
+            $fehler = 'Die neuen Passwörter stimmen nicht überein.';
+        }
+        if (null !== $fehler) {
+            $this->addFlash('fehler', $fehler.' Nichts geändert.');
+
+            return $this->redirectToRoute('einstellungen', ['_fragment' => 'passwort'], Response::HTTP_SEE_OTHER);
+        }
+
+        $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $neu): void {
+            $jobsuchender->setPasswort($this->passwordHasher->hashPassword($jobsuchender, $neu));
+            $this->passwortZuruecksetzung->linksVerwerfen($jobsuchender);
+        });
+        $this->addFlash('erfolg', 'Dein Passwort ist geändert. Auf anderen Geräten bist du abgemeldet.');
 
         return $this->redirectToRoute('einstellungen', status: Response::HTTP_SEE_OTHER);
     }

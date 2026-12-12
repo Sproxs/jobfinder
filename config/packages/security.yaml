@@ -35,9 +35,9 @@ security:
 
     # Nur die erste passende Regel gilt.
     access_control:
-        # Öffentlich: Anmeldung, Registrierung samt Bestätigungslink aus der Mail und „Mail erneut senden“
-        # sowie die Datenschutzerklärung (Konzept § 4.1)
-        - { path: ^/(anmelden|registrieren|registrieren/gesendet|registrieren/erneut-senden|registrieren/bestaetigen/[A-Za-z0-9_-]+|datenschutz)$, roles: PUBLIC_ACCESS }
+        # Öffentlich: Anmeldung, Registrierung samt Bestätigungslink aus der Mail und „Mail erneut senden“,
+        # „Passwort vergessen?“ samt Link aus der Mail (#138) sowie die Datenschutzerklärung (Konzept § 4.1)
+        - { path: ^/(anmelden|registrieren|registrieren/gesendet|registrieren/erneut-senden|registrieren/bestaetigen/[A-Za-z0-9_-]+|passwort-vergessen|passwort-vergessen/gesendet|passwort-zuruecksetzen/[A-Za-z0-9_-]+|datenschutz)$, roles: PUBLIC_ACCESS }
         - { path: ^/, roles: ROLE_USER }
 
 when@test:
