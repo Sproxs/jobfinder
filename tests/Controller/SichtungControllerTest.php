@@ -265,7 +265,7 @@ final class SichtungControllerTest extends WebTestCase
     {
         $anna = $this->anmelden('anna@example.org');
         $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('Zurückgefallen'));
-        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'konfidenz' => 'hoch', 'aus_text' => []]);
+        $antwort = Bewertungsantwort::pruefen(['score' => 70, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => []]);
         $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable(self::TAG1)));
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([], [self::grund(null)]), new \DateTimeImmutable(self::TAG2));
         $this->em()->flush();

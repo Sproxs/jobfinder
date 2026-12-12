@@ -243,7 +243,7 @@ final class BewertenTest extends KernelTestCase
             'begruendung' => 'Symfony direkt gefragt.',
             'pro' => ['Symfony'],
             'contra' => ['Vor Ort'],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => ['tech_stack' => ['PHP', 'Symfony']],
         ], $ersetzen);
     }

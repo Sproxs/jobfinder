@@ -130,7 +130,7 @@ docker compose exec -u www-data app bin/console app:ba:lauf
 docker compose exec -u www-data app bin/console app:ba:lauf --sofort
 ```
 
-Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. Abfragen mit mehr als 10.000 Treffern werden dafür in Teilabfragen zerlegt. `--sofort` zeigt zusätzlich, wie viele Anzeigen verschwunden sind und wie viele Teilabfragen es gab:
+Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. Abfragen mit mehr als 10.000 Treffern werden dafür in Teilabfragen zerlegt. Nach einem vollständigen Voll-Abgleich verschwinden außerdem die BA-Anzeigen, deren Abfragen alle nicht mehr laufen (Suchprofil gelöscht, geändert oder deaktiviert). `--sofort` zeigt zusätzlich, wie viele Anzeigen verschwunden sind und wie viele Teilabfragen es gab, und getrennt davon „Verschwunden, Abfrage läuft nicht mehr“:
 
 ```bash
 docker compose exec -u www-data app bin/console app:ba:voll-abgleich
@@ -150,7 +150,7 @@ LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`
 docker compose exec -u www-data app bin/console app:llm:probe --email=du@example.org
 ```
 
-Treffer bewerten: bewertet die Treffer ohne Bewertung des Jobsuchenden aus `--email` (Pflicht, ein Bewerten für alle auf einmal gibt es nicht) gegen sein Kandidatenprofil (Prompt `prompts/bewertung.md`, ein LLM-Call pro Treffer, mit seinem API-Key und seinem Tageslimit), älteste zuerst, nicht bei „Verworfen“ und „Absage“, auch Treffer von vor dem Hinterlegen des Keys. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab; ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet. Am Ende stehen die Zahl der Bewertungen, Fehler (z. B. eine ungültige Antwort, Einzelheiten im Log) und die verbrauchten Tokens; ist das Tageslimit erreicht, das Guthaben aufgebraucht oder weist Anthropic den Key ab, hört der Befehl mit einem Hinweis auf. `--sichtung` nimmt nur einen Treffer (die ID steht in der URL der Detailansicht), `--anzahl` begrenzt die Zahl, `--zeigen` gibt Score, Konfidenz, Begründung und Pro/Contra der neuen Bewertungen als Tabelle aus:
+Treffer bewerten: bewertet die Treffer ohne Bewertung des Jobsuchenden aus `--email` (Pflicht, ein Bewerten für alle auf einmal gibt es nicht) gegen sein Kandidatenprofil (Prompt `prompts/bewertung.md`, ein LLM-Call pro Treffer, mit seinem API-Key und seinem Tageslimit), älteste zuerst, nicht bei „Verworfen“ und „Absage“, auch Treffer von vor dem Hinterlegen des Keys. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab; ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet. Am Ende stehen die Zahl der Bewertungen, Fehler (z. B. eine ungültige Antwort, Einzelheiten im Log) und die verbrauchten Tokens; ist das Tageslimit erreicht, das Guthaben aufgebraucht oder weist Anthropic den Key ab, hört der Befehl mit einem Hinweis auf. `--sichtung` nimmt nur einen Treffer (die ID steht in der URL der Detailansicht), `--anzahl` begrenzt die Zahl, `--zeigen` gibt Score, Datengrundlage, Begründung und Pro/Contra der neuen Bewertungen als Tabelle aus:
 
 ```bash
 docker compose exec -u www-data app bin/console app:bewerten --email=du@example.org --anzahl=10 --zeigen

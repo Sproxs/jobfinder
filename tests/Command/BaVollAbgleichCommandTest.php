@@ -8,6 +8,7 @@ use App\Entity\QuellenLaufArt;
 use App\Entity\Suchprofil;
 use App\Message\BaLaufStarten;
 use App\Message\TrefferBewerten;
+use App\Repository\AnzeigeRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\SichtungRepository;
 use App\Service\Ba\BaJobsuche;
@@ -19,6 +20,7 @@ use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
@@ -27,6 +29,7 @@ use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 
 final class BaVollAbgleichCommandTest extends KernelTestCase
 {
+    use ClockSensitiveTrait;
     use JobsuchendeAnlegen;
     use TestzustandZuruecksetzen;
 
@@ -60,6 +63,7 @@ final class BaVollAbgleichCommandTest extends KernelTestCase
         self::assertStringContainsString('Teilabfragen', $ausgabe);
         // Abgerufen, neu, aktualisiert, verschwunden, Teilabfragen, vollständig
         self::assertMatchesRegularExpression('/„PHP“ in München \(25 km\)\s+16\s+6\s+0\s+0\s+0\s+ja/u', $ausgabe);
+        self::assertStringContainsString('Verschwunden, Abfrage läuft nicht mehr: 0', $ausgabe);
         self::assertStringNotContainsString('veroeffentlichtseit=', implode("\n", $jobsuche->pfade));
         $laeufe = self::getContainer()->get(QuellenLaufRepository::class)->findAll();
         self::assertCount(1, $laeufe);
@@ -85,6 +89,44 @@ final class BaVollAbgleichCommandTest extends KernelTestCase
         self::assertSame(Command::FAILURE, $befehl->execute(['--sofort' => true]));
 
         self::assertStringContainsString('1 von 2 Abfragen mit Fehler', $befehl->getDisplay());
+        self::assertStringContainsString('Verschwunden, Abfrage läuft nicht mehr: nicht geprüft, weil der Voll-Abgleich unvollständig ist', $befehl->getDisplay());
+    }
+
+    /**
+     * Das Suchprofil fragt inzwischen „Java“ ab, „PHP“ läuft nicht mehr: Die sechs Anzeigen von „PHP“
+     * verschwinden und stehen getrennt von der Spalte „Verschwunden“ der Abfragen (Konzept § 4.3).
+     */
+    public function testSofortWeistAnzeigenOhneLaufendeAbfrageGetrenntAus(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-11-24 10:00:00'));
+        $this->suchprofilAnlegen(['PHP']);
+        $regulaer = self::bootKernel();
+        self::getContainer()->set(BaJobsuche::class, BaFixturesAttrappe::jobsuche());
+        self::assertSame(Command::SUCCESS, (new CommandTester((new Application($regulaer))->find('app:ba:lauf')))->execute(['--sofort' => true]));
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $suchprofil = $em->getRepository(Suchprofil::class)->findOneBy([]) ?? self::fail('Suchprofil fehlt');
+        $angaben = new SuchprofilAngaben();
+        $angaben->name = 'Profil';
+        $angaben->keywords = ['Java'];
+        $angaben->umkreisKm = 25;
+        $suchprofil->aendern($angaben, new \DateTimeImmutable('2026-11-25 10:00:00'));
+        $em->flush();
+        self::ensureKernelShutdown();
+        self::mockTime(new \DateTimeImmutable('2026-11-28 03:00:00'));
+        $befehl = $this->befehl(BaFixturesAttrappe::jobsuche([]));
+
+        self::assertSame(Command::SUCCESS, $befehl->execute(['--sofort' => true]));
+
+        $ausgabe = $befehl->getDisplay();
+        // Abgerufen, neu, aktualisiert, verschwunden, Teilabfragen, vollständig
+        self::assertMatchesRegularExpression('/„Java“ in München \(25 km\)\s+0\s+0\s+0\s+0\s+0\s+ja/u', $ausgabe);
+        self::assertStringContainsString('Verschwunden, Abfrage läuft nicht mehr: 6', $ausgabe);
+        $anzeigen = self::getContainer()->get(AnzeigeRepository::class)->findAll();
+        self::assertCount(6, $anzeigen);
+        foreach ($anzeigen as $anzeige) {
+            self::assertFalse($anzeige->istAktiv(), $anzeige->getExterneId());
+        }
     }
 
     public function testSofortOhneSuchprofileWarnt(): void
@@ -93,6 +135,7 @@ final class BaVollAbgleichCommandTest extends KernelTestCase
 
         self::assertSame(Command::SUCCESS, $befehl->execute(['--sofort' => true]));
         self::assertStringContainsString('Keine aktiven Suchprofile', $befehl->getDisplay());
+        self::assertStringContainsString('Verschwunden, Abfrage läuft nicht mehr: 0', $befehl->getDisplay());
     }
 
     private function befehl(BaJobsucheAttrappe $jobsuche): CommandTester

@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\AbfrageAnzeige;
 use App\Entity\Anzeige;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -73,6 +74,38 @@ class AnzeigeRepository extends ServiceEntityRepository
             ->orderBy('a.id', 'ASC')
             ->getQuery()
             ->getResult();
+
+        return $anzeigen;
+    }
+
+    /**
+     * Aktive Anzeigen der Quelle, die zu keiner der laufenden Abfragen gehören (auch die ganz ohne Eintrag in
+     * AbfrageAnzeige) und seit $seit von keinem Lauf mehr gesehen wurden. Kandidaten für den Abschluss des
+     * Voll-Abgleichs: Ihre Abfragen laufen alle nicht mehr (Konzept § 4.3).
+     *
+     * @param list<string> $laufendeAbfrageSchluessel
+     *
+     * @return list<Anzeige>
+     */
+    public function aktiveOhneLaufendeAbfrageNichtGesehenSeit(string $quelle, array $laufendeAbfrageSchluessel, \DateTimeImmutable $seit): array
+    {
+        $abfrage = $this->createQueryBuilder('a')
+            ->addSelect('s')
+            ->join('a.stelle', 's')
+            ->where('a.quelle = :quelle')
+            ->andWhere('a.verschwundenSeit IS NULL')
+            ->andWhere('a.zuletztGesehen < :seit')
+            ->setParameter('quelle', $quelle)
+            ->setParameter('seit', $seit, Types::DATETIME_IMMUTABLE)
+            ->orderBy('a.id', 'ASC');
+        if ([] !== $laufendeAbfrageSchluessel) {
+            $abfrage
+                ->andWhere('NOT EXISTS (SELECT z.id FROM '.AbfrageAnzeige::class.' z WHERE z.anzeige = a AND z.abfrageSchluessel IN (:schluessel))')
+                ->setParameter('schluessel', $laufendeAbfrageSchluessel, ArrayParameterType::STRING);
+        }
+
+        /** @var list<Anzeige> $anzeigen */
+        $anzeigen = $abfrage->getQuery()->getResult();
 
         return $anzeigen;
     }
