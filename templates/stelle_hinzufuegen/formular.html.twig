@@ -5,18 +5,52 @@
 {% block body %}
     <h1>Stelle hinzufügen</h1>
     <p class="gedaempft">
-        Eine Stelle, die der Jobfinder nicht selbst gefunden hat: Füge den Text der Anzeige ein und lass die Angaben
-        vorausfüllen, oder fülle das Formular unten von Hand aus. Nach dem Bestätigen ist die Stelle ein Treffer bei „Neu“.
+        Eine Stelle, die der Jobfinder nicht selbst gefunden hat: Gib den Link zur Anzeige an oder füge ihren Text ein und
+        lass die Angaben vorausfüllen, oder fülle das Formular unten von Hand aus. Nach dem Bestätigen ist die Stelle ein
+        Treffer bei „Neu“.
     </p>
 
     {# Ohne Turbo: Das vorausgefüllte Formular kommt als direkte Antwort, nicht per Weiterleitung. #}
+    <section class="karte" id="anzeigenlink">
+        <h2>Link zur Anzeige</h2>
+        <form method="post" action="{{ path('stelle_hinzufuegen_url') }}" class="formular per-link" data-turbo="false" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('stelle-url') }}">
+            <div>
+                <label for="link">Link</label>
+                <input type="url" id="link" name="link" value="{{ link }}" placeholder="https://" maxlength="2000" inputmode="url" autocomplete="off">
+                {% if link_fehler %}
+                    <div class="hinweis fehler" role="alert" id="link-fehler">
+                        <p>{{ link_fehler }}</p>
+                        <p>
+                            Kopiere stattdessen den Text der Anzeige von der Seite und füge ihn unten ein.
+                            <a href="#text">Text der Anzeige einfügen</a>
+                        </p>
+                    </div>
+                {% endif %}
+                <p class="help-text">
+                    Der Jobfinder ruft die Seite einmal ab (höchstens 2 MB und 10 Sekunden) und macht aus ihr lesbaren Text.
+                    {% if api_key_zustand.istBereit() %}
+                        Damit wird vorausgefüllt wie beim Text, das zählt als ein LLM-Call in dein Tageslimit (heute noch {{ llm_rest_heute }}).
+                    {% else %}
+                        Ohne gültigen API-Key kommt der Text in die Beschreibung, den Rest füllst du von Hand aus.
+                    {% endif %}
+                    Seiten, die die Anzeige erst per JavaScript laden, gehen nicht; dann hilft das Einfügen als Text.
+                </p>
+            </div>
+            <button type="submit">{{ api_key_zustand.istBereit() ? 'Abrufen und vorausfüllen' : 'Abrufen' }}</button>
+        </form>
+    </section>
+
     <section class="karte" id="anzeigentext">
         <h2>Text der Anzeige</h2>
         <form method="post" action="{{ path('stelle_hinzufuegen_vorausfuellen') }}" class="formular vorausfuellen" data-turbo="false" novalidate>
             <input type="hidden" name="_token" value="{{ csrf_token('stelle-vorausfuellen') }}">
+            {% if link %}
+                <input type="hidden" name="link" value="{{ link }}">
+            {% endif %}
             <div>
                 <label for="text">Anzeigentext</label>
-                <textarea id="text" name="text" rows="10" maxlength="{{ max_text }}">{{ text }}</textarea>
+                <textarea id="text" name="text" rows="10" maxlength="{{ max_text }}"{% if link_fehler %} autofocus{% endif %}>{{ text }}</textarea>
                 {% if text_fehler %}
                     <p class="hinweis fehler" role="alert">{{ text_fehler }}</p>
                 {% endif %}
@@ -41,9 +75,9 @@
         <h2>Angaben zur Stelle</h2>
         {% if vorausfuellung %}
             {% if vorausfuellung.vorausgefuellt %}
-                <p class="hinweis erfolg" role="status">Vorausgefüllt. Bitte prüfe die Angaben, bevor du bestätigst.</p>
+                <p class="hinweis erfolg" role="status">Vorausgefüllt{{ per_link ? ' aus der Seite der Anzeige' }}. Bitte prüfe die Angaben, bevor du bestätigst.</p>
             {% else %}
-                <p class="hinweis warnung" role="status">{{ vorausfuellung.hinweis }} Der Text steht in der Beschreibung; bitte fülle die übrigen Angaben von Hand aus.</p>
+                <p class="hinweis warnung" role="status">{{ vorausfuellung.hinweis }} Der Text {{ per_link ? 'der Seite ' }}steht in der Beschreibung; bitte fülle die übrigen Angaben von Hand aus.</p>
             {% endif %}
         {% endif %}
 

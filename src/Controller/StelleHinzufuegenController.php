@@ -7,8 +7,11 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Form\StelleHinzufuegenType;
 use App\Service\Llm\Llm;
+use App\Service\StelleHinzufuegen\HttpUrl;
+use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 use App\Service\StelleHinzufuegen\StelleHinzufuegen;
 use App\Service\StelleHinzufuegen\StellenAngaben;
+use App\Service\StelleHinzufuegen\UrlVorausfuellen;
 use App\Service\StelleHinzufuegen\Vorausfuellen;
 use App\Service\StelleHinzufuegen\Vorausfuellung;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -19,15 +22,18 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * Seite „Stelle hinzufügen“ (Konzept § 4.3 „Manuell“, § 4.7 Punkt 4): Text einfügen → „Vorausfüllen“ → Formular mit
- * Firma, Titel, Orten, Beschreibung und Link, alles änderbar → bestätigen. Ohne gültigen API-Key ist „Vorausfüllen“
- * aus; das Formular lässt sich immer von Hand ausfüllen. Die Routen kennen keine IDs: Jeder arbeitet nur mit seinen
- * eigenen Angaben, seinem eigenen Key und Tageslimit.
+ * Seite „Stelle hinzufügen“ (Konzept § 4.3 „Manuell“, § 4.7 Punkt 4): Link angeben → „Abrufen“ oder Text einfügen →
+ * „Vorausfüllen“ → Formular mit Firma, Titel, Orten, Beschreibung und Link, alles änderbar → bestätigen. Ohne gültigen
+ * API-Key ist „Vorausfüllen“ aus; ein Link wird trotzdem abgerufen und sein Text kommt in die Beschreibung. Klappt der
+ * Abruf nicht, bietet die Seite das Einfügen als Text an und behält den Link. Das Formular lässt sich immer von Hand
+ * ausfüllen. Die Routen kennen keine IDs: Jeder arbeitet nur mit seinen eigenen Angaben, seinem eigenen Key und
+ * Tageslimit.
  */
 final class StelleHinzufuegenController extends AbstractController
 {
     public function __construct(
         private readonly Vorausfuellen $vorausfuellen,
+        private readonly UrlVorausfuellen $urlVorausfuellen,
         private readonly StelleHinzufuegen $stelleHinzufuegen,
         private readonly Llm $llm,
     ) {
@@ -74,18 +80,64 @@ final class StelleHinzufuegenController extends AbstractController
         }
 
         $text = trim($request->request->getString('text'));
+        // Link aus einem gescheiterten Abruf: Er bleibt Link der Anzeige, wenn der Text danach eingefügt wird.
+        $link = trim($request->request->getString('link'));
+        $link = HttpUrl::istGueltig($link) ? $link : '';
         $fehler = match (true) {
             '' === $text => 'Bitte füge den Text einer Anzeige ein.',
             mb_strlen($text) > Vorausfuellen::MAX_TEXT => \sprintf('Der Text ist zu lang (höchstens %s Zeichen).', number_format(Vorausfuellen::MAX_TEXT, 0, ',', '.')),
             default => null,
         };
         if (null !== $fehler) {
-            return $this->seite($jobsuchender, $this->formularMit(StellenAngaben::leerMitText('')), $text, null, Response::HTTP_UNPROCESSABLE_ENTITY, $fehler);
+            $angaben = StellenAngaben::leerMitText('');
+
+            return $this->seite($jobsuchender, $this->formularMit('' === $link ? $angaben : $angaben->mitUrl($link)), $text, null, Response::HTTP_UNPROCESSABLE_ENTITY, $fehler, link: $link);
         }
 
         $vorausfuellung = $this->vorausfuellen->vorausfuellen($jobsuchender, $text);
+        if ('' !== $link) {
+            $vorausfuellung = $vorausfuellung->mitUrl($link);
+        }
 
-        return $this->seite($jobsuchender, $this->formularMit($vorausfuellung->angaben), $text, $vorausfuellung);
+        return $this->seite($jobsuchender, $this->formularMit($vorausfuellung->angaben), $text, $vorausfuellung, link: $link);
+    }
+
+    #[Route('/stelle-hinzufuegen/url', name: 'stelle_hinzufuegen_url', methods: ['POST'])]
+    public function perUrl(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        if (!$this->isCsrfTokenValid('stelle-url', $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+
+        $link = trim($request->request->getString('link'));
+        if (!HttpUrl::istGueltig($link)) {
+            return $this->seite(
+                $jobsuchender,
+                $this->formularMit(StellenAngaben::leerMitText('')),
+                '',
+                null,
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                link: $link,
+                linkFehler: SeitenabrufFehlgeschlagen::ungueltigeUrl()->getMessage(),
+            );
+        }
+
+        try {
+            $vorausfuellung = $this->urlVorausfuellen->vorausfuellen($jobsuchender, $link);
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            // Einfügen als Text anbieten; der Link bleibt im Formular und geht mit dem Text mit.
+            return $this->seite(
+                $jobsuchender,
+                $this->formularMit(StellenAngaben::leerMitText('')->mitUrl($link)),
+                '',
+                null,
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                link: $link,
+                linkFehler: $e->getMessage(),
+            );
+        }
+
+        return $this->seite($jobsuchender, $this->formularMit($vorausfuellung->angaben), '', $vorausfuellung, link: $link, perLink: true);
     }
 
     /**
@@ -98,11 +150,17 @@ final class StelleHinzufuegenController extends AbstractController
         ?Vorausfuellung $vorausfuellung,
         int $status = Response::HTTP_OK,
         ?string $textFehler = null,
+        string $link = '',
+        ?string $linkFehler = null,
+        bool $perLink = false,
     ): Response {
         return $this->render('stelle_hinzufuegen/formular.html.twig', [
             'formular' => $formular,
             'text' => $text,
             'text_fehler' => $textFehler,
+            'link' => $link,
+            'link_fehler' => $linkFehler,
+            'per_link' => $perLink,
             'max_text' => Vorausfuellen::MAX_TEXT,
             'vorausfuellung' => $vorausfuellung,
             'api_key_zustand' => $this->llm->zustand($jobsuchender),
