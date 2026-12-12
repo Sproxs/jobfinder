@@ -123,6 +123,8 @@ final class AuslastungsampelTest extends TestCase
     {
         self::assertSame(15, Auslastungsampel::MESSAGE_GELB_NACH_MINUTEN);
         self::assertSame(60, Auslastungsampel::MESSAGE_ROT_NACH_MINUTEN);
+        self::assertSame(2, Auslastungsampel::LAUF_GELB_AB_TAKT_GETEILT_DURCH);
+        self::assertSame(1, Auslastungsampel::LAUF_ROT_AB_TAKT_GETEILT_DURCH);
         self::assertSame(5 * self::GB, Auslastungsampel::SPEICHER_GELB_UNTER_BYTES);
         self::assertSame(2 * self::GB, Auslastungsampel::SPEICHER_ROT_UNTER_BYTES);
     }
