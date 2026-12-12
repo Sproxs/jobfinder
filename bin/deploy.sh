@@ -17,7 +17,8 @@
 #   2. Image <image>:<tag> ziehen (lädt schon während des Dumps im Hintergrund); ein Image von
 #      vor #157 (nginx und php-fpm über Supervisor in einem Container) lehnt das Skript hier ab
 #   3. Migrations mit dem neuen Image
-#   4. Tag in .env.local schreiben (JOBFINDER_IMAGE_TAG), app, web, worker und scheduler neu starten
+#   4. Tag in .env.local schreiben (JOBFINDER_IMAGE_TAG), app, web, worker und scheduler neu starten;
+#      caddy nur, wenn sich sein Caddyfile in compose.prod.yaml geändert hat (JOBFINDER_CADDYFILE_STAND)
 #   5. https://<JOBFINDER_DOMAIN>/anmelden prüfen (über 127.0.0.1, ohne Umweg über DNS),
 #      alle 0,5 s, höchstens 3 Minuten lang
 #
@@ -165,6 +166,19 @@ ok "Datenbank auf dem Stand von $TAG"
 schritt "4/5 app, web, worker und scheduler neu starten"
 env_setzen JOBFINDER_IMAGE_TAG "$TAG"
 ok "JOBFINDER_IMAGE_TAG=$TAG in $ENV_DATEI"
+# Compose legt einen Container nicht neu an, wenn sich nur der Inhalt einer Config (configs: …
+# content:) ändert: caddy liefe mit dem alten Caddyfile weiter, beim ersten Deploy nach #157 also
+# mit reverse_proxy app:80, wo niemand mehr lauscht. Deshalb steht der Hash des Abschnitts
+# „configs:“ als Label an caddy (compose.prod.yaml); ändert er sich, ersetzt das up unten auch caddy.
+# In .env.local statt nur in der Umgebung, damit ein docker compose up von Hand caddy nicht ersetzt.
+caddyfile=$(awk '/^configs:/ { drin = 1; print; next } /^[^ #]/ { drin = 0 } drin' compose.prod.yaml)
+[[ -n "$caddyfile" ]] || fehler "Abschnitt configs: fehlt in $APP_DIR/compose.prod.yaml."
+caddyfile_stand=$(sha256sum <<<"$caddyfile")
+caddyfile_stand="${caddyfile_stand:0:16}"
+if [[ "$(env_wert JOBFINDER_CADDYFILE_STAND)" != "$caddyfile_stand" ]]; then
+  env_setzen JOBFINDER_CADDYFILE_STAND "$caddyfile_stand"
+  ok "Caddyfile geändert: caddy wird neu angelegt (JOBFINDER_CADDYFILE_STAND=$caddyfile_stand)"
+fi
 compose up -d --wait --wait-timeout 300
 for dienst in app web worker scheduler; do
   id=$(compose ps -q "$dienst")

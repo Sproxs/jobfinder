@@ -361,12 +361,12 @@ jobs:
       - name: App, Web, Worker und Scheduler stoppen im laufenden Betrieb sofort
         # Wie bei einem Deploy (docker compose up ersetzt die Container): worker und scheduler je
         # höchstens 5 s statt der 10 s, nach denen Docker hart beendet (Exit 137); app (php-fpm) und
-        # web (nginx) haben keinen Supervisor mehr vor sich und enden in unter 2 s (#157). Erst mit
+        # web (nginx) haben keinen Supervisor mehr vor sich und enden in unter 1,5 s (#157). Erst mit
         # SIGTERM, dann nach einem Neustart mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
         run: |
           pruefen() {
             local dienst=$1 start=$2 id dauer_ms code grenze_ms=5000
-            case "$dienst" in app|web) grenze_ms=2000 ;; esac
+            case "$dienst" in app|web) grenze_ms=1500 ;; esac
             id=$(docker compose ps -a -q "$dienst")
             dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
             code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
@@ -577,12 +577,12 @@ jobs:
       - name: App, Web, Worker und Scheduler stoppen im laufenden Betrieb sofort
         # Wie bei einem Deploy (docker compose up ersetzt die Container): worker und scheduler je
         # höchstens 5 s statt der 10 s, nach denen Docker hart beendet (Exit 137); app (php-fpm) und
-        # web (nginx) haben keinen Supervisor mehr vor sich und enden in unter 2 s (#157). Erst mit
+        # web (nginx) haben keinen Supervisor mehr vor sich und enden in unter 1,5 s (#157). Erst mit
         # SIGTERM, dann nach einem Neustart mit docker compose stop (STOPSIGNAL des Images, SIGQUIT).
         run: |
           pruefen() {
             local dienst=$1 start=$2 id dauer_ms code grenze_ms=5000
-            case "$dienst" in app|web) grenze_ms=2000 ;; esac
+            case "$dienst" in app|web) grenze_ms=1500 ;; esac
             id=$(docker compose ps -a -q "$dienst")
             dauer_ms=$(( ($(date +%s%N) - start) / 1000000 ))
             code=$(docker inspect -f '{{.State.ExitCode}}' "$id")
@@ -626,11 +626,11 @@ jobs:
         # und nginx (web) sind der einzige Prozess hinter docker-init und enden auf das Signal selbst.
         # Je Dienst sofort (bevor der Prozess eigene Handler hat) mit SIGTERM und mit dem STOPSIGNAL
         # (SIGQUIT), dazu nach 0,3 s mit SIGTERM und nach 0,6 s mit SIGQUIT; die vier Dienste parallel.
-        # app und web je unter 2 s, worker und scheduler je höchstens 5 s, nie Exit 137.
+        # app und web je unter 1,5 s (gemessen höchstens 0,8 s, „deutlich unter 2 s“ laut #157), worker und scheduler je höchstens 5 s, nie Exit 137.
         run: |
           frueh_stoppen() {
             local dienst=$1 id punkt warten signal start dauer_ms code fehler=0 grenze_ms=5000
-            case "$dienst" in app|web) grenze_ms=2000 ;; esac
+            case "$dienst" in app|web) grenze_ms=1500 ;; esac
             id=$(docker compose ps -a -q "$dienst")
             for punkt in 0:SIGTERM 0:SIGQUIT 0.3:SIGTERM 0.6:SIGQUIT; do
               warten=${punkt%%:*}
@@ -720,7 +720,8 @@ jobs:
           cache-from: type=gha,scope=prod
 
       - name: bin/deploy.sh durchspielen
-        # Wie auf dem Server, nur ohne SSH: erster Start, Deploy, Rollback ohne und mit Datenbank,
+        # Wie auf dem Server, nur ohne SSH: Start im Aufbau von vor #157, erster Deploy danach
+        # (web kommt dazu, caddy wird neu angelegt), Deploy, Rollback ohne und mit Datenbank,
         # die letzten 3 Dumps, Abbruch bei einem Fehler (.github/ci/deploy-test.sh)
         run: .github/ci/deploy-test.sh
 

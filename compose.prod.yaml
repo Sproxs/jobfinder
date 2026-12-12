@@ -59,6 +59,10 @@ services:
       # Zusätzliche globale Caddy-Optionen, z. B. „local_certs“ für eine interne CA statt
       # Let's Encrypt (CI-Smoke-Test) oder „email du@example.org“ für Hinweise von Let's Encrypt
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    labels:
+      # Hash des Abschnitts „configs:“ unten; bin/deploy.sh schreibt ihn in .env.local. Compose legt
+      # caddy bei einem geänderten Caddyfile sonst nicht neu an, erst das geänderte Label tut es (#157).
+      de.jobfinder.caddyfile-stand: ${JOBFINDER_CADDYFILE_STAND:-}
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile
@@ -129,6 +133,7 @@ services:
       - backups:/backups
 
 configs:
+  # Nach einer Änderung hier legt bin/deploy.sh caddy neu an (Label de.jobfinder.caddyfile-stand).
   # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)
   caddyfile:
     content: |
