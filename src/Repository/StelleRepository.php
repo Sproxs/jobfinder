@@ -32,20 +32,31 @@ class StelleRepository extends ServiceEntityRepository
 
     /**
      * Die zuletzt gesehene Stelle mit diesem Fingerprint, wenn sie seit `$gesehenSeit` gesehen
-     * wurde (Konzept § 4.4 Punkt 2); sonst null.
+     * wurde (Konzept § 4.4 Punkt 2); sonst null. „Zuletzt gesehen“ an der Stelle zählt nur für Anzeigen anderer
+     * Quellen als „manuell“ (und das Anlegen der Stelle). Für die manuelle Anzeige eines Jobsuchenden gilt eine
+     * Stelle außerdem als gesehen, wenn eine seiner eigenen manuellen Anzeigen an ihr seitdem gesehen wurde;
+     * manuelle Anzeigen anderer zählen nie (ADR 0007, E6).
+     *
+     * @param ?Jobsuchender $hinzugefuegtVon bei einer manuellen Anzeige: wem sie gehört
      */
-    public function zuletztGeseheneMitFingerprint(string $fingerprint, \DateTimeImmutable $gesehenSeit): ?Stelle
+    public function zuletztGeseheneMitFingerprint(string $fingerprint, \DateTimeImmutable $gesehenSeit, ?Jobsuchender $hinzugefuegtVon = null): ?Stelle
     {
-        $stelle = $this->createQueryBuilder('s')
+        $abfrage = $this->createQueryBuilder('s')
             ->where('s.fingerprint = :fingerprint')
-            ->andWhere('s.zuletztGesehen >= :seit')
             ->setParameter('fingerprint', $fingerprint)
             ->setParameter('seit', $gesehenSeit, Types::DATETIME_IMMUTABLE)
             ->orderBy('s.zuletztGesehen', 'DESC')
             ->addOrderBy('s.id', 'DESC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
+            ->setMaxResults(1);
+        if (null === $hinzugefuegtVon) {
+            $abfrage->andWhere('s.zuletztGesehen >= :seit');
+        } else {
+            $abfrage
+                ->andWhere('s.zuletztGesehen >= :seit OR EXISTS ('
+                    .'SELECT za.id FROM '.Anzeige::class.' za WHERE za.stelle = s AND za.hinzugefuegtVon = :hinzugefuegtVon AND za.zuletztGesehen >= :seit)')
+                ->setParameter('hinzugefuegtVon', $hinzugefuegtVon);
+        }
+        $stelle = $abfrage->getQuery()->getOneOrNullResult();
 
         return $stelle instanceof Stelle ? $stelle : null;
     }

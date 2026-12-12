@@ -181,6 +181,37 @@ final class StelleTest extends TestCase
         self::assertSame('Text der BA', $stelle->fuerAlle()->getBeschreibung());
     }
 
+    public function testDieBekannteBeschreibungBleibtFuerDenJobsuchendenAuchWennDieStelleSpaeterEineBekommt(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN));
+        $manuell = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'm-1', new \DateTimeImmutable('2026-11-26 08:00:00'), $anna);
+        $manuell->eigeneAngabenSetzen('Muster', 'Entwickler', 'Text von Anna');
+        self::assertSame('Text von Anna', $stelle->fuer($anna)->getBeschreibung());
+
+        // Eine weitere BA-Anzeige bringt der Stelle später eine Beschreibung.
+        new Anzeige($stelle, 'ba', '10001-2', new \DateTimeImmutable('2026-11-27 08:00:00'));
+        $stelle->setBeschreibung('Text der BA', new \DateTimeImmutable('2026-11-27 08:00:00'));
+
+        self::assertSame('Text von Anna', $stelle->fuer($anna)->getBeschreibung(), 'ihre bekannte bleibt');
+        self::assertSame('Text der BA', $stelle->fuer($ben)->getBeschreibung());
+        self::assertSame('Text der BA', $stelle->fuerAlle()->getBeschreibung());
+    }
+
+    public function testHatteDieStelleIhreBeschreibungSchonGiltSieAuchFuerDenJobsuchendenMitSpaetererManuellerAnzeige(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN));
+        $stelle->setBeschreibung('Text der BA', new \DateTimeImmutable(self::GESEHEN));
+        $manuell = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'm-1', new \DateTimeImmutable('2026-11-26 08:00:00'), $anna);
+        $manuell->eigeneAngabenSetzen('Muster', 'Entwickler', 'Text von Anna');
+
+        self::assertSame('Text der BA', $stelle->fuer($anna)->getBeschreibung());
+    }
+
     public function testFestgehaltUndSpanne(): void
     {
         $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));

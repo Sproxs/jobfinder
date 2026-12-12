@@ -27,6 +27,7 @@ use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\VerschwundeneAnzeigen;
 use App\Service\Zuordnung\Zuordnung;
+use App\Service\Zuordnung\ZuordnungsArt;
 use App\Service\Zuordnung\Zuordnungsergebnis;
 use App\Tests\AsyncNachrichten;
 use App\Tests\GeocoderAttrappe;
@@ -305,6 +306,69 @@ final class ManuelleAnzeigenPrivatTest extends KernelTestCase
         $fuerBen = $this->sichtung((int) $vonBen->getId())->getStellenansicht();
         self::assertSame(['Muster GmbH', 'Annas Text', ['München'], ['https://example.org/anna']], self::kurz($fuerAnna));
         self::assertSame(['Muster', 'Bens Text', ['Penzberg'], ['https://example.org/ben']], self::kurz($fuerBen));
+    }
+
+    public function testEineSpaetereBeschreibungDerBaErsetztFuerDenErstellerSeineBekannteNicht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $ben = $this->jobsuchendenAnlegen('ben@example.org');
+        $stelleId = (int) $this->baAnzeigeZuordnen(beschreibung: null)->stelle()->getId();
+        self::mockTime('+1 day');
+        $annasSichtung = $this->hinzufuegen($anna, new StellenAngaben('Muster', 'PHP-Entwickler', ['München'], 'Text nur für Anna', null));
+        self::assertSame($stelleId, $annasSichtung->getStelle()->getId());
+
+        // Eine weitere BA-Anzeige derselben Stelle bringt später eine Beschreibung mit.
+        self::mockTime('+1 day');
+        $ergebnis = $this->baAnzeigeZuordnen('10001-1000000002-S', beschreibung: 'Beschreibung der BA');
+        self::assertSame($stelleId, $ergebnis->stelle()->getId());
+
+        $this->em()->clear();
+        $stelle = $this->stelle($stelleId);
+        self::assertSame('Beschreibung der BA', $stelle->getBeschreibung());
+        self::assertSame('Beschreibung der BA', $stelle->fuer($this->jobsuchender($ben))->getBeschreibung(), 'für alle anderen die der BA');
+        self::assertSame('Text nur für Anna', $stelle->fuer($this->jobsuchender($anna))->getBeschreibung(), 'ihre bekannte bleibt (§ 4.4)');
+    }
+
+    public function testEineManuelleAnzeigeVerlaengertDieNeunzigTageFuerAndereNicht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $ben = $this->jobsuchendenAnlegen('ben@example.org');
+        $this->suchprofilAnlegen($ben, 'PHP');
+        $stelleId = (int) $this->baAnzeigeZuordnen()->stelle()->getId();
+        $this->sichten()->stellenSichten([$stelleId]);
+        $zuletztGesehen = $this->stelle($stelleId)->getZuletztGesehen();
+
+        // Tag 80: Anna fügt dieselbe Stelle von Hand hinzu. Sie hängt an der bekannten Stelle.
+        self::mockTime('+80 days');
+        $annasSichtung = $this->hinzufuegen($anna, new StellenAngaben('Muster', 'PHP-Entwickler', ['München'], 'Text nur für Anna', null));
+        self::assertSame($stelleId, $annasSichtung->getStelle()->getId());
+        $this->em()->clear();
+        self::assertEquals($zuletztGesehen, $this->stelle($stelleId)->getZuletztGesehen(), 'zuletzt gesehen zählt nur für Anzeigen anderer Quellen');
+
+        // Tag 120: Die BA veröffentlicht die Stelle wieder, mehr als 90 Tage nach ihrer letzten Anzeige.
+        self::mockTime('+40 days');
+        $ergebnis = $this->baAnzeigeZuordnen('10001-1000000002-S');
+
+        self::assertSame(ZuordnungsArt::NeueStelle, $ergebnis->art, 'Annas private Anzeige hält die Stelle für andere nicht frisch');
+        self::assertNotSame($stelleId, $ergebnis->stelle()->getId());
+    }
+
+    public function testFuerDenErstellerZaehlenSeineEigenenManuellenAnzeigenInsNeunzigTageFenster(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $ben = $this->jobsuchendenAnlegen('ben@example.org');
+        $stelleId = (int) $this->baAnzeigeZuordnen()->stelle()->getId();
+        self::mockTime('+80 days');
+        $erste = $this->hinzufuegen($anna, new StellenAngaben('Muster', 'PHP-Entwickler', ['München'], '', null));
+        self::assertSame($stelleId, $erste->getStelle()->getId());
+
+        // Tag 100: Für Anna wurde die Stelle vor 20 Tagen zuletzt gesehen (ihre Anzeige), für Ben vor 100.
+        self::mockTime('+20 days');
+        $zweite = $this->hinzufuegen($anna, new StellenAngaben('Muster', 'PHP-Entwickler', ['Penzberg'], '', null));
+        $vonBen = $this->hinzufuegen($ben, new StellenAngaben('Muster', 'PHP-Entwickler', ['Penzberg'], '', null));
+
+        self::assertSame($stelleId, $zweite->getStelle()->getId(), 'Annas eigene Anzeige zählt für sie');
+        self::assertNotSame($stelleId, $vonBen->getStelle()->getId(), 'Annas Anzeige zählt für Ben nicht');
     }
 
     public function testTestlaufPrueftNurStellenDieDerJobsuchendeSehenDarfMitSeinenAngaben(): void

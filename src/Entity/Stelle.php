@@ -53,6 +53,14 @@ class Stelle
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $beschreibung = null;
 
+    /**
+     * Seit wann die Stelle ihre Beschreibung hat. Damit bleibt für einen Jobsuchenden die Beschreibung seiner
+     * manuellen Anzeige, wenn er sie schon kannte, bevor die Stelle eine bekam (§ 4.4, siehe fuer()). null = von
+     * Anfang an oder keine Beschreibung.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $beschreibungSeit = null;
+
     /** Von der Quelle angegeben; null = unbekannt (z. B. immer bei der BA) */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $branche = null;
@@ -161,23 +169,16 @@ class Stelle
 
     /**
      * Eine andere Quelle als „manuell“ hat eine Anzeige zur Stelle geliefert: zuletzt gesehen setzen, die Stelle
-     * ist (wieder) ausgeschrieben (§ 4.4 Punkt 4).
+     * ist (wieder) ausgeschrieben (§ 4.4 Punkt 4). Eine manuelle Anzeige ruft das nicht auf: Sie ist privat und
+     * ändert für alle anderen weder „zuletzt gesehen“ (das 90-Tage-Fenster der Zuordnung, § 4.4 Punkt 2) noch
+     * „nicht mehr ausgeschrieben“ (B2).
      */
     public function gesehen(\DateTimeImmutable $am): void
-    {
-        $this->manuellGesehen($am);
-        $this->nichtMehrAusgeschriebenSeit = null;
-    }
-
-    /**
-     * Ein Jobsuchender hat eine manuelle Anzeige zur Stelle hinzugefügt: nur zuletzt gesehen setzen. Für alle
-     * anderen macht sie die Stelle nicht (wieder) ausgeschrieben (§ 4.4 Punkt 4, B2).
-     */
-    public function manuellGesehen(\DateTimeImmutable $am): void
     {
         if ($am > $this->zuletztGesehen) {
             $this->zuletztGesehen = $am;
         }
+        $this->nichtMehrAusgeschriebenSeit = null;
     }
 
     /**
@@ -224,7 +225,8 @@ class Stelle
      * seine eigenen manuellen Anzeigen, mit deren Angaben. Es gelten dieselben Regeln wie beim Zuordnen, nur über die
      * Anzeigen, die er sehen darf, in der Reihenfolge, in der sie zur Stelle kamen:
      * - Firma und Titel kommen von der ersten Anzeige.
-     * - Die Beschreibung kommt von der ersten Anzeige, die eine hat; die bekannte bleibt.
+     * - Die Beschreibung kommt von der ersten Anzeige, die eine hat; die bekannte bleibt. Hat die Stelle ihre erst
+     *   bekommen, nachdem er eine eigene manuelle Anzeige mit Beschreibung hinzugefügt hatte, bleibt für ihn seine.
      * - Orte: die für alle geltenden und die seiner manuellen Anzeigen, jeder Ort einmal.
      * - Ausgeschrieben ist die Stelle für ihn auch, solange eine eigene manuelle Anzeige aktiv ist (Punkt 4, B2).
      * Manuelle Anzeigen tragen weder Branche, Arbeitsmodell, Gehalt noch Vermittlerstelle; die gelten für alle gleich.
@@ -260,10 +262,13 @@ class Stelle
         foreach ($eigeneVorher as $anzeige) {
             $beschreibung ??= $anzeige->getBeschreibung();
         }
-        $beschreibung ??= $this->beschreibung;
         foreach ($eigeneNachher as $anzeige) {
-            $beschreibung ??= $anzeige->getBeschreibung();
+            // Seine Anzeige kam, bevor die Stelle ihre Beschreibung hatte: Für ihn war seine zuerst bekannt.
+            if (null === $this->beschreibung || (null !== $this->beschreibungSeit && $anzeige->getAbgerufenAm() < $this->beschreibungSeit)) {
+                $beschreibung ??= $anzeige->getBeschreibung();
+            }
         }
+        $beschreibung ??= $this->beschreibung;
 
         $orte = [];
         foreach ($this->orte as $ort) {
@@ -344,9 +349,18 @@ class Stelle
         return $this->beschreibung;
     }
 
-    public function setBeschreibung(?string $beschreibung): void
+    /**
+     * @param ?\DateTimeImmutable $seit wann die Stelle die Beschreibung bekommen hat; null = von Anfang an
+     */
+    public function setBeschreibung(?string $beschreibung, ?\DateTimeImmutable $seit = null): void
     {
         $this->beschreibung = $beschreibung;
+        $this->beschreibungSeit = null === $beschreibung ? null : $seit;
+    }
+
+    public function getBeschreibungSeit(): ?\DateTimeImmutable
+    {
+        return $this->beschreibungSeit;
     }
 
     public function getBranche(): ?string

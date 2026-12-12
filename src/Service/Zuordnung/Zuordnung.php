@@ -43,18 +43,21 @@ final readonly class Zuordnung
         if ($anzeige instanceof Anzeige) {
             $this->anzeigeAktualisieren($anzeige, $neu, $jetzt);
             $stelleGeaendert = $anzeige->istManuell()
-                ? $this->manuelleAnzeigeUebernehmen($anzeige, $neu, $jetzt)
+                ? $this->manuelleAnzeigeUebernehmen($anzeige, $neu)
                 : $this->stelleAktualisieren($anzeige->getStelle(), $neu, $jetzt);
             $this->entityManager->flush();
 
             return new Zuordnungsergebnis($anzeige, ZuordnungsArt::AnzeigeAktualisiert, $stelleGeaendert);
         }
 
-        // Punkt 2: gleicher Fingerprint, zuletzt vor höchstens 90 Tagen gesehen → zuordnen, sonst neue Stelle
+        // Punkt 2: gleicher Fingerprint, zuletzt vor höchstens 90 Tagen gesehen → zuordnen, sonst neue Stelle.
+        // „Zuletzt gesehen“ zählt nur für Anzeigen anderer Quellen; für eine manuelle Anzeige zählen zusätzlich
+        // die eigenen manuellen Anzeigen ihres Jobsuchenden, nie die anderer.
         $fingerprint = (new Normalisierung())->fingerprint($neu->firma, $neu->titel);
         $stelle = $this->stellen->zuletztGeseheneMitFingerprint(
             $fingerprint,
             $jetzt->modify(\sprintf('-%d days', self::TAGE_WIEDERVEROEFFENTLICHUNG)),
+            $neu->hinzugefuegtVon,
         );
         $art = ZuordnungsArt::StelleZugeordnet;
         $manuell = null !== $neu->hinzugefuegtVon;
@@ -76,7 +79,7 @@ final readonly class Zuordnung
         $this->anzeigeAktualisieren($anzeige, $neu, $jetzt);
         $this->entityManager->persist($anzeige);
         if ($manuell) {
-            $this->manuelleAnzeigeUebernehmen($anzeige, $neu, $jetzt);
+            $this->manuelleAnzeigeUebernehmen($anzeige, $neu);
         } else {
             $this->stelleAktualisieren($stelle, $neu, $jetzt);
         }
@@ -98,17 +101,16 @@ final readonly class Zuordnung
     /**
      * Die Angaben einer manuellen Anzeige gelten nur für den, der sie hinzugefügt hat (§ 4.4): Firma, Titel und
      * Beschreibung stehen an der Anzeige, ihre Orte hängen an ihr. An der Stelle ändert sich für alle anderen nichts,
-     * auch nicht „nicht mehr ausgeschrieben“; nur `zuletzt_gesehen` zählt weiter, damit die Stelle für die Zuordnung
-     * über den Fingerprint auffindbar bleibt.
+     * weder „nicht mehr ausgeschrieben“ noch `zuletzt_gesehen`: Sonst hielte eine private Anzeige die Stelle im
+     * 90-Tage-Fenster der Zuordnung für alle frisch (Punkt 2).
      *
      * @return bool ob sich für ihren Jobsuchenden etwas geändert hat, das fürs Sichten zählt
      */
-    private function manuelleAnzeigeUebernehmen(Anzeige $anzeige, NormalisierteAnzeige $neu, \DateTimeImmutable $jetzt): bool
+    private function manuelleAnzeigeUebernehmen(Anzeige $anzeige, NormalisierteAnzeige $neu): bool
     {
         $stelle = $anzeige->getStelle();
         $geaendert = [$anzeige->getFirma(), $anzeige->getTitel(), $anzeige->getBeschreibung()] !== [$neu->firma, $neu->titel, $neu->beschreibung];
         $anzeige->eigeneAngabenSetzen($neu->firma, $neu->titel, $neu->beschreibung);
-        $stelle->manuellGesehen($jetzt);
 
         foreach ($neu->orte as $ort) {
             $geaendert = $stelle->ortErgaenzen($ort->label, $ort->plz, $ort->lat, $ort->lon, $anzeige) || $geaendert;
@@ -134,7 +136,7 @@ final readonly class Zuordnung
         }
 
         if (null === $stelle->getBeschreibung() && null !== $neu->beschreibung) {
-            $stelle->setBeschreibung($neu->beschreibung);
+            $stelle->setBeschreibung($neu->beschreibung, $jetzt);
             $geaendert = true;
         }
         if (null === $stelle->getBranche() && null !== $neu->branche) {
