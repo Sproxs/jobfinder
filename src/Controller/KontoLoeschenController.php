@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\LetzterAdmin;
+use App\Service\Konto\MailversandFehlt;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
@@ -51,7 +52,7 @@ final class KontoLoeschenController extends AbstractController
 
         try {
             $beantragt = $this->loeschung->beantragen($jobsuchender, $request->request->getString('passwort'));
-        } catch (LetzterAdmin) {
+        } catch (LetzterAdmin|MailversandFehlt) {
             return $this->rueckfrageZeigen($jobsuchender, null, Response::HTTP_UNPROCESSABLE_ENTITY);
         }
         if (!$beantragt) {
@@ -111,6 +112,7 @@ final class KontoLoeschenController extends AbstractController
     {
         return $this->render('konto_loeschen/rueckfrage.html.twig', [
             'letzter_admin' => $this->loeschung->istLetzterAdmin($jobsuchender),
+            'mailversand_fehlt' => !$this->loeschung->istMailversandEingerichtet(),
             'fehler' => $fehler,
             'tage' => Jobsuchender::LOESCHFRIST_TAGE,
         ], new Response(status: $status));

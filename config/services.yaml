@@ -57,6 +57,10 @@ when@test:
         # Handler, der immer scheitert, für tests/Messenger/WiederholungTest.php
         App\Tests\Messenger\ScheiterndeTestMessageHandler:
             autoconfigure: true
+        # Mailversand gilt in den Tests als eingerichtet (MAILER_DSN ist dort null://null, die Mails fängt der
+        # Mailer der Testumgebung ab); austauschbar mit getContainer()->set() (#139)
+        App\Service\Konto\Mailversand:
+            class: App\Tests\MailversandAttrappe
         # Austauschbar in tests/Controller/EinstellungenControllerTest.php (ohne LLM_KEY_SCHLUESSEL)
         App\Service\Llm\ApiKeyVerschluesselung:
             autowire: true

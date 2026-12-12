@@ -7,9 +7,11 @@ namespace App\Tests\Controller;
 use App\Entity\Jobsuchender;
 use App\Message\LoeschmailSenden;
 use App\Repository\JobsuchenderRepository;
+use App\Service\Konto\Mailversand;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LoeschmailsVerschicken;
+use App\Tests\MailversandAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -123,6 +125,40 @@ final class KontoLoeschenControllerTest extends WebTestCase
         // weiter angemeldet
         $this->client->request('GET', '/einstellungen');
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * Ohne eingerichteten Mailversand nimmt die Anwendung den Antrag nicht an: Fehlermeldung mit dem Hinweis auf den
+     * Admin, das Konto bleibt unverändert und angemeldet (Entscheidung des PO vom 12.12.2026).
+     */
+    public function testOhneEingerichtetenMailversandWirdDerAntragAbgelehnt(): void
+    {
+        $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->anmelden('nutzer@example.org');
+        $this->client->disableReboot();
+        self::getContainer()->set(Mailversand::class, new MailversandAttrappe(eingerichtet: false));
+
+        // Die Rückfrage sagt es gleich und zeigt kein Formular.
+        $this->client->request('GET', '/einstellungen/konto-loeschen');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.hinweis.fehler', 'Der Mailversand ist auf diesem Jobfinder nicht eingerichtet');
+        self::assertSelectorTextContains('.hinweis.fehler', 'wende dich an den Admin');
+        self::assertSelectorNotExists('form[action="/einstellungen/konto-loeschen"]');
+
+        // Auch am Formular vorbei wird nichts beantragt.
+        $this->client->request('GET', '/einstellungen');
+        $csrf = $this->csrfToken('konto-loeschen');
+        $this->client->request('POST', '/einstellungen/konto-loeschen', ['_token' => $csrf, 'passwort' => self::TEST_PASSWORT]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('.hinweis.fehler', 'Der Mailversand ist auf diesem Jobfinder nicht eingerichtet');
+        self::assertSelectorTextContains('.hinweis.fehler', 'wende dich an den Admin');
+
+        self::assertFalse($this->konto('nutzer@example.org')->istInLoeschfrist());
+        self::assertSame([], $this->asyncNachrichten(LoeschmailSenden::class));
+        // weiter angemeldet
+        $this->client->request('GET', '/einstellungen');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('.nutzer');
     }
 
     public function testKontoLoeschenBrauchtEinGueltigesCsrfToken(): void

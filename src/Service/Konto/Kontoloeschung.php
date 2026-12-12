@@ -31,6 +31,9 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * (istAbbrechbar); abgebrochen wird erst mit dem Knopf auf seiner Seite (abbrechen), sonst höbe der Link-Scanner
  * eines Postfachs die Löschung auf. Ein täglicher Task löscht fällige Konten endgültig (faelligeLoeschen).
  *
+ * Ohne eingerichteten Mailversand nimmt beantragen keinen Antrag an (Entscheidung des PO vom 12.12.2026): Der Link
+ * käme nie an, und die Löschung ließe sich nicht mehr abbrechen.
+ *
  * Wie beim Bestätigungslink entsteht das Token erst im Worker, unmittelbar vor dem Versand der Mail
  * (mailVerschicken): Die Message dorthin trägt nur die ID des Links.
  */
@@ -44,6 +47,7 @@ final readonly class Kontoloeschung
         private QuellenLaufRepository $quellenLaeufe,
         private AbfrageAnzeigeRepository $abfrageAnzeigen,
         private Loeschmail $mail,
+        private Mailversand $mailversand,
         private MessageBusInterface $bus,
         private UserPasswordHasherInterface $passwordHasher,
         private ClockInterface $clock,
@@ -60,6 +64,14 @@ final readonly class Kontoloeschung
     }
 
     /**
+     * Ohne eingerichteten Mailversand nimmt beantragen keinen Antrag an.
+     */
+    public function istMailversandEingerichtet(): bool
+    {
+        return $this->mailversand->istEingerichtet();
+    }
+
+    /**
      * Beantragt die Löschung des Kontos: Die Löschfrist beginnt jetzt, und der Worker schickt die Mail mit dem
      * Löschtermin und dem Link „Löschung abbrechen“.
      *
@@ -69,11 +81,16 @@ final readonly class Kontoloeschung
      *
      * @return bool false, wenn das Passwort nicht stimmt oder das Konto schon in der Löschfrist ist; nichts geändert
      *
-     * @throws LetzterAdmin wenn der letzte Admin sein Konto löschen will; nichts geändert
+     * @throws LetzterAdmin     wenn der letzte Admin sein Konto löschen will; nichts geändert
+     * @throws MailversandFehlt wenn kein Mailversand eingerichtet ist und die Mail mit dem Link nie ankäme; nichts
+     *                          geändert (Entscheidung des PO vom 12.12.2026)
      */
     public function beantragen(Jobsuchender $jobsuchender, #[\SensitiveParameter] string $passwort): bool
     {
         $id = $jobsuchender->getId() ?? throw new \LogicException('Nur ein gespeichertes Konto lässt sich löschen.');
+        if (!$this->istMailversandEingerichtet()) {
+            throw new MailversandFehlt();
+        }
 
         // Das Ergebnis verlässt die Transaktion als Wert: Eine Ausnahme darin schlösse den EntityManager.
         $ergebnis = $this->entityManager->wrapInTransaction(function () use ($id, $passwort): string {
@@ -201,8 +218,8 @@ final readonly class Kontoloeschung
      *
      * Einträge zu Abfragen, die heute aus keinem Suchprofil mehr stammen (geänderte oder gelöschte Suchprofile,
      * geänderter Wohnort), bleiben ebenfalls: Wem sie gehörten, ist nirgends gespeichert, sie können von einem
-     * anderen Konto stammen. Darunter sind auch die aus früheren Suchprofilen des gelöschten Kontos (bekannte
-     * Lücke, `PROGRESS.md`).
+     * anderen Konto stammen. Darunter sind auch die aus früheren Suchprofilen des gelöschten Kontos: eine bekannte
+     * Lücke gegenüber der Regel, vom PO am 12.12.2026 vorerst hingenommen, geschlossen mit #182.
      *
      * Leert den EntityManager, wenn etwas gelöscht wurde; vorher geladene Entitäten sind danach nicht mehr verwaltet.
      *
