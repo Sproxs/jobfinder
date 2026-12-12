@@ -110,6 +110,8 @@ docker compose exec -u www-data app bin/console doctrine:migrations:migrate
 docker compose exec -u www-data app bin/console jobfinder:passwort-zuruecksetzen <email>
 ```
 
+`jobfinder:passwort-zuruecksetzen` ist der Weg des Betreibers, etwa wenn der Mailversand ausfällt. Jobsuchende setzen ihr Passwort selbst zurück: „Passwort vergessen?“ auf der Anmeldeseite schickt einen Link per Mail (1 Stunde gültig, einmal nutzbar; lokal steht die Mail im Mail-Catcher, siehe „Mailversand“), und in den Einstellungen gibt es „Passwort ändern“. Mit einem neuen Passwort enden die bestehenden Sitzungen des Kontos.
+
 Testdaten der BA neu abrufen (braucht Netz, legt anonymisierte Antworten unter `tests/Fixtures/ba/` ab; vor dem Commit von Hand auf Namen durchsehen):
 
 ```bash

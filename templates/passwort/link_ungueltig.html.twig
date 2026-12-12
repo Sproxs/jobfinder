@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Link ungültig – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Dieser Link gilt nicht mehr</h2>
+
+        <p class="hinweis fehler" role="alert">Der Link zum Zurücksetzen ist abgelaufen, schon benutzt oder durch einen neueren ersetzt.</p>
+        <p>Nimm den Link aus der neuesten Mail oder <a href="{{ path('passwort_vergessen') }}">fordere einen neuen an</a>. Kennst du dein Passwort, kannst du dich <a href="{{ path('anmelden') }}">anmelden</a>.</p>
+    </section>
+{% endblock %}
