@@ -38,6 +38,35 @@ class QuellenLaufRepository extends ServiceEntityRepository
     }
 
     /**
+     * Die zuletzt gestarteten Läufe einer Quelle zu den angegebenen Abfragen, neueste zuerst. Läufe anderer Abfragen
+     * und Läufe ohne Abfrage kommen nicht vor.
+     *
+     * @param list<string> $abfrageSchluessel z. B. BaAbfrage::schluessel()
+     *
+     * @return list<QuellenLauf>
+     */
+    public function letzteDerAbfragen(string $quelle, array $abfrageSchluessel, int $anzahl): array
+    {
+        if ([] === $abfrageSchluessel) {
+            return [];
+        }
+
+        /** @var list<QuellenLauf> $laeufe */
+        $laeufe = $this->createQueryBuilder('l')
+            ->where('l.quelle = :quelle')
+            ->andWhere('l.abfrageSchluessel IN (:schluessel)')
+            ->setParameter('quelle', $quelle)
+            ->setParameter('schluessel', $abfrageSchluessel)
+            ->orderBy('l.gestartet', 'DESC')
+            ->addOrderBy('l.id', 'DESC')
+            ->setMaxResults($anzahl)
+            ->getQuery()
+            ->getResult();
+
+        return $laeufe;
+    }
+
+    /**
      * Der zuletzt gestartete abgeschlossene Lauf ohne Fehler zu einer Abfrage. Unvollständig (Seitenlimit,
      * 10.000er-Grenze) darf er sein; offene und abgebrochene Läufe zählen nicht.
      */

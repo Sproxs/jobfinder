@@ -21,7 +21,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Prüft die LLM-Anbindung mit einer kurzen Testanfrage (Konzept § 4.6, #87). `--email` ist Pflicht (ADR 0006, Q2):
  * Der Call geht mit dem eigenen API-Key dieses Jobsuchenden raus, zählt wie jeder andere für sein Tageslimit und
- * steht als Testanfrage auf der Statusseite. Ohne gültigen Key bricht der Befehl mit Hinweis ab.
+ * steht als Testanfrage in seinen Einstellungen und in den Summen der Statusseite. Ohne gültigen Key bricht der
+ * Befehl mit Hinweis ab.
  */
 #[AsCommand(name: 'app:llm:probe', description: 'Schickt eine kurze Testanfrage an das LLM und zeigt Modell, Antwort und Tokens')]
 final class LlmProbeCommand extends Command
