@@ -9,7 +9,8 @@ use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 use App\Tests\NamensaufloesungAttrappe;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\ErrorHandler\BufferingLogger;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -44,11 +45,28 @@ final class HttpSeitenabrufTest extends TestCase
 
     private NamensaufloesungAttrappe $namen;
 
-    private BufferingLogger $log;
+    private LoggerInterface $logger;
+
+    /** @var list<array{meldung: string, kontext: array<mixed>}> */
+    private array $log = [];
 
     protected function setUp(): void
     {
-        $this->log = new BufferingLogger();
+        $this->log = [];
+        $log = &$this->log;
+        $this->logger = new class($log) extends AbstractLogger {
+            /**
+             * @param list<array{meldung: string, kontext: array<mixed>}> $log
+             */
+            public function __construct(private array &$log)
+            {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->log[] = ['meldung' => (string) $message, 'kontext' => $context];
+            }
+        };
         $this->namen = new NamensaufloesungAttrappe(self::DNS);
     }
 
@@ -376,13 +394,12 @@ final class HttpSeitenabrufTest extends TestCase
         $this->fehlschlag($client, $url, 'Die Seite antwortet mit HTTP 404.');
         $this->fehlschlag($client, $url, 'Die Seite ließ sich nicht abrufen.');
 
-        $eintraege = $this->log->cleanLogs();
-        self::assertCount(2, $eintraege);
-        foreach ($eintraege as [, , $kontext]) {
-            self::assertSame(self::URL, $kontext['url'] ?? null);
+        self::assertCount(2, $this->log);
+        foreach ($this->log as $eintrag) {
+            self::assertSame(self::URL, $eintrag['kontext']['url'] ?? null);
         }
-        self::assertSame('Die Seite antwortet mit HTTP 404.', $eintraege[0][2]['fehler'] ?? null);
-        $alles = json_encode($eintraege, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+        self::assertSame('Die Seite antwortet mit HTTP 404.', $this->log[0]['kontext']['fehler'] ?? null);
+        $alles = json_encode($this->log, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
         self::assertStringNotContainsString('geheim123', $alles);
         self::assertStringNotContainsString('erika', $alles);
         self::assertStringNotContainsString('bewerben', $alles);
@@ -392,7 +409,7 @@ final class HttpSeitenabrufTest extends TestCase
     {
         $this->abruf($this->client(self::html('<h1>Stelle</h1>')))->abrufen(self::URL.'?token=geheim123');
 
-        self::assertSame([], $this->log->cleanLogs());
+        self::assertSame([], $this->log);
     }
 
     /**
@@ -401,7 +418,7 @@ final class HttpSeitenabrufTest extends TestCase
      */
     private function abruf(MockHttpClient $client): HttpSeitenabruf
     {
-        return new HttpSeitenabruf(new NoPrivateNetworkHttpClient($client), $this->namen, $this->log);
+        return new HttpSeitenabruf(new NoPrivateNetworkHttpClient($client), $this->namen, $this->logger);
     }
 
     /**
