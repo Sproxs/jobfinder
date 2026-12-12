@@ -30,6 +30,7 @@ Der Grund: Ab dem zweiten Jobsuchenden würde ein globaler Key die Kosten aller 
 ## Consequences
 
 - `LLM_KEY_SCHLUESSEL` ist ein weiteres Secret, das nicht im Backup liegt. Ohne ihn lassen sich keine Keys speichern; mit einem anderen Schlüssel sind die gespeicherten unbrauchbar und müssen neu eingegeben werden. Einen Wechsel des Schlüssels (Rotation) gibt es vorerst nicht.
+- Seit #152 verschlüsselt derselbe Schlüssel mit demselben Verfahren auch Lebenslauf und Prioritäten jedes Kandidatenprofils (gespeichert mit dem Präfix `verschluesselt:v1:`). Für sie gibt es kein „neu eingeben“: Lassen sie sich nicht entschlüsseln, zeigt die Seite einen Hinweis und überschreibt nichts; ohne den Schlüssel lässt sich kein Kandidatenprofil speichern.
 - Weil die Keys der Jobsuchenden nicht in der Umgebung stehen, maskiert das Log jedes Muster `sk-ant-…` statt nur eines bekannten Keys.
 - Ohne eigenen Key wird für diesen Jobsuchenden nicht bewertet; Bewertungen von vorher bleiben sichtbar.
 - Ältere Treffer werden nicht automatisch nachbewertet, damit das Hinterlegen eines Keys nicht unbemerkt viele Calls auf einmal auslöst.

@@ -9,9 +9,11 @@ use App\Message\NeuesSichten;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Geocoding\Geocoder;
 use App\Service\Geocoding\Geocodierung;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Tests\AsyncNachrichten;
 use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\KandidatenprofilRoh;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -22,6 +24,7 @@ final class KandidatenprofilControllerTest extends WebTestCase
     use AsyncNachrichten;
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use KandidatenprofilRoh;
 
     private KernelBrowser $client;
     private GeocoderAttrappe $geocoder;
@@ -187,6 +190,136 @@ final class KandidatenprofilControllerTest extends WebTestCase
     private function neuesSichten(): array
     {
         return array_map(static fn (NeuesSichten $n): int => $n->jobsuchenderId, $this->asyncNachrichten(NeuesSichten::class));
+    }
+
+    public function testGespeichertesStehtVerschluesseltInDerDatenbankUndLesbarImFormular(): void
+    {
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+
+        $this->speichern('Erika Musterfrau, Symfony seit 2019', 'Hybrid, Produktfirma', '');
+        self::assertResponseRedirects('/kandidatenprofil', 303);
+
+        $roh = $this->kandidatenprofilRoh($jobsuchender);
+        self::assertStringStartsWith('verschluesselt:v1:', $roh['lebenslauf']);
+        self::assertStringStartsWith('verschluesselt:v1:', $roh['prioritaeten']);
+        self::assertStringNotContainsString('Musterfrau', $roh['lebenslauf']);
+        self::assertStringNotContainsString('Produktfirma', $roh['prioritaeten']);
+
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorNotExists('#kandidatenprofil-sperre');
+        self::assertSame('Erika Musterfrau, Symfony seit 2019', $crawler->filter('textarea[name="kandidatenprofil[lebenslauf]"]')->text());
+        self::assertSame('Hybrid, Produktfirma', $crawler->filter('textarea[name="kandidatenprofil[prioritaeten]"]')->text());
+    }
+
+    public function testNichtEntschluesselbaresProfilZeigtEinenHinweisStattEinesFehlersUndWirdNichtUeberschrieben(): void
+    {
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        // Wie nach einer Wiederherstellung auf einem Server mit anderem LLM_KEY_SCHLUESSEL
+        $this->kandidatenprofilRohSchreiben($jobsuchender, self::mitAnderemSchluesselVerschluesselt('Mein Lebenslauf'), self::mitAnderemSchluesselVerschluesselt('Meine Prioritäten'));
+        $vorher = $this->kandidatenprofilRoh($jobsuchender);
+
+        $crawler = $this->client->request('GET', '/kandidatenprofil');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#kandidatenprofil-sperre', 'lassen sich gerade nicht entschlüsseln');
+        self::assertSelectorTextContains('#kandidatenprofil-sperre', 'werden nicht überschrieben');
+        self::assertStringNotContainsString('verschluesselt:v1:', (string) $this->client->getResponse()->getContent(), 'kein Geheimtext auf der Seite');
+        self::assertSame('', $crawler->filter('textarea[name="kandidatenprofil[lebenslauf]"]')->text());
+        self::assertNotNull($crawler->filter('textarea[name="kandidatenprofil[lebenslauf]"]')->attr('disabled'));
+        self::assertNotNull($crawler->filter('textarea[name="kandidatenprofil[prioritaeten]"]')->attr('disabled'));
+        self::assertNull($crawler->filter('input[name="kandidatenprofil[wohnort]"]')->attr('disabled'));
+        self::assertCount(0, $crawler->filter('#lebenslauf-pdf'), 'kein PDF-Upload, solange nichts übernommen werden kann');
+
+        // Auch an den gesperrten Feldern vorbei wird nichts überschrieben; der Wohnort wird gespeichert
+        $this->geocoder->ergebnis = Geocodierung::gefunden(47.7529, 11.3766);
+        $this->client->request('POST', '/kandidatenprofil', ['kandidatenprofil' => [
+            'lebenslauf' => 'überschrieben',
+            'prioritaeten' => 'überschrieben',
+            'wohnort' => 'Penzberg',
+            '_token' => (string) $crawler->filter('input[name="kandidatenprofil[_token]"]')->attr('value'),
+        ]]);
+
+        self::assertResponseRedirects('/kandidatenprofil', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', 'Lebenslauf und Prioritäten sind unverändert');
+        self::assertSelectorExists('#kandidatenprofil-sperre');
+        self::assertSame($vorher, $this->kandidatenprofilRoh($jobsuchender));
+        self::assertSame('Penzberg', $this->neuLaden($jobsuchender)->getWohnortLabel());
+    }
+
+    public function testOhneServerSchluesselZeigtDieSeiteEinenHinweisUndSpeichertNichts(): void
+    {
+        self::getContainer()->set(ApiKeyVerschluesselung::class, new ApiKeyVerschluesselung(''));
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+
+        $crawler = $this->client->request('GET', '/kandidatenprofil');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#kandidatenprofil-sperre', 'LLM_KEY_SCHLUESSEL fehlt');
+        self::assertNotNull($crawler->filter('textarea[name="kandidatenprofil[lebenslauf]"]')->attr('disabled'));
+
+        $this->client->request('POST', '/kandidatenprofil', ['kandidatenprofil' => [
+            'lebenslauf' => 'Lebenslauf',
+            'prioritaeten' => 'Prioritäten',
+            'wohnort' => '',
+            '_token' => (string) $crawler->filter('input[name="kandidatenprofil[_token]"]')->attr('value'),
+        ]]);
+
+        self::assertResponseRedirects('/kandidatenprofil', 303);
+        self::assertSame(0, self::getContainer()->get(KandidatenprofilRepository::class)->count([]), 'nichts im Klartext gespeichert');
+    }
+
+    public function testOhneServerSchluesselBleibtVerschluesseltesUnberuehrt(): void
+    {
+        self::getContainer()->set(ApiKeyVerschluesselung::class, new ApiKeyVerschluesselung(''));
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $this->kandidatenprofilRohSchreiben($jobsuchender, self::mitServerSchluesselVerschluesselt('Mein Lebenslauf'), self::mitServerSchluesselVerschluesselt(''));
+        $vorher = $this->kandidatenprofilRoh($jobsuchender);
+
+        $crawler = $this->client->request('GET', '/kandidatenprofil');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#kandidatenprofil-sperre', 'lassen sich gerade nicht entschlüsseln');
+        $this->client->request('POST', '/kandidatenprofil', ['kandidatenprofil' => [
+            'lebenslauf' => 'überschrieben',
+            'prioritaeten' => 'überschrieben',
+            'wohnort' => '',
+            '_token' => (string) $crawler->filter('input[name="kandidatenprofil[_token]"]')->attr('value'),
+        ]]);
+        self::assertResponseRedirects('/kandidatenprofil', 303);
+        self::assertSame($vorher, $this->kandidatenprofilRoh($jobsuchender));
+    }
+
+    public function testOhneServerSchluesselBleibtAltbestandImKlartextLesbarUndUnberuehrt(): void
+    {
+        self::getContainer()->set(ApiKeyVerschluesselung::class, new ApiKeyVerschluesselung(''));
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $this->kandidatenprofilRohSchreiben($jobsuchender, 'Lebenslauf von früher', 'Prioritäten von früher');
+        $vorher = $this->kandidatenprofilRoh($jobsuchender);
+
+        $crawler = $this->client->request('GET', '/kandidatenprofil');
+
+        self::assertSelectorTextContains('#kandidatenprofil-sperre', 'LLM_KEY_SCHLUESSEL fehlt');
+        self::assertSame('Lebenslauf von früher', $crawler->filter('textarea[name="kandidatenprofil[lebenslauf]"]')->text());
+        $this->geocoder->ergebnis = Geocodierung::gefunden(47.7529, 11.3766);
+        $this->client->request('POST', '/kandidatenprofil', ['kandidatenprofil' => [
+            'lebenslauf' => 'überschrieben',
+            'prioritaeten' => 'überschrieben',
+            'wohnort' => 'Penzberg',
+            '_token' => (string) $crawler->filter('input[name="kandidatenprofil[_token]"]')->attr('value'),
+        ]]);
+        self::assertResponseRedirects('/kandidatenprofil', 303);
+        self::assertSame($vorher, $this->kandidatenprofilRoh($jobsuchender));
+        self::assertSame('Penzberg', $this->neuLaden($jobsuchender)->getWohnortLabel());
+    }
+
+    private function neuLaden(Jobsuchender $jobsuchender): Jobsuchender
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        $entityManager->clear();
+        $geladen = $entityManager->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertInstanceOf(Jobsuchender::class, $geladen);
+
+        return $geladen;
     }
 
     /**
