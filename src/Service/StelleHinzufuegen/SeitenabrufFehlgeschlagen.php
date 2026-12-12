@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Service\StelleHinzufuegen;
 
 /**
- * Der Abruf einer Seite für „Stelle per URL“ ist gescheitert. Die Meldung ist für den
+ * Der Abruf einer Seite für „Stelle per URL“ ist gescheitert oder hat kaum Text ergeben. Die Meldung ist für den
  * Jobsuchenden gedacht.
  */
 final class SeitenabrufFehlgeschlagen extends \RuntimeException
@@ -43,6 +43,16 @@ final class SeitenabrufFehlgeschlagen extends \RuntimeException
     public static function keineWebseite(string $inhaltstyp): self
     {
         return new self(\sprintf('Unter dem Link liegt keine Webseite, sondern eine Datei vom Typ „%s“.', $inhaltstyp));
+    }
+
+    public static function kaumText(): self
+    {
+        return new self('Auf der Seite steht kaum Text, vermutlich lädt sie die Anzeige erst per JavaScript.');
+    }
+
+    public static function zuVieleAbrufe(): self
+    {
+        return new self(\sprintf('Höchstens %d Links pro Minute ruft der Jobfinder für dich ab. Versuch es in einer Minute noch einmal.', UrlVorausfuellen::ABRUFE_PRO_MINUTE));
     }
 
     public static function nichtErreichbar(): self
