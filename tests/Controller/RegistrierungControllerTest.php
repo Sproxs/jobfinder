@@ -4,18 +4,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Jobsuchender;
 use App\Repository\JobsuchenderRepository;
+use App\Repository\KontoLinkRepository;
 use App\Service\Registrierung;
+use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use PHPUnit\Framework\Attributes\After;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Mailer\Messenger\SendEmailMessage;
+use Symfony\Component\Mime\Email;
 
 final class RegistrierungControllerTest extends WebTestCase
 {
     use TestzustandZuruecksetzen;
     use JobsuchendeAnlegen;
+    use AsyncNachrichten;
+    use ClockSensitiveTrait;
 
     private KernelBrowser $client;
 
@@ -48,37 +56,255 @@ final class RegistrierungControllerTest extends WebTestCase
         $_SERVER['REGISTRIERUNG_SETUP_TOKEN'] = $token;
     }
 
+    private function anmelden(string $email, string $passwort): void
+    {
+        $this->client->request('GET', '/anmelden');
+        $this->client->submitForm('Anmelden', ['email' => $email, 'passwort' => $passwort]);
+    }
+
+    private function adminUndOffeneRegistrierung(): Jobsuchender
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        self::getContainer()->get(Registrierung::class)->oeffnen();
+
+        return $admin;
+    }
+
+    /**
+     * Pfad des Bestätigungslinks aus der Mail der letzten Anfrage.
+     */
+    private function linkAusMail(): string
+    {
+        $mail = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        if (1 !== preg_match('#http://localhost:8080(/registrieren/bestaetigen/[A-Za-z0-9_-]+)#', (string) $mail->getTextBody(), $treffer)) {
+            self::fail('Kein Bestätigungslink in der Mail.');
+        }
+
+        return $treffer[1];
+    }
+
     #[After]
     protected function setupTokenZuruecksetzen(): void
     {
         $this->setupTokenKonfigurieren('');
     }
 
-    public function testErsteRegistrierungMeldetAnUndMachtZumAdmin(): void
+    /** Das erste Konto der Instanz gilt ohne Bestätigungsmail als bestätigt (ADR 0007). */
+    public function testErsteRegistrierungMachtZumAdminUndIstOhneMailBestaetigt(): void
     {
         $this->registrieren('erste@example.org', self::TEST_PASSWORT);
 
-        self::assertResponseRedirects('/');
+        self::assertResponseRedirects('/anmelden');
+        self::assertQueuedEmailCount(0);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('.nutzer', 'erste@example.org');
+        self::assertSelectorTextContains('.hinweis.erfolg', 'Du kannst dich jetzt anmelden.');
 
         $jobsuchender = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('erste@example.org');
         self::assertNotNull($jobsuchender);
         self::assertTrue($jobsuchender->istAdmin());
+        self::assertTrue($jobsuchender->istBestaetigt());
         self::assertNotSame(self::TEST_PASSWORT, $jobsuchender->getPassword());
         self::assertFalse(self::getContainer()->get(Registrierung::class)->istOffen());
+
+        // Nach der Registrierung ist niemand angemeldet; die Anmeldung geht sofort.
+        $this->client->request('GET', '/');
+        self::assertResponseRedirects('/anmelden');
+        $this->anmelden('erste@example.org', self::TEST_PASSWORT);
+        self::assertResponseRedirects('/');
     }
 
-    public function testDoppelteEmailWirdAbgelehnt(): void
+    public function testNachDerRegistrierungIstManNichtAngemeldetUndBekommtEineMailMitBestaetigungslink(): void
     {
-        $this->jobsuchendenAnlegen('erste@example.org', istAdmin: true);
-        self::getContainer()->get(Registrierung::class)->oeffnen();
+        $this->adminUndOffeneRegistrierung();
 
-        $this->registrieren('Erste@Example.org', self::TEST_PASSWORT);
+        $this->registrieren('Neu@Example.org', self::TEST_PASSWORT);
 
-        self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('form', 'Mit dieser E-Mail-Adresse ist schon jemand registriert.');
-        self::assertSame(1, self::getContainer()->get(JobsuchenderRepository::class)->count());
+        self::assertResponseRedirects('/registrieren/gesendet');
+        self::assertQueuedEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertNotNull($mail);
+        self::assertEmailAddressContains($mail, 'To', 'neu@example.org');
+        self::assertEmailTextBodyContains($mail, 'http://localhost:8080/registrieren/bestaetigen/');
+        self::assertEmailTextBodyContains($mail, '48 Stunden');
+
+        $neu = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu@example.org');
+        self::assertNotNull($neu);
+        self::assertFalse($neu->istBestaetigt());
+        self::assertFalse($neu->istAdmin());
+
+        $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h2', 'Bitte E-Mail-Adresse bestätigen');
+        self::assertSelectorNotExists('.nutzer');
+
+        $this->client->request('GET', '/');
+        self::assertResponseRedirects('/anmelden');
+    }
+
+    /** Mails gehen über den Worker: Die Anfrage legt sie nur in den Transport `async`. */
+    public function testBestaetigungsmailGehtAlsMessageAnDenWorkerMitAbsenderAusDerKonfiguration(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+
+        $this->registrieren('neu@example.org', self::TEST_PASSWORT);
+
+        $nachrichten = $this->asyncNachrichten(SendEmailMessage::class);
+        self::assertCount(1, $nachrichten);
+        $mail = $nachrichten[0]->getMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertSame('neu@example.org', $mail->getTo()[0]->getAddress());
+        // MAILER_ABSENDER aus .env
+        self::assertSame('jobfinder@example.org', $mail->getFrom()[0]->getAddress());
+        self::assertSame('Jobfinder', $mail->getFrom()[0]->getName());
+    }
+
+    public function testKlickAufDenBestaetigungslinkBestaetigtUndDanachGehtDieAnmeldung(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+        $this->registrieren('neu@example.org', self::TEST_PASSWORT);
+        $link = $this->linkAusMail();
+
+        $this->client->request('GET', $link);
+
+        self::assertResponseRedirects('/anmelden');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', 'Deine E-Mail-Adresse ist bestätigt.');
+        self::assertSelectorNotExists('.nutzer');
+        $neu = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu@example.org');
+        self::assertTrue($neu?->istBestaetigt());
+
+        $this->anmelden('neu@example.org', self::TEST_PASSWORT);
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.nutzer', 'neu@example.org');
+    }
+
+    public function testBestaetigungslinkIstNurEinmalNutzbar(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+        $this->registrieren('neu@example.org', self::TEST_PASSWORT);
+        $link = $this->linkAusMail();
+
+        $this->client->request('GET', $link);
+        self::assertResponseRedirects('/anmelden');
+
+        $this->client->request('GET', $link);
+        self::assertResponseStatusCodeSame(410);
+        self::assertSelectorTextContains('h2', 'Dieser Link gilt nicht mehr');
+    }
+
+    public function testBestaetigungslinkGiltNach48StundenNichtMehr(): void
+    {
+        self::mockTime('2026-12-12 10:00:00');
+        $this->adminUndOffeneRegistrierung();
+        $this->registrieren('neu@example.org', self::TEST_PASSWORT);
+        $link = $this->linkAusMail();
+
+        self::mockTime('2026-12-14 10:00:01');
+        $this->client->request('GET', $link);
+
+        self::assertResponseStatusCodeSame(410);
+        self::assertSelectorTextContains('.hinweis.fehler', 'abgelaufen');
+        self::assertFalse(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu@example.org')?->istBestaetigt());
+    }
+
+    public function testUnbekannterBestaetigungslinkBestaetigtNichts(): void
+    {
+        $this->client->request('GET', '/registrieren/bestaetigen/gibt-es-nicht');
+
+        self::assertResponseStatusCodeSame(410);
+    }
+
+    public function testErneuteRegistrierungMitUnbestaetigterAdresseSchicktEineNeueMail(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+        $this->registrieren('neu@example.org', 'passwort-der-ersten-registrierung');
+        $ersterLink = $this->linkAusMail();
+
+        $this->registrieren('Neu@Example.org', 'passwort-der-zweiten-registrierung');
+
+        self::assertResponseRedirects('/registrieren/gesendet');
+        self::assertQueuedEmailCount(1);
+        $zweiterLink = $this->linkAusMail();
+        self::assertNotSame($ersterLink, $zweiterLink);
+        self::assertSame(2, self::getContainer()->get(JobsuchenderRepository::class)->count());
+
+        // Der ältere Link gilt nicht mehr; es gilt das Passwort der Registrierung, deren Link geklickt wird (B3).
+        $this->client->request('GET', $ersterLink);
+        self::assertResponseStatusCodeSame(410);
+        $this->client->request('GET', $zweiterLink);
+        self::assertResponseRedirects('/anmelden');
+
+        $this->anmelden('neu@example.org', 'passwort-der-ersten-registrierung');
+        self::assertResponseRedirects('/anmelden');
+        $this->anmelden('neu@example.org', 'passwort-der-zweiten-registrierung');
+        self::assertResponseRedirects('/');
+    }
+
+    /** Die Antwort verrät nicht, dass es zu der Adresse schon ein bestätigtes Konto gibt. */
+    public function testBestaetigteAdresseErgibtDieselbeAntwortWieEineNeue(): void
+    {
+        $admin = $this->adminUndOffeneRegistrierung();
+        $hashVorher = $admin->getPassword();
+
+        $this->registrieren('ganz-neu@example.org', self::TEST_PASSWORT);
+        $statusNeu = $this->client->getResponse()->getStatusCode();
+        $zielNeu = $this->client->getResponse()->headers->get('Location');
+        self::assertQueuedEmailCount(1);
+        $seiteNeu = $this->client->followRedirect()->filter('main')->html();
+
+        $this->registrieren('Admin@Example.org', 'ein-ganz-anderes-passwort');
+        self::assertSame($statusNeu, $this->client->getResponse()->getStatusCode());
+        self::assertSame($zielNeu, $this->client->getResponse()->headers->get('Location'));
+        self::assertQueuedEmailCount(0);
+        self::assertSame($seiteNeu, $this->client->followRedirect()->filter('main')->html());
+        self::assertSelectorTextNotContains('main', 'admin@example.org');
+
+        // Am bestätigten Konto ändert sich nichts.
+        $gespeichert = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('admin@example.org');
+        self::assertSame($hashVorher, $gespeichert?->getPassword());
+        self::assertSame(2, self::getContainer()->get(JobsuchenderRepository::class)->count());
+        self::assertSame(1, self::getContainer()->get(KontoLinkRepository::class)->count());
+    }
+
+    public function testRegistrierungenWerdenJeIpGedrosselt(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+
+        for ($nummer = 1; $nummer <= 5; ++$nummer) {
+            $this->registrieren(\sprintf('neu-%d@example.org', $nummer), self::TEST_PASSWORT);
+            self::assertResponseRedirects('/registrieren/gesendet');
+        }
+
+        // Die sechste Registrierung innerhalb der Stunde wird abgewiesen: kein Konto, keine Mail.
+        $this->registrieren('neu-6@example.org', self::TEST_PASSWORT);
+
+        self::assertResponseStatusCodeSame(429);
+        self::assertSelectorTextContains('form', 'Zu viele Registrierungen');
+        self::assertQueuedEmailCount(0);
+        self::assertNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('neu-6@example.org'));
+
+        // Eine andere IP ist nicht betroffen.
+        $this->client->setServerParameter('REMOTE_ADDR', '192.0.2.7');
+        $this->registrieren('neu-6@example.org', self::TEST_PASSWORT);
+
+        self::assertResponseRedirects('/registrieren/gesendet');
+        self::assertQueuedEmailCount(1);
+    }
+
+    /** Ungültige Eingaben lösen keine Mail aus und zählen deshalb nicht für die Drossel. */
+    public function testAbgelehnteEingabenZaehlenNichtFuerDieDrossel(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+
+        for ($nummer = 1; $nummer <= 6; ++$nummer) {
+            $this->registrieren('neu@example.org', 'zu-kurz');
+            self::assertResponseStatusCodeSame(422);
+        }
+
+        $this->registrieren('neu@example.org', self::TEST_PASSWORT);
+        self::assertResponseRedirects('/registrieren/gesendet');
     }
 
     public function testZuKurzesPasswortWirdAbgelehnt(): void
@@ -174,10 +400,12 @@ final class RegistrierungControllerTest extends WebTestCase
 
         $this->registrieren('erste@example.org', self::TEST_PASSWORT, setupToken: 'geheimes-setup-token');
 
-        self::assertResponseRedirects('/');
+        self::assertResponseRedirects('/anmelden');
+        self::assertQueuedEmailCount(0);
         $jobsuchender = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('erste@example.org');
         self::assertNotNull($jobsuchender);
         self::assertTrue($jobsuchender->istAdmin());
+        self::assertTrue($jobsuchender->istBestaetigt());
         self::assertFalse(self::getContainer()->get(Registrierung::class)->istOffen());
     }
 
@@ -192,10 +420,30 @@ final class RegistrierungControllerTest extends WebTestCase
 
         $this->registrieren('zweite@example.org', self::TEST_PASSWORT);
 
-        self::assertResponseRedirects('/');
+        self::assertResponseRedirects('/registrieren/gesendet');
         $zweiter = self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('zweite@example.org');
         self::assertNotNull($zweiter);
         self::assertFalse($zweiter->istAdmin());
+        self::assertFalse($zweiter->istBestaetigt());
+    }
+
+    /** Der Admin-Schalter gilt weiter: Zwischen Laden und Absenden geschlossen, entsteht kein Konto und keine Mail. */
+    public function testAdminSchalterGiltAuchMitBestaetigungsmail(): void
+    {
+        $this->adminUndOffeneRegistrierung();
+        $this->client->request('GET', '/registrieren');
+        $formular = $this->client->getCrawler()->selectButton('Registrieren')->form([
+            'registrierung[email]' => 'jemand@example.org',
+            'registrierung[passwort][first]' => self::TEST_PASSWORT,
+            'registrierung[passwort][second]' => self::TEST_PASSWORT,
+        ]);
+
+        self::getContainer()->get(Registrierung::class)->schliessen();
+        $this->client->submit($formular);
+
+        self::assertSelectorTextContains('h2', 'Registrierung geschlossen');
+        self::assertQueuedEmailCount(0);
+        self::assertSame(1, self::getContainer()->get(JobsuchenderRepository::class)->count());
     }
 
     public function testAbDemZweitenNutzerZeigtGeschlosseneRegistrierungNurDenHinweis(): void
@@ -230,7 +478,7 @@ final class RegistrierungControllerTest extends WebTestCase
         $this->client->setServerParameter('REMOTE_ADDR', '192.0.2.7');
         $this->registrieren('erste@example.org', self::TEST_PASSWORT, setupToken: 'geheimes-setup-token');
 
-        self::assertResponseRedirects('/');
+        self::assertResponseRedirects('/anmelden');
         self::assertSame(1, self::getContainer()->get(JobsuchenderRepository::class)->count());
     }
 }

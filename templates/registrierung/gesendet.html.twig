@@ -1,0 +1,15 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Bestätigungsmail – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Bitte E-Mail-Adresse bestätigen</h2>
+
+        <p>Wir haben dir eine Mail mit einem Bestätigungslink geschickt. Der Link gilt {{ gueltig_stunden }} Stunden. Erst nach dem Klick ist dein Konto aktiv und du kannst dich anmelden.</p>
+        <p class="gedaempft">Keine Mail bekommen? Sieh im Spam-Ordner nach. Gibt es zu dieser Adresse schon ein bestätigtes Konto, kommt keine neue Mail; dann kannst du dich direkt anmelden.</p>
+
+        <p><a href="{{ path('anmelden') }}">Zur Anmeldung</a></p>
+    </section>
+{% endblock %}

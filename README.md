@@ -25,6 +25,7 @@ Beim ersten Start installiert der `app`-Container die Composer-Abhängigkeiten, 
 | `worker` | Messenger-Consumer für den Transport `async` (gleiches Image wie `app`) |
 | `scheduler` | Arbeitet den Zeitplan aus `src/Schedule.php` ab und reicht fällige Aufgaben an den Worker weiter |
 | `db` | PostgreSQL 18, Daten im Volume `db_data` |
+| `mailpit` | Mail-Catcher nur für die Entwicklung: fängt alle Mails ab, statt sie zu verschicken; ansehen unter http://localhost:8025 (siehe „Mailversand“) |
 
 Die Datenbank-Backups liegen im Volume `backups` (in den Containern unter `/backups`), siehe „Backups“.
 
@@ -32,7 +33,8 @@ Die Datenbank-Backups liegen im Volume `backups` (in den Containern unter `/back
 
 Anpassen per Umgebungsvariable beim Start:
 
-- `APP_PORT`: Port auf dem Host (Standard `8080`)
+- `APP_PORT`: Port auf dem Host (Standard `8080`). Wer ihn ändert, setzt in `.env.local` auch `DEFAULT_URI=http://localhost:<port>`, sonst zeigen die Links in den Mails auf den falschen Port
+- `MAILPIT_PORT`: Port der Oberfläche des Mail-Catchers auf dem Host (Standard `8025`)
 - `APP_UID` / `APP_GID`: deine Nutzer-ID, damit Dateien im Projektordner dir gehören (Standard `1000`). Weicht deine ab: `APP_UID=$(id -u) APP_GID=$(id -g) docker compose up -d --build`
 
 Stoppen mit `docker compose down`. `docker compose down -v` löscht die Datenbank **und die Backups** (beides sind Volumes).
@@ -47,6 +49,7 @@ APP_SECRET=<zufälliger Wert, z. B. aus: openssl rand -hex 16>
 
 Weitere Einstellungen in `.env`:
 
+- `MAILER_DSN`, `MAILER_ABSENDER`: Mailversand, siehe „Mailversand“ unten
 - `REGISTRIERUNG_SETUP_TOKEN`: Setup-Token für die erste Registrierung. Ist es gesetzt, zeigt die Registrierung, solange es noch keinen Nutzer gibt, ein Feld „Setup-Token“; nur wer das Token kennt, wird der erste Nutzer und damit Admin. Fehlversuche werden gedrosselt (5 pro Minute je IP). Ab dem zweiten Nutzer spielt es keine Rolle mehr. Leer (Standard) = ohne Token, wie lokal üblich. Auf einem öffentlich erreichbaren Server immer in `.env.local` setzen, z. B. mit `openssl rand -hex 24`.
 - `BA_VOLL_ABGLEICH_ZEITPLAN`: wann der wöchentliche BA-Voll-Abgleich läuft, englischer Wochentag und Uhrzeit (Standard `saturday 03:00`); muss mindestens eine Stunde vom Backup entfernt liegen, sonst startet der Scheduler nicht
 - `HEARTBEAT_PING_URL`: Ping-URL eines Checks bei healthchecks.io (z. B. `https://hc-ping.com/<check-id>`). Der Heartbeat ruft sie alle 5 Minuten per GET auf (Timeout 5 s); bleibt der Ping aus, schickt healthchecks.io eine Mail. Ein fehlgeschlagener Ping wird nicht wiederholt, nur im Log gewarnt (ohne die geheime Check-ID). Die Check-ID steht in keinem Log-Eintrag, auch nicht in den Anfragen des HTTP-Clients (`GET https://hc-ping.com/***`). Leer (Standard) = kein Ping. Die URL ist ein Secret und gehört nur in `.env.local`. Die Statusseite zeigt, ob der Ping eingerichtet ist.
@@ -59,6 +62,32 @@ Weitere Einstellungen in `.env`:
 - `LLM_TAGESLIMIT`: Standard-Tageslimit, höchstens so viele LLM-Calls pro Kalendertag (Europe/Berlin) und Jobsuchendem, alle Zwecke zusammen (Standard `300`). Jeder Jobsuchende kann in den Einstellungen einen eigenen Wert setzen (0 = keine Calls); das Limit des einen hält den anderen nicht auf. Ist es erreicht, findet für ihn bis Mitternacht kein Call mehr statt. Es zählt jeder Call, auch wenn die Antwort unbrauchbar war oder gar keine kam (Netz- oder HTTP-Fehler, dann mit 0 Tokens). Zweite Sicherung ist ein Ausgabenlimit, das jeder in seiner Anthropic-Console setzt.
 - `LLM_KEY_SCHLUESSEL`: Server-Schlüssel, mit dem die eigenen API-Keys der Jobsuchenden verschlüsselt in der Datenbank stehen (`sodium_crypto_secretbox`, ADR 0006): 32 Byte, base64, nur in `.env.local`. Auf dem Server erzeugt ihn `bin/wizard-server.sh` (auch nachträglich auf einem bestehenden Server, ohne einen vorhandenen zu überschreiben) und zeigt ihn dabei einmal an; lokal z. B. `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`. Leer = in den Einstellungen lässt sich kein API-Key speichern, die Seite sagt es. Der Schlüssel liegt **nicht** im Backup: Er gehört in den Passwortmanager. Geht er verloren oder wird eine Datenbank mit einem anderen Schlüssel wiederhergestellt, gilt jeder gespeicherte Key als „neu eingeben“. Einen Wechsel des Schlüssels (Rotation) gibt es nicht.
 - `LEBENSLAUF_PDF_MAX_GROESSE`: Höchstgröße für den Lebenslauf als PDF (Standard `5M`). PHP und Nginx im Container nehmen höchstens 20 MB an (`docker/php/php.ini`, `docker/nginx/default.conf`); für mehr dort mit anheben.
+
+### Mailversand
+
+Der Jobfinder verschickt Mails (bisher die Bestätigungsmail nach der Registrierung, Konzept § 4.1). Die Anfrage legt jede Mail nur als Message in den Transport `async`; verschickt wird sie vom Container `worker` über `MAILER_DSN`. Scheitert der Versand, versucht der Worker es dreimal erneut, danach liegt die Message im Failure-Transport (siehe „Worker und Scheduler“).
+
+- `MAILER_DSN`: Zugang zum Mailserver, nur in `.env.local`. Der Platzhalter `null://null` in `.env` verschickt nichts.
+- `MAILER_ABSENDER`: Absender aller Mails, als Adresse oder `Name <Adresse>` (Platzhalter `Jobfinder <jobfinder@example.org>`).
+- `DEFAULT_URI`: Adresse, unter der der Jobfinder erreichbar ist. Damit beginnen die Links in den Mails (nicht mit dem Host der Anfrage). `compose.prod.yaml` setzt sie auf `https://<JOBFINDER_DOMAIN>`.
+
+**Lokal** fängt der Mail-Catcher [Mailpit](https://mailpit.axllent.org/) aus `compose.yaml` alle Mails ab: `.env.dev` setzt dafür `MAILER_DSN=smtp://mailpit:1025`, die Mails stehen unter http://localhost:8025. Nichts verlässt den Rechner. `.env.dev` gilt nur mit `APP_ENV=dev` und überschreibt dort `.env.local`; wer lokal einen anderen Mailserver will, trägt ihn in `.env.dev.local` ein.
+
+**Auf dem Server** über Gmail SMTP mit App-Passwort (Konzept § 2, § 4.10). In `/opt/jobfinder/.env.local` eintragen (Rechte 600) und danach `app`, `worker` und `scheduler` neu starten, z. B. mit `bin/deploy.sh <aktueller Tag>` oder `docker compose -f compose.prod.yaml --env-file .env.local up -d`:
+
+```dotenv
+MAILER_DSN=smtp://ADRESSE%40gmail.com:APPPASSWORT@smtp.gmail.com:587
+MAILER_ABSENDER="Jobfinder <ADRESSE@gmail.com>"
+```
+
+1. Im Google-Konto, das die Mails verschicken soll, die Bestätigung in zwei Schritten einschalten und unter https://myaccount.google.com/apppasswords ein App-Passwort anlegen.
+2. In `MAILER_DSN` steht die Gmail-Adresse als Nutzer mit `%40` statt `@`, dahinter das App-Passwort ohne Leerzeichen (16 Buchstaben). Port 587 verschlüsselt mit STARTTLS.
+3. `MAILER_ABSENDER` nennt dieselbe Gmail-Adresse; eine andere Absenderadresse ersetzt Gmail durch die des Kontos.
+4. Prüfen: als zweites Konto registrieren (Registrierung in den Einstellungen öffnen) und die Bestätigungsmail abwarten. Kommt keine, zeigt die Statusseite die fehlgeschlagene Message mit der Fehlermeldung des Mailservers.
+
+Der Server-Wizard fragt diese Werte nicht ab. Ohne eingerichteten Versand kommt keine Bestätigungsmail an, neue Konten lassen sich dann nicht bestätigen; nur das erste Konto einer Instanz (der Admin) gilt ohne Mail als bestätigt. Gmail begrenzt den Versand (für ein normales Konto rund 500 Empfänger pro Tag).
+
+Das Token eines Bestätigungslinks steht nur in der Mail; in der Datenbank steht sein Hash. Solange die Mail noch nicht verschickt ist, liegt sie samt Link in der Tabelle `messenger_messages`, nach dreimal gescheitertem Versand im Failure-Transport, bis jemand die Message erneut ausführt oder entfernt.
 
 Wer das DB-Passwort ändert, setzt es an zwei Stellen: `POSTGRES_PASSWORD` beim Start von Compose und `DATABASE_URL` in `.env.local`.
 
@@ -131,7 +160,7 @@ Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen
 
 ## Erster Start
 
-Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“.
+Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin und gilt ohne Bestätigungsmail als bestätigt, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“. Jedes weitere Konto ist erst aktiv, nachdem der Link aus der Bestätigungsmail geklickt wurde (48 Stunden gültig); lokal steht die Mail im Mail-Catcher unter http://localhost:8025 (siehe „Mailversand“). Nie bestätigte Konten löscht der Scheduler täglich, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.
 
 ## Worker und Scheduler
 

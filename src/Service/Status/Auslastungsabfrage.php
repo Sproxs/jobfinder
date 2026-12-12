@@ -65,7 +65,7 @@ final readonly class Auslastungsabfrage
             $vollAbgleich,
             $offenerVollAbgleich,
             new Umfang(
-                $this->jobsuchende->count(),
+                $this->jobsuchende->anzahlBestaetigter(),
                 $this->suchprofile->count(['aktiv' => true]),
                 \count($this->baAbfragen->fuerAktiveSuchprofile()),
                 $this->anzeigen->anzahlStellenMitAktiverAnzeige(),
