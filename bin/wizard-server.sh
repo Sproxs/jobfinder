@@ -415,8 +415,10 @@ printf '%s\n' "$app_verzeichnis_ausgabe"
 if grep -q 'LLM_KEY_SCHLUESSEL erzeugt' <<<"$app_verzeichnis_ausgabe"; then
   llm_key_schluessel=$(fern "grep '^LLM_KEY_SCHLUESSEL=' $APP_DIR/.env.local | cut -d= -f2-")
   printf '\n'
-  say "Neu erzeugt: LLM_KEY_SCHLUESSEL. Damit stehen die API-Keys der Jobsuchenden verschlüsselt in der"
-  say "Datenbank. Er liegt NICHT im Backup: Geht er verloren, muss jeder seinen API-Key neu eingeben."
+  say "Neu erzeugt: LLM_KEY_SCHLUESSEL. Damit stehen die API-Keys der Jobsuchenden sowie Lebenslauf und"
+  say "Prioritäten jedes Kandidatenprofils verschlüsselt in der Datenbank. Er liegt NICHT im Backup: Geht er"
+  say "verloren, muss jeder seinen API-Key neu eingeben, und Lebensläufe und Prioritäten lassen sich nicht"
+  say "mehr entschlüsseln."
   printf '\n      %s%s%s\n\n' "$BOLD" "$llm_key_schluessel" "$RESET"
   step 'Speichere ihn jetzt im Passwortmanager (Eintrag „Jobfinder: Server“). Der Wizard zeigt ihn nicht noch einmal.'
   unset llm_key_schluessel

@@ -192,10 +192,6 @@ final class KandidatenprofilControllerTest extends WebTestCase
         return array_map(static fn (NeuesSichten $n): int => $n->jobsuchenderId, $this->asyncNachrichten(NeuesSichten::class));
     }
 
-    /**
-     * Meldet einen neuen Jobsuchenden an und ersetzt den Geocoder durch die Attrappe.
-     * Ohne Neustart des Kernels zwischen den Anfragen bleibt die Attrappe aktiv.
-     */
     public function testGespeichertesStehtVerschluesseltInDerDatenbankUndLesbarImFormular(): void
     {
         $jobsuchender = $this->anmelden('nutzer@example.org');
@@ -326,6 +322,10 @@ final class KandidatenprofilControllerTest extends WebTestCase
         return $geladen;
     }
 
+    /**
+     * Meldet einen neuen Jobsuchenden an und ersetzt den Geocoder durch die Attrappe.
+     * Ohne Neustart des Kernels zwischen den Anfragen bleibt die Attrappe aktiv.
+     */
     private function anmelden(string $email): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email);
