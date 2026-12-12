@@ -25,6 +25,7 @@ use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
+use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -468,7 +469,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
             ++$anfragen;
 
             return new MockResponse('<h1>intern</h1>');
-        })), new NullLogger());
+        })), new NamensaufloesungAttrappe(['localhost' => '127.0.0.1']), new NullLogger());
         $this->anmelden('anna@example.org', mitKey: true);
 
         foreach (['http://127.0.0.1:8080/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/', 'http://localhost/'] as $link) {

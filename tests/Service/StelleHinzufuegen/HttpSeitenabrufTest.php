@@ -6,6 +6,7 @@ namespace App\Tests\Service\StelleHinzufuegen;
 
 use App\Service\StelleHinzufuegen\HttpSeitenabruf;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Tests\NamensaufloesungAttrappe;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -16,8 +17,9 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 /**
  * Abgesicherter Abruf einer fremden Seite für „Stelle per URL“ (Konzept § 4.3 „Manuell“, F7 in #86): nur http/https,
  * nie an private, lokale oder Link-local-Adressen (auch nicht nach DNS-Auflösung oder Weiterleitung), höchstens 2 MB
- * und 10 s. Ohne Netz: Der HTTP-Client ist ein MockHttpClient hinter dem echten Schutz von Symfony, die
- * DNS-Auflösung kommt aus der Option „resolve“ (außer bei „localhost“, das /etc/hosts auflöst).
+ * und 10 s, die Namensauflösung eingeschlossen. Ohne Netz: Der HTTP-Client ist ein MockHttpClient hinter dem echten
+ * Schutz von Symfony, die Namen löst eine NamensaufloesungAttrappe auf. Der Schutz von Symfony bekommt hier keine
+ * eigene DNS-Tabelle: Käme die Adresse nicht vom Abruf selbst (Option „resolve“), fände er die Beispiel-Hosts nicht.
  */
 final class HttpSeitenabrufTest extends TestCase
 {
@@ -30,11 +32,22 @@ final class HttpSeitenabrufTest extends TestCase
         'intern.firma.example' => '10.0.0.7',
         'metadaten.firma.example' => '169.254.169.254',
         'v6-intern.firma.example' => 'fd00::7',
+        'v6.firma.example' => '2001:db8::7',
+        'www.xn--mller-kva.example' => '93.184.215.16',
+        '2130706433' => '127.0.0.1',
+        'localhost' => '127.0.0.1',
     ];
 
     private const string URL = 'https://www.firma.example/jobs/4711';
 
     private int $anfragen = 0;
+
+    private NamensaufloesungAttrappe $namen;
+
+    protected function setUp(): void
+    {
+        $this->namen = new NamensaufloesungAttrappe(self::DNS);
+    }
 
     public function testHoltDieSeitePerGetMitBegrenzterZeit(): void
     {
@@ -132,7 +145,9 @@ final class HttpSeitenabrufTest extends TestCase
         yield 'Name, der auf 10.0.0.7 zeigt' => ['https://intern.firma.example/'];
         yield 'Name, der auf 169.254.169.254 zeigt' => ['http://metadaten.firma.example/'];
         yield 'Name, der auf fd00::7 zeigt' => ['http://v6-intern.firma.example/'];
-        yield 'localhost (aus /etc/hosts)' => ['http://localhost:8000/'];
+        yield 'localhost' => ['http://localhost:8000/'];
+        yield 'IPv4 als Zahl' => ['http://2130706433/'];
+        yield 'Name, den es nicht gibt' => ['https://gibt-es-nicht.firma.example/'];
     }
 
     #[DataProvider('interneAdressen')]
@@ -142,6 +157,82 @@ final class HttpSeitenabrufTest extends TestCase
 
         $this->fehlschlag($client, $url, 'Diese Adresse ruft der Jobfinder nicht ab');
         self::assertSame(0, $this->anfragen, 'keine Anfrage ins interne Netz');
+    }
+
+    public function testLoestDenNamenSelbstMitZeitlimitAufUndVerbindetSichMitGenauDieserAdresse(): void
+    {
+        $antwort = self::html('<p>Stelle</p>');
+
+        $this->abruf($this->client($antwort))->abrufen('https://www.firma.example:8443/jobs/4711');
+
+        self::assertCount(1, $this->namen->aufrufe);
+        self::assertSame('www.firma.example', $this->namen->aufrufe[0]['host']);
+        self::assertGreaterThan(9.0, $this->namen->aufrufe[0]['sekunden']);
+        self::assertLessThanOrEqual(10.0, $this->namen->aufrufe[0]['sekunden']);
+        self::assertSame(['www.firma.example' => '93.184.215.14'], $antwort->getRequestOptions()['resolve']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function schreibweisen(): iterable
+    {
+        yield 'Großbuchstaben' => ['https://WWW.Firma.Example/jobs', 'www.firma.example', '93.184.215.14'];
+        yield 'Umlaut-Domain' => ['https://www.müller.example/jobs', 'www.xn--mller-kva.example', '93.184.215.16'];
+        yield 'nur IPv6' => ['https://v6.firma.example/jobs', 'v6.firma.example', '2001:db8::7'];
+    }
+
+    #[DataProvider('schreibweisen')]
+    public function testLoestDenNamenSoAufWieDerClientIhnSchreibt(string $url, string $host, string $ip): void
+    {
+        $antwort = self::html('<p>Stelle</p>');
+
+        self::assertSame('Stelle', $this->abruf($this->client($antwort))->abrufen($url)->text());
+
+        self::assertSame($host, $this->namen->aufrufe[0]['host']);
+        self::assertSame([$host => $ip], $antwort->getRequestOptions()['resolve']);
+    }
+
+    public function testIpAdressenBrauchenKeineNamensaufloesung(): void
+    {
+        $client = $this->client([self::html('<p>eins</p>'), self::html('<p>zwei</p>')]);
+
+        self::assertSame('eins', $this->abruf($client)->abrufen('http://93.184.215.14/jobs')->text());
+        self::assertSame('zwei', $this->abruf($client)->abrufen('http://[2001:db8::7]/jobs')->text());
+        self::assertSame([], $this->namen->aufrufe);
+    }
+
+    public function testDieNamensaufloesungZaehltZuDenZehnSekunden(): void
+    {
+        $this->namen = new NamensaufloesungAttrappe(self::DNS, dauer: 0.4);
+        $ziel = self::html('<h1>Stelle</h1>');
+        $client = $this->client([self::weiterleitung('https://jobs.firma.example/stelle/4711'), $ziel]);
+
+        $this->abruf($client)->abrufen(self::URL);
+
+        self::assertCount(2, $this->namen->aufrufe, 'auch der Name der Weiterleitung wird mit Zeitlimit aufgelöst');
+        self::assertSame('jobs.firma.example', $this->namen->aufrufe[1]['host']);
+        self::assertLessThanOrEqual(9.6, $this->namen->aufrufe[1]['sekunden'], 'für die zweite Auflösung bleibt nur der Rest');
+        self::assertLessThanOrEqual(9.2, $ziel->getRequestOptions()['timeout'], 'beide Auflösungen gehen von der Zeit der Anfrage ab');
+        self::assertLessThanOrEqual(9.2, $ziel->getRequestOptions()['max_duration']);
+    }
+
+    public function testDauertDieNamensaufloesungZuLangeWirdNichtsAbgerufen(): void
+    {
+        $this->namen = new NamensaufloesungAttrappe(self::DNS, zuLangsam: ['www.firma.example']);
+        $client = $this->client(self::html('<p>nie abgerufen</p>'));
+
+        $this->fehlschlag($client, self::URL, 'Die Seite hat nicht innerhalb von 10 Sekunden geantwortet.');
+        self::assertSame(0, $this->anfragen);
+    }
+
+    public function testDauertDieNamensaufloesungDerWeiterleitungZuLangeBrichtDerAbrufAb(): void
+    {
+        $this->namen = new NamensaufloesungAttrappe(self::DNS, zuLangsam: ['jobs.firma.example']);
+        $client = $this->client([self::weiterleitung('https://jobs.firma.example/stelle/4711'), self::html('<p>nie abgerufen</p>')]);
+
+        $this->fehlschlag($client, self::URL, 'Die Seite hat nicht innerhalb von 10 Sekunden geantwortet.');
+        self::assertSame(1, $this->anfragen);
     }
 
     public function testVerbindetSichDerClientDochMitEinerPrivatenAdresseBrichtDerAbrufAb(): void
@@ -272,7 +363,7 @@ final class HttpSeitenabrufTest extends TestCase
      */
     private function abruf(MockHttpClient $client): HttpSeitenabruf
     {
-        return new HttpSeitenabruf((new NoPrivateNetworkHttpClient($client))->withOptions(['resolve' => self::DNS]), new NullLogger());
+        return new HttpSeitenabruf(new NoPrivateNetworkHttpClient($client), $this->namen, new NullLogger());
     }
 
     /**
