@@ -16,6 +16,10 @@ use Psr\Clock\ClockInterface;
  * Ordnet eine normalisierte Anzeige einer Stelle zu oder legt eine neue an (Konzept § 4.4,
  * Punkte 1, 2 und 4). Unabhängig von der Quelle. Speichert sofort, damit die nächste Anzeige
  * derselben Stelle im selben Lauf die Stelle schon findet.
+ *
+ * Eine manuelle Anzeige (NormalisierteAnzeige::$hinzugefuegtVon) wird genauso über den Fingerprint zugeordnet, ist
+ * aber privat (ADR 0007, E6): Ihre Angaben bleiben an der Anzeige und ihre Orte hängen an ihr, statt die Stelle für
+ * alle zu füllen, und sie macht die Stelle für andere nicht (wieder) ausgeschrieben (§ 4.4 Punkt 4, B2).
  */
 final readonly class Zuordnung
 {
@@ -38,7 +42,9 @@ final readonly class Zuordnung
         $anzeige = $this->anzeigen->findOneBy(['quelle' => $neu->quelle, 'externeId' => $neu->externeId]);
         if ($anzeige instanceof Anzeige) {
             $this->anzeigeAktualisieren($anzeige, $neu, $jetzt);
-            $stelleGeaendert = $this->stelleAktualisieren($anzeige->getStelle(), $neu, $jetzt);
+            $stelleGeaendert = $anzeige->istManuell()
+                ? $this->manuelleAnzeigeUebernehmen($anzeige, $neu, $jetzt)
+                : $this->stelleAktualisieren($anzeige->getStelle(), $neu, $jetzt);
             $this->entityManager->flush();
 
             return new Zuordnungsergebnis($anzeige, ZuordnungsArt::AnzeigeAktualisiert, $stelleGeaendert);
@@ -51,16 +57,29 @@ final readonly class Zuordnung
             $jetzt->modify(\sprintf('-%d days', self::TAGE_WIEDERVEROEFFENTLICHUNG)),
         );
         $art = ZuordnungsArt::StelleZugeordnet;
+        $manuell = null !== $neu->hinzugefuegtVon;
         if (!$stelle instanceof Stelle) {
             $stelle = new Stelle($neu->firma, $neu->titel, $jetzt);
+            if ($manuell) {
+                // Nur eine manuelle Anzeige: Für alle anderen ist die Stelle nicht ausgeschrieben (B2, B4).
+                $stelle->alsNichtMehrAusgeschriebenMarkieren($jetzt);
+            }
             $this->entityManager->persist($stelle);
             $art = ZuordnungsArt::NeueStelle;
+        } elseif (!$manuell && !$stelle->hatAnzeigeAndererQuelle()) {
+            // Bisher nur manuelle Anzeigen: Firma und Titel kommen für alle von der ersten Anzeige einer anderen
+            // Quelle. Der Fingerprint bleibt derselbe, über ihn wurde die Stelle gefunden.
+            $stelle->firmaUndTitelSetzen($neu->firma, $neu->titel);
         }
 
-        $anzeige = new Anzeige($stelle, $neu->quelle, $neu->externeId, $jetzt);
+        $anzeige = new Anzeige($stelle, $neu->quelle, $neu->externeId, $jetzt, $neu->hinzugefuegtVon);
         $this->anzeigeAktualisieren($anzeige, $neu, $jetzt);
         $this->entityManager->persist($anzeige);
-        $this->stelleAktualisieren($stelle, $neu, $jetzt);
+        if ($manuell) {
+            $this->manuelleAnzeigeUebernehmen($anzeige, $neu, $jetzt);
+        } else {
+            $this->stelleAktualisieren($stelle, $neu, $jetzt);
+        }
         $this->entityManager->flush();
 
         // Neue Stelle oder neue Anzeige an einer bestehenden: Die Stelle hat sich in jedem Fall geändert.
@@ -74,6 +93,28 @@ final readonly class Zuordnung
         // Oberste Ebene ersetzen: Was die neue Antwort nicht enthält (z. B. die BA-Details), bleibt
         $anzeige->setRohdaten(array_replace($anzeige->getRohdaten(), $neu->rohdaten));
         $anzeige->gesehen($jetzt);
+    }
+
+    /**
+     * Die Angaben einer manuellen Anzeige gelten nur für den, der sie hinzugefügt hat (§ 4.4): Firma, Titel und
+     * Beschreibung stehen an der Anzeige, ihre Orte hängen an ihr. An der Stelle ändert sich für alle anderen nichts,
+     * auch nicht „nicht mehr ausgeschrieben“; nur `zuletzt_gesehen` zählt weiter, damit die Stelle für die Zuordnung
+     * über den Fingerprint auffindbar bleibt.
+     *
+     * @return bool ob sich für ihren Jobsuchenden etwas geändert hat, das fürs Sichten zählt
+     */
+    private function manuelleAnzeigeUebernehmen(Anzeige $anzeige, NormalisierteAnzeige $neu, \DateTimeImmutable $jetzt): bool
+    {
+        $stelle = $anzeige->getStelle();
+        $geaendert = [$anzeige->getFirma(), $anzeige->getTitel(), $anzeige->getBeschreibung()] !== [$neu->firma, $neu->titel, $neu->beschreibung];
+        $anzeige->eigeneAngabenSetzen($neu->firma, $neu->titel, $neu->beschreibung);
+        $stelle->manuellGesehen($jetzt);
+
+        foreach ($neu->orte as $ort) {
+            $geaendert = $stelle->ortErgaenzen($ort->label, $ort->plz, $ort->lat, $ort->lon, $anzeige) || $geaendert;
+        }
+
+        return $geaendert;
     }
 
     /**

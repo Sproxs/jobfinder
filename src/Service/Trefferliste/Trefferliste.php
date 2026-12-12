@@ -61,12 +61,13 @@ final class Trefferliste
         $zeilen = [];
         foreach ($treffer as $sichtung) {
             $stelle = $sichtung->getStelle();
+            $ansicht = $sichtung->getStellenansicht();
             $naechsterOrt = $this->entfernungsmessung->naechsterOrt($jobsuchender, $stelle);
             $zeilen[] = new Trefferzeile(
                 $sichtung,
                 $naechsterOrt,
-                max(0, \count($stelle->getOrte()) - 1),
-                $stelle->anzeigenZumVerlinken(),
+                max(0, \count($ansicht->getOrte()) - 1),
+                $ansicht->anzeigenZumVerlinken(),
                 $bewertungen[(int) $sichtung->getId()] ?? null,
             );
         }

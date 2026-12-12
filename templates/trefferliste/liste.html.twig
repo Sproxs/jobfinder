@@ -92,7 +92,7 @@
 
         {% for zeile in seite.treffer %}
             {% set sichtung = zeile.sichtung %}
-            {% set stelle = sichtung.stelle %}
+            {% set stelle = sichtung.stellenansicht %}
             {% set bewertung = zeile.bewertung %}
             <article class="karte treffer" id="treffer-{{ sichtung.id }}">
                 <div class="treffer-kopf">

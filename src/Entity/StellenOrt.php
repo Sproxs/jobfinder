@@ -9,6 +9,9 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * Ein Ort, an dem eine Stelle ausgeschrieben ist (Konzept § 5). Ohne Koordinaten ist die
  * Entfernung zu diesem Ort unbekannt. Entsteht über Stelle::ortHinzufuegen().
+ *
+ * Ein Ort aus einer manuellen Anzeige gilt nur für den Jobsuchenden, der sie hinzugefügt hat (Konzept § 4.4,
+ * ADR 0007); er hängt deshalb an dieser Anzeige. Welche Orte ein Jobsuchender sieht, berechnet Stelle::fuer().
  */
 #[ORM\Entity]
 class StellenOrt
@@ -31,6 +34,10 @@ class StellenOrt
         private ?float $lat,
         #[ORM\Column(nullable: true)]
         private ?float $lon,
+        /** Die manuelle Anzeige, aus der der Ort stammt; null = aus Anzeigen anderer Quellen, gilt für alle */
+        #[ORM\ManyToOne]
+        #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+        private ?Anzeige $anzeige = null,
     ) {
     }
 
@@ -42,6 +49,20 @@ class StellenOrt
     public function getStelle(): Stelle
     {
         return $this->stelle;
+    }
+
+    public function getAnzeige(): ?Anzeige
+    {
+        return $this->anzeige;
+    }
+
+    /**
+     * Ob der Jobsuchende den Ort sehen darf: jeden Ort aus Anzeigen anderer Quellen, einen aus einer manuellen
+     * Anzeige nur, wenn sie ihm gehört.
+     */
+    public function darfSehen(Jobsuchender $jobsuchender): bool
+    {
+        return null === $this->anzeige || $this->anzeige->gehoert($jobsuchender);
     }
 
     public function getLabel(): string

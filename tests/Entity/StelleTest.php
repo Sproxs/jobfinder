@@ -6,6 +6,7 @@ namespace App\Tests\Entity;
 
 use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
+use App\Entity\Jobsuchender;
 use App\Entity\Stelle;
 use App\Service\Zuordnung\Normalisierung;
 use PHPUnit\Framework\TestCase;
@@ -95,6 +96,89 @@ final class StelleTest extends TestCase
         self::assertSame([$anzeige], $stelle->getAnzeigen());
         self::assertEquals(new \DateTimeImmutable(self::GESEHEN), $anzeige->getZuletztGesehen());
         self::assertFalse($anzeige->istGetrennt());
+    }
+
+    public function testEineManuelleAnzeigeBrauchtDenJobsuchendenDerSieHinzugefuegtHat(): void
+    {
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+
+        $this->expectException(\InvalidArgumentException::class);
+        new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'm-1', new \DateTimeImmutable(self::GESEHEN));
+    }
+
+    public function testNurEineManuelleAnzeigeHatEinenJobsuchendenDerSieHinzugefuegtHat(): void
+    {
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+
+        $this->expectException(\InvalidArgumentException::class);
+        new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN), new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN)));
+    }
+
+    public function testManuelleAnzeigenUndIhreOrteGeltenNichtFuerAlle(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        $ba = new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN));
+        $manuell = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'm-1', new \DateTimeImmutable(self::GESEHEN), $anna);
+        $manuell->eigeneAngabenSetzen('Muster', 'Entwickler (m/w/d)', 'Text von Anna');
+        $penzberg = $stelle->ortHinzufuegen('Penzberg', '82377', 47.75, 11.37);
+        $muenchen = $stelle->ortHinzufuegen('München', null, 48.13, 11.57, $manuell);
+
+        self::assertSame([$ba], $stelle->getAnzeigen());
+        self::assertSame([$penzberg], $stelle->getOrte());
+        self::assertTrue($stelle->hatAktiveAnzeige());
+        self::assertTrue($manuell->darfSehen($anna));
+        self::assertFalse($manuell->darfSehen($ben));
+        self::assertTrue($ba->darfSehen($ben));
+
+        $fuerAnna = $stelle->fuer($anna);
+        self::assertSame([$ba, $manuell], $fuerAnna->getAnzeigen());
+        self::assertSame([$penzberg, $muenchen], $fuerAnna->getOrte());
+        self::assertSame(['Muster GmbH', 'Entwickler', 'Text von Anna'], [$fuerAnna->getFirma(), $fuerAnna->getTitel(), $fuerAnna->getBeschreibung()]);
+
+        foreach ([$stelle->fuer($ben), $stelle->fuerAlle()] as $ansicht) {
+            self::assertSame([$ba], $ansicht->getAnzeigen());
+            self::assertSame([$penzberg], $ansicht->getOrte());
+            self::assertSame(['Muster GmbH', 'Entwickler', null], [$ansicht->getFirma(), $ansicht->getTitel(), $ansicht->getBeschreibung()]);
+        }
+    }
+
+    public function testEineManuelleAnzeigeHaeltDieStelleNurFuerIhrenJobsuchendenAusgeschrieben(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        $ba = new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN));
+        new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'm-1', new \DateTimeImmutable(self::GESEHEN), $anna);
+
+        $ba->alsVerschwundenMarkieren(new \DateTimeImmutable(self::GESEHEN));
+        self::assertFalse($stelle->hatAktiveAnzeige(), 'die manuelle Anzeige zählt nicht');
+        $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable(self::GESEHEN));
+
+        self::assertTrue($stelle->fuer($anna)->istAusgeschrieben());
+        self::assertFalse($stelle->fuer($ben)->istAusgeschrieben());
+        self::assertFalse($stelle->fuerAlle()->istAusgeschrieben());
+    }
+
+    public function testVorDerErstenAnzeigeEinerAnderenQuelleGeltenFuerDenJobsuchendenDieAngabenSeinerManuellenAnzeige(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        $manuell = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'm-1', new \DateTimeImmutable(self::GESEHEN), $anna);
+        $manuell->eigeneAngabenSetzen('Muster', 'Entwickler', null);
+        $zweite = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'm-2', new \DateTimeImmutable(self::GESEHEN), $anna);
+        $zweite->eigeneAngabenSetzen('Muster AG', 'Entwickler (m/w/d)', 'Text der zweiten');
+        // Die BA liefert die Stelle später: Firma und Titel für alle kommen von ihr
+        $stelle->firmaUndTitelSetzen('Muster GmbH', 'Entwickler (m/w/d)');
+        new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN));
+        $stelle->setBeschreibung('Text der BA');
+
+        $fuerAnna = $stelle->fuer($anna);
+
+        self::assertSame(['Muster', 'Entwickler'], [$fuerAnna->getFirma(), $fuerAnna->getTitel()], 'ihre erste Anzeige');
+        self::assertSame('Text der zweiten', $fuerAnna->getBeschreibung(), 'die erste Anzeige mit Beschreibung');
+        self::assertSame('Text der BA', $stelle->fuerAlle()->getBeschreibung());
     }
 
     public function testFestgehaltUndSpanne(): void

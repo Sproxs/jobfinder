@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\StelleHinzufuegen;
 
+use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Message\StellenSichten;
@@ -24,12 +25,15 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * „trotzdem aufnehmen“; ein neuer Treffer geht zum Bewerten an den Worker (Konzept § 3). Für alle anderen
  * Jobsuchenden gilt das Sichten nach dem Zuordnen wie bei jeder Zuordnung (Message StellenSichten).
  *
+ * Die Anzeige ist privat (ADR 0007, E6): Sie gehört dem Jobsuchenden („hinzugefügt von“), nur er sieht sie und ihre
+ * Angaben. Andere sichten die Stelle nur, wenn sie eine aktive Anzeige einer anderen Quelle hat (Sichten).
+ *
  * Eine manuelle Anzeige verschwindet nie von selbst: Kein Abgleich kennt die Quelle „manuell“.
  */
 final readonly class StelleHinzufuegen
 {
     /** Kennung der Quelle für Anzeigen, die der Jobsuchende selbst erfasst (Glossar „Quelle“) */
-    public const string QUELLE = 'manuell';
+    public const string QUELLE = Anzeige::QUELLE_MANUELL;
 
     public function __construct(
         private Geocoder $geocoder,
@@ -64,6 +68,7 @@ final readonly class StelleHinzufuegen
                 'url' => '' === $url ? null : $url,
             ],
             beschreibung: '' === $beschreibung ? null : $beschreibung,
+            hinzugefuegtVon: $jobsuchender,
         ));
         $stelle = $ergebnis->stelle();
 

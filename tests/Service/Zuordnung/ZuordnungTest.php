@@ -285,7 +285,7 @@ final class ZuordnungTest extends KernelTestCase
 
     public function testZuordnungIstUnabhaengigVonDerQuelle(): void
     {
-        foreach (['ba', 'arbeitnow', 'mail-stepstone', 'manuell'] as $i => $quelle) {
+        foreach (['ba', 'arbeitnow', 'mail-stepstone', 'adzuna'] as $i => $quelle) {
             $ergebnis = $this->zuordnung->zuordnen(self::anzeige(quelle: $quelle, externeId: 'id-'.$i));
             self::assertSame(0 === $i ? ZuordnungsArt::NeueStelle : ZuordnungsArt::StelleZugeordnet, $ergebnis->art);
         }

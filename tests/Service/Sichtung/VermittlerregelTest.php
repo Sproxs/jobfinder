@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Sichtung;
 
 use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 use App\Service\Sichtung\Vermittlerregel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -103,7 +104,7 @@ final class VermittlerregelTest extends TestCase
     {
         $stelle = new Stelle('Beispiel GmbH', 'Disponent Zeitarbeit', new \DateTimeImmutable('2026-11-28 10:00:00'));
 
-        self::assertNull(self::regel()->grund($stelle));
+        self::assertNull(self::regel()->grund($stelle->fuerAlle()));
     }
 
     public function testGekennzeichneteVermittlerstelleNenntDieQuelleAuchWennEinTextmusterTrifft(): void
@@ -130,12 +131,12 @@ final class VermittlerregelTest extends TestCase
         return $datei['parameters']['vermittler_textmuster'];
     }
 
-    private static function stelle(?bool $istVermittlerstelle, string $firma = 'Beispiel GmbH', ?string $beschreibung = null): Stelle
+    private static function stelle(?bool $istVermittlerstelle, string $firma = 'Beispiel GmbH', ?string $beschreibung = null): Stellenansicht
     {
         $stelle = new Stelle($firma, 'PHP-Entwickler', new \DateTimeImmutable('2026-11-28 10:00:00'));
         $stelle->setIstVermittlerstelle($istVermittlerstelle);
         $stelle->setBeschreibung($beschreibung);
 
-        return $stelle;
+        return $stelle->fuerAlle();
     }
 }

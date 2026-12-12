@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Sichtung;
 
 use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 use App\Service\Sichtung\Ausschlusslisten;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -86,11 +87,11 @@ final class AusschlusslistenTest extends TestCase
         self::assertNull((new Ausschlusslisten())->branchengrund(['Gastronomie'], self::stelle('Muster GmbH', null)));
     }
 
-    private static function stelle(string $firma, ?string $branche = null): Stelle
+    private static function stelle(string $firma, ?string $branche = null): Stellenansicht
     {
         $stelle = new Stelle($firma, 'PHP-Entwickler', new \DateTimeImmutable('2026-11-28 10:00:00'));
         $stelle->setBranche($branche);
 
-        return $stelle;
+        return $stelle->fuerAlle();
     }
 }

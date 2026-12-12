@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Sichtung;
 
-use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -44,7 +44,7 @@ final class Vermittlerregel
      * Der Filtergrund, an dem die Stelle scheitert; null = bestanden. Eine Kennzeichnung der Quelle geht
      * einem Textmuster vor.
      */
-    public function grund(Stelle $stelle): ?string
+    public function grund(Stellenansicht $stelle): ?string
     {
         if (true === $stelle->istVermittlerstelle()) {
             return 'Vermittlerstelle (laut Quelle)';
