@@ -25,15 +25,13 @@ final class HttpUrl
     }
 
     /**
-     * Schema, Host, Port und Pfad eines Links, ohne Zugangsdaten, Query-String und Fragment: so kommt er ins Log.
+     * Nur der Host eines Links, klein geschrieben, ohne Schema, Zugangsdaten, Port, Pfad, Query-String und Fragment:
+     * mehr kommt von einem Link nicht ins Log.
      */
-    public static function ohneQuery(string $url): string
+    public static function host(string $url): string
     {
-        $teile = parse_url($url);
-        if (!\is_array($teile) || !isset($teile['scheme'], $teile['host'])) {
-            return '';
-        }
+        $host = parse_url($url, \PHP_URL_HOST);
 
-        return strtolower($teile['scheme']).'://'.$teile['host'].(isset($teile['port']) ? ':'.$teile['port'] : '').($teile['path'] ?? '');
+        return \is_string($host) ? strtolower($host) : '';
     }
 }

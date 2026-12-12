@@ -35,8 +35,12 @@ final readonly class HttpSeitenabruf implements Seitenabruf
 
     private const array INHALTSTYPEN = ['', 'text/html', 'application/xhtml+xml', 'text/plain'];
 
+    /**
+     * Der User-Agent geht an beliebige fremde Server: nur der Name der Anwendung, ohne Konto, Repo oder Kontaktadresse
+     * des Betreibers.
+     */
     private const array HEADER = [
-        'User-Agent' => 'Mozilla/5.0 (compatible; Jobfinder/0.1; +https://github.com/Sproxs/jobfinder)',
+        'User-Agent' => 'Mozilla/5.0 (compatible; Jobfinder/0.1)',
         'Accept' => 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
         'Accept-Language' => 'de-DE,de;q=0.9,en;q=0.5',
     ];
@@ -69,9 +73,9 @@ final readonly class HttpSeitenabruf implements Seitenabruf
             $fehler = $e;
         }
 
-        // Ohne Query-String und Fragment, und nicht die Meldung des Clients: Beide können Tracking-Tokens oder
-        // Mailadressen aus dem Link enthalten.
-        $this->logger->info('Abruf von {url} für „Stelle per URL“ gescheitert: {fehler}', ['url' => HttpUrl::ohneQuery($url), 'fehler' => $fehler->getMessage()]);
+        // Nur der Host, und nicht die Meldung des Clients (die nennt die ganze URL): Pfad, Query-String und Fragment
+        // des Links können personenbezogene Angaben oder Tokens enthalten.
+        $this->logger->info('Abruf von {host} für „Stelle per URL“ gescheitert: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $fehler->getMessage()]);
 
         throw $fehler;
     }

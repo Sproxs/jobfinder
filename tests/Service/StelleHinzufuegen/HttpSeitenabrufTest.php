@@ -400,7 +400,7 @@ final class HttpSeitenabrufTest extends TestCase
             self::assertSame('www.firma.example', $eintrag['kontext']['host']);
         }
         self::assertSame('Die Seite antwortet mit HTTP 404.', $log[0]['kontext']['fehler']);
-        self::assertSame('Die Seite ließ sich nicht abrufen.', $log[1]['kontext']['fehler']);
+        self::assertSame('Die Seite ließ sich nicht abrufen. Ist der Link richtig?', $log[1]['kontext']['fehler']);
         $alles = json_encode($log, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
         foreach (['bewerber', 'mustermann', 't0k3n', 'geheim123', 'erika', 'passwort', 'bewerben', '8443', 'https'] as $teil) {
             self::assertStringNotContainsString($teil, $alles);

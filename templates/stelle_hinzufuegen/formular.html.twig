@@ -21,10 +21,19 @@
                 {% if link_fehler %}
                     <div class="hinweis fehler" role="alert" id="link-fehler">
                         <p>{{ link_fehler }}</p>
-                        <p>
-                            Kopiere stattdessen den Text der Anzeige von der Seite und füge ihn unten ein.
-                            <a href="#text">Text der Anzeige einfügen</a>
-                        </p>
+                        {% if api_key_zustand.istBereit() %}
+                            <p>
+                                Kopiere stattdessen den Text der Anzeige von der Seite und füge ihn unten ein.
+                                <a href="#text">Text der Anzeige einfügen</a>
+                            </p>
+                        {% else %}
+                            {# Ohne gültigen Key ist „Vorausfüllen“ am Textfeld gesperrt: Der absendbare Weg ist die Beschreibung. #}
+                            <p>
+                                Kopiere stattdessen den Text der Anzeige von der Seite und füge ihn unten bei „Angaben zur Stelle“
+                                in die Beschreibung ein; die übrigen Angaben füllst du von Hand aus.
+                                <a href="#{{ formular.beschreibung.vars.id }}">Zur Beschreibung</a>
+                            </p>
+                        {% endif %}
                     </div>
                 {% endif %}
                 <p class="help-text">
@@ -34,7 +43,7 @@
                     {% else %}
                         Ohne gültigen API-Key kommt der Text in die Beschreibung, den Rest füllst du von Hand aus.
                     {% endif %}
-                    Seiten, die die Anzeige erst per JavaScript laden, gehen nicht; dann hilft das Einfügen als Text.
+                    Seiten, die die Anzeige erst per JavaScript laden, gehen nicht; dann hilft das Einfügen als Text{{ api_key_zustand.istBereit() ? '' : ' in die Beschreibung' }}.
                 </p>
             </div>
             <button type="submit">{{ api_key_zustand.istBereit() ? 'Abrufen und vorausfüllen' : 'Abrufen' }}</button>
@@ -50,7 +59,7 @@
             {% endif %}
             <div>
                 <label for="text">Anzeigentext</label>
-                <textarea id="text" name="text" rows="10" maxlength="{{ max_text }}"{% if link_fehler %} autofocus{% endif %}>{{ text }}</textarea>
+                <textarea id="text" name="text" rows="10" maxlength="{{ max_text }}"{% if link_fehler and api_key_zustand.istBereit() %} autofocus{% endif %}>{{ text }}</textarea>
                 {% if text_fehler %}
                     <p class="hinweis fehler" role="alert">{{ text_fehler }}</p>
                 {% endif %}
@@ -85,7 +94,7 @@
             {{ form_row(formular.firma) }}
             {{ form_row(formular.titel) }}
             {{ form_row(formular.orte) }}
-            {{ form_row(formular.beschreibung) }}
+            {{ form_row(formular.beschreibung, link_fehler and not api_key_zustand.istBereit() ? {attr: formular.beschreibung.vars.attr|merge({autofocus: true})} : {}) }}
             {{ form_row(formular.url) }}
             <button type="submit">Stelle hinzufügen</button>
         {{ form_end(formular) }}
