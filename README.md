@@ -101,7 +101,7 @@ docker compose exec -u www-data app bin/console app:ba:lauf
 docker compose exec -u www-data app bin/console app:ba:lauf --sofort
 ```
 
-Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. Abfragen mit mehr als 10.000 Treffern werden dafür in Teilabfragen zerlegt. `--sofort` zeigt zusätzlich, wie viele Anzeigen verschwunden sind und wie viele Teilabfragen es gab:
+Voll-Abgleich der BA sofort starten (sonst wöchentlich über den Scheduler, `BA_VOLL_ABGLEICH_ZEITPLAN`): jede Abfrage ohne Datumsgrenze; Anzeigen, die eine vollständig abgeglichene Abfrage nicht mehr liefert, werden als verschwunden markiert. Abfragen mit mehr als 10.000 Treffern werden dafür in Teilabfragen zerlegt. Nach einem vollständigen Voll-Abgleich verschwinden außerdem die BA-Anzeigen, deren Abfragen alle nicht mehr laufen (Suchprofil gelöscht, geändert oder deaktiviert). `--sofort` zeigt zusätzlich, wie viele Anzeigen verschwunden sind und wie viele Teilabfragen es gab, und getrennt davon „Verschwunden, Abfrage läuft nicht mehr“:
 
 ```bash
 docker compose exec -u www-data app bin/console app:ba:voll-abgleich

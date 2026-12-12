@@ -202,6 +202,88 @@ final class BaLaufPipelineTest extends KernelTestCase
     }
 
     /**
+     * Das Suchprofil „Symfony“ ist gelöscht, seine Abfrage läuft nicht mehr: Nach der letzten Abfrage des
+     * vollständigen Voll-Abgleichs verschwinden ihre Anzeigen (Konzept § 4.3).
+     */
+    public function testVollAbgleichUeberDenWorkerLaesstAnzeigenOhneLaufendeAbfrageVerschwinden(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->suchprofilAnlegen($anna, ['Symfony']);
+        $this->suchprofilAnlegen($anna, ['PHP', 'Java']);
+        $this->jobsuche = BaFixturesAttrappe::jobsuche(['Symfony' => 'suche-v6-normal.json']);
+        $this->laufStarten();
+        $this->suchprofilLoeschen(['Symfony']);
+        self::mockTime(new \DateTimeImmutable('2026-11-28 03:00:00'));
+        $this->jobsuche = BaFixturesAttrappe::jobsuche([]);
+
+        $this->laufStarten(QuellenLaufArt::VollAbgleich);
+
+        $vollAbgleich = \array_slice($this->laeufe(), 3);
+        self::assertSame([
+            ['„PHP“ in München (25 km)', 0, 0, 0, true, null],
+            ['„Java“ in München (25 km)', 0, 0, 0, true, null],
+        ], self::zusammenfassung($vollAbgleich));
+        // Sie zählen bei keiner der Abfragen, die noch laufen
+        self::assertSame([0, 0], array_map(static fn (QuellenLauf $l): int => $l->getVerschwunden(), $vollAbgleich));
+        $anzeigen = $this->anzeigen();
+        self::assertCount(\count(self::ZUGEORDNET), $anzeigen);
+        foreach ($anzeigen as $anzeige) {
+            self::assertEquals(new \DateTimeImmutable('2026-11-28 03:00:00'), $anzeige->getVerschwundenSeit(), $anzeige->getExterneId());
+            self::assertNotNull($anzeige->getStelle()->getNichtMehrAusgeschriebenSeit(), $anzeige->getExterneId());
+        }
+    }
+
+    /**
+     * Ohne aktives Suchprofil entsteht keine einzige Abfrage; der Voll-Abgleich ist damit abgeschlossen.
+     */
+    public function testVollAbgleichOhneAktiveSuchprofileLaesstAlleBaAnzeigenVerschwinden(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->suchprofilAnlegen($anna, ['PHP']);
+        $this->laufStarten();
+        $this->suchprofilLoeschen(['PHP']);
+        self::mockTime(new \DateTimeImmutable('2026-11-28 03:00:00'));
+
+        $this->laufStarten(QuellenLaufArt::VollAbgleich);
+
+        self::assertCount(1, $this->laeufe());
+        $anzeigen = $this->anzeigen();
+        self::assertCount(\count(self::ZUGEORDNET), $anzeigen);
+        foreach ($anzeigen as $anzeige) {
+            self::assertFalse($anzeige->istAktiv(), $anzeige->getExterneId());
+        }
+    }
+
+    /**
+     * Eine Abfrage des Voll-Abgleichs scheitert endgültig (Failure-Transport, Lauf abgebrochen): Der Voll-Abgleich
+     * ist unvollständig, die Anzeigen der gelöschten Abfrage „Symfony“ bleiben.
+     */
+    public function testNachEinerAbgebrochenenAbfrageBleibenAnzeigenOhneLaufendeAbfrage(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->suchprofilAnlegen($anna, ['Symfony']);
+        $this->suchprofilAnlegen($anna, ['PHP', BaFixturesAttrappe::ABSTURZ]);
+        $this->jobsuche = BaFixturesAttrappe::jobsuche(['Symfony' => 'suche-v6-normal.json']);
+        $this->laufStarten();
+        $this->suchprofilLoeschen(['Symfony']);
+        self::mockTime(new \DateTimeImmutable('2026-11-28 03:00:00'));
+        $this->jobsuche = BaFixturesAttrappe::jobsuche([]);
+
+        $this->laufStarten(QuellenLaufArt::VollAbgleich);
+
+        $vollAbgleich = array_values(array_filter($this->laeufe(), static fn (QuellenLauf $l): bool => QuellenLaufArt::VollAbgleich === $l->getArt()));
+        self::assertSame([
+            ['„PHP“ in München (25 km)', 0, 0, 0, true, null],
+            ['„Absturz“ in München (25 km)', 0, 0, 0, false, 'Abgebrochen: Absichtlicher Absturz der Suche'],
+        ], self::zusammenfassung($vollAbgleich));
+        $anzeigen = $this->anzeigen();
+        self::assertCount(\count(self::ZUGEORDNET), $anzeigen);
+        foreach ($anzeigen as $anzeige) {
+            self::assertTrue($anzeige->istAktiv(), $anzeige->getExterneId());
+        }
+    }
+
+    /**
      * Schickt BaLaufStarten wie der Scheduler an den Transport async und lässt den Worker laufen,
      * bis nichts mehr zu tun ist.
      */
@@ -252,6 +334,22 @@ final class BaLaufPipelineTest extends KernelTestCase
 
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $em->persist($suchprofil);
+        $em->flush();
+    }
+
+    /**
+     * Löscht das Suchprofil mit genau diesen Keywords.
+     *
+     * @param list<string> $keywords
+     */
+    private function suchprofilLoeschen(array $keywords): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        foreach ($em->getRepository(Suchprofil::class)->findAll() as $suchprofil) {
+            if ($suchprofil->getKeywords() === $keywords) {
+                $em->remove($suchprofil);
+            }
+        }
         $em->flush();
     }
 
