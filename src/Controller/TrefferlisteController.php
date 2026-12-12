@@ -15,6 +15,7 @@ use App\Service\Bewertung\AeltereTreffer;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
+use App\Service\Trefferliste\ErsteSchritteAbfrage;
 use App\Service\Trefferliste\Trefferfilter;
 use App\Service\Trefferliste\Trefferliste;
 use App\Service\Trefferliste\Treffersortierung;
@@ -32,7 +33,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * Bewertung, dem Hinweis auf ein seit Bewertungen geändertes Kandidatenprofil, dem Button „alle offenen neu bewerten“
  * (NeuBewertenController), dem Knopf „ältere Treffer bewerten“ (AeltereTrefferController) und den Schnellaktionen
  * „Interessant“ und „Verwerfen“. Ohne gültigen API-Key steht bei Treffern ohne Bewertung, warum nicht bewertet wird;
- * vorhandene Bewertungen bleiben sichtbar (ADR 0006, Q5).
+ * vorhandene Bewertungen bleiben sichtbar (ADR 0006, Q5). Ohne jeden Treffer zeigt sie statt Filtern und Liste
+ * „Erste Schritte“ (ErsteSchritteAbfrage).
  * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
  */
 final class TrefferlisteController extends AbstractController
@@ -45,6 +47,7 @@ final class TrefferlisteController extends AbstractController
         private readonly NeuBewerten $neuBewerten,
         private readonly AeltereTreffer $aeltereTreffer,
         private readonly Llm $llm,
+        private readonly ErsteSchritteAbfrage $ersteSchritte,
     ) {
     }
 
@@ -70,6 +73,8 @@ final class TrefferlisteController extends AbstractController
             'bewertung_aus' => $bewertungAus,
             'aeltere_treffer' => null === $bewertungAus ? $this->aeltereTreffer->anzahl($jobsuchender) : 0,
             'jobsuchender' => $jobsuchender,
+            // Nur bei leerem Ergebnis gefragt: Mit Treffern auf der Seite gibt es sicher welche.
+            'erste_schritte' => 0 === $seite->gesamt ? $this->ersteSchritte->abfragen($jobsuchender, $suchprofile) : null,
         ]);
     }
 

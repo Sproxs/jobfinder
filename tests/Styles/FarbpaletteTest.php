@@ -46,8 +46,8 @@ final class FarbpaletteTest extends TestCase
         '--erfolg' => ['--flaeche', '--erfolg-hintergrund'],
         // Hinweise vom Typ Warnung
         '--warnung' => ['--warnung-hintergrund'],
-        // Etiketten vom Typ Warnung („nicht mehr ausgeschrieben“ usw.)
-        '--etikett-warnung' => ['--etikett-warnung-hintergrund'],
+        // Etiketten vom Typ Warnung („nicht mehr ausgeschrieben“ usw.), was in „Erste Schritte“ noch fehlt
+        '--etikett-warnung' => ['--etikett-warnung-hintergrund', '--flaeche'],
     ];
 
     public function testAlleFarbenStehenAlsVariablenInRoot(): void
