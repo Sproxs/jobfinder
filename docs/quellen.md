@@ -111,11 +111,11 @@ Umsetzung (#3):
 ## Manuell: Stelle per URL (beliebige Seiten)
 
 Der Jobsuchende gibt den Link zu einer Anzeige auf irgendeiner Seite an (Karriereseite einer Firma, Jobbörse). Es gibt keine Schnittstelle und kein festes Format; der Server ruft die Seite einmal ab und macht aus dem HTML lesbaren Text (Konzept § 4.3 „Manuell“, #93).
-- **Limits (unsere):** nur `http`/`https`, keine privaten, lokalen oder Link-local-Adressen (auch nicht nach DNS-Auflösung oder Weiterleitung), höchstens 5 Weiterleitungen, 2 MB und 10 s für alles zusammen. Höchstens 30 Abrufe pro Stunde je Jobsuchendem (Rate-Limiter `url_abruf`). Erlaubt sind `text/html`, `application/xhtml+xml`, `text/plain` und Antworten ohne Content-Type.
+- **Limits (unsere):** nur `http`/`https`, keine privaten, lokalen oder Link-local-Adressen (auch nicht nach DNS-Auflösung oder Weiterleitung), höchstens 5 Weiterleitungen, 2 MB und 10 s für alles zusammen. Höchstens 5 Abrufe pro Minute je Jobsuchendem (Rate-Limiter `url_abruf`, vom PO am 11.12.2026 entschieden). Erlaubt sind `text/html`, `application/xhtml+xml`, `text/plain` und Antworten ohne Content-Type.
 - **User-Agent:** `Mozilla/5.0 (compatible; Jobfinder/0.1; +https://github.com/Sproxs/jobfinder)`, dazu `Accept-Language: de-DE`. Manche Seiten lehnen Abrufe ohne Browser ab; dann bleibt das Einfügen als Text.
 - **Eigenheiten:** Viele Jobbörsen laden die Anzeige erst per JavaScript (die BA-Jobbörse z. B. ist eine Single-Page-App), der Abruf sieht dann nur das leere Gerüst: „kaum Text“ (unter 200 Zeichen), die Seite bietet das Einfügen als Text an. Ältere Seiten nennen ihren Zeichensatz (z. B. ISO-8859-1) nur im Header oder im `meta`-Tag.
 - **Nicht genutzt:** strukturierte Daten im JSON-LD (`JobPosting`), die viele Karriereseiten mitliefern, auch wenn der sichtbare Text fehlt.
-- **Noch nicht live geprüft:** Die Testdaten in `tests/Fixtures/manuell/` sind nachgebaute Seiten (Karriereseite, ältere Jobbörse in ISO-8859-1, Seite nur mit JavaScript); aus der Umgebung von #93 war keine echte Anzeigen-Seite erreichbar.
+- **Noch nicht live geprüft:** Die Testdaten in `tests/Fixtures/manuell/` sind nachgebaute Seiten (Karriereseite, ältere Jobbörse in ISO-8859-1, Seite nur mit JavaScript); aus der Umgebung von #93 war keine echte Anzeigen-Seite erreichbar. Der PO hat die nachgebauten Testdaten am 11.12.2026 akzeptiert und probiert nach dem Merge zwei echte Anzeigen auf dem Server aus (#144).
 
 ## Noch nicht verifiziert
 
