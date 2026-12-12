@@ -7,6 +7,11 @@
 # Abbruch bei einem Fehler. Die Images kommen aus einer lokalen Registry, deploy.sh zieht sie also
 # wirklich.
 #
+# Deployment ohne Unterbrechung (#153): Während eines Deployments schickt eine Schleife fortlaufend
+# Anfragen, keine darf scheitern. Die Ereignisse von Docker belegen die Reihenfolge: Der neue
+# app-Container startet, bevor der alte endet; worker und scheduler enden, bevor der neue startet.
+# Ein Image, dessen app die Anmeldeseite nicht liefert, belegt den Rollback.
+#
 # Voraussetzung: Produktions-Image jobfinder:ci (mit JOBFINDER_COMMIT), Ports 80, 443 und 5000 frei.
 # Aufruf aus dem Projektordner:
 #   .github/ci/deploy-test.sh
@@ -41,6 +46,7 @@ sql() {
 
 aufraeumen() {
   local code=$?
+  kill "${ANFRAGEN_PID:-}" "${EREIGNISSE_PID:-}" 2>/dev/null || true
   if (( code != 0 )); then
     compose logs --tail 50 || true
   fi
@@ -63,6 +69,90 @@ laeuft_mit() {
 tag_in_env() {
   [[ "$(grep -c '^JOBFINDER_IMAGE_TAG=' "$SERVER/.env.local")" == 1 ]] \
     && grep -qx "JOBFINDER_IMAGE_TAG=$1" "$SERVER/.env.local"
+}
+
+# Genau ein app-Container, auch kein gestoppter
+ein_app_container() {
+  [[ "$(compose ps -a -q app | wc -l)" == 1 && "$(compose ps -q --status running app | wc -l)" == 1 ]]
+}
+
+# IDs der laufenden Container von app, worker und scheduler
+container_ids() {
+  compose ps -q --status running app worker scheduler | sort
+}
+
+# Caddy leitet wieder an den Dienst app weiter, nicht mehr an einen einzelnen Container
+caddy_im_normalzustand() {
+  local konfiguration
+  konfiguration=$(compose exec -T caddy wget -qO- http://localhost:2019/config/) || return 1
+  grep -q '"upstreams":\[{"dial":"app:80"}\]' <<<"$konfiguration"
+}
+
+# Schickt bis anfragen_ende fortlaufend Anfragen an die Anmeldeseite (über Caddy, per HTTPS) und
+# schreibt pro Anfrage den HTTP-Status in eine Zeile; 000 heißt: keine Antwort.
+ANFRAGEN_PID=
+anfragen_start() {
+  : > "$SERVER/anfragen.log"
+  (
+    while :; do
+      code=$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$DEPLOY_PRUEF_CA" --max-time 10 \
+        --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/anmelden" 2>/dev/null) || true
+      echo "${code:-000}" >> "$SERVER/anfragen.log"
+      sleep 0.05
+    done
+  ) &
+  ANFRAGEN_PID=$!
+}
+
+anfragen_ende() {
+  kill "$ANFRAGEN_PID" 2>/dev/null || true
+  wait "$ANFRAGEN_PID" 2>/dev/null || true
+  ANFRAGEN_PID=
+}
+
+# Mindestens $1 Anfragen, alle mit 200 beantwortet
+keine_anfrage_gescheitert() {
+  local gesamt ok
+  gesamt=$(wc -l < "$SERVER/anfragen.log")
+  ok=$(grep -cx 200 "$SERVER/anfragen.log" || true)
+  printf '     %s Anfragen, davon %s mit 200\n' "$gesamt" "$ok"
+  if (( gesamt != ok )); then
+    sort "$SERVER/anfragen.log" | uniq -c >&2
+  fi
+  (( gesamt >= $1 && gesamt == ok ))
+}
+
+# Schreibt bis ereignisse_ende mit, wann Container des Projekts starten und enden:
+# „<Dienst> start|die“ pro Zeile, ohne die einmaligen Container von `compose run` (Migrations)
+EREIGNISSE_PID=
+ereignisse_start() {
+  : > "$SERVER/ereignisse.log"
+  docker events --filter label=com.docker.compose.project=jobfinder --filter type=container \
+    --filter event=start --filter event=die \
+    --format '{{index .Actor.Attributes "com.docker.compose.oneoff"}} {{index .Actor.Attributes "com.docker.compose.service"}} {{.Action}}' \
+    > "$SERVER/ereignisse.roh" &
+  EREIGNISSE_PID=$!
+  # docker events meldet erst, was nach dem Verbinden geschieht
+  sleep 1
+}
+
+ereignisse_ende() {
+  sleep 1
+  kill "$EREIGNISSE_PID" 2>/dev/null || true
+  wait "$EREIGNISSE_PID" 2>/dev/null || true
+  EREIGNISSE_PID=
+  sed -n 's/^False //p' "$SERVER/ereignisse.roh" > "$SERVER/ereignisse.log"
+}
+
+# Reihenfolge der Ereignisse des Dienstes $1 ist genau $2, z. B. „die start“
+ereignisse() {
+  local folge
+  folge=$(sed -n "s/^$1 //p" "$SERVER/ereignisse.log" | tr '\n' ' ')
+  if [[ "${folge% }" == "$2" ]]; then
+    return 0
+  fi
+  printf '     %s: erwartet „%s“, gelesen „%s“\n' "$1" "$2" "${folge% }" >&2
+  return 1
 }
 
 commit_im_app() {
@@ -133,8 +223,13 @@ docker push -q "$IMAGE:neu" >/dev/null
 echo '   neu gepusht'
 docker push -q "$IMAGE:alt" >/dev/null
 echo '   alt gepusht'
+# Ein Stand, dessen app die Anmeldeseite nicht liefert (Nginx findet index.php nicht); bin/console
+# und damit die Migrations laufen
+printf 'FROM jobfinder:ci\nRUN rm /app/public/index.php\n' | docker build -q -t "$IMAGE:kaputt" - >/dev/null
+docker push -q "$IMAGE:kaputt" >/dev/null
+echo '   kaputt gebaut und gepusht'
 # Nur noch in der Registry: deploy.sh muss sie ziehen
-docker rmi "$IMAGE:neu" "$IMAGE:alt" >/dev/null
+docker rmi "$IMAGE:neu" "$IMAGE:alt" "$IMAGE:kaputt" >/dev/null
 
 echo '── Server wie nach bin/wizard-server.sh, erster Start mit alt'
 cp "$PROJEKT/compose.prod.yaml" "$PROJEKT/bin/deploy.sh" "$SERVER/"
@@ -164,9 +259,27 @@ woechentlich=$(compose exec -T app ls -1 /backups | grep '^jobfinder-')
 pruefe "ein wöchentliches Backup liegt vor" test -n "$woechentlich"
 pruefe "das wöchentliche Backup hat keine Sessions" ohne_sessions "$woechentlich"
 
-echo '── Deploy von neu'
-deploy neu
+echo '── Deploy von neu, ohne Unterbrechung'
+ereignisse_start
+anfragen_start
+# Hinter der Pipe läuft deploy in einer Subshell: Zeitstempel hier setzen
+deploy neu 2>&1 | tee "$SERVER/deploy.log"
+ende_letzter_deploy=$(date +%s)
+anfragen_ende
+ereignisse_ende
 pruefe "app, worker und scheduler laufen mit neu" laeuft_mit neu
+pruefe "während des Deployments ist keine Anfrage gescheitert" keine_anfrage_gescheitert 20
+pruefe "app: der neue Container startet, danach endet der alte" ereignisse app 'start die'
+pruefe "der neue app-Container wird erst nach dem Healthcheck in Caddy aktiv" bash -c '
+  healthcheck=$(grep -n "Healthcheck: .* liefert die Anmeldeseite" "$1" | cut -d: -f1)
+  aktiv=$(grep -n "Caddy leitet an " "$1" | cut -d: -f1)
+  beendet=$(grep -n " beendet, nachdem seine laufenden Anfragen fertig waren" "$1" | cut -d: -f1)
+  [[ -n "$healthcheck" && -n "$aktiv" && -n "$beendet" ]] && (( healthcheck < aktiv && aktiv < beendet ))
+' _ "$SERVER/deploy.log"
+pruefe "worker läuft nie doppelt: der alte endet, danach startet der neue" ereignisse worker 'die start'
+pruefe "scheduler läuft nie doppelt: der alte endet, danach startet der neue" ereignisse scheduler 'die start'
+pruefe "genau ein app-Container bleibt" ein_app_container
+pruefe "Caddy leitet wieder an den Dienst app" caddy_im_normalzustand
 pruefe "Tag steht genau einmal in .env.local" tag_in_env neu
 pruefe ".env.local behält die Rechte 600" test "$(stat -c %a "$SERVER/.env.local")" = 600
 pruefe "app meldet den Commit von neu" commit_im_app "$COMMIT_NEU"
@@ -188,11 +301,21 @@ pruefe "zwei Dumps" test "$(dumps | wc -l)" = 2
 
 echo '── Nur die letzten 3 Dumps bleiben'
 aeltester=$(dumps | tail -n 1)
+# Rest eines hart abgebrochenen Deployments: ein zweiter app-Container läuft noch
+compose up -d --no-deps --no-recreate --scale app=2 app
+pruefe "zwei app-Container laufen" test "$(compose ps -q --status running app | wc -l)" = 2
 deploy neu
-deploy neu
+pruefe "läuft mit neu, der überzählige app-Container ist weg" laeuft_mit neu
+pruefe "genau ein app-Container bleibt" ein_app_container
+# Wartungsfenster (Konzept § 4.10): app, worker und scheduler stehen, das Deployment startet sie
+compose stop app worker scheduler
+deploy neu 2>&1 | tee "$SERVER/deploy.log"
+ende_letzter_deploy=$(date +%s)
+pruefe "ohne laufende app startet das Deployment sie ohne Wechsel" grep -q 'kein Wechsel ohne Unterbrechung' "$SERVER/deploy.log"
 pruefe "drei Dumps" test "$(dumps | wc -l)" = 3
 pruefe "der älteste ist weg" bash -c '! grep -qx "$1" <<<"$2"' _ "$aeltester" "$(dumps)"
 pruefe "läuft mit neu" laeuft_mit neu
+pruefe "genau ein app-Container bleibt" ein_app_container
 
 echo '── Ein Fehler bricht ab, der Stand bleibt'
 # Das Image zieht deploy.sh während des Dumps im Hintergrund; den Fehler meldet trotzdem Schritt 2
@@ -204,7 +327,7 @@ fi
 # deploy lief in einer Subshell und hat im Schritt 1 einen Dump geschrieben: Zeitstempel hier setzen
 ende_letzter_deploy=$(date +%s)
 printf '%s\n' "$ausgabe"
-pruefe "Abbruch im Schritt 2 (Image ziehen)" grep -q 'abgebrochen im Schritt „2/5 Image ziehen“' <<<"$ausgabe"
+pruefe "Abbruch im Schritt 2 (Image ziehen)" grep -q 'abgebrochen im Schritt „2/6 Image ziehen“' <<<"$ausgabe"
 pruefe "läuft weiter mit neu" laeuft_mit neu
 pruefe "Tag neu bleibt in .env.local" tag_in_env neu
 if "$SERVER/deploy.sh" 'neu; true'; then
@@ -212,6 +335,28 @@ if "$SERVER/deploy.sh" 'neu; true'; then
   exit 1
 fi
 pruefe "ohne Tag zeigt es die Hilfe (Exit 2)" bash -c '"$1" >/dev/null 2>&1; test $? = 2' _ "$SERVER/deploy.sh"
+
+echo '── Healthcheck des neuen app-Containers scheitert: der alte bleibt aktiv, Rollback'
+ids_vorher=$(container_ids)
+anfragen_start
+if ausgabe=$(DEPLOY_HEALTH_FRIST=10 deploy kaputt 2>&1); then
+  anfragen_ende
+  printf '%s\n' "$ausgabe"
+  echo 'FEHL deploy.sh endet ohne Fehler, obwohl die neue app die Anmeldeseite nicht liefert' >&2
+  exit 1
+fi
+anfragen_ende
+ende_letzter_deploy=$(date +%s)
+printf '%s\n' "$ausgabe"
+pruefe "der Healthcheck ist gescheitert" grep -q 'Healthcheck gescheitert' <<<"$ausgabe"
+pruefe "Abbruch im Schritt 4 (app wechseln)" grep -q 'abgebrochen im Schritt „4/6 app wechseln“' <<<"$ausgabe"
+pruefe "deploy.sh meldet den Rollback" grep -q 'Rollback: Der bisherige app-Container .* bleibt aktiv' <<<"$ausgabe"
+pruefe "läuft weiter mit neu" laeuft_mit neu
+pruefe "app, worker und scheduler sind dieselben Container wie vorher" test "$(container_ids)" = "$ids_vorher"
+pruefe "der gescheiterte app-Container ist entfernt" ein_app_container
+pruefe "Tag neu bleibt in .env.local" tag_in_env neu
+pruefe "währenddessen ist keine Anfrage gescheitert" keine_anfrage_gescheitert 20
+pruefe "Caddy leitet wieder an den Dienst app" caddy_im_normalzustand
 
 echo '── Rollback mit Datenbank (README, Abschnitt Deployment)'
 sql "UPDATE einstellung SET wert = 'vor-deploy' WHERE schluessel = 'ci_deploy'"

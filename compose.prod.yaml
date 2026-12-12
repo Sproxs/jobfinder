@@ -59,6 +59,11 @@ services:
       # Zusätzliche globale Caddy-Optionen, z. B. „local_certs“ für eine interne CA statt
       # Let's Encrypt (CI-Smoke-Test) oder „email du@example.org“ für Hinweise von Let's Encrypt
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    labels:
+      # Compose erstellt caddy nicht neu, wenn sich nur der Inhalt des Caddyfiles (configs unten)
+      # ändert. Bei jeder Änderung am Caddyfile diese Zahl erhöhen: bin/deploy.sh ersetzt caddy
+      # dann beim nächsten Deployment (kurze Unterbrechung, nur bei solchen Änderungen).
+      jobfinder.caddyfile: "2"
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile
@@ -116,7 +121,14 @@ services:
       - backups:/backups
 
 configs:
-  # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)
+  # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt).
+  # Ändert sich hier etwas: Label jobfinder.caddyfile am Dienst caddy erhöhen.
+  #
+  # Upstream: Im Normalzustand „app:80“, der Name des Dienstes. Während eines Deployments laufen
+  # kurz zwei app-Container; bin/deploy.sh legt Caddy dann mit „caddy reload“ und
+  # JOBFINDER_APP_UPSTREAM auf die Namen der Container fest (#153). lb_policy first: Alle neuen
+  # Anfragen gehen an den ersten genannten; der zweite steht nur noch da, bis seine laufenden
+  # Anfragen fertig sind. Startet Caddy neu, gilt wieder „app:80“.
   caddyfile:
     content: |
       {
@@ -125,7 +137,9 @@ configs:
 
       {$$JOBFINDER_DOMAIN} {
       	encode zstd gzip
-      	reverse_proxy app:80
+      	reverse_proxy {$$JOBFINDER_APP_UPSTREAM:app:80} {
+      		lb_policy first
+      	}
       }
 
 volumes:
