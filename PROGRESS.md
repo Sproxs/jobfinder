@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 12.12.2026. Diese Datei enthält nur, was nirgends sonst steht: den Betrieb, bekannte Lücken und offene Fragen. Was erledigt ist, zeigen die GitHub-Meilensteine, die geschlossenen Issues und die gemergten PRs; kleine Entscheidungen stehen in den PRs unter „Entscheidungen“. Der Stand bis zum 11.12.2026 samt „Erledigt“ und „Abweichungen vom Konzept“ liegt in `docs/archiv/progress-bis-2026-12-11.md` und wird nicht mehr gepflegt.
+Stand: 12.12.2026. Diese Datei enthält nur, was nirgends sonst steht: den Betrieb, bekannte Lücken und offene Fragen. Was erledigt ist, zeigen die GitHub-Meilensteine, die geschlossenen Issues und die gemergten PRs; kleine Entscheidungen stehen in den PRs unter „Entscheidungen“. Der Stand bis vor #156 (12.12.2026) samt „Erledigt“ und „Abweichungen vom Konzept“ liegt in `docs/archiv/progress-bis-2026-12-11.md` und wird nicht mehr gepflegt.
 
 ## Betrieb
 

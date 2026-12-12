@@ -9,7 +9,7 @@ Symfony 7.4 (LTS) · PostgreSQL · Docker Compose · Twig + Symfony UX/Turbo. De
 - `docs/adr/`: Grundsatzentscheidungen. Lesen, bevor du an Filtern, Sichtung oder Bewertung arbeitest.
 - `docs/quellen.md`: Felder, Limits und Eigenheiten der Quellen. Lesen, bevor du an einem Quellen-Adapter arbeitest.
 - `PROGRESS.md`: was nirgends sonst steht: Betrieb, bekannte Lücken, offene Fragen.
-- `docs/archiv/progress-bis-2026-12-11.md`: alter Inhalt von `PROGRESS.md` bis 11.12.2026 (Erledigt, Abweichungen vom Konzept), nicht mehr gepflegt. Nur bei Bedarf lesen, etwa um eine frühere Entscheidung nachzuschlagen; nicht beim Sitzungsstart.
+- `docs/archiv/progress-bis-2026-12-11.md`: alter Inhalt von `PROGRESS.md` bis vor #156, Stand 12.12.2026 (Erledigt, Abweichungen vom Konzept), nicht mehr gepflegt. Nur bei Bedarf lesen, etwa um eine frühere Entscheidung nachzuschlagen; nicht beim Sitzungsstart.
 - **GitHub Issues**: die Tickets. Ein Ticket = eine Sitzung = ein PR.
 - **Draft-PRs** mit Abschnitt „Übergabe“: angefangene Tickets aus früheren Sitzungen.
 
