@@ -1,0 +1,135 @@
+# Produktion: fertiges Image aus der GitHub Container Registry, davor Caddy für HTTPS.
+# Alle Werte und Secrets stehen in .env.local neben dieser Datei (README, Abschnitt „Produktion“).
+# Aufruf immer mit beiden Dateien, z. B.:
+#   export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
+#   docker compose up -d
+# COMPOSE_ENV_FILES (oder --env-file) liefert die Werte für ${…} in dieser Datei,
+# env_file reicht sie an app, worker und scheduler weiter.
+
+name: jobfinder
+
+# Docker-Logs rotieren: höchstens 3 Dateien à 10 MB pro Container
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# Gemeinsame Einstellungen für app, worker und scheduler: dasselbe Image, keine eingebundenen Dateien
+x-app: &app
+  <<: *logging
+  image: ${JOBFINDER_IMAGE:-ghcr.io/sproxs/jobfinder}:${JOBFINDER_IMAGE_TAG:-main}
+  restart: unless-stopped
+  # docker-init (tini) als PID 1 reicht das Stoppsignal weiter. Ohne Handler beendet es einen
+  # Prozess dann sofort, statt dass PID 1 es ignoriert und docker stop 10 s wartet (#131).
+  init: true
+  env_file:
+    - path: .env.local
+      required: true
+  environment:
+    # Aus den Werten in .env.local zusammengesetzt; ein DATABASE_URL in .env.local gilt nicht.
+    # Das Passwort steht unverändert in der URL, deshalb nur Zeichen ohne Sonderbedeutung
+    # (z. B. aus: openssl rand -hex 32).
+    DATABASE_URL: postgresql://${POSTGRES_USER:-jobfinder}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env.local}@db:5432/${POSTGRES_DB:-jobfinder}?serverVersion=18&charset=utf8
+    # Für absolute URLs außerhalb von Anfragen (Konsole, Mails)
+    DEFAULT_URI: https://${JOBFINDER_DOMAIN:?JOBFINDER_DOMAIN fehlt in .env.local}
+    # Caddy erreicht app über das Docker-Netz; nur diese privaten Netze dürfen X-Forwarded-* setzen.
+    # app veröffentlicht keinen Port, von außen kommt also niemand direkt an.
+    TRUSTED_PROXIES: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    # Laufender Image-Tag für die Statusseite; bin/deploy.sh schreibt ihn in .env.local
+    JOBFINDER_IMAGE_TAG: ${JOBFINDER_IMAGE_TAG:-main}
+  volumes:
+    # Datenbank-Backups (app:backup, wöchentlich über den Scheduler)
+    - backups:/backups
+
+services:
+  # Holt und erneuert das Zertifikat (Let's Encrypt) für JOBFINDER_DOMAIN und leitet an app weiter.
+  # Einziger Dienst mit veröffentlichten Ports.
+  caddy:
+    <<: *logging
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      JOBFINDER_DOMAIN: ${JOBFINDER_DOMAIN:?JOBFINDER_DOMAIN fehlt in .env.local}
+      # Zusätzliche globale Caddy-Optionen, z. B. „local_certs“ für eine interne CA statt
+      # Let's Encrypt (CI-Smoke-Test) oder „email du@example.org“ für Hinweise von Let's Encrypt
+      CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      # Zertifikate und Schlüssel; geht es verloren, holt Caddy neue (Let's-Encrypt-Limits beachten)
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  app:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Verarbeitet die Messages im Transport async (Pipeline-Schritte, Heartbeat)
+  worker:
+    <<: *app
+    command: ["jobfinder-consume", "async"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Arbeitet den Zeitplan ab (src/Schedule.php) und reicht fällige Aufgaben an den Worker weiter
+  scheduler:
+    <<: *app
+    command: ["jobfinder-consume", "scheduler_default"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    <<: *logging
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-jobfinder}
+      POSTGRES_USER: ${POSTGRES_USER:-jobfinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env.local}
+    healthcheck:
+      # Über TCP statt über den Socket: Der Server, den das Postgres-Image während der Initialisierung
+      # kurz startet, hört nur auf dem Socket. Sonst meldet die häufige Prüfung beim Start zu früh „healthy“.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "${POSTGRES_DB:-jobfinder}", "-U", "${POSTGRES_USER:-jobfinder}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+      # Während start_period jede Sekunde prüfen: gesund nach etwa 1 s statt nach bis zu 5 s, z. B. nach
+      # einem Neustart des Servers (PO-Entscheidung vom 11.12.2026, #131). Braucht Docker Engine 25.
+      start_interval: 1s
+    volumes:
+      - db_data:/var/lib/postgresql
+      # Für den Dump vor jedem Deploy (bin/deploy.sh): pg_dump in der Version des Servers
+      - backups:/backups
+
+configs:
+  # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)
+  caddyfile:
+    content: |
+      {
+      	{$$CADDY_GLOBAL_OPTIONS}
+      }
+
+      {$$JOBFINDER_DOMAIN} {
+      	encode zstd gzip
+      	reverse_proxy app:80
+      }
+
+volumes:
+  db_data:
+  backups:
+  caddy_data:
+  caddy_config:

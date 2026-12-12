@@ -699,8 +699,10 @@ jobs:
           cache-from: type=gha,scope=prod
 
       - name: bin/deploy.sh durchspielen
-        # Wie auf dem Server, nur ohne SSH: erster Start, Deploy, Rollback ohne und mit Datenbank,
-        # die letzten 3 Dumps, Abbruch bei einem Fehler (.github/ci/deploy-test.sh)
+        # Wie auf dem Server, nur ohne SSH: erster Start, Deploy ohne Unterbrechung (Anfragen in einer
+        # Schleife, keine scheitert; worker und scheduler nie doppelt), Rollback bei gescheitertem
+        # Healthcheck, Rollback ohne und mit Datenbank, die letzten 3 Dumps, Abbruch bei einem Fehler
+        # (.github/ci/deploy-test.sh)
         run: .github/ci/deploy-test.sh
 
   publish:

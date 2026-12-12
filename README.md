@@ -369,8 +369,22 @@ Nach jedem Merge auf `main` rollt der Workflow „Deployment“ (`.github/workfl
 1. Dump der Datenbank nach `/backups/vor-deploy-<Datum>-<Uhrzeit>.dump` (Volume `backups`, erstellt im Container `db`). Die letzten 3 bleiben. Die wöchentlichen Backups (`jobfinder-*.dump`), ihr Aufräumen und der Drive-Spiegel sehen diese Dateien nicht.
 2. Image `<JOBFINDER_IMAGE>:<tag>` ziehen; es lädt schon während des Dumps im Hintergrund, ein Fehler bricht trotzdem erst hier ab
 3. Migrations mit dem neuen Image (`compose run`), während der alte Stand noch läuft. Scheitert eine, bleibt alles beim alten
-4. `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, `app`, `worker` und `scheduler` neu starten und prüfen, dass sie mit dem neuen Image laufen
-5. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen, alle 0,5 s, höchstens 3 Minuten lang
+4. `app` ohne Unterbrechung wechseln: Caddy auf den laufenden `app`-Container festlegen, einen zweiten mit dem neuen Image starten, seinen Healthcheck abwarten (er liefert die Anmeldeseite selbst aus; alle 0,5 s, höchstens 3 Minuten), Caddy auf den neuen umschalten und die Anmeldeseite über Caddy prüfen, `JOBFINDER_IMAGE_TAG=<tag>` in `.env.local` schreiben, die Anfragen am alten zu Ende laufen lassen (höchstens 60 s) und ihn beenden. Scheitert der Healthcheck oder die Prüfung über Caddy, bleibt der alte Container aktiv, der neue wird entfernt, und das Skript bricht ab (Rollback); `worker` und `scheduler` laufen dann unverändert weiter
+5. `worker` und `scheduler` stoppen, erst danach mit dem neuen Image starten (nie zwei gleichzeitig), und prüfen, dass `app`, `worker` und `scheduler` je einmal mit dem neuen Image laufen
+6. `https://<JOBFINDER_DOMAIN>/anmelden` über `127.0.0.1` abrufen, alle 0,5 s, höchstens 3 Minuten lang
+
+Die Seite bleibt während des Deployments erreichbar (#153, ADR 0004). Zwei Ausnahmen: Ändert sich das Caddyfile in `compose.prod.yaml` (dann das Label `jobfinder.caddyfile` am Dienst `caddy` erhöhen), ersetzt Schritt 4 den Container `caddy`, und die Seite ist kurz weg. Und läuft beim Deployment kein `app`-Container, startet Schritt 4 ihn ohne Wechsel.
+
+**Migrationen** müssen mit der alten und der neuen Version des Codes funktionieren, denn Schritt 3 läuft, während der alte Stand noch arbeitet (Regel und Beispiele: Konzept § 4.10, „Migrationen“). Was das nicht kann, wird auf mehrere Deployments verteilt (erst erweitern, später aufräumen). Geht auch das nicht, braucht das Deployment ein Wartungsfenster mit Unterbrechung: vor dem Merge des PRs auf dem Server
+
+```bash
+ssh deploy@<server>
+cd /opt/jobfinder
+export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
+docker compose stop app worker scheduler
+```
+
+und danach mergen. Das Deployment migriert dann ohne laufenden alten Stand und startet `app`, `worker` und `scheduler` mit dem neuen Image.
 
 Die Statusseite zeigt unter „Version“ den laufenden Image-Tag und den Commit, aus dem das Image gebaut wurde (mit Link).
 
@@ -412,7 +426,7 @@ docker compose exec -u www-data app bin/console app:backup:wiederherstellen vor-
 
 Weil jedes Deployment (auch das Rollback) einen neuen Dump schreibt und nur 3 bleiben, vorher eine Kopie ziehen. Das Wiederherstellen entfernt auch die Tabellen, die eine Migration des fehlerhaften Deployments angelegt hat, denn sie stehen nicht im Dump (Abschnitt „Backups“). `deploy.sh` migriert danach mit dem älteren Image; das Schema aus dem Dump passt zu ihm.
 
-Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start, Deploy, beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag (`.github/ci/deploy-test.sh`).
+Die CI spielt `deploy.sh` bei jedem PR durch, mit einer lokalen Registry und Caddy mit interner CA statt SSH und Let's Encrypt: erster Start, Deploy, beide Rollbacks, die letzten 3 Dumps und den Abbruch bei einem unbekannten Tag (`.github/ci/deploy-test.sh`). Zum Deployment ohne Unterbrechung prüft sie: Während eines Deployments schickt eine Schleife fortlaufend Anfragen an die Anmeldeseite, keine scheitert; der neue `app`-Container startet, bevor der alte endet, und `worker` und `scheduler` enden, bevor ihre Nachfolger starten (Ereignisse von Docker); ein Image, dessen `app` die Anmeldeseite nicht liefert, lässt den alten Container aktiv und bricht mit Rollback ab; ein überzähliger `app`-Container und ein Deployment ohne laufende `app` gehen gut aus.
 
 ## Prüfen
 
