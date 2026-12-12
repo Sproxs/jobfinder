@@ -110,12 +110,34 @@ final class BewertungseingabeTest extends TestCase
         $jobsuchender = new Jobsuchender('a@example.org', new \DateTimeImmutable());
         $stelle = $this->stelle();
         new Anzeige($stelle, 'ba', 'ZWEITE-ANZEIGE', new \DateTimeImmutable());
-        new Anzeige($stelle, 'manuell', 'M-1', new \DateTimeImmutable());
+        new Anzeige($stelle, 'manuell', 'M-1', new \DateTimeImmutable(), $jobsuchender);
         new Anzeige($stelle, 'arbeitnow', 'A-1', new \DateTimeImmutable());
 
         $eingabe = (new Bewertungseingabe())->fuer($this->profil($jobsuchender), $stelle);
 
         self::assertStringContainsString('<quellen>Bundesagentur für Arbeit; manuell erfasst; arbeitnow</quellen>', $eingabe);
+    }
+
+    public function testManuelleAnzeigenAndererKommenNichtInDieEingabe(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable());
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable());
+        $stelle = new Stelle('Muster GmbH', 'PHP-Entwickler', new \DateTimeImmutable());
+        new Anzeige($stelle, 'ba', 'BA-1', new \DateTimeImmutable());
+        $manuell = new Anzeige($stelle, 'manuell', 'M-1', new \DateTimeImmutable(), $anna);
+        $manuell->eigeneAngabenSetzen('Muster', 'PHP-Entwickler', 'Nur für Anna: Symfony.');
+        $stelle->ortErgaenzen('Penzberg', '82377', 47.75, 11.37, $manuell);
+
+        $fuerAnna = (new Bewertungseingabe())->fuer($this->profil($anna), $stelle);
+        $fuerBen = (new Bewertungseingabe())->fuer($this->profil($ben), $stelle);
+
+        self::assertStringContainsString('<quellen>Bundesagentur für Arbeit; manuell erfasst</quellen>', $fuerAnna);
+        self::assertStringContainsString('<orte>Penzberg (82377)</orte>', $fuerAnna);
+        self::assertStringContainsString('Nur für Anna: Symfony.', $fuerAnna);
+        self::assertStringContainsString('<quellen>Bundesagentur für Arbeit</quellen>', $fuerBen);
+        self::assertStringContainsString('<orte>unbekannt</orte>', $fuerBen);
+        self::assertStringContainsString('(keine Beschreibung)', $fuerBen);
+        self::assertStringNotContainsString('Anna', $fuerBen);
     }
 
     private function profil(Jobsuchender $jobsuchender): Kandidatenprofil

@@ -54,7 +54,8 @@ final class DetailansichtController extends AbstractController
 
         return $this->render('detailansicht/anzeigen.html.twig', [
             'sichtung' => $sichtung,
-            'stelle' => $stelle,
+            // Die Stelle, wie der Jobsuchende sie sieht: ohne manuelle Anzeigen anderer und deren Angaben (ADR 0007)
+            'stelle' => $sichtung->getStellenansicht(),
             'orte' => $this->entfernungsmessung->orteMitEntfernung($jobsuchender, $stelle),
             'bestandeneSuchprofile' => $this->bestandeneSuchprofile($sichtung, $jobsuchender),
             'verlauf' => array_reverse($sichtung->getVerlauf()),
@@ -90,7 +91,7 @@ final class DetailansichtController extends AbstractController
         }
 
         $this->wechsel->wechseln($sichtung, $nach, $verwerfgrund);
-        $this->addFlash('erfolg', \sprintf('„%s“ bei %s steht jetzt auf „%s“.', $sichtung->getStelle()->getTitel(), $sichtung->getStelle()->getFirma(), $nach->bezeichnung()));
+        $this->addFlash('erfolg', \sprintf('„%s“ bei %s steht jetzt auf „%s“.', $sichtung->getStellenansicht()->getTitel(), $sichtung->getStellenansicht()->getFirma(), $nach->bezeichnung()));
 
         return $this->zurueck($sichtung);
     }

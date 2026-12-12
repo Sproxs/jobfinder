@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+/**
+ * Eine Stelle, wie ein bestimmter Jobsuchender sie sieht (Glossar „Stelle“: „nur über Anzeigen, die er sehen darf,
+ * und nur mit deren Angaben“; Konzept § 4.4, ADR 0007, E6). Entsteht über Stelle::fuer() oder Stelle::fuerAlle()
+ * und ändert nichts. Sichten, Testlauf, Bewertung und alle Ansichten arbeiten mit ihr statt mit der Stelle.
+ */
+final readonly class Stellenansicht
+{
+    /**
+     * @param list<StellenOrt> $orte
+     * @param list<Anzeige>    $anzeigen
+     */
+    public function __construct(
+        private Stelle $stelle,
+        private string $firma,
+        private string $titel,
+        private ?string $beschreibung,
+        private array $orte,
+        private array $anzeigen,
+        private ?\DateTimeImmutable $nichtMehrAusgeschriebenSeit,
+    ) {
+    }
+
+    public function getStelle(): Stelle
+    {
+        return $this->stelle;
+    }
+
+    public function getId(): ?int
+    {
+        return $this->stelle->getId();
+    }
+
+    public function getFirma(): string
+    {
+        return $this->firma;
+    }
+
+    public function getTitel(): string
+    {
+        return $this->titel;
+    }
+
+    /**
+     * Dieselbe wie an der Stelle: Jede Anzeige der Stelle hat denselben Fingerprint, also dieselbe normalisierte Firma.
+     */
+    public function getFirmaNormalisiert(): string
+    {
+        return $this->stelle->getFirmaNormalisiert();
+    }
+
+    public function getBeschreibung(): ?string
+    {
+        return $this->beschreibung;
+    }
+
+    public function getBranche(): ?string
+    {
+        return $this->stelle->getBranche();
+    }
+
+    public function getArbeitsmodell(): Arbeitsmodell
+    {
+        return $this->stelle->getArbeitsmodell();
+    }
+
+    public function getGehaltMin(): ?int
+    {
+        return $this->stelle->getGehaltMin();
+    }
+
+    public function getGehaltMax(): ?int
+    {
+        return $this->stelle->getGehaltMax();
+    }
+
+    public function istGehaltHochgerechnet(): bool
+    {
+        return $this->stelle->istGehaltHochgerechnet();
+    }
+
+    public function istVermittlerstelle(): ?bool
+    {
+        return $this->stelle->istVermittlerstelle();
+    }
+
+    /**
+     * @return list<StellenOrt>
+     */
+    public function getOrte(): array
+    {
+        return $this->orte;
+    }
+
+    /**
+     * @return list<Anzeige>
+     */
+    public function getAnzeigen(): array
+    {
+        return $this->anzeigen;
+    }
+
+    /**
+     * Pro Quelle die zuletzt gesehene aktive Anzeige mit Link, in der Reihenfolge, in der die Quellen zur
+     * Stelle kamen (Links in Trefferliste und Sichtungen).
+     *
+     * @return list<Anzeige>
+     */
+    public function anzeigenZumVerlinken(): array
+    {
+        $proQuelle = [];
+        foreach ($this->anzeigen as $anzeige) {
+            if (!$anzeige->istAktiv() || null === $anzeige->getUrl()) {
+                continue;
+            }
+
+            $bisher = $proQuelle[$anzeige->getQuelle()] ?? null;
+            if (null === $bisher || $anzeige->getZuletztGesehen() > $bisher->getZuletztGesehen()) {
+                $proQuelle[$anzeige->getQuelle()] = $anzeige;
+            }
+        }
+
+        return array_values($proQuelle);
+    }
+
+    /**
+     * Seit wann die Stelle für den Jobsuchenden nicht mehr ausgeschrieben ist (Glossar): Keine Quelle liefert mehr
+     * eine Anzeige, die er sehen darf. null = noch ausgeschrieben.
+     */
+    public function getNichtMehrAusgeschriebenSeit(): ?\DateTimeImmutable
+    {
+        return $this->nichtMehrAusgeschriebenSeit;
+    }
+
+    public function istAusgeschrieben(): bool
+    {
+        return null === $this->nichtMehrAusgeschriebenSeit;
+    }
+}

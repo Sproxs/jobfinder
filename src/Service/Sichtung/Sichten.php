@@ -36,22 +36,25 @@ final class Sichten
     }
 
     /**
-     * Neues Sichten für einen Jobsuchenden: alle noch ausgeschriebenen Stellen plus alle seine Treffer ab
-     * „Interessant“. Speichert portionsweise und leert dabei den EntityManager; vorher geladene Entitäten
+     * Neues Sichten für einen Jobsuchenden: alle Stellen, die für ihn noch ausgeschrieben sind, plus alle seine
+     * Treffer ab „Interessant“. Stellen, deren aktive Anzeigen alle manuelle Anzeigen anderer sind, gehören für ihn
+     * nicht dazu (Konzept § 4.5, B4). Speichert portionsweise und leert dabei den EntityManager; vorher geladene Entitäten
      * sind danach nicht mehr verwaltet.
      */
     public function alleSichten(Jobsuchender $jobsuchender): Sichtenbilanz
     {
         $jobsuchenderId = $jobsuchender->getId() ?? throw new \LogicException('Nur gespeicherte Jobsuchende können sichten.');
         $bilanz = new Sichtenbilanz();
-        $this->portionsweiseSichten($jobsuchenderId, $this->stelleRepository->idsZumNeuenSichten($jobsuchender), $bilanz, $this->clock->now());
+        $this->portionsweiseSichten($jobsuchenderId, $this->stelleRepository->idsZumNeuenSichten($jobsuchender), $bilanz, $this->clock->now(), false);
 
         return $bilanz;
     }
 
     /**
      * Sichten nach dem Zuordnen (Konzept § 3): diese Stellen für alle Jobsuchenden mit mindestens einem aktiven
-     * Suchprofil, nach den Regeln beim neuen Sichten. Unbekannte Stellen-IDs werden übersprungen. Mehrfach
+     * Suchprofil, nach den Regeln beim neuen Sichten. Unbekannte Stellen-IDs werden übersprungen, ebenso Stellen, die
+     * für den Jobsuchenden nicht mehr ausgeschrieben sind, etwa weil ihre aktiven Anzeigen alle manuelle Anzeigen
+     * anderer sind: Sie bekommen keine neue Sichtung, und eine bestehende bleibt, wie sie ist (§ 4.5, B4). Mehrfach
      * aufgerufen ändert sich nichts mehr: Die Sichtung wird neu berechnet, nicht neu angelegt. Speichert
      * portionsweise und leert dabei den EntityManager.
      *
@@ -67,7 +70,7 @@ final class Sichten
 
         $am = $this->clock->now();
         foreach ($this->suchprofilRepository->jobsuchendeMitAktivemSuchprofil() as $jobsuchenderId) {
-            $this->portionsweiseSichten($jobsuchenderId, $stellenIds, $bilanz, $am);
+            $this->portionsweiseSichten($jobsuchenderId, $stellenIds, $bilanz, $am, true);
         }
 
         return $bilanz;
@@ -76,7 +79,8 @@ final class Sichten
     /**
      * Eine Stelle für einen Jobsuchenden sichten, auch ohne aktives Suchprofil, nach den Regeln beim neuen Sichten;
      * die Sichtung wird angelegt oder neu berechnet und gespeichert. Anders als die übrigen Methoden leert sie den
-     * EntityManager nicht. Für eine Stelle, die der Jobsuchende selbst hinzufügt (Konzept § 4.3 „Manuell“).
+     * EntityManager nicht. Für eine Stelle, die der Jobsuchende selbst hinzufügt (Konzept § 4.3 „Manuell“); ob sie
+     * für ihn ausgeschrieben ist, prüft die Methode nicht.
      */
     public function stelleSichtenFuer(Jobsuchender $jobsuchender, Stelle $stelle): Sichtung
     {
@@ -101,8 +105,9 @@ final class Sichten
 
     /**
      * @param list<int> $stellenIds
+     * @param bool      $nurAusgeschriebene Stellen überspringen, die für den Jobsuchenden nicht mehr ausgeschrieben sind
      */
-    private function portionsweiseSichten(int $jobsuchenderId, array $stellenIds, Sichtenbilanz $bilanz, \DateTimeImmutable $am): void
+    private function portionsweiseSichten(int $jobsuchenderId, array $stellenIds, Sichtenbilanz $bilanz, \DateTimeImmutable $am, bool $nurAusgeschriebene): void
     {
         foreach (array_chunk($stellenIds, self::PORTION) as $portion) {
             $jobsuchender = $this->entityManager->find(Jobsuchender::class, $jobsuchenderId)
@@ -110,10 +115,13 @@ final class Sichten
             $suchprofile = $this->suchprofilRepository->aktiveVon($jobsuchender);
             $vorhandene = $this->sichtungRepository->vonJobsuchendemZuStellen($jobsuchender, $portion);
 
-            /** @var list<Stelle> $stellen */
-            $stellen = $this->stelleRepository->findBy(['id' => $portion], ['id' => 'ASC']);
+            $stellen = $this->stelleRepository->mitOrtenUndAnzeigen($portion);
             $neueTreffer = [];
             foreach ($stellen as $stelle) {
+                if ($nurAusgeschriebene && !$stelle->fuer($jobsuchender)->istAusgeschrieben()) {
+                    continue;
+                }
+
                 $sichtung = $vorhandene[(int) $stelle->getId()] ?? null;
                 if (null === $sichtung) {
                     $sichtung = new Sichtung($jobsuchender, $stelle, $am);

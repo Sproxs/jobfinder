@@ -12,6 +12,7 @@ use App\Entity\Kandidatenprofil;
 use App\Entity\RemoteModus;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 use App\Entity\StellenOrt;
 use App\Entity\Suchprofil;
 use App\Message\StellenSichten;
@@ -78,6 +79,8 @@ final class StelleHinzufuegenTest extends KernelTestCase
         self::assertCount(1, $stellen);
         $stelle = $stellen[0];
         self::assertSame($sichtung->getStelle()->getId(), $stelle->getId());
+        // Die Stelle, wie Anna sie sieht; die Anzeige ist privat (ADR 0007, E6)
+        $stelle = $stelle->fuer($anna);
         self::assertSame('Muster GmbH', $stelle->getFirma());
         self::assertSame('PHP-Entwickler (m/w/d)', $stelle->getTitel());
         self::assertSame("## Aufgaben\n\nSymfony.", $stelle->getBeschreibung());
@@ -99,7 +102,7 @@ final class StelleHinzufuegenTest extends KernelTestCase
         $sichtung = $this->hinzufuegen($anna, $this->angaben(orte: ['82377 Penzberg', 'München']));
 
         self::assertSame(['82377 Penzberg', 'München'], $this->geocoder->anfragen);
-        $orte = $this->orte($sichtung->getStelle());
+        $orte = $this->orte($sichtung->getStellenansicht());
         self::assertSame([['Penzberg', '82377', 47.7529, 11.3766], ['München', null, 47.7529, 11.3766]], $orte);
     }
 
@@ -110,7 +113,7 @@ final class StelleHinzufuegenTest extends KernelTestCase
 
         $sichtung = $this->hinzufuegen($anna, $this->angaben(orte: ['Xyzzy']));
 
-        self::assertSame([['Xyzzy', null, null, null]], $this->orte($sichtung->getStelle()));
+        self::assertSame([['Xyzzy', null, null, null]], $this->orte($sichtung->getStellenansicht()));
     }
 
     public function testZweiAnzeigenDesselbenJobsuchendenSindZweiAnzeigen(): void
@@ -146,8 +149,12 @@ final class StelleHinzufuegenTest extends KernelTestCase
         self::assertSame('Muster GmbH', $stelle->getFirma(), 'Firma und Titel der Stelle bleiben');
         self::assertSame('PHP-Entwickler (m/w/d)', $stelle->getTitel());
         self::assertSame('Beschreibung der BA', $stelle->getBeschreibung(), 'eine bekannte Beschreibung bleibt');
-        self::assertSame(['ba', 'manuell'], array_map(static fn (Anzeige $a): string => $a->getQuelle(), $stelle->getAnzeigen()));
-        self::assertSame(['Penzberg', 'München'], array_map(static fn (array $o): string => $o[0], $this->orte($stelle)), 'Ort ergänzt');
+        self::assertSame(['ba'], array_map(static fn (Anzeige $a): string => $a->getQuelle(), $stelle->getAnzeigen()), 'für alle gilt nur die BA-Anzeige');
+        $fuerAnna = $stelle->fuer($anna);
+        self::assertSame('Muster GmbH', $fuerAnna->getFirma());
+        self::assertSame('Beschreibung der BA', $fuerAnna->getBeschreibung());
+        self::assertSame(['ba', 'manuell'], array_map(static fn (Anzeige $a): string => $a->getQuelle(), $fuerAnna->getAnzeigen()));
+        self::assertSame(['Penzberg', 'München'], array_map(static fn (array $o): string => $o[0], $this->orte($fuerAnna)), 'Ort für Anna ergänzt');
     }
 
     public function testDieSichtungWirdDauerhaftTrefferBeiNeu(): void
@@ -259,6 +266,8 @@ final class StelleHinzufuegenTest extends KernelTestCase
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
         $ben = $this->jobsuchendenAnlegen('ben@example.org');
         $this->suchprofilAnlegen($ben, 'Java');
+        // Andere sichten die Stelle nur, weil sie auch eine Anzeige einer anderen Quelle hat (ADR 0007, E6)
+        $this->baStelleAnlegen();
 
         $sichtung = $this->hinzufuegen($anna, $this->angaben());
         // Das Sichten nach dem Zuordnen im Worker
@@ -306,7 +315,7 @@ final class StelleHinzufuegenTest extends KernelTestCase
             $container->get(Sichten::class),
             $container->get(ManuellAufnehmen::class),
             $container->get(MessageBusInterface::class),
-        ))->hinzufuegen($jobsuchender, $angaben);
+        ))->hinzufuegen($this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? $jobsuchender, $angaben);
     }
 
     /**
@@ -347,7 +356,7 @@ final class StelleHinzufuegenTest extends KernelTestCase
     /**
      * @return list<array{string, ?string, ?float, ?float}>
      */
-    private function orte(Stelle $stelle): array
+    private function orte(Stellenansicht $stelle): array
     {
         return array_map(
             static fn (StellenOrt $ort): array => [$ort->getLabel(), $ort->getPlz(), $ort->getLat(), $ort->getLon()],

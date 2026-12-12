@@ -12,6 +12,9 @@ use App\Entity\StellenOrt;
  * Entfernung (Glossar): Luftlinie vom Wohnort zum nächstgelegenen Ort der Stelle, der Koordinaten hat.
  * Gerechnet wird auf der Kugel (Haversine, mittlerer Erdradius 6371 km) und kaufmännisch auf ganze km
  * gerundet, wie der Umkreis eines Suchprofils.
+ *
+ * Gemessen wird zu den Orten, die der Jobsuchende sieht (Stelle::fuer()): Orte aus manuellen Anzeigen anderer
+ * zählen für ihn nicht (Konzept § 4.5, ADR 0007).
  */
 final class Entfernungsmessung
 {
@@ -25,7 +28,7 @@ final class Entfernungsmessung
         $stelleHatKoordinaten = false;
         $kuerzeste = null;
 
-        foreach ($stelle->getOrte() as $ort) {
+        foreach ($stelle->fuer($jobsuchender)->getOrte() as $ort) {
             $lat = $ort->getLat();
             $lon = $ort->getLon();
             if (null === $lat || null === $lon) {
@@ -48,7 +51,7 @@ final class Entfernungsmessung
      */
     public function naechsterOrt(Jobsuchender $jobsuchender, Stelle $stelle): ?StellenOrt
     {
-        $orte = $stelle->getOrte();
+        $orte = $stelle->fuer($jobsuchender)->getOrte();
         $wohnortLat = $jobsuchender->getWohnortLat();
         $wohnortLon = $jobsuchender->getWohnortLon();
         $naechster = null;
@@ -87,7 +90,7 @@ final class Entfernungsmessung
         $mitEntfernung = [];
         $ohneEntfernung = [];
 
-        foreach ($stelle->getOrte() as $ort) {
+        foreach ($stelle->fuer($jobsuchender)->getOrte() as $ort) {
             $lat = $ort->getLat();
             $lon = $ort->getLon();
             if (null === $wohnortLat || null === $wohnortLon || null === $lat || null === $lon) {
