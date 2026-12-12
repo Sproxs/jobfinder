@@ -44,28 +44,29 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
     }
 
     /**
-     * Calls und Tokens ab $seit je Zweck: ohne $jobsuchender die Summen aller Jobsuchenden (Statusseite), sonst nur
-     * die dieses Jobsuchenden (Übersicht zum eigenen Konto, ADR 0007, E4).
+     * Calls und Tokens ab $seit je Zweck und Modell, so wie das Modell an jedem Call protokolliert ist: ohne
+     * $jobsuchender die Summen aller Jobsuchenden (Statusseite), sonst nur die dieses Jobsuchenden (Übersicht zum
+     * eigenen Konto, ADR 0007, E4).
      *
-     * @return array<string, array{calls: int, inputTokens: int, outputTokens: int}> Schlüssel ist der Wert von LlmZweck
+     * @return array<string, array<string, array{calls: int, inputTokens: int, outputTokens: int}>> Wert von LlmZweck → Modell → Summen
      */
-    public function summenJeZweckSeit(\DateTimeImmutable $seit, ?Jobsuchender $jobsuchender = null): array
+    public function summenJeZweckUndModellSeit(\DateTimeImmutable $seit, ?Jobsuchender $jobsuchender = null): array
     {
         $abfrage = $this->createQueryBuilder('v')
-            ->select('v.zweck AS zweck', 'COUNT(v.id) AS calls', 'SUM(v.inputTokens) AS inputTokens', 'SUM(v.outputTokens) AS outputTokens')
+            ->select('v.zweck AS zweck', 'v.modell AS modell', 'COUNT(v.id) AS calls', 'SUM(v.inputTokens) AS inputTokens', 'SUM(v.outputTokens) AS outputTokens')
             ->where('v.am >= :seit')
             ->setParameter('seit', $seit)
-            ->groupBy('v.zweck');
+            ->groupBy('v.zweck', 'v.modell');
         if (null !== $jobsuchender) {
             $abfrage->andWhere('v.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender->getId());
         }
 
-        /** @var list<array{zweck: \App\Entity\LlmZweck, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
+        /** @var list<array{zweck: \App\Entity\LlmZweck, modell: string, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
         $zeilen = $abfrage->getQuery()->getArrayResult();
 
         $summen = [];
         foreach ($zeilen as $zeile) {
-            $summen[$zeile['zweck']->value] = [
+            $summen[$zeile['zweck']->value][$zeile['modell']] = [
                 'calls' => (int) $zeile['calls'],
                 'inputTokens' => (int) $zeile['inputTokens'],
                 'outputTokens' => (int) $zeile['outputTokens'],

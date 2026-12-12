@@ -343,15 +343,15 @@ final class StatusControllerTest extends WebTestCase
 
     public function testZeigtDenVerbrauchAllerJobsuchendenAlsSummenOhneDenEigenen(): void
     {
-        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-sonnet-5-5'));
+        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-opus-5-5'));
         $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
         $this->apiKeyHinterlegen($admin);
         $admin->setTageslimit(2);
         $andere = $this->jobsuchendenAnlegen('andere@example.org');
-        // jetzt: 25.11.2026 10:00 in Berlin
-        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $admin);
-        $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $andere);
-        $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $admin);
+        // jetzt: 25.11.2026 10:00 in Berlin; LLM_MODELL hat in den 30 Tagen von Haiku auf Sonnet gewechselt
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $admin, modell: 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $andere, modell: 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $admin, modell: 'claude-sonnet-5-5');
         $this->llmCallAnlegen('2026-10-27 00:00:00', LlmZweck::Bewerten, 2000, 300, $andere);
         $this->llmCallAnlegen('2026-10-26 23:59:00', LlmZweck::Bewerten, 99999, 9999, $andere);
         $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15, $andere);
@@ -359,7 +359,10 @@ final class StatusControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/status');
 
-        self::assertSelectorTextContains('#llm .modell', 'claude-sonnet-5-5');
+        // Über der Tabelle steht die aktuelle Einstellung, in der Tabelle das Modell der Calls
+        self::assertSelectorTextContains('#llm .modell', 'Eingestelltes Modell');
+        self::assertSelectorTextContains('#llm .modell', 'claude-opus-5-5');
+        self::assertSelectorTextNotContains('#llm table', 'claude-opus-5-5');
         self::assertSelectorTextContains('#llm .alle-jobsuchenden', 'aller Jobsuchenden');
         // Das eigene Tageslimit (2, mit 1 Call heute) erscheint hier nicht mehr
         self::assertSelectorNotExists('#llm .limit');
@@ -368,14 +371,18 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorExists('#llm a[href="/einstellungen#konto"]');
 
         $zeilen = $crawler->filter('#llm tbody tr');
-        self::assertCount(2, $zeilen);
+        self::assertCount(3, $zeilen);
         self::assertSame(
-            ['Bewerten', '2', '9.000 / 1.100', '4', '14.000 / 1.800'],
+            ['Bewerten', 'claude-haiku-5-5', '0', '0 / 0', '1', '2.000 / 300'],
             $zeilen->eq(0)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
         self::assertSame(
-            ['Testanfrage', '0', '0 / 0', '1', '60 / 15'],
+            ['Bewerten', 'claude-sonnet-5-5', '2', '9.000 / 1.100', '3', '12.000 / 1.500'],
             $zeilen->eq(1)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['Testanfrage', 'claude-haiku-5-5', '0', '0 / 0', '1', '60 / 15'],
+            $zeilen->eq(2)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
         self::assertSame(
             ['2', '9.000 / 1.100', '5', '14.060 / 1.815'],
@@ -383,10 +390,10 @@ final class StatusControllerTest extends WebTestCase
         );
     }
 
-    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, bool $flush = true): void
+    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, bool $flush = true, string $modell = 'claude-haiku-5-5'): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, 'claude-haiku-5-5', $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
+        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, $modell, $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
         if ($flush) {
             $em->flush();
         }

@@ -54,7 +54,7 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
         self::assertSelectorTextContains('#konto-llm .nicht-eingerichtet', 'LLM nicht eingerichtet');
         self::assertSelectorTextContains('#konto-llm .nicht-eingerichtet', 'Kein API-Key hinterlegt');
         self::assertSelectorTextContains('#konto-llm .limit', 'Heute 0 von 300 Calls');
-        self::assertSelectorTextContains('#konto-llm .modell', 'claude-haiku-5-5');
+        self::assertSelectorNotExists('#konto-llm .modell');
         self::assertSelectorTextContains('#konto-llm', 'Keine LLM-Calls in den letzten 30 Tagen');
         self::assertSelectorTextContains('#konto-quellenlaeufe', 'Du hast kein aktives Suchprofil');
         self::assertSelectorNotExists('#konto table');
@@ -97,23 +97,25 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
         self::assertSelectorTextContains('#konto-llm .nicht-eingerichtet', 'neu eingeben');
     }
 
-    public function testZeigtNurDenEigenenVerbrauchJeZweckMitLimitUndModell(): void
+    public function testZeigtNurDenEigenenVerbrauchJeZweckUndModellMitLimit(): void
     {
-        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-sonnet-5-5'));
+        // Eingestellt ist inzwischen ein anderes Modell als das, mit dem die Calls stattfanden
+        self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-opus-5-5'));
         $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
         $this->apiKeyHinterlegen($jobsuchender);
         $jobsuchender->setTageslimit(40);
         $andere = $this->jobsuchendenAnlegen('andere@example.org');
         $this->apiKeyHinterlegen($andere);
-        // Eigene Calls: heute 2, in den letzten 30 Tagen 4 (der vom 26.10. liegt davor), dazu eine Testanfrage
-        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $jobsuchender);
-        $this->llmCallAnlegen('2026-10-27 00:00:00', LlmZweck::Bewerten, 2000, 300, $jobsuchender);
-        $this->llmCallAnlegen('2026-10-26 23:59:00', LlmZweck::Bewerten, 99999, 9999, $jobsuchender);
-        $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15, $jobsuchender);
-        // Calls der anderen: dürfen nirgends mitzählen
-        $this->llmCallAnlegen('2026-11-25 09:30:00', LlmZweck::Bewerten, 700000, 70000, $andere);
+        // Eigene Calls: heute 2, in den letzten 30 Tagen 4 (der vom 26.10. liegt davor), dazu eine Testanfrage.
+        // LLM_MODELL hat in den 30 Tagen gewechselt: Bewerten lief erst mit Haiku, dann mit Sonnet.
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $jobsuchender, 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-25 00:05:00', LlmZweck::Bewerten, 4000, 500, $jobsuchender, 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-24 23:55:00', LlmZweck::Bewerten, 3000, 400, $jobsuchender, 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-10-27 00:00:00', LlmZweck::Bewerten, 2000, 300, $jobsuchender, 'claude-haiku-5-5');
+        $this->llmCallAnlegen('2026-10-26 23:59:00', LlmZweck::Bewerten, 99999, 9999, $jobsuchender, 'claude-haiku-5-5');
+        $this->llmCallAnlegen('2026-11-20 12:00:00', LlmZweck::Probe, 60, 15, $jobsuchender, 'claude-haiku-5-5');
+        // Calls der anderen: dürfen nirgends mitzählen, auch ihr Modell erscheint nicht
+        $this->llmCallAnlegen('2026-11-25 09:30:00', LlmZweck::Bewerten, 700000, 70000, $andere, 'claude-fremd-1');
         $this->llmCallAnlegen('2026-11-25 09:31:00', LlmZweck::Vorausfuellen, 800000, 80000, $andere);
         $this->llmCallAnlegen('2026-11-10 09:31:00', LlmZweck::Probe, 900000, 90000, $andere);
         $this->client->loginUser($jobsuchender);
@@ -121,25 +123,35 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
         $crawler = $this->client->request('GET', '/einstellungen');
 
         self::assertSelectorTextContains('#konto-llm .api-key-zustand', 'API-Key: hinterlegt');
-        self::assertSelectorTextContains('#konto-llm .modell', 'claude-sonnet-5-5');
         self::assertSelectorTextContains('#konto-llm .limit', 'Heute 2 von 40 Calls');
         self::assertSelectorNotExists('#konto-llm .fehler');
 
-        $zeilen = $crawler->filter('#konto-llm tbody tr');
-        self::assertCount(2, $zeilen, 'Vorausfüllen hat nur die andere genutzt');
         self::assertSame(
-            ['Bewerten', '2', '9.000 / 1.100', '4', '14.000 / 1.800'],
+            ['Zweck', 'Modell', 'Calls heute', 'Tokens heute (Input / Output)', 'Calls 30 Tage', 'Tokens 30 Tage (Input / Output)'],
+            $crawler->filter('#konto-llm thead th')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        $zeilen = $crawler->filter('#konto-llm tbody tr');
+        self::assertCount(3, $zeilen, 'Je Zweck und Modell eine Zeile; Vorausfüllen hat nur die andere genutzt');
+        self::assertSame(
+            ['Bewerten', 'claude-haiku-5-5', '0', '0 / 0', '1', '2.000 / 300'],
             $zeilen->eq(0)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
         self::assertSame(
-            ['Testanfrage', '0', '0 / 0', '1', '60 / 15'],
+            ['Bewerten', 'claude-sonnet-5-5', '2', '9.000 / 1.100', '3', '12.000 / 1.500'],
             $zeilen->eq(1)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['Testanfrage', 'claude-haiku-5-5', '0', '0 / 0', '1', '60 / 15'],
+            $zeilen->eq(2)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
         self::assertSame(
             ['2', '9.000 / 1.100', '5', '14.060 / 1.815'],
             $crawler->filter('#konto-llm tfoot td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
         self::assertSelectorTextNotContains('#konto', 'Vorausfüllen');
+        self::assertSelectorTextNotContains('#konto', 'claude-fremd-1');
+        // Das Modell kommt aus den protokollierten Calls, nicht aus der aktuellen Einstellung LLM_MODELL
+        self::assertSelectorTextNotContains('#konto', 'claude-opus-5-5');
     }
 
     public function testWarntWennDasEigeneTageslimitErreichtIst(): void
@@ -188,6 +200,38 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
 
         self::assertSelectorTextContains('#konto-quellenlaeufe .zusammengelegt', 'zusammengelegt');
         self::assertSelectorTextContains('#konto-quellenlaeufe .zusammengelegt', 'pro Abfrage');
+    }
+
+    /**
+     * Abnahmekriterium „bei 390 px ohne seitliches Scrollen“: Die Inhaltsspalte ist für acht Spalten nebeneinander
+     * zu schmal. Beide Tabellen der Übersicht sind deshalb gestapelt ausgezeichnet, und jede Zelle trägt ihren
+     * Spaltennamen; was die Klasse bewirkt, hält `GestapelteTabellenTest` fest.
+     */
+    public function testBeideTabellenDerUebersichtStehenGestapeltFuerSchmaleBildschirme(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($jobsuchender);
+        $this->wohnortSetzen($jobsuchender, 'München', 48.137, 11.575);
+        $this->suchprofilAnlegen($jobsuchender, ['PHP'], 25);
+        $php = new BaAbfrage('PHP', 'München', 25, false);
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $jobsuchender);
+        $this->llmCallAnlegen('2026-11-24 09:00:00', LlmZweck::Probe, 60, 15, $jobsuchender, 'claude-sonnet-5-5');
+        $this->laufAnlegen($php, '2026-11-25 04:30:00', QuellenLaufArt::Regulaer, abgerufen: 3, neu: 0, vollstaendig: false, fehler: 'HTTP 503');
+        $this->laufAnlegen($php, '2026-11-25 08:30:00', QuellenLaufArt::Regulaer, beendet: false);
+        $this->client->loginUser($jobsuchender);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        $tabellen = $crawler->filter('#konto table');
+        self::assertCount(2, $tabellen, 'LLM-Calls und Quellenläufe');
+        self::assertCount(2, $crawler->filter('#konto .tabelle-rahmen > table.tabelle.gestapelt'));
+        $zellen = $crawler->filter('#konto tbody td, #konto tfoot td');
+        self::assertGreaterThan(20, $zellen->count());
+        foreach ($zellen as $zelle) {
+            self::assertInstanceOf(\DOMElement::class, $zelle);
+            self::assertNotSame('', $zelle->getAttribute('data-spalte'), 'Zelle ohne Spaltennamen: '.trim($zelle->textContent));
+        }
+        self::assertCount(0, $crawler->filter('#konto [style]'), 'Keine Breiten oder Umbruchregeln am Element');
     }
 
     public function testLaeufeVonAbfragenAndererJobsuchenderErscheinenNicht(): void
@@ -266,10 +310,10 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
         self::assertStringContainsString('03.11.2026 04:30', $zeilen->eq(19)->text());
     }
 
-    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender): void
+    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, string $modell = 'claude-haiku-5-5'): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, 'claude-haiku-5-5', $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
+        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, $modell, $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
         $em->flush();
     }
 

@@ -49,7 +49,6 @@ final readonly class KontouebersichtAbfrage
 
         return new Kontouebersicht(
             $this->llm->zustand($jobsuchender),
-            $this->llm->modell(),
             $this->llm->tageslimit($jobsuchender),
             $this->llm->callsHeute($jobsuchender),
             $this->llmVerbrauch->eines($jobsuchender),

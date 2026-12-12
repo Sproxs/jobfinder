@@ -91,7 +91,7 @@
 
     <section class="karte" id="llm">
         <h2>LLM</h2>
-        <p class="modell">Modell: <code>{{ status.llmModell }}</code></p>
+        <p class="modell">Eingestelltes Modell für neue Calls: <code>{{ status.llmModell }}</code></p>
         {% if status.llmVerbrauch.zeilen is empty %}
             <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
         {% else %}

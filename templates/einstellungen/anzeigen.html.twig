@@ -101,7 +101,6 @@
             {% if konto.tageslimitErreicht() %}
                 <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
             {% endif %}
-            <p class="modell">Modell: <code>{{ konto.modell }}</code></p>
             {% if konto.llmVerbrauch.zeilen is empty %}
                 <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>
             {% else %}

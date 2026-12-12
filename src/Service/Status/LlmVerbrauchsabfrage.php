@@ -11,7 +11,8 @@ use App\Service\Llm\Kalendertag;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * Sammelt den LLM-Verbrauch je Zweck. „Heute“ ist der Kalendertag in Europe/Berlin wie beim Tageslimit, „30 Tage“
+ * Sammelt den LLM-Verbrauch je Zweck und Modell (das Modell, das am Call protokolliert ist, nicht das aktuell
+ * eingestellte). „Heute“ ist der Kalendertag in Europe/Berlin wie beim Tageslimit, „30 Tage“
  * sind heute und die 29 Kalendertage davor.
  *
  * Die Statusseite zeigt dem Admin die Summen aller Jobsuchenden, die Einstellungen zeigen jedem nur den eigenen
@@ -46,20 +47,21 @@ final readonly class LlmVerbrauchsabfrage
     private function tabelle(?Jobsuchender $jobsuchender): LlmVerbrauchstabelle
     {
         $jetzt = $this->uhr->now();
-        $heute = $this->verbrauch->summenJeZweckSeit(Kalendertag::beginn($jetzt), $jobsuchender);
-        $dreissigTage = $this->verbrauch->summenJeZweckSeit(Kalendertag::beginn($jetzt, self::TAGE - 1), $jobsuchender);
+        $heute = $this->verbrauch->summenJeZweckUndModellSeit(Kalendertag::beginn($jetzt), $jobsuchender);
+        $dreissigTage = $this->verbrauch->summenJeZweckUndModellSeit(Kalendertag::beginn($jetzt, self::TAGE - 1), $jobsuchender);
 
         $zeilen = [];
         $summeHeute = new LlmSumme();
         $summeDreissig = new LlmSumme();
         foreach (LlmZweck::cases() as $zweck) {
-            if (!isset($dreissigTage[$zweck->value])) {
-                continue;
+            $jeModell = $dreissigTage[$zweck->value] ?? [];
+            ksort($jeModell, \SORT_STRING);
+            foreach ($jeModell as $modell => $werte) {
+                $zeile = new LlmZweckzeile($zweck, (string) $modell, self::summe($heute[$zweck->value][$modell] ?? null), self::summe($werte));
+                $zeilen[] = $zeile;
+                $summeHeute = $summeHeute->plus($zeile->heute);
+                $summeDreissig = $summeDreissig->plus($zeile->dreissigTage);
             }
-            $zeile = new LlmZweckzeile($zweck, self::summe($heute[$zweck->value] ?? null), self::summe($dreissigTage[$zweck->value]));
-            $zeilen[] = $zeile;
-            $summeHeute = $summeHeute->plus($zeile->heute);
-            $summeDreissig = $summeDreissig->plus($zeile->dreissigTage);
         }
 
         return new LlmVerbrauchstabelle($zeilen, $summeHeute, $summeDreissig);

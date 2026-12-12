@@ -18,13 +18,11 @@ final readonly class Kontouebersicht
      */
     public function __construct(
         public ApiKeyZustand $apiKey,
-        /** LLM_MODELL */
-        public string $modell,
         /** Eigener Wert, sonst LLM_TAGESLIMIT */
         public int $tageslimit,
         /** Eigene Calls heute (Kalendertag Europe/Berlin, alle Zwecke) */
         public int $callsHeute,
-        /** Eigene Calls und Tokens heute und in den letzten 30 Tagen je Zweck */
+        /** Eigene Calls und Tokens heute und in den letzten 30 Tagen je Zweck und Modell */
         public LlmVerbrauchstabelle $llmVerbrauch,
         /** Ob aus den eigenen aktiven Suchprofilen überhaupt eine Abfrage entsteht */
         public bool $hatAbfragen,
