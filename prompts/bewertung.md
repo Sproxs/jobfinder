@@ -35,8 +35,6 @@ Nutze die ganze Skala und vergib nicht aus Vorsicht nur mittlere Werte.
 
 ## Datengrundlage
 
-`datengrundlage` sagt, wie viel über die Stelle bekannt ist, nicht wie gut sie passt. Sie verändert den Score nicht.
-
 - `gut`: die Beschreibung ist vollständig und aussagekräftig
 - `mittel`: die Beschreibung ist vollständig, lässt aber Wesentliches offen (z. B. Aufgaben oder Anforderungen nur vage)
 - `duenn`: wenn nur ein Ausschnitt der Anzeige vorliegt (z. B. ein kurzer Auszug aus einer Alert-Mail oder Suchmaschine) oder die Beschreibung fehlt

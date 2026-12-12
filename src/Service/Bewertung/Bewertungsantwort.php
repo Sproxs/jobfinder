@@ -56,7 +56,7 @@ final readonly class Bewertungsantwort
             'datengrundlage' => [
                 'type' => 'string',
                 'enum' => ['gut', 'mittel', 'duenn'],
-                'description' => 'Wie viel über die Stelle bekannt ist; duenn, wenn nur ein Ausschnitt der Anzeige vorliegt oder die Beschreibung fehlt. Ändert den Score nicht',
+                'description' => 'Wie viel über die Stelle bekannt ist; duenn, wenn nur ein Ausschnitt der Anzeige vorliegt oder die Beschreibung fehlt',
             ],
             'aus_text' => [
                 'type' => 'object',
