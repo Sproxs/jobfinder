@@ -45,6 +45,13 @@ services:
               # Schreiben, unabhängig von session.gc_maxlifetime in php.ini
               ttl: !closure '@App\Security\SessionLebensdauer'
 
+    # „Stelle per URL“ (#93): Fremde Seiten nur über den Schutz vor Anfragen ins interne Netz abrufen
+    App\Service\StelleHinzufuegen\HttpSeitenabruf:
+        arguments:
+            $client: !service
+                class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
+                arguments: ['@http_client']
+
 when@test:
     services:
         # Handler, der immer scheitert, für tests/Messenger/WiederholungTest.php
