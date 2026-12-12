@@ -95,6 +95,26 @@ final class SichtenCommandTest extends KernelTestCase
         self::assertStringContainsString('Keine Jobsuchenden', $befehl->getDisplay());
     }
 
+    /** Für ein Konto in der Löschfrist wird nicht gesichtet (Konzept § 4.5, #139), auch nicht von Hand. */
+    public function testKontenInDerLoeschfristWerdenNichtGesichtet(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->suchprofilAnlegen($anna, ['PHP']);
+        $this->suchprofilAnlegen($bert, ['PHP']);
+        $this->stelleAnlegen('PHP-Entwickler');
+        $anna->loeschungBeantragen(new \DateTimeImmutable());
+        $this->em()->flush();
+        $befehl = $this->befehl();
+
+        self::assertSame(Command::SUCCESS, $befehl->execute([]));
+
+        $ausgabe = $befehl->getDisplay();
+        self::assertMatchesRegularExpression('/anna@example\.org \(in der Löschfrist, nicht gesichtet\)\s+0\s+0\s+0/u', $ausgabe);
+        self::assertMatchesRegularExpression('/bert@example\.org\s+1\s+1\s+0/u', $ausgabe);
+        self::assertSame(1, $this->em()->getRepository(Sichtung::class)->count([]));
+    }
+
     private function befehl(): CommandTester
     {
         $application = new Application(self::bootKernel());

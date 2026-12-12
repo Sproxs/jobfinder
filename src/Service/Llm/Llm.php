@@ -21,6 +21,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * - **API-Key:** Ohne gültigen, entschlüsselbaren Key findet kein Call statt (LlmFehler „nicht eingerichtet“ mit dem
  *   Hinweis aus ApiKeyZustand). Entschlüsselt wird erst unmittelbar vor dem Call. Meldet Anthropic 401/403, wird der
  *   Key als ungültig markiert (K5).
+ * - **Löschfrist:** Für ein Konto in der Löschfrist findet kein Call statt (ADR 0007 E5), mit demselben Fehler wie
+ *   ohne Key.
  * - **Tageslimit:** zählt die Calls des Jobsuchenden im Kalendertag (Europe/Berlin) über alle Zwecke; sein eigener
  *   Wert aus den Einstellungen, sonst LLM_TAGESLIMIT (K3). 0 heißt kein Call.
  * - **Guthaben:** Meldet Anthropic aufgebrauchtes Guthaben, gehen für den Jobsuchenden bis zum nächsten Kalendertag
@@ -102,7 +104,7 @@ final readonly class Llm
     }
 
     /**
-     * @throws LlmFehler            ohne gültigen API-Key (Grund „nicht eingerichtet“, kein Call) oder wenn keine
+     * @throws LlmFehler            ohne gültigen API-Key oder in der Löschfrist (Grund „nicht eingerichtet“, kein Call) oder wenn keine
      *                              brauchbare Antwort kam
      * @throws TageslimitErreicht   wenn heute schon so viele Calls stattfanden, wie das Tageslimit des Jobsuchenden
      *                              erlaubt; es findet kein Call statt
@@ -112,6 +114,9 @@ final readonly class Llm
     public function anfragen(LlmAnfrage $anfrage): LlmAntwort
     {
         $jobsuchender = $anfrage->jobsuchender;
+        if ($jobsuchender->istInLoeschfrist()) {
+            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'Konto in der Löschfrist: Für dieses Konto finden keine LLM-Calls statt.');
+        }
         $zustand = $this->zugang->zustand($jobsuchender);
         if (!$zustand->istBereit()) {
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $zustand->hinweis());

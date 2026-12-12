@@ -40,11 +40,16 @@ final class Sichten
      * Treffer ab „Interessant“. Stellen, deren aktive Anzeigen alle manuelle Anzeigen anderer sind, gehören für ihn
      * nicht dazu (Konzept § 4.5, B4). Speichert portionsweise und leert dabei den EntityManager; vorher geladene Entitäten
      * sind danach nicht mehr verwaltet.
+     *
+     * Für ein Konto in der Löschfrist wird nicht gesichtet (Konzept § 4.5): Die Bilanz bleibt leer, nichts ändert sich.
      */
     public function alleSichten(Jobsuchender $jobsuchender): Sichtenbilanz
     {
         $jobsuchenderId = $jobsuchender->getId() ?? throw new \LogicException('Nur gespeicherte Jobsuchende können sichten.');
         $bilanz = new Sichtenbilanz();
+        if ($jobsuchender->istInLoeschfrist()) {
+            return $bilanz;
+        }
         $this->portionsweiseSichten($jobsuchenderId, $this->stelleRepository->idsZumNeuenSichten($jobsuchender), $bilanz, $this->clock->now(), false);
 
         return $bilanz;
@@ -52,7 +57,7 @@ final class Sichten
 
     /**
      * Sichten nach dem Zuordnen (Konzept § 3): diese Stellen für alle Jobsuchenden mit mindestens einem aktiven
-     * Suchprofil, nach den Regeln beim neuen Sichten. Unbekannte Stellen-IDs werden übersprungen, ebenso Stellen, die
+     * Suchprofil außerhalb der Löschfrist, nach den Regeln beim neuen Sichten. Unbekannte Stellen-IDs werden übersprungen, ebenso Stellen, die
      * für den Jobsuchenden nicht mehr ausgeschrieben sind, etwa weil ihre aktiven Anzeigen alle manuelle Anzeigen
      * anderer sind: Sie bekommen keine neue Sichtung, und eine bestehende bleibt, wie sie ist (§ 4.5, B4). Mehrfach
      * aufgerufen ändert sich nichts mehr: Die Sichtung wird neu berechnet, nicht neu angelegt. Speichert

@@ -59,6 +59,11 @@ final class SichtenCommand extends Command
         foreach ($jobsuchende as $jobsuchender) {
             // Sichten leert den EntityManager, die E-Mail also vorher merken
             $email = $jobsuchender->getEmail();
+            if ($jobsuchender->istInLoeschfrist()) {
+                $zeilen[] = [$email.' (in der Löschfrist, nicht gesichtet)', 0, 0, 0];
+
+                continue;
+            }
             $bilanz = $this->sichten->alleSichten($jobsuchender);
             $zeilen[] = [$email, $bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen];
             $summe[0] += $bilanz->sichtungen;

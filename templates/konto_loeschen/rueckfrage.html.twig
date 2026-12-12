@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Konto löschen – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte" id="konto-loeschen">
+        <h1>Konto löschen</h1>
+
+        {% if letzter_admin %}
+            <p class="hinweis fehler" role="alert">Du bist der einzige Admin dieses Jobfinders und kannst dein Konto deshalb nicht löschen.</p>
+            <p><a href="{{ path('einstellungen') }}">Zurück zu den Einstellungen</a></p>
+        {% elseif mailversand_fehlt %}
+            <p class="hinweis fehler" role="alert">Der Mailversand ist auf diesem Jobfinder nicht eingerichtet. Ohne die Mail mit dem Link „Löschung abbrechen“ kannst du dein Konto deshalb gerade nicht löschen. Bitte wende dich an den Admin. Dein Konto bleibt unverändert.</p>
+            <p><a href="{{ path('einstellungen') }}">Zurück zu den Einstellungen</a></p>
+        {% else %}
+            <p><strong>Willst du dein Konto wirklich löschen?</strong></p>
+            <ul>
+                <li>Du wirst sofort abgemeldet, auf allen Geräten, und kannst dich nicht mehr anmelden.</li>
+                <li>Du bekommst eine Mail mit dem Datum der endgültigen Löschung und einem Link „Löschung abbrechen“. Er gilt {{ tage }} Tage.</li>
+                <li>In diesen {{ tage }} Tagen ruht dein Konto: Für dich wird nichts abgefragt, gesichtet oder bewertet.</li>
+                <li>Danach wird endgültig gelöscht: dein Kandidatenprofil mit Lebenslauf, deine Suchprofile, deine Treffer mit Verlauf, Notizen und Bewertungen, dein API-Key, deine LLM-Calls und die Anzeigen, die du selbst hinzugefügt hast.</li>
+                <li>Was bleibt: die Stellen selbst mit Firma und Titel, auch die zu Anzeigen, die du selbst hinzugefügt hast. Suchbegriff, Wohnort und Umkreis von Abfragen aus Suchprofilen, die du vorher geändert oder gelöscht hast, bleiben vorerst gespeichert. In Backups bleiben deine Daten, bis diese überschrieben sind.</li>
+            </ul>
+
+            {% if fehler %}
+                <p class="hinweis fehler" role="alert">{{ fehler }}</p>
+            {% endif %}
+
+            <form method="post" action="{{ path('konto_loeschen_beantragen') }}" class="formular">
+                <input type="hidden" name="_token" value="{{ csrf_token('konto-loeschen') }}">
+                <div>
+                    <label for="passwort">Dein Passwort</label>
+                    <input type="password" id="passwort" name="passwort" autocomplete="current-password" required>
+                </div>
+                <button type="submit">Ja, Konto löschen</button>
+            </form>
+            <p><a href="{{ path('einstellungen') }}">Nein, zurück zu den Einstellungen</a></p>
+        {% endif %}
+    </section>
+{% endblock %}

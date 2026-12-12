@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Security\PasswortRegeln;
+use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\KontouebersichtAbfrage;
 use App\Service\Konto\PasswortZuruecksetzung;
 use App\Service\Llm\ApiKeyHinterlegung;
@@ -26,7 +27,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 /**
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
- * Abfragen (ADR 0007, E4), für Admins der Schalter „Registrierung offen/zu“. Tagesmail- und Funkstille-Einstellungen folgen in M6.
+ * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), für Admins der Schalter „Registrierung offen/zu“. Tagesmail- und Funkstille-Einstellungen folgen in M6.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
@@ -44,6 +45,7 @@ final class EinstellungenController extends AbstractController
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly ValidatorInterface $validator,
         private readonly PasswortZuruecksetzung $passwortZuruecksetzung,
+        private readonly Kontoloeschung $kontoloeschung,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -63,6 +65,8 @@ final class EinstellungenController extends AbstractController
             'konto' => $this->kontouebersicht->abfragen($jobsuchender),
             'llm_tage' => LlmVerbrauchsabfrage::TAGE,
             'anzahl_quellenlaeufe' => KontouebersichtAbfrage::ANZAHL_QUELLENLAEUFE,
+            'letzter_admin' => $this->kontoloeschung->istLetzterAdmin($jobsuchender),
+            'loeschfrist_tage' => Jobsuchender::LOESCHFRIST_TAGE,
         ]);
     }
 

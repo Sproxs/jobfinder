@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\AbfrageAnzeige;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -51,5 +52,25 @@ class AbfrageAnzeigeRepository extends ServiceEntityRepository
                 $typen,
             );
         }
+    }
+
+    /**
+     * Löscht die Zuordnungen der Anzeigen einer Quelle zu den angegebenen Abfragen. Alle anderen bleiben.
+     *
+     * @param list<string> $abfrageSchluessel die Abfragen, deren Zuordnungen verschwinden
+     *
+     * @return int Zahl der gelöschten Zuordnungen
+     */
+    public function loescheDerAbfragen(string $quelle, array $abfrageSchluessel): int
+    {
+        if ([] === $abfrageSchluessel) {
+            return 0;
+        }
+
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM abfrage_anzeige z USING anzeige a WHERE a.id = z.anzeige_id AND a.quelle = :quelle AND z.abfrage_schluessel IN (:schluessel)',
+            ['quelle' => $quelle, 'schluessel' => $abfrageSchluessel],
+            ['schluessel' => ArrayParameterType::STRING],
+        );
     }
 }

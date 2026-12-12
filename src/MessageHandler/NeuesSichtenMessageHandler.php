@@ -34,6 +34,12 @@ final readonly class NeuesSichtenMessageHandler
             return;
         }
 
+        if ($jobsuchender->istInLoeschfrist()) {
+            $this->logger->info('Neues Sichten übersprungen: Das Konto von Jobsuchendem {id} ist in der Löschfrist.', ['id' => $nachricht->jobsuchenderId]);
+
+            return;
+        }
+
         $bilanz = $this->sichten->alleSichten($jobsuchender);
 
         $this->logger->info('Neu gesichtet für Jobsuchenden {id}: {sichtungen} Sichtungen, {neueTreffer} neue Treffer, {zurueckgefallen} zurückgefallen.', [

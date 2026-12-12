@@ -89,4 +89,26 @@ final class JobsuchenderTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $jobsuchender->setTageslimit(-1);
     }
+
+    /** Löschfrist (ADR 0007, E5): 7 Tage ab dem Antrag. */
+    public function testLoeschfristBeginntMitDemAntragUndEndetNach7Tagen(): void
+    {
+        $jobsuchender = self::jobsuchender();
+        self::assertFalse($jobsuchender->istInLoeschfrist());
+        self::assertNull($jobsuchender->getLoeschtermin());
+
+        $jobsuchender->loeschungBeantragen(new \DateTimeImmutable('2026-12-12 10:00'));
+
+        self::assertTrue($jobsuchender->istInLoeschfrist());
+        self::assertEquals(new \DateTimeImmutable('2026-12-19 10:00'), $jobsuchender->getLoeschtermin());
+
+        // Ein zweiter Antrag verlängert die Frist nicht.
+        $jobsuchender->loeschungBeantragen(new \DateTimeImmutable('2026-12-15 10:00'));
+        self::assertEquals(new \DateTimeImmutable('2026-12-12 10:00'), $jobsuchender->getLoeschungBeantragtAm());
+
+        $jobsuchender->loeschungAbbrechen();
+
+        self::assertFalse($jobsuchender->istInLoeschfrist());
+        self::assertNull($jobsuchender->getLoeschtermin());
+    }
 }
