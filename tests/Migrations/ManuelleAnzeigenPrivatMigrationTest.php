@@ -27,8 +27,8 @@ final class ManuelleAnzeigenPrivatMigrationTest extends KernelTestCase
         // Die betroffenen Spalten wie vor der Migration
         $this->verbindung->executeStatement('CREATE TABLE jobsuchender (id INT NOT NULL, ist_admin BOOLEAN DEFAULT false NOT NULL, PRIMARY KEY (id))');
         $this->verbindung->executeStatement('CREATE TABLE stelle (id INT NOT NULL, firma TEXT NOT NULL, titel TEXT NOT NULL, beschreibung TEXT DEFAULT NULL, erstmals_gesehen TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, zuletzt_gesehen TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, nicht_mehr_ausgeschrieben_seit TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, PRIMARY KEY (id))');
-        $this->verbindung->executeStatement('CREATE TABLE anzeige (id INT NOT NULL, stelle_id INT NOT NULL, quelle VARCHAR(50) NOT NULL, rohdaten JSON NOT NULL, zuletzt_gesehen TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, verschwunden_seit TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, PRIMARY KEY (id))');
-        $this->verbindung->executeStatement('CREATE TABLE stellen_ort (id INT NOT NULL, stelle_id INT NOT NULL, label VARCHAR(255) NOT NULL, PRIMARY KEY (id))');
+        $this->verbindung->executeStatement('CREATE TABLE anzeige (id INT NOT NULL, stelle_id INT NOT NULL, quelle VARCHAR(50) NOT NULL, rohdaten JSON NOT NULL, abgerufen_am TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, zuletzt_gesehen TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, verschwunden_seit TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL, PRIMARY KEY (id))');
+        $this->verbindung->executeStatement('CREATE TABLE stellen_ort (id INT NOT NULL, stelle_id INT NOT NULL, label VARCHAR(255) NOT NULL, plz VARCHAR(10) DEFAULT NULL, PRIMARY KEY (id))');
     }
 
     protected function tearDown(): void
@@ -200,6 +200,89 @@ final class ManuelleAnzeigenPrivatMigrationTest extends KernelTestCase
         );
     }
 
+    public function testOrteNurAusDerManuellenAnzeigeWerdenAuchNebenAnzeigenAndererQuellenPrivat(): void
+    {
+        $this->jobsuchender(1, true);
+        $this->stelle(1);
+        $this->anzeige(10, 1, 'ba', [
+            'suche' => ['stellenlokationen' => [['adresse' => ['ort' => 'München', 'plz' => '80331']]]],
+            'details' => ['stellenlokationen' => [['adresse' => ['ort' => 'München', 'plz' => '80331']], ['adresse' => ['ort' => 'Augsburg']]]],
+        ]);
+        $this->anzeige(11, 1, 'manuell', ['orte' => ['82377  Penzberg', 'münchen', 'Bad Tölz', '86150 Augsburg']]);
+        $this->anzeige(12, 1, 'manuell', ['orte' => ['Bad Tölz', 'Weilheim']]);
+        // Nur in der manuellen Anzeige: privat, an der ersten manuellen Anzeige, die den Ort nennt
+        $this->ort(100, 1, 'Penzberg', '82377');
+        $this->ort(101, 1, 'Bad Tölz');
+        $this->ort(102, 1, 'Weilheim');
+        // Auch in der BA-Anzeige (Suche oder Details, PLZ fehlt auf einer Seite): bleibt für alle
+        $this->ort(103, 1, 'München', '80331');
+        $this->ort(104, 1, 'Augsburg');
+        // In keiner manuellen Anzeige (aus einer früheren Antwort der BA): bleibt für alle
+        $this->ort(105, 1, 'Rosenheim');
+        // Gleiches Label, andere PLZ als in der manuellen Anzeige: nicht derselbe Ort, bleibt für alle
+        $this->ort(106, 1, 'Penzberg', '99999');
+        // Stelle 2: neben der manuellen eine Anzeige einer Quelle, deren rohdaten die Migration nicht kennt: bleibt
+        $this->stelle(2);
+        $this->anzeige(20, 2, 'arbeitnow', ['location' => 'Berlin']);
+        $this->anzeige(21, 2, 'manuell', ['orte' => ['Hamburg']]);
+        $this->ort(200, 2, 'Hamburg');
+        // Stelle 3: rohdaten ohne brauchbare Orte
+        $this->stelle(3);
+        $this->anzeige(30, 3, 'ba', ['suche' => ['stellenlokationen' => 'kaputt']]);
+        $this->anzeige(31, 3, 'manuell', ['orte' => 'Köln']);
+        $this->ort(300, 3, 'Köln');
+
+        $this->migrieren();
+
+        self::assertSame(
+            [100 => 11, 101 => 11, 102 => 12, 103 => null, 104 => null, 105 => null, 106 => null, 200 => null, 300 => null],
+            $this->verbindung->fetchAllKeyValue('SELECT id, anzeige_id FROM stellen_ort ORDER BY id'),
+        );
+    }
+
+    public function testEineBeschreibungAusDerManuellenAnzeigeWirdAuchNebenAnzeigenAndererQuellenPrivat(): void
+    {
+        $this->jobsuchender(1, true);
+        // 1: Beschreibung stammt aus der manuellen Anzeige, die BA hat eine andere: Die Stelle bekommt die der
+        // ersten BA-Anzeige, die eine hat (Details vor Suche); für den Ersteller bleibt seine die bekannte.
+        $this->stelle(1, 'Text der manuellen Anzeige');
+        $this->anzeige(10, 1, 'manuell', ['beschreibung' => 'Text der manuellen Anzeige'], abgerufenAm: '2026-12-01 09:00:00');
+        $this->anzeige(11, 1, 'ba', ['suche' => ['stellenangebotsBeschreibung' => ' ']]);
+        $this->anzeige(12, 1, 'ba', ['suche' => ['stellenangebotsBeschreibung' => 'Kurztext der BA'], 'details' => ['stellenangebotsBeschreibung' => 'Text der BA']]);
+        $this->anzeige(13, 1, 'manuell', ['beschreibung' => 'Zweiter Text'], abgerufenAm: '2026-12-03 10:00:00');
+        // 2: Beschreibung stammt aus der manuellen Anzeige, die BA hat keine: Die Stelle hat für alle keine mehr
+        $this->stelle(2, 'Text der manuellen Anzeige');
+        $this->anzeige(20, 2, 'ba', ['suche' => []]);
+        $this->anzeige(21, 2, 'manuell', ['beschreibung' => ' Text der manuellen Anzeige ']);
+        // 3: Die BA nennt denselben Text: gilt für alle
+        $this->stelle(3, 'Gleicher Text');
+        $this->anzeige(30, 3, 'manuell', ['beschreibung' => 'Gleicher Text']);
+        $this->anzeige(31, 3, 'ba', ['details' => ['stellenangebotsBeschreibung' => 'Gleicher Text']]);
+        // 4: Beschreibung der Stelle ist nicht die der manuellen Anzeige: stammt aus der BA, bleibt
+        $this->stelle(4, 'Text der BA');
+        $this->anzeige(40, 4, 'ba', ['suche' => []]);
+        $this->anzeige(41, 4, 'manuell', ['beschreibung' => 'Text der manuellen Anzeige']);
+        // 5: Quelle, deren rohdaten die Migration nicht kennt: bleibt
+        $this->stelle(5, 'Text der manuellen Anzeige');
+        $this->anzeige(50, 5, 'arbeitnow', []);
+        $this->anzeige(51, 5, 'manuell', ['beschreibung' => 'Text der manuellen Anzeige']);
+
+        $this->migrieren();
+
+        self::assertSame([
+            ['id' => 1, 'beschreibung' => 'Text der BA', 'beschreibung_seit' => '2026-12-03 10:00:01'],
+            ['id' => 2, 'beschreibung' => null, 'beschreibung_seit' => null],
+            ['id' => 3, 'beschreibung' => 'Gleicher Text', 'beschreibung_seit' => '2026-11-30 08:00:00'],
+            ['id' => 4, 'beschreibung' => 'Text der BA', 'beschreibung_seit' => '2026-11-30 08:00:00'],
+            ['id' => 5, 'beschreibung' => 'Text der manuellen Anzeige', 'beschreibung_seit' => '2026-11-30 08:00:00'],
+        ], $this->verbindung->fetchAllAssociative('SELECT id, beschreibung, beschreibung_seit FROM stelle ORDER BY id'));
+        self::assertSame(
+            [10 => 'Text der manuellen Anzeige', 13 => 'Zweiter Text', 21 => 'Text der manuellen Anzeige'],
+            $this->verbindung->fetchAllKeyValue('SELECT id, beschreibung FROM anzeige WHERE id IN (10, 13, 21) ORDER BY id'),
+            'die manuellen Anzeigen behalten ihre Beschreibung',
+        );
+    }
+
     private function jobsuchender(int $id, bool $istAdmin): void
     {
         $this->verbindung->insert('jobsuchender', ['id' => $id, 'ist_admin' => $istAdmin ? 'true' : 'false']);
@@ -221,21 +304,22 @@ final class ManuelleAnzeigenPrivatMigrationTest extends KernelTestCase
     /**
      * @param array<mixed> $rohdaten
      */
-    private function anzeige(int $id, int $stelleId, string $quelle, array $rohdaten, ?string $verschwundenSeit = null, string $zuletztGesehen = '2026-11-30 08:00:00'): void
+    private function anzeige(int $id, int $stelleId, string $quelle, array $rohdaten, ?string $verschwundenSeit = null, string $zuletztGesehen = '2026-11-30 08:00:00', string $abgerufenAm = '2026-11-30 08:00:00'): void
     {
         $this->verbindung->insert('anzeige', [
             'id' => $id,
             'stelle_id' => $stelleId,
             'quelle' => $quelle,
             'rohdaten' => json_encode($rohdaten, \JSON_THROW_ON_ERROR),
+            'abgerufen_am' => $abgerufenAm,
             'zuletzt_gesehen' => $zuletztGesehen,
             'verschwunden_seit' => $verschwundenSeit,
         ]);
     }
 
-    private function ort(int $id, int $stelleId): void
+    private function ort(int $id, int $stelleId, string $label = 'München', ?string $plz = null): void
     {
-        $this->verbindung->insert('stellen_ort', ['id' => $id, 'stelle_id' => $stelleId, 'label' => 'München']);
+        $this->verbindung->insert('stellen_ort', ['id' => $id, 'stelle_id' => $stelleId, 'label' => $label, 'plz' => $plz]);
     }
 
     private function migrieren(): void

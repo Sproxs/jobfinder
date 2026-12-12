@@ -12,18 +12,35 @@ use Doctrine\Migrations\AbstractMigration;
  * von“ und trägt ihre Angaben (Firma, Titel, Beschreibung) selbst, ein Ort aus einer manuellen Anzeige hängt an ihr.
  * `stelle.nicht_mehr_ausgeschrieben_seit` und `stelle.zuletzt_gesehen` richten sich nur noch nach den Anzeigen
  * anderer Quellen. `stelle.beschreibung_seit` merkt, seit wann die Stelle ihre Beschreibung hat.
+ * Ob `stelle.zuletzt_gesehen` so bleibt, ist offen (Frage an den PO in PR #162, Konzept § 4.4 Punkt 2).
  *
  * Altdaten: Alle bestehenden manuellen Anzeigen gehören dem ersten Admin-Konto (vom PO am 11.12.2026 entschieden,
  * Konzept § 4.3, § 8); gibt es keins, bleiben sie ohne und niemand sieht sie. Bei Stellen, die nur manuelle Anzeigen
- * haben, stammen Orte und Beschreibung sicher aus ihnen und werden privat. Bei Stellen, die auch Anzeigen anderer
- * Quellen haben, lässt sich bei Orten und Beschreibung nicht mehr feststellen, welche Angabe woher kam; dort bleiben
- * sie für alle. Firma und Titel kamen bis #140 von der ersten Anzeige: War das eine manuelle und gibt es inzwischen
- * eine Anzeige einer anderen Quelle, bekommt die Stelle Firma und Titel der ersten Anzeige einer anderen Quelle.
+ * haben, stammen Orte und Beschreibung sicher aus ihnen und werden privat. Bei Stellen, die auch Anzeigen der BA
+ * haben (die einzige andere Quelle bisher), entscheiden die `rohdaten`: Ein Ort, den eine manuelle Anzeige nennt
+ * und keine BA-Anzeige der Stelle, wird privat; eine Beschreibung der Stelle, die die einer manuellen Anzeige ist
+ * und die keine BA-Anzeige der Stelle so trägt, wird privat, und die Stelle bekommt die der ersten BA-Anzeige, die
+ * eine hat. Was die BA selbst nennt, bleibt für alle. Firma und Titel kamen bis #140 von der ersten Anzeige: War
+ * das eine manuelle und gibt es inzwischen eine Anzeige einer anderen Quelle, bekommt die Stelle Firma und Titel
+ * der ersten Anzeige einer anderen Quelle.
  */
 final class Version20261212023914 extends AbstractMigration
 {
     private const string NUR_MANUELLE_ANZEIGEN = "EXISTS (SELECT 1 FROM anzeige m WHERE m.stelle_id = %1\$s AND m.quelle = 'manuell')"
         ." AND NOT EXISTS (SELECT 1 FROM anzeige q WHERE q.stelle_id = %1\$s AND q.quelle <> 'manuell')";
+
+    /** Stelle hat neben manuellen Anzeigen nur solche der BA: Nur deren `rohdaten` kann die Migration lesen. */
+    private const string MANUELL_UND_NUR_BA = "EXISTS (SELECT 1 FROM anzeige m WHERE m.stelle_id = %1\$s AND m.quelle = 'manuell')"
+        ." AND EXISTS (SELECT 1 FROM anzeige q WHERE q.stelle_id = %1\$s AND q.quelle = 'ba')"
+        ." AND NOT EXISTS (SELECT 1 FROM anzeige q WHERE q.stelle_id = %1\$s AND q.quelle NOT IN ('manuell', 'ba'))";
+
+    /** Label eines Orts zum Vergleichen, wie `StellenOrt::istGleicherOrt()`. */
+    private const string LABEL = "LOWER(BTRIM(REGEXP_REPLACE(%s, '\s+', ' ', 'g')))";
+
+    /** Beschreibung einer BA-Anzeige aus `rohdaten`: Details vor Suche, wie `BaNormalisierung`. */
+    private const string BA_BESCHREIBUNG = 'COALESCE('
+        ."CASE WHEN BTRIM(%1\$s.rohdaten->'details'->>'stellenangebotsBeschreibung') <> '' THEN %1\$s.rohdaten->'details'->>'stellenangebotsBeschreibung' END, "
+        ."CASE WHEN BTRIM(%1\$s.rohdaten->'suche'->>'stellenangebotsBeschreibung') <> '' THEN %1\$s.rohdaten->'suche'->>'stellenangebotsBeschreibung' END)";
 
     public function getDescription(): string
     {
@@ -86,8 +103,74 @@ final class Version20261212023914 extends AbstractMigration
         ));
         $this->addSql(\sprintf('UPDATE stelle s SET beschreibung = NULL WHERE %s', \sprintf(self::NUR_MANUELLE_ANZEIGEN, 's.id')));
 
-        // Die Beschreibungen, die jetzt noch an Stellen stehen, gelten als von Anfang an bekannt.
-        $this->addSql('UPDATE stelle SET beschreibung_seit = erstmals_gesehen WHERE beschreibung IS NOT NULL');
+        // Stellen mit manuellen Anzeigen und Anzeigen der BA: Ein Ort, den eine manuelle Anzeige in ihren
+        // bestätigten Angaben nennt (rohdaten.orte, „PLZ Ort“ getrennt wie in StelleHinzufuegen) und den keine
+        // BA-Anzeige der Stelle nennt (stellenlokationen aus Suche oder Details), stammt aus der manuellen Anzeige
+        // und hängt jetzt an der ersten, die ihn nennt. Verglichen wird wie in StellenOrt::istGleicherOrt().
+        // Orte, die auch die BA nennt, und Orte, die keine manuelle Anzeige nennt, bleiben für alle.
+        $this->addSql(\sprintf(
+            <<<'SQL'
+                WITH manuell AS (
+                    SELECT m.id, m.stelle_id,
+                        CASE WHEN e.angabe ~ '^\d{5} .+$' THEN SUBSTR(e.angabe, 7) ELSE e.angabe END AS label,
+                        CASE WHEN e.angabe ~ '^\d{5} .+$' THEN LEFT(e.angabe, 5) END AS plz
+                    FROM anzeige m
+                    CROSS JOIN LATERAL (
+                        SELECT BTRIM(REGEXP_REPLACE(w.wert, '\s+', ' ', 'g')) AS angabe
+                        FROM JSONB_ARRAY_ELEMENTS_TEXT(CASE WHEN JSONB_TYPEOF((m.rohdaten->'orte')::jsonb) = 'array' THEN (m.rohdaten->'orte')::jsonb ELSE '[]'::jsonb END) AS w(wert)
+                    ) e
+                    WHERE m.quelle = 'manuell'
+                ), ba AS (
+                    SELECT q.stelle_id, l.lokation->'adresse'->>'ort' AS label, l.lokation->'adresse'->>'plz' AS plz
+                    FROM anzeige q
+                    CROSS JOIN LATERAL (VALUES ((q.rohdaten->'suche'->'stellenlokationen')::jsonb), ((q.rohdaten->'details'->'stellenlokationen')::jsonb)) AS a(lokationen)
+                    CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(CASE WHEN JSONB_TYPEOF(a.lokationen) = 'array' THEN a.lokationen ELSE '[]'::jsonb END) AS l(lokation)
+                    WHERE q.quelle = 'ba' AND JSONB_TYPEOF(l.lokation->'adresse') = 'object'
+                )
+                UPDATE stellen_ort o SET anzeige_id = (
+                    SELECT MIN(m.id) FROM manuell m
+                    WHERE m.stelle_id = o.stelle_id AND %1$s = %2$s AND (o.plz IS NULL OR m.plz IS NULL OR BTRIM(o.plz) = m.plz)
+                )
+                WHERE o.anzeige_id IS NULL
+                    AND %4$s
+                    AND EXISTS (
+                        SELECT 1 FROM manuell m
+                        WHERE m.stelle_id = o.stelle_id AND %1$s = %2$s AND (o.plz IS NULL OR m.plz IS NULL OR BTRIM(o.plz) = m.plz)
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM ba b
+                        WHERE b.stelle_id = o.stelle_id AND %1$s = %3$s AND (o.plz IS NULL OR b.plz IS NULL OR BTRIM(o.plz) = BTRIM(b.plz))
+                    )
+                SQL,
+            \sprintf(self::LABEL, 'o.label'),
+            \sprintf(self::LABEL, 'm.label'),
+            \sprintf(self::LABEL, 'b.label'),
+            \sprintf(self::MANUELL_UND_NUR_BA, 'o.stelle_id'),
+        ));
+
+        // Dieselben Stellen: Die Beschreibung der Stelle kam bis #140 von der ersten Anzeige, die eine hatte. Ist
+        // sie die einer manuellen Anzeige und trägt keine BA-Anzeige der Stelle denselben Text, stammt sie aus der
+        // manuellen Anzeige. Die Stelle bekommt dann die Beschreibung der ersten BA-Anzeige, die eine hat, sonst
+        // keine; die manuelle Anzeige hat ihre oben bekommen. Für den Ersteller bleibt seine die bekannte
+        // (Stelle::fuer()): Die Stelle hat ihre neue erst seit unmittelbar nach seiner letzten manuellen Anzeige.
+        $this->addSql(\sprintf(
+            <<<'SQL'
+                UPDATE stelle s SET
+                    beschreibung = (SELECT %2$s FROM anzeige q WHERE q.stelle_id = s.id AND q.quelle = 'ba' AND %2$s IS NOT NULL ORDER BY q.id LIMIT 1),
+                    beschreibung_seit = CASE WHEN EXISTS (SELECT 1 FROM anzeige q WHERE q.stelle_id = s.id AND q.quelle = 'ba' AND %2$s IS NOT NULL)
+                        THEN (SELECT MAX(m.abgerufen_am) FROM anzeige m WHERE m.stelle_id = s.id AND m.quelle = 'manuell') + INTERVAL '1 second' END
+                WHERE s.beschreibung IS NOT NULL
+                    AND %1$s
+                    AND EXISTS (SELECT 1 FROM anzeige m WHERE m.stelle_id = s.id AND m.quelle = 'manuell' AND BTRIM(m.rohdaten->>'beschreibung') = BTRIM(s.beschreibung))
+                    AND NOT EXISTS (SELECT 1 FROM anzeige q WHERE q.stelle_id = s.id AND q.quelle = 'ba'
+                        AND BTRIM(s.beschreibung) IN (BTRIM(q.rohdaten->'details'->>'stellenangebotsBeschreibung'), BTRIM(q.rohdaten->'suche'->>'stellenangebotsBeschreibung')))
+                SQL,
+            \sprintf(self::MANUELL_UND_NUR_BA, 's.id'),
+            \sprintf(self::BA_BESCHREIBUNG, 'q'),
+        ));
+
+        // Die Beschreibungen, die sonst noch an Stellen stehen, gelten als von Anfang an bekannt.
+        $this->addSql('UPDATE stelle SET beschreibung_seit = erstmals_gesehen WHERE beschreibung IS NOT NULL AND beschreibung_seit IS NULL');
 
         // „Zuletzt gesehen“ der Stelle zählt nur noch für Anzeigen anderer Quellen (90-Tage-Fenster der Zuordnung,
         // § 4.4 Punkt 2): Wo eine manuelle Anzeige es weitergezählt hat, zurück auf die zuletzt gesehene Anzeige
