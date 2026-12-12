@@ -53,7 +53,7 @@ trap aufraeumen EXIT
 
 laeuft_mit() {
   local dienst id
-  for dienst in app worker scheduler; do
+  for dienst in app web worker scheduler; do
     id=$(compose ps -q "$dienst")
     [[ -n "$id" ]] || return 1
     [[ "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' "$id")" == "true $IMAGE:$1" ]] || return 1
@@ -166,7 +166,7 @@ pruefe "das wöchentliche Backup hat keine Sessions" ohne_sessions "$woechentlic
 
 echo '── Deploy von neu'
 deploy neu
-pruefe "app, worker und scheduler laufen mit neu" laeuft_mit neu
+pruefe "app, web, worker und scheduler laufen mit neu" laeuft_mit neu
 pruefe "Tag steht genau einmal in .env.local" tag_in_env neu
 pruefe ".env.local behält die Rechte 600" test "$(stat -c %a "$SERVER/.env.local")" = 600
 pruefe "app meldet den Commit von neu" commit_im_app "$COMMIT_NEU"

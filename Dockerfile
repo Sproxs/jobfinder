@@ -1,10 +1,14 @@
-# Ein Dockerfile, drei Stufen (dazu rclone, siehe unten):
-# - base:  PHP-FPM und Nginx, gestartet von Supervisor, samt Erweiterungen und PostgreSQL-Client
-# - prod:  Produktions-Image mit Code, vendor ohne Dev-Pakete und kompilierten Assets (compose.prod.yaml)
+# Ein Dockerfile, vier Stufen (dazu rclone, siehe unten):
+# - base:  offizielles PHP-Image (PHP-FPM, mit Compiler) samt Erweiterungen, Nginx und PostgreSQL-Client
+# - build: baut den Code für das Produktions-Image (Composer, Assets)
+# - prod:  Produktions-Image auf debian:trixie-slim ohne Compiler: PHP aus base kopiert, dazu Code,
+#          vendor ohne Dev-Pakete und kompilierte Assets (compose.prod.yaml)
 # - dev:   Entwicklung mit eingebundenem Projektordner, composer install beim ersten Start (compose.yaml)
 # OPcache ist ab PHP 8.5 fest eingebaut und wird nicht extra installiert.
-# Dasselbe Image startet auch die Container `worker` und `scheduler` (jobfinder-consume);
-# pcntl braucht der Messenger, um bei `docker compose stop` die laufende Message noch abzuschließen.
+# Dasselbe Image startet vier Container: `app` (php-fpm, der Standardbefehl), `web` (nginx),
+# `worker` und `scheduler` (jobfinder-consume). Jeder Container hat genau einen Hauptprozess,
+# einen Supervisor gibt es nicht (#157). pcntl braucht der Messenger, um bei `docker compose stop`
+# die laufende Message noch abzuschließen.
 
 # rclone (mit crypt) spiegelt die Backups verschlüsselt nach Google Drive (Konzept § 4.9).
 # Feste Version; das offizielle Image enthält ein statisch gebautes Binary, das wir nur kopieren.
@@ -24,6 +28,9 @@ FROM php:8.5-fpm-trixie AS base
 # offiziellen PHP-Image; Zeilen „diversion by …“ von dpkg-query nennen keine Pakete). Git steht nur
 # im Dev-Image; Composer lädt im Produktions-Build Zips. Das hält das Image klein
 # (PO-Entscheidung vom 11.12.2026, #131).
+#
+# Die Pakete der Laufzeit-Bibliotheken von PHP und allen Erweiterungen stehen danach in
+# /usr/local/etc/jobfinder/laufzeit-pakete; die Stufe prod installiert genau diese (#157).
 ARG POSTGRES_CLIENT_VERSION=18
 
 RUN set -eux; \
@@ -33,37 +40,41 @@ RUN set -eux; \
     echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" > /etc/apt/sources.list.d/pgdg.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        nginx supervisor unzip \
+        nginx unzip \
         postgresql-client-${POSTGRES_CLIENT_VERSION}; \
     savedAptMark="$(apt-mark showmanual)"; \
     apt-get install -y --no-install-recommends libicu-dev libpq-dev libzip-dev; \
     docker-php-ext-install -j"$(nproc)" intl pcntl pdo_pgsql zip; \
     apt-mark auto '.*' > /dev/null; \
     apt-mark manual $savedAptMark > /dev/null; \
+    install -d /usr/local/etc/jobfinder; \
     find /usr/local -type f \( -executable -o -name '*.so' \) -exec ldd '{}' ';' 2>/dev/null \
         | awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) { next }; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
         | sort -u \
         | xargs -r dpkg-query --search \
         | awk -F: '$1 !~ /^diversion / { gsub(",", " ", $1); print $1 }' \
         | xargs -rn1 \
-        | sort -u \
-        | xargs -r apt-mark manual; \
+        | sort -u > /usr/local/etc/jobfinder/laufzeit-pakete; \
+    test -s /usr/local/etc/jobfinder/laufzeit-pakete; \
+    xargs -r apt-mark manual < /usr/local/etc/jobfinder/laufzeit-pakete; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
     rm -rf /var/lib/apt/lists/*; \
     php -m | grep -qx intl; php -m | grep -qx pdo_pgsql; php -m | grep -qx zip; php -m | grep -qx pcntl; \
     pg_dump --version; pg_restore --version; psql --version; \
+    # Für die Stufe prod, die PHP von hier kopiert: der PostgreSQL-Client als Paket und die Liste
+    # der geladenen Module zum Vergleich
+    echo "postgresql-client-${POSTGRES_CLIENT_VERSION}" >> /usr/local/etc/jobfinder/laufzeit-pakete; \
+    php -m > /usr/local/etc/jobfinder/module; \
     install -d -o www-data -g www-data /backups
 
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-jobfinder.ini
 COPY docker/nginx/default.conf /etc/nginx/sites-available/default
-COPY docker/supervisor/supervisord.conf /etc/supervisor/conf.d/jobfinder.conf
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 
 WORKDIR /app
 
-EXPOSE 80
-
-CMD ["supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]
+# Standardbefehl bleibt der des PHP-Images: php-fpm im Vordergrund auf Port 9000 (Container app).
+# Nginx läuft mit demselben Image als eigener Container web (compose.yaml, compose.prod.yaml).
 
 
 # Baut den Code für das Produktions-Image: Abhängigkeiten ohne Dev-Pakete, optimierter
@@ -92,16 +103,58 @@ RUN composer dump-autoload --no-dev --classmap-authoritative \
 # Produktions-Image: kein eingebundener Projektordner, kein Composer, kein composer install beim Start.
 # Secrets kommen zur Laufzeit als Umgebungsvariablen (env_file in compose.prod.yaml), .env im
 # Image enthält nur Platzhalter.
-FROM base AS prod
+#
+# Nicht FROM base: Das offizielle PHP-Image bringt den Compiler ($PHPIZE_DEPS) in einer eigenen
+# Schicht mit (komprimiert rund 118 MB), die sich nachträglich nicht entfernen lässt. Deshalb ein
+# schlankes Debian, in das PHP samt Erweiterungen, Konfiguration und rclone aus base kopiert wird
+# (alles unter /usr/local), ohne Header, phpize und die Helfer zum Bauen von Erweiterungen. Die
+# Laufzeit-Bibliotheken kommen als Pakete laut der Liste aus base, der PostgreSQL-Client aus
+# demselben PGDG-Repository (Schlüssel und Quelle aus base). Fehlt danach eine Bibliothek oder lädt
+# ein Modul nicht, bricht der Build ab: ldd über alles unter /usr/local und Vergleich von `php -m`
+# mit base (#157, PO-Entscheidung vom 12.12.2026).
+FROM debian:trixie-slim AS prod
 
 LABEL org.opencontainers.image.source="https://github.com/Sproxs/jobfinder" \
       org.opencontainers.image.description="Jobfinder"
 
-RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+# Wie im offiziellen PHP-Image
+ENV PHP_INI_DIR=/usr/local/etc/php
+
+RUN --mount=type=bind,from=base,source=/,target=/base set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates; \
+    install -d /usr/share/postgresql-common/pgdg; \
+    cp /base/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc /usr/share/postgresql-common/pgdg/; \
+    cp /base/etc/apt/sources.list.d/pgdg.list /etc/apt/sources.list.d/; \
+    apt-get update; \
+    xargs -r apt-get install -y --no-install-recommends nginx < /base/usr/local/etc/jobfinder/laufzeit-pakete; \
+    rm -rf /var/lib/apt/lists/*; \
+    tar -C /base/usr/local \
+        --exclude=./include --exclude=./lib/php/build --exclude=./php/man \
+        --exclude=./bin/phpize --exclude=./bin/php-config --exclude=./bin/docker-php-source \
+        --exclude='./bin/docker-php-ext-*' \
+        -cf - . | tar -C /usr/local -xf -; \
+    if find /usr/local -type f \( -executable -o -name '*.so' \) -exec ldd '{}' ';' 2>/dev/null | grep 'not found'; then exit 1; fi; \
+    php -m | diff /base/usr/local/etc/jobfinder/module -; \
+    php-fpm --test; nginx -v; \
+    pg_dump --version; pg_restore --version; psql --version; \
+    cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
+    install -d -o www-data -g www-data /backups
+
+COPY docker/nginx/default.conf /etc/nginx/sites-available/default
 COPY docker/php/prod.ini /usr/local/etc/php/conf.d/zzz-jobfinder-prod.ini
 
 ENV APP_ENV=prod \
     APP_DEBUG=0
+
+WORKDIR /app
+
+# Wie im offiziellen PHP-Image: php-fpm im Vordergrund (Container app), SIGQUIT beendet es,
+# nachdem laufende Anfragen fertig sind. docker/consume.sh und nginx behandeln SIGQUIT ebenso.
+STOPSIGNAL SIGQUIT
+EXPOSE 9000
+ENTRYPOINT ["docker-php-entrypoint"]
+CMD ["php-fpm"]
 
 # Der Code gehört root; schreiben darf www-data nur in var/ (Cache, Logs, var/share).
 COPY --from=build /app /app
@@ -143,4 +196,4 @@ COPY docker/consume.sh /usr/local/bin/jobfinder-consume
 ENV COMPOSER_HOME=/tmp/composer
 
 ENTRYPOINT ["jobfinder-entrypoint"]
-CMD ["supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]
+CMD ["php-fpm"]

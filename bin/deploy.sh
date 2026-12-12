@@ -16,7 +16,7 @@
 #      jobfinder-*.dump und bleiben davon unberührt.
 #   2. Image <image>:<tag> ziehen (lädt schon während des Dumps im Hintergrund)
 #   3. Migrations mit dem neuen Image
-#   4. Tag in .env.local schreiben (JOBFINDER_IMAGE_TAG), app, worker und scheduler neu starten
+#   4. Tag in .env.local schreiben (JOBFINDER_IMAGE_TAG), app, web, worker und scheduler neu starten
 #   5. https://<JOBFINDER_DOMAIN>/anmelden prüfen (über 127.0.0.1, ohne Umweg über DNS),
 #      alle 0,5 s, höchstens 3 Minuten lang
 #
@@ -109,7 +109,7 @@ PULL_LOG=$(mktemp)
 # Ohne die ERR-Falle und mit exec: Einen Fehler meldet Schritt 2, und PULL_PID ist docker selbst.
 (
   trap - ERR
-  JOBFINDER_IMAGE_TAG="$TAG" exec docker compose pull --quiet app worker scheduler
+  JOBFINDER_IMAGE_TAG="$TAG" exec docker compose pull --quiet app web worker scheduler
 ) >"$PULL_LOG" 2>&1 &
 PULL_PID=$!
 
@@ -154,11 +154,11 @@ JOBFINDER_IMAGE_TAG="$TAG" compose run --rm --no-deps -T -u www-data app \
 ok "Datenbank auf dem Stand von $TAG"
 
 # ── 4 ──────────────────────────────────────────────────────────────────────
-schritt "4/5 app, worker und scheduler neu starten"
+schritt "4/5 app, web, worker und scheduler neu starten"
 env_setzen JOBFINDER_IMAGE_TAG "$TAG"
 ok "JOBFINDER_IMAGE_TAG=$TAG in $ENV_DATEI"
 compose up -d --wait --wait-timeout 300
-for dienst in app worker scheduler; do
+for dienst in app web worker scheduler; do
   id=$(compose ps -q "$dienst")
   [[ -n "$id" ]] || fehler "$dienst läuft nicht."
   read -r laeuft image < <(docker inspect -f '{{.State.Running}} {{.Config.Image}}' "$id")
@@ -189,5 +189,5 @@ while (( SECONDS < frist )); do
   fi
   sleep 0.5
 done
-compose logs --tail 30 app caddy >&2 || true
-fehler "https://$DOMAIN/anmelden antwortet nach 3 Minuten nicht (Logs von app und caddy oben)."
+compose logs --tail 30 app web caddy >&2 || true
+fehler "https://$DOMAIN/anmelden antwortet nach 3 Minuten nicht (Logs von app, web und caddy oben)."
