@@ -6,13 +6,12 @@ namespace App\Service\Status;
 
 use App\Entity\BackupLauf;
 use App\Entity\Jobsuchender;
-use App\Message\Heartbeat;
 use App\Repository\BackupLaufRepository;
-use App\Repository\EinstellungRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Scheduler\Wochentermin;
 use App\Service\Backup\DriveSpiegel;
 use App\Service\Heartbeat\HeartbeatPing;
+use App\Service\Heartbeat\LetzterHeartbeat;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
@@ -24,8 +23,7 @@ final readonly class Statusabfrage
 {
     public const int ANZAHL_QUELLENLAEUFE = 50;
 
-    /** Drei verpasste Heartbeats (alle 5 Minuten) */
-    public const int HEARTBEAT_UEBERFAELLIG_NACH_MINUTEN = 15;
+    public const int HEARTBEAT_UEBERFAELLIG_NACH_MINUTEN = LetzterHeartbeat::UEBERFAELLIG_NACH_MINUTEN;
 
     /** Wöchentliches Backup plus ein Tag Luft */
     public const int BACKUP_UEBERFAELLIG_NACH_TAGEN = 8;
@@ -33,7 +31,7 @@ final readonly class Statusabfrage
     public function __construct(
         private QuellenLaufRepository $quellenlaeufe,
         private BackupLaufRepository $backuplaeufe,
-        private EinstellungRepository $einstellungen,
+        private LetzterHeartbeat $heartbeat,
         #[Autowire(service: 'messenger.transport.failed')]
         private MessageCountAwareInterface $failureTransport,
         private HeartbeatPing $heartbeatPing,
@@ -51,7 +49,7 @@ final readonly class Statusabfrage
      */
     public function abfragen(Jobsuchender $angemeldet): Status
     {
-        $letzterHeartbeat = $this->letzterHeartbeat();
+        $letzterHeartbeat = $this->heartbeat->zeitpunkt();
         $letztesBackup = $this->backuplaeufe->letzter();
         $driveEingerichtet = $this->drive->istEingerichtet();
         $letzterDriveVersuch = $driveEingerichtet ? $this->backuplaeufe->letzterDriveVersuch() : null;
@@ -60,8 +58,7 @@ final readonly class Statusabfrage
             $this->quellenlaeufe->letzte(self::ANZAHL_QUELLENLAEUFE),
             $this->failureTransport->getMessageCount(),
             $letzterHeartbeat,
-            null === $letzterHeartbeat
-                || $letzterHeartbeat < $this->uhr->now()->modify(\sprintf('-%d minutes', self::HEARTBEAT_UEBERFAELLIG_NACH_MINUTEN)),
+            $this->heartbeat->istUeberfaellig(),
             $this->heartbeatPing->istEingerichtet(),
             $letztesBackup,
             null === $letztesBackup || $letztesBackup->istErfolgreich() ? $letztesBackup : $this->backuplaeufe->letzterErfolgreicher(),
@@ -85,17 +82,5 @@ final readonly class Statusabfrage
 
         return !$letztes->istErfolgreich()
             || $zeitpunkt < $this->uhr->now()->modify(\sprintf('-%d days', self::BACKUP_UEBERFAELLIG_NACH_TAGEN));
-    }
-
-    private function letzterHeartbeat(): ?\DateTimeImmutable
-    {
-        $wert = $this->einstellungen->wert(Heartbeat::EINSTELLUNG);
-        if (null === $wert) {
-            return null;
-        }
-
-        $zeitpunkt = \DateTimeImmutable::createFromFormat(\DATE_ATOM, $wert);
-
-        return false === $zeitpunkt ? null : $zeitpunkt;
     }
 }

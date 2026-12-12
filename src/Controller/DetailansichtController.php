@@ -12,6 +12,7 @@ use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
 use App\Service\Bewertung\NeuBewerten;
+use App\Service\Llm\Llm;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Sichtung\Entfernungsmessung;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,6 +41,7 @@ final class DetailansichtController extends AbstractController
         private readonly EntityManagerInterface $entityManager,
         private readonly BewertungRepository $bewertungen,
         private readonly NeuBewerten $neuBewerten,
+        private readonly Llm $llm,
     ) {
     }
 
@@ -60,6 +62,8 @@ final class DetailansichtController extends AbstractController
             'bewertung' => $bewertungen[0] ?? null,
             'fruehere_bewertungen' => \array_slice($bewertungen, 1),
             'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrundFuer($sichtung),
+            // Ohne gültigen API-Key der Hinweis statt „noch nicht bewertet“ (ADR 0006, K5)
+            'bewertung_aus' => $this->llm->zustand($jobsuchender)->bewertungAus(),
         ]);
     }
 

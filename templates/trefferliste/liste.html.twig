@@ -13,172 +13,186 @@
         <span class="gedaempft" id="trefferzahl">{{ seite.gesamt|number_format(0, ',', '.') }} Treffer</span>
     </div>
 
-    <form method="get" action="{{ path('startseite') }}" class="filter karte" id="trefferfilter">
-        <div>
-            <label for="filter-suchprofil">Suchprofil</label>
-            <select name="suchprofil" id="filter-suchprofil">
-                <option value="">Alle Suchprofile</option>
-                {% for suchprofil in suchprofile %}
-                    <option value="{{ suchprofil.id }}"{{ filter.suchprofilId == suchprofil.id ? ' selected' }}>{{ suchprofil.name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div>
-            <label for="filter-stand">Bewerbungsstand</label>
-            <select name="stand" id="filter-stand">
-                {% for stand in staende %}
-                    <option value="{{ stand.value }}"{{ filter.stand == stand ? ' selected' }}>{{ stand.bezeichnung() }}</option>
-                {% endfor %}
-                <option value="{{ constant('App\\Service\\Trefferliste\\Trefferfilter::ALLE_STAENDE') }}"{{ filter.stand is null ? ' selected' }}>Alle Stände</option>
-            </select>
-        </div>
-        <div>
-            <label for="filter-arbeitsmodell">Arbeitsmodell</label>
-            <select name="arbeitsmodell" id="filter-arbeitsmodell">
-                <option value="">Alle Arbeitsmodelle</option>
-                {% for arbeitsmodell in arbeitsmodelle %}
-                    <option value="{{ arbeitsmodell.value }}"{{ filter.arbeitsmodell == arbeitsmodell ? ' selected' }}>{{ arbeitsmodell.bezeichnung() }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div>
-            <label for="filter-mindest-score">Mindest-Score</label>
-            <input type="number" name="mindest_score" id="filter-mindest-score" min="0" max="100" step="1" inputmode="numeric" value="{{ filter.mindestScore }}" placeholder="0–100" aria-describedby="filter-mindest-score-hilfe">
-            <small id="filter-mindest-score-hilfe" class="gedaempft">Treffer ohne Bewertung bleiben sichtbar.</small>
-        </div>
-        <div>
-            <label for="filter-sortierung">Sortierung</label>
-            <select name="sortierung" id="filter-sortierung">
-                {% for sortierung in sortierungen %}
-                    <option value="{{ sortierung.value }}"{{ filter.sortierung == sortierung ? ' selected' }}>{{ sortierung.bezeichnung() }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="ankreuzen">
-            <input type="checkbox" name="nicht_mehr_ausgeschrieben" id="filter-nicht-mehr-ausgeschrieben" value="1"{{ filter.nichtMehrAusgeschriebeneEinblenden ? ' checked' }}>
-            <label for="filter-nicht-mehr-ausgeschrieben">nicht mehr ausgeschriebene einblenden</label>
-        </div>
-        <div class="filter-aktionen">
-            <button type="submit">Filtern</button>
-            <a href="{{ path('startseite') }}">zurücksetzen</a>
-        </div>
-    </form>
-
-    {% if veraltete_bewertungen > 0 %}
-        <div class="hinweis" id="kandidatenprofil-geaendert">
-            <p>Kandidatenprofil seit {{ veraltete_bewertungen|number_format(0, ',', '.') }} {{ veraltete_bewertungen == 1 ? 'Bewertung' : 'Bewertungen' }} geändert. Offene Treffer werden nicht automatisch neu bewertet.</p>
-            {{ include('trefferliste/_alle_neu_bewerten.html.twig') }}
-        </div>
+    {% if erste_schritte %}
+        {# Noch kein einziger Treffer: statt Filtern und leerer Liste, was der Reihe nach einzurichten ist #}
+        {{ include('trefferliste/_erste_schritte.html.twig', {schritte: erste_schritte, jobsuchender: jobsuchender}, with_context = false) }}
     {% else %}
-        <div class="alle-neu-bewerten-leiste">
-            {{ include('trefferliste/_alle_neu_bewerten.html.twig') }}
-        </div>
-    {% endif %}
-
-    {% if not filter.nichtMehrAusgeschriebeneEinblenden %}
-        <p class="gedaempft">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Interessant“ sind ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
-    {% endif %}
-
-    {% for zeile in seite.treffer %}
-        {% set sichtung = zeile.sichtung %}
-        {% set stelle = sichtung.stelle %}
-        {% set bewertung = zeile.bewertung %}
-        <article class="karte treffer" id="treffer-{{ sichtung.id }}">
-            <div class="treffer-kopf">
-                <div>
-                    <h2 class="treffer-titel"><a href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ stelle.titel }}</a></h2>
-                    <div class="treffer-firma">{{ stelle.firma }}</div>
-                </div>
-                <div class="treffer-etiketten">
-                    {% if bewertung %}
-                        <span class="etikett score treffer-score">Score {{ bewertung.score }}</span>
-                    {% else %}
-                        <span class="etikett treffer-score">noch nicht bewertet</span>
-                    {% endif %}
-                    <span class="etikett">{{ sichtung.bewerbungsstand.bezeichnung() }}</span>
-                    {% if stelle.nichtMehrAusgeschriebenSeit %}
-                        <span class="etikett warnung treffer-nicht-mehr-ausgeschrieben">nicht mehr ausgeschrieben</span>
-                    {% endif %}
-                    {% if not sichtung.erfuelltSuchprofile() %}
-                        <span class="etikett warnung treffer-erfuellt-nicht-mehr">erfüllt Suchprofile nicht mehr</span>
-                    {% endif %}
-                    {% if sichtung.istManuellAufgenommen() %}
-                        <span class="etikett">manuell aufgenommen</span>
-                    {% endif %}
-                </div>
+        <form method="get" action="{{ path('startseite') }}" class="filter karte" id="trefferfilter">
+            <div>
+                <label for="filter-suchprofil">Suchprofil</label>
+                <select name="suchprofil" id="filter-suchprofil">
+                    <option value="">Alle Suchprofile</option>
+                    {% for suchprofil in suchprofile %}
+                        <option value="{{ suchprofil.id }}"{{ filter.suchprofilId == suchprofil.id ? ' selected' }}>{{ suchprofil.name }}</option>
+                    {% endfor %}
+                </select>
             </div>
-
-            {% if bewertung %}
-                <p class="treffer-begruendung" title="{{ bewertung.begruendung }}">{{ zeile.kurzbegruendung() }}</p>
-            {% endif %}
-
-            <dl class="angaben">
-                <dt>Ort</dt>
-                <dd class="treffer-ort">
-                    {%- if zeile.naechsterOrt -%}
-                        {{ zeile.naechsterOrt.label }}
-                        {%- if sichtung.entfernungKm is not null %} · {{ sichtung.entfernungKm|number_format(0, ',', '.') }} km{% endif %}
-                        {%- if zeile.weitereOrte > 0 %} <span class="gedaempft">+ {{ zeile.weitereOrte }} {{ zeile.weitereOrte == 1 ? 'weiterer Ort' : 'weitere Orte' }}</span>{% endif %}
-                    {%- else -%}
-                        –
-                    {%- endif -%}
-                </dd>
-
-                <dt>Arbeitsmodell</dt>
-                <dd class="treffer-arbeitsmodell">{{ stelle.arbeitsmodell.bezeichnung() }}</dd>
-
-                <dt>Gehalt</dt>
-                {# Das Gehalt aus dem Text einer Bewertung nur, wenn die Quelle keines nennt; es filtert nie (Konzept § 4.6). #}
-                {% set gehalt_aus_text = stelle.gehaltMin is null and stelle.gehaltMax is null and bewertung ? bewertung.ausText|gehalt_aus_text : null %}
-                <dd class="treffer-gehalt">{{ gehalt_aus_text ?? stelle|gehalt }}</dd>
-
-                <dt>Tech-Stack</dt>
-                <dd class="treffer-tech-stack">{{ bewertung and bewertung.ausText.techStack is not empty ? bewertung.ausText.techStack|join(', ') : '–' }}</dd>
-
-                <dt>Treffer seit</dt>
-                <dd class="treffer-seit">{{ sichtung.trefferSeit ? sichtung.trefferSeit|date('d.m.Y') : '–' }}</dd>
-
-                <dt>Quellen</dt>
-                <dd class="treffer-quellen">
-                    {%- for anzeige in zeile.anzeigen -%}
-                        <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{{ not loop.last ? ' · ' }}
-                    {%- else -%}
-                        –
-                    {%- endfor -%}
-                </dd>
-            </dl>
-
-            <div class="aktionen">
-                {% if sichtung.bewerbungsstand.value != 'interessant' %}
-                    <form method="post" action="{{ path('treffer_interessant', {id: sichtung.id}) }}" class="aktion-interessant">
-                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-interessant-' ~ sichtung.id) }}">
-                        {% for name, wert in zurueck %}
-                            <input type="hidden" name="{{ name }}" value="{{ wert }}">
-                        {% endfor %}
-                        <button type="submit">Interessant</button>
-                    </form>
-                {% endif %}
-                {% if sichtung.bewerbungsstand.value != 'verworfen' %}
-                    <form method="post" action="{{ path('treffer_verwerfen', {id: sichtung.id}) }}" class="aktion-verwerfen">
-                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-verwerfen-' ~ sichtung.id) }}">
-                        {% for name, wert in zurueck %}
-                            <input type="hidden" name="{{ name }}" value="{{ wert }}">
-                        {% endfor %}
-                        <label class="unsichtbar" for="verwerfgrund-{{ sichtung.id }}">Verwerfgrund</label>
-                        <input type="text" name="verwerfgrund" id="verwerfgrund-{{ sichtung.id }}" maxlength="500" placeholder="Verwerfgrund (optional)">
-                        <button type="submit" class="zweitrangig">Verwerfen</button>
-                    </form>
-                {% endif %}
+            <div>
+                <label for="filter-stand">Bewerbungsstand</label>
+                <select name="stand" id="filter-stand">
+                    {% for stand in staende %}
+                        <option value="{{ stand.value }}"{{ filter.stand == stand ? ' selected' }}>{{ stand.bezeichnung() }}</option>
+                    {% endfor %}
+                    <option value="{{ constant('App\\Service\\Trefferliste\\Trefferfilter::ALLE_STAENDE') }}"{{ filter.stand is null ? ' selected' }}>Alle Stände</option>
+                </select>
             </div>
-        </article>
-    {% else %}
-        <p class="hinweis" id="keine-treffer">
-            Keine Treffer mit diesen Filtern.
-            {% if suchprofile is empty %}
-                <a href="{{ path('suchprofil_anlegen') }}">Lege ein Suchprofil an</a>, damit Stellen eingesammelt und gesichtet werden.
-            {% endif %}
-        </p>
-    {% endfor %}
+            <div>
+                <label for="filter-arbeitsmodell">Arbeitsmodell</label>
+                <select name="arbeitsmodell" id="filter-arbeitsmodell">
+                    <option value="">Alle Arbeitsmodelle</option>
+                    {% for arbeitsmodell in arbeitsmodelle %}
+                        <option value="{{ arbeitsmodell.value }}"{{ filter.arbeitsmodell == arbeitsmodell ? ' selected' }}>{{ arbeitsmodell.bezeichnung() }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="filter-mindest-score">Mindest-Score</label>
+                <input type="number" name="mindest_score" id="filter-mindest-score" min="0" max="100" step="1" inputmode="numeric" value="{{ filter.mindestScore }}" placeholder="0–100" aria-describedby="filter-mindest-score-hilfe">
+                <small id="filter-mindest-score-hilfe" class="gedaempft">Treffer ohne Bewertung bleiben sichtbar.</small>
+            </div>
+            <div>
+                <label for="filter-sortierung">Sortierung</label>
+                <select name="sortierung" id="filter-sortierung">
+                    {% for sortierung in sortierungen %}
+                        <option value="{{ sortierung.value }}"{{ filter.sortierung == sortierung ? ' selected' }}>{{ sortierung.bezeichnung() }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="ankreuzen">
+                <input type="checkbox" name="nicht_mehr_ausgeschrieben" id="filter-nicht-mehr-ausgeschrieben" value="1"{{ filter.nichtMehrAusgeschriebeneEinblenden ? ' checked' }}>
+                <label for="filter-nicht-mehr-ausgeschrieben">nicht mehr ausgeschriebene einblenden</label>
+            </div>
+            <div class="filter-aktionen">
+                <button type="submit">Filtern</button>
+                <a href="{{ path('startseite') }}">zurücksetzen</a>
+            </div>
+        </form>
 
-    {{ include('_seitennavigation.html.twig', {route: 'startseite', parameter: filter.parameter(), seite: seite.seite, seiten: seite.seiten}, with_context = false) }}
+        {% if veraltete_bewertungen > 0 %}
+            <div class="hinweis" id="kandidatenprofil-geaendert">
+                <p>Kandidatenprofil seit {{ veraltete_bewertungen|number_format(0, ',', '.') }} {{ veraltete_bewertungen == 1 ? 'Bewertung' : 'Bewertungen' }} geändert. Offene Treffer werden nicht automatisch neu bewertet.</p>
+                {{ include('trefferliste/_alle_neu_bewerten.html.twig') }}
+            </div>
+        {% else %}
+            <div class="alle-neu-bewerten-leiste">
+                {{ include('trefferliste/_alle_neu_bewerten.html.twig') }}
+            </div>
+        {% endif %}
+
+        {% if aeltere_treffer > 0 %}
+            <div class="hinweis" id="aeltere-treffer">
+                <p>{{ aeltere_treffer|number_format(0, ',', '.') }} {{ aeltere_treffer == 1 ? 'älterer Treffer ist' : 'ältere Treffer sind' }} noch nicht bewertet. {{ aeltere_treffer == 1 ? 'Er wurde' : 'Sie wurden' }} zum Treffer, bevor du deinen API-Key hinterlegt hast, und {{ aeltere_treffer == 1 ? 'wird' : 'werden' }} nicht automatisch bewertet.</p>
+                <a class="knopf zweitrangig" id="aeltere-treffer-bewerten" href="{{ path('treffer_aeltere_bewerten') }}">ältere Treffer bewerten</a>
+            </div>
+        {% endif %}
+
+        {% if not filter.nichtMehrAusgeschriebeneEinblenden %}
+            <p class="gedaempft">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Interessant“ sind ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
+        {% endif %}
+
+        {% for zeile in seite.treffer %}
+            {% set sichtung = zeile.sichtung %}
+            {% set stelle = sichtung.stelle %}
+            {% set bewertung = zeile.bewertung %}
+            <article class="karte treffer" id="treffer-{{ sichtung.id }}">
+                <div class="treffer-kopf">
+                    <div>
+                        <h2 class="treffer-titel"><a href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ stelle.titel }}</a></h2>
+                        <div class="treffer-firma">{{ stelle.firma }}</div>
+                    </div>
+                    <div class="treffer-etiketten">
+                        {% if bewertung %}
+                            <span class="etikett score treffer-score">Score {{ bewertung.score }}</span>
+                        {% elseif bewertung_aus %}
+                            <a class="etikett warnung treffer-score treffer-bewertung-aus" href="{{ path('einstellungen') }}" title="API-Key in den Einstellungen hinterlegen">{{ bewertung_aus }}</a>
+                        {% else %}
+                            <span class="etikett treffer-score">noch nicht bewertet</span>
+                        {% endif %}
+                        <span class="etikett">{{ sichtung.bewerbungsstand.bezeichnung() }}</span>
+                        {% if stelle.nichtMehrAusgeschriebenSeit %}
+                            <span class="etikett warnung treffer-nicht-mehr-ausgeschrieben">nicht mehr ausgeschrieben</span>
+                        {% endif %}
+                        {% if not sichtung.erfuelltSuchprofile() %}
+                            <span class="etikett warnung treffer-erfuellt-nicht-mehr">erfüllt Suchprofile nicht mehr</span>
+                        {% endif %}
+                        {% if sichtung.istManuellAufgenommen() %}
+                            <span class="etikett">manuell aufgenommen</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if bewertung %}
+                    <p class="treffer-begruendung" title="{{ bewertung.begruendung }}">{{ zeile.kurzbegruendung() }}</p>
+                {% endif %}
+
+                <dl class="angaben">
+                    <dt>Ort</dt>
+                    <dd class="treffer-ort">
+                        {%- if zeile.naechsterOrt -%}
+                            {{ zeile.naechsterOrt.label }}
+                            {%- if sichtung.entfernungKm is not null %} · {{ sichtung.entfernungKm|number_format(0, ',', '.') }} km{% endif %}
+                            {%- if zeile.weitereOrte > 0 %} <span class="gedaempft">+ {{ zeile.weitereOrte }} {{ zeile.weitereOrte == 1 ? 'weiterer Ort' : 'weitere Orte' }}</span>{% endif %}
+                        {%- else -%}
+                            –
+                        {%- endif -%}
+                    </dd>
+
+                    <dt>Arbeitsmodell</dt>
+                    <dd class="treffer-arbeitsmodell">{{ stelle.arbeitsmodell.bezeichnung() }}</dd>
+
+                    <dt>Gehalt</dt>
+                    {# Das Gehalt aus dem Text einer Bewertung nur, wenn die Quelle keines nennt; es filtert nie (Konzept § 4.6). #}
+                    {% set gehalt_aus_text = stelle.gehaltMin is null and stelle.gehaltMax is null and bewertung ? bewertung.ausText|gehalt_aus_text : null %}
+                    <dd class="treffer-gehalt">{{ gehalt_aus_text ?? stelle|gehalt }}</dd>
+
+                    <dt>Tech-Stack</dt>
+                    <dd class="treffer-tech-stack">{{ bewertung and bewertung.ausText.techStack is not empty ? bewertung.ausText.techStack|join(', ') : '–' }}</dd>
+
+                    <dt>Treffer seit</dt>
+                    <dd class="treffer-seit">{{ sichtung.trefferSeit ? sichtung.trefferSeit|date('d.m.Y') : '–' }}</dd>
+
+                    <dt>Quellen</dt>
+                    <dd class="treffer-quellen">
+                        {%- for anzeige in zeile.anzeigen -%}
+                            <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{{ not loop.last ? ' · ' }}
+                        {%- else -%}
+                            –
+                        {%- endfor -%}
+                    </dd>
+                </dl>
+
+                <div class="aktionen">
+                    {% if sichtung.bewerbungsstand.value != 'interessant' %}
+                        <form method="post" action="{{ path('treffer_interessant', {id: sichtung.id}) }}" class="aktion-interessant">
+                            <input type="hidden" name="_token" value="{{ csrf_token('treffer-interessant-' ~ sichtung.id) }}">
+                            {% for name, wert in zurueck %}
+                                <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                            {% endfor %}
+                            <button type="submit">Interessant</button>
+                        </form>
+                    {% endif %}
+                    {% if sichtung.bewerbungsstand.value != 'verworfen' %}
+                        <form method="post" action="{{ path('treffer_verwerfen', {id: sichtung.id}) }}" class="aktion-verwerfen">
+                            <input type="hidden" name="_token" value="{{ csrf_token('treffer-verwerfen-' ~ sichtung.id) }}">
+                            {% for name, wert in zurueck %}
+                                <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                            {% endfor %}
+                            <label class="unsichtbar" for="verwerfgrund-{{ sichtung.id }}">Verwerfgrund</label>
+                            <input type="text" name="verwerfgrund" id="verwerfgrund-{{ sichtung.id }}" maxlength="500" placeholder="Verwerfgrund (optional)">
+                            <button type="submit" class="zweitrangig">Verwerfen</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </article>
+        {% else %}
+            <p class="hinweis" id="keine-treffer">
+                Keine Treffer mit diesen Filtern.
+                {% if suchprofile is empty %}
+                    <a href="{{ path('suchprofil_anlegen') }}">Lege ein Suchprofil an</a>, damit Stellen eingesammelt und gesichtet werden.
+                {% endif %}
+            </p>
+        {% endfor %}
+
+        {{ include('_seitennavigation.html.twig', {route: 'startseite', parameter: filter.parameter(), seite: seite.seite, seiten: seite.seiten}, with_context = false) }}
+    {% endif %}
 {% endblock %}

@@ -11,6 +11,10 @@ imports:
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Lebensdauer der Sessions ohne Anfrage (#141, Konzept § 4.10, Entscheidung des PO vom 11.12.2026):
+    # 14 Tage erst nach erfolgreicher Anmeldung, ohne Anmeldung 24 Minuten (App\Security\SessionLebensdauer)
+    jobfinder.session_lebensdauer_angemeldet: 1209600
+    jobfinder.session_lebensdauer_ohne_anmeldung: 1440
 
 services:
     # default configuration for services in *this* file
@@ -23,8 +27,23 @@ services:
     App\:
         resource: '../src/'
 
-    # add more service definitions when explicit configuration is needed
-    # please note that last definitions always *replace* previous ones
+    # Sessions in PostgreSQL (#141, config/packages/framework.yaml). Der Handler nutzt die
+    # PDO-Verbindung von Doctrine, also auch in den Tests die Test-Datenbank. Gesperrt wird mit
+    # Advisory Locks statt einer Transaktion, die sonst die ganze Anfrage über offen bliebe und
+    # sich mit den Transaktionen von Doctrine auf derselben Verbindung stören würde.
+    # Die Tabelle `sessions` kennt Doctrine über PdoSessionHandlerSchemaListener (DoctrineBundle),
+    # damit doctrine:migrations:diff sie nicht löschen will.
+    jobfinder.session_pdo:
+        class: PDO
+        factory: ['@doctrine.dbal.default_connection', 'getNativeConnection']
+
+    Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler:
+        arguments:
+            - '@jobfinder.session_pdo'
+            - lock_mode: !php/const Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler::LOCK_ADVISORY
+              # Ablaufzeitpunkt = jetzt + 14 Tage nach der Anmeldung, sonst + 24 Minuten; entschieden bei jedem
+              # Schreiben, unabhängig von session.gc_maxlifetime in php.ini
+              ttl: !closure '@App\Security\SessionLebensdauer'
 
     # „Stelle per URL“ (#93): Fremde Seiten nur über den Schutz vor Anfragen ins interne Netz abrufen
     App\Service\StelleHinzufuegen\HttpSeitenabruf:

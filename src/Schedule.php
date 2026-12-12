@@ -9,6 +9,7 @@ use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
 use App\Message\Heartbeat;
+use App\Message\SessionsAufraeumen;
 use App\Scheduler\Wochentermin;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Message\RedispatchMessage;
@@ -16,6 +17,7 @@ use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule as SymfonySchedule;
 use Symfony\Component\Scheduler\ScheduleProviderInterface;
+use Symfony\Component\Scheduler\Trigger\PeriodicalTrigger;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
@@ -39,11 +41,20 @@ final readonly class Schedule implements ScheduleProviderInterface
     /** Standard für BA_LAUF_INTERVALL: regulärer BA-Lauf alle 3–4 Stunden (Konzept § 4.3) */
     public const string BA_LAUF_INTERVALL = '4 hours';
 
+    /**
+     * Beginn des Takts der regulären BA-Läufe in der Zeitzone von PHP: Mit 4 Stunden laufen sie um 00:30, 04:30, 08:30 …
+     * (in der Sommerzeit eine Stunde später), mit Abstand zu Voll-Abgleich und Backup zur vollen Stunde.
+     */
+    public const string BA_LAUF_TAKTBEGINN = '2026-01-01 00:30';
+
     /** Standard für BA_VOLL_ABGLEICH_ZEITPLAN: wöchentlich (Konzept § 4.3), einen Tag vor dem Backup */
     public const string BA_VOLL_ABGLEICH_ZEITPLAN = 'saturday 03:00';
 
     /** Fehlende Bewertungen holt der Scheduler einmal pro Stunde nach (Konzept § 3) */
     public const string BEWERTUNGEN_NACHHOLEN_INTERVALL = '1 hour';
+
+    /** Abgelaufene Sessions löscht der Scheduler einmal pro Stunde (Konzept § 4.10) */
+    public const string SESSIONS_AUFRAEUMEN_INTERVALL = '1 hour';
 
     /** So viele Minuten liegen Voll-Abgleich und Backup mindestens auseinander */
     public const int MINUTEN_ZWISCHEN_VOLL_ABGLEICH_UND_BACKUP = 60;
@@ -56,7 +67,7 @@ final readonly class Schedule implements ScheduleProviderInterface
         /* Wochentag (englisch) und Uhrzeit des Backups in der Zeitzone von PHP, z. B. `sunday 03:00` */
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         string $backupZeitplan = self::BACKUP_ZEITPLAN,
-        /** Abstand zwischen zwei regulären BA-Läufen als Angabe für DateInterval, z. B. `4 hours` */
+        /** Abstand zwischen zwei regulären BA-Läufen wie für Symfonys `RecurringMessage::every()`, z. B. `4 hours` */
         #[Autowire(env: 'BA_LAUF_INTERVALL')]
         private string $baLaufIntervall = self::BA_LAUF_INTERVALL,
         /* Wochentag (englisch) und Uhrzeit des BA-Voll-Abgleichs in der Zeitzone von PHP, z. B. `saturday 03:00` */
@@ -81,9 +92,25 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->processOnlyLastMissedRun(true)
             ->add(RecurringMessage::every('5 minutes', new RedispatchMessage(new Heartbeat(), self::WORKER)))
             ->add(RecurringMessage::trigger($this->backup, new RedispatchMessage(new BackupErstellen(), self::WORKER)))
-            ->add(RecurringMessage::every($this->baLaufIntervall, new RedispatchMessage(new BaLaufStarten(), self::WORKER)))
+            ->add(RecurringMessage::trigger(self::baLaufTrigger($this->baLaufIntervall), new RedispatchMessage(new BaLaufStarten(), self::WORKER)))
             ->add(RecurringMessage::trigger($this->baVollAbgleich, new RedispatchMessage(new BaLaufStarten(QuellenLaufArt::VollAbgleich), self::WORKER)))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
+            ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
         ;
+    }
+
+    /**
+     * Takt der regulären BA-Läufe: ab BA_LAUF_TAKTBEGINN alle $intervall, unabhängig davon, wann der Scheduler startet
+     * oder ob jemand `app:ba:lauf` aufruft. So rechnet auch „Erste Schritte“ den nächsten Lauf aus
+     * (NaechsterRegulaererLauf).
+     *
+     * @param string $intervall wie für `RecurringMessage::every()`: Sekunden (`14400`), ISO 8601 (`PT4H`) oder Text
+     *                          (`4 hours`)
+     *
+     * @throws \InvalidArgumentException wenn sich das Intervall nicht lesen lässt oder nicht positiv ist
+     */
+    public static function baLaufTrigger(string $intervall): PeriodicalTrigger
+    {
+        return new PeriodicalTrigger($intervall, new \DateTimeImmutable(self::BA_LAUF_TAKTBEGINN));
     }
 }

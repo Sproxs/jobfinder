@@ -10,6 +10,9 @@ x-app: &app
       UID: ${APP_UID:-1000}
       GID: ${APP_GID:-1000}
   image: jobfinder-app
+  # docker-init (tini) als PID 1 reicht das Stoppsignal weiter. Ohne Handler beendet es einen
+  # Prozess dann sofort, statt dass PID 1 es ignoriert und docker stop 10 s wartet (#131).
+  init: true
   volumes:
     - ./:/app
     # Datenbank-Backups (app:backup, wöchentlich über den Scheduler); BACKUP_VERZEICHNIS in .env
@@ -62,11 +65,15 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-jobfinder}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-!ChangeMe!}
     healthcheck:
-      test: ["CMD", "pg_isready", "-d", "${POSTGRES_DB:-jobfinder}", "-U", "${POSTGRES_USER:-jobfinder}"]
+      # Über TCP statt über den Socket: Der Server, den das Postgres-Image während der Initialisierung
+      # kurz startet, hört nur auf dem Socket. Sonst meldet die häufige Prüfung beim Start zu früh „healthy“.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "${POSTGRES_DB:-jobfinder}", "-U", "${POSTGRES_USER:-jobfinder}"]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 30s
+      # Während start_period jede Sekunde prüfen: gesund nach etwa 1 s statt nach bis zu 5 s
+      start_interval: 1s
     volumes:
       - db_data:/var/lib/postgresql
 

@@ -4,9 +4,7 @@
     <button type="button" id="alle-neu-bewerten" disabled aria-describedby="alle-neu-bewerten-gesperrt">alle offenen neu bewerten</button>
     <small id="alle-neu-bewerten-gesperrt" class="gedaempft">
         {{ neu_bewerten_sperrgrund }}
-        {% if neu_bewerten_sperrgrund == constant('App\\Service\\Bewertung\\NeuBewerten::OHNE_KANDIDATENPROFIL') %}
-            <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil bearbeiten</a>
-        {% endif %}
+        {{ include('neu_bewerten/_sperrgrund_link.html.twig', {sperrgrund: neu_bewerten_sperrgrund}) }}
     </small>
 {% else %}
     <a class="knopf zweitrangig" id="alle-neu-bewerten" href="{{ path('treffer_alle_neu_bewerten') }}">alle offenen neu bewerten</a>

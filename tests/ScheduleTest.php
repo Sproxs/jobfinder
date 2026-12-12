@@ -9,6 +9,7 @@ use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
 use App\Message\Heartbeat;
+use App\Message\SessionsAufraeumen;
 use App\Repository\EinstellungRepository;
 use App\Schedule;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,6 +23,7 @@ use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\RecurringMessage;
+use Symfony\Component\Scheduler\Trigger\StatefulTriggerInterface;
 
 final class ScheduleTest extends KernelTestCase
 {
@@ -133,6 +135,43 @@ final class ScheduleTest extends KernelTestCase
         $schedule = self::getContainer()->get(Schedule::class);
 
         self::assertSame('every 4 hours', (string) self::nachricht(BaLaufStarten::class, $schedule)->getTrigger());
+    }
+
+    /**
+     * Der Takt hängt nicht davon ab, wann der Scheduler startet: ab 00:30 Uhr (Zeitzone von PHP) alle 4 Stunden.
+     * So lässt sich der nächste Lauf auch außerhalb des Schedulers ausrechnen (Erste Schritte, #142).
+     */
+    public function testDerRegulaereBaLaufHatEinenFestenTakt(): void
+    {
+        foreach (['2026-12-11 09:47:13', '2026-12-11 10:00:00', '2026-11-30 17:05:00'] as $schedulerstart) {
+            $trigger = self::nachricht(BaLaufStarten::class)->getTrigger();
+            self::assertInstanceOf(StatefulTriggerInterface::class, $trigger);
+            // So übergibt der Scheduler beim (Neu-)Start seinen Startzeitpunkt
+            $trigger->continue(new \DateTimeImmutable($schedulerstart));
+
+            self::assertEquals(new \DateTimeImmutable('2026-12-11 12:30:00'), $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-11 10:00:00')), $schedulerstart);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function vierStunden(): iterable
+    {
+        yield 'Text' => ['4 hours'];
+        yield 'ISO 8601' => ['PT4H'];
+        yield 'Sekunden' => ['14400'];
+    }
+
+    /**
+     * BA_LAUF_INTERVALL nimmt alles, was Symfonys PeriodicalTrigger nimmt.
+     */
+    #[DataProvider('vierStunden')]
+    public function testDasIntervallDesBaLaufsInJederSchreibweise(string $intervall): void
+    {
+        $trigger = self::nachricht(BaLaufStarten::class, new Schedule(new ArrayAdapter(), Schedule::BACKUP_ZEITPLAN, $intervall))->getTrigger();
+
+        self::assertEquals(new \DateTimeImmutable('2026-12-11 12:30:00'), $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-11 10:00:00')));
     }
 
     public function testDerRegulaereLaufIstKeinVollAbgleich(): void
@@ -248,6 +287,34 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(BewertungenNachholen::class, $messages[0]->envelope);
+    }
+
+    /**
+     * Abgelaufene Sessions löscht ein stündlicher Task, unabhängig davon, ob jemand die App aufruft (#141).
+     */
+    public function testAbgelaufeneSessionsWerdenStuendlichAufgeraeumt(): void
+    {
+        $trigger = self::nachricht(SessionsAufraeumen::class)->getTrigger();
+
+        self::assertSame('every 1 hour', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-11 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(3600, $zweiter->getTimestamp() - $erster->getTimestamp());
+    }
+
+    public function testSchedulerReichtDasAufraeumenDerSessionsAnDenWorkerWeiter(): void
+    {
+        $aufraeumen = self::nachricht(SessionsAufraeumen::class);
+        $kontext = new MessageContext('default', $aufraeumen->getId(), $aufraeumen->getTrigger(), new \DateTimeImmutable());
+
+        $messages = [...$aufraeumen->getMessages($kontext)];
+
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(SessionsAufraeumen::class, $messages[0]->envelope);
     }
 
     private static function vollAbgleich(?Schedule $schedule = null): RecurringMessage

@@ -13,6 +13,6 @@ Die harten Kriterien der Suchprofile werden ausschließlich gegen Felder geprüf
 - Die Erkennung von Vermittlerstellen über Textmuster übersieht einzelne Fälle oder schlägt fälschlich an.
 - Wer später LLM-Angaben zum Filtern nutzen will, muss die Pipeline umbauen: Die Bewertung müsste dann vor der Sichtung laufen.
 
-## Ausnahme: manuell erfasste Stellen
+## Ausnahme: manuelle Anzeigen
 
-Fügt der Jobsuchende eine Stelle per URL oder Text ein, darf ein LLM Firma, Titel, Ort und Beschreibung vorausfüllen. Der Jobsuchende bestätigt die Felder, bevor die Stelle angelegt wird. Das widerspricht dieser Entscheidung nicht: Manuelle Stellen werden ohnehin direkt Treffer, das LLM-Ergebnis wird also nie zum Filtern genutzt.
+Fügt der Jobsuchende eine Stelle per URL oder Text ein, darf ein LLM Firma, Titel, Ort und Beschreibung vorausfüllen. Der Jobsuchende bestätigt die Felder, bevor die Stelle angelegt wird. Das widerspricht dieser Entscheidung nicht: Die Stelle einer manuellen Anzeige wird ohnehin direkt Treffer, das LLM-Ergebnis wird also nie zum Filtern genutzt.
