@@ -12,9 +12,10 @@ use Doctrine\Migrations\AbstractMigration;
  * gleicher Schlüssel wie beim API-Key (`sodium_crypto_secretbox` mit LLM_KEY_SCHLUESSEL, ADR 0006), als
  * `verschluesselt:v1:` + base64(Nonce ‖ Geheimtext). Das Schema bleibt, die Migration verschlüsselt nur den Bestand.
  *
- * Ist beim Migrieren kein gültiger LLM_KEY_SCHLUESSEL gesetzt, bleibt der Bestand im Klartext und die Migration
- * warnt; `bin/console app:kandidatenprofil:verschluesseln` holt es nach, sobald der Schlüssel gesetzt ist. Die
- * Migration bricht dann bewusst nicht ab, damit ein Server ohne Schlüssel weiter ausgerollt werden kann.
+ * Ist beim Migrieren kein gültiger LLM_KEY_SCHLUESSEL gesetzt und steht noch ein Lebenslauf oder stehen noch
+ * Prioritäten im Klartext, bricht die Migration ab und ändert nichts (Entscheidung des PO vom 12.12.2026): Ein
+ * Deployment schlägt dann sichtbar fehl, statt den Bestand unbemerkt im Klartext zu lassen. Ohne Klartext (leere
+ * Tabelle oder alles schon verschlüsselt) läuft sie auch ohne Schlüssel durch.
  */
 final class Version20261212100000 extends AbstractMigration
 {
@@ -36,11 +37,8 @@ final class Version20261212100000 extends AbstractMigration
         }
 
         $schluessel = self::schluessel();
-        if (null === $schluessel) {
-            $this->warnIf(true, \sprintf('%d Kandidatenprofil(e) bleiben im Klartext, weil LLM_KEY_SCHLUESSEL fehlt oder ungültig ist. Schlüssel setzen und "bin/console app:kandidatenprofil:verschluesseln" ausführen.', \count($klartext)));
-
-            return;
-        }
+        $this->abortIf(null === $schluessel, \sprintf('%d Kandidatenprofil(e) stehen noch im Klartext, und LLM_KEY_SCHLUESSEL fehlt oder ist ungültig. Schlüssel in .env.local setzen (32 Byte, base64; auf dem Server erzeugt ihn bin/wizard-server.sh) und die Migration erneut ausführen.', \count($klartext)));
+        \assert(null !== $schluessel);
 
         foreach ($klartext as $zeile) {
             $this->addSql('UPDATE kandidatenprofil SET lebenslauf = :lebenslauf, prioritaeten = :prioritaeten WHERE id = :id', [

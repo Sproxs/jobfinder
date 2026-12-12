@@ -9,8 +9,8 @@ use Doctrine\DBAL\Connection;
 
 /**
  * Altbestand von vor #152: Kandidatenprofile, deren Lebenslauf oder Prioritäten noch im Klartext in der Datenbank
- * stehen. Die Migration Version20261212100000 verschlüsselt ihn, wenn beim Migrieren ein Server-Schlüssel gesetzt
- * ist; sonst holt `app:kandidatenprofil:verschluesseln` das nach.
+ * stehen. Die Migration Version20261212100000 verschlüsselt ihn und bricht ohne Server-Schlüssel ab;
+ * `app:kandidatenprofil:verschluesseln` verschlüsselt Altbestand, der anders in die Datenbank gekommen ist.
  */
 final readonly class KandidatenprofilAltbestand
 {

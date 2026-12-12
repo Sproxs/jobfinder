@@ -7,7 +7,9 @@ namespace App\Tests\Migrations;
 use App\Service\Kandidatenprofil\KandidatenprofilVerschluesselung;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\Exception\AbortMigration;
 use DoctrineMigrations\Version20261212100000;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\AbstractLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -90,23 +92,60 @@ final class KandidatenprofilVerschluesselnMigrationTest extends KernelTestCase
         self::assertSame($einmal, $this->zeilen(), 'ein zweiter Lauf ändert nichts');
     }
 
-    public function testOhneServerSchluesselBleibtDerBestandUndDieMigrationWarnt(): void
+    /**
+     * Entscheidung des PO vom 12.12.2026: Solange noch Lebenslauf oder Prioritäten im Klartext stehen und der
+     * Schlüssel fehlt, bricht die Migration ab; das Deployment schlägt damit sichtbar fehl.
+     */
+    #[DataProvider('fehlendeOderUngueltigeSchluessel')]
+    public function testOhneServerSchluesselBrichtDieMigrationAbUndAendertNichts(string $schluessel): void
     {
         $this->alt(1, 'Erika Musterfrau', 'Hybrid');
+        $verschluesselung = self::getContainer()->get(KandidatenprofilVerschluesselung::class);
+        $this->alt(2, $verschluesselung->verschluesseln('Lebenslauf'), $verschluesselung->verschluesseln('Prioritäten'));
+        $vorher = $this->zeilen();
+        $_SERVER['LLM_KEY_SCHLUESSEL'] = $schluessel;
+        $_ENV['LLM_KEY_SCHLUESSEL'] = $schluessel;
+
+        try {
+            $this->migrieren();
+            self::fail('Die Migration hätte abbrechen müssen.');
+        } catch (AbortMigration $abbruch) {
+            self::assertStringContainsString('1 Kandidatenprofil(e) stehen noch im Klartext', $abbruch->getMessage());
+            self::assertStringContainsString('LLM_KEY_SCHLUESSEL', $abbruch->getMessage());
+            self::assertStringNotContainsString('Musterfrau', $abbruch->getMessage());
+        }
+
+        self::assertSame($vorher, $this->zeilen());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function fehlendeOderUngueltigeSchluessel(): iterable
+    {
+        yield 'fehlt' => [''];
+        yield 'kein base64' => ['kein gültiger Schlüssel!'];
+        yield 'zu kurz' => [base64_encode('nur 16 Byte lang')];
+    }
+
+    public function testNurEinesDerFelderImKlartextBrichtOhneServerSchluesselAuchAb(): void
+    {
+        $verschluesselung = self::getContainer()->get(KandidatenprofilVerschluesselung::class);
+        $this->alt(1, $verschluesselung->verschluesseln('Lebenslauf'), 'Prioritäten im Klartext');
         $vorher = $this->zeilen();
         $_SERVER['LLM_KEY_SCHLUESSEL'] = '';
         $_ENV['LLM_KEY_SCHLUESSEL'] = '';
 
-        $this->migrieren();
+        try {
+            $this->migrieren();
+            self::fail('Die Migration hätte abbrechen müssen.');
+        } catch (AbortMigration) {
+        }
 
         self::assertSame($vorher, $this->zeilen());
-        self::assertCount(1, $this->warnungen);
-        self::assertStringContainsString('1 Kandidatenprofil(e) bleiben im Klartext', $this->warnungen[0]);
-        self::assertStringContainsString('app:kandidatenprofil:verschluesseln', $this->warnungen[0]);
-        self::assertStringNotContainsString('Musterfrau', $this->warnungen[0]);
     }
 
-    public function testOhneServerSchluesselUndOhneBestandGibtEsNichtsZuTun(): void
+    public function testOhneServerSchluesselUndOhneBestandLaeuftSieDurch(): void
     {
         $_SERVER['LLM_KEY_SCHLUESSEL'] = '';
         $_ENV['LLM_KEY_SCHLUESSEL'] = '';
@@ -114,6 +153,20 @@ final class KandidatenprofilVerschluesselnMigrationTest extends KernelTestCase
         $this->migrieren();
 
         self::assertSame([], $this->zeilen());
+        self::assertSame([], $this->warnungen);
+    }
+
+    public function testOhneServerSchluesselUndOhneKlartextLaeuftSieDurch(): void
+    {
+        $verschluesselung = self::getContainer()->get(KandidatenprofilVerschluesselung::class);
+        $this->alt(1, $verschluesselung->verschluesseln('Lebenslauf'), $verschluesselung->verschluesseln('Prioritäten'));
+        $vorher = $this->zeilen();
+        $_SERVER['LLM_KEY_SCHLUESSEL'] = '';
+        $_ENV['LLM_KEY_SCHLUESSEL'] = '';
+
+        $this->migrieren();
+
+        self::assertSame($vorher, $this->zeilen());
         self::assertSame([], $this->warnungen);
     }
 

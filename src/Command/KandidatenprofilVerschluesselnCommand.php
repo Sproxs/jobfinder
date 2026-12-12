@@ -11,8 +11,9 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Verschlüsselt Lebensläufe und Prioritäten, die noch im Klartext in der Datenbank stehen (#152). Nötig nur, wenn
- * beim Migrieren kein LLM_KEY_SCHLUESSEL gesetzt war; mehrfaches Ausführen schadet nicht.
+ * Verschlüsselt Lebensläufe und Prioritäten, die noch im Klartext in der Datenbank stehen (#152). Den Bestand
+ * verschlüsselt schon die Migration (ohne LLM_KEY_SCHLUESSEL bricht sie ab); der Befehl ist der Weg von Hand für
+ * Altbestand, der anders in die Datenbank gekommen ist. Mehrfaches Ausführen schadet nicht.
  */
 #[AsCommand(
     name: 'app:kandidatenprofil:verschluesseln',

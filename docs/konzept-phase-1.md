@@ -510,7 +510,7 @@ Vom PO am 11.12.2026 zu den offenen Fragen aus der Prüfung von PR #147 entschie
 - **E6 zählt nur aktive Anzeigen:** Verschwindet die letzte Anzeige einer anderen Quelle, sichten andere die Stelle nicht mehr; Treffer ab „Interessant“ bleiben (§ 4.5; betrifft #140). Nach B4 (unten) heißt „sichten nicht mehr“: keine neue Sichtung
 - **Nie bestätigte Konten** löscht ein täglicher Task 7 Tage nach der Registrierung; die Adresse ist danach wieder frei (§ 4.1; betrifft #137). Präzisiert (unten): erst, wenn außerdem kein Bestätigungslink mehr gültig ist
 - **Das erste Konto** einer frischen Instanz (künftiger Admin) gilt ohne Bestätigungsmail als bestätigt, mit Setup-Token, falls gesetzt (§ 4.1; betrifft #137)
-- **Verschlüsselung** von Lebenslauf und Prioritäten kommt vor dem Öffnen der Beta (#152 in M3d); die Regel in § 7 bleibt. Umgesetzt mit #152 (§ 4.2)
+- **Verschlüsselung** von Lebenslauf und Prioritäten kommt vor dem Öffnen der Beta (#152 in M3d); die Regel in § 7 bleibt. Umgesetzt mit #152 (§ 4.2). Dazu am 12.12.2026 entschieden: Fehlt beim Migrieren der Server-Schlüssel und stehen noch Lebenslauf oder Prioritäten im Klartext, bricht die Migration ab und das Deployment schlägt sichtbar fehl (ohne Klartext läuft sie durch); Altbestand im Klartext liest die App ohne Schlüssel weiter und sperrt nur das Speichern von Lebenslauf und Prioritäten
 - **Deployment ohne Unterbrechung** kommt vor dem Öffnen der Beta (#153 in M3d; § 7, ADR 0004)
 - **Einzelheiten aus #135–#140** (oben) sind bestätigt
 - Die Roadmap (§ 6) nennt #152 und #153; das `po`-Ticket #144 ist auch durch sie blockiert
