@@ -9,12 +9,12 @@ Closes #
 
 ## Entscheidungen
 
-<!-- Kleine Abweichungen vom Konzept mit Begründung. Auch in PROGRESS.md eintragen. „Keine“, wenn es keine gibt. -->
+<!-- Kleine Abweichungen vom Konzept mit Begründung. Legt eine davon Verhalten fest, das das Konzept beschreibt oder offenlässt: betroffene Stelle im Konzept in einem Satz ergänzen. „Keine“, wenn es keine gibt. -->
 
 ## Doku
 
 <!-- Welche Dokumente wurden angepasst? CONTEXT.md, docs/konzept-phase-1.md, docs/adr/, docs/quellen.md, PROGRESS.md -->
-- [ ] PROGRESS.md aktualisiert
+- [ ] PROGRESS.md geprüft (Betrieb, Lücken, offene Fragen)
 
 ## Screenshots
 
