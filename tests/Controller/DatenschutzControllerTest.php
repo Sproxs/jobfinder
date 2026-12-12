@@ -177,7 +177,9 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Lebenslauf', 'Prioritäten', 'Stelle'] as $daten) {
             self::assertStringContainsString($daten, $anthropic);
         }
-        self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige an Anthropic', $anthropic);
+        // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
+        self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
+        self::assertStringContainsString('Stand: 12. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         // Keine rechtliche Bewertung im Text
