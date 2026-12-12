@@ -518,6 +518,9 @@ nachricht=$(compose exec -T app php -r '
 message_id=$(psql_db "INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at)
   VALUES (\$ci\$${nachricht}\$ci\$, '[]', 'default', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id")
 pruefe "die Message liegt im Transport" bash -c '[[ "$1" =~ ^[0-9]+$ ]]' _ "$message_id"
+# Der Worker wartet auf eine Benachrichtigung von PostgreSQL und sieht sonst nur einmal pro Minute
+# nach; der Messenger benachrichtigt beim Schreiben genauso (pg_notify mit Tabelle und Queue)
+psql_db "SELECT pg_notify('messenger_messages', 'default')" >/dev/null
 in_arbeit() {
   local _
   for _ in $(seq 1 100); do
