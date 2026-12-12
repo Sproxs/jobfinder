@@ -485,18 +485,24 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org', mitKey: true);
         /** @var RateLimiterFactoryInterface $limiter */
         $limiter = self::getContainer()->get('limiter.url_abruf');
-        $limiter->create('jobsuchender-'.$anna->getId())->consume(UrlVorausfuellen::ABRUFE_PRO_STUNDE);
+        // Vier der fünf Abrufe dieser Minute sind verbraucht: Der fünfte geht noch, der sechste nicht mehr.
+        $limiter->create('jobsuchender-'.$anna->getId())->consume(UrlVorausfuellen::ABRUFE_PRO_MINUTE - 1);
+
+        $this->perLink(self::LINK);
+        self::assertResponseIsSuccessful();
+        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
+        self::assertSame([self::LINK], $this->seitenabruf->urls);
+        $anfragen = \count($this->anbieter->anfragen);
 
         $crawler = $this->perLink(self::LINK);
 
         self::assertResponseStatusCodeSame(422);
         $fehler = $crawler->filter('#link-fehler');
-        self::assertStringContainsString('Höchstens 30 Links pro Stunde', $fehler->text());
+        self::assertStringContainsString('Höchstens 5 Links pro Minute ruft der Jobfinder für dich ab. Versuch es in einer Minute noch einmal.', $fehler->text());
         self::assertSame('#text', $fehler->filter('a')->attr('href'), 'Einfügen als Text geht weiter');
         self::assertSame(self::LINK, $this->feld($crawler, 'url'));
-        self::assertInstanceOf(SeitenabrufAttrappe::class, $this->seitenabruf);
-        self::assertSame([], $this->seitenabruf->urls);
-        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame([self::LINK], $this->seitenabruf->urls, 'der gedrosselte Link wird nicht abgerufen');
+        self::assertCount($anfragen, $this->anbieter->anfragen, 'kein weiterer LLM-Call');
     }
 
     public function testDerServerRuftSeitenNurAbgesichertAb(): void

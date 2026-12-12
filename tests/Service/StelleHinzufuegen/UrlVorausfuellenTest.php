@@ -42,7 +42,7 @@ final class UrlVorausfuellenTest extends KernelTestCase
 
     protected function setUp(): void
     {
-        $this->limiter = new RateLimiterFactory(['id' => 'url_abruf', 'policy' => 'fixed_window', 'limit' => UrlVorausfuellen::ABRUFE_PRO_STUNDE, 'interval' => '1 hour'], new InMemoryStorage());
+        $this->limiter = new RateLimiterFactory(['id' => 'url_abruf', 'policy' => 'fixed_window', 'limit' => UrlVorausfuellen::ABRUFE_PRO_MINUTE, 'interval' => '1 minute'], new InMemoryStorage());
         $this->uhr = new MockClock(new \DateTimeImmutable('2026-12-10 14:00:00', new \DateTimeZone('Europe/Berlin')));
         $this->anbieter = new LlmAnbieterAttrappe(daten: [
             'firma' => 'Beispiel Software GmbH',
@@ -165,28 +165,28 @@ final class UrlVorausfuellenTest extends KernelTestCase
         self::assertSame(trim($text), $ergebnis->angaben->beschreibung);
     }
 
-    public function testHoechstensDreissigAbrufeProStundeJeJobsuchendem(): void
+    public function testHoechstensFuenfAbrufeProMinuteJeJobsuchendem(): void
     {
-        self::assertSame(30, UrlVorausfuellen::ABRUFE_PRO_STUNDE);
+        self::assertSame(5, UrlVorausfuellen::ABRUFE_PRO_MINUTE);
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
         $bert = $this->jobsuchendenAnlegen('bert@example.org');
         $abruf = SeitenabrufAttrappe::mitFixture('karriereseite.html');
 
-        for ($i = 0; $i < UrlVorausfuellen::ABRUFE_PRO_STUNDE; ++$i) {
+        for ($i = 0; $i < UrlVorausfuellen::ABRUFE_PRO_MINUTE; ++$i) {
             $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
         }
 
         try {
             $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
-            self::fail('Der 31. Abruf in einer Stunde hätte gedrosselt werden müssen.');
+            self::fail('Der 6. Abruf in einer Minute hätte gedrosselt werden müssen.');
         } catch (SeitenabrufFehlgeschlagen $e) {
-            self::assertMatchesRegularExpression('/^Höchstens 30 Links pro Stunde ruft der Jobfinder für dich ab; der nächste geht ab \d\d:\d\d Uhr\.$/', $e->getMessage());
+            self::assertSame('Höchstens 5 Links pro Minute ruft der Jobfinder für dich ab. Versuch es in einer Minute noch einmal.', $e->getMessage());
         }
-        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_STUNDE, $abruf->urls, 'der gedrosselte Link wird nicht abgerufen');
+        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_MINUTE, $abruf->urls, 'der gedrosselte Link wird nicht abgerufen');
 
         // Die Drosselung gilt je Jobsuchendem.
         $this->urlVorausfuellen($abruf)->vorausfuellen($bert, self::URL);
-        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_STUNDE + 1, $abruf->urls);
+        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_MINUTE + 1, $abruf->urls);
     }
 
     public function testAuchGescheiterteAbrufeZaehlen(): void
@@ -194,7 +194,7 @@ final class UrlVorausfuellenTest extends KernelTestCase
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
         $abruf = SeitenabrufAttrappe::mitFehler(SeitenabrufFehlgeschlagen::httpStatus(404));
 
-        for ($i = 0; $i < UrlVorausfuellen::ABRUFE_PRO_STUNDE; ++$i) {
+        for ($i = 0; $i < UrlVorausfuellen::ABRUFE_PRO_MINUTE; ++$i) {
             try {
                 $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
             } catch (SeitenabrufFehlgeschlagen) {
@@ -203,11 +203,11 @@ final class UrlVorausfuellenTest extends KernelTestCase
 
         try {
             $this->urlVorausfuellen($abruf)->vorausfuellen($anna, self::URL);
-            self::fail('Der 31. Abruf in einer Stunde hätte gedrosselt werden müssen.');
+            self::fail('Der 6. Abruf in einer Minute hätte gedrosselt werden müssen.');
         } catch (SeitenabrufFehlgeschlagen $e) {
-            self::assertStringStartsWith('Höchstens 30 Links pro Stunde', $e->getMessage());
+            self::assertStringStartsWith('Höchstens 5 Links pro Minute', $e->getMessage());
         }
-        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_STUNDE, $abruf->urls);
+        self::assertCount(UrlVorausfuellen::ABRUFE_PRO_MINUTE, $abruf->urls);
     }
 
     private function urlVorausfuellen(SeitenabrufAttrappe $abruf): UrlVorausfuellen
