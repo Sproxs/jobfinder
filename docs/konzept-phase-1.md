@@ -120,7 +120,7 @@ Der Jobfinder ist eine **offene Beta** ([ADR 0007](adr/0007-offene-beta.md)): Je
 - **Intervall:** 2× täglich
 
 **Job-Alert-Mails (IMAP)**
-- Eigenes Postfach (eine neue Gmail-Adresse nur für Job-Alerts), ein Parser pro Anbieter (StepStone, LinkedIn, Indeed). Meist gibt es nur Titel, Firma, Ort, Snippet und Link, deshalb bekommt die Bewertung `konfidenz: niedrig`.
+- Eigenes Postfach (eine neue Gmail-Adresse nur für Job-Alerts), ein Parser pro Anbieter (StepStone, LinkedIn, Indeed). Meist gibt es nur Titel, Firma, Ort, Snippet und Link, deshalb bekommt die Bewertung `datengrundlage: duenn`.
 - Mails, die sich nicht parsen lassen, landen in einer Liste „unverarbeitet“.
 - **Intervall:** alle 30 min
 
@@ -132,7 +132,7 @@ Der Jobfinder ist eine **offene Beta** ([ADR 0007](adr/0007-offene-beta.md)): Je
 - Eine manuelle Anzeige verschwindet nie von selbst, weil es keinen Abgleich gibt. Die Stelle bleibt für ihren Ersteller also ausgeschrieben (für andere zählt sie nicht, § 4.4 Punkt 4), bis eine spätere Funktion das ändert (nicht in M4) oder die Anzeige mit dem Konto ihres Jobsuchenden endgültig gelöscht wird (§ 4.1).
 
 **Adzuna (zuletzt, M5)**
-- Erst nachdem BA, Arbeitnow und Mails laufen: Prüfen, wie viele Stellen Adzuna zusätzlich bringt. Lohnt es sich, wird es eingebunden, mit festem Tagesbudget an Calls, gleichmäßig auf die aktiven Suchprofile verteilt. Geschätzte Gehälter (`salary_is_predicted = 1`) werden verworfen. Weil nur ein Ausschnitt der Beschreibung vorliegt, gilt `konfidenz: niedrig`.
+- Erst nachdem BA, Arbeitnow und Mails laufen: Prüfen, wie viele Stellen Adzuna zusätzlich bringt. Lohnt es sich, wird es eingebunden, mit festem Tagesbudget an Calls, gleichmäßig auf die aktiven Suchprofile verteilt. Geschätzte Gehälter (`salary_is_predicted = 1`) werden verworfen. Weil nur ein Ausschnitt der Beschreibung vorliegt, gilt `datengrundlage: duenn`.
 
 Jeder Lauf wird als `QuellenLauf` protokolliert.
 
@@ -201,7 +201,7 @@ Output (JSON):
   "begruendung": "Symfony/Shopware-Erfahrung direkt gefragt, hybrid. Abzug: 5 Jahre Berufserfahrung gefordert.",
   "pro": ["Symfony", "Hybrid", "Produktunternehmen"],
   "contra": ["5 Jahre Erfahrung gefordert"],
-  "konfidenz": "hoch",
+  "datengrundlage": "gut",
   "aus_text": {
     "gehalt_min": 55000, "gehalt_max": 65000,
     "arbeitsmodell": "hybrid",
@@ -212,9 +212,9 @@ Output (JSON):
 ```
 - Feste Bewertungsrubrik im Prompt `prompts/bewertung.md` (fachlicher Fit, Erfahrungslevel, Prioritäten)
 - Die Eingabe enthält Lebenslauf, Prioritäten, Titel, Firma, Orte, Beschreibung, Arbeitsmodell und Gehalt der Quelle sowie die Quellen, nichts aus den Suchprofilen ([ADR 0001](adr/0001-score-gegen-kandidatenprofil.md))
-- `konfidenz` ist `niedrig`, `mittel` oder `hoch`; `niedrig`, wenn nur ein Ausschnitt vorliegt (Alert-Mails, Adzuna)
+- `datengrundlage` ist `gut`, `mittel` oder `duenn` (Anzeige „dünn“) und sagt, wie viel über die Stelle bekannt war, nicht wie gut sie passt; sie verändert den Score nicht. `duenn`, wenn nur ein Ausschnitt vorliegt (Alert-Mails, Adzuna) oder die Beschreibung fehlt; die Detailansicht rät dann, die Anzeige selbst zu lesen
 - `aus_text` wird **nur angezeigt** („aus Text“), nie gefiltert. Alle Angaben darin sind optional; `arbeitsmodell` nimmt die Werte aus dem Glossar, „unbekannt“ gilt als keine Angabe
-- **Prüfung der Antwort:** Score ganzzahlig 0–100, Begründung nicht leer, Pro/Contra als Listen, Konfidenz aus der Liste, Gehalt aus dem Text ganze Euro über 0 (min ≤ max), keine unbekannten Felder. Eine ungültige Antwort speichert keine Bewertung und wird geloggt (ohne die Antwort selbst); der Call zählt trotzdem für Tageslimit und Verbrauch
+- **Prüfung der Antwort:** Score ganzzahlig 0–100, Begründung nicht leer, Pro/Contra als Listen, Datengrundlage aus der Liste, Gehalt aus dem Text ganze Euro über 0 (min ≤ max), keine unbekannten Felder. Eine ungültige Antwort speichert keine Bewertung und wird geloggt (ohne die Antwort selbst); der Call zählt trotzdem für Tageslimit und Verbrauch
 - `app:bewerten --email=… [--sichtung=…] [--anzahl=…] [--zeigen]` bewertet Treffer ohne Bewertung von Hand, älteste zuerst, und hört bei erreichtem Tageslimit auf; `--email` ist Pflicht, ein Bewerten für alle Jobsuchenden auf einmal gibt es nicht (ADR 0006, Q2)
 - **Wann bewertet wird:** Jeder neue Treffer automatisch einmal, fehlende Bewertungen holt der Scheduler stündlich nach (§ 3). Treffer bei „Verworfen“ und „Absage“ werden nicht bewertet. Ohne Kandidatenprofil oder mit leerem Lebenslauf wird nicht bewertet, es findet kein Call statt.
 - **Neu bewerten** nur per Button: pro Treffer in der Detailansicht oder „alle offenen neu bewerten“. Offen heißt Bewerbungsstand **Neu** oder **Interessant**. Vor dem Start nennt eine Rückfrage die Anzahl und das restliche Tageslimit; was über das Limit geht, wird am nächsten Tag nachgeholt. Bewertungen werden versioniert (Modell + Prompt-Version) und nie überschrieben; aktuell ist die neueste. Ohne Kandidatenprofil (oder mit leerem Lebenslauf) und ohne gültigen eigenen API-Key sind beide Buttons aus, mit Hinweis (ohne gültigen Key mit Link zu den Einstellungen); bei „Verworfen“ und „Absage“ auch „Neu bewerten“ in der Detailansicht. Ein POST am Button vorbei wird dann abgelehnt und schickt nichts an den Worker.
@@ -354,7 +354,7 @@ Sichtung         (id, jobsuchender_id, stelle_id, ist_treffer, manuell_aufgenomm
 
 StandVerlauf     (id, sichtung_id, von, nach, am)   -- erster Eintrag eines Treffers: von = null
 
-Bewertung        (id, sichtung_id, score, begruendung, pro[], contra[], konfidenz,
+Bewertung        (id, sichtung_id, score, begruendung, pro[], contra[], datengrundlage,
                   aus_text JSON, modell, prompt_version, erstellt_am)
                                               -- aktuell = neueste pro Sichtung
 

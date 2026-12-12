@@ -58,7 +58,7 @@ final class AeltereTrefferControllerTest extends WebTestCase
             'begruendung' => 'Passt.',
             'pro' => ['Symfony'],
             'contra' => [],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => [],
         ]);
         self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter, 300));

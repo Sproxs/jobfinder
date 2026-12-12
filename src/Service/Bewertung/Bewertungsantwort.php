@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace App\Service\Bewertung;
 
 use App\Entity\Arbeitsmodell;
-use App\Entity\Konfidenz;
+use App\Entity\Datengrundlage;
 
 /**
  * Die geprüfte Antwort des LLM auf eine Bewertung (Konzept § 4.6), dazu das JSON-Schema, nach dem das LLM antwortet
  * (strukturierte Ausgabe, ADR 0005).
  *
  * pruefen() verlangt Score als ganze Zahl von 0 bis 100, eine nicht leere Begründung, Pro und Contra als Listen von
- * Texten, eine Konfidenz aus der festen Liste und optionale Angaben aus dem Text (Gehalt min/max, Arbeitsmodell mit
+ * Texten, eine Datengrundlage aus der festen Liste und optionale Angaben aus dem Text (Gehalt min/max, Arbeitsmodell mit
  * den Werten aus dem Glossar, Tech-Stack, Seniority). Unbekannte Felder und falsche Typen machen die Antwort ungültig;
  * leere Einträge in Listen und leere Texte werden entfernt.
  */
 final readonly class Bewertungsantwort
 {
     /** @var list<string> */
-    private const array FELDER = ['score', 'begruendung', 'pro', 'contra', 'konfidenz', 'aus_text'];
+    private const array FELDER = ['score', 'begruendung', 'pro', 'contra', 'datengrundlage', 'aus_text'];
 
     /** @var list<string> */
     private const array FELDER_AUS_TEXT = ['gehalt_min', 'gehalt_max', 'arbeitsmodell', 'tech_stack', 'seniority'];
@@ -53,10 +53,10 @@ final readonly class Bewertungsantwort
                 'items' => ['type' => 'string'],
                 'description' => 'Was gegen die Stelle spricht, kurze Stichpunkte',
             ],
-            'konfidenz' => [
+            'datengrundlage' => [
                 'type' => 'string',
-                'enum' => ['niedrig', 'mittel', 'hoch'],
-                'description' => 'Wie sicher die Bewertung ist; niedrig, wenn nur ein Ausschnitt der Anzeige vorliegt',
+                'enum' => ['gut', 'mittel', 'duenn'],
+                'description' => 'Wie viel über die Stelle bekannt ist; duenn, wenn nur ein Ausschnitt der Anzeige vorliegt oder die Beschreibung fehlt. Ändert den Score nicht',
             ],
             'aus_text' => [
                 'type' => 'object',
@@ -82,7 +82,7 @@ final readonly class Bewertungsantwort
         public string $begruendung,
         public array $pro,
         public array $contra,
-        public Konfidenz $konfidenz,
+        public Datengrundlage $datengrundlage,
         public AngabenAusText $ausText,
     ) {
     }
@@ -109,10 +109,10 @@ final readonly class Bewertungsantwort
             throw new UngueltigeBewertungsantwort('begruendung fehlt oder ist leer');
         }
 
-        $konfidenz = $daten['konfidenz'] ?? null;
-        $konfidenz = \is_string($konfidenz) ? Konfidenz::tryFrom($konfidenz) : null;
-        if (null === $konfidenz) {
-            throw new UngueltigeBewertungsantwort('konfidenz fehlt oder ist nicht niedrig, mittel oder hoch');
+        $datengrundlage = $daten['datengrundlage'] ?? null;
+        $datengrundlage = \is_string($datengrundlage) ? Datengrundlage::tryFrom($datengrundlage) : null;
+        if (null === $datengrundlage) {
+            throw new UngueltigeBewertungsantwort('datengrundlage fehlt oder ist nicht gut, mittel oder duenn');
         }
 
         return new self(
@@ -120,7 +120,7 @@ final readonly class Bewertungsantwort
             trim($begruendung),
             self::textliste($daten, 'pro', true),
             self::textliste($daten, 'contra', true),
-            $konfidenz,
+            $datengrundlage,
             self::ausText($daten['aus_text'] ?? null),
         );
     }

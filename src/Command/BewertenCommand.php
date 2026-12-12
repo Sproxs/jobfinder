@@ -179,7 +179,7 @@ final class BewertenCommand extends Command
     private function tabelle(SymfonyStyle $io, array $bewertungen): void
     {
         $tabelle = $io->createTable();
-        $tabelle->setHeaders(['Sichtung', 'Stelle', 'Score', 'Konfidenz', 'Begründung', 'Pro / Contra']);
+        $tabelle->setHeaders(['Sichtung', 'Stelle', 'Score', 'Datengrundlage', 'Begründung', 'Pro / Contra']);
         $tabelle->setColumnMaxWidth(1, 30);
         $tabelle->setColumnMaxWidth(4, self::BREITE_BEGRUENDUNG);
         $tabelle->setColumnMaxWidth(5, 40);
@@ -193,7 +193,7 @@ final class BewertenCommand extends Command
                 (string) $bewertung->getSichtung()->getId(),
                 $stelle->getTitel()."\n".$stelle->getFirma(),
                 (string) $bewertung->getScore(),
-                $bewertung->getKonfidenz()->bezeichnung(),
+                $bewertung->getDatengrundlage()->bezeichnung(),
                 $bewertung->getBegruendung(),
                 implode("\n", array_merge(
                     array_map(static fn (string $pro): string => '+ '.$pro, $bewertung->getPro()),
