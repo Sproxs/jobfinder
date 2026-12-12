@@ -76,4 +76,17 @@ class AnzeigeRepository extends ServiceEntityRepository
 
         return $anzeigen;
     }
+
+    /**
+     * Zahl der Stellen mit mindestens einer aktiven Anzeige gleich welcher Quelle, serverweit (Auslastung,
+     * Konzept § 4.7). Das ist nicht „noch ausgeschrieben“: Das gilt je Jobsuchendem (Glossar).
+     */
+    public function anzahlStellenMitAktiverAnzeige(): int
+    {
+        return (int) $this->createQueryBuilder('a')
+            ->select('COUNT(DISTINCT IDENTITY(a.stelle))')
+            ->where('a.verschwundenSeit IS NULL')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
 }
