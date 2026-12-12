@@ -497,7 +497,7 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
             'begruendung' => 'Symfony direkt gefragt.',
             'pro' => ['Symfony'],
             'contra' => [],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => [],
         ], $ersetzen);
     }

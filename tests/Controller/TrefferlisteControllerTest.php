@@ -1049,7 +1049,7 @@ final class TrefferlisteControllerTest extends WebTestCase
             'begruendung' => $begruendung,
             'pro' => [],
             'contra' => [],
-            'konfidenz' => 'hoch',
+            'datengrundlage' => 'gut',
             'aus_text' => $ausText,
         ]);
         $bewertung = new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable($am));
