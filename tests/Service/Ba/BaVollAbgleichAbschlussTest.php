@@ -12,17 +12,22 @@ use App\Entity\Stelle;
 use App\Entity\Suchprofil;
 use App\Repository\AnzeigeRepository;
 use App\Repository\QuellenLaufRepository;
+use App\Service\Ba\BaAbfragen;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Ba\BaLauf;
 use App\Service\Ba\BaVollAbgleichAbschluss;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Service\Zuordnung\VerschwundeneAnzeigen;
 use App\Tests\BaFixturesAttrappe;
 use App\Tests\BaJobsucheAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 
 /**
  * Abschluss des BA-Voll-Abgleichs (Konzept § 4.3, #159): Anzeigen, deren Abfragen alle nicht mehr laufen,
@@ -222,6 +227,49 @@ final class BaVollAbgleichAbschlussTest extends KernelTestCase
         foreach ($this->anzeigen() as $nummer => $anzeige) {
             self::assertTrue($anzeige->istAktiv(), $nummer);
         }
+    }
+
+    /**
+     * Im Worker ist die Zeile im Log der einzige Hinweis, dass die Regel wegen eines unvollständigen
+     * Voll-Abgleichs nicht angewendet wurde.
+     */
+    public function testEinUnvollstaendigerVollAbgleichStehtImLog(): void
+    {
+        $this->suchprofilAnlegen(['PHP', 'Kaputt']);
+        $this->antworten = BaFixturesAttrappe::antworten(['PHP' => 'suche-v6-leer.json', 'Kaputt' => [500, 'Interner Fehler', 'text/plain']]);
+        $this->anzeigeAnlegen('ba', 'OHNE-ABFRAGE');
+        $logger = new BufferingLogger();
+        $container = self::getContainer();
+        $abschluss = new BaVollAbgleichAbschluss(
+            $container->get(BaAbfragen::class),
+            $container->get(QuellenLaufRepository::class),
+            $container->get(AnzeigeRepository::class),
+            $container->get(VerschwundeneAnzeigen::class),
+            $container->get(ClockInterface::class),
+            $logger,
+        );
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        $baLauf = $container->get(BaLauf::class);
+        [$erster, $zweiter] = $baLauf->starten(QuellenLaufArt::VollAbgleich);
+
+        // Solange eine Abfrage offen ist, steht noch nichts fest: kein Eintrag
+        $baLauf->zuordnen($baLauf->suchen($erster) ?? self::fail());
+        self::assertNull($abschluss->nachLauf($erster->quellenLaufId));
+        $vorher = $logger->cleanLogs();
+        self::assertSame([], $vorher);
+
+        $baLauf->zuordnen($baLauf->suchen($zweiter) ?? self::fail());
+        self::assertNull($abschluss->nachLauf($zweiter->quellenLaufId));
+
+        $logs = $logger->cleanLogs();
+        self::assertCount(1, $logs);
+        self::assertIsArray($logs[0]);
+        [$level, $nachricht, $kontext] = $logs[0];
+        self::assertSame(LogLevel::INFO, $level);
+        self::assertIsString($nachricht);
+        self::assertStringStartsWith('BA-Voll-Abgleich unvollständig', $nachricht);
+        self::assertSame(['unvollstaendig' => 1, 'abfragen' => 2], $kontext);
+        self::assertTrue($this->anzeigen()['OHNE-ABFRAGE']->istAktiv());
     }
 
     /**

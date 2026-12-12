@@ -776,6 +776,7 @@ Kleine Entscheidungen aus PR #167 (#159):
 - BA-Anzeigen ganz ohne Eintrag in `AbfrageAnzeige` (vor #15 gespeichert und nie wieder gefunden, später nach #139) zählen als Anzeigen ohne laufende Abfrage, wie es Konzept § 8 („Für die Umsetzung offen“) verlangt.
 - Die Zahl dieser Anzeigen steht in keinem `QuellenLauf` (kein neues Feld, kein zusätzlicher Eintrag ohne Abfrage, der die Laufzeiten und die Zahl der Abfragen auf der Statusseite verändern würde), sondern im Log des Workers und in der Ausgabe von `app:ba:voll-abgleich --sofort`. Dort steht nach einem unvollständigen Voll-Abgleich „nicht geprüft, weil der Voll-Abgleich unvollständig ist“.
 - Stellen, die dadurch nicht mehr ausgeschrieben sind, werden wie beim bisherigen Verschwinden nicht eigens neu gesichtet.
+- Der Worker verschickt `StellenSichten` vor dem Abschluss des Voll-Abgleichs (`BaAnzeigenZuordnenMessageHandler`): Scheitert der Abschluss, sind die geänderten Stellen trotzdem zum Sichten unterwegs; die erneut zugestellte Message holt nur den Abschluss nach. Scheitert er auch nach allen Wiederholungen, liegt die Message im Failure-Transport, und der nächste Voll-Abgleich wendet die Regel an.
 
 ## Bekannte Lücken
 
