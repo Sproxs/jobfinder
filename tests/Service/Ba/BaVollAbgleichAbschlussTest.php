@@ -374,7 +374,8 @@ final class BaVollAbgleichAbschlussTest extends KernelTestCase
     }
 
     /**
-     * Manuelle Anzeigen gehören zu keiner Abfrage und verschwinden nie von selbst (Konzept § 4.3).
+     * Manuelle Anzeigen gehören zu keiner Abfrage und verschwinden nie von selbst (Konzept § 4.3). Ihre Stelle
+     * bleibt für den ausgeschrieben, der sie hinzugefügt hat (§ 4.4 Punkt 4, #140).
      */
     public function testManuelleAnzeigenSindNichtBetroffen(): void
     {
@@ -387,27 +388,30 @@ final class BaVollAbgleichAbschlussTest extends KernelTestCase
 
         $anzeigen = $this->anzeigen();
         self::assertTrue($anzeigen['M-1']->istAktiv());
-        self::assertNull($anzeigen['M-1']->getStelle()->getNichtMehrAusgeschriebenSeit());
+        self::assertTrue($anzeigen['M-1']->getStelle()->fuer($this->jobsuchender)->istAusgeschrieben());
         self::assertFalse($anzeigen['OHNE-ABFRAGE']->istAktiv());
     }
 
     /**
-     * Hält eine manuelle Anzeige die Stelle, bleibt sie ausgeschrieben, auch wenn ihre BA-Anzeige verschwindet.
+     * Verschwindet die BA-Anzeige, hält eine manuelle Anzeige die Stelle nur noch für den ausgeschrieben, der sie
+     * hinzugefügt hat; für alle anderen ist sie nicht mehr ausgeschrieben (§ 4.4 Punkt 4, B2, #140).
      */
-    public function testEineAndereAktiveAnzeigeHaeltDieStelleAusgeschrieben(): void
+    public function testEineManuelleAnzeigeHaeltDieStelleNurFuerIhrenJobsuchendenAusgeschrieben(): void
     {
         $this->suchprofilAnlegen(['PHP']);
         $this->antworten = BaFixturesAttrappe::antworten(['PHP' => 'suche-v6-leer.json']);
         $stelle = $this->anzeigeAnlegen('ba', 'OHNE-ABFRAGE')->getStelle();
         $em = $this->em();
-        $em->persist(new Anzeige($stelle, 'manuell', 'M-1', new \DateTimeImmutable(self::FRUEHER)));
+        $em->persist(new Anzeige($stelle, 'manuell', 'M-1', new \DateTimeImmutable(self::FRUEHER), $this->jobsuchender));
         $em->flush();
 
         self::assertSame(1, $this->lauf(QuellenLaufArt::VollAbgleich, self::JETZT));
 
         $anzeigen = $this->anzeigen();
         self::assertFalse($anzeigen['OHNE-ABFRAGE']->istAktiv());
-        self::assertNull($anzeigen['OHNE-ABFRAGE']->getStelle()->getNichtMehrAusgeschriebenSeit());
+        $stelle = $anzeigen['OHNE-ABFRAGE']->getStelle();
+        self::assertNotNull($stelle->getNichtMehrAusgeschriebenSeit());
+        self::assertTrue($stelle->fuer($this->jobsuchender)->istAusgeschrieben());
     }
 
     /**
@@ -470,7 +474,12 @@ final class BaVollAbgleichAbschlussTest extends KernelTestCase
     {
         $am = new \DateTimeImmutable($gesehen);
         $stelle = new Stelle('Firma '.$externeId, 'Titel '.$externeId, $am);
-        $anzeige = new Anzeige($stelle, $quelle, $externeId, $am);
+        $manuell = Anzeige::QUELLE_MANUELL === $quelle;
+        $anzeige = new Anzeige($stelle, $quelle, $externeId, $am, $manuell ? $this->jobsuchender : null);
+        if ($manuell) {
+            // wie in der Zuordnung: Eine Stelle nur mit manuellen Anzeigen ist für alle anderen nicht ausgeschrieben
+            $stelle->alsNichtMehrAusgeschriebenMarkieren($am);
+        }
         $em = $this->em();
         $em->persist($stelle);
         $em->persist($anzeige);

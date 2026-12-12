@@ -12,9 +12,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
- * Testlauf (Konzept § 4.2): prüft die Angaben eines (auch ungespeicherten) Suchprofils gegen alle noch
- * ausgeschriebenen Stellen, mit derselben Prüflogik wie das Sichten (Suchprofilpruefung), und speichert
- * nichts. Ob das Suchprofil aktiv ist, spielt keine Rolle.
+ * Testlauf (Konzept § 4.2): prüft die Angaben eines (auch ungespeicherten) Suchprofils gegen alle Stellen, die
+ * für den Jobsuchenden noch ausgeschrieben sind, mit derselben Prüflogik wie das Sichten (Suchprofilpruefung), und
+ * speichert nichts. Wie beim Sichten zählen nur Anzeigen und Angaben, die er sehen darf (§ 4.5, ADR 0007). Ob das Suchprofil aktiv ist, spielt keine Rolle.
  *
  * Die Stellen werden portionsweise geladen und danach vom EntityManager gelöst, damit auch viele Stellen in
  * den Speicher passen; vorher geladene Stellen sind danach nicht mehr verwaltet.
@@ -76,7 +76,7 @@ final class Testlauf
     }
 
     /**
-     * Das Ergebnis für jede noch ausgeschriebene Stelle, nach Stellen-ID.
+     * Das Ergebnis für jede Stelle, die für den Jobsuchenden noch ausgeschrieben ist, nach Stellen-ID.
      *
      * @return \Generator<int, TestlaufStelle>
      */
@@ -86,23 +86,27 @@ final class Testlauf
         $suchprofil = new Suchprofil($jobsuchender, $this->clock->now());
         $suchprofil->aendern($angaben, $this->clock->now());
 
-        foreach (array_chunk($this->stelleRepository->idsNochAusgeschrieben(), self::PORTION) as $ids) {
-            $stellen = $this->stelleRepository->mitOrten($ids);
+        foreach (array_chunk($this->stelleRepository->idsNochAusgeschrieben($jobsuchender), self::PORTION) as $ids) {
+            $stellen = $this->stelleRepository->mitOrtenUndAnzeigen($ids);
             foreach ($stellen as $stelle) {
                 $lage = $this->pruefung->ortslage($jobsuchender, $stelle);
+                $ansicht = $stelle->fuer($jobsuchender);
 
                 yield new TestlaufStelle(
                     (int) $stelle->getId(),
-                    $stelle->getTitel(),
-                    $stelle->getFirma(),
+                    $ansicht->getTitel(),
+                    $ansicht->getFirma(),
                     $lage->entfernungKm,
                     $this->pruefung->gescheiterteKriterien($suchprofil, $stelle, $lage),
                 );
             }
 
             foreach ($stellen as $stelle) {
-                foreach ($stelle->getOrte() as $ort) {
+                foreach ($stelle->alleOrte() as $ort) {
                     $this->entityManager->detach($ort);
+                }
+                foreach ($stelle->alleAnzeigen() as $anzeige) {
+                    $this->entityManager->detach($anzeige);
                 }
                 $this->entityManager->detach($stelle);
             }

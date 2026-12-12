@@ -142,6 +142,6 @@ final class TrefferlisteController extends AbstractController
 
     private static function bezeichnung(Sichtung $sichtung): string
     {
-        return \sprintf('„%s“ bei %s', $sichtung->getStelle()->getTitel(), $sichtung->getStelle()->getFirma());
+        return \sprintf('„%s“ bei %s', $sichtung->getStellenansicht()->getTitel(), $sichtung->getStellenansicht()->getFirma());
     }
 }

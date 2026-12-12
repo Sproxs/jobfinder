@@ -207,6 +207,14 @@ class Sichtung
         return $this->stelle;
     }
 
+    /**
+     * Die Stelle, wie der Jobsuchende dieser Sichtung sie sieht (ohne manuelle Anzeigen anderer, ADR 0007).
+     */
+    public function getStellenansicht(): Stellenansicht
+    {
+        return $this->stelle->fuer($this->jobsuchender);
+    }
+
     public function istTreffer(): bool
     {
         return $this->istTreffer;
@@ -239,12 +247,12 @@ class Sichtung
     }
 
     /**
-     * Kein Ort der Stelle hat Koordinaten: Die Entfernung ist unbekannt, und die Stelle gilt beim Sichten als
-     * im Umkreis (Konzept § 4.5).
+     * Kein Ort der Stelle, den der Jobsuchende sieht, hat Koordinaten: Die Entfernung ist unbekannt, und die Stelle
+     * gilt beim Sichten als im Umkreis (Konzept § 4.5).
      */
     public function istOrtOhneKoordinaten(): bool
     {
-        return !$this->stelle->hatOrtMitKoordinaten();
+        return !array_any($this->getStellenansicht()->getOrte(), static fn (StellenOrt $ort): bool => $ort->hatKoordinaten());
     }
 
     public function getGesichtetAm(): \DateTimeImmutable

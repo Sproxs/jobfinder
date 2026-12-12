@@ -13,6 +13,9 @@ use App\Entity\Suchprofil;
  * Geprüft werden Ort (Ortskriterium nach Remote-Modus), Keywords und Ausschluss-Keywords, Mindestgehalt,
  * Vermittlerstellen (nur wenn das Suchprofil sie ausschließt) sowie ausgeschlossene Firmen und Branchen.
  * Die Filtergründe stehen in dieser Reihenfolge, wie in der Tabelle in § 4.5.
+ *
+ * Geprüft wird die Stelle, wie der Jobsuchende des Suchprofils sie sieht (Stelle::fuer()): Angaben aus manuellen
+ * Anzeigen anderer zählen für ihn nicht, die aus seinen eigenen schon (§ 4.5, ADR 0007).
  */
 final class Suchprofilpruefung
 {
@@ -89,6 +92,7 @@ final class Suchprofilpruefung
      */
     public function gescheiterteKriterien(Suchprofil $suchprofil, Stelle $stelle, Ortslage $lage): array
     {
+        $stelle = $stelle->fuer($suchprofil->getJobsuchender());
         $gruende = [[Kriterium::Ort, $this->ortsregel->grund($suchprofil->getRemoteModus(), $suchprofil->getUmkreisKm(), $stelle->getArbeitsmodell(), $lage)]];
 
         if (null === $this->keywordregel->erstesTreffendes($suchprofil->getKeywords(), $stelle->getTitel(), $stelle->getBeschreibung())) {

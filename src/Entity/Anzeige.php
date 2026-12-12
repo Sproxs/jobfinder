@@ -11,11 +11,18 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * Ein konkreter Eintrag zu einer Stelle in genau einer Quelle (Konzept § 5). Quelle und
  * externe ID sind zusammen eindeutig; damit wird eine bekannte Anzeige wiedererkannt (§ 4.4 Punkt 1).
+ *
+ * Eine manuelle Anzeige (Quelle „manuell“) gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht
+ * sie (ADR 0007, E6). Ihre Angaben (Firma, Titel, Beschreibung, Orte über StellenOrt) stehen an der Anzeige statt
+ * an der Stelle, weil sie nur für ihn gelten (§ 4.4); was er davon sieht, berechnet Stelle::fuer().
  */
 #[ORM\Entity(repositoryClass: AnzeigeRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_anzeige_quelle_externe_id', columns: ['quelle', 'externe_id'])]
 class Anzeige
 {
+    /** Kennung der Quelle für Anzeigen, die ein Jobsuchender selbst hinzufügt (Glossar „Manuelle Anzeige“) */
+    public const string QUELLE_MANUELL = 'manuell';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -53,6 +60,26 @@ class Anzeige
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $verschwundenSeit = null;
 
+    /**
+     * „Hinzugefügt von“: der Jobsuchende, dem die manuelle Anzeige gehört; bei allen anderen Quellen null. Wird mit
+     * seinem Konto gelöscht. Eine manuelle Anzeige ohne ihn (Altdaten ohne Admin-Konto) sieht niemand.
+     */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?Jobsuchender $hinzugefuegtVon = null;
+
+    /** Firma laut manueller Anzeige; gilt nur für den, der sie hinzugefügt hat. Sonst null (steht an der Stelle). */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $firma = null;
+
+    /** Titel laut manueller Anzeige, wie die Firma */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $titel = null;
+
+    /** Beschreibung laut manueller Anzeige, wie die Firma; null = keine */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $beschreibung = null;
+
     public function __construct(
         Stelle $stelle,
         /** Kennung der Quelle, z. B. `ba` (wie in QuellenLauf) */
@@ -63,7 +90,13 @@ class Anzeige
         private string $externeId,
         #[ORM\Column]
         private \DateTimeImmutable $abgerufenAm,
+        ?Jobsuchender $hinzugefuegtVon = null,
     ) {
+        if ((self::QUELLE_MANUELL === $quelle) !== (null !== $hinzugefuegtVon)) {
+            throw new \InvalidArgumentException('Genau eine manuelle Anzeige hat einen Jobsuchenden, der sie hinzugefügt hat.');
+        }
+
+        $this->hinzugefuegtVon = $hinzugefuegtVon;
         $this->zuletztGesehen = $abgerufenAm;
         $this->stelle = $stelle;
         $stelle->anzeigeAufnehmen($this);
@@ -82,6 +115,66 @@ class Anzeige
     public function getQuelle(): string
     {
         return $this->quelle;
+    }
+
+    public function istManuell(): bool
+    {
+        return self::QUELLE_MANUELL === $this->quelle;
+    }
+
+    public function getHinzugefuegtVon(): ?Jobsuchender
+    {
+        return $this->hinzugefuegtVon;
+    }
+
+    /**
+     * Ob dieser Jobsuchende die (manuelle) Anzeige hinzugefügt hat.
+     */
+    public function gehoert(Jobsuchender $jobsuchender): bool
+    {
+        if (null === $this->hinzugefuegtVon) {
+            return false;
+        }
+
+        return $this->hinzugefuegtVon === $jobsuchender
+            || (null !== $jobsuchender->getId() && $this->hinzugefuegtVon->getId() === $jobsuchender->getId());
+    }
+
+    /**
+     * Anzeigen der automatischen Quellen sehen alle, eine manuelle nur, wer sie hinzugefügt hat (Glossar „Anzeige“).
+     */
+    public function darfSehen(Jobsuchender $jobsuchender): bool
+    {
+        return !$this->istManuell() || $this->gehoert($jobsuchender);
+    }
+
+    /**
+     * Die Angaben einer manuellen Anzeige; sie gelten nur für den, der sie hinzugefügt hat (Konzept § 4.4).
+     */
+    public function eigeneAngabenSetzen(string $firma, string $titel, ?string $beschreibung): void
+    {
+        if (!$this->istManuell()) {
+            throw new \LogicException('Nur eine manuelle Anzeige trägt eigene Angaben.');
+        }
+
+        $this->firma = $firma;
+        $this->titel = $titel;
+        $this->beschreibung = $beschreibung;
+    }
+
+    public function getFirma(): ?string
+    {
+        return $this->firma;
+    }
+
+    public function getTitel(): ?string
+    {
+        return $this->titel;
+    }
+
+    public function getBeschreibung(): ?string
+    {
+        return $this->beschreibung;
     }
 
     public function getExterneId(): string

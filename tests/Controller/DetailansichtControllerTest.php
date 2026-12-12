@@ -147,7 +147,7 @@ final class DetailansichtControllerTest extends WebTestCase
     {
         $anna = $this->anmelden('anna@example.org');
         $stelle = $this->stelleAnlegen('Backend-Entwickler');
-        $this->anzeigeAnlegen($stelle, 'manuell', 'm-1', null);
+        $this->anzeigeAnlegen($stelle, 'manuell', 'm-1', null, hinzugefuegtVon: $anna);
         $sichtung = $this->trefferAnlegen($anna, $stelle, self::TAG3);
 
         $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
@@ -665,9 +665,9 @@ final class DetailansichtControllerTest extends WebTestCase
         return $stelle;
     }
 
-    private function anzeigeAnlegen(Stelle $stelle, string $quelle, string $externeId, ?string $url, bool $verschwunden = false, ?string $veroeffentlichtAm = null): Anzeige
+    private function anzeigeAnlegen(Stelle $stelle, string $quelle, string $externeId, ?string $url, bool $verschwunden = false, ?string $veroeffentlichtAm = null, ?Jobsuchender $hinzugefuegtVon = null): Anzeige
     {
-        $anzeige = new Anzeige($stelle, $quelle, $externeId, new \DateTimeImmutable(self::TAG1));
+        $anzeige = new Anzeige($stelle, $quelle, $externeId, new \DateTimeImmutable(self::TAG1), $hinzugefuegtVon);
         $anzeige->setUrl($url);
         if (null !== $veroeffentlichtAm) {
             $anzeige->setVeroeffentlichtAm(new \DateTimeImmutable($veroeffentlichtAm));

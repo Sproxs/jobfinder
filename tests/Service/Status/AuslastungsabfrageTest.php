@@ -137,7 +137,11 @@ final class AuslastungsabfrageTest extends KernelTestCase
         $mitZweiAnzeigen = new Stelle('Muster GmbH', 'Entwicklerin', $gesehen);
         $this->em->persist($mitZweiAnzeigen);
         $this->em->persist(new Anzeige($mitZweiAnzeigen, 'ba', 'A-1', $gesehen));
-        $this->em->persist(new Anzeige($mitZweiAnzeigen, 'manuell', 'M-1', $gesehen));
+        $this->em->persist(new Anzeige($mitZweiAnzeigen, Anzeige::QUELLE_MANUELL, 'M-1', $gesehen, $anna));
+        // nur eine manuelle Anzeige (privat, #140): zählt serverweit mit, „gleich welcher Quelle“
+        $nurManuell = new Stelle('Privat GmbH', 'Entwicklerin', $gesehen);
+        $this->em->persist($nurManuell);
+        $this->em->persist(new Anzeige($nurManuell, Anzeige::QUELLE_MANUELL, 'M-2', $gesehen, $ben));
         $teilsVerschwunden = new Stelle('Beispiel AG', 'Entwickler', $gesehen);
         $this->em->persist($teilsVerschwunden);
         $verschwunden = new Anzeige($teilsVerschwunden, 'ba', 'A-2', $gesehen);
@@ -156,7 +160,7 @@ final class AuslastungsabfrageTest extends KernelTestCase
         self::assertSame(3, $umfang->jobsuchende);
         self::assertSame(2, $umfang->aktiveSuchprofile);
         self::assertSame(2, $umfang->baAbfragenProLauf);
-        self::assertSame(2, $umfang->stellenMitAktiverAnzeige);
+        self::assertSame(3, $umfang->stellenMitAktiverAnzeige);
     }
 
     public function testLaufzeitenDerBaLaeufeUndVergleichMitDemTakt(): void

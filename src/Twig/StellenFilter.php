@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Twig;
 
 use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 use App\Service\Bewertung\AngabenAusText;
 use Twig\Attribute\AsTwigFilter;
 
@@ -26,7 +27,7 @@ final class StellenFilter
      * ein hochgerechneter Stundenlohn mit „(hochgerechnet)“; unbekannt „–“.
      */
     #[AsTwigFilter('gehalt')]
-    public function gehalt(Stelle $stelle): string
+    public function gehalt(Stelle|Stellenansicht $stelle): string
     {
         $betrag = self::betrag($stelle->getGehaltMin(), $stelle->getGehaltMax());
 

@@ -52,7 +52,7 @@ final class StelleHinzufuegenController extends AbstractController
                 $daten['url'],
             ));
 
-            $stelle = $sichtung->getStelle();
+            $stelle = $sichtung->getStellenansicht();
             $this->addFlash('erfolg', \sprintf(
                 '„%s“ bei %s ist jetzt ein Treffer.%s',
                 $stelle->getTitel(),

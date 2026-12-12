@@ -127,7 +127,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
 
     public function testVorausgefuelltGeaendertUndBestaetigt(): void
     {
-        $this->anmelden('anna@example.org', mitKey: true);
+        $anna = $this->anmelden('anna@example.org', mitKey: true);
         $crawler = $this->vorausfuellen(self::TEXT);
 
         $this->client->submit($crawler->filter('#angaben form')->form([
@@ -135,7 +135,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
             'stelle_hinzufuegen[url]' => 'https://example.org/jobs/42',
         ]));
 
-        $stelle = $this->einzigeStelle();
+        $stelle = $this->einzigeStelle()->fuer($anna);
         self::assertSame('Muster GmbH', $stelle->getFirma());
         self::assertSame('Senior PHP-Entwickler (m/w/d)', $stelle->getTitel());
         self::assertSame(['Penzberg', 'München'], array_map(static fn ($o): string => $o->getLabel(), $stelle->getOrte()));
@@ -218,7 +218,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
 
     public function testOhneApiKeyLaesstSichDasFormularVonHandAusfuellenUndBestaetigen(): void
     {
-        $this->anmelden('anna@example.org');
+        $anna = $this->anmelden('anna@example.org');
 
         $crawler = $this->client->request('GET', '/stelle-hinzufuegen');
         $this->client->submit($crawler->filter('#angaben form')->form([
@@ -228,7 +228,7 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
             'stelle_hinzufuegen[beschreibung]' => 'Von Hand abgetippt.',
         ]));
 
-        $stelle = $this->einzigeStelle();
+        $stelle = $this->einzigeStelle()->fuer($anna);
         self::assertSame('Beispiel AG', $stelle->getFirma());
         self::assertSame('Backend-Entwickler', $stelle->getTitel());
         self::assertSame('Von Hand abgetippt.', $stelle->getBeschreibung());

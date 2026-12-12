@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Sichtung;
 
-use App\Entity\Stelle;
+use App\Entity\Stellenansicht;
 
 /**
  * Gehaltskriterium (Konzept § 4.5, Glossar „Gehalt“): Eine Stelle scheitert nur, wenn ein von der Quelle
@@ -19,7 +19,7 @@ final class Gehaltsregel
      *
      * @param int|null $mindestgehalt Jahresbrutto in Euro; null = keins
      */
-    public function grund(?int $mindestgehalt, Stelle $stelle): ?string
+    public function grund(?int $mindestgehalt, Stellenansicht $stelle): ?string
     {
         $obererWert = $stelle->getGehaltMax();
         if (null === $mindestgehalt || null === $obererWert || $obererWert >= $mindestgehalt) {

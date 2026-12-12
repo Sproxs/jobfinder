@@ -22,6 +22,14 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class SichtungRepository extends ServiceEntityRepository
 {
+    /**
+     * SQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `st` (Konzept § 4.4
+     * Punkt 4, B2): eine aktive Anzeige einer anderen Quelle oder eine eigene aktive manuelle Anzeige. Wie
+     * Stellenansicht::istAusgeschrieben().
+     */
+    private const string NOCH_AUSGESCHRIEBEN = '(st.nicht_mehr_ausgeschrieben_seit IS NULL OR EXISTS ('
+        .'SELECT 1 FROM anzeige ea WHERE ea.stelle_id = st.id AND ea.hinzugefuegt_von_id = :jobsuchender AND ea.verschwunden_seit IS NULL))';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Sichtung::class);
@@ -111,7 +119,7 @@ class SichtungRepository extends ServiceEntityRepository
             $parameter['arbeitsmodell'] = $filter->arbeitsmodell->value;
         }
         if (!$filter->nichtMehrAusgeschriebeneEinblenden) {
-            $bedingungen[] = 'NOT (st.nicht_mehr_ausgeschrieben_seit IS NOT NULL AND si.bewerbungsstand IN (:ausblendbar))';
+            $bedingungen[] = '('.self::NOCH_AUSGESCHRIEBEN.' OR si.bewerbungsstand NOT IN (:ausblendbar))';
             $parameter['ausblendbar'] = [Bewerbungsstand::Neu->value, Bewerbungsstand::Interessant->value];
             $typen['ausblendbar'] = ArrayParameterType::STRING;
         }
@@ -303,7 +311,7 @@ class SichtungRepository extends ServiceEntityRepository
      */
     public function gescheiterte(Jobsuchender $jobsuchender, Sichtungsfilter $filter, int $anzahl, int $ab): array
     {
-        $bedingungen = ['si.jobsuchender_id = :jobsuchender', 'si.ist_treffer = false', 'st.nicht_mehr_ausgeschrieben_seit IS NULL'];
+        $bedingungen = ['si.jobsuchender_id = :jobsuchender', 'si.ist_treffer = false', self::NOCH_AUSGESCHRIEBEN];
         $parameter = ['jobsuchender' => $jobsuchender->getId()];
 
         if (null !== $filter->suchprofilId) {

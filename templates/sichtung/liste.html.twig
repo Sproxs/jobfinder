@@ -33,7 +33,7 @@
 
     {% for zeile in seite.sichtungen %}
         {% set sichtung = zeile.sichtung %}
-        {% set stelle = sichtung.stelle %}
+        {% set stelle = sichtung.stellenansicht %}
         <article class="karte sichtung" id="sichtung-{{ sichtung.id }}">
             <div class="sichtung-kopf">
                 <div>
