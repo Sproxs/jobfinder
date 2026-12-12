@@ -12,6 +12,11 @@
 # app-Container startet, bevor der alte endet; worker und scheduler enden, bevor der neue startet.
 # Ein Image, dessen app die Anmeldeseite nicht liefert, belegt den Rollback.
 #
+# Übergang vom Stand vor #153: Der Server startet mit der compose.prod.yaml, wie sie vor #153 auf
+# main lag (.github/ci/compose.prod.vor-153.yaml, Caddyfile ohne Platzhalter für den Upstream). Das
+# erste Deployment bringt wie der Workflow die neue compose.prod.yaml und deploy.sh mit, ersetzt
+# caddy einmal und wechselt dann app.
+#
 # Voraussetzung: Produktions-Image jobfinder:ci (mit JOBFINDER_COMMIT), Ports 80, 443 und 5000 frei.
 # Aufruf aus dem Projektordner:
 #   .github/ci/deploy-test.sh
@@ -235,8 +240,8 @@ echo '   kaputt gebaut und gepusht'
 # Nur noch in der Registry: deploy.sh muss sie ziehen
 docker rmi "$IMAGE:neu" "$IMAGE:alt" "$IMAGE:kaputt" >/dev/null
 
-echo '── Server wie nach bin/wizard-server.sh, erster Start mit alt'
-cp "$PROJEKT/compose.prod.yaml" "$PROJEKT/bin/deploy.sh" "$SERVER/"
+echo '── Server wie nach bin/wizard-server.sh, erster Start mit alt und der compose.prod.yaml vor #153'
+cp "$PROJEKT/.github/ci/compose.prod.vor-153.yaml" "$SERVER/compose.prod.yaml"
 cat > "$SERVER/.env.local" <<EOF
 APP_SECRET=$(openssl rand -hex 16)
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
@@ -262,6 +267,31 @@ compose exec -T -u www-data app bin/console app:backup >/dev/null
 woechentlich=$(compose exec -T app ls -1 /backups | grep '^jobfinder-')
 pruefe "ein wöchentliches Backup liegt vor" test -n "$woechentlich"
 pruefe "das wöchentliche Backup hat keine Sessions" ohne_sessions "$woechentlich"
+
+echo '── Übergang vom Stand vor #153: das erste Deployment mit der neuen compose.prod.yaml ersetzt caddy'
+pruefe "caddy läuft noch mit dem Caddyfile vor #153" bash -c '! grep -q JOBFINDER_APP_UPSTREAM <<<"$1"' _ \
+  "$(compose exec -T caddy cat /etc/caddy/Caddyfile)"
+# Wie der Workflow „Deployment“: compose.prod.yaml und deploy.sh vom ausgerollten Stand kopieren
+cp "$PROJEKT/compose.prod.yaml" "$PROJEKT/bin/deploy.sh" "$SERVER/"
+ereignisse_start
+deploy alt 2>&1 | tee "$SERVER/deploy.log"
+ende_letzter_deploy=$(date +%s)
+ereignisse_ende
+pruefe "läuft weiter mit alt" laeuft_mit alt
+pruefe "caddy ist genau einmal ersetzt" ereignisse caddy 'die start'
+pruefe "caddy läuft mit dem neuen Caddyfile" bash -c 'grep -q JOBFINDER_APP_UPSTREAM <<<"$1"' _ \
+  "$(compose exec -T caddy cat /etc/caddy/Caddyfile)"
+pruefe "deploy.sh hat Caddy danach auf den laufenden app-Container festgelegt" grep -q 'Caddy leitet nur an ' "$SERVER/deploy.log"
+pruefe "app: der neue Container startet, danach endet der alte" ereignisse app 'start die'
+pruefe "worker läuft nie doppelt: der alte endet, danach startet der neue" ereignisse worker 'die start'
+pruefe "scheduler läuft nie doppelt: der alte endet, danach startet der neue" ereignisse scheduler 'die start'
+pruefe "genau ein app-Container bleibt" ein_app_container
+pruefe "Caddy leitet wieder an den Dienst app" caddy_im_normalzustand
+pruefe "die Anmeldeseite antwortet über das ersetzte caddy" bash -c '
+  curl -fsS --cacert "$1" --max-time 10 --resolve "$2:443:127.0.0.1" "https://$2/anmelden" | grep -c "<h1>Jobfinder</h1>" >/dev/null
+' _ "$DEPLOY_PRUEF_CA" "$DOMAIN"
+# Der Dump dieses Deployments zählt unten nicht mit
+compose exec -T app sh -c 'rm -f /backups/vor-deploy-*.dump'
 
 echo '── Deploy von neu, ohne Unterbrechung'
 ereignisse_start
