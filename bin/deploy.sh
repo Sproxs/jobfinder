@@ -89,13 +89,14 @@ compose() {
   docker compose "$@"
 }
 
-# Liest $1 aus der Admin-API von Caddy (nur im Container erreichbar). Bis zu 5 s lang alle 0,2 s:
+# Liest $1 aus der Admin-API von Caddy (nur im Container erreichbar; über 127.0.0.1, weil
+# „localhost“ im Container auch ::1 sein kann und Caddy dort nicht lauscht). Bis zu 5 s lang alle 0,2 s:
 # Nach einem caddy reload startet Caddy auch den Admin-Endpunkt neu und lehnt einen Moment lang
 # Verbindungen ab.
 caddy_admin() {
   local versuch
   for versuch in $(seq 1 25); do
-    if compose exec -T caddy wget -qO- "http://localhost:2019$1" 2>/dev/null; then
+    if compose exec -T caddy wget -qO- "http://127.0.0.1:2019$1" 2>/dev/null; then
       return 0
     fi
     sleep 0.2
