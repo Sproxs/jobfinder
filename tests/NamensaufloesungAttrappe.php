@@ -17,9 +17,9 @@ final class NamensaufloesungAttrappe implements Namensaufloesung
     public array $aufrufe = [];
 
     /**
-     * @param array<string, string> $adressen Host => IP; alles andere ist nicht auffindbar
-     * @param float                 $dauer    so viele Sekunden dauert jede Auflösung
-     * @param list<string>          $zuLangsam bei diesen Hosts läuft das Zeitlimit ab
+     * @param array<string> $adressen  Host => IP (reine Zahlen macht PHP zu int-Schlüsseln); alles andere ist nicht auffindbar
+     * @param float         $dauer     so viele Sekunden dauert jede Auflösung
+     * @param list<string>  $zuLangsam bei diesen Hosts läuft das Zeitlimit ab
      */
     public function __construct(
         private readonly array $adressen = [],

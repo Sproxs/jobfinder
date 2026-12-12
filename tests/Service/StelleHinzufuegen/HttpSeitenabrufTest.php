@@ -32,7 +32,7 @@ final class HttpSeitenabrufTest extends TestCase
         'intern.firma.example' => '10.0.0.7',
         'metadaten.firma.example' => '169.254.169.254',
         'v6-intern.firma.example' => 'fd00::7',
-        'v6.firma.example' => '2001:db8::7',
+        'v6.firma.example' => '2606:2800:21f:cb07:6820:80da:af6b:8b2c',
         'www.xn--mller-kva.example' => '93.184.215.16',
         '2130706433' => '127.0.0.1',
         'localhost' => '127.0.0.1',
@@ -179,7 +179,7 @@ final class HttpSeitenabrufTest extends TestCase
     {
         yield 'Großbuchstaben' => ['https://WWW.Firma.Example/jobs', 'www.firma.example', '93.184.215.14'];
         yield 'Umlaut-Domain' => ['https://www.müller.example/jobs', 'www.xn--mller-kva.example', '93.184.215.16'];
-        yield 'nur IPv6' => ['https://v6.firma.example/jobs', 'v6.firma.example', '2001:db8::7'];
+        yield 'nur IPv6' => ['https://v6.firma.example/jobs', 'v6.firma.example', '2606:2800:21f:cb07:6820:80da:af6b:8b2c'];
     }
 
     #[DataProvider('schreibweisen')]
@@ -198,7 +198,7 @@ final class HttpSeitenabrufTest extends TestCase
         $client = $this->client([self::html('<p>eins</p>'), self::html('<p>zwei</p>')]);
 
         self::assertSame('eins', $this->abruf($client)->abrufen('http://93.184.215.14/jobs')->text());
-        self::assertSame('zwei', $this->abruf($client)->abrufen('http://[2001:db8::7]/jobs')->text());
+        self::assertSame('zwei', $this->abruf($client)->abrufen('http://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/jobs')->text());
         self::assertSame([], $this->namen->aufrufe);
     }
 

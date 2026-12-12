@@ -19,7 +19,10 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *   den Namen selbst auf, prüft die IP, verbindet sich genau mit dieser IP (kein zweites DNS, kein DNS-Rebinding) und
  *   bricht ab, wenn die Verbindung doch an einer privaten IP landet. Weiterleitungen folgt dieser Abruf selbst, jede
  *   ist eine neue, ebenso geprüfte Anfrage;
- * - höchstens 2 MB (laut Header und beim Lesen gezählt) und 10 s für alles zusammen, Weiterleitungen eingeschlossen.
+ * - höchstens 2 MB (laut Header und beim Lesen gezählt) und 10 s für alles zusammen, Namensauflösung und
+ *   Weiterleitungen eingeschlossen. Den Namen löst deshalb dieser Abruf vor jeder Anfrage selbst mit Zeitlimit auf
+ *   (Namensaufloesung) und gibt die Adresse dem Client mit („resolve“): Der prüft sie wie eine selbst aufgelöste und
+ *   fragt das DNS nicht noch einmal, denn seine eigene Auflösung blockiert ohne Zeitlimit.
  *
  * Erlaubt sind HTML, XHTML und einfacher Text; ohne Content-Type wird der Inhalt als HTML gelesen.
  */
@@ -40,6 +43,7 @@ final readonly class HttpSeitenabruf implements Seitenabruf
 
     public function __construct(
         private NoPrivateNetworkHttpClient $client,
+        private Namensaufloesung $namensaufloesung,
         private LoggerInterface $logger,
     ) {
     }
@@ -53,6 +57,10 @@ final readonly class HttpSeitenabruf implements Seitenabruf
         $start = hrtime(true);
         try {
             return $this->abrufenAb($url, $start);
+        } catch (NamensaufloesungZeitUeberschritten $e) {
+            $this->logger->info('Abruf von {url} für „Stelle per URL“ gescheitert: {fehler}', ['url' => $url, 'fehler' => $e->getMessage()]);
+
+            throw SeitenabrufFehlgeschlagen::zeitUeberschritten(self::MAX_SEKUNDEN);
         } catch (TransportExceptionInterface $e) {
             $this->logger->info('Abruf von {url} für „Stelle per URL“ gescheitert: {fehler}', ['url' => $url, 'fehler' => $e->getMessage()]);
 
@@ -71,13 +79,17 @@ final readonly class HttpSeitenabruf implements Seitenabruf
     /**
      * @throws TransportExceptionInterface
      * @throws SeitenabrufFehlgeschlagen
+     * @throws NamensaufloesungZeitUeberschritten
      */
     private function abrufenAb(string $url, int $start): AbgerufeneSeite
     {
         for ($weiterleitungen = 0;; ++$weiterleitungen) {
+            // Erst auflösen, dann die Restzeit für die Anfrage berechnen
+            $adressen = $this->adressen($url, $start);
             $antwort = $this->client->request('GET', $url, [
                 'headers' => self::HEADER,
                 'max_redirects' => 0,
+                'resolve' => $adressen,
                 'timeout' => self::restzeit($start),
                 'max_duration' => self::restzeit($start),
                 'buffer' => false,
@@ -109,6 +121,39 @@ final readonly class HttpSeitenabruf implements Seitenabruf
 
             return $this->lesen($antwort, $start);
         }
+    }
+
+    /**
+     * Löst den Host der URL in der Restzeit auf. Der Name wird so geschrieben, wie Symfonys Client ihn schreibt
+     * (klein, Umlaut-Domains als Punycode), damit der Client die Adresse unter genau seinem Host findet.
+     *
+     * @return array<string> Host => IP für die Option „resolve“; leer, wenn der Host schon eine IP ist
+     *
+     * @throws SeitenabrufFehlgeschlagen
+     * @throws NamensaufloesungZeitUeberschritten
+     */
+    private function adressen(string $url, int $start): array
+    {
+        $host = parse_url($url, \PHP_URL_HOST);
+        if (!\is_string($host) || '' === $host) {
+            throw SeitenabrufFehlgeschlagen::nichtErlaubt();
+        }
+        if (false !== filter_var(trim($host, '[]'), \FILTER_VALIDATE_IP)) {
+            return [];
+        }
+
+        $ascii = idn_to_ascii($host, \IDNA_DEFAULT | \IDNA_USE_STD3_RULES | \IDNA_CHECK_BIDI | \IDNA_CHECK_CONTEXTJ | \IDNA_NONTRANSITIONAL_TO_ASCII, \INTL_IDNA_VARIANT_UTS46);
+        $host = false !== $ascii && '' !== $ascii ? $ascii : strtolower($host);
+        if (1 === preg_match('/[^\x21-\x7E]/', $host)) {
+            throw SeitenabrufFehlgeschlagen::nichtErlaubt();
+        }
+
+        $ip = $this->namensaufloesung->aufloesen($host, self::restzeit($start));
+        if (null === $ip) {
+            throw SeitenabrufFehlgeschlagen::nichtErlaubt();
+        }
+
+        return [$host => $ip];
     }
 
     /**
