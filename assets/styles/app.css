@@ -661,6 +661,73 @@ a.etikett:focus-visible {
     margin-top: 0;
 }
 
+/* „Erste Schritte“ auf der Trefferliste ohne jeden Treffer (#142): nummerierte Schritte, erledigte mit Haken */
+.erste-schritte h2 {
+    margin-top: 0;
+    font-size: 1.15rem;
+}
+
+.erste-schritte .schritte {
+    counter-reset: schritt;
+    display: grid;
+    gap: 1.2rem;
+    margin: 1.2rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.erste-schritte .schritt {
+    counter-increment: schritt;
+    position: relative;
+    padding-left: 2.6rem;
+}
+
+.erste-schritte .schritt::before {
+    content: counter(schritt);
+    position: absolute;
+    top: -0.1rem;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    border-radius: 50%;
+    background: var(--hinweis-hintergrund);
+    color: var(--akzent);
+    font-weight: 700;
+}
+
+.erste-schritte .schritt.erledigt::before {
+    content: "✓";
+    background: var(--erfolg-hintergrund);
+    color: var(--erfolg);
+}
+
+.erste-schritte .schritt-kopf {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 0.6rem;
+    font-weight: 600;
+}
+
+.erste-schritte .schritt-kopf .gedaempft {
+    font-weight: normal;
+}
+
+.erste-schritte .schritt p {
+    margin: 0.3rem 0 0;
+}
+
+.erste-schritte .schritt-fehlt {
+    color: var(--etikett-warnung);
+}
+
+.etikett.offen {
+    background: var(--hintergrund);
+    color: var(--gedaempft);
+}
+
 button:disabled {
     background: var(--flaeche);
     color: var(--gedaempft);

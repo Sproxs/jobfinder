@@ -60,6 +60,21 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Ob der Jobsuchende überhaupt einen Treffer hat, egal in welchem Bewerbungsstand und ob noch ausgeschrieben.
+     */
+    public function hatTreffer(Jobsuchender $jobsuchender): bool
+    {
+        return null !== $this->createQueryBuilder('si')
+            ->select('si.id')
+            ->andWhere('si.jobsuchender = :jobsuchender')
+            ->andWhere('si.istTreffer = true')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
      * Ein Treffer des Jobsuchenden; null, wenn es die Sichtung nicht gibt, sie einem anderen gehört oder kein
      * Treffer ist.
      */
