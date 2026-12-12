@@ -223,7 +223,11 @@ jobs:
       - name: Container starten
         # --no-build: das Image aus dem Schritt davor
         # --wait wartet, bis app healthy ist (composer install samt Skripten durch) und worker/scheduler laufen
-        run: docker compose up -d --no-build --wait --wait-timeout 600
+        # Danach müssen alle auto-scripts durch sein, nicht nur die Pakete entpackt (#183): app meldet
+        # sich erst gesund, wenn docker/entrypoint.sh nach composer install die Marker-Datei schreibt.
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 600
+          docker compose logs --no-log-prefix app | grep -E 'Executing script importmap:install \[OK\]'
 
       - name: Worker und Scheduler stoppen sofort, auch beim Warten auf die Migrationen
         # docker/consume.sh beendet sich und den laufenden Befehl auf das Signal, das docker-init
@@ -561,6 +565,25 @@ jobs:
             https -f -o paket.js "https://$DOMAIN$pfad"
             cmp paket.js "assets/vendor/@hotwired/${paket}.index.js"
           done
+
+      - name: Turbo und Stimulus laufen im Browser (Seitenwechsel ohne Neuladen, #183)
+        # Chrome (headless, auf dem Runner vorinstalliert) öffnet die Anmeldeseite, wartet auf Turbo
+        # (startet aus dem Stimulus-Controller von symfony/ux-turbo) und klickt den Link auf die
+        # Datenschutzerklärung; ein Merker im window muss den Seitenwechsel überleben.
+        # Das Zertifikat der internen CA von Caddy kennt Chrome nicht, daher --ignore-certificate-errors.
+        env:
+          CHROME_ARGS: |
+            --host-resolver-rules=MAP jobfinder.test 127.0.0.1
+            --ignore-certificate-errors
+        run: node .github/ci/turbo-im-browser.mjs "https://$DOMAIN/anmelden" /datenschutz 'Datenschutzerklärung' turbo-seitenwechsel.png
+
+      - name: Screenshot nach dem Seitenwechsel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: turbo-seitenwechsel
+          path: turbo-seitenwechsel.png
+          if-no-files-found: ignore
 
       - name: Anmeldung übersteht einen neuen app-Container (Sessions in PostgreSQL, #141)
         run: |

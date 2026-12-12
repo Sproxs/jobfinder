@@ -26,10 +26,11 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      # Bereit, sobald composer install samt Skripten durch ist (docker/entrypoint.sh);
-      # importmap:install läuft als letztes (lädt nichts, assets/vendor/ ist eingecheckt, #183).
+      # Bereit, sobald composer install samt auto-scripts durch ist: Erst dann schreibt
+      # docker/entrypoint.sh die Marker-Datei. Dateien im Projektordner taugen nicht als Signal,
+      # assets/vendor/ ist eingecheckt und liegt schon vor dem ersten Start da (#183).
       # Erst dann starten worker und scheduler.
-      test: ["CMD", "sh", "-c", "test -f vendor/autoload_runtime.php && test -d assets/vendor/@hotwired/turbo"]
+      test: ["CMD", "test", "-f", "/tmp/jobfinder-bereit"]
       interval: 10s
       timeout: 5s
       retries: 3
