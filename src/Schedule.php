@@ -10,6 +10,7 @@ use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
 use App\Message\Heartbeat;
 use App\Message\SessionsAufraeumen;
+use App\Message\UnbestaetigteKontenLoeschen;
 use App\Scheduler\Wochentermin;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Message\RedispatchMessage;
@@ -56,6 +57,9 @@ final readonly class Schedule implements ScheduleProviderInterface
     /** Abgelaufene Sessions löscht der Scheduler einmal pro Stunde (Konzept § 4.10) */
     public const string SESSIONS_AUFRAEUMEN_INTERVALL = '1 hour';
 
+    /** Nie bestätigte Konten löscht der Scheduler einmal am Tag (Konzept § 4.1) */
+    public const string UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL = '1 day';
+
     /** So viele Minuten liegen Voll-Abgleich und Backup mindestens auseinander */
     public const int MINUTEN_ZWISCHEN_VOLL_ABGLEICH_UND_BACKUP = 60;
 
@@ -96,6 +100,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->add(RecurringMessage::trigger($this->baVollAbgleich, new RedispatchMessage(new BaLaufStarten(QuellenLaufArt::VollAbgleich), self::WORKER)))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
+            ->add(RecurringMessage::every(self::UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new UnbestaetigteKontenLoeschen(), self::WORKER)))
         ;
     }
 

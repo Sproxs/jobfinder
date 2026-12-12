@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}E-Mail-Adresse bestätigen – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>E-Mail-Adresse bestätigen</h2>
+
+        <p>Mit dieser E-Mail-Adresse wurde ein Konto beim Jobfinder registriert. Erst mit dem Knopf ist die Adresse bestätigt und das Konto aktiv; danach kannst du dich mit dem Passwort aus der Registrierung anmelden.</p>
+
+        <form method="post" action="{{ path('registrieren_bestaetigen_einloesen', {token: token}) }}" class="formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('konto_bestaetigen') }}">
+            <button type="submit">E-Mail-Adresse bestätigen</button>
+        </form>
+
+        <p class="gedaempft">Hast du dich nicht registriert, musst du nichts tun: Ohne die Bestätigung wird das Konto nicht aktiv und nach einigen Tagen gelöscht.</p>
+    </section>
+{% endblock %}

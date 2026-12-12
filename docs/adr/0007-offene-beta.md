@@ -48,6 +48,10 @@ Auf die Mängel aus der Prüfung von PR #147 (Stand a4a1273) hat der PO am selbe
 
 Der Grund: Eine Beta soll ohne Handgriff des Betreibers funktionieren. Wer sich selbst registriert, muss auch sein Passwort selbst zurücksetzen und sein Konto selbst löschen können, und dafür braucht der Jobfinder Mails. Die Bestätigungsmail stellt sicher, dass die Adresse dem gehört, der sich registriert, sonst liefen Rücksetz- und Löschmails an Fremde. Was ein Jobsuchender sucht und welche manuellen Anzeigen er hinzufügt, geht die anderen nichts an; deshalb sieht die Abfragen aller nur noch der Admin, und manuelle Anzeigen bleiben privat. Obergrenzen wären geraten, solange niemand weiß, wie viel der Server trägt; die Auslastung zeigt es, und der Admin-Schalter schließt die Registrierung, wenn es eng wird.
 
+Auf die Frage aus der Prüfung von PR #169 (#137) hat der PO am 12.12.2026 geantwortet (Konzept § 8):
+
+- **Bestätigungslink:** Der Link aus der Bestätigungsmail zeigt nur eine Seite mit einem Knopf; erst der Knopf (POST mit CSRF) bestätigt das Konto, ein Abruf des Links allein nicht. So bestätigt kein Link-Scanner eines Postfachs ein Konto, das ein Fremder mit dieser Adresse und seinem eigenen Passwort registriert hat. „Link geklickt“ in E2 und B3 heißt damit: Knopf auf der Seite des Links gedrückt.
+
 ## Considered Options
 
 - **Geschlossene Beta mit Einladungen oder Freischaltung durch den Admin:** mehr Kontrolle über Zahl und Herkunft der Konten. Abgelehnt, weil jeder neue Nutzer einen Handgriff des Betreibers bräuchte.

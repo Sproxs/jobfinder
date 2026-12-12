@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Bestätigungsmail – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Bestätigungsmail</h2>
+
+        <p class="hinweis fehler" role="alert">Zu viele Mails in kurzer Zeit. Bitte in einer Stunde erneut versuchen.</p>
+
+        <p><a href="{{ path('anmelden') }}">Zur Anmeldung</a></p>
+    </section>
+{% endblock %}
