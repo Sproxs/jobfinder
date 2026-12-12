@@ -514,20 +514,27 @@ gesperrt() {
   return 1
 }
 pruefe "die Zeile scheduler_heartbeat ist gesperrt" gesperrt
-# Die Message so, wie der Messenger sie in den Transport schreibt (PhpSerializer)
+# Die Message so, wie der Messenger sie in den Transport schreibt (PhpSerializer). Die Zeitstempel
+# auf die Sekunde abgeschnitten wie beim Messenger (PHP formatiert ohne Bruchteil): Die Spalten haben
+# TIMESTAMP(0), PostgreSQL rundet now() dort auf die nächste Sekunde, ab ,5 also auf eine Sekunde in
+# der Zukunft. Fragte der Worker auf die Benachrichtigung hin noch vor dieser Sekunde nach, fand er
+# nichts, verbrauchte die Benachrichtigung und sah erst nach einer Minute wieder nach (#180).
 nachricht=$(compose exec -T app php -r '
   require "/app/vendor/autoload.php";
   echo addslashes(serialize(new Symfony\Component\Messenger\Envelope(new App\Message\Heartbeat())));
 ')
 message_id=$(psql_db "INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at)
-  VALUES (\$ci\$${nachricht}\$ci\$, '[]', 'default', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id")
+  VALUES (\$ci\$${nachricht}\$ci\$, '[]', 'default', date_trunc('second', now() AT TIME ZONE 'UTC'),
+    date_trunc('second', now() AT TIME ZONE 'UTC')) RETURNING id")
 pruefe "die Message liegt im Transport" bash -c '[[ "$1" =~ ^[0-9]+$ ]]' _ "$message_id"
 # Der Worker wartet auf eine Benachrichtigung von PostgreSQL und sieht sonst nur einmal pro Minute
-# nach; der Messenger benachrichtigt beim Schreiben genauso (pg_notify mit Tabelle und Queue)
-psql_db "SELECT pg_notify('messenger_messages', 'default')" >/dev/null
+# nach; der Messenger benachrichtigt beim Schreiben genauso (pg_notify mit Tabelle und Queue). Die
+# Benachrichtigung geht bei jedem Versuch erneut raus: Eine, die der Worker verpasst (er hört gerade
+# nicht zu) oder zu früh verbraucht, kostet so nur einen Versuch statt einer Minute.
 in_arbeit() {
   local _
   for _ in $(seq 1 100); do
+    psql_db "SELECT pg_notify('messenger_messages', 'default')" >/dev/null
     [[ "$(psql_db "SELECT count(*) FROM messenger_messages WHERE id = $message_id AND delivered_at IS NOT NULL")" == 1 ]] && return 0
     sleep 0.2
   done
