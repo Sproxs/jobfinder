@@ -10,7 +10,8 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * Protokoll eines LLM-Calls (Konzept § 4.6, § 5): wer, wofür, mit welchem Modell und wie viele Tokens.
  * Entsteht für jeden Call, auch wenn die Antwort danach unbrauchbar ist; kam keine Antwort (Netz- oder
- * HTTP-Fehler), mit 0 Tokens. Zählt für das Tageslimit und erscheint auf der Statusseite.
+ * HTTP-Fehler), mit 0 Tokens. Zählt für das Tageslimit und erscheint in den Einstellungen des Jobsuchenden
+ * und in den Summen der Statusseite.
  */
 #[ORM\Entity(repositoryClass: LlmVerbrauchRepository::class)]
 #[ORM\Index(name: 'idx_llm_verbrauch_am', columns: ['am'])]

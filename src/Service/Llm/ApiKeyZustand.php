@@ -25,6 +25,19 @@ enum ApiKeyZustand: string
     }
 
     /**
+     * Zustand in einem Wort für die Übersicht zum eigenen Konto (Konzept § 4.1): hinterlegt, fehlt oder ungültig.
+     * Ein nicht entschlüsselbarer Key gilt wie ein ungültiger (Q6).
+     */
+    public function bezeichnung(): string
+    {
+        return match ($this) {
+            self::Bereit => 'hinterlegt',
+            self::Fehlt => 'fehlt',
+            self::Ungueltig, self::NeuEingeben => 'ungültig',
+        };
+    }
+
+    /**
      * Hinweis für den Jobsuchenden, warum nicht bewertet wird; leer, wenn alles bereit ist. Nennt nie den Key.
      */
     public function hinweis(): string

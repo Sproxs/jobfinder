@@ -115,7 +115,7 @@ docker compose exec -u www-data app bin/console app:sichten
 docker compose exec -u www-data app bin/console app:sichten --email=du@example.org
 ```
 
-LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`) und zeigt Modell, Antwort sowie Input- und Output-Tokens. `--email` ist Pflicht: Der Call geht mit dem API-Key dieses Jobsuchenden raus, zählt für sein Tageslimit und steht als „Testanfrage“ auf der Statusseite. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab:
+LLM-Anbindung prüfen: schickt eine kurze Testanfrage (Prompt `prompts/probe.md`) und zeigt Modell, Antwort sowie Input- und Output-Tokens. `--email` ist Pflicht: Der Call geht mit dem API-Key dieses Jobsuchenden raus, zählt für sein Tageslimit und steht als „Testanfrage“ in seinen Einstellungen (Übersicht zum eigenen Konto) und in den Summen der Statusseite. Ohne `--email` oder ohne gültigen Key bricht der Befehl mit einem Hinweis ab:
 
 ```bash
 docker compose exec -u www-data app bin/console app:llm:probe --email=du@example.org
@@ -135,7 +135,7 @@ Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren regi
 
 ## Worker und Scheduler
 
-Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf (00:30, 04:30, 08:30 …, in der Sommerzeit eine Stunde später), samstags um 3 Uhr den BA-Voll-Abgleich, stündlich das Nachholen fehlender Bewertungen und stündlich das Löschen abgelaufener Sessions; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch (Calls und Tokens aller Jobsuchenden heute und in den letzten 30 Tagen je Zweck, Modell, dazu API-Key und Tageslimit des Angemeldeten).
+Alle Pipeline-Schritte laufen als Messages über den Doctrine-Transport `async` (Tabelle `messenger_messages`). Der Scheduler schickt alle 5 Minuten einen Heartbeat an den Worker, alle 4 Stunden einen regulären BA-Lauf (00:30, 04:30, 08:30 …, in der Sommerzeit eine Stunde später), samstags um 3 Uhr den BA-Voll-Abgleich, stündlich das Nachholen fehlender Bewertungen und stündlich das Löschen abgelaufener Sessions; den Zeitpunkt zeigt die Statusseite (http://localhost:8080/status), zusammen mit den letzten Quellenläufen aller Abfragen, der Zahl der fehlgeschlagenen Messages und dem LLM-Verbrauch aller Jobsuchenden als Summen (Calls und Tokens heute und in den letzten 30 Tagen je Zweck und Modell der Calls, dazu das eingestellte Modell). Die Statusseite sehen nur Admins, auch den Link in der Navigation; alle anderen bekommen dort 403. Jeder Jobsuchende sieht stattdessen in den Einstellungen die Übersicht zu seinem Konto: Zustand des API-Keys, eigenes Tageslimit und eigene Calls heute, eigene Calls und Tokens je Zweck und die letzten 20 Quellenläufe der Abfragen aus seinen aktiven Suchprofilen.
 
 Logs ansehen:
 
