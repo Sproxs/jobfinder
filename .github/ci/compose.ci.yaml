@@ -17,3 +17,7 @@ services:
     # auf das nächste Prüfintervall wartet
     healthcheck:
       start_interval: 1s
+    # Der Start (composer install samt importmap:install) kommt ohne cdn.jsdelivr.net aus (#183);
+    # gesperrt, damit ein Abruf von dort auffällt statt bei einem Aussetzer des CDN.
+    extra_hosts:
+      - "cdn.jsdelivr.net:127.0.0.1"

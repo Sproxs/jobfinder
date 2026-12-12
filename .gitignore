@@ -16,7 +16,7 @@
 
 ###> symfony/asset-mapper ###
 /public/assets/
-/assets/vendor/
+# assets/vendor/ ist eingecheckt (#183): CI, Docker-Build und Container-Start brauchen kein CDN
 ###< symfony/asset-mapper ###
 
 ###> friendsofphp/php-cs-fixer ###

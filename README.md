@@ -161,6 +161,16 @@ docker compose exec -u www-data app bin/console app:bewerten --email=du@example.
 
 Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit des Jobsuchenden reicht; jeder Treffer ist dabei ein eigener Schritt, ein Treffer ohne Bewertung hält die übrigen nicht auf. Automatisch bewertet und nachgeholt werden nur Treffer von Jobsuchenden mit gültigem API-Key, die nach dem Hinterlegen des Keys entstanden sind. Die Messages tragen nur IDs, nie den Key. Ohne gültigen Key, bei erreichtem Tageslimit oder aufgebrauchtem Guthaben bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
 
+### Front-End-Abhängigkeiten
+
+Turbo und Stimulus kommen über die Importmap (`importmap.php`). Die heruntergeladenen Dateien liegen eingecheckt unter `assets/vendor/` (samt `installed.json`), damit CI, Docker-Build und Container-Start nicht von `cdn.jsdelivr.net` abhängen (#183); `importmap:install` in den auto-scripts von Composer findet sie dort und lädt nichts. Die CI sperrt `cdn.jsdelivr.net` und fällt damit auf, wenn doch etwas fehlt. Aktualisieren oder hinzufügen (braucht Netz zu jsDelivr), dann `importmap.php` und `assets/vendor/` zusammen committen:
+
+```bash
+docker compose exec -u www-data app bin/console importmap:outdated
+docker compose exec -u www-data app bin/console importmap:update @hotwired/turbo
+docker compose exec -u www-data app bin/console importmap:require <paket>
+```
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin und gilt ohne Bestätigungsmail als bestätigt, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“. Jedes weitere Konto ist erst aktiv, nachdem der Link aus der Bestätigungsmail geöffnet und dort der Knopf „E-Mail-Adresse bestätigen“ gedrückt wurde (48 Stunden gültig; der Abruf des Links allein bestätigt nichts); lokal steht die Mail im Mail-Catcher unter http://localhost:8025 (siehe „Mailversand“). Nie bestätigte Konten löscht der Scheduler täglich, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.

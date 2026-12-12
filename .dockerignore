@@ -2,7 +2,6 @@
 vendor
 var
 public/assets
-assets/vendor
 .env.local
 .env.*.local
 # Nicht im Produktions-Image nötig (das Dev-Setup bindet den Projektordner ein)

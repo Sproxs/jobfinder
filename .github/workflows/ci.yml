@@ -77,11 +77,13 @@ jobs:
           key: composer-${{ hashFiles('composer.lock') }}
           restore-keys: composer-
 
+      - name: cdn.jsdelivr.net sperren
+        # composer install (auto-scripts: importmap:install) kommt ohne das CDN aus, weil assets/vendor/
+        # eingecheckt ist (#183). Gesperrt, damit ein Abruf von dort auffällt statt bei einem Aussetzer.
+        run: echo '127.0.0.1 cdn.jsdelivr.net' | sudo tee -a /etc/hosts
+
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
-
-      - name: TEMP assets/vendor ausgeben
-        run: tar -C assets -cz vendor | base64 -w0; echo
 
       - name: PostgreSQL-Client 18 bereit
         # Vorrang vor dem vorinstallierten Client des Runners
@@ -142,6 +144,11 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ hashFiles('composer.lock') }}
           restore-keys: composer-
+
+      - name: cdn.jsdelivr.net sperren
+        # composer install (auto-scripts: importmap:install) kommt ohne das CDN aus, weil assets/vendor/
+        # eingecheckt ist (#183). Gesperrt, damit ein Abruf von dort auffällt statt bei einem Aussetzer.
+        run: echo '127.0.0.1 cdn.jsdelivr.net' | sudo tee -a /etc/hosts
 
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
@@ -451,6 +458,9 @@ jobs:
           build-args: JOBFINDER_COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=prod
           cache-to: type=gha,scope=prod,mode=max
+          # Der Build (importmap:install, asset-map:compile) kommt ohne das CDN aus, assets/vendor/
+          # ist eingecheckt (#183). Gesperrt, damit ein Abruf von dort auffällt.
+          add-hosts: cdn.jsdelivr.net:127.0.0.1
 
       - name: Inhalt des Images
         # Code, vendor ohne Dev-Pakete, kompilierte Assets, APP_ENV=prod, kein Composer, keine Secrets
