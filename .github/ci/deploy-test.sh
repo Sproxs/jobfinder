@@ -18,7 +18,8 @@
 # erste Deployment bringt wie der Workflow die neue compose.prod.yaml und deploy.sh mit, legt caddy
 # neu an und ersetzt web und app einmal mit kurzer Unterbrechung; erst danach laufen Paare.
 #
-# Voraussetzung: Produktions-Image jobfinder:ci (mit JOBFINDER_COMMIT), Ports 80, 443 und 5000 frei.
+# Voraussetzung: Produktions-Image jobfinder:ci (mit JOBFINDER_COMMIT), Ports 80, 443 und 5000 frei
+# auf der Adresse, an die Docker Ports veröffentlicht (in der CI 127.0.0.1, siehe ci.yml).
 # Aufruf aus dem Projektordner:
 #   .github/ci/deploy-test.sh
 
@@ -328,19 +329,11 @@ JOBFINDER_IMAGE_TAG=alt
 EOF
 chmod 600 "$SERVER/.env.local"
 compose pull --quiet
-# DIAGNOSE #187 (vorläufig)
-belegte_ports() {
-  echo "     ip_local_port_range: $(cat /proc/sys/net/ipv4/ip_local_port_range)  reserviert: $(cat /proc/sys/net/ipv4/ip_local_reserved_ports)"
-  sudo -n ss -Htuanp '( sport = :80 or sport = :443 or sport = :5000 )' 2>/dev/null || ss -Htuanp '( sport = :80 or sport = :443 or sport = :5000 )' || true
-}
-echo '   Sockets auf den Ports 80, 443, 5000 vor dem Start:'
-belegte_ports
+# Scheitert der Start, zeigen, wer die Ports der Container belegt (#187: auf manchen Runnern lauscht
+# egress-outbound-proxy.service auf 127.0.0.2:443, siehe Job „Deploy-Skript“ in ci.yml)
 if ! compose up -d --wait --wait-timeout 300; then
-  echo '   Sockets auf den Ports 80, 443, 5000 nach dem gescheiterten Start:'
-  belegte_ports
-  sudo -n lsof -nP -i :443 || true
-  docker ps -a
-  ps -eo pid,ppid,user,lstart,cmd | grep -v ' \[' || true
+  echo '   Sockets auf den Ports 80, 443 und 5000:' >&2
+  sudo -n ss -Htuanp '( sport = :80 or sport = :443 or sport = :5000 )' >&2 || true
   exit 1
 fi
 compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
