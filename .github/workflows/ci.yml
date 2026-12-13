@@ -44,10 +44,21 @@ jobs:
           echo "RCLONE_IMAGE_TAG=$version" >> "$GITHUB_ENV"
           docker pull -q "rclone/rclone:$version" > "$RUNNER_TEMP/rclone-pull.log" 2>&1 &
 
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: intl, pdo_pgsql, zip
+          coverage: none
+          tools: composer:v2
+
       - name: PostgreSQL-Client 18 im Hintergrund installieren
         # Für tests/Service/Backup/PostgresWiederherstellungTest.php: pg_dump, pg_restore und psql
-        # in der Version des Servers (wie POSTGRES_CLIENT_VERSION im Dockerfile), aus dem PGDG-Repository
+        # in der Version des Servers (wie POSTGRES_CLIENT_VERSION im Dockerfile), aus dem PGDG-Repository.
+        # Erst nach setup-php: Das installiert selbst Pakete per apt/dpkg. Lief dieser Schritt parallel
+        # dazu, fehlte zeitweise libpcre2-8.so.0 und der Post-Invoke-Hook von apt-get update scheiterte (#183).
+        # Parallel läuft er jetzt nur noch zu composer install. Retries gegen kurze Aussetzer der Spiegel.
         run: |
+          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-jobfinder-retries > /dev/null
           (
             pgdg=/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
             if [ ! -x "$pgdg" ]; then sudo apt-get update && sudo apt-get install -y postgresql-common; fi
@@ -55,13 +66,6 @@ jobs:
               && sudo apt-get install -y --no-install-recommends postgresql-client-18 \
               && touch "$RUNNER_TEMP/pg-client.fertig"
           ) > "$RUNNER_TEMP/pg-client.log" 2>&1 &
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          extensions: intl, pdo_pgsql, zip
-          coverage: none
-          tools: composer:v2
 
       - name: Composer-Cache ermitteln
         id: composer-cache
@@ -72,6 +76,11 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ hashFiles('composer.lock') }}
           restore-keys: composer-
+
+      - name: cdn.jsdelivr.net sperren
+        # composer install (auto-scripts: importmap:install) kommt ohne das CDN aus, weil assets/vendor/
+        # eingecheckt ist (#183). Gesperrt, damit ein Abruf von dort auffällt statt bei einem Aussetzer.
+        run: echo '127.0.0.1 cdn.jsdelivr.net' | sudo tee -a /etc/hosts
 
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
@@ -135,6 +144,11 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ hashFiles('composer.lock') }}
           restore-keys: composer-
+
+      - name: cdn.jsdelivr.net sperren
+        # composer install (auto-scripts: importmap:install) kommt ohne das CDN aus, weil assets/vendor/
+        # eingecheckt ist (#183). Gesperrt, damit ein Abruf von dort auffällt statt bei einem Aussetzer.
+        run: echo '127.0.0.1 cdn.jsdelivr.net' | sudo tee -a /etc/hosts
 
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
@@ -209,7 +223,11 @@ jobs:
       - name: Container starten
         # --no-build: das Image aus dem Schritt davor
         # --wait wartet, bis app healthy ist (composer install samt Skripten durch) und worker/scheduler laufen
-        run: docker compose up -d --no-build --wait --wait-timeout 600
+        # Danach müssen alle auto-scripts durch sein, nicht nur die Pakete entpackt (#183): app meldet
+        # sich erst gesund, wenn docker/entrypoint.sh nach composer install die Marker-Datei schreibt.
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 600
+          docker compose logs --no-log-prefix app | grep -E 'Executing script importmap:install \[OK\]'
 
       - name: Worker und Scheduler stoppen sofort, auch beim Warten auf die Migrationen
         # docker/consume.sh beendet sich und den laufenden Befehl auf das Signal, das docker-init
@@ -444,6 +462,9 @@ jobs:
           build-args: JOBFINDER_COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=prod
           cache-to: type=gha,scope=prod,mode=max
+          # Der Build (importmap:install, asset-map:compile) kommt ohne das CDN aus, assets/vendor/
+          # ist eingecheckt (#183). Gesperrt, damit ein Abruf von dort auffällt.
+          add-hosts: cdn.jsdelivr.net:127.0.0.1
 
       - name: Inhalt des Images
         # Code, vendor ohne Dev-Pakete, kompilierte Assets, APP_ENV=prod, kein Composer, keine Secrets
@@ -536,6 +557,33 @@ jobs:
           asset=$(grep -o '/assets/[^"]*\.css' anmelden.html | head -n 1)
           test -n "$asset"
           https -f -o /dev/null "https://$DOMAIN$asset"
+          # Turbo und Stimulus stehen in der Importmap und kommen unverändert aus dem eingecheckten
+          # assets/vendor/ (#183)
+          for paket in turbo/turbo stimulus/stimulus; do
+            pfad=$(grep -o "/assets/vendor/@hotwired/${paket}\.index-[^\"]*\.js" anmelden.html | head -n 1)
+            test -n "$pfad"
+            https -f -o paket.js "https://$DOMAIN$pfad"
+            cmp paket.js "assets/vendor/@hotwired/${paket}.index.js"
+          done
+
+      - name: Turbo und Stimulus laufen im Browser (Seitenwechsel ohne Neuladen, #183)
+        # Chrome (headless, auf dem Runner vorinstalliert) öffnet die Anmeldeseite, wartet auf Turbo
+        # (startet aus dem Stimulus-Controller von symfony/ux-turbo) und klickt den Link auf die
+        # Datenschutzerklärung; ein Merker im window muss den Seitenwechsel überleben.
+        # Das Zertifikat der internen CA von Caddy kennt Chrome nicht, daher --ignore-certificate-errors.
+        env:
+          CHROME_ARGS: |
+            --host-resolver-rules=MAP jobfinder.test 127.0.0.1
+            --ignore-certificate-errors
+        run: node .github/ci/turbo-im-browser.mjs "https://$DOMAIN/anmelden" /datenschutz 'Datenschutzerklärung' turbo-seitenwechsel.png
+
+      - name: Screenshot nach dem Seitenwechsel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: turbo-seitenwechsel
+          path: turbo-seitenwechsel.png
+          if-no-files-found: ignore
 
       - name: Anmeldung übersteht einen neuen app-Container (Sessions in PostgreSQL, #141)
         run: |

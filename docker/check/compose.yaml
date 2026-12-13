@@ -22,8 +22,8 @@ services:
       retries: 30
 
   # Werkzeug-Image (docker/check/Dockerfile) mit dem eingebundenen Projektordner.
-  # Im Host-Netz, weil nur dort der Proxy der Sitzung erreichbar ist (composer install,
-  # importmap:install). Die Datenbank erreicht es über den veröffentlichten Port.
+  # Im Host-Netz, weil nur dort der Proxy der Sitzung erreichbar ist (composer install;
+  # importmap:install lädt nichts, assets/vendor/ ist eingecheckt, #183). Die Datenbank erreicht es über den veröffentlichten Port.
   check:
     image: ${CHECK_IMAGE:?CHECK_IMAGE fehlt}
     profiles: ["check"]

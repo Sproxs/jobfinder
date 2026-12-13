@@ -92,7 +92,8 @@ COPY composer.json composer.lock symfony.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader
 
 COPY . .
-# auto-scripts: cache:clear (wärmt den Prod-Cache auf), assets:install, importmap:install.
+# auto-scripts: cache:clear (wärmt den Prod-Cache auf), assets:install, importmap:install. Letzteres
+# lädt nichts: assets/vendor/ ist eingecheckt und kommt mit COPY ins Image (#183).
 # asset-map:compile schreibt die Assets mit Versions-Hash nach public/assets.
 RUN composer dump-autoload --no-dev --classmap-authoritative \
     && composer run-script --no-dev post-install-cmd \

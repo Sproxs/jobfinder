@@ -161,6 +161,26 @@ docker compose exec -u www-data app bin/console app:bewerten --email=du@example.
 
 Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit des Jobsuchenden reicht; jeder Treffer ist dabei ein eigener Schritt, ein Treffer ohne Bewertung hält die übrigen nicht auf. Automatisch bewertet und nachgeholt werden nur Treffer von Jobsuchenden mit gültigem API-Key, die nach dem Hinterlegen des Keys entstanden sind. Die Messages tragen nur IDs, nie den Key. Ohne gültigen Key, bei erreichtem Tageslimit oder aufgebrauchtem Guthaben bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
 
+### Front-End-Abhängigkeiten
+
+Turbo und Stimulus kommen über die Importmap (`importmap.php`). Die heruntergeladenen Dateien liegen eingecheckt unter `assets/vendor/` (samt `installed.php`), damit CI, Docker-Build und Container-Start nicht von `cdn.jsdelivr.net` abhängen (#183); `importmap:install` in den auto-scripts von Composer findet sie dort und lädt nichts. Die CI sperrt `cdn.jsdelivr.net` und fällt damit auf, wenn doch etwas fehlt. Aktualisieren oder hinzufügen (braucht Netz zu jsDelivr), dann `importmap.php` und `assets/vendor/` zusammen committen:
+
+```bash
+docker compose exec -u www-data app bin/console importmap:outdated
+docker compose exec -u www-data app bin/console importmap:update @hotwired/turbo
+docker compose exec -u www-data app bin/console importmap:require <paket>
+```
+
+Herkunft der eingecheckten Dateien: byte-gleich mit dem, was `importmap:install` im CI-Run [49038712342](https://github.com/Sproxs/jobfinder/actions/runs/49038712342) frisch von jsDelivr geladen hat (Job „PHPUnit (parallel)“, damals noch ohne eingechecktes `assets/vendor/`). SHA-256 dieses Stands:
+
+```
+60699fbeea3870b7c8af1bc70fd341407a56667999d1298fb1c96d0971c15502  assets/vendor/@hotwired/turbo/turbo.index.js
+73edeb2da02d53524d4cf8557854bfc6276c4aed7f22867d0a5bec872bb64e3a  assets/vendor/@hotwired/stimulus/stimulus.index.js
+8cfae3191329a1b0ec36025bba162b37cf5b48c616dbb462c40dd389e4bfb059  assets/vendor/installed.php
+```
+
+Nach einem Update `sha256sum` der neuen Dateien hier eintragen. Prüfen: `sha256sum assets/vendor/@hotwired/*/*.js assets/vendor/installed.php`; gegen das CDN vergleichen geht nur mit Netz zu jsDelivr: `assets/vendor/` in einer Kopie des Projekts löschen, dort `importmap:install` ausführen und mit `diff -r` gegen das eingecheckte `assets/vendor/` vergleichen (so ist der Beleg oben entstanden).
+
 ## Erster Start
 
 Nach `doctrine:migrations:migrate` unter http://localhost:8080/registrieren registrieren. Worker und Scheduler legen danach von selbst los. Der erste Nutzer wird Admin und gilt ohne Bestätigungsmail als bestätigt, danach ist die Registrierung zu. Öffnen und schließen lässt sie sich unter „Einstellungen“. Jedes weitere Konto ist erst aktiv, nachdem der Link aus der Bestätigungsmail geöffnet und dort der Knopf „E-Mail-Adresse bestätigen“ gedrückt wurde (48 Stunden gültig; der Abruf des Links allein bestätigt nichts); lokal steht die Mail im Mail-Catcher unter http://localhost:8025 (siehe „Mailversand“). Nie bestätigte Konten löscht der Scheduler täglich, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.
