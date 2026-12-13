@@ -338,6 +338,9 @@ belegte_ports
 if ! compose up -d --wait --wait-timeout 300; then
   echo '   Sockets auf den Ports 80, 443, 5000 nach dem gescheiterten Start:'
   belegte_ports
+  sudo -n lsof -nP -i :443 || true
+  docker ps -a
+  ps -eo pid,ppid,user,lstart,cmd | grep -v ' \[' || true
   exit 1
 fi
 compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
