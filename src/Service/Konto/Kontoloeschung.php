@@ -10,6 +10,7 @@ use App\Entity\KontoLinkZweck;
 use App\Message\LoeschmailSenden;
 use App\Message\NeuesSichten;
 use App\Repository\AbfrageAnzeigeRepository;
+use App\Repository\AbfrageHerkunftRepository;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\KontoLinkRepository;
 use App\Repository\QuellenLaufRepository;
@@ -47,6 +48,7 @@ final readonly class Kontoloeschung
         private SuchprofilRepository $suchprofile,
         private QuellenLaufRepository $quellenLaeufe,
         private AbfrageAnzeigeRepository $abfrageAnzeigen,
+        private AbfrageHerkunftRepository $herkunft,
         private Loeschmail $mail,
         private Mailversand $mailversand,
         private MessageBusInterface $bus,
@@ -221,13 +223,11 @@ final readonly class Kontoloeschung
      *
      * Dazu verschwinden die Suchdaten des Kontos (ADR 0007, „Suchdaten nach der Löschung“; vom PO am 11.12.2026
      * entschieden): die Einträge in `QuellenLauf` und `AbfrageAnzeige`, deren Abfrage nur aus Suchprofilen dieses
-     * Kontos stammt, aktiven wie inaktiven. Abfragen, die auch ein Suchprofil eines verbleibenden Kontos ergibt,
-     * bleiben samt ihren Einträgen.
-     *
-     * Einträge zu Abfragen, die heute aus keinem Suchprofil mehr stammen (geänderte oder gelöschte Suchprofile,
-     * geänderter Wohnort), bleiben ebenfalls: Wem sie gehörten, ist nirgends gespeichert, sie können von einem
-     * anderen Konto stammen. Darunter sind auch die aus früheren Suchprofilen des gelöschten Kontos: eine bekannte
-     * Lücke gegenüber der Regel, vom PO am 12.12.2026 vorerst hingenommen, geschlossen mit #182.
+     * Kontos stammt. Aus seinen Suchprofilen stammt eine Abfrage, wenn sie heute aus einem davon hervorgeht (aktiv
+     * oder inaktiv) oder ein früherer BA-Lauf sie für dieses Konto gemerkt hat (AbfrageHerkunft; auch aus geänderten
+     * oder gelöschten Suchprofilen und nach geändertem Wohnort, #182). Abfragen, die auf eine dieser Arten auch von
+     * einem verbleibenden Konto stammen, bleiben samt ihren Einträgen, ebenso Einträge, deren Abfrage von keinem
+     * Konto bekannt ist.
      *
      * Leert den EntityManager, wenn etwas gelöscht wurde; vorher geladene Entitäten sind danach nicht mehr verwaltet.
      *
@@ -250,6 +250,9 @@ final readonly class Kontoloeschung
                 }
             }
 
+            // Ebenfalls vorher: Mit dem Konto verschwindet die gemerkte Herkunft seiner Abfragen.
+            $herkunft = $this->herkunft->schluesselNachLoeschung(BaNormalisierung::QUELLE, $grenze);
+
             $geloeschteIds = $this->jobsuchende->loescheBeantragtBis($grenze);
             if ([] === $geloeschteIds) {
                 return 0;
@@ -257,8 +260,9 @@ final readonly class Kontoloeschung
             $this->sessions->loeschen($geloeschteIds);
 
             $nurDerGeloeschten = array_values(array_diff(
-                BaAbfragen::schluesselAuchInaktiver($faellige),
+                array_unique([...BaAbfragen::schluesselAuchInaktiver($faellige), ...$herkunft['faellig']]),
                 BaAbfragen::schluesselAuchInaktiver($bleibende),
+                $herkunft['bleibend'],
             ));
             $this->quellenLaeufe->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);
             $this->abfrageAnzeigen->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);

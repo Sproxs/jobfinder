@@ -71,6 +71,38 @@ final class BaLaufTest extends KernelTestCase
         }
     }
 
+    /**
+     * Jeder Lauf merkt sich, aus den Suchprofilen welcher Konten seine Abfragen stammen (#182): Danach richtet sich
+     * bei der endgültigen Löschung eines Kontos, welche Suchdaten nur von ihm stammen, auch nach einer Änderung
+     * seiner Suchprofile. Ein weiterer Lauf legt nichts doppelt an.
+     */
+    public function testStartenMerktSichDieHerkunftDerAbfragen(): void
+    {
+        $anna = $this->jobsuchender;
+        $this->suchprofilAnlegen(['PHP', 'Symfony'], 'München', 25);
+        $bert = $this->jobsuchender = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->suchprofilAnlegen(['php'], 'München', 25);
+        $this->suchprofilAnlegen(['Rust'], 'München', 25, aktiv: false);
+        // Konten in der Löschfrist fragen nicht ab und bekommen keine Herkunft.
+        $carla = $this->jobsuchender = $this->jobsuchendenAnlegen('carla@example.org');
+        $this->suchprofilAnlegen(['Go'], 'München', 25);
+        $carla->loeschungBeantragen(new \DateTimeImmutable(self::JETZT));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $this->baLauf()->starten();
+        $this->baLauf()->starten(QuellenLaufArt::VollAbgleich);
+
+        $php = (new BaAbfrage('PHP', 'München', 25, false))->schluessel();
+        $symfony = (new BaAbfrage('Symfony', 'München', 25, false))->schluessel();
+        self::assertSame([
+            ['jobsuchender_id' => $anna->getId(), 'quelle' => 'ba', 'abfrage_schluessel' => $php],
+            ['jobsuchender_id' => $anna->getId(), 'quelle' => 'ba', 'abfrage_schluessel' => $symfony],
+            ['jobsuchender_id' => $bert->getId(), 'quelle' => 'ba', 'abfrage_schluessel' => $php],
+        ], self::getContainer()->get(EntityManagerInterface::class)->getConnection()->fetchAllAssociative(
+            'SELECT jobsuchender_id, quelle, abfrage_schluessel FROM abfrage_herkunft ORDER BY jobsuchender_id, abfrage_schluessel',
+        ));
+    }
+
     public function testOhneAktiveSuchprofileGibtEsKeineAuftraegeUndKeineLaeufe(): void
     {
         self::assertSame([], $this->baLauf()->starten());
@@ -287,7 +319,7 @@ final class BaLaufTest extends KernelTestCase
      * @param list<string> $keywords
      * @param string|null  $wohnort  wird als (gefundener) Wohnort des Jobsuchenden gesetzt; null lässt ihn, wie er ist
      */
-    private function suchprofilAnlegen(array $keywords, ?string $wohnort, ?int $umkreisKm, RemoteModus $remoteModus = RemoteModus::Egal): void
+    private function suchprofilAnlegen(array $keywords, ?string $wohnort, ?int $umkreisKm, RemoteModus $remoteModus = RemoteModus::Egal, bool $aktiv = true): void
     {
         if (null !== $wohnort) {
             $this->jobsuchender->setWohnort($wohnort, 48.137, 11.575);
@@ -298,6 +330,7 @@ final class BaLaufTest extends KernelTestCase
         $angaben->keywords = $keywords;
         $angaben->umkreisKm = $umkreisKm;
         $angaben->remoteModus = $remoteModus;
+        $angaben->aktiv = $aktiv;
         $suchprofil = new Suchprofil($this->jobsuchender, $am);
         $suchprofil->aendern($angaben, $am);
 

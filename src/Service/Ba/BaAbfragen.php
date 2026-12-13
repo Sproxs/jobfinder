@@ -30,6 +30,36 @@ final readonly class BaAbfragen
     }
 
     /**
+     * Wie fuerAktiveSuchprofile(), dazu pro Abfrage die IDs der Jobsuchenden, aus deren Suchprofilen sie stammt
+     * (aufsteigend). Der BA-Lauf merkt sich das (AbfrageHerkunft, #182).
+     *
+     * @return list<array{abfrage: BaAbfrage, jobsuchende: list<int>}>
+     */
+    public function fuerAktiveSuchprofileMitHerkunft(): array
+    {
+        $ergebnis = [];
+        foreach ($this->suchprofile->aktive() as $suchprofil) {
+            $id = $suchprofil->getJobsuchender()->getId() ?? throw new \LogicException('Ein gespeichertes Suchprofil hat einen gespeicherten Jobsuchenden.');
+            foreach ($suchprofil->getKeywords() as $keyword) {
+                $abfrage = self::abfrage($suchprofil, $keyword);
+                if (null === $abfrage) {
+                    continue;
+                }
+                $ergebnis[$abfrage->schluessel()] ??= ['abfrage' => $abfrage, 'jobsuchende' => []];
+                if (!\in_array($id, $ergebnis[$abfrage->schluessel()]['jobsuchende'], true)) {
+                    $ergebnis[$abfrage->schluessel()]['jobsuchende'][] = $id;
+                }
+            }
+        }
+
+        return array_values(array_map(static function (array $eintrag): array {
+            sort($eintrag['jobsuchende']);
+
+            return $eintrag;
+        }, $ergebnis));
+    }
+
+    /**
      * Inaktive Suchprofile werden übersprungen. Die Reihenfolge folgt den Suchprofilen und ihren Keywords;
      * von zusammengelegten Abfragen bleibt die erste.
      *
