@@ -748,6 +748,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Docker veröffentlicht Ports nur auf 127.0.0.1
+        # Auf manchen Runnern (gesehen in Azure westus2) lauscht der Dienst des Runner-Images
+        # egress-outbound-proxy.service auf 127.0.0.2:443 (ss -tlnpe in Job 150873558624, Run
+        # 49049093624). Dann scheitert jeder Port auf 0.0.0.0:443, also der Start von caddy mit
+        # "443:443" aus compose.prod.yaml (#187; Belege in PROGRESS.md). Mit diesen Einträgen
+        # in daemon.json veröffentlicht Docker dieselben Ports auf 127.0.0.1: "ip" gilt für das
+        # Standard-Netz (Registry), "default-network-opts" für Netze, die Compose neu anlegt.
+        # compose.prod.yaml bleibt unverändert, und deploy-test.sh und deploy.sh fragen Caddy ohnehin
+        # über 127.0.0.1 an. Vor dem Ziehen der Images: Der Neustart bräche laufende Pulls ab.
+        run: |
+          datei=/etc/docker/daemon.json
+          bisher=$(sudo cat "$datei" 2>/dev/null || echo '{}')
+          jq '. + {"ip": "127.0.0.1", "default-network-opts": {"bridge": {"com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"}}}' \
+            <<<"$bisher" | sudo tee "$datei" > /dev/null
+          sudo systemctl restart docker
+          docker info --format '{{.ServerVersion}}' > /dev/null
+
+      - name: 127.0.0.2:443 belegen wie egress-outbound-proxy
+        # Damit jeder Lauf prüft, was sonst nur auf manchen Runnern auffällt: Der Stack startet
+        # auch, wenn 127.0.0.2:443 belegt ist. Lauscht dort schon der Proxy, scheitert das Belegen
+        # durch python3, und der Proxy übernimmt die Rolle. systemd-run kehrt schon beim Start der
+        # Unit zurück; ob die Adresse belegt ist und von wem, prüft erst die Schleife danach. Ist sie
+        # nach 10 s weder von python3 noch vom Proxy belegt, bricht der Job ab, statt das Szenario
+        # still nicht mehr zu prüfen.
+        run: |
+          sudo systemd-run --unit=belegt-443 python3 -c 'import socket,time; s=socket.socket(); s.bind(("127.0.0.2", 443)); s.listen(); time.sleep(3600)'
+          belegt() { sudo ss -Htlnp '( sport = :443 )' | grep -qE '127\.0\.0\.2:443 .*\("(python3|outbound-proxy)"'; }
+          for _ in $(seq 1 20); do
+            belegt && break
+            sleep 0.5
+          done
+          sudo ss -Htlnp '( sport = :443 )'
+          if ! belegt; then
+            echo '::error::127.0.0.2:443 ist weder von python3 (Unit belegt-443) noch von outbound-proxy belegt'
+            sudo systemctl status belegt-443 --no-pager || true
+            exit 1
+          fi
+
       - name: Fremd-Images im Hintergrund ziehen
         # Während das Produktions-Image baut; deploy-test.sh braucht sie danach sofort
         run: |

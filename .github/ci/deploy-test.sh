@@ -18,7 +18,8 @@
 # erste Deployment bringt wie der Workflow die neue compose.prod.yaml und deploy.sh mit, legt caddy
 # neu an und ersetzt web und app einmal mit kurzer Unterbrechung; erst danach laufen Paare.
 #
-# Voraussetzung: Produktions-Image jobfinder:ci (mit JOBFINDER_COMMIT), Ports 80, 443 und 5000 frei.
+# Voraussetzung: Produktions-Image jobfinder:ci (mit JOBFINDER_COMMIT), Ports 80, 443 und 5000 frei
+# auf der Adresse, an die Docker Ports veröffentlicht (in der CI 127.0.0.1, siehe ci.yml).
 # Aufruf aus dem Projektordner:
 #   .github/ci/deploy-test.sh
 
@@ -328,7 +329,13 @@ JOBFINDER_IMAGE_TAG=alt
 EOF
 chmod 600 "$SERVER/.env.local"
 compose pull --quiet
-compose up -d --wait --wait-timeout 300
+# Scheitert der Start, zeigen, wer die Ports der Container belegt (#187: auf manchen Runnern lauscht
+# egress-outbound-proxy.service auf 127.0.0.2:443, siehe Job „Deploy-Skript“ in ci.yml)
+if ! compose up -d --wait --wait-timeout 300; then
+  echo '   Sockets auf den Ports 80, 443 und 5000:' >&2
+  sudo -n ss -Htuanp '( sport = :80 or sport = :443 or sport = :5000 )' >&2 || true
+  exit 1
+fi
 compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 for _ in $(seq 1 120); do
   compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$SERVER/caddy-root.crt" >/dev/null 2>&1 && break
