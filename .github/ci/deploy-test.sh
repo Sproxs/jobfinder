@@ -328,7 +328,18 @@ JOBFINDER_IMAGE_TAG=alt
 EOF
 chmod 600 "$SERVER/.env.local"
 compose pull --quiet
-compose up -d --wait --wait-timeout 300
+# DIAGNOSE #187 (vorläufig)
+belegte_ports() {
+  echo "     ip_local_port_range: $(cat /proc/sys/net/ipv4/ip_local_port_range)  reserviert: $(cat /proc/sys/net/ipv4/ip_local_reserved_ports)"
+  sudo -n ss -Htuanp '( sport = :80 or sport = :443 or sport = :5000 )' 2>/dev/null || ss -Htuanp '( sport = :80 or sport = :443 or sport = :5000 )' || true
+}
+echo '   Sockets auf den Ports 80, 443, 5000 vor dem Start:'
+belegte_ports
+if ! compose up -d --wait --wait-timeout 300; then
+  echo '   Sockets auf den Ports 80, 443, 5000 nach dem gescheiterten Start:'
+  belegte_ports
+  exit 1
+fi
 compose exec -T -u www-data app bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 for _ in $(seq 1 120); do
   compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$SERVER/caddy-root.crt" >/dev/null 2>&1 && break
