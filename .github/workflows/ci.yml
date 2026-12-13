@@ -763,9 +763,11 @@ jobs:
             <<<"$bisher" | sudo tee "$datei" > /dev/null
           sudo systemctl restart docker
           docker info --format '{{.ServerVersion}}' > /dev/null
-          sudo ss -Htlnp '( sport = :443 )'
 
-      - name: "PRÜFUNG #187 (vorläufig): 127.0.0.2:443 belegen wie egress-outbound-proxy"
+      - name: 127.0.0.2:443 belegen wie egress-outbound-proxy
+        # Damit jeder Lauf prüft, was sonst nur auf manchen Runnern auffällt: Der Stack startet
+        # auch, wenn 127.0.0.2:443 belegt ist. Lauscht dort schon der Proxy, scheitert das
+        # Belegen hier, und der Proxy übernimmt die Rolle.
         run: |
           sudo systemd-run --unit=belegt-443 python3 -c 'import socket,time; s=socket.socket(); s.bind(("127.0.0.2", 443)); s.listen(); time.sleep(3600)' || true
           sleep 1
