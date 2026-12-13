@@ -11,6 +11,7 @@ use App\Message\BaAbfrageSuchen;
 use App\Message\BaAnzeigenZuordnen;
 use App\Message\StellenSichten;
 use App\Repository\AbfrageAnzeigeRepository;
+use App\Repository\AbfrageHerkunftRepository;
 use App\Repository\AnzeigeRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Service\Zuordnung\VerschwundeneAnzeigen;
@@ -24,7 +25,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /**
  * BA-Lauf (Konzept § 3 Schritte 1–3, § 4.3) in drei Schritten, die als eigene Messages laufen:
  *
- * 1. starten(): Abfragen aus den aktiven Suchprofilen bauen, pro Abfrage einen offenen QuellenLauf anlegen
+ * 1. starten(): Abfragen aus den aktiven Suchprofilen bauen, pro Abfrage einen offenen QuellenLauf anlegen und
+ *    sich merken, aus den Suchprofilen welcher Jobsuchenden sie stammt (AbfrageHerkunft, für die endgültige
+ *    Löschung eines Kontos, Konzept § 4.1)
  * 2. suchen(): eine Abfrage durchblättern, regulär mit `veroeffentlichtseit`, im Voll-Abgleich ohne Datumsgrenze
  *    und bei mehr als 10.000 Treffern in Teilabfragen zerlegt (BaAufteilung)
  * 3. zuordnen(): Details holen, normalisieren, Stellen zuordnen, merken, welche Anzeigen zur Abfrage gehören,
@@ -55,6 +58,7 @@ final readonly class BaLauf
         private QuellenLaufRepository $laeufe,
         private AnzeigeRepository $anzeigen,
         private AbfrageAnzeigeRepository $abfrageAnzeigen,
+        private AbfrageHerkunftRepository $herkunft,
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         /** `veroeffentlichtseit` für eine Abfrage ohne erfolgreichen regulären Lauf */
@@ -84,7 +88,9 @@ final readonly class BaLauf
         $jetzt = $this->uhr->now();
 
         $auftraege = [];
-        foreach ($this->abfragen->fuerAktiveSuchprofile() as $abfrage) {
+        $herkunft = [];
+        foreach ($this->abfragen->fuerAktiveSuchprofileMitHerkunft() as ['abfrage' => $abfrage, 'jobsuchende' => $jobsuchende]) {
+            $herkunft[$abfrage->schluessel()] = $jobsuchende;
             $veroeffentlichtseit = null;
             if (QuellenLaufArt::Regulaer === $art) {
                 $letzterErfolg = $this->laeufe->letzterErfolgreicher(BaNormalisierung::QUELLE, QuellenLaufArt::Regulaer, $abfrage->schluessel());
@@ -95,7 +101,10 @@ final readonly class BaLauf
             $this->entityManager->persist($lauf);
             $auftraege[] = [$lauf, $abfrage, $veroeffentlichtseit];
         }
-        $this->entityManager->flush();
+        $this->entityManager->wrapInTransaction(function () use ($herkunft): void {
+            $this->herkunft->merken(BaNormalisierung::QUELLE, $herkunft);
+            $this->entityManager->flush();
+        });
 
         return array_map(
             static fn (array $auftrag): BaAbfrageSuchen => new BaAbfrageSuchen((int) $auftrag[0]->getId(), $auftrag[1], $auftrag[2]),

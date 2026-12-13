@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Konto;
 
 use App\Entity\AbfrageAnzeige;
+use App\Entity\AbfrageHerkunft;
 use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
@@ -23,9 +24,11 @@ use App\Entity\StellenOrt;
 use App\Entity\Suchprofil;
 use App\Message\LoeschmailSenden;
 use App\Message\NeuesSichten;
+use App\Repository\AbfrageAnzeigeRepository;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\KontoLinkRepository;
 use App\Service\Ba\BaAbfrage;
+use App\Service\Ba\BaLauf;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\LetzterAdmin;
@@ -371,9 +374,86 @@ final class KontoloeschungTest extends KernelTestCase
     }
 
     /**
-     * Einträge zu Abfragen, die heute aus keinem Suchprofil mehr stammen (aus geänderten oder gelöschten
-     * Suchprofilen, nach geändertem Wohnort), bleiben: Wem sie gehörten, ist nirgends gespeichert, sie können von
-     * einem anderen Konto stammen. Die Löschung eines Kontos rührt die Suchdaten anderer Konten nicht an.
+     * Einträge aus früheren Suchprofilen des Kontos (geändert, gelöscht, nach geändertem Wohnort) verschwinden mit
+     * ihm (#182): Jeder BA-Lauf merkt sich, aus den Suchprofilen welcher Konten seine Abfragen stammen
+     * (AbfrageHerkunft).
+     */
+    public function testEintraegeAusFrueherenSuchprofilenDesKontosVerschwindenMit(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->wohnortSetzen($anna, 'Köln', 50.94, 6.96);
+        $this->wohnortSetzen($bert, 'Köln', 50.94, 6.96);
+        $annasProfil = $this->suchprofilAnlegen($anna, 'Heute', ['Perl']);
+        $annasZweites = $this->suchprofilAnlegen($anna, 'Später gelöscht', ['Rust']);
+        $this->suchprofilAnlegen($bert, 'Heute', ['Java']);
+
+        // Ein Lauf mit Annas damaligen Suchprofilen, dann ein Lauf nach geändertem Wohnort.
+        $this->laufMitFunden();
+        $this->wohnortSetzen($this->geladen('anna@example.org'), 'Bonn', 50.73, 7.10);
+        $this->laufMitFunden();
+
+        // Danach ändert Anna ihr Suchprofil, löscht das zweite und zieht noch einmal um.
+        $annasProfil = $this->em()->find(Suchprofil::class, $annasProfil->getId());
+        self::assertNotNull($annasProfil);
+        $angaben = SuchprofilAngaben::aus($annasProfil);
+        $angaben->keywords = ['PHP'];
+        $annasProfil->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        $zweites = $this->em()->find(Suchprofil::class, $annasZweites->getId());
+        self::assertNotNull($zweites);
+        $this->em()->remove($zweites);
+        $this->em()->flush();
+        $this->wohnortSetzen($this->geladen('anna@example.org'), 'Düsseldorf', 51.23, 6.78);
+
+        $this->loeschung()->beantragen($this->geladen('anna@example.org'), self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-20 00:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        // Übrig sind nur die Einträge zu Berts Abfrage, aus beiden Läufen.
+        $java = (new BaAbfrage('Java', 'Köln', 30, false))->schluessel();
+        self::assertSame([$java, $java], $this->schluesselDerLaeufe());
+        self::assertSame([$java], $this->schluesselDerZuordnungen());
+        self::assertSame([], $this->em()->getRepository(AbfrageHerkunft::class)->findBy(['jobsuchender' => $anna->getId()]));
+    }
+
+    /**
+     * Eine frühere Abfrage, die auch aus einem Suchprofil eines anderen Kontos stammte, bleibt samt ihren
+     * Einträgen, auch wenn sie heute aus keinem Suchprofil mehr stammt (#182, Test mit zwei Jobsuchenden).
+     */
+    public function testFruehereAbfragenAuchEinesAnderenKontosBleiben(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->wohnortSetzen($anna, 'Köln', 50.94, 6.96);
+        $this->wohnortSetzen($bert, 'Köln', 50.94, 6.96);
+        $annasProfil = $this->suchprofilAnlegen($anna, 'Damals', ['Perl', 'Rust']);
+        $bertsProfil = $this->suchprofilAnlegen($bert, 'Damals', ['Perl']);
+
+        $this->laufMitFunden();
+
+        // Beide haben ihre Suchprofile inzwischen geändert; „Perl“ stammt aus keinem Suchprofil mehr.
+        foreach ([[$annasProfil, ['PHP']], [$bertsProfil, ['Java']]] as [$profil, $keywords]) {
+            $profil = $this->em()->find(Suchprofil::class, $profil->getId());
+            self::assertNotNull($profil);
+            $angaben = SuchprofilAngaben::aus($profil);
+            $angaben->keywords = $keywords;
+            $profil->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        }
+        $this->em()->flush();
+
+        $this->loeschung()->beantragen($this->geladen('anna@example.org'), self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-20 00:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $perl = (new BaAbfrage('Perl', 'Köln', 30, false))->schluessel();
+        self::assertSame([$perl], $this->schluesselDerLaeufe());
+        self::assertSame([$perl], $this->schluesselDerZuordnungen());
+    }
+
+    /**
+     * Einträge, zu denen keine Herkunft gespeichert ist und deren Abfrage aus keinem Suchprofil des gelöschten
+     * Kontos stammt, bleiben: Sie können von einem anderen Konto stammen. Seit der Migration aus #182 gibt es
+     * solche Einträge nur noch, wenn sie nach der Migration ohne BA-Lauf entstehen.
      */
     public function testEintraegeAusFrueherenSuchprofilenAndererKontenBleiben(): void
     {
@@ -418,6 +498,23 @@ final class KontoloeschungTest extends KernelTestCase
 
         self::assertCount(2, $this->schluesselDerLaeufe());
         self::assertCount(2, $this->schluesselDerZuordnungen());
+    }
+
+    /**
+     * Startet einen BA-Lauf mit den aktiven Suchprofilen (legt die Quellenläufe an und merkt sich die Herkunft der
+     * Abfragen) und ordnet jeder Abfrage dieselbe BA-Anzeige zu, wie es der Schritt „zuordnen“ täte.
+     */
+    private function laufMitFunden(): void
+    {
+        $anzeige = $this->em()->getRepository(Anzeige::class)->findOneBy(['quelle' => 'ba', 'externeId' => 'ba-suchdaten']);
+        if (null === $anzeige) {
+            $anzeige = $this->baAnzeigeAnlegen();
+            $this->em()->flush();
+        }
+        foreach (self::getContainer()->get(BaLauf::class)->starten() as $auftrag) {
+            self::getContainer()->get(AbfrageAnzeigeRepository::class)->merken($auftrag->abfrage->schluessel(), [(int) $anzeige->getId()], new \DateTimeImmutable(self::JETZT));
+        }
+        $this->em()->clear();
     }
 
     private function baAnzeigeAnlegen(): Anzeige
