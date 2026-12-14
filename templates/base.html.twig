@@ -16,18 +16,47 @@
         <header class="kopf">
             <a class="marke" href="{{ path('startseite') }}">Jobfinder</a>
             {% if app.user %}
+                {# Punkt der Navigation, zu dem die geöffnete Seite gehört; Unterseiten zählen zu ihrem Punkt, auch wenn
+                   eine POST-Route sie ausliefert (vorausgefülltes Formular, Lebenslauf aus PDF, Konto löschen mit
+                   falschem Passwort). Seiten ohne eigenen Punkt (z. B. Datenschutz) markieren keinen (#204). #}
+                {% set aktueller_punkt = {
+                    startseite: 'startseite',
+                    treffer_detail: 'startseite',
+                    treffer_alle_neu_bewerten: 'startseite',
+                    treffer_aeltere_bewerten: 'startseite',
+                    sichtungen: 'sichtungen',
+                    stelle_hinzufuegen: 'stelle_hinzufuegen',
+                    stelle_hinzufuegen_vorausfuellen: 'stelle_hinzufuegen',
+                    stelle_hinzufuegen_url: 'stelle_hinzufuegen',
+                    suchprofile: 'suchprofile',
+                    suchprofil_anlegen: 'suchprofile',
+                    suchprofil_bearbeiten: 'suchprofile',
+                    kandidatenprofil: 'kandidatenprofil',
+                    lebenslauf_pdf_lesen: 'kandidatenprofil',
+                    lebenslauf_uebernehmen: 'kandidatenprofil',
+                    einstellungen: 'einstellungen',
+                    konto_loeschen: 'einstellungen',
+                    konto_loeschen_beantragen: 'einstellungen',
+                    status: 'status',
+                    konten: 'konten',
+                }[app.current_route ?? ''] ?? null %}
                 <nav class="navigation">
-                    <a href="{{ path('sichtungen') }}">Sichtungen</a>
-                    <a href="{{ path('stelle_hinzufuegen') }}">Stelle hinzufügen</a>
-                    <a href="{{ path('suchprofile') }}">Suchprofile</a>
-                    <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil</a>
-                    <a href="{{ path('einstellungen') }}">Einstellungen</a>
+                    {% for route, text in {
+                        startseite: 'Treffer',
+                        sichtungen: 'Sichtungen',
+                        stelle_hinzufuegen: 'Stelle hinzufügen',
+                        suchprofile: 'Suchprofile',
+                        kandidatenprofil: 'Kandidatenprofil',
+                        einstellungen: 'Einstellungen',
+                    } %}
+                        <a href="{{ path(route) }}"{% if route == aktueller_punkt %} aria-current="page"{% endif %}>{{ text }}</a>
+                    {% endfor %}
                     {# Statusseite und Kontenliste sehen nur Admins (ADR 0007, E4; #195) #}
                     {% if is_granted('ROLE_ADMIN') %}
-                        <a href="{{ path('status') }}">Status</a>
+                        <a href="{{ path('status') }}"{% if aktueller_punkt == 'status' %} aria-current="page"{% endif %}>Status</a>
                         {# Zahl der offenen Anfragen der KI-Freigabe (#197) #}
                         {% set offene_anfragen = ki_freigabe_anfragen_offen() %}
-                        <a href="{{ path('konten') }}" class="konten-link">Konten{% if offene_anfragen > 0 %} <span class="etikett warnung offene-anfragen" title="Offene Anfragen der KI-Freigabe">{{ offene_anfragen }}</span>{% endif %}</a>
+                        <a href="{{ path('konten') }}" class="konten-link"{% if aktueller_punkt == 'konten' %} aria-current="page"{% endif %}>Konten{% if offene_anfragen > 0 %} <span class="etikett warnung offene-anfragen" title="Offene Anfragen der KI-Freigabe">{{ offene_anfragen }}</span>{% endif %}</a>
                     {% endif %}
                     <span class="nutzer">{{ app.user.userIdentifier }}</span>
                     <form method="post" action="{{ path('abmelden') }}">
