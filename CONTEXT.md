@@ -93,7 +93,7 @@ Der eigene Schlüssel des Jobsuchenden für sein Anthropic-Konto, über das sein
 _Avoid_: Token, Schlüssel (für diesen Key), Zugangsdaten
 
 **KI-Freigabe**:
-Ein Admin gibt einem Jobsuchenden seinen eigenen API-Key frei, mit einem Tageslimit, das der Jobsuchende nur senken kann. Sie wirkt erst nach der Zustimmung des Jobsuchenden und nur, solange er keinen gültigen eigenen API-Key hat: Dann laufen seine Bewertungen und das Vorausfüllen über das Anthropic-Konto dieses Admins. Fehlt der Key des Admins oder ist er ungültig, ruht sie. Der Admin oder der Jobsuchende kann sie jederzeit beenden; mit der endgültigen Löschung des Admins endet sie.
+Ein Admin gibt einem Jobsuchenden seinen eigenen API-Key frei, mit einem Tageslimit, das der Jobsuchende nur senken kann. Sie wirkt erst nach der Zustimmung des Jobsuchenden und nur, solange er keinen gültigen eigenen API-Key hat: Dann laufen seine Bewertungen und das Vorausfüllen über das Anthropic-Konto dieses Admins. Fehlt der Key des Admins oder ist er ungültig, ruht sie. Der Admin oder der Jobsuchende kann sie jederzeit beenden; mit der endgültigen Löschung des Admins endet sie. Ein Jobsuchender ohne gültigen eigenen API-Key kann sie anfragen; die Anfrage gilt als Zustimmung, ein Admin gibt sie frei oder lehnt sie ab.
 _Avoid_: Freischaltung, freigeschaltetes Konto (ist _Avoid_ für Bestätigtes Konto), Betreiber-Key, Sponsoring
 
 **Tagesmail**:

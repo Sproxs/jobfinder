@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Service\Llm;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabeAnfrage;
+use App\Repository\KiFreigabeAnfrageRepository;
 use App\Service\Llm\ApiKeyHinterlegung;
 use App\Service\Llm\ApiKeyNichtGespeichert;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -63,6 +65,7 @@ final class ApiKeyHinterlegungTest extends KernelTestCase
             new RateLimiterFactory(['id' => 'api_key_pruefung', 'policy' => 'fixed_window', 'limit' => 5, 'interval' => '1 hour'], new InMemoryStorage()),
             $this->uhr,
             $this->logger,
+            self::getContainer()->get(KiFreigabeAnfrageRepository::class),
         );
     }
 
@@ -105,6 +108,37 @@ final class ApiKeyHinterlegungTest extends KernelTestCase
         self::assertSame('WXYZ', $stand->letzteVierZeichen);
         self::assertNull($stand->ungueltigSeit);
         self::assertFalse($stand->mussNeuEingegebenWerden());
+    }
+
+    public function testEinGueltigerKeyErledigtEineOffeneAnfrageDerKiFreigabe(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->persist(new KiFreigabeAnfrage($this->jobsuchender, new \DateTimeImmutable('2026-12-09 10:00:00')));
+        $em->flush();
+
+        $this->hinterlegung()->hinterlegen($this->jobsuchender, self::KEY);
+
+        $em->clear();
+        self::assertNull(self::getContainer()->get(KiFreigabeAnfrageRepository::class)->vonJobsuchendem($this->jobsuchender));
+    }
+
+    public function testEinAbgelehnterKeyLaesstDieAnfrageStehenUndEineAblehnungBleibt(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $anfrage = new KiFreigabeAnfrage($this->jobsuchender, new \DateTimeImmutable('2026-12-09 10:00:00'));
+        $em->persist($anfrage);
+        $em->flush();
+        $this->anbieter->pruefFehler = new LlmFehler(LlmFehlergrund::Zugang, 'invalid x-api-key');
+        $this->fehler($this->hinterlegung(), self::KEY);
+        self::assertNotNull(self::getContainer()->get(KiFreigabeAnfrageRepository::class)->vonJobsuchendem($this->jobsuchender), 'ohne gültigen Key bleibt die Anfrage offen');
+
+        $anfrage->ablehnen(new \DateTimeImmutable('2026-12-10 10:00:00'));
+        $em->flush();
+        $this->anbieter->pruefFehler = null;
+        $this->hinterlegung()->hinterlegen($this->jobsuchender, self::KEY);
+
+        $em->clear();
+        self::assertNotNull(self::getContainer()->get(KiFreigabeAnfrageRepository::class)->vonJobsuchendem($this->jobsuchender)?->getAbgelehntAm());
     }
 
     public function testErsetzenHinterlegtDenNeuenKeyMitNeuemZeitpunkt(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Llm;
 
 use App\Entity\Jobsuchender;
+use App\Repository\KiFreigabeAnfrageRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -32,6 +33,7 @@ final readonly class ApiKeyHinterlegung
         private RateLimiterFactoryInterface $apiKeyPruefungLimiter,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
+        private KiFreigabeAnfrageRepository $kiFreigabeAnfragen,
     ) {
     }
 
@@ -83,6 +85,11 @@ final readonly class ApiKeyHinterlegung
         }
 
         $jobsuchender->apiKeyHinterlegen($this->verschluesselung->verschluesseln($apiKey), $this->uhr->now());
+        // Ein gültiger eigener Key erledigt eine offene Anfrage der KI-Freigabe (#197); eine Ablehnung bleibt
+        $anfrage = $this->kiFreigabeAnfragen->vonJobsuchendem($jobsuchender);
+        if (null !== $anfrage && $anfrage->istOffen()) {
+            $this->entityManager->remove($anfrage);
+        }
         $this->entityManager->flush();
         $this->logger->info('API-Key für Jobsuchenden {jobsuchender} hinterlegt', ['jobsuchender' => $jobsuchender->getId()]);
     }

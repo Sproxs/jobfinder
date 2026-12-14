@@ -1,0 +1,44 @@
+{# Anfrage der KI-Freigabe (#197, ADR 0008) für Einstellungen, Trefferliste und den Hinweis „Bewertung aus“ der
+   Detailansicht.
+   Parameter: anfrage (App\Service\KiFreigabe\KiFreigabeAnfrageStand|null; null = kommt nicht in Frage),
+   ziel ('trefferliste', 'einstellungen' oder 'treffer'), titel (bool, Überschrift zeigen),
+   treffer (optional, Nummer des Treffers bei ziel 'treffer'; dann ohne eigene Karte, eingebettet in den Hinweis) #}
+{% set treffer = treffer|default(null) %}
+{% if anfrage %}
+    <div class="{{ treffer ? 'ki-freigabe-anfrage eingebettet' : 'karte hinweis ki-freigabe-anfrage' }}" id="ki-freigabe-anfrage">
+        {% if titel %}<h2>KI über den Betreiber</h2>{% endif %}
+        {% if anfrage.istOffen() %}
+            <p class="anfrage-offen">
+                Du hast die KI-Freigabe am {{ anfrage.anfrage.angefragtAm|date('d.m.Y') }} angefragt. Gibt der Betreiber sie frei, wirkt sie sofort, und du bekommst eine Mail.
+            </p>
+            <form method="post" action="{{ path('ki_freigabe_anfrage_zurueckziehen') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-anfrage-zurueckziehen') }}">
+                <input type="hidden" name="ziel" value="{{ ziel }}">
+                {% if treffer %}<input type="hidden" name="treffer" value="{{ treffer }}">{% endif %}
+                <button type="submit" class="zweitrangig">Anfrage zurückziehen</button>
+            </form>
+        {% else %}
+            {% if anfrage.istAbgelehnt() %}
+                <p class="anfrage-abgelehnt">
+                    Deine Anfrage der KI-Freigabe wurde am {{ anfrage.anfrage.abgelehntAm|date('d.m.Y') }} abgelehnt.
+                    {%- if not anfrage.kannAnfragen %} Erneut anfragen kannst du ab dem {{ anfrage.anfrage.erneutMoeglichAb()|date('d.m.Y') }} um {{ anfrage.anfrage.erneutMoeglichAb()|date('H:i') }} Uhr.{% endif %}
+                </p>
+            {% endif %}
+            {% if anfrage.kannAnfragen %}
+                <p>
+                    Ohne eigenen API-Key bewertet der Jobfinder deine Treffer nicht. Du kannst den Betreiber bitten, dir die KI-Bewertung über sein Anthropic-Konto freizugeben; dann bewertet der Jobfinder deine neuen Treffer und füllt beim Hinzufügen einer Stelle das Formular vor.
+                </p>
+                <p class="datenweitergabe">
+                    <strong>Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic.</strong>
+                    Mit der Anfrage stimmst du dem zu: Gibt der Betreiber die KI frei, wirkt sie sofort. Beenden kannst du sie jederzeit in den Einstellungen.
+                </p>
+                <form method="post" action="{{ path('ki_freigabe_anfragen') }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-anfragen') }}">
+                    <input type="hidden" name="ziel" value="{{ ziel }}">
+                    {% if treffer %}<input type="hidden" name="treffer" value="{{ treffer }}">{% endif %}
+                    <button type="submit">KI-Freigabe anfragen</button>
+                </form>
+            {% endif %}
+        {% endif %}
+    </div>
+{% endif %}

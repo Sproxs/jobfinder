@@ -21,6 +21,7 @@
                         <th>API-Key</th>
                         <th class="zahlspalte">LLM-Calls heute</th>
                         <th class="zahlspalte">LLM-Calls {{ llm_tage }} Tage</th>
+                        <th>Anfrage</th>
                         <th>KI-Freigabe</th>
                         <th>Freigegeben von</th>
                         <th class="zahlspalte">Tageslimit der Freigabe</th>
@@ -30,7 +31,7 @@
                 </thead>
                 <tbody>
                     {% for konto in konten %}
-                        <tr data-email="{{ konto.email }}" id="konto-{{ konto.id }}">
+                        <tr data-email="{{ konto.email }}" id="konto-{{ konto.id }}"{% if konto.angefragtAm %} class="offene-anfrage"{% endif %}>
                             <td class="email" data-spalte="E-Mail">{{ konto.email }}</td>
                             <td class="zeit registriert" data-spalte="Registriert am">{{ konto.registriertAm|date('d.m.Y') }}</td>
                             <td class="zeit zuletzt-aktiv" data-spalte="Zuletzt aktiv">{{ konto.zuletztAktiv ? konto.zuletztAktiv|date('d.m.Y') : 'unbekannt' }}</td>
@@ -38,6 +39,21 @@
                             <td class="api-key" data-spalte="API-Key">{{ konto.apiKey.bezeichnung() }}</td>
                             <td class="zahlspalte calls-heute" data-spalte="LLM-Calls heute">{{ konto.callsHeute }}</td>
                             <td class="zahlspalte calls-30-tage" data-spalte="LLM-Calls {{ llm_tage }} Tage">{{ konto.callsDreissigTage }}</td>
+                            <td class="ki-freigabe-anfrage" data-spalte="Anfrage">
+                                {%- if konto.angefragtAm -%}
+                                    <span class="etikett warnung anfrage-offen">angefragt am {{ konto.angefragtAm|date('d.m.Y') }}</span>
+                                    {% if konto.hatOffeneAnfrage() %}
+                                        <form method="post" action="{{ path('konten_ki_freigabe_anfrage_ablehnen', {id: konto.id}) }}" class="ki-freigabe-anfrage-ablehnen">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-anfrage-ablehnen-' ~ konto.id) }}">
+                                            <button type="submit" class="zweitrangig">Ablehnen</button>
+                                        </form>
+                                    {% endif %}
+                                {%- elseif konto.abgelehntAm -%}
+                                    <span class="gedaempft anfrage-abgelehnt">abgelehnt am {{ konto.abgelehntAm|date('d.m.Y') }}</span>
+                                {%- else -%}
+                                    –
+                                {%- endif -%}
+                            </td>
                             <td class="ki-freigabe" data-spalte="KI-Freigabe">
                                 <span class="ki-freigabe-stand" data-stand="{{ konto.kiFreigabe.value }}">{{ konto.kiFreigabe.bezeichnung() }}</span>
                                 {% if konto.istSchaltbar() %}
@@ -66,6 +82,9 @@
             </table>
         </div>
         <p class="gedaempft">„Zuletzt aktiv“ ist der letzte Tag mit einer angemeldeten Anfrage (Europe/Berlin); „unbekannt“ heißt: seit Einführung der Kontenliste noch nicht aktiv. LLM-Calls zählen alle Zwecke, „heute“ ist der Kalendertag in Europe/Berlin, „{{ llm_tage }} Tage“ heute und die {{ llm_tage - 1 }} Tage davor. Der API-Key selbst erscheint nie.</p>
+        <p class="gedaempft">
+            Anfrage: Jobsuchende ohne gültigen eigenen API-Key und ohne KI-Freigabe können die Freigabe in ihren Einstellungen anfragen; offene Anfragen stehen oben, die älteste zuerst, und ihre Zahl steht am Link „Konten“. Eine Anfrage gilt als Zustimmung: Schaltest du die KI-Freigabe für das Konto ein, ist sie sofort aktiv, und der Jobsuchende bekommt eine Mail. „Ablehnen“ schickt keine Mail; der Jobsuchende sieht „abgelehnt am …“ und kann frühestens nach 30 Tagen erneut anfragen.
+        </p>
         <p class="gedaempft">
             KI-Freigabe: Mit dem Schalter gibst du einem Jobsuchenden deinen eigenen API-Key aus deinen Einstellungen frei. Er bekommt eine Mail und muss zustimmen („wartet auf Zustimmung“); danach laufen seine Bewertungen und das Vorausfüllen über deinen Key, solange er keinen gültigen eigenen hat, höchstens so viele Calls pro Tag wie das Tageslimit der Freigabe (er kann es nur senken).
             „Ruht“ heißt: Dein Key fehlt oder ist ungültig, dann findet über die Freigabe kein Call statt. Ausschalten wirkt sofort und schickt eine kurze Mail. Freigaben anderer Admins siehst du mit dem freigebenden Admin, ändern kann sie nur er; für dein eigenes Konto gibt es keinen Schalter.

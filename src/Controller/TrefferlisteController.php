@@ -14,6 +14,7 @@ use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
 use App\Service\Bewertung\AeltereTreffer;
 use App\Service\Bewertung\NeuBewerten;
+use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
@@ -51,6 +52,7 @@ final class TrefferlisteController extends AbstractController
         private readonly Llm $llm,
         private readonly ErsteSchritteAbfrage $ersteSchritte,
         private readonly KiFreigaben $kiFreigaben,
+        private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
     ) {
     }
 
@@ -83,6 +85,8 @@ final class TrefferlisteController extends AbstractController
             'ki_freigabe_wartet' => KiFreigabeStand::WartetAufZustimmung === $weg->freigabeStand,
             'ki_freigabe_tageslimit' => $weg->freigabe?->getTageslimit(),
             'ki_freigabe_beendet' => $this->kiFreigaben->beendeteVon($jobsuchender),
+            // Anfrage der KI-Freigabe (#197) zum Hinweis „Bewertung aus“; null mit gültigem eigenem Key oder Freigabe
+            'ki_freigabe_anfrage' => null === $bewertungAus ? null : $this->kiFreigabeAnfragen->stand($jobsuchender),
         ]);
     }
 

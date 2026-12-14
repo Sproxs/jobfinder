@@ -1,5 +1,12 @@
 Hallo,
 
+{% if angefragt|default(false) %}
+der Betreiber des Jobfinders hat dir auf deine Anfrage hin die KI-Bewertung über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, bewertet der Jobfinder deine neuen Treffer und füllt beim Hinzufügen einer Stelle das Formular vor.
+
+Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic. Mit deiner Anfrage hast du dem zugestimmt; die Freigabe wirkt sofort. Beenden kannst du sie jederzeit in den Einstellungen:
+
+{{ link|raw }}
+{% else %}
 der Betreiber des Jobfinders hat dir die KI-Bewertung über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, kann der Jobfinder deine Treffer dann bewerten und beim Hinzufügen einer Stelle das Formular vorausfüllen.
 
 Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic. Die Freigabe wirkt erst, wenn du in den Einstellungen zustimmst:
@@ -7,5 +14,6 @@ Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthr
 {{ link|raw }}
 
 Du kannst die Freigabe dort jederzeit wieder beenden. Willst du sie nicht nutzen, musst du nichts tun.
+{% endif %}
 
 Jobfinder

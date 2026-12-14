@@ -25,7 +25,9 @@
                     {# Statusseite und Kontenliste sehen nur Admins (ADR 0007, E4; #195) #}
                     {% if is_granted('ROLE_ADMIN') %}
                         <a href="{{ path('status') }}">Status</a>
-                        <a href="{{ path('konten') }}">Konten</a>
+                        {# Zahl der offenen Anfragen der KI-Freigabe (#197) #}
+                        {% set offene_anfragen = ki_freigabe_anfragen_offen() %}
+                        <a href="{{ path('konten') }}" class="konten-link">Konten{% if offene_anfragen > 0 %} <span class="etikett warnung offene-anfragen" title="Offene Anfragen der KI-Freigabe">{{ offene_anfragen }}</span>{% endif %}</a>
                     {% endif %}
                     <span class="nutzer">{{ app.user.userIdentifier }}</span>
                     <form method="post" action="{{ path('abmelden') }}">
