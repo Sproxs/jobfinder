@@ -119,7 +119,8 @@ final class DatenschutzControllerTest extends WebTestCase
 
         // 2. Wozu die App dient
         self::assertStringContainsString('privates Werkzeug zur Stellensuche', $text);
-        self::assertStringContainsString('nur auf Einladung', $text);
+        self::assertStringContainsString('offene Beta', $text);
+        self::assertStringNotContainsString('Registrierung ist geschlossen', $text);
         // 3. Welche Daten verarbeitet werden
         foreach (['Passwort nur als Hash', 'Kandidatenprofil', 'Lebenslauf', 'Prioritäten', 'Wohnort', 'Koordinaten', 'Suchprofile', 'Bewerbungsstand', 'Verlauf', 'Notizen', 'Session-Cookie', 'in ihrer Datenbank', 'kein Tracking', 'IP-Adresse'] as $angabe) {
             self::assertStringContainsString($angabe, $text);
@@ -151,6 +152,32 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertMatchesRegularExpression('/Stand: \d{1,2}\. \w+ \d{4}/u', $text);
     }
 
+    /**
+     * Ergänzungen für die offene Beta (#144, Konzept § 4.1): Registrierung mit Mail, Mailversand über Google,
+     * Löschfrist von 7 Tagen, Daten in Backups bis zu 4 Wochen, selbst hinzugefügte Anzeigen privat, Statusseite
+     * nur für den Betreiber.
+     */
+    public function testNenntDieRegelnDerOffenenBeta(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $links = $crawler->filter('#mail-links')->text();
+        foreach (['Registrierung', 'Passwort vergessen', 'Löschung', '48 Stunden', '1 Stunde', 'nur ein Hash'] as $angabe) {
+            self::assertStringContainsString($angabe, $links);
+        }
+        $gmail = $crawler->filter('#gmail')->text();
+        self::assertStringContainsString('Mailserver von Google', $gmail);
+        self::assertStringContainsString('„Gesendet“', $gmail);
+        $loeschfrist = $crawler->filter('#loeschfrist')->text();
+        self::assertStringContainsString('7 Tage', $loeschfrist);
+        self::assertStringContainsString('abbrechen', $loeschfrist);
+        self::assertStringContainsString('nie bestätigt', $this->seitentext());
+        self::assertStringContainsString('bis zu 4 Wochen', $this->seitentext());
+        self::assertStringContainsString('nur du siehst sie', $crawler->filter('#eigene-anzeigen')->text());
+        self::assertStringContainsString('sieht nur der Betreiber', $crawler->filter('#statusseite')->text());
+    }
+
     public function testDriveScopeUndLimitedUseStehenWoertlichDarin(): void
     {
         $text = $this->seitentext();
@@ -179,7 +206,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 12. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 14. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         // Keine rechtliche Bewertung im Text

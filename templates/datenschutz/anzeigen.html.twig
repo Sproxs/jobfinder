@@ -25,21 +25,25 @@
         <section class="karte">
             <h2>2. Wozu die App dient</h2>
             <p>Jobfinder ist ein privates Werkzeug zur Stellensuche. Es sammelt Stellenanzeigen, prüft sie gegen die Suchprofile seiner Nutzer und hilft, den Stand der eigenen Bewerbungen festzuhalten.</p>
-            <p>Nutzerkonten gibt es nur auf Einladung: Die Registrierung ist geschlossen, öffnen kann sie nur der Betreiber.</p>
+            <p>Jobfinder ist eine offene Beta: Wer den Link kennt, kann sich mit E-Mail-Adresse und Passwort registrieren, solange der Betreiber die Registrierung geöffnet hat.</p>
         </section>
 
         <section class="karte">
             <h2>3. Welche Daten verarbeitet werden</h2>
             <ul class="liste">
-                <li><strong>Konto:</strong> E-Mail-Adresse und Passwort, das Passwort nur als Hash, nie im Klartext.</li>
+                <li><strong>Konto:</strong> E-Mail-Adresse und Passwort, das Passwort nur als Hash, nie im Klartext. Dazu, wann das Konto angelegt und bestätigt wurde und ob es zur Löschung vorgemerkt ist.</li>
+                <li id="mail-links"><strong>Links in Mails:</strong> Nach der Registrierung, bei „Passwort vergessen“ und bei einem Antrag auf Löschung des Kontos schickt die App eine Mail mit einem Link an deine E-Mail-Adresse. Gespeichert wird nur ein Hash des Links mit seinem Ablauf: der Link zur Bestätigung gilt 48 Stunden, der zum Zurücksetzen des Passworts 1 Stunde, der zum Abbrechen einer Löschung bis zum Löschtermin.</li>
                 <li><strong>Kandidatenprofil:</strong> Lebenslauf (als Text; ein hochgeladenes PDF wird nur ausgelesen und nicht gespeichert), Prioritäten und Wohnort samt seinen Koordinaten.</li>
                 <li><strong>Suchprofile:</strong> Suchbegriffe, Ausschlüsse, Umkreis, Remote-Wunsch und Mindestgehalt.</li>
                 <li><strong>Treffer:</strong> passende Stellen mit Bewerbungsstand, dem Verlauf aller Änderungen daran und eigenen Notizen.</li>
+                <li id="eigene-anzeigen"><strong>Selbst hinzugefügte Anzeigen:</strong> Stellenanzeigen, die du per Text oder Link hinzufügst, gehören deinem Konto, und nur du siehst sie. Ihr Text kann Angaben Dritter enthalten, etwa Name und Kontaktdaten einer Ansprechperson.</li>
                 <li id="api-key"><strong>Anthropic-API-Key:</strong> Wer Treffer bewerten lassen will, hinterlegt in den Einstellungen seinen eigenen API-Key für sein Anthropic-Konto. Die App speichert ihn nur verschlüsselt und zeigt ihn nie wieder an, nur wann er hinterlegt wurde und seine letzten 4 Zeichen. Dazu kommen das eigene Tageslimit und die Zahl der Calls mit den verbrauchten Tokens je Tag.</li>
                 <li><strong>Session-Cookie und Sitzung:</strong> Die App setzt schon vor der Anmeldung ein Cookie, das die Sitzung erkennt, etwa wenn sie zur Anmeldung weiterleitet. Es ist technisch notwendig und gilt, bis du den Browser schließt. Zur Sitzung speichert die App in ihrer Datenbank, wer angemeldet ist, mit den Angaben deines Kontos (unter anderem E-Mail-Adresse und Wohnort samt Koordinaten, ohne Passwort und API-Key). Es gibt kein Tracking, keine Werbung und keine Analyse-Dienste.</li>
                 <li><strong>Anmeldeversuche:</strong> Um das Erraten von Passwörtern zu bremsen, merkt sich die App für eine Minute, wie oft mit einer E-Mail-Adresse und IP-Adresse eine Anmeldung fehlgeschlagen ist.</li>
+                <li><strong>Registrierungen und Mail-Anfragen:</strong> Um Missbrauch zu bremsen, merkt sich die App für eine Stunde, wie oft von einer IP-Adresse registriert oder ein neues Passwort angefordert wurde und wie oft für eine E-Mail-Adresse oder ein Konto eine Mail angefordert wurde.</li>
                 <li><strong>Zugriffsprotokolle:</strong> Der Webserver protokolliert Aufrufe mit IP-Adresse, Zeitpunkt und aufgerufener Adresse. Die Protokolle liegen als Docker-Logs auf dem Server und werden rotiert.</li>
             </ul>
+            <p id="statusseite">Eine Statusseite mit dem Zustand der App sieht nur der Betreiber. Sie zeigt zusammengefasste Zahlen, etwa wie viele Konten es gibt, wie viele LLM-Calls alle zusammen gemacht haben und wie viele Aufgaben wie der Versand einer Mail gescheitert sind, aber keine Lebensläufe, Suchprofile oder Treffer einzelner Konten.</p>
         </section>
 
         <section class="karte">
@@ -49,6 +53,7 @@
                 <li><strong>Nominatim/OpenStreetMap:</strong> Der Wohnort geht zum Geocoding an Nominatim, den Ortsdienst von OpenStreetMap, um seine Koordinaten zu bestimmen.</li>
                 <li><strong>Bundesagentur für Arbeit, Jobsuche-API:</strong> Für die Suche nach Stellen gehen die Suchbegriffe aus den Suchprofilen und der Wohnort als Suchort samt Umkreis an die Bundesagentur für Arbeit.</li>
                 <li id="anthropic"><strong>Anthropic (USA):</strong> Nur wenn du einen eigenen API-Key hinterlegt hast, gehen bei der Bewertung eines Treffers Lebenslauf, Prioritäten und der Text der Stelle an Anthropic, das die Passung mit einem KI-Modell einschätzt. Fügst du selbst eine Stelle hinzu und lässt sie vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic. Das geschieht über dein eigenes Anthropic-Konto mit deinem API-Key; ohne Key geht nichts an Anthropic. Löschst du den Key, gehen keine weiteren Daten an Anthropic, vorhandene Bewertungen bleiben in der App.</li>
+                <li id="gmail"><strong>Google (Gmail):</strong> Die Mails der App (siehe „Links in Mails“) verschickt ein Gmail-Konto des Betreibers über den Mailserver von Google. Google erhält dafür deine E-Mail-Adresse und den Inhalt der Mail. Eine Kopie jeder verschickten Mail liegt im Ordner „Gesendet“ dieses Gmail-Kontos.</li>
                 <li><strong>healthchecks.io:</strong> Die App meldet alle paar Minuten ein Lebenszeichen, damit ein Ausfall auffällt. Dabei werden keine personenbezogenen Daten übertragen.</li>
                 <li><strong>Google Drive:</strong> verschlüsselte Backups, siehe Abschnitt 5.</li>
             </ul>
@@ -66,7 +71,10 @@
         <section class="karte">
             <h2>6. Speicherdauer</h2>
             <p>Die Daten eines Kontos bleiben gespeichert, solange das Konto besteht.</p>
-            <p>Backups der Datenbank: die letzten 4 wöchentlichen (auf dem Server und in Google Drive) und die letzten 3 vor einem Deploy (nur auf dem Server). Ältere Backups werden automatisch gelöscht.</p>
+            <p id="loeschfrist">Ein Konto löschst du selbst in den Einstellungen. Nach dem Antrag ruht es 7 Tage lang: Du kannst dich nicht anmelden, und es wird nichts mehr für dich gesucht oder bewertet. In dieser Zeit kannst du die Löschung über den Link in der Mail abbrechen. Danach werden das Konto und alle seine Daten endgültig gelöscht, auch die selbst hinzugefügten Anzeigen. Stellen aus anderen Quellen bleiben, weil sie nicht zum Konto gehören.</p>
+            <p>Ein Konto, das nie bestätigt wird, wird gelöscht, sobald 7 Tage seit der Registrierung vergangen sind und kein Link zur Bestätigung mehr gilt.</p>
+            <p>Backups der Datenbank: die letzten 4 wöchentlichen (auf dem Server und in Google Drive) und die letzten 3 vor einem Deploy (nur auf dem Server). Ältere Backups werden automatisch gelöscht. Gelöschte Daten bleiben deshalb noch in den Backups, bis diese rotiert sind, in den wöchentlichen bis zu 4 Wochen.</p>
+            <p>Die Kopien der verschickten Mails im Gmail-Konto löscht der Betreiber von Hand.</p>
             <p>Sitzungen nach der Anmeldung: bis 14 Tage nach der letzten Anfrage, danach werden sie automatisch gelöscht; beim Abmelden sofort. Sitzungen ohne Anmeldung, auch nach einem gescheiterten Anmeldeversuch: bis 24 Minuten nach der letzten Anfrage, danach werden sie ebenfalls automatisch gelöscht. Sitzungen sind in keinem Backup enthalten.</p>
             <p>Die Zugriffsprotokolle werden rotiert: höchstens 3 Dateien zu je 10 MB pro Dienst, ältere Einträge werden überschrieben.</p>
         </section>
@@ -74,13 +82,14 @@
         <section class="karte">
             <h2>7. Rechte der Betroffenen</h2>
             <p>Du hast das Recht auf Auskunft über deine Daten, auf Berichtigung, Löschung und Einschränkung der Verarbeitung, auf Datenübertragbarkeit und auf Widerspruch gegen die Verarbeitung. Wende dich dafür an die Adresse in Abschnitt 1.</p>
+            <p>Dein Konto kannst du jederzeit selbst in den Einstellungen löschen, siehe Abschnitt 6.</p>
             <p>Außerdem kannst du dich bei einer Aufsichtsbehörde für den Datenschutz beschweren.</p>
             <p>Den Zugriff der App auf Google Drive kannst du jederzeit in deinem Google-Konto widerrufen: <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
         </section>
 
         <section class="karte">
             <h2>8. Stand</h2>
-            <p>Stand: 12. Dezember 2026</p>
+            <p>Stand: 14. Dezember 2026</p>
         </section>
     </article>
 {% endblock %}
