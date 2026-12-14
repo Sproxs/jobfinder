@@ -124,6 +124,43 @@ final class EinstellungenControllerTest extends WebTestCase
         self::assertSelectorTextNotContains('#tageslimit', 'Server');
     }
 
+    public function testDerKostenhinweisStehtMitUndOhneKey(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#api-key', 'Kein API-Key hinterlegt');
+        $this->kostenhinweisPruefen();
+
+        $this->keySpeichern(self::KEY);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#api-key', 'hinterlegt am');
+        $this->kostenhinweisPruefen();
+    }
+
+    public function testMitHaikuNenntDerKostenhinweisKeinAnderesModell(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $this->client->request('GET', '/einstellungen');
+
+        self::assertSelectorNotExists('#api-key .ki-kosten-anderes-modell');
+        self::assertSelectorNotExists('#api-key .ki-kosten a[href="https://www.anthropic.com/pricing"]');
+    }
+
+    public function testMitAnderemModellSagtDerKostenhinweisDasUndVerlinktDiePreisliste(): void
+    {
+        $this->anbieter->modell = 'claude-sonnet-5-5';
+        $this->anmelden('anna@example.org');
+
+        $this->client->request('GET', '/einstellungen');
+
+        $this->kostenhinweisPruefen();
+        self::assertSelectorTextContains('#api-key .ki-kosten-anderes-modell', 'claude-sonnet-5-5');
+        self::assertSelectorTextContains('#api-key .ki-kosten-anderes-modell', 'andere Kosten');
+        self::assertSelectorExists('#api-key .ki-kosten-anderes-modell a[href="https://www.anthropic.com/pricing"]');
+    }
+
     public function testKeyHinterlegenZeigtNurDatumUndDieLetztenVierZeichen(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -335,6 +372,19 @@ final class EinstellungenControllerTest extends WebTestCase
         self::assertSame(42, $this->jobsuchender('anna@example.org')->getTageslimit());
         self::assertSame(7, $this->jobsuchender('bernd@example.org')->getTageslimit());
         self::assertNull($this->spalte($bernd));
+    }
+
+    private function kostenhinweisPruefen(): void
+    {
+        self::assertSelectorExists('#api-key .ki-kosten');
+        self::assertSelectorTextContains('#api-key .ki-kosten', 'Claude Haiku 5.5');
+        self::assertSelectorTextContains('#api-key .ki-kosten', 'eine Bewertung rund 0,001 $');
+        self::assertSelectorTextContains('#api-key .ki-kosten', '1.000 Bewertungen rund 1 $');
+        self::assertSelectorTextContains('#api-key .ki-kosten', 'Dezember 2026');
+        self::assertSelectorTextContains('#api-key .ki-kosten', 'Lebenslauf');
+        self::assertSelectorTextContains('#api-key .ki-kosten', 'Länge der Anzeigen');
+        self::assertSelectorTextContains('#api-key .ki-kosten', 'Schätzung');
+        self::assertSelectorTextNotContains('#api-key .ki-kosten', 'Vorausfüllen');
     }
 
     private function anmelden(string $email): Jobsuchender

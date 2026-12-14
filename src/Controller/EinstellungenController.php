@@ -15,6 +15,7 @@ use App\Service\Konto\PasswortZuruecksetzung;
 use App\Service\Konto\Zulassung;
 use App\Service\Llm\ApiKeyHinterlegung;
 use App\Service\Llm\ApiKeyNichtGespeichert;
+use App\Service\Llm\Llm;
 use App\Service\Registrierung;
 use App\Service\Status\LlmVerbrauchsabfrage;
 use Doctrine\ORM\EntityManagerInterface;
@@ -42,6 +43,12 @@ final class EinstellungenController extends AbstractController
     /** Größter Wert der Spalte jobsuchender.tageslimit (INT) */
     private const int TAGESLIMIT_HOECHSTENS = 2147483647;
 
+    /**
+     * Modell, für das der Kostenhinweis im Abschnitt API-Key gemessen ist (#205, Messung des PO vom 14.12.2026).
+     * Steht in LLM_MODELL ein anderes, sagt der Hinweis, dass es andere Kosten hat.
+     */
+    private const string KOSTEN_GEMESSEN_FUER_MODELL = 'claude-haiku-5-5';
+
     public function __construct(
         private readonly Registrierung $registrierung,
         private readonly Zulassung $zulassung,
@@ -54,6 +61,7 @@ final class EinstellungenController extends AbstractController
         private readonly Kontoloeschung $kontoloeschung,
         private readonly KiFreigaben $kiFreigaben,
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
+        private readonly Llm $llm,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -68,6 +76,8 @@ final class EinstellungenController extends AbstractController
             'api_key' => $this->apiKeyHinterlegung->stand($jobsuchender),
             'api_key_speicherbar' => $this->apiKeyHinterlegung->istEingerichtet(),
             'pruefungen_pro_stunde' => ApiKeyHinterlegung::PRUEFUNGEN_PRO_STUNDE,
+            'llm_modell' => $llmModell = $this->llm->modell(),
+            'kosten_fuer_anderes_modell' => self::KOSTEN_GEMESSEN_FUER_MODELL !== $llmModell,
             'tageslimit' => $jobsuchender->getTageslimit(),
             'passwort_mindestlaenge' => PasswortRegeln::MINDESTLAENGE,
             'standard_tageslimit' => $this->standardTageslimit,
