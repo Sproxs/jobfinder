@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Konto;
 
 use App\Service\Llm\ApiKeyZustand;
+use App\Service\Llm\LlmWeg;
 use App\Service\Status\LlmVerbrauchstabelle;
 
 /**
@@ -17,8 +18,9 @@ final readonly class Kontouebersicht
      * @param list<EigenerQuellenLauf> $quellenlaeufe neueste zuerst
      */
     public function __construct(
+        /** Zustand des eigenen Keys */
         public ApiKeyZustand $apiKey,
-        /** Eigener Wert, sonst LLM_TAGESLIMIT */
+        /** Eigener Wert, sonst LLM_TAGESLIMIT (für Calls mit dem eigenen Key) */
         public int $tageslimit,
         /** Eigene Calls heute (Kalendertag Europe/Berlin, alle Zwecke) */
         public int $callsHeute,
@@ -27,11 +29,19 @@ final readonly class Kontouebersicht
         /** Ob aus den eigenen aktiven Suchprofilen überhaupt eine Abfrage entsteht */
         public bool $hatAbfragen,
         public array $quellenlaeufe,
+        /** Über welchen Key die Calls gerade laufen (eigener, KI-Freigabe oder keiner) */
+        public LlmWeg $weg,
+        /** Eigene Calls heute über den Key eines Admins (KI-Freigabe) */
+        public int $callsUeberAdminHeute = 0,
     ) {
     }
 
     public function tageslimitErreicht(): bool
     {
+        if ($this->weg->istUeberFreigabe() && null !== $this->weg->freigabe) {
+            return $this->callsUeberAdminHeute >= $this->weg->freigabe->wirksamesTageslimit();
+        }
+
         return $this->callsHeute >= $this->tageslimit;
     }
 }

@@ -22,7 +22,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * zwischendurch keiner war, wird nicht erneut bewertet.
  *
  * Bewertet wird nur mit dem eigenen, gültigen API-Key des Jobsuchenden und nur Treffer, die nach dem Hinterlegen
- * dieses Keys entstanden sind (ADR 0006, K7). Ohne Key, mit ungültigem oder nicht entschlüsselbarem Key, bei
+ * dieses Keys entstanden sind (ADR 0006, K7), sonst über eine aktive KI-Freigabe nur Treffer nach der Zustimmung
+ * (ADR 0008). Ohne Key, mit ungültigem oder nicht entschlüsselbarem Key, bei ruhender oder beendeter Freigabe, bei
  * erreichtem Tageslimit und bei aufgebrauchtem Guthaben findet kein Call statt und die Message endet ohne Fehler; was
  * liegen bleibt, holt der Scheduler stündlich nach (BewertungenNachholenMessageHandler). Ein vorübergehender Fehler
  * des Anbieters wirft VoruebergehenderBewertungsfehler, damit der Messenger wiederholt; eine ungültige oder
@@ -62,10 +63,10 @@ final readonly class TrefferBewertenMessageHandler
 
             return;
         }
-        $hinterlegtAm = $jobsuchender->getApiKeyHinterlegtAm();
+        $ab = $zustand->ab;
         $trefferSeit = $sichtung->getTrefferSeit();
-        if (null === $hinterlegtAm || null === $trefferSeit || $trefferSeit <= $hinterlegtAm) {
-            $this->logger->info('Bewerten übersprungen: Sichtung {sichtung} wurde vor dem Hinterlegen des API-Keys zum Treffer und wird nur von Hand bewertet.', $kontext);
+        if (null === $ab || null === $trefferSeit || $trefferSeit <= $ab) {
+            $this->logger->info('Bewerten übersprungen: Sichtung {sichtung} wurde vor dem Hinterlegen des API-Keys bzw. vor der Zustimmung zur KI-Freigabe zum Treffer und wird nur von Hand bewertet.', $kontext);
 
             return;
         }

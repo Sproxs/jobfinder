@@ -44,6 +44,21 @@ final readonly class LlmVerbrauchsabfrage
         return $this->tabelle($jobsuchender);
     }
 
+    /**
+     * Calls und Tokens aller Jobsuchenden über die Keys von Admins (KI-Freigabe, ADR 0008): heute und in 30 Tagen.
+     *
+     * @return array{llmUeberAdminsHeute: LlmSumme, llmUeberAdminsDreissigTage: LlmSumme}
+     */
+    public function ueberAdmins(): array
+    {
+        $jetzt = $this->uhr->now();
+
+        return [
+            'llmUeberAdminsHeute' => self::summe($this->verbrauch->summeUeberAdminsSeit(Kalendertag::beginn($jetzt))),
+            'llmUeberAdminsDreissigTage' => self::summe($this->verbrauch->summeUeberAdminsSeit(Kalendertag::beginn($jetzt, self::TAGE - 1))),
+        ];
+    }
+
     private function tabelle(?Jobsuchender $jobsuchender): LlmVerbrauchstabelle
     {
         $jetzt = $this->uhr->now();

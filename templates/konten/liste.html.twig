@@ -21,11 +21,16 @@
                         <th>API-Key</th>
                         <th class="zahlspalte">LLM-Calls heute</th>
                         <th class="zahlspalte">LLM-Calls {{ llm_tage }} Tage</th>
+                        <th>KI-Freigabe</th>
+                        <th>Freigegeben von</th>
+                        <th class="zahlspalte">Tageslimit der Freigabe</th>
+                        <th class="zahlspalte">Calls über Admin-Key heute</th>
+                        <th class="zahlspalte">Calls über Admin-Key {{ llm_tage }} Tage</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for konto in konten %}
-                        <tr data-email="{{ konto.email }}">
+                        <tr data-email="{{ konto.email }}" id="konto-{{ konto.id }}">
                             <td class="email" data-spalte="E-Mail">{{ konto.email }}</td>
                             <td class="zeit registriert" data-spalte="Registriert am">{{ konto.registriertAm|date('d.m.Y') }}</td>
                             <td class="zeit zuletzt-aktiv" data-spalte="Zuletzt aktiv">{{ konto.zuletztAktiv ? konto.zuletztAktiv|date('d.m.Y') : 'unbekannt' }}</td>
@@ -33,11 +38,37 @@
                             <td class="api-key" data-spalte="API-Key">{{ konto.apiKey.bezeichnung() }}</td>
                             <td class="zahlspalte calls-heute" data-spalte="LLM-Calls heute">{{ konto.callsHeute }}</td>
                             <td class="zahlspalte calls-30-tage" data-spalte="LLM-Calls {{ llm_tage }} Tage">{{ konto.callsDreissigTage }}</td>
+                            <td class="ki-freigabe" data-spalte="KI-Freigabe">
+                                <span class="ki-freigabe-stand" data-stand="{{ konto.kiFreigabe.value }}">{{ konto.kiFreigabe.bezeichnung() }}</span>
+                                {% if konto.istSchaltbar() %}
+                                    {% set an = konto.kiFreigabe.value != 'aus' %}
+                                    <form method="post" action="{{ path('konten_ki_freigabe', {id: konto.id}) }}" class="ki-freigabe-schalter">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-' ~ konto.id) }}">
+                                        <label><input type="checkbox" name="an" value="1"{{ an ? ' checked' }}> KI-Freigabe</label>
+                                        <label>Tageslimit <input type="number" name="tageslimit" min="0" step="1" inputmode="numeric" value="{{ konto.freigabeTageslimit ?? standard_tageslimit }}" class="tageslimit-feld"></label>
+                                        <button type="submit" class="zweitrangig">Speichern</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                            <td class="freigegeben-von" data-spalte="Freigegeben von">{{ konto.freigegebenVon ?? '–' }}</td>
+                            <td class="zahlspalte freigabe-tageslimit" data-spalte="Tageslimit der Freigabe">
+                                {%- if konto.freigabeTageslimit is not null -%}
+                                    {{ konto.freigabeTageslimit }}{% if konto.freigabeGesenktAuf is not null %} <span class="gedaempft">(vom Jobsuchenden auf {{ konto.freigabeGesenktAuf }} gesenkt)</span>{% endif %}
+                                {%- else -%}
+                                    –
+                                {%- endif -%}
+                            </td>
+                            <td class="zahlspalte calls-admin-heute" data-spalte="Calls über Admin-Key heute">{{ konto.callsUeberAdminHeute }}</td>
+                            <td class="zahlspalte calls-admin-30-tage" data-spalte="Calls über Admin-Key {{ llm_tage }} Tage">{{ konto.callsUeberAdminDreissigTage }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
         <p class="gedaempft">„Zuletzt aktiv“ ist der letzte Tag mit einer angemeldeten Anfrage (Europe/Berlin); „unbekannt“ heißt: seit Einführung der Kontenliste noch nicht aktiv. LLM-Calls zählen alle Zwecke, „heute“ ist der Kalendertag in Europe/Berlin, „{{ llm_tage }} Tage“ heute und die {{ llm_tage - 1 }} Tage davor. Der API-Key selbst erscheint nie.</p>
+        <p class="gedaempft">
+            KI-Freigabe: Mit dem Schalter gibst du einem Jobsuchenden deinen eigenen API-Key aus deinen Einstellungen frei. Er bekommt eine Mail und muss zustimmen („wartet auf Zustimmung“); danach laufen seine Bewertungen und das Vorausfüllen über deinen Key, solange er keinen gültigen eigenen hat, höchstens so viele Calls pro Tag wie das Tageslimit der Freigabe (er kann es nur senken).
+            „Ruht“ heißt: Dein Key fehlt oder ist ungültig, dann findet über die Freigabe kein Call statt. Ausschalten wirkt sofort und schickt eine kurze Mail. Freigaben anderer Admins siehst du mit dem freigebenden Admin, ändern kann sie nur er; für dein eigenes Konto gibt es keinen Schalter.
+        </p>
     </section>
 {% endblock %}

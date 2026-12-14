@@ -4,48 +4,75 @@ declare(strict_types=1);
 
 namespace App\Service\Konto;
 
+use App\Entity\Jobsuchender;
+use App\Entity\LlmKeyHerkunft;
 use App\Repository\JobsuchenderRepository;
+use App\Repository\KiFreigabeRepository;
 use App\Repository\LlmVerbrauchRepository;
+use App\Service\Llm\ApiKeyZugang;
 use App\Service\Llm\Kalendertag;
-use App\Service\Llm\Llm;
+use App\Service\Llm\LlmWegwahl;
 use App\Service\Status\LlmVerbrauchsabfrage;
 use Psr\Clock\ClockInterface;
 
 /**
- * Sammelt die Kontenliste für den Admin (#195, Konzept § 4.7): alle bestätigten Konten außerhalb der Löschfrist mit
- * Zustand des API-Keys, LLM-Calls heute und in den letzten 30 Tagen (Tagesgrenzen wie beim Tageslimit) und
- * „zuletzt aktiv“. Unbestätigte Konten und Konten in der Löschfrist fehlen.
+ * Sammelt die Kontenliste für den Admin (#195, #196, Konzept § 4.7): alle bestätigten Konten außerhalb der Löschfrist
+ * mit Zustand des eigenen API-Keys, LLM-Calls heute und in den letzten 30 Tagen (Tagesgrenzen wie beim Tageslimit),
+ * „zuletzt aktiv“ und der KI-Freigabe samt Calls über den Key eines Admins. Unbestätigte Konten und Konten in der
+ * Löschfrist fehlen.
  */
 final readonly class KontenlisteAbfrage
 {
     public function __construct(
         private JobsuchenderRepository $jobsuchende,
         private LlmVerbrauchRepository $verbrauch,
-        private Llm $llm,
+        private KiFreigabeRepository $freigaben,
+        private ApiKeyZugang $zugang,
+        private LlmWegwahl $wegwahl,
         private ClockInterface $uhr,
     ) {
     }
 
     /**
+     * @param Jobsuchender $admin der angemeldete Admin
+     *
      * @return list<Kontozeile> nach E-Mail sortiert
      */
-    public function abfragen(): array
+    public function abfragen(Jobsuchender $admin): array
     {
         $jetzt = $this->uhr->now();
-        $heute = $this->verbrauch->anzahlJeJobsuchendemSeit(Kalendertag::beginn($jetzt));
-        $dreissigTage = $this->verbrauch->anzahlJeJobsuchendemSeit(Kalendertag::beginn($jetzt, LlmVerbrauchsabfrage::TAGE - 1));
+        $heute = Kalendertag::beginn($jetzt);
+        $dreissig = Kalendertag::beginn($jetzt, LlmVerbrauchsabfrage::TAGE - 1);
+        $callsHeute = $this->verbrauch->anzahlJeJobsuchendemSeit($heute);
+        $callsDreissig = $this->verbrauch->anzahlJeJobsuchendemSeit($dreissig);
+        $adminHeute = $this->verbrauch->anzahlJeJobsuchendemSeit($heute, LlmKeyHerkunft::Admin);
+        $adminDreissig = $this->verbrauch->anzahlJeJobsuchendemSeit($dreissig, LlmKeyHerkunft::Admin);
+        $freigaben = $this->freigaben->alleJeJobsuchendem();
 
         $zeilen = [];
         foreach ($this->jobsuchende->bestaetigteAusserhalbDerLoeschfrist() as $jobsuchender) {
             $id = (int) $jobsuchender->getId();
+            $freigabe = $freigaben[$id] ?? null;
+            if (null !== $freigabe && $freigabe->istBeendet()) {
+                $freigabe = null;
+            }
             $zeilen[] = new Kontozeile(
+                $id,
                 $jobsuchender->getEmail(),
                 $jobsuchender->getRegistriertAm(),
                 $jobsuchender->getZuletztAktiv(),
                 $jobsuchender->istAdmin(),
-                $this->llm->zustand($jobsuchender),
-                $heute[$id] ?? 0,
-                $dreissigTage[$id] ?? 0,
+                $this->zugang->zustand($jobsuchender),
+                $callsHeute[$id] ?? 0,
+                $callsDreissig[$id] ?? 0,
+                $id === $admin->getId(),
+                $this->wegwahl->stand($freigabe),
+                $freigabe?->getAdmin()?->getEmail(),
+                null !== $freigabe && $freigabe->istVon($admin),
+                $freigabe?->getTageslimit(),
+                $freigabe?->getTageslimitJobsuchender(),
+                $adminHeute[$id] ?? 0,
+                $adminDreissig[$id] ?? 0,
             );
         }
 

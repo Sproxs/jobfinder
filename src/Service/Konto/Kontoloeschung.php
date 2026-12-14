@@ -18,6 +18,7 @@ use App\Repository\SuchprofilRepository;
 use App\Security\SessionsEinesKontos;
 use App\Service\Ba\BaAbfragen;
 use App\Service\Ba\BaNormalisierung;
+use App\Service\KiFreigabe\KiFreigaben;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -54,6 +55,7 @@ final readonly class Kontoloeschung
         private MessageBusInterface $bus,
         private UserPasswordHasherInterface $passwordHasher,
         private SessionsEinesKontos $sessions,
+        private KiFreigaben $kiFreigaben,
         private ClockInterface $clock,
     ) {
     }
@@ -229,6 +231,9 @@ final readonly class Kontoloeschung
      * einem verbleibenden Konto stammen, bleiben samt ihren Einträgen, ebenso Einträge, deren Abfrage von keinem
      * Konto bekannt ist.
      *
+     * KI-Freigaben (ADR 0008): Die Freigabe des gelöschten Jobsuchenden verschwindet mit ihm. Die Freigaben eines
+     * gelöschten Admins enden; ihre Jobsuchenden bekommen die Mail wie beim Ausschalten und können neu anfragen.
+     *
      * Leert den EntityManager, wenn etwas gelöscht wurde; vorher geladene Entitäten sind danach nicht mehr verwaltet.
      *
      * @return int Zahl der gelöschten Konten
@@ -252,6 +257,11 @@ final readonly class Kontoloeschung
 
             // Ebenfalls vorher: Mit dem Konto verschwindet die gemerkte Herkunft seiner Abfragen.
             $herkunft = $this->herkunft->schluesselNachLoeschung(BaNormalisierung::QUELLE, $grenze);
+
+            // Ebenfalls vorher: Die Freigaben fälliger Admins enden mit Mail, statt nur ihren Admin zu verlieren.
+            $faelligeIds = $this->jobsuchende->idsBeantragtBis($grenze);
+            $this->kiFreigaben->beiLoeschungDerAdmins($faelligeIds, $faelligeIds);
+            $this->entityManager->flush();
 
             $geloeschteIds = $this->jobsuchende->loescheBeantragtBis($grenze);
             if ([] === $geloeschteIds) {

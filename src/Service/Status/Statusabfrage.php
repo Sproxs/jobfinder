@@ -73,6 +73,7 @@ final readonly class Statusabfrage
             $this->llm->modell(),
             $this->llmVerbrauch->allerJobsuchenden(),
             $this->auslastung->abfragen($heartbeatUeberfaellig),
+            ...$this->llmVerbrauch->ueberAdmins(),
         );
     }
 

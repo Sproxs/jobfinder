@@ -1,0 +1,41 @@
+{# Hinweise zur KI-Freigabe (ADR 0008) für Trefferliste und Einstellungen.
+   Parameter: wartet (bool, Freigabe wartet auf Zustimmung), beendet (KiFreigabe|null, vom Admin beendet),
+   tageslimit (int|null, Tageslimit der wartenden Freigabe), ziel ('trefferliste' oder 'einstellungen') #}
+{% if wartet %}
+    <div class="karte hinweis ki-freigabe-zustimmung" id="ki-freigabe-zustimmung">
+        <h2>KI über den Betreiber</h2>
+        <p>
+            Der Betreiber hat dir die KI-Bewertung über sein Anthropic-Konto freigegeben{% if tageslimit is not null %}, mit bis zu {{ tageslimit }} LLM-Calls pro Tag{% endif %}.
+            Solange du keinen eigenen API-Key hinterlegt hast, bewertet der Jobfinder dann deine neuen Treffer und füllt beim Hinzufügen einer Stelle das Formular vor.
+        </p>
+        <p class="datenweitergabe">
+            <strong>Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic.</strong>
+            Erst wenn du zustimmst, wirkt die Freigabe; beenden kannst du sie jederzeit in den Einstellungen.
+        </p>
+        <div class="aktionen">
+            <form method="post" action="{{ path('ki_freigabe_zustimmen') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-zustimmen') }}">
+                <input type="hidden" name="ziel" value="{{ ziel }}">
+                <button type="submit">KI über den Betreiber nutzen</button>
+            </form>
+            <form method="post" action="{{ path('ki_freigabe_beenden') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-beenden') }}">
+                <input type="hidden" name="ziel" value="{{ ziel }}">
+                <button type="submit" class="zweitrangig">Ablehnen</button>
+            </form>
+        </div>
+    </div>
+{% endif %}
+{% if beendet %}
+    <div class="karte hinweis warnung ki-freigabe-beendet" id="ki-freigabe-beendet">
+        <p>
+            Der Betreiber hat die KI-Bewertung über sein Anthropic-Konto am {{ beendet.beendetAm|date('d.m.Y') }} für dich beendet.
+            Über den Betreiber wird nicht mehr bewertet; vorhandene Bewertungen bleiben. Mit einem eigenen API-Key in den <a href="{{ path('einstellungen') }}#api-key">Einstellungen</a> bewertet der Jobfinder weiter.
+        </p>
+        <form method="post" action="{{ path('ki_freigabe_hinweis_ausblenden') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-hinweis-ausblenden') }}">
+            <input type="hidden" name="ziel" value="{{ ziel }}">
+            <button type="submit" class="zweitrangig">Hinweis ausblenden</button>
+        </form>
+    </div>
+{% endif %}

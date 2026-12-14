@@ -24,7 +24,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *
  * Nachgeholt werden nur Treffer von Jobsuchenden mit gültigem API-Key, die nach dem Hinterlegen des Keys entstanden
  * sind (K7), und nur, solange das eigene Tageslimit des Jobsuchenden reicht; jeder Call geht mit dessen eigenem
- * Key raus. Ältere Treffer bewertet der Jobsuchende von Hand.
+ * Key raus. Ohne gültigen eigenen Key gilt dasselbe für eine aktive KI-Freigabe (ADR 0008): Treffer nach der
+ * Zustimmung, im Tageslimit der Freigabe, mit dem Key des Admins. Ältere Treffer bewertet der Jobsuchende von Hand.
  *
  * Jede Message bewertet den nächsten passenden Treffer hinter dem zuletzt versuchten und schickt dann eine neue für
  * den nächsten an den Worker. Ein Treffer, der ohne Bewertung bleibt, und ein Jobsuchender, dessen Limit erreicht
@@ -65,6 +66,17 @@ final readonly class BewertungenNachholenMessageHandler
         $trefferSeit = $sichtung->getTrefferSeit();
         \assert(null !== $sichtungId && null !== $trefferSeit);
         $kontext = ['sichtung' => $sichtungId, 'jobsuchender' => $sichtung->getJobsuchender()->getId()];
+
+        // Die Abfrage liefert Treffer, die auf dem eigenen Key oder auf der KI-Freigabe in Frage kommen, weil SQL nicht
+        // prüfen kann, ob sich der eigene Key entschlüsseln lässt. Welcher Weg gilt, entscheidet hier LlmWegwahl: Nur
+        // Treffer nach dessen Grenze werden bewertet (K7, analog für die Freigabe „zugestimmt am“), ohne Weg keiner.
+        $ab = $this->llm->zustand($sichtung->getJobsuchender())->ab;
+        if (null === $ab || $trefferSeit <= $ab) {
+            $this->logger->info('Bewertungen nachholen: Sichtung {sichtung} entstand nicht nach dem Hinterlegen des geltenden Keys bzw. der Zustimmung zur KI-Freigabe und wird nur von Hand bewertet.', $kontext);
+            $this->bus->dispatch(new BewertungenNachholen($trefferSeit, $sichtungId));
+
+            return;
+        }
 
         try {
             $ergebnis = $this->bewerten->bewerten($sichtung);

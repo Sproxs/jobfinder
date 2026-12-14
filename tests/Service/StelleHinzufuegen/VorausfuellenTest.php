@@ -155,6 +155,23 @@ final class VorausfuellenTest extends KernelTestCase
         self::assertNotNull($ergebnis->hinweis);
     }
 
+    public function testMitAktiverKiFreigabeGehtDerCallUeberDenKeyDesAdminsInsTageslimitDerFreigabe(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($admin, 'sk-ant-api03-admin-0123456789abcdefghijklmnopqrstuvwxyz');
+        $this->kiFreigabeAnlegen($jobsuchender, $admin, tageslimit: 1);
+
+        $ergebnis = $this->vorausfuellen()->vorausfuellen($jobsuchender, self::TEXT);
+        self::assertTrue($ergebnis->vorausgefuellt);
+        self::assertSame(['sk-ant-api03-admin-0123456789abcdefghijklmnopqrstuvwxyz'], $this->anbieter->apiKeys);
+
+        $zweites = $this->vorausfuellen()->vorausfuellen($jobsuchender, self::TEXT);
+        self::assertFalse($zweites->vorausgefuellt, 'Tageslimit der Freigabe erreicht');
+        self::assertStringContainsString('Tageslimit', (string) $zweites->hinweis);
+        self::assertCount(1, $this->anbieter->anfragen);
+    }
+
     public function testOhneApiKeyFindetKeinCallStatt(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');

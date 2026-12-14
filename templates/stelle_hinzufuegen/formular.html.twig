@@ -72,7 +72,7 @@
                 <button type="submit">Vorausfüllen</button>
             {% else %}
                 <p class="hinweis warnung" id="vorausfuellen-aus">
-                    „Vorausfüllen“ geht nur mit deinem eigenen, gültigen API-Key. {{ api_key_zustand.hinweis() }}
+                    „Vorausfüllen“ geht nur mit deinem eigenen, gültigen API-Key oder über eine aktive KI-Freigabe des Betreibers. {{ api_key_zustand.hinweis() }}
                     <a href="{{ path('einstellungen') }}#api-key">Zu den Einstellungen</a>
                 </p>
                 <button type="submit" disabled>Vorausfüllen</button>

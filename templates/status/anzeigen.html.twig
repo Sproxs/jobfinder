@@ -201,7 +201,34 @@
             <p class="gedaempft alle-jobsuchenden">Calls und Tokens aller Jobsuchenden zusammen:</p>
             {{ include('_llm_verbrauch.html.twig', {verbrauch: status.llmVerbrauch, stapeln: 'schmal-gestapelt'}) }}
         {% endif %}
-        <p class="gedaempft">Jeder Call läuft über den API-Key des Jobsuchenden, für den er stattfindet. Den eigenen Key, das eigene Tageslimit und den eigenen Verbrauch zeigen die <a href="{{ path('einstellungen') }}#konto">Einstellungen</a>. Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
+        <p class="gedaempft">Jeder Call läuft über den API-Key des Jobsuchenden, für den er stattfindet, ohne eigenen gültigen Key bei aktiver KI-Freigabe über den Key des freigebenden Admins. Den eigenen Key, das eigene Tageslimit und den eigenen Verbrauch zeigen die <a href="{{ path('einstellungen') }}#konto">Einstellungen</a>. Testanfrage mit <code>app:llm:probe</code> (siehe README). Die Kosten zeigt die Anthropic-Console.</p>
+    </section>
+
+    <section class="karte" id="llm-ueber-admins">
+        <h2>LLM über die Keys von Admins</h2>
+        <p class="gedaempft">Davon über die KI-Freigabe, also mit dem Key eines Admins: Calls und Tokens aller Jobsuchenden zusammen.</p>
+        <div class="tabelle-rahmen">
+            <table class="tabelle schmal-gestapelt" id="llm-ueber-admins-tabelle">
+                <thead>
+                    <tr>
+                        <th>Zeitraum</th>
+                        <th class="zahlspalte">Calls</th>
+                        <th class="zahlspalte">Input-Tokens</th>
+                        <th class="zahlspalte">Output-Tokens</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for zeitraum, summe in {'heute': status.llmUeberAdminsHeute, (llm_tage ~ ' Tage'): status.llmUeberAdminsDreissigTage} %}
+                        <tr class="ueber-admins-{{ loop.first ? 'heute' : 'dreissig-tage' }}">
+                            <td data-spalte="Zeitraum">{{ zeitraum }}</td>
+                            <td class="zahlspalte calls" data-spalte="Calls">{{ summe.calls|number_format(0, ',', '.') }}</td>
+                            <td class="zahlspalte input-tokens" data-spalte="Input-Tokens">{{ summe.inputTokens|number_format(0, ',', '.') }}</td>
+                            <td class="zahlspalte output-tokens" data-spalte="Output-Tokens">{{ summe.outputTokens|number_format(0, ',', '.') }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </section>
 
     <section class="karte" id="quellenlaeufe">

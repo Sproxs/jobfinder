@@ -13,6 +13,8 @@
         <span class="gedaempft" id="trefferzahl">{{ seite.gesamt|number_format(0, ',', '.') }} Treffer</span>
     </div>
 
+    {{ include('ki_freigabe/_hinweis.html.twig', {wartet: ki_freigabe_wartet, beendet: ki_freigabe_beendet, tageslimit: ki_freigabe_tageslimit, ziel: 'trefferliste'}, with_context = false) }}
+
     {% if erste_schritte %}
         {# Noch kein einziger Treffer: statt Filtern und leerer Liste, was der Reihe nach einzurichten ist #}
         {{ include('trefferliste/_erste_schritte.html.twig', {schritte: erste_schritte, jobsuchender: jobsuchender}, with_context = false) }}

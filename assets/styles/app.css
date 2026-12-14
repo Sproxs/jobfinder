@@ -1254,3 +1254,24 @@ a.knopf.zweitrangig {
     gap: 0.5rem 1rem;
     margin-top: 1rem;
 }
+
+/* KI-Freigabe (#196): Hinweis mit Zustimmung und Schalter in der Kontenliste */
+.ki-freigabe-zustimmung .aktionen,
+.ki-freigabe-beendet form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.ki-freigabe-schalter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    margin-top: 0.25rem;
+}
+
+.ki-freigabe-schalter .tageslimit-feld {
+    width: 6rem;
+}

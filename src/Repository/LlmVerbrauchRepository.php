@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Jobsuchender;
+use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -29,36 +30,42 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
     }
 
     /**
-     * Zahl der Calls des Jobsuchenden ab $seit, alle Zwecke (für sein Tageslimit).
+     * Zahl der Calls des Jobsuchenden ab $seit, alle Zwecke (für sein Tageslimit); mit $herkunft nur die über diesen
+     * Key (ADR 0008).
      */
-    public function anzahlSeit(\DateTimeImmutable $seit, Jobsuchender $jobsuchender): int
+    public function anzahlSeit(\DateTimeImmutable $seit, Jobsuchender $jobsuchender, ?LlmKeyHerkunft $herkunft = null): int
     {
-        return (int) $this->createQueryBuilder('v')
+        $abfrage = $this->createQueryBuilder('v')
             ->select('COUNT(v.id)')
             ->where('v.am >= :seit')
             ->andWhere('v.jobsuchender = :jobsuchender')
             ->setParameter('seit', $seit)
-            ->setParameter('jobsuchender', $jobsuchender->getId())
-            ->getQuery()
-            ->getSingleScalarResult();
+            ->setParameter('jobsuchender', $jobsuchender->getId());
+        if (null !== $herkunft) {
+            $abfrage->andWhere('v.keyHerkunft = :herkunft')->setParameter('herkunft', $herkunft->value);
+        }
+
+        return (int) $abfrage->getQuery()->getSingleScalarResult();
     }
 
     /**
-     * Zahl der Calls ab $seit je Jobsuchendem, alle Zwecke (Kontenliste des Admins, #195). Jobsuchende ohne Call
-     * fehlen.
+     * Zahl der Calls ab $seit je Jobsuchendem, alle Zwecke (Kontenliste des Admins, #195); mit $herkunft nur die über
+     * diesen Key (#196). Jobsuchende ohne Call fehlen.
      *
      * @return array<int, int> ID des Jobsuchenden → Calls
      */
-    public function anzahlJeJobsuchendemSeit(\DateTimeImmutable $seit): array
+    public function anzahlJeJobsuchendemSeit(\DateTimeImmutable $seit, ?LlmKeyHerkunft $herkunft = null): array
     {
-        /** @var list<array{id: int|string, calls: int|string}> $zeilen */
-        $zeilen = $this->createQueryBuilder('v')
+        $abfrage = $this->createQueryBuilder('v')
             ->select('IDENTITY(v.jobsuchender) AS id', 'COUNT(v.id) AS calls')
             ->where('v.am >= :seit')
             ->setParameter('seit', $seit)
-            ->groupBy('v.jobsuchender')
-            ->getQuery()
-            ->getArrayResult();
+            ->groupBy('v.jobsuchender');
+        if (null !== $herkunft) {
+            $abfrage->andWhere('v.keyHerkunft = :herkunft')->setParameter('herkunft', $herkunft->value);
+        }
+        /** @var list<array{id: int|string, calls: int|string}> $zeilen */
+        $zeilen = $abfrage->getQuery()->getArrayResult();
 
         $anzahl = [];
         foreach ($zeilen as $zeile) {
@@ -66,6 +73,26 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
         }
 
         return $anzahl;
+    }
+
+    /**
+     * Calls und Tokens aller Jobsuchenden ab $seit über die Keys von Admins (KI-Freigabe, Statusseite).
+     *
+     * @return array{calls: int, inputTokens: int, outputTokens: int}
+     */
+    public function summeUeberAdminsSeit(\DateTimeImmutable $seit): array
+    {
+        /** @var array{calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null} $zeile */
+        $zeile = $this->createQueryBuilder('v')
+            ->select('COUNT(v.id) AS calls', 'SUM(v.inputTokens) AS inputTokens', 'SUM(v.outputTokens) AS outputTokens')
+            ->where('v.am >= :seit')
+            ->andWhere('v.keyHerkunft = :herkunft')
+            ->setParameter('seit', $seit)
+            ->setParameter('herkunft', LlmKeyHerkunft::Admin->value)
+            ->getQuery()
+            ->getSingleResult();
+
+        return ['calls' => (int) $zeile['calls'], 'inputTokens' => (int) $zeile['inputTokens'], 'outputTokens' => (int) $zeile['outputTokens']];
     }
 
     /**

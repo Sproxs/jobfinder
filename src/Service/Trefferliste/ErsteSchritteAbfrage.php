@@ -10,7 +10,7 @@ use App\Repository\KandidatenprofilRepository;
 use App\Repository\SichtungRepository;
 use App\Service\Ba\NaechsterRegulaererLauf;
 use App\Service\Heartbeat\LetzterHeartbeat;
-use App\Service\Llm\ApiKeyZugang;
+use App\Service\Llm\LlmWegwahl;
 
 /**
  * Stellt „Erste Schritte“ für die leere Trefferliste zusammen.
@@ -20,7 +20,7 @@ final readonly class ErsteSchritteAbfrage
     public function __construct(
         private SichtungRepository $sichtungen,
         private KandidatenprofilRepository $kandidatenprofile,
-        private ApiKeyZugang $apiKeyZugang,
+        private LlmWegwahl $wegwahl,
         private NaechsterRegulaererLauf $naechsterLauf,
         private LetzterHeartbeat $heartbeat,
     ) {
@@ -39,16 +39,18 @@ final readonly class ErsteSchritteAbfrage
         }
 
         $kandidatenprofil = $this->kandidatenprofile->vonJobsuchendem($jobsuchender);
+        $weg = $this->wegwahl->weg($jobsuchender);
 
         return new ErsteSchritte(
             $jobsuchender->istWohnortBekannt(),
             null !== $kandidatenprofil && '' !== trim($kandidatenprofil->getLebenslauf()),
             [] !== $suchprofile,
             [] !== array_filter($suchprofile, static fn (Suchprofil $suchprofil): bool => $suchprofil->istAktiv()),
-            $this->apiKeyZugang->zustand($jobsuchender),
+            $weg->eigenerKey,
             !$this->heartbeat->istUeberfaellig(),
             $this->naechsterLauf->zeitpunkt(),
             $this->naechsterLauf->intervall(),
+            $weg->istUeberFreigabe(),
         );
     }
 }

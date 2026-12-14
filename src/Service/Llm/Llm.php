@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Llm;
 
 use App\Entity\Jobsuchender;
+use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Repository\LlmVerbrauchRepository;
 use Psr\Cache\CacheItemPoolInterface;
@@ -13,20 +14,23 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Der einzige Weg zu einem LLM-Call (Konzept § 4.6, ADR 0006): prüft den API-Key und das Tageslimit des
- * Jobsuchenden, für den der Call ist, schickt den Call mit seinem eigenen Key an den Anbieter und protokolliert jeden
- * Call als LlmVerbrauch, auch wenn die Antwort unbrauchbar ist. Kam keine Antwort (Netz- oder HTTP-Fehler), steht der
- * Call mit 0 Tokens und dem eingestellten Modell im Protokoll.
+ * Der einzige Weg zu einem LLM-Call (Konzept § 4.6, ADR 0006, ADR 0008): wählt den API-Key und prüft das
+ * Tageslimit des Jobsuchenden, für den der Call ist, schickt den Call mit dem gewählten Key an den Anbieter und
+ * protokolliert jeden Call als LlmVerbrauch samt der Herkunft des Keys, auch wenn die Antwort unbrauchbar ist. Kam
+ * keine Antwort (Netz- oder HTTP-Fehler), steht der Call mit 0 Tokens und dem eingestellten Modell im Protokoll.
  *
- * - **API-Key:** Ohne gültigen, entschlüsselbaren Key findet kein Call statt (LlmFehler „nicht eingerichtet“ mit dem
- *   Hinweis aus ApiKeyZustand). Entschlüsselt wird erst unmittelbar vor dem Call. Meldet Anthropic 401/403, wird der
- *   Key als ungültig markiert (K5).
+ * - **API-Key:** 1. der gültige eigene Key des Jobsuchenden, sonst 2. bei aktiver KI-Freigabe der gültige Key des
+ *   freigebenden Admins, sonst findet kein Call statt (LlmFehler „nicht eingerichtet“ mit dem Hinweis aus LlmWeg,
+ *   LlmWegwahl). Entschlüsselt wird erst unmittelbar vor dem Call. Meldet Anthropic 401/403, wird der benutzte Key
+ *   als ungültig markiert (K5), beim Key des Admins also für ihn und alle seine Freigaben.
  * - **Löschfrist:** Für ein Konto in der Löschfrist findet kein Call statt (ADR 0007 E5), mit demselben Fehler wie
  *   ohne Key.
- * - **Tageslimit:** zählt die Calls des Jobsuchenden im Kalendertag (Europe/Berlin) über alle Zwecke; sein eigener
- *   Wert aus den Einstellungen, sonst LLM_TAGESLIMIT (K3). 0 heißt kein Call.
- * - **Guthaben:** Meldet Anthropic aufgebrauchtes Guthaben, gehen für den Jobsuchenden bis zum nächsten Kalendertag
- *   keine Calls mehr raus, wie beim Tageslimit (K5). Die Pause steht nur im Cache `llm_guthaben.cache`; geht sie
+ * - **Tageslimit:** Beim eigenen Key zählen die Calls des Jobsuchenden im Kalendertag (Europe/Berlin) über alle
+ *   Zwecke gegen seinen eigenen Wert aus den Einstellungen, sonst LLM_TAGESLIMIT (K3). Über die KI-Freigabe zählen
+ *   seine Calls über den Key eines Admins gegen das Tageslimit der Freigabe (oder seinen kleineren Wert). 0 heißt
+ *   kein Call.
+ * - **Guthaben:** Meldet Anthropic aufgebrauchtes Guthaben, gehen über diesen Key bis zum nächsten Kalendertag keine
+ *   Calls mehr raus, wie beim Tageslimit (K5): beim Key eines Admins also auch für ihn und alle seine Freigaben. Die Pause steht nur im Cache `llm_guthaben.cache`; geht sie
  *   verloren, kostet das höchstens einen weiteren abgewiesenen Call.
  */
 final readonly class Llm
@@ -35,6 +39,7 @@ final readonly class Llm
         private LlmAnbieter $anbieter,
         private LlmVerbrauchRepository $verbrauch,
         private ApiKeyZugang $zugang,
+        private LlmWegwahl $wegwahl,
         private CacheItemPoolInterface $llmGuthabenCache,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
@@ -43,17 +48,20 @@ final readonly class Llm
     ) {
     }
 
-    public function zustand(Jobsuchender $jobsuchender): ApiKeyZustand
+    /**
+     * Über welchen Key die Calls des Jobsuchenden gerade laufen, mit Hinweis, falls über keinen.
+     */
+    public function zustand(Jobsuchender $jobsuchender): LlmWeg
     {
-        return $this->zugang->zustand($jobsuchender);
+        return $this->wegwahl->weg($jobsuchender);
     }
 
     /**
-     * Ob für den Jobsuchenden Calls möglich sind: eigener Key hinterlegt, nicht als ungültig markiert, entschlüsselbar.
+     * Ob für den Jobsuchenden Calls möglich sind: eigener gültiger Key oder aktive KI-Freigabe.
      */
     public function istEingerichtet(Jobsuchender $jobsuchender): bool
     {
-        return $this->zugang->zustand($jobsuchender)->istBereit();
+        return $this->zustand($jobsuchender)->istBereit();
     }
 
     public function modell(): string
@@ -70,15 +78,26 @@ final readonly class Llm
     }
 
     /**
-     * Das Tageslimit des Jobsuchenden: sein eigener Wert aus den Einstellungen, sonst LLM_TAGESLIMIT.
+     * Das Tageslimit, das für die nächsten Calls des Jobsuchenden gilt: über die KI-Freigabe das der Freigabe (oder
+     * sein kleinerer Wert), sonst sein eigener Wert aus den Einstellungen bzw. LLM_TAGESLIMIT.
      */
     public function tageslimit(Jobsuchender $jobsuchender): int
+    {
+        $weg = $this->zustand($jobsuchender);
+
+        return $weg->istUeberFreigabe() && null !== $weg->freigabe ? $weg->freigabe->wirksamesTageslimit() : $this->eigenesTageslimit($jobsuchender);
+    }
+
+    /**
+     * Das Tageslimit für Calls mit dem eigenen Key: eigener Wert aus den Einstellungen, sonst LLM_TAGESLIMIT.
+     */
+    public function eigenesTageslimit(Jobsuchender $jobsuchender): int
     {
         return $jobsuchender->getTageslimit() ?? $this->standardTageslimit;
     }
 
     /**
-     * Calls des Jobsuchenden im heutigen Kalendertag (Europe/Berlin), alle Zwecke.
+     * Calls des Jobsuchenden im heutigen Kalendertag (Europe/Berlin), alle Zwecke und alle Keys.
      */
     public function callsHeute(Jobsuchender $jobsuchender): int
     {
@@ -86,19 +105,45 @@ final readonly class Llm
     }
 
     /**
-     * Calls, die heute für den Jobsuchenden noch gehen, bevor sein Tageslimit erreicht ist.
+     * Calls des Jobsuchenden im heutigen Kalendertag über den Key eines Admins (KI-Freigabe).
      */
-    public function restHeute(Jobsuchender $jobsuchender): int
+    public function callsUeberAdminHeute(Jobsuchender $jobsuchender): int
     {
-        return max(0, $this->tageslimit($jobsuchender) - $this->callsHeute($jobsuchender));
+        return $this->verbrauch->anzahlSeit(Kalendertag::beginn($this->uhr->now()), $jobsuchender, LlmKeyHerkunft::Admin);
     }
 
     /**
-     * Ob Anthropic heute schon aufgebrauchtes Guthaben gemeldet hat; dann gehen bis morgen keine Calls raus.
+     * Calls, die heute für den Jobsuchenden noch gehen, bevor das Tageslimit seines Wegs erreicht ist.
+     */
+    public function restHeute(Jobsuchender $jobsuchender): int
+    {
+        return $this->restHeuteAuf($jobsuchender, $this->zustand($jobsuchender));
+    }
+
+    /**
+     * Ob Anthropic heute schon aufgebrauchtes Guthaben für den Key gemeldet hat, über den die Calls des
+     * Jobsuchenden laufen; dann gehen über diesen Key bis morgen keine Calls raus.
      */
     public function guthabenAufgebraucht(Jobsuchender $jobsuchender): bool
     {
-        $eintrag = $this->llmGuthabenCache->getItem(self::guthabenSchluessel($jobsuchender));
+        return $this->guthabenDesKeysAufgebraucht($this->zustand($jobsuchender)->keyInhaber ?? $jobsuchender);
+    }
+
+    private function restHeuteAuf(Jobsuchender $jobsuchender, LlmWeg $weg): int
+    {
+        if ($weg->istUeberFreigabe() && null !== $weg->freigabe) {
+            return max(0, $weg->freigabe->wirksamesTageslimit() - $this->callsUeberAdminHeute($jobsuchender));
+        }
+
+        return max(0, $this->eigenesTageslimit($jobsuchender) - $this->callsHeute($jobsuchender));
+    }
+
+    /**
+     * @param Jobsuchender $keyInhaber wessen Key (eigener des Jobsuchenden oder der eines Admins)
+     */
+    private function guthabenDesKeysAufgebraucht(Jobsuchender $keyInhaber): bool
+    {
+        $eintrag = $this->llmGuthabenCache->getItem(self::guthabenSchluessel($keyInhaber));
 
         return $eintrag->isHit() && $eintrag->get() === $this->heute();
     }
@@ -117,35 +162,38 @@ final readonly class Llm
         if ($jobsuchender->istInLoeschfrist()) {
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'Konto in der Löschfrist: Für dieses Konto finden keine LLM-Calls statt.');
         }
-        $zustand = $this->zugang->zustand($jobsuchender);
-        if (!$zustand->istBereit()) {
-            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $zustand->hinweis());
+        $weg = $this->zustand($jobsuchender);
+        $keyInhaber = $weg->keyInhaber;
+        if (null === $keyInhaber) {
+            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $weg->hinweis());
         }
-        if ($this->guthabenAufgebraucht($jobsuchender)) {
+        $ueberAdmin = $weg->istUeberFreigabe() ? $keyInhaber : null;
+        if ($this->guthabenDesKeysAufgebraucht($keyInhaber)) {
             throw new GuthabenAufgebraucht();
         }
-        if ($this->restHeute($jobsuchender) <= 0) {
-            throw new TageslimitErreicht($this->tageslimit($jobsuchender));
+        if ($this->restHeuteAuf($jobsuchender, $weg) <= 0) {
+            throw new TageslimitErreicht($weg->istUeberFreigabe() && null !== $weg->freigabe ? $weg->freigabe->wirksamesTageslimit() : $this->eigenesTageslimit($jobsuchender));
         }
 
         try {
-            $antwort = $this->anbieter->anfragen($anfrage, $this->zugang->apiKey($jobsuchender));
+            $antwort = $this->anbieter->anfragen($anfrage, $this->zugang->apiKey($keyInhaber));
         } catch (LlmFehler $fehler) {
             if (LlmFehlergrund::NichtEingerichtet !== $fehler->grund) {
-                $this->protokollieren($anfrage, $fehler->verbrauch ?? new Tokenverbrauch($this->anbieter->modell(), 0, 0));
+                $this->protokollieren($anfrage, $fehler->verbrauch ?? new Tokenverbrauch($this->anbieter->modell(), 0, 0), $ueberAdmin);
             }
             $this->logger->warning('LLM-Call ({zweck}) für Jobsuchenden {jobsuchender} fehlgeschlagen: {fehler}', [
                 'zweck' => $anfrage->zweck->value,
                 'jobsuchender' => $jobsuchender->getId(),
+                'ueber_admin' => $ueberAdmin?->getId(),
                 'grund' => $fehler->grund->value,
                 'fehler' => $fehler->getMessage(),
             ]);
 
             if (LlmFehlergrund::Zugang === $fehler->grund) {
-                $this->zugang->alsUngueltigMarkieren($jobsuchender);
+                $this->zugang->alsUngueltigMarkieren($keyInhaber);
             }
             if (LlmFehlergrund::GuthabenAufgebraucht === $fehler->grund) {
-                $this->bisMorgenPausieren($jobsuchender);
+                $this->bisMorgenPausieren($keyInhaber);
 
                 throw new GuthabenAufgebraucht();
             }
@@ -153,7 +201,7 @@ final readonly class Llm
             throw $fehler;
         }
 
-        $this->protokollieren($anfrage, $antwort->verbrauch);
+        $this->protokollieren($anfrage, $antwort->verbrauch, $ueberAdmin);
 
         return $antwort;
     }
@@ -179,7 +227,7 @@ final readonly class Llm
         return 'guthaben_aufgebraucht_'.($jobsuchender->getId() ?? 0);
     }
 
-    private function protokollieren(LlmAnfrage $anfrage, Tokenverbrauch $verbrauch): void
+    private function protokollieren(LlmAnfrage $anfrage, Tokenverbrauch $verbrauch, ?Jobsuchender $ueberAdmin): void
     {
         $this->verbrauch->protokollieren(new LlmVerbrauch(
             $anfrage->jobsuchender,
@@ -188,6 +236,7 @@ final readonly class Llm
             $verbrauch->inputTokens,
             $verbrauch->outputTokens,
             $this->uhr->now(),
+            $ueberAdmin,
         ));
     }
 }

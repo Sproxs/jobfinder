@@ -10,7 +10,7 @@
         <p class="gedaempft">
             Der Jobfinder bewertet deine Treffer über dein eigenes Anthropic-Konto: Für jede Bewertung gehen dein
             Lebenslauf, deine Prioritäten und die Stelle mit deinem API-Key an Anthropic, die Kosten trägt dein Konto.
-            Ohne Key wird für dich nicht bewertet und nichts an Anthropic geschickt. Automatisch bewertet werden nur
+            Ohne Key wird für dich nicht bewertet und nichts an Anthropic geschickt, außer du nutzt eine KI-Freigabe des Betreibers (siehe unten). Automatisch bewertet werden nur
             Treffer, die nach dem Hinterlegen des Keys entstehen.
             Der Key steht hier nur verschlüsselt und wird nie wieder angezeigt.
         </p>
@@ -84,6 +84,39 @@
         </form>
     </section>
 
+    {% if ki_freigabe or ki_freigabe_beendet %}
+        <section class="karte" id="ki-freigabe">
+            <h2>KI über den Betreiber</h2>
+            {% if ki_freigabe_stand.value == 'wartet' %}
+                {{ include('ki_freigabe/_hinweis.html.twig', {wartet: true, beendet: null, tageslimit: ki_freigabe.tageslimit, ziel: 'einstellungen'}, with_context = false) }}
+            {% elseif ki_freigabe %}
+                {% if ki_freigabe_stand.value == 'ruht' %}
+                    <p class="hinweis warnung ki-freigabe-ruht">KI über den Betreiber <strong>ruht</strong>: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, wird über den Betreiber nicht bewertet.</p>
+                {% else %}
+                    <p class="hinweis erfolg ki-freigabe-aktiv">KI über den Betreiber (Tageslimit {{ ki_freigabe.wirksamesTageslimit() }})</p>
+                {% endif %}
+                <p class="gedaempft">
+                    Deine Bewertungen und das Vorausfüllen laufen über das Anthropic-Konto des Betreibers, solange du keinen gültigen eigenen API-Key hast; ein eigener Key geht immer vor.
+                    Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic.
+                </p>
+                <form method="post" action="{{ path('ki_freigabe_tageslimit') }}" class="formular">
+                    <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-tageslimit') }}">
+                    <div>
+                        <label for="ki_freigabe_tageslimit">Calls pro Tag über den Betreiber</label>
+                        <input type="number" id="ki_freigabe_tageslimit" name="tageslimit" min="0" max="{{ ki_freigabe.tageslimit }}" step="1" inputmode="numeric" value="{{ ki_freigabe.tageslimitJobsuchender }}" placeholder="{{ ki_freigabe.tageslimit }} (vom Betreiber)">
+                        <p class="help-text">Der Betreiber erlaubt bis zu {{ ki_freigabe.tageslimit }} Calls pro Tag. Du kannst den Wert nur senken (ganze Zahl ab 0, leer = {{ ki_freigabe.tageslimit }}).</p>
+                    </div>
+                    <button type="submit">Tageslimit speichern</button>
+                </form>
+                <form method="post" action="{{ path('ki_freigabe_beenden') }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-beenden') }}">
+                    <button type="submit" class="zweitrangig">Freigabe beenden</button>
+                </form>
+            {% endif %}
+            {{ include('ki_freigabe/_hinweis.html.twig', {wartet: false, beendet: ki_freigabe_beendet, tageslimit: null, ziel: 'einstellungen'}, with_context = false) }}
+        </section>
+    {% endif %}
+
     <section class="karte" id="passwort">
         <h2>Passwort ändern</h2>
         <form method="post" action="{{ path('einstellungen_passwort') }}" class="formular">
@@ -116,10 +149,19 @@
         <div id="konto-llm" class="kontoteil">
             <h3>LLM-Calls</h3>
             <p class="api-key-zustand">API-Key: <strong>{{ konto.apiKey.bezeichnung() }}</strong></p>
-            {% if not konto.apiKey.istBereit() %}
-                <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet: {{ konto.apiKey.hinweis() }} Für dich finden keine Calls statt, deine Treffer bleiben unbewertet.</p>
+            {% if konto.weg.istUeberFreigabe() %}
+                <p class="ki-freigabe-weg">KI über den Betreiber (Tageslimit {{ konto.weg.freigabe.wirksamesTageslimit() }}): heute {{ konto.callsUeberAdminHeute }} von {{ konto.weg.freigabe.wirksamesTageslimit() }} Calls über den Betreiber.</p>
+            {% elseif konto.weg.freigabeStand.value == 'ruht' %}
+                <p class="ki-freigabe-weg">KI über den Betreiber: ruht</p>
             {% endif %}
-            <p class="limit">Heute {{ konto.callsHeute }} von {{ konto.tageslimit }} Calls (dein Tageslimit, Kalendertag in Europe/Berlin, alle Zwecke).</p>
+            {% if not konto.weg.istBereit() %}
+                <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet: {{ konto.weg.hinweis() }} Für dich finden keine Calls statt, deine Treffer bleiben unbewertet.</p>
+            {% endif %}
+            {% if konto.weg.istUeberFreigabe() %}
+                <p class="limit">Heute {{ konto.callsHeute }} Calls insgesamt, davon {{ konto.callsUeberAdminHeute }} über den Betreiber (Kalendertag in Europe/Berlin, alle Zwecke).</p>
+            {% else %}
+                <p class="limit">Heute {{ konto.callsHeute }} von {{ konto.tageslimit }} Calls (dein Tageslimit, Kalendertag in Europe/Berlin, alle Zwecke).</p>
+            {% endif %}
             {% if konto.tageslimitErreicht() %}
                 <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
             {% endif %}
@@ -128,7 +170,7 @@
             {% else %}
                 {{ include('_llm_verbrauch.html.twig', {verbrauch: konto.llmVerbrauch, stapeln: 'gestapelt'}) }}
             {% endif %}
-            <p class="gedaempft">Nur deine eigenen Calls. Die Kosten zeigt die Anthropic-Console.</p>
+            <p class="gedaempft">Nur deine eigenen Calls, auch die über den Betreiber. Die Kosten zeigt die Anthropic-Console.</p>
         </div>
 
         <div id="konto-quellenlaeufe" class="kontoteil">

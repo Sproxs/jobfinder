@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\KiFreigabe;
+
+use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabe;
+use App\Entity\KiFreigabeStand;
+use App\Entity\LlmKeyHerkunft;
+use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
+use App\Repository\KiFreigabeRepository;
+use App\Service\KiFreigabe\FremdeKiFreigabe;
+use App\Service\KiFreigabe\GleichzeitigeKiFreigabe;
+use App\Service\KiFreigabe\KiFreigaben;
+use App\Service\KiFreigabe\KiFreigabeSchaltung;
+use App\Service\Konto\Kontoloeschung;
+use App\Service\Konto\Mailversand;
+use App\Service\Llm\Llm;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
+use App\Tests\MailversandAttrappe;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Mime\Email;
+
+/**
+ * KI-Freigabe durch den Admin (ADR 0008, #196): schalten, zustimmen, beenden, Mails und das Ende mit der endgültigen
+ * Löschung.
+ */
+final class KiFreigabenTest extends KernelTestCase
+{
+    use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
+    use LlmBauen;
+    use ClockSensitiveTrait;
+
+    private const string JETZT = '2026-12-12 10:00:00';
+
+    private Jobsuchender $admin;
+    private Jobsuchender $jobsuchender;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        $this->admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($this->admin);
+        $this->jobsuchender = $this->jobsuchendenAnlegen('anna@example.org');
+    }
+
+    public function testEinschaltenSpeichertAdminUndTageslimitUndSchicktDieMailMitLinkZurZustimmung(): void
+    {
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+
+        self::assertSame(KiFreigabeSchaltung::ERTEILT, $schaltung->art);
+        self::assertTrue($schaltung->mailVerschickt);
+        $freigabe = $this->freigabe();
+        self::assertSame($this->admin->getId(), $freigabe->getAdmin()?->getId());
+        self::assertSame(50, $freigabe->getTageslimit());
+        self::assertSame(KiFreigabeStand::WartetAufZustimmung, $this->kiFreigaben()->stand($freigabe));
+
+        $mails = self::getMailerMessages();
+        self::assertCount(1, $mails);
+        self::assertInstanceOf(Email::class, $mails[0]);
+        self::assertSame('anna@example.org', $mails[0]->getTo()[0]->getAddress());
+        self::assertStringContainsString('/einstellungen#ki-freigabe', (string) $mails[0]->getTextBody());
+        self::assertStringContainsString('Anthropic-Konto des Betreibers', (string) $mails[0]->getTextBody());
+        self::assertStringNotContainsString('sk-ant-', (string) $mails[0]->getTextBody());
+    }
+
+    public function testErstNachDerZustimmungIstDieFreigabeAktiv(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        self::assertFalse($this->llm()->istEingerichtet($this->jobsuchender));
+
+        self::assertTrue($this->kiFreigaben()->zustimmen($this->jobsuchender));
+
+        self::assertSame(KiFreigabeStand::Aktiv, $this->kiFreigaben()->stand($this->freigabe()));
+        $weg = $this->llm()->zustand($this->jobsuchender);
+        self::assertTrue($weg->istUeberFreigabe());
+        self::assertSame(self::JETZT, $weg->ab?->format('Y-m-d H:i:s'), 'ab der Zustimmung (K7 analog)');
+    }
+
+    public function testDerAdminAendertDasTageslimitOhneMail(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 20);
+
+        self::assertSame(KiFreigabeSchaltung::GEAENDERT, $schaltung->art);
+        self::assertSame(20, $this->freigabe()->getTageslimit());
+        self::assertCount(1, self::getMailerMessages(), 'nur die Mail vom Einschalten');
+    }
+
+    public function testAusschaltenWirktSofortUndSchicktEineKurzeMail(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender);
+
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+
+        self::assertSame(KiFreigabeSchaltung::AUSGESCHALTET, $schaltung->art);
+        self::assertTrue($schaltung->mailVerschickt);
+        self::assertFalse($this->llm()->istEingerichtet($this->jobsuchender));
+        self::assertSame(KiFreigabeStand::Aus, $this->kiFreigaben()->stand($this->freigabe()));
+        self::assertNotNull($this->kiFreigaben()->beendeteVon($this->jobsuchender), 'Hinweis in der App');
+        $mails = self::getMailerMessages();
+        self::assertCount(2, $mails);
+        self::assertInstanceOf(Email::class, $mails[1]);
+        self::assertStringContainsString('beendet', (string) $mails[1]->getSubject());
+        $text = (string) $mails[1]->getTextBody();
+        self::assertStringContainsString('die KI-Bewertung über das Anthropic-Konto des Betreibers ist für dich beendet', $text);
+        self::assertStringContainsString('Über den Betreiber werden deine Treffer nicht mehr bewertet', $text, 'Bewertungen über den Betreiber enden');
+        self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key bewertet der Jobfinder weiter', $text, 'eigener Key möglich');
+        self::assertStringContainsString('/einstellungen#ki-freigabe', $text);
+    }
+
+    public function testOhneEingerichtetenMailversandWirdTrotzdemGeschaltetAberKeineMailVerschickt(): void
+    {
+        self::getContainer()->set(Mailversand::class, new MailversandAttrappe(eingerichtet: false));
+
+        $an = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $aus = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+
+        self::assertFalse($an->mailVerschickt);
+        self::assertFalse($aus->mailVerschickt);
+        self::assertSame(KiFreigabeSchaltung::AUSGESCHALTET, $aus->art);
+        self::assertCount(0, self::getMailerMessages());
+    }
+
+    public function testEinAdminAendertKeineFremdeFreigabe(): void
+    {
+        $zweiterAdmin = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+
+        foreach ([true, false] as $an) {
+            try {
+                $this->kiFreigaben()->schalten($zweiterAdmin, $this->jobsuchender, $an, 10);
+                self::fail('FremdeKiFreigabe erwartet');
+            } catch (FremdeKiFreigabe $e) {
+                self::assertStringContainsString('admin@example.org', $e->getMessage());
+            }
+        }
+
+        self::assertSame(50, $this->freigabe()->getTageslimit());
+        self::assertFalse($this->freigabe()->istBeendet());
+    }
+
+    /**
+     * Schalten zwei Admins gleichzeitig ein, sehen beide noch keine Freigabe; der zweite stößt beim Speichern auf die
+     * des ersten (höchstens eine je Jobsuchendem). Simuliert mit einem Repository, das die Freigabe des ersten noch
+     * nicht sieht.
+     */
+    public function testSchaltenZweiAdminsGleichzeitigEinGewinntDerErsteOhneFehlerseite(): void
+    {
+        $zweiterAdmin = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
+        $this->kiFreigabeAnlegen($this->jobsuchender, $zweiterAdmin, tageslimit: 10, zugestimmtAm: null);
+        self::getContainer()->set(KiFreigabeRepository::class, new class(self::getContainer()->get('doctrine')) extends KiFreigabeRepository {
+            public function vonJobsuchendem(Jobsuchender $jobsuchender): ?KiFreigabe
+            {
+                return null;
+            }
+        });
+
+        try {
+            $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+            self::fail('GleichzeitigeKiFreigabe erwartet');
+        } catch (GleichzeitigeKiFreigabe $e) {
+            self::assertStringContainsString('anderer Admin', $e->getMessage());
+        }
+
+        self::assertCount(0, self::getMailerMessages(), 'keine Mail für die nicht gespeicherte Freigabe');
+        $zeilen = self::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->fetchAllAssociative('SELECT admin_id, tageslimit FROM ki_freigabe');
+        self::assertSame([['admin_id' => $zweiterAdmin->getId(), 'tageslimit' => 10]], $zeilen, 'die Freigabe des ersten bleibt');
+    }
+
+    public function testNachDemAusschaltenKannAuchEinAndererAdminNeuFreigeben(): void
+    {
+        $zweiterAdmin = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+
+        $this->kiFreigaben()->schalten($zweiterAdmin, $this->jobsuchender, true, 5);
+
+        $freigabe = $this->freigabe();
+        self::assertSame($zweiterAdmin->getId(), $freigabe->getAdmin()?->getId());
+        self::assertFalse($freigabe->istZugestimmt(), 'der Jobsuchende stimmt neu zu');
+    }
+
+    public function testFuerDasEigeneKontoUndOhneAdminrechteGibtEsKeineFreigabe(): void
+    {
+        foreach ([[$this->admin, $this->admin], [$this->jobsuchender, $this->admin]] as [$von, $fuer]) {
+            try {
+                $this->kiFreigaben()->schalten($von, $fuer, true, 50);
+                self::fail('InvalidArgumentException erwartet');
+            } catch (\InvalidArgumentException) {
+            }
+        }
+        self::assertSame([], self::getContainer()->get(KiFreigabeRepository::class)->findAll());
+    }
+
+    public function testDerJobsuchendeBeendetDieFreigabeOhneMail(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender);
+
+        self::assertTrue($this->kiFreigaben()->beendenDurchJobsuchenden($this->jobsuchender));
+
+        self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->jobsuchender));
+        self::assertFalse($this->llm()->istEingerichtet($this->jobsuchender));
+        self::assertCount(1, self::getMailerMessages(), 'nur die Mail vom Einschalten');
+    }
+
+    public function testDerHinweisAufDieBeendeteFreigabeLaesstSichAusblenden(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+
+        $this->kiFreigaben()->hinweisAusblenden($this->jobsuchender);
+
+        self::assertNull($this->kiFreigaben()->beendeteVon($this->jobsuchender));
+    }
+
+    public function testInDerLoeschfristDesAdminsRuhenSeineFreigaben(): void
+    {
+        $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        self::assertSame(KiFreigabeStand::Aktiv, $this->kiFreigaben()->stand($this->freigabe()));
+
+        self::assertTrue($this->loeschung()->beantragen($this->admin, self::TEST_PASSWORT));
+
+        self::assertSame(KiFreigabeStand::Ruht, $this->kiFreigaben()->stand($this->freigabe()));
+        self::assertFalse($this->llm()->istEingerichtet($this->jobsuchender));
+    }
+
+    public function testMitDerEndgueltigenLoeschungDesAdminsEndenSeineFreigabenMitMail(): void
+    {
+        $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        $this->kiFreigabeAnlegen($bert, $this->admin, zugestimmtAm: null);
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        $entityManager->persist(new LlmVerbrauch($this->jobsuchender, LlmZweck::Bewerten, 'claude-haiku-5-5', 1, 1, new \DateTimeImmutable(self::JETZT), $this->admin));
+        $entityManager->flush();
+        $this->loeschung()->beantragen($this->admin, self::TEST_PASSWORT);
+        $mailsVorher = \count(self::getMailerMessages());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $freigaben = self::getContainer()->get(KiFreigabeRepository::class)->findAll();
+        self::assertCount(2, $freigaben, 'beendet, mit Hinweis in der App');
+        foreach ($freigaben as $freigabe) {
+            self::assertTrue($freigabe->istBeendet());
+            self::assertNull($freigabe->getAdmin());
+        }
+        $mails = \array_slice(self::getMailerMessages(), $mailsVorher);
+        $empfaenger = array_map(static function ($mail): string {
+            self::assertInstanceOf(Email::class, $mail);
+            self::assertStringContainsString('beendet', (string) $mail->getSubject());
+
+            return $mail->getTo()[0]->getAddress();
+        }, $mails);
+        sort($empfaenger);
+        self::assertSame(['anna@example.org', 'bert@example.org'], $empfaenger);
+
+        // Der Verbrauch über seinen Key bleibt beim Jobsuchenden, nur ohne Verweis auf den Admin
+        $verbrauch = $entityManager->getRepository(LlmVerbrauch::class)->findAll();
+        self::assertCount(1, $verbrauch);
+        self::assertSame(LlmKeyHerkunft::Admin, $verbrauch[0]->getKeyHerkunft());
+        self::assertNull($verbrauch[0]->getKeyAdmin());
+
+        // Danach kann ein anderer Admin neu freigeben
+        $zweiter = self::getContainer()->get(\App\Repository\JobsuchenderRepository::class)->findeMitEmail('zweiter-admin@example.org');
+        $anna = self::getContainer()->get(\App\Repository\JobsuchenderRepository::class)->findeMitEmail('anna@example.org');
+        self::assertNotNull($zweiter);
+        self::assertNotNull($anna);
+        self::assertSame(KiFreigabeSchaltung::ERTEILT, $this->kiFreigaben()->schalten($zweiter, $anna, true, 10)->art);
+    }
+
+    public function testDieEndgueltigeLoeschungDesJobsuchendenEntferntSeineFreigabe(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        $this->loeschung()->beantragen($this->jobsuchender, self::TEST_PASSWORT);
+        $mailsVorher = \count(self::getMailerMessages());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        self::assertSame([], self::getContainer()->get(KiFreigabeRepository::class)->findAll());
+        self::assertCount($mailsVorher, self::getMailerMessages(), 'keine Mail an ein gelöschtes Konto');
+    }
+
+    private function freigabe(): KiFreigabe
+    {
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->jobsuchender);
+        self::assertNotNull($freigabe);
+
+        return $freigabe;
+    }
+
+    private function kiFreigaben(): KiFreigaben
+    {
+        return self::getContainer()->get(KiFreigaben::class);
+    }
+
+    private function loeschung(): Kontoloeschung
+    {
+        return self::getContainer()->get(Kontoloeschung::class);
+    }
+
+    private function llm(): Llm
+    {
+        return $this->llmBauen(new LlmAnbieterAttrappe());
+    }
+}

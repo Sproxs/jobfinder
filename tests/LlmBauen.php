@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabe;
+use App\Repository\KiFreigabeRepository;
 use App\Repository\LlmVerbrauchRepository;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\ApiKeyZugang;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnbieter;
+use App\Service\Llm\LlmWegwahl;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -66,6 +69,27 @@ trait LlmBauen
     }
 
     /**
+     * Eine KI-Freigabe des Admins für den Jobsuchenden (ADR 0008), direkt in der Datenbank; mit $zugestimmtAm hat der
+     * Jobsuchende schon zugestimmt.
+     *
+     * @param string|null $zugestimmtAm in der Zeitzone von PHP, wie die Zeitpunkte der Treffer in den Tests
+     */
+    protected function kiFreigabeAnlegen(Jobsuchender $jobsuchender, Jobsuchender $admin, int $tageslimit = 300, ?string $zugestimmtAm = self::TEST_API_KEY_HINTERLEGT_AM): KiFreigabe
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        $jobsuchender = $entityManager->find(Jobsuchender::class, $jobsuchender->getId()) ?? $jobsuchender;
+        $admin = $entityManager->find(Jobsuchender::class, $admin->getId()) ?? $admin;
+        $freigabe = new KiFreigabe($jobsuchender, $admin, $tageslimit, new \DateTimeImmutable('2025-12-31 00:00:00'));
+        if (null !== $zugestimmtAm) {
+            $freigabe->zustimmen(new \DateTimeImmutable($zugestimmtAm));
+        }
+        $entityManager->persist($freigabe);
+        $entityManager->flush();
+
+        return $freigabe;
+    }
+
+    /**
      * Ändert das Objekt des Tests und das vom EntityManager verwaltete; nach einer Anfrage über den Test-Client sind
      * das verschiedene Objekte, und nur das verwaltete wird gespeichert.
      *
@@ -92,10 +116,13 @@ trait LlmBauen
         $uhr ??= $container->get(ClockInterface::class);
         $logger ??= new NullLogger();
 
+        $zugang = new ApiKeyZugang($container->get(ApiKeyVerschluesselung::class), $container->get(EntityManagerInterface::class), $uhr, $logger);
+
         return new Llm(
             $anbieter,
             $container->get(LlmVerbrauchRepository::class),
-            new ApiKeyZugang($container->get(ApiKeyVerschluesselung::class), $container->get(EntityManagerInterface::class), $uhr, $logger),
+            $zugang,
+            new LlmWegwahl($zugang, $container->get(KiFreigabeRepository::class)),
             new ArrayAdapter(),
             $uhr,
             $logger,

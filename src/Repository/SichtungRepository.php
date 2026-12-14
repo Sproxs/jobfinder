@@ -7,6 +7,8 @@ namespace App\Repository;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabe;
+use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Entity\Sichtung;
 use App\Service\Sichtungsliste\Sichtungsfilter;
@@ -173,10 +175,18 @@ class SichtungRepository extends ServiceEntityRepository
      * angegebenen Stelle dieser Reihenfolge (Treffer seit, dann ID); ohne Angabe von vorn. So geht das Nachholen
      * einen Treffer nach dem anderen durch, auch wenn einer davon ohne Bewertung bleibt.
      *
-     * Nur Treffer von Jobsuchenden außerhalb der Löschfrist mit hinterlegtem, nicht als ungültig markiertem API-Key, die nach dem Hinterlegen
-     * dieses Keys entstanden sind, und nur solange das Tageslimit des Jobsuchenden heute noch Calls zulässt (sein
-     * eigener Wert, sonst $standardTageslimit). Treffer der übrigen werden übersprungen und halten das Nachholen
-     * nicht auf.
+     * Nur Treffer von Jobsuchenden außerhalb der Löschfrist, für die ein Key bereitsteht (LlmWegwahl), und nur
+     * solange dessen Tageslimit heute noch Calls zulässt:
+     * - mit hinterlegtem, nicht als ungültig markiertem eigenem API-Key: Treffer nach dem Hinterlegen dieses Keys,
+     *   Calls aller Keys gegen sein eigenes Tageslimit (sonst $standardTageslimit);
+     * - mit zugestimmter, nicht beendeter KI-Freigabe, deren Admin außerhalb der Löschfrist einen hinterlegten,
+     *   nicht als ungültig markierten Key hat (ADR 0008): Treffer nach der Zustimmung, Calls über Admin-Keys gegen das
+     *   Tageslimit der Freigabe (oder den kleineren Wert des Jobsuchenden).
+     * Die beiden Fälle schließen sich hier bewusst nicht aus: Ob sich der eigene Key entschlüsseln lässt und damit
+     * vorgeht, kann SQL nicht prüfen. Die Abfrage liefert deshalb jeden Treffer, der auf einem der beiden Wege in
+     * Frage kommt; welcher Weg gilt, entscheidet der BewertungenNachholenMessageHandler über LlmWegwahl und
+     * überspringt Treffer vor dessen Grenze ohne Call (das Tageslimit des Wegs prüft der Call). Treffer der übrigen
+     * werden übersprungen und halten das Nachholen nicht auf.
      *
      * @param \DateTimeImmutable $tagesbeginn Beginn des Kalendertags, ab dem die Calls fürs Tageslimit zählen
      */
@@ -188,13 +198,21 @@ class SichtungRepository extends ServiceEntityRepository
     ): ?Sichtung {
         $abfrage = $this->abfrageTrefferOhneBewertung()
             ->join('si.jobsuchender', 'j')
-            ->andWhere('j.apiKeyVerschluesselt IS NOT NULL')
-            ->andWhere('j.apiKeyUngueltigSeit IS NULL')
+            ->leftJoin(KiFreigabe::class, 'f', 'WITH', 'f.jobsuchender = j AND f.beendetAm IS NULL AND f.zugestimmtAm IS NOT NULL')
+            ->leftJoin('f.admin', 'a')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
-            ->andWhere('si.trefferSeit > j.apiKeyHinterlegtAm')
-            ->andWhere('(SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn) < COALESCE(j.tageslimit, :standardTageslimit)')
+            ->andWhere(
+                '(j.apiKeyVerschluesselt IS NOT NULL AND j.apiKeyUngueltigSeit IS NULL'
+                .' AND si.trefferSeit > j.apiKeyHinterlegtAm'
+                .' AND (SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn) < COALESCE(j.tageslimit, :standardTageslimit))'
+                .' OR (a.apiKeyVerschluesselt IS NOT NULL AND a.apiKeyUngueltigSeit IS NULL AND a.loeschungBeantragtAm IS NULL'
+                .' AND si.trefferSeit > f.zugestimmtAm'
+                .' AND (SELECT COUNT(va.id) FROM '.LlmVerbrauch::class.' va WHERE va.jobsuchender = j AND va.am >= :tagesbeginn AND va.keyHerkunft = :ueberAdmin)'
+                .' < (CASE WHEN f.tageslimitJobsuchender IS NOT NULL AND f.tageslimitJobsuchender < f.tageslimit THEN f.tageslimitJobsuchender ELSE f.tageslimit END))',
+            )
             ->setParameter('tagesbeginn', $tagesbeginn, 'datetime_immutable')
             ->setParameter('standardTageslimit', $standardTageslimit)
+            ->setParameter('ueberAdmin', LlmKeyHerkunft::Admin->value)
             ->setMaxResults(1);
 
         if (null !== $nachTrefferSeit && null !== $nachSichtungId) {
@@ -249,17 +267,18 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
-     * IDs der älteren Treffer des Jobsuchenden (ADR 0006, K7 und Q4): offen (Neu, Interessant), ohne Bewertung und
-     * nicht nach dem Hinterlegen seines aktuellen API-Keys zum Treffer geworden. Genau diese nimmt das automatische
-     * Bewerten und Nachholen nicht (TrefferBewertenMessageHandler, naechsterTrefferZumNachholen()). Ohne Key keine.
-     * Neueste Treffer zuerst, auch nicht mehr ausgeschriebene.
+     * IDs der älteren Treffer des Jobsuchenden (ADR 0006, K7 und Q4; ADR 0008): offen (Neu, Interessant), ohne
+     * Bewertung und nicht nach $ab zum Treffer geworden, dem Zeitpunkt, ab dem sein aktueller Weg zum LLM gilt
+     * (LlmWeg::$ab: Hinterlegen des eigenen Keys oder Zustimmung zur KI-Freigabe). Genau diese nimmt das automatische
+     * Bewerten und Nachholen nicht (TrefferBewertenMessageHandler, naechsterTrefferZumNachholen()). Neueste Treffer
+     * zuerst, auch nicht mehr ausgeschriebene.
      *
      * @return list<int>
      */
-    public function aeltereTrefferOhneBewertungIds(Jobsuchender $jobsuchender): array
+    public function aeltereTrefferOhneBewertungIds(Jobsuchender $jobsuchender, \DateTimeImmutable $ab): array
     {
         /** @var list<int|string> $ids */
-        $ids = $this->aeltereTrefferOhneBewertung($jobsuchender)
+        $ids = $this->aeltereTrefferOhneBewertung($jobsuchender, $ab)
             ->select('si.id')
             ->orderBy('si.trefferSeit', 'DESC')
             ->addOrderBy('si.id', 'DESC')
@@ -273,24 +292,23 @@ class SichtungRepository extends ServiceEntityRepository
      * Wie viele ältere Treffer ohne Bewertung der Jobsuchende hat (dieselben wie aeltereTrefferOhneBewertungIds()),
      * als eine COUNT-Abfrage für die Startseite.
      */
-    public function aeltereTrefferOhneBewertungAnzahl(Jobsuchender $jobsuchender): int
+    public function aeltereTrefferOhneBewertungAnzahl(Jobsuchender $jobsuchender, \DateTimeImmutable $ab): int
     {
-        return (int) $this->aeltereTrefferOhneBewertung($jobsuchender)
+        return (int) $this->aeltereTrefferOhneBewertung($jobsuchender, $ab)
             ->select('COUNT(si.id)')
             ->getQuery()
             ->getSingleScalarResult();
     }
 
-    private function aeltereTrefferOhneBewertung(Jobsuchender $jobsuchender): QueryBuilder
+    private function aeltereTrefferOhneBewertung(Jobsuchender $jobsuchender, \DateTimeImmutable $ab): QueryBuilder
     {
         return $this->createQueryBuilder('si')
-            ->join('si.jobsuchender', 'j')
             ->andWhere('si.jobsuchender = :jobsuchender')
             ->andWhere('si.istTreffer = true')
             ->andWhere('si.bewerbungsstand IN (:offen)')
             ->andWhere('NOT EXISTS (SELECT b.id FROM '.Bewertung::class.' b WHERE b.sichtung = si)')
-            ->andWhere('j.apiKeyHinterlegtAm IS NOT NULL')
-            ->andWhere('(si.trefferSeit IS NULL OR si.trefferSeit <= j.apiKeyHinterlegtAm)')
+            ->andWhere('(si.trefferSeit IS NULL OR si.trefferSeit <= :ab)')
+            ->setParameter('ab', $ab->setTimezone(new \DateTimeZone(date_default_timezone_get())), 'datetime_immutable')
             ->setParameter('jobsuchender', $jobsuchender)
             ->setParameter('offen', [Bewerbungsstand::Neu->value, Bewerbungsstand::Interessant->value]);
     }

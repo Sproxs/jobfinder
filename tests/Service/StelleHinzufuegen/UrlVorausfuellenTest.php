@@ -70,6 +70,19 @@ final class UrlVorausfuellenTest extends KernelTestCase
         self::assertSame(self::URL, $ergebnis->angaben->url);
     }
 
+    public function testMitAktiverKiFreigabeFuelltDerKeyDesAdminsVor(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($admin, 'sk-ant-api03-admin-0123456789abcdefghijklmnopqrstuvwxyz');
+        $this->kiFreigabeAnlegen($jobsuchender, $admin);
+
+        $ergebnis = $this->urlVorausfuellen(SeitenabrufAttrappe::mitFixture('karriereseite.html'))->vorausfuellen($jobsuchender, self::URL);
+
+        self::assertTrue($ergebnis->vorausgefuellt);
+        self::assertSame(['sk-ant-api03-admin-0123456789abcdefghijklmnopqrstuvwxyz'], $this->anbieter->apiKeys);
+    }
+
     public function testOhneGueltigenApiKeyKommtDerTextInDieBeschreibungDesLeerenFormulars(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('a@example.org');
