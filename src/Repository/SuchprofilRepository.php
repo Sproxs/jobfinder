@@ -59,8 +59,8 @@ class SuchprofilRepository extends ServiceEntityRepository
 
     /**
      * Aktive Suchprofile aller Jobsuchenden samt Jobsuchendem (für den Wohnort), für die Abfragen an die Quellen.
-     * Konten in der Löschfrist und wartende Konten ruhen: Ihre Suchprofile ergeben keine Abfragen (Konzept § 4.3,
-     * ADR 0007 E5, ADR 0009).
+     * Konten in der Löschfrist und wartende Konten ruhen: Ihre Suchprofile ergeben keine Abfragen (Konzept § 3
+     * und § 4.1, ADR 0007 E5, ADR 0009).
      *
      * @return list<Suchprofil> nach ID sortiert
      */
