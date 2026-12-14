@@ -115,6 +115,23 @@ final class SichtenCommandTest extends KernelTestCase
         self::assertSame(1, $this->em()->getRepository(Sichtung::class)->count([]));
     }
 
+    public function testWartendeKontenWerdenNichtGesichtet(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->suchprofilAnlegen($anna, ['PHP']);
+        $this->suchprofilAnlegen($bert, ['PHP']);
+        $this->stelleAnlegen('PHP-Entwickler');
+        $befehl = $this->befehl();
+
+        self::assertSame(Command::SUCCESS, $befehl->execute([]));
+
+        $ausgabe = $befehl->getDisplay();
+        self::assertMatchesRegularExpression('/anna@example\.org \(wartet auf die Zulassung, nicht gesichtet\)\s+0\s+0\s+0/u', $ausgabe);
+        self::assertMatchesRegularExpression('/bert@example\.org\s+1\s+1\s+0/u', $ausgabe);
+        self::assertSame(1, $this->em()->getRepository(Sichtung::class)->count([]));
+    }
+
     private function befehl(): CommandTester
     {
         $application = new Application(self::bootKernel());

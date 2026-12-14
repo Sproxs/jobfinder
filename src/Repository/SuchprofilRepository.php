@@ -59,7 +59,8 @@ class SuchprofilRepository extends ServiceEntityRepository
 
     /**
      * Aktive Suchprofile aller Jobsuchenden samt Jobsuchendem (für den Wohnort), für die Abfragen an die Quellen.
-     * Konten in der Löschfrist ruhen: Ihre Suchprofile ergeben keine Abfragen (Konzept § 4.3, ADR 0007 E5).
+     * Konten in der Löschfrist und wartende Konten ruhen: Ihre Suchprofile ergeben keine Abfragen (Konzept § 3
+     * und § 4.1, ADR 0007 E5, ADR 0009).
      *
      * @return list<Suchprofil> nach ID sortiert
      */
@@ -71,6 +72,7 @@ class SuchprofilRepository extends ServiceEntityRepository
             ->join('s.jobsuchender', 'j')
             ->andWhere('s.aktiv = true')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->orderBy('s.id')
             ->getQuery()
             ->getResult();
@@ -80,7 +82,7 @@ class SuchprofilRepository extends ServiceEntityRepository
 
     /**
      * IDs der Jobsuchenden mit mindestens einem aktiven Suchprofil, für das Sichten nach dem Zuordnen. Für Konten
-     * in der Löschfrist wird nicht gesichtet (Konzept § 4.5).
+     * in der Löschfrist und wartende Konten wird nicht gesichtet (Konzept § 4.5, ADR 0009).
      *
      * @return list<int> aufsteigend
      */
@@ -92,6 +94,7 @@ class SuchprofilRepository extends ServiceEntityRepository
             ->join('s.jobsuchender', 'j')
             ->andWhere('s.aktiv = true')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->orderBy('id')
             ->getQuery()
             ->getSingleColumnResult();

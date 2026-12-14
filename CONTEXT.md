@@ -49,8 +49,12 @@ _Avoid_: Distanz, Pendelweg
 ### Jobsuchender
 
 **Bestätigtes Konto**:
-Das Konto eines Jobsuchenden, dessen E-Mail-Adresse er über den Link aus der Bestätigungsmail bestätigt hat. Erst ein bestätigtes Konto ist aktiv: Vorher kann sich der Jobsuchende nicht anmelden. Konten von vor der offenen Beta und das erste Konto einer frischen Instanz gelten als bestätigt. Ein Konto, das nie bestätigt wird, wird gelöscht, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist.
+Das Konto eines Jobsuchenden, dessen E-Mail-Adresse er über den Link aus der Bestätigungsmail bestätigt hat. Erst ein bestätigtes Konto kann sich anmelden. Konten von vor der offenen Beta und das erste Konto einer frischen Instanz gelten als bestätigt. Ein Konto, das nie bestätigt wird, wird gelöscht, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr gültig ist. Ob für ein bestätigtes Konto gesucht, gesichtet und bewertet wird, hängt davon ab, ob es ein **Zugelassenes Konto** ist.
 _Avoid_: aktiviertes Konto, verifiziertes Konto, freigeschaltetes Konto
+
+**Zugelassenes Konto**:
+Ein bestätigtes Konto, das ein Admin auf der Seite „Konten“ zugelassen hat (**Zulassung**, [ADR 0009](docs/adr/0009-zulassung-neuer-konten.md)). Ist der Admin-Schalter „Neue Konten müssen zugelassen werden“ an (Standard), ist ein Konto nach dem Bestätigen der E-Mail ein **wartendes Konto**: Es kann sich anmelden, Kandidatenprofil und Suchprofile einrichten, seinen API-Key hinterlegen, sein Passwort ändern und sein Konto löschen, ruht aber wie in der Löschfrist: keine Abfragen, kein Sichten, keine LLM-Calls außer der Prüfung des eigenen API-Keys, kein „Stelle hinzufügen“. Ein Admin lässt es zu oder lehnt es ab; abgelehnt oder 30 Tage nach der Bestätigung noch wartend, wird es sofort endgültig gelöscht, ohne Löschfrist. Ist der Schalter aus, ist ein Konto mit der Bestätigung zugelassen. Bestätigte Konten von vor der Zulassung, jeder Admin und das erste Konto einer frischen Instanz gelten als zugelassen.
+_Avoid_: freigegebenes Konto (Freigabe heißt die KI-Freigabe), freigeschaltetes Konto, aktiviertes Konto
 
 **Löschfrist**:
 Die 7 Tage zwischen dem Antrag eines Jobsuchenden, sein Konto zu löschen, und der endgültigen Löschung. Mit dem Antrag werden alle Sitzungen des Kontos ungültig. In der Löschfrist ruht das Konto: keine Anmeldung, keine Abfragen, kein Sichten, keine LLM-Calls. Bis zu ihrem Ende bricht der Link aus der Mail die Löschung ab, danach sind seine Daten weg, außer in Backups bis zu deren Rotation. Stellen bleiben.

@@ -1295,3 +1295,9 @@ a.knopf.zweitrangig {
 .ki-freigabe-schalter .tageslimit-feld {
     width: 6rem;
 }
+
+/* Zulassen und Ablehnen in der Tabelle „Warten auf Zulassung“ (#198) */
+.zeile-aktion {
+    display: inline;
+    margin: 0 0.75rem 0 0;
+}

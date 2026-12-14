@@ -41,13 +41,14 @@ final class Sichten
      * nicht dazu (Konzept § 4.5, B4). Speichert portionsweise und leert dabei den EntityManager; vorher geladene Entitäten
      * sind danach nicht mehr verwaltet.
      *
-     * Für ein Konto in der Löschfrist wird nicht gesichtet (Konzept § 4.5): Die Bilanz bleibt leer, nichts ändert sich.
+     * Für ein Konto in der Löschfrist und ein wartendes Konto wird nicht gesichtet (Konzept § 4.5, ADR 0009): Die
+     * Bilanz bleibt leer, nichts ändert sich.
      */
     public function alleSichten(Jobsuchender $jobsuchender): Sichtenbilanz
     {
         $jobsuchenderId = $jobsuchender->getId() ?? throw new \LogicException('Nur gespeicherte Jobsuchende können sichten.');
         $bilanz = new Sichtenbilanz();
-        if ($jobsuchender->istInLoeschfrist()) {
+        if ($jobsuchender->ruht()) {
             return $bilanz;
         }
         $this->portionsweiseSichten($jobsuchenderId, $this->stelleRepository->idsZumNeuenSichten($jobsuchender), $bilanz, $this->clock->now(), false);

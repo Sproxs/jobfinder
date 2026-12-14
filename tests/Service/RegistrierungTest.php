@@ -85,6 +85,7 @@ final class RegistrierungTest extends KernelTestCase
         self::assertTrue($ergebnis->erstesKonto);
         self::assertFalse($ergebnis->mailVerschickt);
         self::assertTrue($ergebnis->jobsuchender->istBestaetigt());
+        self::assertTrue($ergebnis->jobsuchender->istZugelassen(), 'Das erste Konto ist ohne Admin zugelassen (#198).');
         self::assertSame('2026-12-12 10:00:00', $ergebnis->jobsuchender->getBestaetigtAm()?->format('Y-m-d H:i:s'));
         $this->assertBestaetigungsmails(0);
         self::assertSame(0, self::getContainer()->get(KontoLinkRepository::class)->count());

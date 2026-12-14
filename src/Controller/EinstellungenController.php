@@ -12,6 +12,7 @@ use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\KontouebersichtAbfrage;
 use App\Service\Konto\PasswortZuruecksetzung;
+use App\Service\Konto\Zulassung;
 use App\Service\Llm\ApiKeyHinterlegung;
 use App\Service\Llm\ApiKeyNichtGespeichert;
 use App\Service\Llm\Llm;
@@ -50,6 +51,7 @@ final class EinstellungenController extends AbstractController
 
     public function __construct(
         private readonly Registrierung $registrierung,
+        private readonly Zulassung $zulassung,
         private readonly ApiKeyHinterlegung $apiKeyHinterlegung,
         private readonly KontouebersichtAbfrage $kontouebersicht,
         private readonly EntityManagerInterface $entityManager,
@@ -70,6 +72,7 @@ final class EinstellungenController extends AbstractController
     {
         return $this->render('einstellungen/anzeigen.html.twig', [
             'registrierung_offen' => $this->registrierung->istOffen(),
+            'zulassung_pflicht' => $this->zulassung->istPflicht(),
             'api_key' => $this->apiKeyHinterlegung->stand($jobsuchender),
             'api_key_speicherbar' => $this->apiKeyHinterlegung->istEingerichtet(),
             'pruefungen_pro_stunde' => ApiKeyHinterlegung::PRUEFUNGEN_PRO_STUNDE,
@@ -200,6 +203,24 @@ final class EinstellungenController extends AbstractController
         }
 
         return $this->redirectToRoute('einstellungen', status: Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Admin-Schalter „Neue Konten müssen zugelassen werden“ (#198). Wartende Konten bleiben beim Ausschalten wartend.
+     */
+    #[Route('/einstellungen/zulassung', name: 'einstellungen_zulassung', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function zulassungSchalten(Request $request): Response
+    {
+        $this->csrfPruefen('zulassung-schalten', $request);
+
+        $an = '1' === $request->request->get('an');
+        $this->zulassung->pflichtSchalten($an);
+        $this->addFlash('erfolg', $an
+            ? 'Neue Konten müssen jetzt zugelassen werden.'
+            : 'Neue Konten sind jetzt mit der Bestätigung der E-Mail zugelassen. Schon wartende Konten warten weiter.');
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'registrierung'], Response::HTTP_SEE_OTHER);
     }
 
     private function csrfPruefen(string $id, Request $request): void

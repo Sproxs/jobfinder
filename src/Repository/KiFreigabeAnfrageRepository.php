@@ -47,7 +47,7 @@ class KiFreigabeAnfrageRepository extends ServiceEntityRepository
     }
 
     /**
-     * Zahl der offenen Anfragen bestätigter Konten außerhalb der Löschfrist, also der Anfragen, die die Kontenliste
+     * Zahl der offenen Anfragen zugelassener Konten (#198) außerhalb der Löschfrist, also der Anfragen, die die Kontenliste
      * zeigt; ohne die des angegebenen Kontos, denn für das eigene Konto gibt es keine Freigabe.
      */
     public function anzahlOffene(Jobsuchender $ohne): int
@@ -56,7 +56,7 @@ class KiFreigabeAnfrageRepository extends ServiceEntityRepository
             ->select('COUNT(a.id)')
             ->join('a.jobsuchender', 'j')
             ->where('a.abgelehntAm IS NULL')
-            ->andWhere('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->andWhere('j.id <> :ohne')
             ->setParameter('ohne', (int) $ohne->getId())

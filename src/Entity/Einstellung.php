@@ -16,6 +16,12 @@ class Einstellung
 {
     public const string REGISTRIERUNG_OFFEN = 'registrierung_offen';
 
+    /** Admin-Schalter „Neue Konten müssen zugelassen werden“ (#198); fehlt die Einstellung, ist er an. */
+    public const string ZULASSUNG_NOETIG = 'zulassung_noetig';
+
+    /** Kalendertag (Y-m-d, Europe/Berlin) der letzten Erinnerung an bald verfallende wartende Konten (#198). */
+    public const string ZULASSUNG_ERINNERT_TAG = 'zulassung_erinnert_tag';
+
     #[ORM\Id]
     #[ORM\Column(length: 100)]
     private string $schluessel;

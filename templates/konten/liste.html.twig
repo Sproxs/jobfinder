@@ -7,7 +7,49 @@
 {% block body %}
     <h1>Konten</h1>
 
-    <p class="gedaempft">Alle bestätigten Konten außerhalb der Löschfrist. Unbestätigte Konten und Konten, deren Löschung beantragt ist, fehlen.</p>
+    {# Zulassung neuer Konten (#198, ADR 0009) #}
+    <section class="karte" id="warten-auf-zulassung">
+        <h2>Warten auf Zulassung</h2>
+        {% if wartende is empty %}
+            <p class="gedaempft" id="keine-wartenden">Zurzeit wartet kein Konto auf die Zulassung.</p>
+        {% else %}
+            <p class="gedaempft">
+                Diese Konten haben ihre E-Mail bestätigt und können sich schon einrichten. Für sie wird erst gesucht, gesichtet und bewertet, wenn du sie zulässt.
+                Ein Konto, das {{ zulassungsfrist_tage }} Tage nach der Bestätigung noch wartet, wird endgültig gelöscht.
+            </p>
+            <div class="tabelle-rahmen">
+                <table class="tabelle schmal-gestapelt" id="wartende-konten">
+                    <thead>
+                        <tr>
+                            <th>E-Mail</th>
+                            <th>Registriert am</th>
+                            <th>E-Mail bestätigt am</th>
+                            <th>Aktion</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for konto in wartende %}
+                            <tr id="wartend-{{ konto.id }}">
+                                <td data-spalte="E-Mail">{{ konto.email }}</td>
+                                <td data-spalte="Registriert am">{{ konto.registriertAm|date('d.m.Y H:i') }}</td>
+                                <td data-spalte="E-Mail bestätigt am">{{ konto.bestaetigtAm ? konto.bestaetigtAm|date('d.m.Y H:i') : '–' }}</td>
+                                <td data-spalte="Aktion">
+                                    <form method="post" action="{{ path('konten_zulassen', {id: konto.id}) }}" class="zeile-aktion">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('konto-zulassen-' ~ konto.id) }}">
+                                        <button type="submit">Zulassen</button>
+                                    </form>
+                                    <a href="{{ path('konten_ablehnen', {id: konto.id}) }}">Ablehnen</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+
+    <h2>Zugelassene Konten</h2>
+    <p class="gedaempft">Alle zugelassenen Konten außerhalb der Löschfrist. Unbestätigte und wartende Konten und Konten, deren Löschung beantragt ist, fehlen hier.</p>
 
     <section class="karte">
         <div class="tabelle-rahmen">

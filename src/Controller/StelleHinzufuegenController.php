@@ -42,6 +42,11 @@ final class StelleHinzufuegenController extends AbstractController
     #[Route('/stelle-hinzufuegen', name: 'stelle_hinzufuegen', methods: ['GET', 'POST'])]
     public function formular(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
+        if ($jobsuchender->istWartend()) {
+            $this->wartendAblehnen($request);
+
+            return $this->render('stelle_hinzufuegen/wartend.html.twig');
+        }
         $formular = $this->createForm(StelleHinzufuegenType::class, options: [
             'action' => $this->generateUrl('stelle_hinzufuegen'),
         ]);
@@ -75,6 +80,9 @@ final class StelleHinzufuegenController extends AbstractController
     #[Route('/stelle-hinzufuegen/vorausfuellen', name: 'stelle_hinzufuegen_vorausfuellen', methods: ['POST'])]
     public function vorausfuellen(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
+        if ($jobsuchender->istWartend()) {
+            $this->wartendAblehnen($request);
+        }
         if (!$this->isCsrfTokenValid('stelle-vorausfuellen', $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
         }
@@ -105,6 +113,9 @@ final class StelleHinzufuegenController extends AbstractController
     #[Route('/stelle-hinzufuegen/url', name: 'stelle_hinzufuegen_url', methods: ['POST'])]
     public function perUrl(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
+        if ($jobsuchender->istWartend()) {
+            $this->wartendAblehnen($request);
+        }
         if (!$this->isCsrfTokenValid('stelle-url', $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
         }
@@ -138,6 +149,17 @@ final class StelleHinzufuegenController extends AbstractController
         }
 
         return $this->seite($jobsuchender, $this->formularMit($vorausfuellung->angaben), '', $vorausfuellung, link: $link, perLink: true);
+    }
+
+    /**
+     * Für ein wartendes Konto ist „Stelle hinzufügen“ gesperrt (#198): Die Seite zeigt nur einen Hinweis, und jeder
+     * POST daran vorbei endet mit 403.
+     */
+    private function wartendAblehnen(Request $request): void
+    {
+        if ($request->isMethod('POST')) {
+            throw $this->createAccessDeniedException('Dein Konto wartet auf die Zulassung durch den Admin; „Stelle hinzufügen“ geht erst danach.');
+        }
     }
 
     /**

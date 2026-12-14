@@ -21,6 +21,7 @@ use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Messenger\Event\WorkerRunningEvent;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
@@ -100,6 +101,27 @@ final class NeuesSichtenMessageHandlerTest extends KernelTestCase
 
         $this->handler()(new NeuesSichten(4711));
 
+        self::assertSame(0, $this->em()->getRepository(Sichtung::class)->count([]));
+    }
+
+    /**
+     * Ein wartendes Konto (#198) wird übersprungen, bevor gesichtet wird; das Log nennt den Grund. Ohne diesen Zweig
+     * entstünde zwar ebenfalls keine Sichtung (Sichten ruht), das Log meldete aber ein leeres Sichten.
+     */
+    public function testWartendesKontoWirdMitGrundImLogUebersprungen(): void
+    {
+        $wartend = $this->jobsuchendenAnlegen('wartend@example.org', zugelassen: false);
+        $this->suchprofilAnlegen($wartend, ['PHP']);
+        $this->stelleAnlegen('PHP-Entwickler');
+        $logger = new BufferingLogger();
+        $handler = new NeuesSichtenMessageHandler($this->em(), $this->sichten(), $logger);
+
+        $handler(new NeuesSichten((int) $wartend->getId()));
+
+        $logs = $logger->cleanLogs();
+        self::assertCount(1, $logs);
+        self::assertIsArray($logs[0]);
+        self::assertSame('Neues Sichten übersprungen: Das Konto von Jobsuchendem {id} wartet auf die Zulassung.', $logs[0][1]);
         self::assertSame(0, $this->em()->getRepository(Sichtung::class)->count([]));
     }
 

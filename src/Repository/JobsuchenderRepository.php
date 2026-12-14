@@ -7,9 +7,11 @@ namespace App\Repository;
 use App\Entity\Jobsuchender;
 use App\Entity\KontoLinkZweck;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bridge\Doctrine\Security\User\UserLoaderInterface;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
@@ -48,21 +50,120 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
-     * Alle bestätigten Konten außerhalb der Löschfrist, nach E-Mail sortiert (Kontenliste des Admins, #195).
+     * Alle zugelassenen Konten außerhalb der Löschfrist, nach E-Mail sortiert (Kontenliste des Admins, #195, #198).
      *
      * @return list<Jobsuchender>
      */
-    public function bestaetigteAusserhalbDerLoeschfrist(): array
+    public function zugelasseneAusserhalbDerLoeschfrist(): array
     {
         /** @var list<Jobsuchender> $konten */
         $konten = $this->createQueryBuilder('j')
             ->where('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->orderBy('j.email', 'ASC')
             ->getQuery()
             ->getResult();
 
         return $konten;
+    }
+
+    /**
+     * Wartende Konten außerhalb der Löschfrist (bestätigt, nicht zugelassen; #198), die am längsten wartenden zuerst.
+     *
+     * @return list<Jobsuchender>
+     */
+    public function wartende(): array
+    {
+        /** @var list<Jobsuchender> $konten */
+        $konten = $this->abfrageWartender()
+            ->orderBy('j.bestaetigtAm', 'ASC')
+            ->addOrderBy('j.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $konten;
+    }
+
+    /**
+     * Zahl der wartenden Konten außerhalb der Löschfrist, auf Wunsch ohne ein bestimmtes Konto.
+     */
+    public function anzahlWartender(?Jobsuchender $ohne = null): int
+    {
+        $abfrage = $this->abfrageWartender()->select('COUNT(j.id)');
+        if (null !== $ohne?->getId()) {
+            $abfrage->andWhere('j.id <> :ohne')->setParameter('ohne', $ohne->getId());
+        }
+
+        return (int) $abfrage->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Wartende Konten außerhalb der Löschfrist, deren E-Mail spätestens zu diesem Zeitpunkt bestätigt wurde.
+     *
+     * @return list<Jobsuchender>
+     */
+    public function wartendeBestaetigtBis(\DateTimeImmutable $grenze): array
+    {
+        /** @var list<Jobsuchender> $konten */
+        $konten = $this->abfrageWartender()
+            ->andWhere('j.bestaetigtAm <= :grenze')
+            ->setParameter('grenze', $grenze, Types::DATETIME_IMMUTABLE)
+            ->orderBy('j.bestaetigtAm', 'ASC')
+            ->addOrderBy('j.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $konten;
+    }
+
+    /**
+     * Wartende Konten außerhalb der Löschfrist, deren E-Mail spätestens zu diesem Zeitpunkt bestätigt wurde und an die
+     * die Admins noch nicht erinnert wurden.
+     *
+     * @return list<Jobsuchender>
+     */
+    public function wartendeOhneErinnerungBestaetigtBis(\DateTimeImmutable $grenze): array
+    {
+        /** @var list<Jobsuchender> $konten */
+        $konten = $this->abfrageWartender()
+            ->andWhere('j.bestaetigtAm <= :grenze')
+            ->andWhere('j.zulassungErinnertAm IS NULL')
+            ->setParameter('grenze', $grenze, Types::DATETIME_IMMUTABLE)
+            ->orderBy('j.bestaetigtAm', 'ASC')
+            ->addOrderBy('j.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $konten;
+    }
+
+    private function abfrageWartender(): QueryBuilder
+    {
+        return $this->createQueryBuilder('j')
+            ->where('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('j.zugelassenAm IS NULL')
+            ->andWhere('j.istAdmin = false')
+            ->andWhere('j.loeschungBeantragtAm IS NULL');
+    }
+
+    /**
+     * Admins, die Mails zur Zulassung bekommen: bestätigt und außerhalb der Löschfrist, nach ID.
+     *
+     * @return list<Jobsuchender>
+     */
+    public function adminsAusserhalbDerLoeschfrist(): array
+    {
+        /** @var list<Jobsuchender> $admins */
+        $admins = $this->createQueryBuilder('j')
+            ->where('j.istAdmin = true')
+            ->andWhere('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->orderBy('j.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $admins;
     }
 
     /**
@@ -211,6 +312,59 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
 
             return (int) $id;
         }, $ids);
+    }
+
+    /**
+     * Sperrt die Zeilen der angegebenen Konten, die noch warten und nicht in der Löschfrist sind (#198), bis zum Ende
+     * der Transaktion und liefert ihre IDs; zugelassene Konten und Admins sind nicht dabei.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<int>
+     */
+    public function wartendeSperren(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $gesperrt = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT id FROM jobsuchender WHERE id IN (:ids) AND bestaetigt_am IS NOT NULL AND zugelassen_am IS NULL AND ist_admin = false AND loeschung_beantragt_am IS NULL ORDER BY id FOR UPDATE',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+
+        return array_map(static function (mixed $id): int {
+            \assert(\is_int($id) || \is_string($id));
+
+            return (int) $id;
+        }, $gesperrt);
+    }
+
+    /**
+     * Löscht wartende Konten endgültig (abgelehnt oder nach Ablauf der Zulassungsfrist, #198), aber nur, wenn sie
+     * noch warten und nicht in der Löschfrist sind. Mit dem Konto verschwindet über die Fremdschlüssel alles, was nur
+     * ihm gehört, wie bei loescheBeantragtBis().
+     *
+     * @param list<int> $ids
+     *
+     * @return list<int> IDs der gelöschten Konten
+     */
+    public function loescheWartende(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $geloescht = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'DELETE FROM jobsuchender WHERE id IN (:ids) AND bestaetigt_am IS NOT NULL AND zugelassen_am IS NULL AND ist_admin = false AND loeschung_beantragt_am IS NULL RETURNING id',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+
+        return array_map(static function (mixed $id): int {
+            \assert(\is_int($id) || \is_string($id));
+
+            return (int) $id;
+        }, $geloescht);
     }
 
     /**

@@ -7,7 +7,6 @@ namespace App\Repository;
 use App\Entity\AbfrageHerkunft;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ParameterType;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -60,28 +59,24 @@ class AbfrageHerkunftRepository extends ServiceEntityRepository
     }
 
     /**
-     * Die Abfrage-Schlüssel einer Quelle, getrennt nach Herkunft: aus Konten, deren Löschung bis $grenze beantragt
-     * wurde (die die endgültige Löschung jetzt entfernt), und aus allen übrigen Konten. Ein Schlüssel kann in
-     * beiden Listen stehen.
+     * Die gemerkten Abfrage-Schlüssel einer Quelle je Konto, für die endgültige Löschung: Sie liest sie vor dem
+     * Löschen, weil die Herkunft mit dem Konto verschwindet, und teilt sie danach nach den gelöschten Konten auf.
      *
-     * @return array{faellig: list<string>, bleibend: list<string>}
+     * @return list<array{schluessel: string, jobsuchenderId: int}>
      */
-    public function schluesselNachLoeschung(string $quelle, \DateTimeImmutable $grenze): array
+    public function schluesselJeKonto(string $quelle): array
     {
         $zeilen = $this->getEntityManager()->getConnection()->fetchAllAssociative(
-            'SELECT DISTINCT h.abfrage_schluessel, (j.loeschung_beantragt_am IS NOT NULL AND j.loeschung_beantragt_am <= :grenze) AS faellig
-             FROM abfrage_herkunft h JOIN jobsuchender j ON j.id = h.jobsuchender_id
-             WHERE h.quelle = :quelle
-             ORDER BY h.abfrage_schluessel',
-            ['quelle' => $quelle, 'grenze' => $grenze],
-            ['grenze' => Types::DATETIME_IMMUTABLE],
+            'SELECT h.abfrage_schluessel, h.jobsuchender_id FROM abfrage_herkunft h WHERE h.quelle = :quelle ORDER BY h.abfrage_schluessel, h.jobsuchender_id',
+            ['quelle' => $quelle],
         );
 
-        $ergebnis = ['faellig' => [], 'bleibend' => []];
+        $ergebnis = [];
         foreach ($zeilen as $zeile) {
             $schluessel = $zeile['abfrage_schluessel'];
-            \assert(\is_string($schluessel));
-            $ergebnis[true === $zeile['faellig'] ? 'faellig' : 'bleibend'][] = $schluessel;
+            $id = $zeile['jobsuchender_id'];
+            \assert(\is_string($schluessel) && (\is_int($id) || \is_string($id)));
+            $ergebnis[] = ['schluessel' => $schluessel, 'jobsuchenderId' => (int) $id];
         }
 
         return $ergebnis;

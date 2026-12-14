@@ -134,4 +134,68 @@ final class JobsuchenderTest extends TestCase
 
         self::assertSame('2026-12-15', $jobsuchender->getZuletztAktiv()?->format('Y-m-d'));
     }
+
+    /** Zulassung (#198): Ein bestätigtes, nicht zugelassenes Konto wartet und ruht wie in der Löschfrist. */
+    public function testEinBestaetigtesKontoOhneZulassungWartetUndRuht(): void
+    {
+        $jobsuchender = self::jobsuchender();
+        self::assertFalse($jobsuchender->istWartend(), 'Ein unbestätigtes Konto wartet noch nicht.');
+        self::assertFalse($jobsuchender->ruht());
+
+        $jobsuchender->bestaetigen(new \DateTimeImmutable('2026-12-14 10:00'));
+
+        self::assertTrue($jobsuchender->istWartend());
+        self::assertFalse($jobsuchender->istZugelassen());
+        self::assertTrue($jobsuchender->ruht());
+        self::assertEquals(new \DateTimeImmutable('2027-01-13 10:00'), $jobsuchender->getZulassungsfrist());
+
+        $jobsuchender->zulassen(new \DateTimeImmutable('2026-12-15 09:00'));
+        // Eine zweite Zulassung ändert den Zeitpunkt nicht.
+        $jobsuchender->zulassen(new \DateTimeImmutable('2026-12-16 09:00'));
+
+        self::assertTrue($jobsuchender->istZugelassen());
+        self::assertFalse($jobsuchender->istWartend());
+        self::assertFalse($jobsuchender->ruht());
+        self::assertNull($jobsuchender->getZulassungsfrist());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15 09:00'), $jobsuchender->getZugelassenAm());
+    }
+
+    public function testEinZugelassenesKontoRuhtInDerLoeschfrist(): void
+    {
+        $jobsuchender = self::jobsuchender();
+        $jobsuchender->bestaetigen(new \DateTimeImmutable('2026-12-14 10:00'));
+        $jobsuchender->zulassen(new \DateTimeImmutable('2026-12-14 10:00'));
+
+        $jobsuchender->loeschungBeantragen(new \DateTimeImmutable('2026-12-15 10:00'));
+
+        self::assertTrue($jobsuchender->ruht());
+        self::assertFalse($jobsuchender->istWartend());
+    }
+
+    /**
+     * Jeder Admin gilt als zugelassen (#198), auch ohne „zugelassen am“, etwa nach einer Ernennung über die Datenbank.
+     */
+    public function testEinAdminGiltAuchOhneZulassungAlsZugelassen(): void
+    {
+        $admin = self::jobsuchender();
+        $admin->setIstAdmin(true);
+        $admin->bestaetigen(new \DateTimeImmutable('2026-12-14 10:00'));
+
+        self::assertNull($admin->getZugelassenAm());
+        self::assertTrue($admin->istZugelassen());
+        self::assertFalse($admin->istWartend());
+        self::assertFalse($admin->ruht());
+        self::assertNull($admin->getZulassungsfrist());
+    }
+
+    public function testDieErinnerungAnDieAdminsWirdJeKontoEinmalVermerkt(): void
+    {
+        $jobsuchender = self::jobsuchender();
+        self::assertNull($jobsuchender->getZulassungErinnertAm());
+
+        $jobsuchender->zulassungErinnert(new \DateTimeImmutable('2027-01-06 03:00'));
+        $jobsuchender->zulassungErinnert(new \DateTimeImmutable('2027-01-07 03:00'));
+
+        self::assertEquals(new \DateTimeImmutable('2027-01-06 03:00'), $jobsuchender->getZulassungErinnertAm());
+    }
 }

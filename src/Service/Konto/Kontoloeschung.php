@@ -242,49 +242,95 @@ final readonly class Kontoloeschung
     {
         $grenze = $this->clock->now()->modify(\sprintf('-%d days', Jobsuchender::LOESCHFRIST_TAGE));
 
-        $geloescht = $this->entityManager->wrapInTransaction(function () use ($grenze): int {
-            // Vor dem Löschen lesen: Mit dem Konto verschwinden seine Suchprofile (ON DELETE CASCADE).
-            $faellige = [];
-            $bleibende = [];
-            foreach ($this->suchprofile->alleMitJobsuchendem() as $suchprofil) {
-                $beantragt = $suchprofil->getJobsuchender()->getLoeschungBeantragtAm();
-                if (null !== $beantragt && $beantragt <= $grenze) {
-                    $faellige[] = $suchprofil;
-                } else {
-                    $bleibende[] = $suchprofil;
-                }
-            }
+        return \count($this->endgueltigLoeschen(
+            fn (): array => $this->jobsuchende->idsBeantragtBis($grenze),
+            fn (): array => $this->jobsuchende->loescheBeantragtBis($grenze),
+        ));
+    }
 
-            // Ebenfalls vorher: Mit dem Konto verschwindet die gemerkte Herkunft seiner Abfragen.
-            $herkunft = $this->herkunft->schluesselNachLoeschung(BaNormalisierung::QUELLE, $grenze);
+    /**
+     * Löscht wartende Konten sofort endgültig, ohne Löschfrist (abgelehnt oder nach Ablauf der Zulassungsfrist, #198),
+     * mit allem, was auch faelligeLoeschen() entfernt. Konten, die nicht mehr warten oder in der Löschfrist sind,
+     * bleiben.
+     *
+     * Leert den EntityManager, wenn etwas gelöscht wurde; vorher geladene Entitäten sind danach nicht mehr verwaltet.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<int> IDs der gelöschten Konten
+     */
+    public function wartendeLoeschen(array $ids): array
+    {
+        return $this->endgueltigLoeschen(
+            // Nur Konten, die wirklich noch warten: Die Freigaben eines Admins, der nicht wartet, enden nicht.
+            fn (): array => $this->jobsuchende->wartendeSperren($ids),
+            fn (array $wartende): array => $this->jobsuchende->loescheWartende($wartende),
+        );
+    }
+
+    /**
+     * Gemeinsamer Ablauf der endgültigen Löschung (siehe faelligeLoeschen()) in einer Transaktion.
+     *
+     * @param \Closure(): list<int>          $faellige welche Konten gelöscht werden sollen (für die KI-Freigaben ihrer Admins)
+     * @param \Closure(list<int>): list<int> $loeschen löscht die Konten (bekommt die von $faellige) und liefert die IDs
+     *                                                 der gelöschten
+     *
+     * @return list<int> IDs der gelöschten Konten
+     */
+    private function endgueltigLoeschen(\Closure $faellige, \Closure $loeschen): array
+    {
+        $geloeschteIds = $this->entityManager->wrapInTransaction(function () use ($faellige, $loeschen): array {
+            // Vor dem Löschen lesen: Mit dem Konto verschwinden seine Suchprofile und die gemerkte Herkunft seiner
+            // Abfragen (ON DELETE CASCADE).
+            $suchprofile = $this->suchprofile->alleMitJobsuchendem();
+            $herkunft = $this->herkunft->schluesselJeKonto(BaNormalisierung::QUELLE);
 
             // Ebenfalls vorher: Die Freigaben fälliger Admins enden mit Mail, statt nur ihren Admin zu verlieren.
-            $faelligeIds = $this->jobsuchende->idsBeantragtBis($grenze);
+            $faelligeIds = $faellige();
             $this->kiFreigaben->beiLoeschungDerAdmins($faelligeIds, $faelligeIds);
             $this->entityManager->flush();
 
-            $geloeschteIds = $this->jobsuchende->loescheBeantragtBis($grenze);
+            $geloeschteIds = $loeschen($faelligeIds);
             if ([] === $geloeschteIds) {
-                return 0;
+                return [];
             }
             $this->sessions->loeschen($geloeschteIds);
 
+            $faelligeProfile = [];
+            $bleibendeProfile = [];
+            foreach ($suchprofile as $suchprofil) {
+                if (\in_array($suchprofil->getJobsuchender()->getId(), $geloeschteIds, true)) {
+                    $faelligeProfile[] = $suchprofil;
+                } else {
+                    $bleibendeProfile[] = $suchprofil;
+                }
+            }
+            $herkunftFaellig = [];
+            $herkunftBleibend = [];
+            foreach ($herkunft as $eintrag) {
+                if (\in_array($eintrag['jobsuchenderId'], $geloeschteIds, true)) {
+                    $herkunftFaellig[] = $eintrag['schluessel'];
+                } else {
+                    $herkunftBleibend[] = $eintrag['schluessel'];
+                }
+            }
+
             $nurDerGeloeschten = array_values(array_diff(
-                array_unique([...BaAbfragen::schluesselAuchInaktiver($faellige), ...$herkunft['faellig']]),
-                BaAbfragen::schluesselAuchInaktiver($bleibende),
-                $herkunft['bleibend'],
+                array_unique([...BaAbfragen::schluesselAuchInaktiver($faelligeProfile), ...$herkunftFaellig]),
+                BaAbfragen::schluesselAuchInaktiver($bleibendeProfile),
+                $herkunftBleibend,
             ));
             $this->quellenLaeufe->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);
             $this->abfrageAnzeigen->loescheDerAbfragen(BaNormalisierung::QUELLE, $nurDerGeloeschten);
 
-            return \count($geloeschteIds);
+            return $geloeschteIds;
         });
 
-        if ($geloescht > 0) {
+        if ([] !== $geloeschteIds) {
             $this->entityManager->clear();
         }
 
-        return $geloescht;
+        return $geloeschteIds;
     }
 
     private function giltNoch(KontoLink $link): bool

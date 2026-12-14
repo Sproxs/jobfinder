@@ -193,6 +193,21 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Zulassung neuer Konten (#198): Der Betreiber sieht die Adresse neuer Konten und entscheidet; abgelehnte und
+     * nicht zugelassene Konten werden gelöscht.
+     */
+    public function testNenntDieZulassungNeuerKonten(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $zulassung = $this->client->getCrawler()->filter('#zulassung')->text();
+        foreach (['Neue Konten muss der Betreiber derzeit zulassen', 'sieht er nach der Bestätigung deiner E-Mail-Adresse die Adresse', 'entscheidet, ob er dein Konto zulässt', 'Lehnt er ab oder lässt er dein Konto innerhalb von 30 Tagen nach der Bestätigung nicht zu, wird es sofort endgültig gelöscht'] as $angabe) {
+            self::assertStringContainsString($angabe, $zulassung);
+        }
+        self::assertStringContainsString('Ein Konto, das 30 Tage nach der Bestätigung der E-Mail-Adresse noch nicht zugelassen ist, ebenso.', $this->seitentext());
+    }
+
+    /**
      * Anfrage der KI-Freigabe (#197, Entscheidung des PO vom 14.12.2026): Die Kontenliste nennt, wann angefragt und
      * wann abgelehnt wurde, und wie lange beides gespeichert bleibt.
      */

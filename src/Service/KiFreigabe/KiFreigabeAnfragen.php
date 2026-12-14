@@ -33,8 +33,8 @@ final readonly class KiFreigabeAnfragen
     }
 
     /**
-     * Was der Jobsuchende zur Anfrage sieht; null, wenn sie für ihn nicht in Frage kommt (gültiger eigener Key oder
-     * eine KI-Freigabe, auch eine, die auf seine Zustimmung wartet oder ruht).
+     * Was der Jobsuchende zur Anfrage sieht; null, wenn sie für ihn nicht in Frage kommt (gültiger eigener Key, eine
+     * KI-Freigabe, auch eine, die auf seine Zustimmung wartet oder ruht, oder ein wartendes Konto, #198).
      */
     public function stand(Jobsuchender $jobsuchender): ?KiFreigabeAnfrageStand
     {
@@ -122,6 +122,10 @@ final readonly class KiFreigabeAnfragen
 
     private function kommtInFrage(Jobsuchender $jobsuchender): bool
     {
+        // Ein wartendes Konto fragt erst nach der Zulassung an; die Kontenliste zeigt es bis dahin nicht (#198).
+        if ($jobsuchender->istWartend()) {
+            return false;
+        }
         if ($this->zugang->zustand($jobsuchender)->istBereit()) {
             return false;
         }

@@ -285,6 +285,23 @@ final class KiFreigabenTest extends KernelTestCase
         self::assertSame(KiFreigabeSchaltung::ERTEILT, $this->kiFreigaben()->schalten($zweiter, $anna, true, 10)->art);
     }
 
+    /**
+     * wartendeLoeschen() (#198) beendet nur die Freigaben von Konten, die es wirklich löscht: Für einen Admin, der
+     * nicht wartet, bleibt alles, wie es ist, und niemand bekommt eine Mail.
+     */
+    public function testWartendeLoeschenLaesstDieFreigabenEinesNichtWartendenAdminsStehen(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        $mailsVorher = \count(self::getMailerMessages());
+
+        self::assertSame([], $this->loeschung()->wartendeLoeschen([(int) $this->admin->getId(), (int) $this->jobsuchender->getId()]));
+
+        self::getContainer()->get(EntityManagerInterface::class)->clear();
+        self::assertFalse($this->freigabe()->istBeendet());
+        self::assertNotNull($this->freigabe()->getAdmin());
+        self::assertCount($mailsVorher, self::getMailerMessages());
+    }
+
     public function testDieEndgueltigeLoeschungDesJobsuchendenEntferntSeineFreigabe(): void
     {
         $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);

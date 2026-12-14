@@ -12,6 +12,7 @@ use App\Repository\KontoLinkRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
@@ -30,10 +31,16 @@ final readonly class Bestaetigung
 {
     public const int GUELTIG_STUNDEN = 48;
 
+    /**
+     * @param \Closure(): Zulassung $zulassung erst beim Einlösen geladen: Die Anmeldung braucht diesen Service
+     *                                         (UnbestaetigtesKontoListener), die Zulassung samt Mailversand nicht
+     */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private KontoLinkRepository $links,
         private Bestaetigungsmail $mail,
+        #[AutowireServiceClosure(Zulassung::class)]
+        private \Closure $zulassung,
         private MessageBusInterface $bus,
         private PasswordHasherFactoryInterface $hasherFactory,
         private ClockInterface $clock,
@@ -134,7 +141,8 @@ final readonly class Bestaetigung
 
     /**
      * Löst das Token aus einem Bestätigungslink ein: Das Konto ist danach bestätigt, und es gilt das Passwort der
-     * Registrierung, zu der der Link gehört.
+     * Registrierung, zu der der Link gehört. Mit Pflicht zur Zulassung wartet es danach auf einen Admin, sonst ist es
+     * zugelassen (Zulassung::nachBestaetigung).
      *
      * @return bool false, wenn es den Link nicht gibt, er abgelaufen, schon eingelöst oder durch einen neueren
      *              ersetzt ist
@@ -160,6 +168,8 @@ final readonly class Bestaetigung
             $jobsuchender->setPasswort($passwortHash);
             $jobsuchender->bestaetigen($jetzt);
             $link->einloesen($jetzt);
+            // Je nach Admin-Schalter zugelassen oder wartend (#198)
+            ($this->zulassung)()->nachBestaetigung($jobsuchender);
 
             return true;
         });

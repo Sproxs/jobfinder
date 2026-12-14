@@ -400,6 +400,37 @@ final class KontoloeschungTest extends KernelTestCase
     }
 
     /**
+     * Ein wartendes Konto, das abgelehnt wird oder dessen Zulassungsfrist abläuft (#198), verschwindet sofort mit
+     * denselben Suchdaten wie nach der Löschfrist; ein zugelassenes Konto löscht wartendeLoeschen() nicht.
+     */
+    public function testWartendeLoeschenEntferntDieSuchdatenDesKontosSofort(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->wohnortSetzen($anna, 'Köln', 50.94, 6.96);
+        $this->wohnortSetzen($bert, 'Köln', 50.94, 6.96);
+        $this->suchprofilAnlegen($anna, 'Heute', ['PHP']);
+        $this->suchprofilAnlegen($bert, 'Inaktiv', ['Go'], aktiv: false);
+        $anzeige = $this->baAnzeigeAnlegen();
+        $php = new BaAbfrage('PHP', 'Köln', 30, false);
+        $go = new BaAbfrage('Go', 'Köln', 30, false);
+        foreach ([$php, $go] as $abfrage) {
+            $this->suchdatenAnlegen($abfrage, $anzeige);
+        }
+        $this->em()->flush();
+
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true, zugelassen: false);
+        self::assertSame([], $this->loeschung()->wartendeLoeschen([(int) $bert->getId()]), 'zugelassene Konten bleiben');
+        self::assertSame([], $this->loeschung()->wartendeLoeschen([(int) $admin->getId()]), 'ein Admin gilt als zugelassen');
+        self::assertNotNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('admin@example.org'));
+        self::assertSame([(int) $anna->getId()], $this->loeschung()->wartendeLoeschen([(int) $anna->getId()]));
+
+        self::assertNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('anna@example.org'));
+        self::assertSame([$go->schluessel()], $this->schluesselDerLaeufe());
+        self::assertSame([$go->schluessel()], $this->schluesselDerZuordnungen());
+    }
+
+    /**
      * Einträge aus früheren Suchprofilen des Kontos (geändert, gelöscht, nach geändertem Wohnort) verschwinden mit
      * ihm (#182): Jeder BA-Lauf merkt sich, aus den Suchprofilen welcher Konten seine Abfragen stammen
      * (AbfrageHerkunft).

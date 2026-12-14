@@ -264,6 +264,18 @@
                 <input type="hidden" name="offen" value="{{ registrierung_offen ? '0' : '1' }}">
                 <button type="submit">{{ registrierung_offen ? 'Registrierung schließen' : 'Registrierung öffnen' }}</button>
             </form>
+            {# Zulassung neuer Konten (#198, ADR 0009) #}
+            <p id="zulassung">
+                Neue Konten müssen zugelassen werden: <strong>{{ zulassung_pflicht ? 'an' : 'aus' }}</strong>.
+                {{ zulassung_pflicht
+                    ? 'Nach dem Bestätigen der E-Mail wartet ein Konto, bis ein Admin es auf der Seite „Konten“ zulässt.'
+                    : 'Ein Konto ist mit dem Bestätigen der E-Mail zugelassen.' }}
+            </p>
+            <form method="post" action="{{ path('einstellungen_zulassung') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('zulassung-schalten') }}">
+                <input type="hidden" name="an" value="{{ zulassung_pflicht ? '0' : '1' }}">
+                <button type="submit">{{ zulassung_pflicht ? 'Zulassung ausschalten' : 'Zulassung einschalten' }}</button>
+            </form>
         </section>
     {% endif %}
 {% endblock %}

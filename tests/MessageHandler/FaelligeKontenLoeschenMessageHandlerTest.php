@@ -28,6 +28,7 @@ final class FaelligeKontenLoeschenMessageHandlerTest extends KernelTestCase
         $jobsuchender = new Jobsuchender($email, new \DateTimeImmutable('2026-11-01 10:00:00'));
         $jobsuchender->setPasswort('hash');
         $jobsuchender->bestaetigen(new \DateTimeImmutable('2026-11-01 10:05:00'));
+        $jobsuchender->zulassen(new \DateTimeImmutable('2026-11-01 10:05:00'));
         if (null !== $loeschungBeantragtAm) {
             $jobsuchender->loeschungBeantragen(new \DateTimeImmutable($loeschungBeantragtAm));
         }

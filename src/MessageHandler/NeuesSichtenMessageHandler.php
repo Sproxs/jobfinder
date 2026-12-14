@@ -40,6 +40,12 @@ final readonly class NeuesSichtenMessageHandler
             return;
         }
 
+        if ($jobsuchender->istWartend()) {
+            $this->logger->info('Neues Sichten übersprungen: Das Konto von Jobsuchendem {id} wartet auf die Zulassung.', ['id' => $nachricht->jobsuchenderId]);
+
+            return;
+        }
+
         $bilanz = $this->sichten->alleSichten($jobsuchender);
 
         $this->logger->info('Neu gesichtet für Jobsuchenden {id}: {sichtungen} Sichtungen, {neueTreffer} neue Treffer, {zurueckgefallen} zurückgefallen.', [

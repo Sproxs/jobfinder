@@ -149,7 +149,7 @@ final readonly class Llm
     }
 
     /**
-     * @throws LlmFehler            ohne gültigen API-Key oder in der Löschfrist (Grund „nicht eingerichtet“, kein Call) oder wenn keine
+     * @throws LlmFehler            ohne gültigen API-Key, in der Löschfrist oder für ein wartendes Konto (Grund „nicht eingerichtet“, kein Call) oder wenn keine
      *                              brauchbare Antwort kam
      * @throws TageslimitErreicht   wenn heute schon so viele Calls stattfanden, wie das Tageslimit des Jobsuchenden
      *                              erlaubt; es findet kein Call statt
@@ -161,6 +161,9 @@ final readonly class Llm
         $jobsuchender = $anfrage->jobsuchender;
         if ($jobsuchender->istInLoeschfrist()) {
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'Konto in der Löschfrist: Für dieses Konto finden keine LLM-Calls statt.');
+        }
+        if ($jobsuchender->istWartend()) {
+            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'Konto wartet auf die Zulassung: Für dieses Konto finden noch keine LLM-Calls statt.');
         }
         $weg = $this->zustand($jobsuchender);
         $keyInhaber = $weg->keyInhaber;

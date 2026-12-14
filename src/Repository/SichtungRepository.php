@@ -201,6 +201,7 @@ class SichtungRepository extends ServiceEntityRepository
             ->leftJoin(KiFreigabe::class, 'f', 'WITH', 'f.jobsuchender = j AND f.beendetAm IS NULL AND f.zugestimmtAm IS NOT NULL')
             ->leftJoin('f.admin', 'a')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->andWhere(
                 '(j.apiKeyVerschluesselt IS NOT NULL AND j.apiKeyUngueltigSeit IS NULL'
                 .' AND si.trefferSeit > j.apiKeyHinterlegtAm'

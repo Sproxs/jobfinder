@@ -39,6 +39,7 @@
                     konto_loeschen_beantragen: 'einstellungen',
                     status: 'status',
                     konten: 'konten',
+                    konten_ablehnen: 'konten',
                 }[app.current_route ?? ''] ?? null %}
                 <nav class="navigation">
                     {% for route, text in {
@@ -54,9 +55,9 @@
                     {# Statusseite und Kontenliste sehen nur Admins (ADR 0007, E4; #195) #}
                     {% if is_granted('ROLE_ADMIN') %}
                         <a href="{{ path('status') }}"{% if aktueller_punkt == 'status' %} aria-current="page"{% endif %}>Status</a>
-                        {# Zahl der offenen Anfragen der KI-Freigabe (#197) #}
-                        {% set offene_anfragen = ki_freigabe_anfragen_offen() %}
-                        <a href="{{ path('konten') }}" class="konten-link"{% if aktueller_punkt == 'konten' %} aria-current="page"{% endif %}>Konten{% if offene_anfragen > 0 %} <span class="etikett warnung offene-anfragen" title="Offene Anfragen der KI-Freigabe">{{ offene_anfragen }}</span>{% endif %}</a>
+                        {# Zahl wartender Konten (#198) und offener Anfragen der KI-Freigabe (#197), zusammengezählt #}
+                        {% set offene_anfragen = wartende_konten_zahl() + ki_freigabe_anfragen_offen() %}
+                        <a href="{{ path('konten') }}" class="konten-link"{% if aktueller_punkt == 'konten' %} aria-current="page"{% endif %}>Konten{% if offene_anfragen > 0 %} <span class="etikett warnung offene-anfragen" title="Wartende Konten und offene Anfragen der KI-Freigabe">{{ offene_anfragen }}</span>{% endif %}</a>
                     {% endif %}
                     <span class="nutzer">{{ app.user.userIdentifier }}</span>
                     <form method="post" action="{{ path('abmelden') }}">
@@ -68,6 +69,10 @@
         </header>
 
         <main class="{% block inhalt_klasse %}inhalt{% endblock %}">
+            {# Wartendes Konto (#198): Hinweis auf jeder Seite #}
+            {% if app.user and app.user.istWartend() %}
+                <p class="hinweis warnung" id="zulassung-wartet" role="status">Dein Konto wartet auf die Zulassung durch den Admin. Bis dahin werden keine Stellen gesucht und bewertet.</p>
+            {% endif %}
             {% for nachricht in app.flashes('erfolg') %}
                 <p class="hinweis erfolg" role="status">{{ nachricht }}</p>
             {% endfor %}

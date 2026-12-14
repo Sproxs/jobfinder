@@ -13,6 +13,7 @@ use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\KiFreigabe\KiFreigabeSchaltung;
 use App\Service\Konto\KontenlisteAbfrage;
+use App\Service\Konto\Zulassung;
 use App\Service\Status\LlmVerbrauchsabfrage;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,7 +24,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Kontenliste, nur für Admins wie die Statusseite (#195, Konzept § 4.7, ADR 0007 E4): bestätigte Konten außerhalb der
+ * Kontenliste, nur für Admins wie die Statusseite (#195, Konzept § 4.7, ADR 0007 E4): zugelassene Konten außerhalb der
  * Löschfrist mit Zustand des API-Keys, LLM-Calls und „zuletzt aktiv“. Dazu je Konto der Schalter „KI-Freigabe“ mit
  * Tageslimit (#196, ADR 0008): POST mit CSRF-Token (ungültig → 403). Für das eigene Konto gibt es keinen Schalter, und
  * ein Admin ändert nur seine eigenen Freigaben. Offene Anfragen der KI-Freigabe stehen oben (#197); ein Admin gibt
@@ -39,6 +40,7 @@ final class KontenController extends AbstractController
         private readonly KontenlisteAbfrage $kontenliste,
         private readonly KiFreigaben $kiFreigaben,
         private readonly JobsuchenderRepository $jobsuchende,
+        private readonly Zulassung $zulassung,
         private readonly KiFreigabeAnfragen $anfragen,
     ) {
     }
@@ -48,6 +50,8 @@ final class KontenController extends AbstractController
     {
         return $this->render('konten/liste.html.twig', [
             'konten' => $this->kontenliste->abfragen($admin),
+            'wartende' => $this->jobsuchende->wartende(),
+            'zulassungsfrist_tage' => Jobsuchender::ZULASSUNGSFRIST_TAGE,
             'llm_tage' => LlmVerbrauchsabfrage::TAGE,
             'standard_tageslimit' => $this->kiFreigaben->standardTageslimit(),
         ]);
@@ -98,6 +102,58 @@ final class KontenController extends AbstractController
     }
 
     /**
+     * „Zulassen“ (#198): setzt „zugelassen am“, schickt dem Jobsuchenden eine Mail und holt das Sichten nach.
+     */
+    #[Route('/konten/{id}/zulassen', name: 'konten_zulassen', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function zulassen(int $id, Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('konto-zulassen-'.$id, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+        $ergebnis = $this->zulassung->zulassen($id);
+        if (null === $ergebnis) {
+            throw $this->createNotFoundException('Dieses Konto wartet nicht auf die Zulassung.');
+        }
+
+        $this->addFlash('erfolg', \sprintf('%s ist zugelassen.', $ergebnis->email).($ergebnis->mailVerschickt
+            ? ' Der Jobsuchende bekommt eine Mail.'
+            : ' Der Mailversand ist nicht eingerichtet, deshalb ging keine Mail an den Jobsuchenden raus.'));
+
+        return $this->redirectToRoute('konten', ['_fragment' => 'warten-auf-zulassung'], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * „Ablehnen“ (#198): Die Rückfrage ist eine eigene Seite; erst ihr Knopf (POST mit CSRF) löscht das wartende Konto
+     * sofort endgültig, ohne Löschfrist, und schickt dem Jobsuchenden eine kurze Mail.
+     */
+    #[Route('/konten/{id}/ablehnen', name: 'konten_ablehnen', requirements: ['id' => Requirement::DIGITS], methods: ['GET', 'POST'])]
+    public function ablehnen(int $id, Request $request): Response
+    {
+        if ($request->isMethod('GET')) {
+            $konto = $this->jobsuchende->find($id);
+            if (null === $konto || !$konto->istWartend() || $konto->istInLoeschfrist()) {
+                throw $this->createNotFoundException('Dieses Konto wartet nicht auf die Zulassung.');
+            }
+
+            return $this->render('konten/ablehnen.html.twig', ['konto' => $konto]);
+        }
+
+        if (!$this->isCsrfTokenValid('konto-ablehnen-'.$id, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+        $ergebnis = $this->zulassung->ablehnen($id);
+        if (null === $ergebnis) {
+            throw $this->createNotFoundException('Dieses Konto wartet nicht auf die Zulassung.');
+        }
+
+        $this->addFlash('erfolg', \sprintf('%s ist abgelehnt und endgültig gelöscht.', $ergebnis->email).($ergebnis->mailVerschickt
+            ? ' Der Jobsuchende bekommt eine kurze Mail.'
+            : ' Der Mailversand ist nicht eingerichtet, deshalb ging keine Mail an den Jobsuchenden raus.'));
+
+        return $this->redirectToRoute('konten', ['_fragment' => 'warten-auf-zulassung'], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
      * Lehnt die offene Anfrage der KI-Freigabe ab (#197), ohne Mail. Danach kann der Jobsuchende frühestens nach
      * 30 Tagen erneut anfragen.
      */
@@ -119,12 +175,12 @@ final class KontenController extends AbstractController
     }
 
     /**
-     * Das Konto, an dem ein Admin schaltet: bestätigt, außerhalb der Löschfrist und nicht sein eigenes.
+     * Das Konto, an dem ein Admin schaltet: zugelassen (#198), außerhalb der Löschfrist und nicht sein eigenes.
      */
     private function konto(int $id, Jobsuchender $admin): Jobsuchender
     {
         $jobsuchender = $this->jobsuchende->find($id);
-        if (null === $jobsuchender || !$jobsuchender->istBestaetigt() || $jobsuchender->istInLoeschfrist()) {
+        if (null === $jobsuchender || !$jobsuchender->istZugelassen() || $jobsuchender->istInLoeschfrist()) {
             throw $this->createNotFoundException('Dieses Konto gibt es nicht.');
         }
         if ($jobsuchender->getId() === $admin->getId()) {
