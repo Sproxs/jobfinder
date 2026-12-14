@@ -44,6 +44,31 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
     }
 
     /**
+     * Zahl der Calls ab $seit je Jobsuchendem, alle Zwecke (Kontenliste des Admins, #195). Jobsuchende ohne Call
+     * fehlen.
+     *
+     * @return array<int, int> ID des Jobsuchenden → Calls
+     */
+    public function anzahlJeJobsuchendemSeit(\DateTimeImmutable $seit): array
+    {
+        /** @var list<array{id: int|string, calls: int|string}> $zeilen */
+        $zeilen = $this->createQueryBuilder('v')
+            ->select('IDENTITY(v.jobsuchender) AS id', 'COUNT(v.id) AS calls')
+            ->where('v.am >= :seit')
+            ->setParameter('seit', $seit)
+            ->groupBy('v.jobsuchender')
+            ->getQuery()
+            ->getArrayResult();
+
+        $anzahl = [];
+        foreach ($zeilen as $zeile) {
+            $anzahl[(int) $zeile['id']] = (int) $zeile['calls'];
+        }
+
+        return $anzahl;
+    }
+
+    /**
      * Calls und Tokens ab $seit je Zweck und Modell, so wie das Modell an jedem Call protokolliert ist: ohne
      * $jobsuchender die Summen aller Jobsuchenden (Statusseite), sonst nur die dieses Jobsuchenden (Übersicht zum
      * eigenen Konto, ADR 0007, E4).

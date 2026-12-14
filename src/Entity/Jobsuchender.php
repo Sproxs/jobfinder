@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\JobsuchenderRepository;
+use App\Service\Llm\Kalendertag;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -86,6 +87,13 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     /** Eigenes Tageslimit für LLM-Calls (K3); null = Standard LLM_TAGESLIMIT, 0 = keine Calls */
     #[ORM\Column(nullable: true)]
     private ?int $tageslimit = null;
+
+    /**
+     * Kalendertag (Europe/Berlin) der letzten angemeldeten Anfrage, für die Kontenliste des Admins (#195);
+     * null = unbekannt (Konten von vor #195, bis sie aktiv werden).
+     */
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $zuletztAktiv = null;
 
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
@@ -277,6 +285,36 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
             throw new \InvalidArgumentException('Das Tageslimit ist eine ganze Zahl ab 0.');
         }
         $this->tageslimit = $tageslimit;
+    }
+
+    public function getZuletztAktiv(): ?\DateTimeImmutable
+    {
+        return $this->zuletztAktiv;
+    }
+
+    /**
+     * Vermerkt den Kalendertag von $jetzt in Europe/Berlin als „zuletzt aktiv“.
+     *
+     * @return bool false, wenn derselbe Tag schon vermerkt war; dann ändert sich nichts
+     */
+    public function alsAktivVermerken(\DateTimeImmutable $jetzt): bool
+    {
+        $heute = self::kalendertag($jetzt);
+        if ($this->zuletztAktiv?->format('Y-m-d') === $heute->format('Y-m-d')) {
+            return false;
+        }
+        $this->zuletztAktiv = $heute;
+
+        return true;
+    }
+
+    /**
+     * Der Kalendertag von $jetzt in Europe/Berlin, als Datum um 00:00 in der Zeitzone von PHP (wie Doctrine ein
+     * DATE liest).
+     */
+    public static function kalendertag(\DateTimeImmutable $jetzt): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($jetzt->setTimezone(new \DateTimeZone(Kalendertag::ZEITZONE))->format('Y-m-d'));
     }
 
     /**

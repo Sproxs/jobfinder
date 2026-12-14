@@ -1,0 +1,43 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Konten – Jobfinder{% endblock %}
+
+{% block inhalt_klasse %}inhalt breit{% endblock %}
+
+{% block body %}
+    <h1>Konten</h1>
+
+    <p class="gedaempft">Alle bestätigten Konten außerhalb der Löschfrist. Unbestätigte Konten und Konten, deren Löschung beantragt ist, fehlen.</p>
+
+    <section class="karte">
+        <div class="tabelle-rahmen">
+            <table class="tabelle schmal-gestapelt" id="konten">
+                <thead>
+                    <tr>
+                        <th>E-Mail</th>
+                        <th>Registriert am</th>
+                        <th>Zuletzt aktiv</th>
+                        <th>Admin</th>
+                        <th>API-Key</th>
+                        <th class="zahlspalte">LLM-Calls heute</th>
+                        <th class="zahlspalte">LLM-Calls {{ llm_tage }} Tage</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for konto in konten %}
+                        <tr data-email="{{ konto.email }}">
+                            <td class="email" data-spalte="E-Mail">{{ konto.email }}</td>
+                            <td class="zeit registriert" data-spalte="Registriert am">{{ konto.registriertAm|date('d.m.Y') }}</td>
+                            <td class="zeit zuletzt-aktiv" data-spalte="Zuletzt aktiv">{{ konto.zuletztAktiv ? konto.zuletztAktiv|date('d.m.Y') : 'unbekannt' }}</td>
+                            <td class="admin" data-spalte="Admin">{{ konto.istAdmin ? 'ja' : 'nein' }}</td>
+                            <td class="api-key" data-spalte="API-Key">{{ konto.apiKey.bezeichnung() }}</td>
+                            <td class="zahlspalte calls-heute" data-spalte="LLM-Calls heute">{{ konto.callsHeute }}</td>
+                            <td class="zahlspalte calls-30-tage" data-spalte="LLM-Calls {{ llm_tage }} Tage">{{ konto.callsDreissigTage }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="gedaempft">„Zuletzt aktiv“ ist der letzte Tag mit einer angemeldeten Anfrage (Europe/Berlin); „unbekannt“ heißt: seit Einführung der Kontenliste noch nicht aktiv. LLM-Calls zählen alle Zwecke, „heute“ ist der Kalendertag in Europe/Berlin, „{{ llm_tage }} Tage“ heute und die {{ llm_tage - 1 }} Tage davor. Der API-Key selbst erscheint nie.</p>
+    </section>
+{% endblock %}

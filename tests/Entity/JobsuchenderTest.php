@@ -111,4 +111,27 @@ final class JobsuchenderTest extends TestCase
         self::assertFalse($jobsuchender->istInLoeschfrist());
         self::assertNull($jobsuchender->getLoeschtermin());
     }
+
+    public function testZuletztAktivIstTagesgenauInEuropeBerlin(): void
+    {
+        self::assertNull(self::jobsuchender()->getZuletztAktiv());
+        $jobsuchender = self::jobsuchender();
+
+        // 23:30 UTC am 14.12. ist in Berlin schon der 15.12.
+        self::assertTrue($jobsuchender->alsAktivVermerken(new \DateTimeImmutable('2026-12-14 23:30:00', new \DateTimeZone('UTC'))));
+
+        self::assertSame('2026-12-15', $jobsuchender->getZuletztAktiv()?->format('Y-m-d'));
+    }
+
+    public function testZuletztAktivAendertSichNurEinmalProTag(): void
+    {
+        $jobsuchender = self::jobsuchender();
+        $berlin = new \DateTimeZone('Europe/Berlin');
+
+        self::assertTrue($jobsuchender->alsAktivVermerken(new \DateTimeImmutable('2026-12-14 08:00', $berlin)));
+        self::assertFalse($jobsuchender->alsAktivVermerken(new \DateTimeImmutable('2026-12-14 23:59', $berlin)));
+        self::assertTrue($jobsuchender->alsAktivVermerken(new \DateTimeImmutable('2026-12-15 00:00', $berlin)));
+
+        self::assertSame('2026-12-15', $jobsuchender->getZuletztAktiv()?->format('Y-m-d'));
+    }
 }
