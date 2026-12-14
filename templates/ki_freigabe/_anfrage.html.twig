@@ -36,7 +36,6 @@
                     <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-anfragen') }}">
                     <input type="hidden" name="ziel" value="{{ ziel }}">
                     {% if treffer %}<input type="hidden" name="treffer" value="{{ treffer }}">{% endif %}
-                {% if treffer %}<input type="hidden" name="treffer" value="{{ treffer }}">{% endif %}
                     <button type="submit">KI-Freigabe anfragen</button>
                 </form>
             {% endif %}

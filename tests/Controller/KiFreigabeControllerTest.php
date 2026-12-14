@@ -542,6 +542,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('#bewertung-aus .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic');
         $knopf = $crawler->filter('#bewertung-aus form[action="/einstellungen/ki-freigabe/anfragen"] button');
         self::assertSame('KI-Freigabe anfragen', trim($knopf->text()));
+        self::assertCount(1, $crawler->filter('#bewertung-aus form[action="/einstellungen/ki-freigabe/anfragen"] input[name="treffer"]'), 'das Feld treffer genau einmal');
 
         $this->client->submit($knopf->form());
 
