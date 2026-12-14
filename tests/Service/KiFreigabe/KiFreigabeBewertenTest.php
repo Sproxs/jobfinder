@@ -112,6 +112,44 @@ final class KiFreigabeBewertenTest extends KernelTestCase
         self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewertete(), 'zwei Calls, dann ist das Tageslimit der Freigabe erreicht');
     }
 
+    /**
+     * Lässt sich der eigene Key nicht entschlüsseln, läuft der Call über die Freigabe (LlmWegwahl). Dann gelten auch
+     * fürs Nachholen deren Grenze („zugestimmt am“) und deren Tageslimit, nicht „hinterlegt am“ und das eigene Limit.
+     */
+    public function testMitNichtEntschluesselbaremEigenemKeyHoltDasNachholenUeberDieFreigabeNach(): void
+    {
+        // Hinterlegt nach der Zustimmung; das eigene Tageslimit würde nur einen Call erlauben
+        $this->apiKeyNichtEntschluesselbar($this->anna, '2026-12-08 10:00:00');
+        $this->jobsuchenderAendern($this->anna, static fn (Jobsuchender $j) => $j->setTageslimit(1));
+        $this->trefferAnlegen('Vor der Zustimmung', '2026-12-04 10:00:00');
+        $erster = $this->trefferAnlegen('Nach der Zustimmung, vor dem Hinterlegen 1', '2026-12-06 10:00:00');
+        $zweiter = $this->trefferAnlegen('Nach der Zustimmung, vor dem Hinterlegen 2', '2026-12-07 10:00:00');
+        $dritter = $this->trefferAnlegen('Nach dem Hinterlegen', '2026-12-09 10:00:00');
+
+        $this->nachholen();
+
+        self::assertSame([self::KEY_ADMIN, self::KEY_ADMIN, self::KEY_ADMIN], $this->anbieter->apiKeys);
+        self::assertSame([$erster->getId(), $zweiter->getId(), $dritter->getId()], $this->bewertete());
+    }
+
+    /**
+     * Gegenprobe: Mit gültigem eigenem Key gelten weiter „hinterlegt am“ und das eigene Tageslimit, auch wenn eine
+     * Freigabe aktiv ist; Treffer zwischen Zustimmung und Hinterlegen bleiben dem Bewerten von Hand.
+     */
+    public function testMitGueltigemEigenemKeyHoltDasNachholenNurNachDessenGrenzeUndLimitNach(): void
+    {
+        $this->apiKeyHinterlegen($this->anna, self::TEST_API_KEY, '2026-12-08 10:00:00');
+        $this->jobsuchenderAendern($this->anna, static fn (Jobsuchender $j) => $j->setTageslimit(1));
+        $this->trefferAnlegen('Nach der Zustimmung, vor dem Hinterlegen', '2026-12-06 10:00:00');
+        $erster = $this->trefferAnlegen('Nach dem Hinterlegen 1', '2026-12-09 10:00:00');
+        $this->trefferAnlegen('Nach dem Hinterlegen 2', '2026-12-09 11:00:00');
+
+        $this->nachholen();
+
+        self::assertSame([self::TEST_API_KEY], $this->anbieter->apiKeys, 'eigenes Tageslimit 1');
+        self::assertSame([$erster->getId()], $this->bewertete());
+    }
+
     public function testRuhtDieFreigabeHoltDasNachholenNichtsNach(): void
     {
         $this->apiKeyAlsUngueltigMarkieren($this->admin, new \DateTimeImmutable('2026-12-09 10:00:00'));

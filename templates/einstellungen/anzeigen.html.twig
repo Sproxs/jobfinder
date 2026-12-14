@@ -157,7 +157,9 @@
             {% if not konto.weg.istBereit() %}
                 <p class="hinweis nicht-eingerichtet">LLM nicht eingerichtet: {{ konto.weg.hinweis() }} Für dich finden keine Calls statt, deine Treffer bleiben unbewertet.</p>
             {% endif %}
-            {% if not konto.weg.istUeberFreigabe() %}
+            {% if konto.weg.istUeberFreigabe() %}
+                <p class="limit">Heute {{ konto.callsHeute }} Calls insgesamt, davon {{ konto.callsUeberAdminHeute }} über den Betreiber (Kalendertag in Europe/Berlin, alle Zwecke).</p>
+            {% else %}
                 <p class="limit">Heute {{ konto.callsHeute }} von {{ konto.tageslimit }} Calls (dein Tageslimit, Kalendertag in Europe/Berlin, alle Zwecke).</p>
             {% endif %}
             {% if konto.tageslimitErreicht() %}

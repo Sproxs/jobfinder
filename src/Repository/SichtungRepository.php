@@ -179,11 +179,14 @@ class SichtungRepository extends ServiceEntityRepository
      * solange dessen Tageslimit heute noch Calls zulässt:
      * - mit hinterlegtem, nicht als ungültig markiertem eigenem API-Key: Treffer nach dem Hinterlegen dieses Keys,
      *   Calls aller Keys gegen sein eigenes Tageslimit (sonst $standardTageslimit);
-     * - sonst mit zugestimmter, nicht beendeter KI-Freigabe, deren Admin außerhalb der Löschfrist einen hinterlegten,
+     * - mit zugestimmter, nicht beendeter KI-Freigabe, deren Admin außerhalb der Löschfrist einen hinterlegten,
      *   nicht als ungültig markierten Key hat (ADR 0008): Treffer nach der Zustimmung, Calls über Admin-Keys gegen das
      *   Tageslimit der Freigabe (oder den kleineren Wert des Jobsuchenden).
-     * Ob ein Key sich entschlüsseln lässt, prüft erst der Call. Treffer der übrigen werden übersprungen und halten
-     * das Nachholen nicht auf.
+     * Die beiden Fälle schließen sich hier bewusst nicht aus: Ob sich der eigene Key entschlüsseln lässt und damit
+     * vorgeht, kann SQL nicht prüfen. Die Abfrage liefert deshalb jeden Treffer, der auf einem der beiden Wege in
+     * Frage kommt; welcher Weg gilt, entscheidet der BewertungenNachholenMessageHandler über LlmWegwahl und
+     * überspringt Treffer vor dessen Grenze ohne Call (das Tageslimit des Wegs prüft der Call). Treffer der übrigen
+     * werden übersprungen und halten das Nachholen nicht auf.
      *
      * @param \DateTimeImmutable $tagesbeginn Beginn des Kalendertags, ab dem die Calls fürs Tageslimit zählen
      */
@@ -202,8 +205,7 @@ class SichtungRepository extends ServiceEntityRepository
                 '(j.apiKeyVerschluesselt IS NOT NULL AND j.apiKeyUngueltigSeit IS NULL'
                 .' AND si.trefferSeit > j.apiKeyHinterlegtAm'
                 .' AND (SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn) < COALESCE(j.tageslimit, :standardTageslimit))'
-                .' OR ((j.apiKeyVerschluesselt IS NULL OR j.apiKeyUngueltigSeit IS NOT NULL)'
-                .' AND a.apiKeyVerschluesselt IS NOT NULL AND a.apiKeyUngueltigSeit IS NULL AND a.loeschungBeantragtAm IS NULL'
+                .' OR (a.apiKeyVerschluesselt IS NOT NULL AND a.apiKeyUngueltigSeit IS NULL AND a.loeschungBeantragtAm IS NULL'
                 .' AND si.trefferSeit > f.zugestimmtAm'
                 .' AND (SELECT COUNT(va.id) FROM '.LlmVerbrauch::class.' va WHERE va.jobsuchender = j AND va.am >= :tagesbeginn AND va.keyHerkunft = :ueberAdmin)'
                 .' < (CASE WHEN f.tageslimitJobsuchender IS NOT NULL AND f.tageslimitJobsuchender < f.tageslimit THEN f.tageslimitJobsuchender ELSE f.tageslimit END))',

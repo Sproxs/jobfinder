@@ -12,6 +12,7 @@ use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Repository\KiFreigabeRepository;
 use App\Service\KiFreigabe\FremdeKiFreigabe;
+use App\Service\KiFreigabe\GleichzeitigeKiFreigabe;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\KiFreigabe\KiFreigabeSchaltung;
 use App\Service\Konto\Kontoloeschung;
@@ -112,7 +113,11 @@ final class KiFreigabenTest extends KernelTestCase
         self::assertCount(2, $mails);
         self::assertInstanceOf(Email::class, $mails[1]);
         self::assertStringContainsString('beendet', (string) $mails[1]->getSubject());
-        self::assertStringContainsString('eigenen Anthropic-API-Key', (string) $mails[1]->getTextBody());
+        $text = (string) $mails[1]->getTextBody();
+        self::assertStringContainsString('die KI-Bewertung über das Anthropic-Konto des Betreibers ist für dich beendet', $text);
+        self::assertStringContainsString('Über den Betreiber werden deine Treffer nicht mehr bewertet', $text, 'Bewertungen über den Betreiber enden');
+        self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key bewertet der Jobfinder weiter', $text, 'eigener Key möglich');
+        self::assertStringContainsString('/einstellungen#ki-freigabe', $text);
     }
 
     public function testOhneEingerichtetenMailversandWirdTrotzdemGeschaltetAberKeineMailVerschickt(): void
@@ -144,6 +149,35 @@ final class KiFreigabenTest extends KernelTestCase
 
         self::assertSame(50, $this->freigabe()->getTageslimit());
         self::assertFalse($this->freigabe()->istBeendet());
+    }
+
+    /**
+     * Schalten zwei Admins gleichzeitig ein, sehen beide noch keine Freigabe; der zweite stößt beim Speichern auf die
+     * des ersten (höchstens eine je Jobsuchendem). Simuliert mit einem Repository, das die Freigabe des ersten noch
+     * nicht sieht.
+     */
+    public function testSchaltenZweiAdminsGleichzeitigEinGewinntDerErsteOhneFehlerseite(): void
+    {
+        $zweiterAdmin = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
+        $this->kiFreigabeAnlegen($this->jobsuchender, $zweiterAdmin, tageslimit: 10, zugestimmtAm: null);
+        self::getContainer()->set(KiFreigabeRepository::class, new class(self::getContainer()->get('doctrine')) extends KiFreigabeRepository {
+            public function vonJobsuchendem(Jobsuchender $jobsuchender): ?KiFreigabe
+            {
+                return null;
+            }
+        });
+
+        try {
+            $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+            self::fail('GleichzeitigeKiFreigabe erwartet');
+        } catch (GleichzeitigeKiFreigabe $e) {
+            self::assertStringContainsString('anderer Admin', $e->getMessage());
+        }
+
+        self::assertCount(0, self::getMailerMessages(), 'keine Mail für die nicht gespeicherte Freigabe');
+        $zeilen = self::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->fetchAllAssociative('SELECT admin_id, tageslimit FROM ki_freigabe');
+        self::assertSame([['admin_id' => $zweiterAdmin->getId(), 'tageslimit' => 10]], $zeilen, 'die Freigabe des ersten bleibt');
     }
 
     public function testNachDemAusschaltenKannAuchEinAndererAdminNeuFreigeben(): void

@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Repository\JobsuchenderRepository;
 use App\Service\KiFreigabe\FremdeKiFreigabe;
+use App\Service\KiFreigabe\GleichzeitigeKiFreigabe;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\KiFreigabe\KiFreigabeSchaltung;
 use App\Service\Konto\KontenlisteAbfrage;
@@ -75,6 +76,10 @@ final class KontenController extends AbstractController
             $schaltung = $this->kiFreigaben->schalten($admin, $jobsuchender, $an, max(0, $tageslimit));
         } catch (FremdeKiFreigabe $fehler) {
             throw $this->createAccessDeniedException($fehler->getMessage());
+        } catch (GleichzeitigeKiFreigabe $fehler) {
+            $this->addFlash('fehler', $fehler->getMessage());
+
+            return $this->zurListe($id);
         }
 
         $email = $jobsuchender->getEmail();

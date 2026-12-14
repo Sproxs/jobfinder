@@ -67,11 +67,12 @@ final readonly class BewertungenNachholenMessageHandler
         \assert(null !== $sichtungId && null !== $trefferSeit);
         $kontext = ['sichtung' => $sichtungId, 'jobsuchender' => $sichtung->getJobsuchender()->getId()];
 
-        // Die Abfrage prüft nicht, ob sich der eigene Key entschlüsseln lässt; ohne ihn läuft der Call womöglich über
-        // die KI-Freigabe, und dann zählen nur Treffer nach der Zustimmung (K7 analog).
+        // Die Abfrage liefert Treffer, die auf dem eigenen Key oder auf der KI-Freigabe in Frage kommen, weil SQL nicht
+        // prüfen kann, ob sich der eigene Key entschlüsseln lässt. Welcher Weg gilt, entscheidet hier LlmWegwahl: Nur
+        // Treffer nach dessen Grenze werden bewertet (K7, analog für die Freigabe „zugestimmt am“), ohne Weg keiner.
         $ab = $this->llm->zustand($sichtung->getJobsuchender())->ab;
-        if (null !== $ab && $trefferSeit <= $ab) {
-            $this->logger->info('Bewertungen nachholen: Sichtung {sichtung} ist älter als der Weg zum LLM und wird nur von Hand bewertet.', $kontext);
+        if (null === $ab || $trefferSeit <= $ab) {
+            $this->logger->info('Bewertungen nachholen: Sichtung {sichtung} entstand nicht nach dem Hinterlegen des geltenden Keys bzw. der Zustimmung zur KI-Freigabe und wird nur von Hand bewertet.', $kontext);
             $this->bus->dispatch(new BewertungenNachholen($trefferSeit, $sichtungId));
 
             return;

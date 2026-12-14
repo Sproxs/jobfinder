@@ -8,8 +8,11 @@ use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
 use App\Repository\KiFreigabeRepository;
 use App\Service\Konto\Mailversand;
+use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmBauen;
 use App\Tests\MailversandAttrappe;
@@ -128,7 +131,12 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertQueuedEmailCount(1);
         $mail = self::getMailerMessage();
         self::assertInstanceOf(Email::class, $mail);
-        self::assertStringContainsString('beendet', (string) $mail->getSubject());
+        self::assertSame('anna@example.org', $mail->getTo()[0]->getAddress());
+        self::assertSame('Jobfinder: KI-Bewertung über den Betreiber beendet', $mail->getSubject());
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString('Über den Betreiber werden deine Treffer nicht mehr bewertet', $text, 'Bewertungen über den Betreiber enden');
+        self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key bewertet der Jobfinder weiter', $text, 'eigener Key möglich');
+        self::assertStringContainsString('/einstellungen#ki-freigabe', $text);
         $crawler = $this->client->followRedirect();
         self::assertSame('aus', trim($this->zeile($crawler, 'anna@example.org')->filter('.ki-freigabe-stand')->text()));
     }
@@ -189,6 +197,42 @@ final class KiFreigabeControllerTest extends WebTestCase
         $this->schalten($this->anna, an: false, tageslimit: '40');
         self::assertResponseStatusCodeSame(403);
         self::assertFalse($this->freigabe($this->anna)->istBeendet());
+    }
+
+    /**
+     * Zwei Admins schalten gleichzeitig ein: Der zweite sieht beim Lesen noch keine Freigabe (simuliert mit einem
+     * Repository, das die Freigabe des ersten nicht sieht) und stößt beim Speichern auf sie. Statt einer Fehlerseite
+     * gibt es eine Meldung, die Freigabe des ersten bleibt.
+     */
+    public function testSchaltenZweiAdminsGleichzeitigEinBekommtDerZweiteEineMeldung(): void
+    {
+        $zweiter = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
+        $this->client->loginUser($this->admin);
+        $token = $this->token('ki-freigabe-'.$this->anna->getId());
+        $this->kiFreigabeAnlegen($this->anna, $zweiter, tageslimit: 10, zugestimmtAm: null);
+        // Frischer Kernel, damit sich das Repository noch ersetzen lässt
+        $this->client->getKernel()->shutdown();
+        $this->client->getKernel()->boot();
+        $this->client->disableReboot();
+        $container = $this->client->getContainer();
+        $container->set(KiFreigabeRepository::class, new class($container->get('doctrine')) extends KiFreigabeRepository {
+            public function vonJobsuchendem(Jobsuchender $jobsuchender): ?KiFreigabe
+            {
+                return null;
+            }
+        });
+
+        $this->client->request('POST', '/konten/'.$this->anna->getId().'/ki-freigabe', ['_token' => $token, 'an' => '1', 'tageslimit' => '50']);
+
+        self::assertResponseRedirects('/konten#konto-'.$this->anna->getId(), 303);
+        self::assertQueuedEmailCount(0);
+        // Neuer Kernel für die nächste Anfrage: Nach dem Fehler beim Speichern ist der EntityManager geschlossen
+        $this->client->enableReboot();
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.fehler', 'Gerade hat ein anderer Admin diesem Konto die KI freigegeben');
+        $anna = $this->zeile($this->client->getCrawler(), 'anna@example.org');
+        self::assertSame('zweiter-admin@example.org', trim($anna->filter('.freigegeben-von')->text()));
+        self::assertSame('10', trim($anna->filter('.freigabe-tageslimit')->text()));
     }
 
     public function testDieKontenlisteZeigtRuhendeFreigabenUndCallsUeberAdminKeys(): void
@@ -309,6 +353,52 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('#ki-freigabe .ki-freigabe-ruht', 'ruht');
         self::assertSelectorTextContains('#konto-llm .ki-freigabe-weg', 'KI über den Betreiber: ruht');
         self::assertSelectorTextContains('#konto-llm .nicht-eingerichtet', 'KI über den Betreiber ruht');
+
+        $this->trefferAnlegen($this->anna, 'Entwickler (m/w/d)', '2026-12-14 08:00:00');
+        $this->client->request('GET', '/');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $this->client->getCrawler()->filter('article.treffer .treffer-bewertung-aus'));
+        self::assertSelectorTextContains('article.treffer .treffer-bewertung-aus', 'Bewertung aus: Key des Betreibers fehlt');
+    }
+
+    /**
+     * Die Übersicht zum eigenen Konto zählt alle eigenen Calls wie bisher, egal über welchen Key sie liefen; Calls
+     * anderer Jobsuchender zählen nicht.
+     */
+    public function testDieUebersichtZumEigenenKontoZaehltAlleEigenenCallsWieBisher(): void
+    {
+        $this->apiKeyHinterlegen($this->anna);
+        $this->call($this->anna, '2026-12-14 08:00');
+        $this->call($this->anna, '2026-12-03 08:00');
+        // Danach weist Anthropic den eigenen Key ab, die Freigabe springt ein
+        $this->apiKeyAlsUngueltigMarkieren($this->anna, new \DateTimeImmutable('2026-12-14 08:30'));
+        $this->kiFreigabeAnlegen($this->anna, $this->admin, tageslimit: 40);
+        $this->call($this->anna, '2026-12-14 09:00', $this->admin);
+        $this->call($this->anna, '2026-12-14 09:30', $this->admin);
+        $this->call($this->anna, '2026-12-01 09:00', $this->admin);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->call($bert, '2026-12-14 09:00', $this->admin);
+        $this->call($bert, '2026-12-14 09:10');
+        $this->client->loginUser($this->anna);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#konto-llm .ki-freigabe-weg', 'heute 2 von 40 Calls über den Betreiber');
+        self::assertSelectorTextContains('#konto-llm .limit', 'Heute 3 Calls insgesamt, davon 2 über den Betreiber');
+        $zeilen = $crawler->filter('#konto-llm tbody tr');
+        self::assertCount(1, $zeilen);
+        self::assertSame(
+            ['Bewerten', 'claude-haiku-5-5', '3', '3 / 3', '5', '5 / 5'],
+            $zeilen->eq(0)->filter('td')->each(static fn (Crawler $zelle): string => trim($zelle->text())),
+            'eigener Key und Key des Admins zusammen, ohne Bert',
+        );
+
+        // Mit gültigem eigenem Key steht die Zeile wie bisher da, gezählt werden weiter alle eigenen Calls
+        $this->apiKeyHinterlegen($this->anna);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorNotExists('#konto-llm .ki-freigabe-weg');
+        self::assertSelectorTextContains('#konto-llm .limit', 'Heute 3 von 300 Calls');
     }
 
     public function testAusschaltenDurchDenAdminZeigtDemJobsuchendenEinenHinweisBisErIhnAusblendet(): void
@@ -393,6 +483,18 @@ final class KiFreigabeControllerTest extends WebTestCase
         $session->save();
 
         return $token;
+    }
+
+    private function trefferAnlegen(Jobsuchender $jobsuchender, string $titel, string $trefferSeit): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $am = new \DateTimeImmutable($trefferSeit);
+        $stelle = new Stelle('Muster GmbH', $titel, $am);
+        $sichtung = new Sichtung($em->find(Jobsuchender::class, $jobsuchender->getId()) ?? $jobsuchender, $stelle, $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        $em->persist($stelle);
+        $em->persist($sichtung);
+        $em->flush();
     }
 
     private function zeile(Crawler $crawler, string $email): Crawler

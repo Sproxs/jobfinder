@@ -10,6 +10,7 @@ use App\Entity\KiFreigabeStand;
 use App\Repository\KiFreigabeRepository;
 use App\Service\Konto\Mailversand;
 use App\Service\Llm\LlmWegwahl;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -76,6 +77,8 @@ final readonly class KiFreigaben
      * Freigabe oder schaltet sie aus.
      *
      * @throws FremdeKiFreigabe          wenn ein anderer Admin dem Jobsuchenden schon freigegeben hat; nichts geändert
+     * @throws GleichzeitigeKiFreigabe   wenn ein anderer Admin im selben Moment freigegeben hat; nichts geändert, keine
+     *                                   Mail. Der EntityManager ist danach geschlossen.
      * @throws \InvalidArgumentException wenn $admin kein Admin ist, beide dasselbe Konto sind oder das Tageslimit
      *                                   negativ ist
      */
@@ -120,7 +123,12 @@ final readonly class KiFreigaben
         } else {
             $zeile->neuErteilen($admin, $tageslimit, $jetzt);
         }
-        $this->entityManager->flush();
+        try {
+            $this->entityManager->flush();
+        } catch (UniqueConstraintViolationException $e) {
+            // Ein anderer Admin hat zwischen Lesen und Speichern freigegeben (höchstens eine Zeile je Jobsuchendem).
+            throw new GleichzeitigeKiFreigabe($e);
+        }
 
         return new KiFreigabeSchaltung(KiFreigabeSchaltung::ERTEILT, $this->mailSchicken(fn () => $this->mail->erteilt($jobsuchender, $tageslimit)));
     }
