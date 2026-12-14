@@ -84,7 +84,12 @@ MAILER_ABSENDER="Jobfinder <ADRESSE@gmail.com>"
 1. Im Google-Konto, das die Mails verschicken soll, die Bestätigung in zwei Schritten einschalten und unter https://myaccount.google.com/apppasswords ein App-Passwort anlegen.
 2. In `MAILER_DSN` steht die Gmail-Adresse als Nutzer mit `%40` statt `@`, dahinter das App-Passwort ohne Leerzeichen (16 Buchstaben). Port 587 verschlüsselt mit STARTTLS.
 3. `MAILER_ABSENDER` nennt dieselbe Gmail-Adresse; eine andere Absenderadresse ersetzt Gmail durch die des Kontos.
-4. Prüfen: als zweites Konto registrieren (Registrierung in den Einstellungen öffnen) und die Bestätigungsmail abwarten. Kommt keine, zeigt die Statusseite die fehlgeschlagene Message mit der Fehlermeldung des Mailservers.
+4. Zugang prüfen, ohne den Worker: `docker compose run --rm --no-deps app bin/console mailer:test <empfänger> --from=<ADRESSE@gmail.com>` (mit `COMPOSE_FILE` und `COMPOSE_ENV_FILES` wie unter „Produktion“). Danach `bin/deploy.sh <laufender Tag>`, damit `app` und `worker` die neuen Werte lesen.
+5. Prüfen: als zweites Konto registrieren (Registrierung in den Einstellungen öffnen) und die Bestätigungsmail abwarten, oder „Passwort vergessen“ mit dem eigenen Konto. Kommt keine, zeigt die Statusseite die fehlgeschlagene Message mit der Fehlermeldung des Mailservers.
+
+**netcup sperrt ausgehende Mail-Ports** (25, 465, 587) über die Firewall-Richtlinie „netcup Mail block“ im Server Control Panel. Die Verbindung zu `smtp.gmail.com:587` läuft dann ohne Fehlermeldung in einen Timeout („Connection timed out“). Abhilfe: im SCP beim Server unter „Firewall“ die Richtlinie „netcup Mail block“ entfernen (auf dem Server am 13.12.2026 erledigt).
+
+Gmail legt eine Kopie jeder verschickten Mail im Ordner „Gesendet“ des Kontos ab; die Datenschutzerklärung nennt das.
 
 Der Server-Wizard fragt diese Werte nicht ab. Ohne eingerichteten Versand kommt keine Bestätigungsmail an, neue Konten lassen sich dann nicht bestätigen; nur das erste Konto einer Instanz (der Admin) gilt ohne Mail als bestätigt. Gmail begrenzt den Versand (für ein normales Konto rund 500 Empfänger pro Tag).
 
