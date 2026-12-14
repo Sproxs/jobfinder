@@ -1,8 +1,11 @@
-{# Anfrage der KI-Freigabe (#197, ADR 0008) für Einstellungen und Trefferliste.
+{# Anfrage der KI-Freigabe (#197, ADR 0008) für Einstellungen, Trefferliste und den Hinweis „Bewertung aus“ der
+   Detailansicht.
    Parameter: anfrage (App\Service\KiFreigabe\KiFreigabeAnfrageStand|null; null = kommt nicht in Frage),
-   ziel ('trefferliste' oder 'einstellungen'), titel (bool, Überschrift zeigen) #}
+   ziel ('trefferliste', 'einstellungen' oder 'treffer'), titel (bool, Überschrift zeigen),
+   treffer (optional, Nummer des Treffers bei ziel 'treffer'; dann ohne eigene Karte, eingebettet in den Hinweis) #}
+{% set treffer = treffer|default(null) %}
 {% if anfrage %}
-    <div class="karte hinweis ki-freigabe-anfrage" id="ki-freigabe-anfrage">
+    <div class="{{ treffer ? 'ki-freigabe-anfrage eingebettet' : 'karte hinweis ki-freigabe-anfrage' }}" id="ki-freigabe-anfrage">
         {% if titel %}<h2>KI über den Betreiber</h2>{% endif %}
         {% if anfrage.istOffen() %}
             <p class="anfrage-offen">
@@ -11,6 +14,7 @@
             <form method="post" action="{{ path('ki_freigabe_anfrage_zurueckziehen') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-anfrage-zurueckziehen') }}">
                 <input type="hidden" name="ziel" value="{{ ziel }}">
+                {% if treffer %}<input type="hidden" name="treffer" value="{{ treffer }}">{% endif %}
                 <button type="submit" class="zweitrangig">Anfrage zurückziehen</button>
             </form>
         {% else %}
@@ -31,6 +35,8 @@
                 <form method="post" action="{{ path('ki_freigabe_anfragen') }}">
                     <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-anfragen') }}">
                     <input type="hidden" name="ziel" value="{{ ziel }}">
+                    {% if treffer %}<input type="hidden" name="treffer" value="{{ treffer }}">{% endif %}
+                {% if treffer %}<input type="hidden" name="treffer" value="{{ treffer }}">{% endif %}
                     <button type="submit">KI-Freigabe anfragen</button>
                 </form>
             {% endif %}

@@ -236,6 +236,17 @@ a {
     color: var(--erfolg);
 }
 
+/* Hinweis mit Absätzen (z. B. „Bewertung aus“ mit der Anfrage der KI-Freigabe, #197) */
+.hinweis > p:first-child,
+.hinweis > .eingebettet > p:first-child {
+    margin-top: 0;
+}
+
+.hinweis > :last-child,
+.hinweis > .eingebettet > :last-child {
+    margin-bottom: 0;
+}
+
 /* Gruppe in einem Formular, die sich als Ganzes sperren lässt (z. B. API-Key ohne LLM_KEY_SCHLUESSEL) */
 .formular fieldset {
     display: grid;

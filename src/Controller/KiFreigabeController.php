@@ -124,9 +124,15 @@ final class KiFreigabeController extends AbstractController
 
     private function zurueck(Request $request): Response
     {
-        // Nur zwei feste Ziele, keine Adresse aus der Anfrage
-        if ('trefferliste' === $request->request->getString('ziel')) {
+        // Nur feste Ziele, keine Adresse aus der Anfrage; beim Treffer nur eine Nummer, die Detailansicht prüft selbst,
+        // ob der Treffer dem Jobsuchenden gehört
+        $ziel = $request->request->getString('ziel');
+        if ('trefferliste' === $ziel) {
             return $this->redirectToRoute('startseite', status: Response::HTTP_SEE_OTHER);
+        }
+        $treffer = $request->request->getString('treffer');
+        if ('treffer' === $ziel && 1 === preg_match('/^[1-9]\d{0,17}$/', $treffer)) {
+            return $this->redirectToRoute('treffer_detail', ['id' => (int) $treffer, '_fragment' => 'bewertung'], Response::HTTP_SEE_OTHER);
         }
 
         return $this->redirectToRoute('einstellungen', ['_fragment' => 'ki-freigabe'], Response::HTTP_SEE_OTHER);

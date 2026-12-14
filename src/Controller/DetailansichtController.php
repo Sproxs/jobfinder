@@ -68,8 +68,8 @@ final class DetailansichtController extends AbstractController
             'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrundFuer($sichtung),
             // Ohne gültigen API-Key der Hinweis statt „noch nicht bewertet“ (ADR 0006, K5)
             'bewertung_aus' => $bewertungAus,
-            // Beim Hinweis ein Link zur Anfrage der KI-Freigabe in den Einstellungen (#197), solange sie möglich ist
-            'ki_freigabe_anfragbar' => null !== $bewertungAus && true === $this->kiFreigabeAnfragen->stand($jobsuchender)?->kannAnfragen,
+            // Im Hinweis der Knopf „KI-Freigabe anfragen“ bzw. der Stand der Anfrage (#197); null = kommt nicht in Frage
+            'ki_freigabe_anfrage' => null === $bewertungAus ? null : $this->kiFreigabeAnfragen->stand($jobsuchender),
         ]);
     }
 

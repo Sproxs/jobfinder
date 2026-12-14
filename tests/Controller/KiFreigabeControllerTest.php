@@ -530,20 +530,41 @@ final class KiFreigabeControllerTest extends WebTestCase
         }
     }
 
-    public function testDieDetailansichtVerlinktBeimHinweisBewertungAusDieAnfrage(): void
+    public function testDieDetailansichtZeigtImHinweisBewertungAusDenKnopfMitDemHinweisZurDatenweitergabe(): void
     {
         $this->trefferAnlegen($this->anna, 'Entwickler', '2026-12-13 10:00:00');
         $sichtung = self::getContainer()->get(EntityManagerInterface::class)->getRepository(Sichtung::class)->findOneBy([]);
         self::assertNotNull($sichtung);
         $this->client->loginUser($this->anna);
 
-        $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
         self::assertSelectorTextContains('#bewertung-aus', 'Bewertung aus: kein API-Key hinterlegt');
-        self::assertSelectorExists('#bewertung-aus a.ki-freigabe-anfragen-link[href="/einstellungen#ki-freigabe"]');
+        self::assertSelectorTextContains('#bewertung-aus .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic');
+        $knopf = $crawler->filter('#bewertung-aus form[action="/einstellungen/ki-freigabe/anfragen"] button');
+        self::assertSame('KI-Freigabe anfragen', trim($knopf->text()));
 
-        $this->anfrageAnlegen($this->anna, '2026-12-13 11:00:00');
-        $this->client->request('GET', '/treffer/'.$sichtung->getId());
-        self::assertSelectorNotExists('#bewertung-aus a.ki-freigabe-anfragen-link', 'mit offener Anfrage kein Link');
+        $this->client->submit($knopf->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#bewertung', 303);
+        self::assertQueuedEmailCount(0);
+        self::assertTrue($this->anfrage($this->anna)->istOffen());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Deine Anfrage ist beim Betreiber');
+        self::assertSelectorTextContains('#bewertung-aus .anfrage-offen', 'Du hast die KI-Freigabe am 14.12.2026 angefragt');
+        self::assertSelectorNotExists('#bewertung-aus button:contains("KI-Freigabe anfragen")', 'mit offener Anfrage kein Knopf');
+
+        // Zurückziehen führt ebenfalls zurück zum Treffer
+        $this->client->submit($this->client->getCrawler()->selectButton('Anfrage zurückziehen')->form());
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#bewertung', 303);
+    }
+
+    public function testEinZielTrefferOhneGueltigeNummerFuehrtZuDenEinstellungen(): void
+    {
+        $this->client->loginUser($this->anna);
+
+        $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen'), 'ziel' => 'treffer', 'treffer' => '//boese.example']);
+
+        self::assertResponseRedirects('/einstellungen#ki-freigabe', 303);
     }
 
     public function testAnfragenSpeichertDieAnfrageOhneMail(): void
