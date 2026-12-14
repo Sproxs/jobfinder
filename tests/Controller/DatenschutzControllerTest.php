@@ -209,6 +209,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Stand: 14. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
+        self::assertStringContainsString('Lebenslauf und Prioritäten speichert die App verschlüsselt', $this->seitentext());
         // Keine rechtliche Bewertung im Text
         foreach (['AVV', 'Auftragsverarbeitung', 'Art. 28', 'Rechtsgrundlage'] as $rechtlich) {
             self::assertStringNotContainsString($rechtlich, $this->seitentext());
