@@ -112,6 +112,15 @@ select {
     margin: 0;
 }
 
+/* Punkt der geöffneten Seite (#204): fett, in Textfarbe und dick unterstrichen, also nicht nur über die Farbe
+   von den übrigen Links zu unterscheiden. */
+.navigation a[aria-current="page"] {
+    font-weight: 700;
+    color: var(--text);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.3em;
+}
+
 .nutzer {
     color: var(--gedaempft);
     font-size: 0.9rem;
