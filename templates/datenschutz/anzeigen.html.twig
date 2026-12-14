@@ -31,7 +31,7 @@
         <section class="karte">
             <h2>3. Welche Daten verarbeitet werden</h2>
             <ul class="liste">
-                <li><strong>Konto:</strong> E-Mail-Adresse und Passwort, das Passwort nur als Hash, nie im Klartext. Dazu, wann das Konto angelegt und bestätigt wurde und ob es zur Löschung vorgemerkt ist.</li>
+                <li><strong>Konto:</strong> E-Mail-Adresse und Passwort, das Passwort nur als Hash, nie im Klartext. Dazu, wann das Konto angelegt und bestätigt wurde, ob es zur Löschung vorgemerkt ist und an welchem Tag du die App zuletzt angemeldet genutzt hast („zuletzt aktiv“).</li>
                 <li id="mail-links"><strong>Links in Mails:</strong> Nach der Registrierung, bei „Passwort vergessen“ und bei einem Antrag auf Löschung des Kontos schickt die App eine Mail mit einem Link an deine E-Mail-Adresse. Gespeichert wird nur ein Hash des Links mit seinem Ablauf: der Link zur Bestätigung gilt 48 Stunden, der zum Zurücksetzen des Passworts 1 Stunde, der zum Abbrechen einer Löschung bis zum Löschtermin.</li>
                 <li><strong>Kandidatenprofil:</strong> Lebenslauf (als Text; ein hochgeladenes PDF wird nur ausgelesen und nicht gespeichert), Prioritäten und Wohnort samt seinen Koordinaten. Lebenslauf und Prioritäten speichert die App verschlüsselt.</li>
                 <li><strong>Suchprofile:</strong> Suchbegriffe, Ausschlüsse, Umkreis, Remote-Wunsch und Mindestgehalt.</li>
@@ -44,6 +44,7 @@
                 <li><strong>Zugriffsprotokolle:</strong> Der Webserver protokolliert Aufrufe mit IP-Adresse, Zeitpunkt und aufgerufener Adresse. Die Protokolle liegen als Docker-Logs auf dem Server und werden rotiert.</li>
             </ul>
             <p id="statusseite">Eine Statusseite mit dem Zustand der App sieht nur der Betreiber. Sie zeigt zusammengefasste Zahlen, etwa wie viele Konten es gibt, wie viele LLM-Calls alle zusammen gemacht haben und wie viele Aufgaben wie der Versand einer Mail gescheitert sind, aber keine Lebensläufe, Suchprofile oder Treffer einzelner Konten.</p>
+            <p id="kontenliste">Außerdem sieht nur der Betreiber eine Liste der Konten: je Konto die E-Mail-Adresse, wann es registriert wurde, „zuletzt aktiv“, ob es ein Admin-Konto ist, ob ein eigener API-Key hinterlegt ist, fehlt oder ungültig ist, und den Verbrauch, also die Zahl der LLM-Calls heute und in den letzten 30 Tagen. Den API-Key selbst zeigt die Liste nie, auch nicht seine letzten Zeichen, und auch keine Lebensläufe, Suchprofile oder Treffer.</p>
         </section>
 
         <section class="karte">

@@ -48,6 +48,54 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
+     * Alle bestätigten Konten außerhalb der Löschfrist, nach E-Mail sortiert (Kontenliste des Admins, #195).
+     *
+     * @return list<Jobsuchender>
+     */
+    public function bestaetigteAusserhalbDerLoeschfrist(): array
+    {
+        /** @var list<Jobsuchender> $konten */
+        $konten = $this->createQueryBuilder('j')
+            ->where('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->orderBy('j.email', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $konten;
+    }
+
+    /**
+     * Schreibt „zuletzt aktiv“ (#195) direkt in die Datenbank, ohne flush, und nur, wenn dort noch ein anderer Tag
+     * steht: Auch zwei gleichzeitige Anfragen schreiben die Zeile so höchstens einmal am Tag. Der geladene
+     * Jobsuchende bekommt den Wert ebenfalls, ohne dass Doctrine ihn als Änderung sieht.
+     *
+     * @return bool ob die Zeile geschrieben wurde
+     */
+    public function zuletztAktivVermerken(Jobsuchender $jobsuchender, \DateTimeImmutable $jetzt): bool
+    {
+        $heute = Jobsuchender::kalendertag($jetzt);
+        if ($jobsuchender->getZuletztAktiv()?->format('Y-m-d') === $heute->format('Y-m-d')) {
+            return false;
+        }
+
+        $geschrieben = (int) $this->getEntityManager()->createQuery(
+            'UPDATE '.Jobsuchender::class.' j SET j.zuletztAktiv = :heute WHERE j.id = :id AND (j.zuletztAktiv IS NULL OR j.zuletztAktiv <> :heute)',
+        )
+            ->setParameter('heute', $heute, Types::DATE_IMMUTABLE)
+            ->setParameter('id', $jobsuchender->getId())
+            ->execute();
+
+        $jobsuchender->alsAktivVermerken($jetzt);
+        $unitOfWork = $this->getEntityManager()->getUnitOfWork();
+        if ($unitOfWork->isInIdentityMap($jobsuchender)) {
+            $unitOfWork->setOriginalEntityProperty(spl_object_id($jobsuchender), 'zuletztAktiv', $jobsuchender->getZuletztAktiv());
+        }
+
+        return $geschrieben > 0;
+    }
+
+    /**
      * Löscht nie bestätigte Konten, sobald 7 Tage seit der Registrierung um sind und kein Bestätigungslink mehr
      * gültig ist (Konzept § 4.1, vom PO am 11.12.2026 entschieden). Die Links des Kontos verschwinden mit
      * (Fremdschlüssel mit ON DELETE CASCADE); andere Daten hat ein unbestätigtes Konto nicht.

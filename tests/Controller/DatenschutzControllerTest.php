@@ -178,6 +178,20 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('sieht nur der Betreiber', $crawler->filter('#statusseite')->text());
     }
 
+    /**
+     * Kontenliste des Admins (#195): Der Betreiber sieht die Konten mit E-Mail, „zuletzt aktiv“ und Verbrauch.
+     */
+    public function testNenntDieKontenlisteDesBetreibers(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $kontenliste = $this->client->getCrawler()->filter('#kontenliste')->text();
+        foreach (['nur der Betreiber', 'E-Mail-Adresse', '„zuletzt aktiv“', 'Verbrauch', 'LLM-Calls', 'API-Key selbst zeigt die Liste nie'] as $angabe) {
+            self::assertStringContainsString($angabe, $kontenliste);
+        }
+        self::assertStringContainsString('„zuletzt aktiv“', $this->seitentext());
+    }
+
     public function testDriveScopeUndLimitedUseStehenWoertlichDarin(): void
     {
         $text = $this->seitentext();

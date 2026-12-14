@@ -245,6 +245,32 @@ final class KontoloeschungTest extends KernelTestCase
         self::assertTrue($this->geladen('anna@example.org')->istInLoeschfrist());
     }
 
+    /**
+     * „Zuletzt aktiv“ (#195) steht nur in der Zeile des Kontos und verschwindet mit ihr.
+     */
+    public function testDieEndgueltigeLoeschungEntferntZuletztAktivMitDemKonto(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $anna->alsAktivVermerken(new \DateTimeImmutable('2026-12-11 18:00'));
+        $bert->alsAktivVermerken(new \DateTimeImmutable('2026-12-10 18:00'));
+        $this->em()->flush();
+        $sql = 'SELECT email, zuletzt_aktiv FROM jobsuchender WHERE zuletzt_aktiv IS NOT NULL ORDER BY email';
+        self::assertSame(
+            [['email' => 'anna@example.org', 'zuletzt_aktiv' => '2026-12-11'], ['email' => 'bert@example.org', 'zuletzt_aktiv' => '2026-12-10']],
+            $this->em()->getConnection()->fetchAllAssociative($sql),
+        );
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        self::assertSame(
+            [['email' => 'bert@example.org', 'zuletzt_aktiv' => '2026-12-10']],
+            $this->em()->getConnection()->fetchAllAssociative($sql),
+        );
+    }
+
     public function testVorAblaufDerLoeschfristWirdNichtsGeloescht(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');

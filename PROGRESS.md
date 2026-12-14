@@ -1,6 +1,6 @@
 # Jobfinder – Fortschritt
 
-Stand: 13.12.2026. Diese Datei enthält nur, was nirgends sonst steht: den Betrieb, bekannte Lücken und offene Fragen. Was erledigt ist, zeigen die GitHub-Meilensteine, die geschlossenen Issues und die gemergten PRs; kleine Entscheidungen stehen in den PRs unter „Entscheidungen“. Der Stand bis vor #156 (12.12.2026) samt „Erledigt“ und „Abweichungen vom Konzept“ liegt in `docs/archiv/progress-bis-2026-12-11.md` und wird nicht mehr gepflegt.
+Stand: 14.12.2026. Diese Datei enthält nur, was nirgends sonst steht: den Betrieb, bekannte Lücken und offene Fragen. Was erledigt ist, zeigen die GitHub-Meilensteine, die geschlossenen Issues und die gemergten PRs; kleine Entscheidungen stehen in den PRs unter „Entscheidungen“. Der Stand bis vor #156 (12.12.2026) samt „Erledigt“ und „Abweichungen vom Konzept“ liegt in `docs/archiv/progress-bis-2026-12-11.md` und wird nicht mehr gepflegt.
 
 ## Betrieb
 
@@ -76,7 +76,8 @@ Stand des Servers am 09.12.2026 (offen sind noch die PO-Tickets #72, Drive-Zugan
 - Ob der letzte Ping an healthchecks.io geklappt hat, steht nur im Log des Workers, nicht auf der Statusseite. Konto und Check bei healthchecks.io hat der PO eingerichtet (#73).
 - Der `PingUrlMaskierenProcessor` maskiert die Nachricht und Zeichenketten in Kontext und Extra eines Log-Eintrags, nicht den Text von Objekten wie Exceptions im Kontext. Eine Exception, deren Meldung die Ping-URL enthält, stünde im Klartext im Log; `HealthchecksPing` fängt die Fehler des HTTP-Clients deshalb selbst ab und warnt nur mit Schema und Host.
 - Die Ping-URL, die schon in den Docker-Logs des Workers auf dem Server steht, verschwindet erst mit deren Rotation.
-- Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht.
+- Admin-Rechte lassen sich nur über die Datenbank vergeben oder entziehen; eine Nutzerverwaltung gibt es nicht. Die Kontenliste (`/konten`, #195) zeigt die Konten nur an, ohne Seitenaufteilung und ohne Sperren, Löschen oder Admin-Rechte.
+- „Zuletzt aktiv“ (#195) gibt es erst ab dem Deployment von #195; bis ein Konto danach eine angemeldete Anfrage stellt, zeigt die Kontenliste „unbekannt“. Die Anmeldung selbst (POST auf `/anmelden`) zählt noch nicht, erst die Seite danach.
 - Der Wohnort wird beim Speichern synchron geocodiert. Ist der Ort nicht im Ortscache, wartet das Speichern wie bisher bis zu 10 s: Wartezeit auf die Freigabe der Drossel (höchstens 5 s, wenn andere Prozesse gerade anfragen) und Anfrage an Nominatim zusammen.
 - Kein OCR: Gescannte PDFs ohne Textebene werden abgelehnt, der Lebenslauf muss dann als Text eingefügt werden.
 - Bei PDFs mit Spalten oder Tabellen kann der Text in anderer Reihenfolge ankommen (nur mit synthetischem PDF getestet); nachbessern geht von Hand auf der Bestätigungsseite.
