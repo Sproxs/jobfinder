@@ -82,6 +82,18 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
         self::assertTrue($this->anfragen()->anfragen($this->anna));
     }
 
+    /**
+     * Ein wartendes Konto (#198) fragt erst nach der Zulassung an; bis dahin zeigt die Kontenliste es nicht.
+     */
+    public function testEinWartendesKontoKannNichtAnfragen(): void
+    {
+        $wartend = $this->jobsuchendenAnlegen('wartend@example.org', zugelassen: false);
+
+        self::assertNull($this->anfragen()->stand($wartend));
+        self::assertFalse($this->anfragen()->anfragen($wartend));
+        self::assertNull($this->anfrageOderNull($wartend));
+    }
+
     public function testMitFreigabeGibtEsKeineAnfrageAuchVorDerZustimmung(): void
     {
         $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 20);

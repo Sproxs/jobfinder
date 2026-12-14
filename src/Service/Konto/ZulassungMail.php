@@ -58,7 +58,7 @@ final readonly class ZulassungMail
     }
 
     /**
-     * @param list<string>                                         $admins E-Mail-Adressen der Admins
+     * @param list<string>                                          $admins E-Mail-Adressen der Admins
      * @param list<array{email: string, frist: \DateTimeImmutable}> $konten
      */
     public function kontenVerfallenBald(array $admins, array $konten): void

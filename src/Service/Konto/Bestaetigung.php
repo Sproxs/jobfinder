@@ -12,6 +12,7 @@ use App\Repository\KontoLinkRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
@@ -30,11 +31,16 @@ final readonly class Bestaetigung
 {
     public const int GUELTIG_STUNDEN = 48;
 
+    /**
+     * @param \Closure(): Zulassung $zulassung erst beim Einlösen geladen: Die Anmeldung braucht diesen Service
+     *                                         (UnbestaetigtesKontoListener), die Zulassung samt Mailversand nicht
+     */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private KontoLinkRepository $links,
         private Bestaetigungsmail $mail,
-        private Zulassung $zulassung,
+        #[AutowireServiceClosure(Zulassung::class)]
+        private \Closure $zulassung,
         private MessageBusInterface $bus,
         private PasswordHasherFactoryInterface $hasherFactory,
         private ClockInterface $clock,
@@ -163,7 +169,7 @@ final readonly class Bestaetigung
             $jobsuchender->bestaetigen($jetzt);
             $link->einloesen($jetzt);
             // Je nach Admin-Schalter zugelassen oder wartend (#198)
-            $this->zulassung->nachBestaetigung($jobsuchender);
+            ($this->zulassung)()->nachBestaetigung($jobsuchender);
 
             return true;
         });

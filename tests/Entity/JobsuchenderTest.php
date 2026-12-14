@@ -134,6 +134,7 @@ final class JobsuchenderTest extends TestCase
 
         self::assertSame('2026-12-15', $jobsuchender->getZuletztAktiv()?->format('Y-m-d'));
     }
+
     /** Zulassung (#198): Ein bestätigtes, nicht zugelassenes Konto wartet und ruht wie in der Löschfrist. */
     public function testEinBestaetigtesKontoOhneZulassungWartetUndRuht(): void
     {

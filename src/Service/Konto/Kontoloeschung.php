@@ -271,7 +271,7 @@ final readonly class Kontoloeschung
      * Gemeinsamer Ablauf der endgültigen Löschung (siehe faelligeLoeschen()) in einer Transaktion.
      *
      * @param \Closure(): list<int> $faellige welche Konten gelöscht werden sollen (für die KI-Freigaben ihrer Admins)
-     * @param \Closure(): list<int> $loeschen  löscht die Konten und liefert die IDs der gelöschten
+     * @param \Closure(): list<int> $loeschen löscht die Konten und liefert die IDs der gelöschten
      *
      * @return list<int> IDs der gelöschten Konten
      */

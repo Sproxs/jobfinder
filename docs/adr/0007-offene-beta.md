@@ -2,7 +2,7 @@
 
 Der Jobfinder läuft öffentlich unter `jobfinder-mk.de` (ADR 0004), ist aber bisher für einen Nutzer gebaut: Die Registrierung schließt sich nach dem ersten Konto, Mails verschickt er nicht, ein vergessenes Passwort setzt nur der Betreiber auf der Konsole zurück, die Statusseite zeigt jedem Angemeldeten die Abfragen und den Verbrauch aller, und die Stelle einer manuellen Anzeige kann bei anderen Jobsuchenden Treffer werden, samt der Anzeige. Seit ADR 0006 trägt jeder seine LLM-Kosten selbst. Der PO will den Jobfinder jetzt als offene Beta für andere öffnen. Vom PO im Grilling am 11.12.2026 entschieden (#133):
 
-- **E1 Beta-Kreis:** offen für alle, die den Link finden. Es gibt keine Einladungen und keine Freischaltung durch den Admin.
+- **E1 Beta-Kreis:** offen für alle, die den Link finden. Es gibt keine Einladungen und keine Freischaltung durch den Admin. Geändert am 14.12.2026 durch [ADR 0009](0009-zulassung-neuer-konten.md): Neue Konten muss vorerst ein Admin zulassen (Admin-Schalter, Standard an).
 - **E2 Konto anlegen:** offene Registrierung mit Bestätigungsmail. Das Konto ist erst aktiv, wenn der Link aus der Mail geklickt wurde; vorher kann man sich nicht anmelden. Registrierungen sind pro IP gedrosselt. Ausgehende Mails gehen über Gmail SMTP mit App-Passwort (Konzept § 2), aus M6 vorgezogen. Der Admin-Schalter „Registrierung offen/zu“ bleibt, ebenso das Setup-Token für die erste Registrierung.
 - **E3 Passwort:** „Passwort vergessen?“ auf der Anmeldeseite schickt einen Link per Mail. Er ist 1 Stunde gültig und nur einmal nutzbar, die Anfragen sind gedrosselt, und die Antwort ist immer gleich, egal ob es das Konto gibt. Dazu „Passwort ändern“ in den Einstellungen mit dem alten Passwort.
 - **E4 Statusseite:** nur für Admins, auch der Link in der Navigation. Jeder Jobsuchende sieht in den Einstellungen eine Übersicht zu seinem Konto: eigene LLM-Calls und Tokens, Tageslimit, Zustand des API-Keys und die Quellenläufe (Aufrufe für Jobdaten, z. B. bei der BA) seiner eigenen Abfragen.
@@ -54,7 +54,7 @@ Auf die Frage aus der Prüfung von PR #169 (#137) hat der PO am 12.12.2026 geant
 
 ## Considered Options
 
-- **Geschlossene Beta mit Einladungen oder Freischaltung durch den Admin:** mehr Kontrolle über Zahl und Herkunft der Konten. Abgelehnt, weil jeder neue Nutzer einen Handgriff des Betreibers bräuchte.
+- **Geschlossene Beta mit Einladungen oder Freischaltung durch den Admin:** mehr Kontrolle über Zahl und Herkunft der Konten. Abgelehnt, weil jeder neue Nutzer einen Handgriff des Betreibers bräuchte. Die Zulassung durch den Admin kam am 14.12.2026 doch, siehe [ADR 0009](0009-zulassung-neuer-konten.md).
 - **Registrierung ohne Bestätigungsmail:** einfacher, kein Mailversand nötig. Abgelehnt, weil Passwort-Reset und Löschung dann Mails an eine nicht geprüfte Adresse schickten und jeder Konten auf fremde Adressen anlegen könnte.
 - **Passwort-Reset weiter nur per Konsole:** Abgelehnt, weil der Betreiber dann für jeden Nutzer Passwörter vergeben müsste.
 - **Statusseite für alle, nur gefiltert:** Abgelehnt, weil Backups, Image-Stand, fehlgeschlagene Messages und die Auslastung nur den Betreiber betreffen; was der Jobsuchende über sein Konto wissen muss, gehört in seine Einstellungen.

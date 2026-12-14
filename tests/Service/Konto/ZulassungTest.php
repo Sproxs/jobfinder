@@ -79,7 +79,7 @@ final class ZulassungTest extends KernelTestCase
         $this->registrierenUndBestaetigen('anna@example.org');
         $this->registrierenUndBestaetigen('bert@example.org');
 
-        self::assertCount(2, $this->mailsAnAdmins(), json_encode(array_map(static fn ($m) => $m instanceof Email ? $m->getTo()[0]->getAddress().' '.$m->getSubject() : '?', self::getMailerMessages())) ?: '');
+        self::assertCount(2, $this->mailsAnAdmins());
 
         // Sind alle abgearbeitet, gibt es beim nächsten wartenden Konto wieder eine Mail.
         $this->zulassung()->zulassen($this->id('anna@example.org'));
@@ -188,8 +188,11 @@ final class ZulassungTest extends KernelTestCase
     {
         $this->registrierenUndBestaetigen('anna@example.org');
         $this->registrierenUndBestaetigen('bert@example.org');
+        // Das Bestätigen hat den Mailversand schon geladen; die Attrappe geht nur in einen frischen Container.
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
         self::getContainer()->set(Mailversand::class, new MailversandAttrappe(eingerichtet: false));
-        $vorher = \count(self::getMailerMessages());
 
         $zugelassen = $this->zulassung()->zulassen($this->id('anna@example.org'));
         $abgelehnt = $this->zulassung()->ablehnen($this->id('bert@example.org'));
@@ -198,7 +201,7 @@ final class ZulassungTest extends KernelTestCase
         self::assertFalse($zugelassen->mailVerschickt);
         self::assertNotNull($abgelehnt);
         self::assertFalse($abgelehnt->mailVerschickt);
-        self::assertCount($vorher, self::getMailerMessages());
+        self::assertCount(0, self::getMailerEvents());
         self::assertTrue($this->geladen('anna@example.org')->istZugelassen());
         self::assertNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('bert@example.org'));
     }
@@ -215,14 +218,12 @@ final class ZulassungTest extends KernelTestCase
         self::assertNotNull($this->repository()->findeMitEmail('anna@example.org'), 'Vor Ablauf der 30 Tage bleibt das Konto.');
 
         self::mockTime(new \DateTimeImmutable('2027-01-13 10:00:00'));
-        $vorher = \count(self::getMailerMessages());
         $this->taeglicherTask();
 
         self::assertNull($this->repository()->findeMitEmail('anna@example.org'));
         self::assertNotNull($this->repository()->findeMitEmail('bert@example.org'));
         self::assertNotNull($this->repository()->findeMitEmail('carl@example.org'), 'Zugelassene Konten verfallen nicht.');
-        $neue = \array_slice(self::getMailerMessages(), $vorher);
-        $abgelehnt = array_values(array_filter($neue, static fn ($m): bool => $m instanceof Email && 'Jobfinder: Dein Konto wurde nicht zugelassen' === $m->getSubject()));
+        $abgelehnt = $this->mailsMitBetreff('Jobfinder: Dein Konto wurde nicht zugelassen');
         self::assertCount(1, $abgelehnt, 'Dieselbe Mail wie beim Ablehnen.');
         self::assertSame('anna@example.org', $abgelehnt[0]->getTo()[0]->getAddress());
     }
@@ -313,8 +314,10 @@ final class ZulassungTest extends KernelTestCase
         self::getContainer()->get(Bestaetigung::class)->linkAusstellen($jobsuchender, $hash);
         $this->bestaetigungsmailsVerschicken();
         $mail = $this->letzteMailAn($email);
-        self::assertSame('Jobfinder: Bitte E-Mail-Adresse bestätigen', $mail->getSubject(), json_encode(array_map(static fn ($m) => $m instanceof Email ? $m->getTo()[0]->getAddress().' '.$m->getSubject() : '?', self::getMailerMessages())) ?: '');
-        self::assertSame(1, preg_match('#/bestaetigen/([A-Za-z0-9_-]+)#', (string) $mail->getTextBody(), $treffer));
+        self::assertSame('Jobfinder: Bitte E-Mail-Adresse bestätigen', $mail->getSubject());
+        if (1 !== preg_match('#/bestaetigen/([A-Za-z0-9_-]+)#', (string) $mail->getTextBody(), $treffer)) {
+            self::fail('Die Bestätigungsmail enthält keinen Link.');
+        }
         self::assertTrue(self::getContainer()->get(Bestaetigung::class)->einloesen($treffer[1]));
 
         return $this->geladen($email);
@@ -337,14 +340,23 @@ final class ZulassungTest extends KernelTestCase
     }
 
     /**
+     * Mails mit diesem Betreff, die in den Transport `async` gingen (also über den Worker). Liest die Ereignisse
+     * statt getMailerMessages(): Das blendet eingereihte Mails aus, wenn danach im selben Prozess eine andere Mail
+     * direkt verschickt wurde (hier die Bestätigungsmail im nachgestellten Worker).
+     *
      * @return list<Email>
      */
     private function mailsMitBetreff(string $betreff): array
     {
-        return array_values(array_filter(
-            self::getMailerMessages(),
-            static fn ($mail): bool => $mail instanceof Email && $betreff === $mail->getSubject(),
-        ));
+        $mails = [];
+        foreach (self::getMailerEvents() as $ereignis) {
+            $mail = $ereignis->getMessage();
+            if ($ereignis->isQueued() && $mail instanceof Email && $betreff === $mail->getSubject()) {
+                $mails[] = $mail;
+            }
+        }
+
+        return $mails;
     }
 
     private function letzteMailAn(string $email): Email
