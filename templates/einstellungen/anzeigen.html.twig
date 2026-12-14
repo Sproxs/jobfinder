@@ -15,6 +15,18 @@
             Der Key steht hier nur verschlüsselt und wird nie wieder angezeigt.
         </p>
 
+        <p class="hinweis ki-kosten">
+            Was kostet das? Mit Claude Haiku 5.5 kostet eine Bewertung rund 0,001 $, 1.000 Bewertungen rund 1 $
+            (gemessen im Dezember 2026). Die Kosten hängen von deinem Lebenslauf und der Länge der Anzeigen ab, es ist eine Schätzung.
+            Beträge in Dollar, weil Anthropic in Dollar abrechnet.
+            {% if kosten_fuer_anderes_modell %}
+                <span class="ki-kosten-anderes-modell">
+                    Eingestellt ist aber das Modell <code>{{ llm_modell }}</code>, es hat andere Kosten; siehe die
+                    <a href="https://www.anthropic.com/pricing" target="_blank" rel="noopener noreferrer">Preisliste von Anthropic</a>.
+                </span>
+            {% endif %}
+        </p>
+
         {% if api_key.mussNeuEingegebenWerden() %}
             <p class="hinweis warnung">Dein hinterlegter API-Key lässt sich auf diesem Server nicht mehr entschlüsseln. Bitte gib ihn neu ein.</p>
         {% elseif api_key.hinterlegt %}
