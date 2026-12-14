@@ -22,6 +22,12 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     /** Löschfrist: so viele Tage liegen zwischen dem Löschantrag und der endgültigen Löschung (ADR 0007, E5). */
     public const int LOESCHFRIST_TAGE = 7;
 
+    /** So viele Tage nach der Bestätigung der E-Mail wird ein wartendes Konto endgültig gelöscht (#198). */
+    public const int ZULASSUNGSFRIST_TAGE = 30;
+
+    /** So viele Tage vor dem Ende der Zulassungsfrist bekommen die Admins eine Erinnerung (#198). */
+    public const int ZULASSUNG_ERINNERUNG_TAGE_VORHER = 7;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -58,6 +64,23 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
      */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $loeschungBeantragtAm = null;
+
+    /**
+     * Seit wann ein Admin das Konto zugelassen hat (Glossar „Zugelassenes Konto“, #198); null = noch nicht. Ein
+     * bestätigtes Konto ohne Zulassung ist wartend und ruht wie in der Löschfrist: keine Abfragen, kein Sichten,
+     * keine LLM-Calls außer der Prüfung des eigenen API-Keys. Bestätigte Konten von vor #198, jeder Admin und das erste
+     * Konto einer Instanz sind zugelassen; ist der Admin-Schalter „Neue Konten müssen zugelassen werden“ aus, wird ein
+     * Konto mit der Bestätigung zugelassen.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $zugelassenAm = null;
+
+    /**
+     * Wann die Admins an das baldige Ende der Zulassungsfrist dieses wartenden Kontos erinnert wurden (#198); null =
+     * noch nicht. Jedes Konto kommt nur einmal in eine Erinnerung.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $zulassungErinnertAm = null;
 
     /** Wohnort, wie der Jobsuchende ihn eingegeben hat (Ort oder PLZ). */
     #[ORM\Column(length: 255, nullable: true)]
@@ -195,6 +218,66 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function loeschungAbbrechen(): void
     {
         $this->loeschungBeantragtAm = null;
+    }
+
+    public function getZugelassenAm(): ?\DateTimeImmutable
+    {
+        return $this->zugelassenAm;
+    }
+
+    public function istZugelassen(): bool
+    {
+        return null !== $this->zugelassenAm;
+    }
+
+    /**
+     * Ein wartendes Konto ist bestätigt, aber noch nicht zugelassen (#198).
+     */
+    public function istWartend(): bool
+    {
+        return $this->istBestaetigt() && !$this->istZugelassen();
+    }
+
+    /**
+     * Macht das Konto zum zugelassenen Konto. Ein früherer Zeitpunkt bleibt stehen.
+     */
+    public function zulassen(\DateTimeImmutable $am): void
+    {
+        $this->zugelassenAm ??= $am;
+    }
+
+    /**
+     * Ein ruhendes Konto (wartend oder in der Löschfrist) bekommt keine Abfragen, kein Sichten und keine LLM-Calls.
+     */
+    public function ruht(): bool
+    {
+        return $this->istInLoeschfrist() || $this->istWartend();
+    }
+
+    /**
+     * Ab wann ein wartendes Konto endgültig gelöscht wird: 30 Tage nach der Bestätigung der E-Mail; null, wenn es
+     * nicht wartet.
+     */
+    public function getZulassungsfrist(): ?\DateTimeImmutable
+    {
+        if (!$this->istWartend()) {
+            return null;
+        }
+
+        return $this->bestaetigtAm?->modify(\sprintf('+%d days', self::ZULASSUNGSFRIST_TAGE));
+    }
+
+    public function getZulassungErinnertAm(): ?\DateTimeImmutable
+    {
+        return $this->zulassungErinnertAm;
+    }
+
+    /**
+     * Vermerkt die Erinnerung an die Admins. Ein früherer Zeitpunkt bleibt stehen.
+     */
+    public function zulassungErinnert(\DateTimeImmutable $am): void
+    {
+        $this->zulassungErinnertAm ??= $am;
     }
 
     public function getWohnortLabel(): ?string

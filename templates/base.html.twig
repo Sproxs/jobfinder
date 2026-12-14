@@ -25,7 +25,9 @@
                     {# Statusseite und Kontenliste sehen nur Admins (ADR 0007, E4; #195) #}
                     {% if is_granted('ROLE_ADMIN') %}
                         <a href="{{ path('status') }}">Status</a>
-                        <a href="{{ path('konten') }}">Konten</a>
+                        {# Mit der Zahl wartender Konten (#198) #}
+                        {% set wartende_konten = wartende_konten_zahl() %}
+                        <a href="{{ path('konten') }}">Konten{% if wartende_konten > 0 %} <span class="zahl" title="Konten warten auf Zulassung">{{ wartende_konten }}</span>{% endif %}</a>
                     {% endif %}
                     <span class="nutzer">{{ app.user.userIdentifier }}</span>
                     <form method="post" action="{{ path('abmelden') }}">
@@ -37,6 +39,10 @@
         </header>
 
         <main class="{% block inhalt_klasse %}inhalt{% endblock %}">
+            {# Wartendes Konto (#198): Hinweis auf jeder Seite #}
+            {% if app.user and app.user.istWartend() %}
+                <p class="hinweis warnung" id="zulassung-wartet" role="status">Dein Konto wartet auf die Zulassung durch den Admin. Bis dahin werden keine Stellen gesucht und bewertet.</p>
+            {% endif %}
             {% for nachricht in app.flashes('erfolg') %}
                 <p class="hinweis erfolg" role="status">{{ nachricht }}</p>
             {% endfor %}

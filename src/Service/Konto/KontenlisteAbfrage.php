@@ -50,7 +50,7 @@ final readonly class KontenlisteAbfrage
         $freigaben = $this->freigaben->alleJeJobsuchendem();
 
         $zeilen = [];
-        foreach ($this->jobsuchende->bestaetigteAusserhalbDerLoeschfrist() as $jobsuchender) {
+        foreach ($this->jobsuchende->zugelasseneAusserhalbDerLoeschfrist() as $jobsuchender) {
             $id = (int) $jobsuchender->getId();
             $freigabe = $freigaben[$id] ?? null;
             if (null !== $freigabe && $freigabe->istBeendet()) {

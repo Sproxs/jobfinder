@@ -108,6 +108,7 @@ final readonly class Registrierung
             if ($istErster) {
                 $jobsuchender->setPasswort($passwortHash);
                 $jobsuchender->bestaetigen($this->clock->now());
+                $jobsuchender->zulassen($this->clock->now());
                 $jobsuchender->setIstAdmin(true);
                 $this->einstellungRepository->setzen(Einstellung::REGISTRIERUNG_OFFEN, '0');
 

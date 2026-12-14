@@ -34,6 +34,7 @@ final readonly class Bestaetigung
         private EntityManagerInterface $entityManager,
         private KontoLinkRepository $links,
         private Bestaetigungsmail $mail,
+        private Zulassung $zulassung,
         private MessageBusInterface $bus,
         private PasswordHasherFactoryInterface $hasherFactory,
         private ClockInterface $clock,
@@ -134,7 +135,8 @@ final readonly class Bestaetigung
 
     /**
      * Löst das Token aus einem Bestätigungslink ein: Das Konto ist danach bestätigt, und es gilt das Passwort der
-     * Registrierung, zu der der Link gehört.
+     * Registrierung, zu der der Link gehört. Mit Pflicht zur Zulassung wartet es danach auf einen Admin, sonst ist es
+     * zugelassen (Zulassung::nachBestaetigung).
      *
      * @return bool false, wenn es den Link nicht gibt, er abgelaufen, schon eingelöst oder durch einen neueren
      *              ersetzt ist
@@ -160,6 +162,8 @@ final readonly class Bestaetigung
             $jobsuchender->setPasswort($passwortHash);
             $jobsuchender->bestaetigen($jetzt);
             $link->einloesen($jetzt);
+            // Je nach Admin-Schalter zugelassen oder wartend (#198)
+            $this->zulassung->nachBestaetigung($jobsuchender);
 
             return true;
         });

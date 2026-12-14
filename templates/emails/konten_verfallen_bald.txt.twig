@@ -1,0 +1,13 @@
+Hallo,
+
+diese Konten warten auf deine Zulassung und werden bald endgültig gelöscht, wenn niemand sie zulässt:
+
+{% for konto in konten %}
+- {{ konto.email }}: gelöscht am {{ konto.frist|date('d.m.Y') }} ab {{ konto.frist|date('H:i') }} Uhr
+{% endfor %}
+
+Zulassen oder ablehnen kannst du auf der Seite „Konten“:
+
+{{ link|raw }}
+
+Jobfinder

@@ -64,6 +64,11 @@ final class SichtenCommand extends Command
 
                 continue;
             }
+            if ($jobsuchender->istWartend()) {
+                $zeilen[] = [$email.' (wartet auf die Zulassung, nicht gesichtet)', 0, 0, 0];
+
+                continue;
+            }
             $bilanz = $this->sichten->alleSichten($jobsuchender);
             $zeilen[] = [$email, $bilanz->sichtungen, $bilanz->neueTreffer, $bilanz->zurueckgefallen];
             $summe[0] += $bilanz->sichtungen;

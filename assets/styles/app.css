@@ -112,6 +112,19 @@ select {
     margin: 0;
 }
 
+/* Zahl am Navigationslink „Konten“: wartende Konten (#198) */
+.navigation .zahl {
+    display: inline-block;
+    min-width: 1.4em;
+    padding: 0 0.35em;
+    border-radius: 0.7em;
+    background: var(--akzent);
+    color: var(--akzent-text);
+    font-size: 0.8rem;
+    line-height: 1.4em;
+    text-align: center;
+}
+
 .nutzer {
     color: var(--gedaempft);
     font-size: 0.9rem;
@@ -1274,4 +1287,10 @@ a.knopf.zweitrangig {
 
 .ki-freigabe-schalter .tageslimit-feld {
     width: 6rem;
+}
+
+/* Zulassen und Ablehnen in der Tabelle „Warten auf Zulassung“ (#198) */
+.zeile-aktion {
+    display: inline;
+    margin: 0 0.75rem 0 0;
 }

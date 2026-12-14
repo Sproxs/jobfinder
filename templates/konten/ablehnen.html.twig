@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Konto ablehnen – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Konto ablehnen</h1>
+
+    <section class="karte">
+        <p>Willst du das Konto <strong>{{ konto.email }}</strong> wirklich ablehnen?</p>
+        <p>
+            Das Konto wird sofort endgültig gelöscht, ohne Löschfrist, mit allem, was der Jobsuchende eingerichtet hat.
+            Er bekommt eine kurze Mail ohne Begründung. Die Adresse ist danach wieder frei.
+        </p>
+        <form method="post" action="{{ path('konten_ablehnen', {id: konto.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('konto-ablehnen-' ~ konto.id) }}">
+            <button type="submit">Ja, endgültig ablehnen</button>
+            <a href="{{ path('konten', {_fragment: 'warten-auf-zulassung'}) }}">Abbrechen</a>
+        </form>
+    </section>
+{% endblock %}
