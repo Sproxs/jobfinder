@@ -236,12 +236,18 @@ final class ZulassungTest extends KernelTestCase
         self::mockTime(new \DateTimeImmutable('2026-12-20 10:00:00'));
         $this->registrierenUndBestaetigen('carl@example.org');
 
+        // Ein dritter Admin ist in der Löschfrist und bekommt keine Erinnerung.
+        $drittadmin = $this->jobsuchendenAnlegen('drittadmin@example.org', istAdmin: true);
+        $drittadmin->loeschungBeantragen(new \DateTimeImmutable('2027-01-05 10:00:00'));
+        $this->em()->flush();
+
         // 2027-01-06 10:00: Anna verfällt in 7 Tagen, Bert in 7 Tagen und 2 Stunden, Carl später.
         self::mockTime(new \DateTimeImmutable('2027-01-06 10:00:00'));
         $this->taeglicherTask();
 
         $erinnerungen = $this->erinnerungen();
         self::assertCount(2, $erinnerungen, 'Eine Sammelmail je Admin.');
+        self::assertSame(['admin@example.org', 'zweitadmin@example.org'], array_map(static fn (Email $m): string => $m->getTo()[0]->getAddress(), $erinnerungen), 'Nur Admins außerhalb der Löschfrist.');
         $text = (string) $erinnerungen[0]->getTextBody();
         self::assertStringContainsString('anna@example.org: gelöscht am 13.01.2027 ab 10:00 Uhr', $text);
         self::assertStringNotContainsString('bert@example.org', $text);

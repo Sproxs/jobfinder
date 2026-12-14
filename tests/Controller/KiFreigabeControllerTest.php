@@ -185,6 +185,25 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->admin));
     }
 
+    /**
+     * Ein wartendes Konto (#198) steht nicht in der Kontenliste; Schalter und Ablehnen einer Anfrage gibt es dafür nicht.
+     */
+    public function testFuerEinWartendesKontoGibtEsKeinenSchalterUndKeinAblehnenDerAnfrage(): void
+    {
+        $wartend = $this->jobsuchendenAnlegen('wartend@example.org', zugelassen: false);
+        $this->anfrageAnlegen($wartend, '2026-12-12 08:00:00');
+        $id = (int) $wartend->getId();
+        $this->client->loginUser($this->admin);
+
+        $this->schalten($wartend, an: true, tageslimit: '10');
+        self::assertResponseStatusCodeSame(404);
+        self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($wartend));
+
+        $this->client->request('POST', '/konten/'.$id.'/ki-freigabe-anfrage/ablehnen', ['_token' => $this->token('ki-freigabe-anfrage-ablehnen-'.$id)]);
+        self::assertResponseStatusCodeSame(404);
+        self::assertFalse($this->anfrage($wartend)->istAbgelehnt());
+    }
+
     public function testFremdeFreigabenSiehtDerAdminMitDemFreigebendenAdminAberAendertSieNicht(): void
     {
         $zweiter = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
@@ -620,6 +639,8 @@ final class KiFreigabeControllerTest extends WebTestCase
         $zora = $this->jobsuchendenAnlegen('zora@example.org');
         $this->anfrageAnlegen($zora, '2026-12-10 08:00:00');
         $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        // Ein wartendes Konto (#198) zählt die Zahl am Link einmal als wartend, seine offene Anfrage nicht mit.
+        $this->anfrageAnlegen($this->jobsuchendenAnlegen('wartend@example.org', zugelassen: false), '2026-12-11 08:00:00');
         $this->client->loginUser($this->admin);
 
         $crawler = $this->client->request('GET', '/konten');
@@ -630,7 +651,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSame('angefragt am 10.12.2026', trim($this->zeile($crawler, 'zora@example.org')->filter('.anfrage-offen')->text()));
         self::assertCount(1, $this->zeile($crawler, 'anna@example.org')->filter('form.ki-freigabe-anfrage-ablehnen'));
         self::assertSame('–', trim($this->zeile($crawler, 'aaron@example.org')->filter('.ki-freigabe-anfrage')->text()));
-        self::assertSelectorTextContains('.navigation .konten-link .offene-anfragen', '2');
+        self::assertSelectorTextSame('.navigation .konten-link .offene-anfragen', '3', 'zwei Anfragen und ein wartendes Konto');
 
         // Ohne offene Anfragen keine Zahl, und Nicht-Admins sehen den Link ohnehin nicht
         $this->client->loginUser($this->anna);

@@ -206,7 +206,7 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
         self::assertTrue($this->anfrage($this->anna)->istAbgelehnt());
     }
 
-    public function testDieZahlOffenerAnfragenZaehltNurBestaetigteKontenAusserhalbDerLoeschfristOhneDasEigene(): void
+    public function testDieZahlOffenerAnfragenZaehltNurZugelasseneKontenAusserhalbDerLoeschfristOhneDasEigene(): void
     {
         $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
         $clara = $this->jobsuchendenAnlegen('clara@example.org');
@@ -215,6 +215,11 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
         foreach ([$this->anna, $bernd, $clara, $dora, $zweiterAdmin] as $jobsuchender) {
             $this->anfragen()->anfragen($jobsuchender);
         }
+        // Ein wartendes Konto (#198) kann nicht anfragen; eine offene Anfrage, die es trotzdem gibt (etwa aus der Zeit
+        // vor der Zulassungspflicht), zählt nicht mit (Entscheidung des PO, Option A).
+        $wartend = $this->jobsuchendenAnlegen('wartend@example.org', zugelassen: false);
+        $this->entityManager()->persist(new KiFreigabeAnfrage($wartend, new \DateTimeImmutable(self::JETZT)));
+        $this->entityManager()->flush();
         $this->anfragen()->ablehnen($bernd);
         $this->jobsuchenderAendern($clara, static fn (Jobsuchender $j) => $j->loeschungBeantragen(new \DateTimeImmutable(self::JETZT)));
 
