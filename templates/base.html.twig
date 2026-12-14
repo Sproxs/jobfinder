@@ -16,8 +16,9 @@
         <header class="kopf">
             <a class="marke" href="{{ path('startseite') }}">Jobfinder</a>
             {% if app.user %}
-                {# Punkt der Navigation, zu dem die geöffnete Seite gehört; Unterseiten zählen zu ihrem Punkt, Seiten
-                   ohne eigenen Punkt (z. B. Datenschutz) markieren keinen (#204). #}
+                {# Punkt der Navigation, zu dem die geöffnete Seite gehört; Unterseiten zählen zu ihrem Punkt, auch wenn
+                   eine POST-Route sie ausliefert (vorausgefülltes Formular, Lebenslauf aus PDF, Konto löschen mit
+                   falschem Passwort). Seiten ohne eigenen Punkt (z. B. Datenschutz) markieren keinen (#204). #}
                 {% set aktueller_punkt = {
                     startseite: 'startseite',
                     treffer_detail: 'startseite',
@@ -25,12 +26,17 @@
                     treffer_aeltere_bewerten: 'startseite',
                     sichtungen: 'sichtungen',
                     stelle_hinzufuegen: 'stelle_hinzufuegen',
+                    stelle_hinzufuegen_vorausfuellen: 'stelle_hinzufuegen',
+                    stelle_hinzufuegen_url: 'stelle_hinzufuegen',
                     suchprofile: 'suchprofile',
                     suchprofil_anlegen: 'suchprofile',
                     suchprofil_bearbeiten: 'suchprofile',
                     kandidatenprofil: 'kandidatenprofil',
+                    lebenslauf_pdf_lesen: 'kandidatenprofil',
+                    lebenslauf_uebernehmen: 'kandidatenprofil',
                     einstellungen: 'einstellungen',
                     konto_loeschen: 'einstellungen',
+                    konto_loeschen_beantragen: 'einstellungen',
                     status: 'status',
                     konten: 'konten',
                 }[app.current_route ?? ''] ?? null %}
