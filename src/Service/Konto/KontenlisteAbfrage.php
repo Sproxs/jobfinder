@@ -7,6 +7,7 @@ namespace App\Service\Konto;
 use App\Entity\Jobsuchender;
 use App\Entity\LlmKeyHerkunft;
 use App\Repository\JobsuchenderRepository;
+use App\Repository\KiFreigabeAnfrageRepository;
 use App\Repository\KiFreigabeRepository;
 use App\Repository\LlmVerbrauchRepository;
 use App\Service\Llm\ApiKeyZugang;
@@ -19,7 +20,7 @@ use Psr\Clock\ClockInterface;
  * Sammelt die Kontenliste für den Admin (#195, #196, Konzept § 4.7): alle bestätigten Konten außerhalb der Löschfrist
  * mit Zustand des eigenen API-Keys, LLM-Calls heute und in den letzten 30 Tagen (Tagesgrenzen wie beim Tageslimit),
  * „zuletzt aktiv“ und der KI-Freigabe samt Calls über den Key eines Admins. Unbestätigte Konten und Konten in der
- * Löschfrist fehlen.
+ * Löschfrist fehlen. Konten mit offener Anfrage der KI-Freigabe (#197) stehen oben, die älteste Anfrage zuerst.
  */
 final readonly class KontenlisteAbfrage
 {
@@ -27,6 +28,7 @@ final readonly class KontenlisteAbfrage
         private JobsuchenderRepository $jobsuchende,
         private LlmVerbrauchRepository $verbrauch,
         private KiFreigabeRepository $freigaben,
+        private KiFreigabeAnfrageRepository $anfragen,
         private ApiKeyZugang $zugang,
         private LlmWegwahl $wegwahl,
         private ClockInterface $uhr,
@@ -36,7 +38,7 @@ final readonly class KontenlisteAbfrage
     /**
      * @param Jobsuchender $admin der angemeldete Admin
      *
-     * @return list<Kontozeile> nach E-Mail sortiert
+     * @return list<Kontozeile> erst die offenen Anfragen nach „angefragt am“, dann nach E-Mail sortiert
      */
     public function abfragen(Jobsuchender $admin): array
     {
@@ -48,6 +50,7 @@ final readonly class KontenlisteAbfrage
         $adminHeute = $this->verbrauch->anzahlJeJobsuchendemSeit($heute, LlmKeyHerkunft::Admin);
         $adminDreissig = $this->verbrauch->anzahlJeJobsuchendemSeit($dreissig, LlmKeyHerkunft::Admin);
         $freigaben = $this->freigaben->alleJeJobsuchendem();
+        $anfragen = $this->anfragen->alleJeJobsuchendem();
 
         $zeilen = [];
         foreach ($this->jobsuchende->bestaetigteAusserhalbDerLoeschfrist() as $jobsuchender) {
@@ -56,6 +59,7 @@ final readonly class KontenlisteAbfrage
             if (null !== $freigabe && $freigabe->istBeendet()) {
                 $freigabe = null;
             }
+            $anfrage = $anfragen[$id] ?? null;
             $zeilen[] = new Kontozeile(
                 $id,
                 $jobsuchender->getEmail(),
@@ -73,8 +77,18 @@ final readonly class KontenlisteAbfrage
                 $freigabe?->getTageslimitJobsuchender(),
                 $adminHeute[$id] ?? 0,
                 $adminDreissig[$id] ?? 0,
+                null !== $anfrage && $anfrage->istOffen() ? $anfrage->getAngefragtAm() : null,
+                $anfrage?->getAbgelehntAm(),
             );
         }
+
+        // Stabil: Ohne offene Anfrage bleibt die Reihenfolge nach E-Mail
+        usort($zeilen, static fn (Kontozeile $a, Kontozeile $b): int => match (true) {
+            null !== $a->angefragtAm && null !== $b->angefragtAm => $a->angefragtAm <=> $b->angefragtAm,
+            null !== $a->angefragtAm => -1,
+            null !== $b->angefragtAm => 1,
+            default => 0,
+        });
 
         return $zeilen;
     }

@@ -10,7 +10,7 @@
         <p class="gedaempft">
             Der Jobfinder bewertet deine Treffer über dein eigenes Anthropic-Konto: Für jede Bewertung gehen dein
             Lebenslauf, deine Prioritäten und die Stelle mit deinem API-Key an Anthropic, die Kosten trägt dein Konto.
-            Ohne Key wird für dich nicht bewertet und nichts an Anthropic geschickt, außer du nutzt eine KI-Freigabe des Betreibers (siehe unten). Automatisch bewertet werden nur
+            Ohne Key wird für dich nicht bewertet und nichts an Anthropic geschickt, außer du nutzt eine KI-Freigabe des Betreibers (siehe unten, dort kannst du sie auch anfragen). Automatisch bewertet werden nur
             Treffer, die nach dem Hinterlegen des Keys entstehen.
             Der Key steht hier nur verschlüsselt und wird nie wieder angezeigt.
         </p>
@@ -84,7 +84,7 @@
         </form>
     </section>
 
-    {% if ki_freigabe or ki_freigabe_beendet %}
+    {% if ki_freigabe or ki_freigabe_beendet or ki_freigabe_anfrage %}
         <section class="karte" id="ki-freigabe">
             <h2>KI über den Betreiber</h2>
             {% if ki_freigabe_stand.value == 'wartet' %}
@@ -114,6 +114,7 @@
                 </form>
             {% endif %}
             {{ include('ki_freigabe/_hinweis.html.twig', {wartet: false, beendet: ki_freigabe_beendet, tageslimit: null, ziel: 'einstellungen'}, with_context = false) }}
+            {{ include('ki_freigabe/_anfrage.html.twig', {anfrage: ki_freigabe_anfrage, ziel: 'einstellungen', titel: false}, with_context = false) }}
         </section>
     {% endif %}
 

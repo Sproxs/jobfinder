@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
 use App\Security\PasswortRegeln;
+use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\KontouebersichtAbfrage;
@@ -28,7 +29,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), die KI-Freigabe
- * mit Zustimmung, Tageslimit und Beenden (ADR 0008, Aktionen im KiFreigabeController), „Passwort ändern“
+ * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
  * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), für Admins der Schalter „Registrierung offen/zu“. Tagesmail- und Funkstille-Einstellungen folgen in M6.
  *
@@ -50,6 +51,7 @@ final class EinstellungenController extends AbstractController
         private readonly PasswortZuruecksetzung $passwortZuruecksetzung,
         private readonly Kontoloeschung $kontoloeschung,
         private readonly KiFreigaben $kiFreigaben,
+        private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -74,6 +76,7 @@ final class EinstellungenController extends AbstractController
             'ki_freigabe' => $kiFreigabe = $this->kiFreigaben->offeneVon($jobsuchender),
             'ki_freigabe_stand' => $this->kiFreigaben->stand($kiFreigabe),
             'ki_freigabe_beendet' => $this->kiFreigaben->beendeteVon($jobsuchender),
+            'ki_freigabe_anfrage' => $this->kiFreigabeAnfragen->stand($jobsuchender),
         ]);
     }
 

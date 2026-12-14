@@ -1,0 +1,257 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\KiFreigabe;
+
+use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabeAnfrage;
+use App\Entity\KiFreigabeStand;
+use App\Repository\KiFreigabeAnfrageRepository;
+use App\Repository\KiFreigabeRepository;
+use App\Service\KiFreigabe\KiFreigabeAnfragen;
+use App\Service\KiFreigabe\KiFreigaben;
+use App\Service\KiFreigabe\KiFreigabeSchaltung;
+use App\Service\Konto\Kontoloeschung;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmBauen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Mime\Email;
+
+/**
+ * Anfragen der KI-Freigabe (#197, ADR 0008): wer anfragen darf, Freigeben einer Anfrage ohne Zustimmungsschritt,
+ * Ablehnen mit 30 Tagen Sperre, Zurückziehen, Erledigen durch einen gültigen eigenen Key und die endgültige Löschung.
+ */
+final class KiFreigabeAnfragenTest extends KernelTestCase
+{
+    use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
+    use LlmBauen;
+    use ClockSensitiveTrait;
+
+    private const string JETZT = '2026-12-14 10:00:00';
+
+    private Jobsuchender $admin;
+    private Jobsuchender $anna;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        $this->admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($this->admin);
+        $this->anna = $this->jobsuchendenAnlegen('anna@example.org');
+    }
+
+    public function testOhneKeyUndOhneFreigabeLaesstSichAnfragenOhneMail(): void
+    {
+        $stand = $this->anfragen()->stand($this->anna);
+        self::assertNotNull($stand);
+        self::assertTrue($stand->kannAnfragen);
+        self::assertNull($stand->anfrage);
+
+        self::assertTrue($this->anfragen()->anfragen($this->anna));
+
+        self::assertCount(0, self::getMailerMessages(), 'keine Mail bei einer neuen Anfrage');
+        $anfrage = $this->anfrage($this->anna);
+        self::assertTrue($anfrage->istOffen());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $anfrage->getAngefragtAm());
+        $stand = $this->anfragen()->stand($this->anna);
+        self::assertNotNull($stand);
+        self::assertFalse($stand->kannAnfragen, 'eine offene Anfrage genügt');
+        self::assertFalse($this->anfragen()->anfragen($this->anna));
+    }
+
+    public function testMitGueltigemEigenemKeyGibtEsKeineAnfrage(): void
+    {
+        $this->apiKeyHinterlegen($this->anna);
+
+        self::assertNull($this->anfragen()->stand($this->anna));
+        self::assertFalse($this->anfragen()->anfragen($this->anna));
+        self::assertNull($this->anfrageOderNull($this->anna));
+    }
+
+    public function testMitUngueltigemEigenemKeyLaesstSichAnfragen(): void
+    {
+        $this->apiKeyHinterlegen($this->anna);
+        $this->apiKeyAlsUngueltigMarkieren($this->anna, new \DateTimeImmutable('2026-12-13 10:00:00'));
+
+        self::assertTrue($this->anfragen()->anfragen($this->anna));
+    }
+
+    public function testMitFreigabeGibtEsKeineAnfrageAuchVorDerZustimmung(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 20);
+
+        self::assertNull($this->anfragen()->stand($this->anna));
+        self::assertFalse($this->anfragen()->anfragen($this->anna));
+    }
+
+    public function testNachDemAusschaltenDurchDenAdminLaesstSichWiederAnfragen(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 20);
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, false, 20);
+
+        self::assertTrue($this->anfragen()->anfragen($this->anna));
+    }
+
+    public function testGibtDerAdminEineAnfrageFreiIstSieSofortAktivUndDieMailOhneZustimmungsschritt(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 25);
+
+        self::assertSame(KiFreigabeSchaltung::ERTEILT, $schaltung->art);
+        self::assertTrue($schaltung->angefragt);
+        self::assertTrue($schaltung->mailVerschickt);
+        $this->entityManager()->clear();
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
+        self::assertNotNull($freigabe);
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $freigabe->getZugestimmtAm());
+        self::assertSame(KiFreigabeStand::Aktiv, $this->kiFreigaben()->stand($freigabe));
+        self::assertNull($this->anfrageOderNull($this->anna), 'die Anfrage ist erledigt');
+
+        $mails = self::getMailerMessages();
+        self::assertCount(1, $mails);
+        self::assertInstanceOf(Email::class, $mails[0]);
+        self::assertSame('Jobfinder: KI-Bewertung über den Betreiber freigegeben', $mails[0]->getSubject());
+        $text = (string) $mails[0]->getTextBody();
+        self::assertStringContainsString('bis zu 25 LLM-Calls pro Tag', $text);
+        self::assertStringContainsString('auf deine Anfrage', $text);
+        self::assertStringContainsString('wirkt sofort', $text);
+        self::assertStringNotContainsString('wenn du in den Einstellungen zustimmst', $text, 'kein Zustimmungsschritt');
+        self::assertStringContainsString('/einstellungen#ki-freigabe', $text);
+    }
+
+    public function testOhneAnfrageBleibtEsBeimZustimmungsschritt(): void
+    {
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 25);
+
+        self::assertFalse($schaltung->angefragt);
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
+        self::assertNotNull($freigabe);
+        self::assertNull($freigabe->getZugestimmtAm());
+    }
+
+    public function testAblehnenOhneMailUndErneutFruehestens30TageDanach(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+
+        self::assertTrue($this->anfragen()->ablehnen($this->anna));
+
+        self::assertCount(0, self::getMailerMessages(), 'keine Mail bei der Ablehnung');
+        $anfrage = $this->anfrage($this->anna);
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $anfrage->getAbgelehntAm());
+        $stand = $this->anfragen()->stand($this->anna);
+        self::assertNotNull($stand);
+        self::assertFalse($stand->kannAnfragen);
+        self::assertTrue($stand->anfrage?->istAbgelehnt());
+        self::assertFalse($this->anfragen()->ablehnen($this->anna), 'nur offene Anfragen');
+
+        self::mockTime(new \DateTimeImmutable('2027-01-13 09:59:59'));
+        self::assertFalse($this->anfragen()->anfragen($this->anna));
+
+        self::mockTime(new \DateTimeImmutable('2027-01-13 10:00:00'));
+        $stand = $this->anfragen()->stand($this->anna);
+        self::assertNotNull($stand);
+        self::assertTrue($stand->kannAnfragen);
+        self::assertTrue($this->anfragen()->anfragen($this->anna));
+        $anfrage = $this->anfrage($this->anna);
+        self::assertTrue($anfrage->istOffen());
+        self::assertEquals(new \DateTimeImmutable('2027-01-13 10:00:00'), $anfrage->getAngefragtAm());
+    }
+
+    public function testGibtEinAdminNachEinerAblehnungDochFreiVerschwindetDieAblehnung(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+        $this->anfragen()->ablehnen($this->anna);
+
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 25);
+
+        self::assertFalse($schaltung->angefragt, 'eine abgelehnte Anfrage ist keine Zustimmung');
+        self::assertNull($this->anfrageOderNull($this->anna));
+    }
+
+    public function testDerJobsuchendeZiehtSeineAnfrageZurueck(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+
+        self::assertTrue($this->anfragen()->zurueckziehen($this->anna));
+
+        self::assertNull($this->anfrageOderNull($this->anna));
+        self::assertFalse($this->anfragen()->zurueckziehen($this->anna));
+    }
+
+    public function testEineAbgelehnteAnfrageLaesstSichNichtZurueckziehen(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+        $this->anfragen()->ablehnen($this->anna);
+
+        self::assertFalse($this->anfragen()->zurueckziehen($this->anna));
+        self::assertTrue($this->anfrage($this->anna)->istAbgelehnt());
+    }
+
+    public function testDieZahlOffenerAnfragenZaehltNurBestaetigteKontenAusserhalbDerLoeschfristOhneDasEigene(): void
+    {
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $clara = $this->jobsuchendenAnlegen('clara@example.org');
+        $dora = $this->jobsuchendenAnlegen('dora@example.org');
+        $zweiterAdmin = $this->jobsuchendenAnlegen('admin2@example.org', istAdmin: true);
+        foreach ([$this->anna, $bernd, $clara, $dora, $zweiterAdmin] as $jobsuchender) {
+            $this->anfragen()->anfragen($jobsuchender);
+        }
+        $this->anfragen()->ablehnen($bernd);
+        $this->jobsuchenderAendern($clara, static fn (Jobsuchender $j) => $j->loeschungBeantragen(new \DateTimeImmutable(self::JETZT)));
+
+        self::assertSame(3, $this->anfragen()->anzahlOffene($this->admin), 'anna, dora, admin2');
+        self::assertSame(2, $this->anfragen()->anzahlOffene($zweiterAdmin), 'ohne die eigene');
+    }
+
+    public function testDieEndgueltigeLoeschungEntferntAnfrageUndAblehnung(): void
+    {
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $this->anfragen()->anfragen($this->anna);
+        $this->anfragen()->anfragen($bernd);
+        $this->anfragen()->ablehnen($bernd);
+        foreach ([$this->anna, $bernd] as $jobsuchender) {
+            $this->jobsuchenderAendern($jobsuchender, static fn (Jobsuchender $j) => $j->loeschungBeantragen(new \DateTimeImmutable('2026-12-01 10:00:00')));
+        }
+
+        self::assertSame(2, self::getContainer()->get(Kontoloeschung::class)->faelligeLoeschen());
+
+        self::assertSame(0, self::getContainer()->get(KiFreigabeAnfrageRepository::class)->count([]));
+    }
+
+    private function anfragen(): KiFreigabeAnfragen
+    {
+        return self::getContainer()->get(KiFreigabeAnfragen::class);
+    }
+
+    private function kiFreigaben(): KiFreigaben
+    {
+        return self::getContainer()->get(KiFreigaben::class);
+    }
+
+    private function entityManager(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    private function anfrage(Jobsuchender $jobsuchender): KiFreigabeAnfrage
+    {
+        $anfrage = $this->anfrageOderNull($jobsuchender);
+        self::assertNotNull($anfrage);
+
+        return $anfrage;
+    }
+
+    private function anfrageOderNull(Jobsuchender $jobsuchender): ?KiFreigabeAnfrage
+    {
+        $this->entityManager()->clear();
+
+        return self::getContainer()->get(KiFreigabeAnfrageRepository::class)->vonJobsuchendem($jobsuchender);
+    }
+}

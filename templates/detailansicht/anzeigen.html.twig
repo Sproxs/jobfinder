@@ -30,7 +30,7 @@
                 {% if bewertung %}
                     {{ include('detailansicht/_bewertung.html.twig', {bewertung: bewertung}) }}
                 {% elseif bewertung_aus %}
-                    <p class="hinweis warnung" id="bewertung-aus">{{ bewertung_aus }} · <a href="{{ path('einstellungen') }}">zu den Einstellungen</a></p>
+                    <p class="hinweis warnung" id="bewertung-aus">{{ bewertung_aus }} · <a href="{{ path('einstellungen') }}">zu den Einstellungen</a>{% if ki_freigabe_anfragbar %} · <a href="{{ path('einstellungen') }}#ki-freigabe" class="ki-freigabe-anfragen-link">KI-Freigabe anfragen</a>{% endif %}</p>
                 {% else %}
                     <p class="gedaempft" id="noch-nicht-bewertet">Noch nicht bewertet.</p>
                 {% endif %}

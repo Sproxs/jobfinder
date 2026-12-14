@@ -12,8 +12,9 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
- * Mails zur KI-Freigabe (ADR 0008): erteilt (mit Link zur Zustimmung in den Einstellungen) und beendet. Sie enthalten
- * kein Token und keinen Key und gehen deshalb wie gewohnt über den Mailer und den Worker.
+ * Mails zur KI-Freigabe (ADR 0008): erteilt (mit Link zur Zustimmung in den Einstellungen, nach einer Anfrage ohne
+ * Zustimmungsschritt) und beendet. Sie enthalten kein Token und keinen Key und gehen deshalb wie gewohnt über den
+ * Mailer und den Worker.
  *
  * Der Link beginnt mit `DEFAULT_URI`, nicht mit dem Host der Anfrage (wie bei den übrigen Mails).
  */
@@ -29,7 +30,10 @@ final readonly class KiFreigabeMail
     ) {
     }
 
-    public function erteilt(Jobsuchender $jobsuchender, int $tageslimit): void
+    /**
+     * @param bool $angefragt der Jobsuchende hatte angefragt (#197): Die Freigabe wirkt sofort, ohne Zustimmungsschritt
+     */
+    public function erteilt(Jobsuchender $jobsuchender, int $tageslimit, bool $angefragt = false): void
     {
         $this->mailer->send(
             (new TemplatedEmail())
@@ -40,6 +44,7 @@ final readonly class KiFreigabeMail
                 ->context([
                     'link' => $this->link(),
                     'tageslimit' => $tageslimit,
+                    'angefragt' => $angefragt,
                 ]),
         );
     }
