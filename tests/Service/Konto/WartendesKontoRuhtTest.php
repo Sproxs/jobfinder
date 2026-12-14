@@ -86,6 +86,19 @@ final class WartendesKontoRuhtTest extends KernelTestCase
         self::assertSame(3, self::getContainer()->get(Auslastungsabfrage::class)->abfragen(false)->umfang->baAbfragenProLauf);
     }
 
+    /**
+     * Ein Admin gilt als zugelassen (#198), auch ohne „zugelassen am“: Seine Suchprofile laufen.
+     */
+    public function testFuerEinenAdminOhneZulassungEntstehenBaAbfragen(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true, zugelassen: false);
+        $this->wohnortSetzen($admin, 'Köln', 50.94, 6.96);
+        $this->suchprofilAnlegen($admin, ['Python']);
+
+        self::assertEqualsCanonicalizing(['Symfony', 'Java', 'Python'], $this->keywords(self::getContainer()->get(BaAbfragen::class)->fuerAktiveSuchprofile()));
+        self::assertSame(3, self::getContainer()->get(Auslastungsabfrage::class)->abfragen(false)->umfang->baAbfragenProLauf);
+    }
+
     public function testFuerEinWartendesKontoWirdNichtGesichtetBisZurZulassung(): void
     {
         $sichten = self::getContainer()->get(Sichten::class);

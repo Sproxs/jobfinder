@@ -59,7 +59,7 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
         /** @var list<Jobsuchender> $konten */
         $konten = $this->createQueryBuilder('j')
             ->where('j.bestaetigtAm IS NOT NULL')
-            ->andWhere('j.zugelassenAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->orderBy('j.email', 'ASC')
             ->getQuery()
@@ -143,6 +143,7 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
         return $this->createQueryBuilder('j')
             ->where('j.bestaetigtAm IS NOT NULL')
             ->andWhere('j.zugelassenAm IS NULL')
+            ->andWhere('j.istAdmin = false')
             ->andWhere('j.loeschungBeantragtAm IS NULL');
     }
 
@@ -314,6 +315,32 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
+     * Sperrt die Zeilen der angegebenen Konten, die noch warten und nicht in der Löschfrist sind (#198), bis zum Ende
+     * der Transaktion und liefert ihre IDs; zugelassene Konten und Admins sind nicht dabei.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<int>
+     */
+    public function wartendeSperren(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $gesperrt = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT id FROM jobsuchender WHERE id IN (:ids) AND bestaetigt_am IS NOT NULL AND zugelassen_am IS NULL AND ist_admin = false AND loeschung_beantragt_am IS NULL ORDER BY id FOR UPDATE',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+
+        return array_map(static function (mixed $id): int {
+            \assert(\is_int($id) || \is_string($id));
+
+            return (int) $id;
+        }, $gesperrt);
+    }
+
+    /**
      * Löscht wartende Konten endgültig (abgelehnt oder nach Ablauf der Zulassungsfrist, #198), aber nur, wenn sie
      * noch warten und nicht in der Löschfrist sind. Mit dem Konto verschwindet über die Fremdschlüssel alles, was nur
      * ihm gehört, wie bei loescheBeantragtBis().
@@ -328,7 +355,7 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
             return [];
         }
         $geloescht = $this->getEntityManager()->getConnection()->fetchFirstColumn(
-            'DELETE FROM jobsuchender WHERE id IN (:ids) AND bestaetigt_am IS NOT NULL AND zugelassen_am IS NULL AND loeschung_beantragt_am IS NULL RETURNING id',
+            'DELETE FROM jobsuchender WHERE id IN (:ids) AND bestaetigt_am IS NOT NULL AND zugelassen_am IS NULL AND ist_admin = false AND loeschung_beantragt_am IS NULL RETURNING id',
             ['ids' => $ids],
             ['ids' => ArrayParameterType::INTEGER],
         );

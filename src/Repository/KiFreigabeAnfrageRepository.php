@@ -56,7 +56,7 @@ class KiFreigabeAnfrageRepository extends ServiceEntityRepository
             ->select('COUNT(a.id)')
             ->join('a.jobsuchender', 'j')
             ->where('a.abgelehntAm IS NULL')
-            ->andWhere('j.zugelassenAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->andWhere('j.id <> :ohne')
             ->setParameter('ohne', (int) $ohne->getId())

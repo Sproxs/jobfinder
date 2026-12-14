@@ -172,6 +172,22 @@ final class JobsuchenderTest extends TestCase
         self::assertFalse($jobsuchender->istWartend());
     }
 
+    /**
+     * Jeder Admin gilt als zugelassen (#198), auch ohne „zugelassen am“, etwa nach einer Ernennung über die Datenbank.
+     */
+    public function testEinAdminGiltAuchOhneZulassungAlsZugelassen(): void
+    {
+        $admin = self::jobsuchender();
+        $admin->setIstAdmin(true);
+        $admin->bestaetigen(new \DateTimeImmutable('2026-12-14 10:00'));
+
+        self::assertNull($admin->getZugelassenAm());
+        self::assertTrue($admin->istZugelassen());
+        self::assertFalse($admin->istWartend());
+        self::assertFalse($admin->ruht());
+        self::assertNull($admin->getZulassungsfrist());
+    }
+
     public function testDieErinnerungAnDieAdminsWirdJeKontoEinmalVermerkt(): void
     {
         $jobsuchender = self::jobsuchender();

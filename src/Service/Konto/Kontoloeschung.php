@@ -262,16 +262,18 @@ final readonly class Kontoloeschung
     public function wartendeLoeschen(array $ids): array
     {
         return $this->endgueltigLoeschen(
-            static fn (): array => $ids,
-            fn (): array => $this->jobsuchende->loescheWartende($ids),
+            // Nur Konten, die wirklich noch warten: Die Freigaben eines Admins, der nicht wartet, enden nicht.
+            fn (): array => $this->jobsuchende->wartendeSperren($ids),
+            fn (array $wartende): array => $this->jobsuchende->loescheWartende($wartende),
         );
     }
 
     /**
      * Gemeinsamer Ablauf der endgültigen Löschung (siehe faelligeLoeschen()) in einer Transaktion.
      *
-     * @param \Closure(): list<int> $faellige welche Konten gelöscht werden sollen (für die KI-Freigaben ihrer Admins)
-     * @param \Closure(): list<int> $loeschen löscht die Konten und liefert die IDs der gelöschten
+     * @param \Closure(): list<int>          $faellige welche Konten gelöscht werden sollen (für die KI-Freigaben ihrer Admins)
+     * @param \Closure(list<int>): list<int> $loeschen löscht die Konten (bekommt die von $faellige) und liefert die IDs
+     *                                                 der gelöschten
      *
      * @return list<int> IDs der gelöschten Konten
      */
@@ -288,7 +290,7 @@ final readonly class Kontoloeschung
             $this->kiFreigaben->beiLoeschungDerAdmins($faelligeIds, $faelligeIds);
             $this->entityManager->flush();
 
-            $geloeschteIds = $loeschen();
+            $geloeschteIds = $loeschen($faelligeIds);
             if ([] === $geloeschteIds) {
                 return [];
             }

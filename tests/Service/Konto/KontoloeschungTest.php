@@ -419,7 +419,10 @@ final class KontoloeschungTest extends KernelTestCase
         }
         $this->em()->flush();
 
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true, zugelassen: false);
         self::assertSame([], $this->loeschung()->wartendeLoeschen([(int) $bert->getId()]), 'zugelassene Konten bleiben');
+        self::assertSame([], $this->loeschung()->wartendeLoeschen([(int) $admin->getId()]), 'ein Admin gilt als zugelassen');
+        self::assertNotNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('admin@example.org'));
         self::assertSame([(int) $anna->getId()], $this->loeschung()->wartendeLoeschen([(int) $anna->getId()]));
 
         self::assertNull(self::getContainer()->get(JobsuchenderRepository::class)->findeMitEmail('anna@example.org'));

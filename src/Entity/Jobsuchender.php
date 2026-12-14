@@ -225,9 +225,13 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->zugelassenAm;
     }
 
+    /**
+     * Zugelassen ist ein Konto mit „zugelassen am“ und jeder Admin (#198), auch einer, der nach der Migration über die
+     * Datenbank ernannt wurde und noch kein „zugelassen am“ hat.
+     */
     public function istZugelassen(): bool
     {
-        return null !== $this->zugelassenAm;
+        return null !== $this->zugelassenAm || $this->istAdmin;
     }
 
     /**

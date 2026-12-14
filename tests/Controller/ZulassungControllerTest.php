@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabeAnfrage;
 use App\Entity\Stelle;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\SuchprofilRepository;
@@ -231,6 +232,46 @@ final class ZulassungControllerTest extends WebTestCase
 
         $this->client->request('GET', '/');
         self::assertSelectorTextSame('.navigation .konten-link .offene-anfragen', '2');
+    }
+
+    /**
+     * Gibt es zugleich wartende Konten und offene Anfragen der KI-Freigabe (#197), steht am Link die Summe.
+     */
+    public function testDerNavigationslinkZaehltWartendeKontenUndOffeneKiAnfragenZusammen(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
+        $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
+        $this->jobsuchendenAnlegen('bert@example.org', zugelassen: false);
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        foreach (['carl@example.org', 'dora@example.org', 'emil@example.org'] as $email) {
+            $em->persist(new KiFreigabeAnfrage($this->jobsuchendenAnlegen($email), new \DateTimeImmutable('2026-12-10 10:00:00')));
+        }
+        $em->flush();
+
+        $this->client->request('GET', '/');
+
+        self::assertSelectorTextSame('.navigation .konten-link .offene-anfragen', '5');
+    }
+
+    /**
+     * Jeder Admin gilt als zugelassen (#198), auch einer ohne „zugelassen am“, etwa nach einer Ernennung über die
+     * Datenbank: Er wartet nicht, steht in der Liste, zählt nicht am Link und lässt sich nicht ablehnen.
+     */
+    public function testEinAdminOhneZulassungGiltAlsZugelassen(): void
+    {
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
+        $zweiter = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true, zugelassen: false);
+
+        $crawler = $this->client->request('GET', '/konten');
+
+        self::assertSelectorNotExists('.navigation .konten-link .offene-anfragen');
+        self::assertSelectorExists('#keine-wartenden');
+        $liste = $crawler->filter('tr[data-email]')->each(static fn ($tr): string => (string) $tr->attr('data-email'));
+        self::assertSame(['admin@example.org', 'zweiter-admin@example.org'], $liste);
+
+        $this->client->request('GET', '/konten/'.$zweiter->getId().'/ablehnen');
+        self::assertResponseStatusCodeSame(404);
+        self::assertNotNull($this->repository()->findeMitEmail('zweiter-admin@example.org'));
     }
 
     public function testAbschnittWartenAufZulassungListetNurWartendeKontenAusserhalbDerLoeschfrist(): void

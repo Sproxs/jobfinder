@@ -72,7 +72,7 @@ class SuchprofilRepository extends ServiceEntityRepository
             ->join('s.jobsuchender', 'j')
             ->andWhere('s.aktiv = true')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
-            ->andWhere('j.zugelassenAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->orderBy('s.id')
             ->getQuery()
             ->getResult();
@@ -94,7 +94,7 @@ class SuchprofilRepository extends ServiceEntityRepository
             ->join('s.jobsuchender', 'j')
             ->andWhere('s.aktiv = true')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
-            ->andWhere('j.zugelassenAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
             ->orderBy('id')
             ->getQuery()
             ->getSingleColumnResult();
