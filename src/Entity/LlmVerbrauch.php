@@ -30,6 +30,18 @@ class LlmVerbrauch
     #[ORM\Column]
     private \DateTimeImmutable $am;
 
+    /** Über welchen Key der Call lief (ADR 0008); Calls von vor #196 liefen alle über den eigenen */
+    #[ORM\Column(length: 10, enumType: LlmKeyHerkunft::class, options: ['default' => 'eigener'])]
+    private LlmKeyHerkunft $keyHerkunft;
+
+    /**
+     * Der Admin, über dessen Key der Call lief (KI-Freigabe); null beim eigenen Key und, wenn der Admin inzwischen
+     * endgültig gelöscht ist.
+     */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Jobsuchender $keyAdmin;
+
     public function __construct(
         Jobsuchender $jobsuchender,
         #[ORM\Column(length: 20, enumType: LlmZweck::class)]
@@ -42,8 +54,12 @@ class LlmVerbrauch
         #[ORM\Column]
         private int $outputTokens,
         \DateTimeImmutable $am,
+        /* Der Admin, über dessen Key der Call lief (KI-Freigabe); null = eigener Key */
+        ?Jobsuchender $keyAdmin = null,
     ) {
         $this->jobsuchender = $jobsuchender;
+        $this->keyHerkunft = null === $keyAdmin ? LlmKeyHerkunft::Eigener : LlmKeyHerkunft::Admin;
+        $this->keyAdmin = $keyAdmin;
         // Gespeichert wird die Uhrzeit ohne Zeitzone; damit Zeitpunkte und Tagesgrenzen (Europe/Berlin)
         // vergleichbar bleiben, steht alles in der Zeitzone von PHP.
         $this->am = $am->setTimezone(new \DateTimeZone(date_default_timezone_get()));
@@ -82,5 +98,15 @@ class LlmVerbrauch
     public function getAm(): \DateTimeImmutable
     {
         return $this->am;
+    }
+
+    public function getKeyHerkunft(): LlmKeyHerkunft
+    {
+        return $this->keyHerkunft;
+    }
+
+    public function getKeyAdmin(): ?Jobsuchender
+    {
+        return $this->keyAdmin;
     }
 }

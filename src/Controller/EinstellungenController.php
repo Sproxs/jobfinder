@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Security\PasswortRegeln;
+use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\KontouebersichtAbfrage;
 use App\Service\Konto\PasswortZuruecksetzung;
@@ -25,7 +26,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), „Passwort ändern“
+ * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), die KI-Freigabe
+ * mit Zustimmung, Tageslimit und Beenden (ADR 0008, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
  * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), für Admins der Schalter „Registrierung offen/zu“. Tagesmail- und Funkstille-Einstellungen folgen in M6.
  *
@@ -46,6 +48,7 @@ final class EinstellungenController extends AbstractController
         private readonly ValidatorInterface $validator,
         private readonly PasswortZuruecksetzung $passwortZuruecksetzung,
         private readonly Kontoloeschung $kontoloeschung,
+        private readonly KiFreigaben $kiFreigaben,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -67,6 +70,9 @@ final class EinstellungenController extends AbstractController
             'anzahl_quellenlaeufe' => KontouebersichtAbfrage::ANZAHL_QUELLENLAEUFE,
             'letzter_admin' => $this->kontoloeschung->istLetzterAdmin($jobsuchender),
             'loeschfrist_tage' => Jobsuchender::LOESCHFRIST_TAGE,
+            'ki_freigabe' => $kiFreigabe = $this->kiFreigaben->offeneVon($jobsuchender),
+            'ki_freigabe_stand' => $this->kiFreigaben->stand($kiFreigabe),
+            'ki_freigabe_beendet' => $this->kiFreigaben->beendeteVon($jobsuchender),
         ]);
     }
 

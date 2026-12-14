@@ -45,6 +45,10 @@ final readonly class Status
         public LlmVerbrauchstabelle $llmVerbrauch,
         /** Warteschlange, BA-Läufe, Umfang, Speicherplatz und die Ampel dazu (ADR 0007, E7) */
         public Auslastung $auslastung,
+        /** Calls und Tokens über die Keys von Admins (KI-Freigabe, ADR 0008) heute, Summe aller Jobsuchenden */
+        public LlmSumme $llmUeberAdminsHeute = new LlmSumme(),
+        /** dasselbe heute und an den 29 Kalendertagen davor */
+        public LlmSumme $llmUeberAdminsDreissigTage = new LlmSumme(),
     ) {
     }
 }

@@ -47,13 +47,17 @@ final readonly class KontouebersichtAbfrage
             }
         }
 
+        $weg = $this->llm->zustand($jobsuchender);
+
         return new Kontouebersicht(
-            $this->llm->zustand($jobsuchender),
-            $this->llm->tageslimit($jobsuchender),
+            $weg->eigenerKey,
+            $this->llm->eigenesTageslimit($jobsuchender),
             $this->llm->callsHeute($jobsuchender),
             $this->llmVerbrauch->eines($jobsuchender),
             [] !== $suchbegriffe,
             $laeufe,
+            $weg,
+            $this->llm->callsUeberAdminHeute($jobsuchender),
         );
     }
 }

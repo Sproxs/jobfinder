@@ -55,7 +55,9 @@
                 {{ _self.stand(schritte.apiKeyErledigt()) }}
             </div>
             <p class="gedaempft">Mit deinem Anthropic-API-Key bekommt jeder Treffer einen Score und eine Begründung. Ohne Key kommen Treffer trotzdem, nur unbewertet.</p>
-            {% if schritte.apiKey.value in ['ungueltig', 'neu_eingeben'] %}
+            {% if schritte.kiFreigabeAktiv %}
+                <p class="gedaempft">Du nutzt die KI über den Betreiber; ein eigener Key ginge vor.</p>
+            {% elseif schritte.apiKey.value in ['ungueltig', 'neu_eingeben'] %}
                 <p class="schritt-fehlt">{{ schritte.apiKey.hinweis() }}</p>
             {% endif %}
         </li>

@@ -169,11 +169,32 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
+     * IDs der Konten, deren Löschung spätestens zu diesem Zeitpunkt beantragt wurde (fällig für die endgültige
+     * Löschung).
+     *
+     * @return list<int>
+     */
+    public function idsBeantragtBis(\DateTimeImmutable $grenze): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('j')
+            ->select('j.id')
+            ->where('j.loeschungBeantragtAm IS NOT NULL')
+            ->andWhere('j.loeschungBeantragtAm <= :grenze')
+            ->setParameter('grenze', $grenze, Types::DATETIME_IMMUTABLE)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
      * Löscht die Konten endgültig, deren Löschung spätestens zu diesem Zeitpunkt beantragt wurde (Konzept § 4.1).
      * Mit dem Konto verschwindet über die Fremdschlüssel (ON DELETE CASCADE) alles, was nur ihm gehört:
      * Kandidatenprofil, Suchprofile, Sichtungen mit Verlauf und Bewertungen, LLM-Verbrauch, Links und seine
-     * manuellen Anzeigen samt deren Orten; der API-Key steht am Konto selbst. Stellen und die Anzeigen anderer
-     * Quellen bleiben.
+     * manuellen Anzeigen samt deren Orten und seine KI-Freigabe; der API-Key steht am Konto selbst. KI-Freigaben, die
+     * er als Admin erteilt hat, und Verbrauch über seinen Key verlieren nur den Verweis auf ihn (ON DELETE SET NULL).
+     * Stellen und die Anzeigen anderer Quellen bleiben.
      *
      * @return list<int> IDs der gelöschten Konten
      */

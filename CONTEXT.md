@@ -89,8 +89,12 @@ Angabe in einer Bewertung, wie viel über die Stelle bekannt war: **gut** (die B
 _Avoid_: Konfidenz (früherer Name, nicht mehr verwendet), Sicherheit, Zuverlässigkeit
 
 **API-Key**:
-Der eigene Schlüssel des Jobsuchenden für sein Anthropic-Konto, über das seine Treffer bewertet werden. Er wirkt nur für ihn, steht nur verschlüsselt im Jobfinder und wird nie wieder angezeigt, nur wann er hinterlegt wurde und seine letzten 4 Zeichen. Gespeichert wird er erst, wenn Anthropic ihn bei der Prüfung annimmt; weist Anthropic ihn später ab, gilt er als ungültig, bis der Jobsuchende einen neuen hinterlegt.
+Der eigene Schlüssel des Jobsuchenden für sein Anthropic-Konto, über das seine Treffer bewertet werden. Er wirkt für ihn und, wenn er Admin ist, für die Jobsuchenden, denen er eine KI-Freigabe erteilt hat; ein gültiger eigener Key geht der KI-Freigabe immer vor. Er steht nur verschlüsselt im Jobfinder und wird nie wieder angezeigt, nur wann er hinterlegt wurde und seine letzten 4 Zeichen. Gespeichert wird er erst, wenn Anthropic ihn bei der Prüfung annimmt; weist Anthropic ihn später ab, gilt er als ungültig, bis der Jobsuchende einen neuen hinterlegt.
 _Avoid_: Token, Schlüssel (für diesen Key), Zugangsdaten
+
+**KI-Freigabe**:
+Ein Admin gibt einem Jobsuchenden seinen eigenen API-Key frei, mit einem Tageslimit, das der Jobsuchende nur senken kann. Sie wirkt erst nach der Zustimmung des Jobsuchenden und nur, solange er keinen gültigen eigenen API-Key hat: Dann laufen seine Bewertungen und das Vorausfüllen über das Anthropic-Konto dieses Admins. Fehlt der Key des Admins oder ist er ungültig, ruht sie. Der Admin oder der Jobsuchende kann sie jederzeit beenden; mit der endgültigen Löschung des Admins endet sie.
+_Avoid_: Freischaltung, freigeschaltetes Konto (ist _Avoid_ für Bestätigtes Konto), Betreiber-Key, Sponsoring
 
 **Tagesmail**:
 Tägliche Zusammenfassung der Treffer, die seit der letzten Tagesmail neu zu Treffern geworden sind, unabhängig davon, wann die Anzeige veröffentlicht wurde. Jeder Treffer steht höchstens einmal in einer Tagesmail.

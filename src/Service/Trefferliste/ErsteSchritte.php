@@ -29,6 +29,8 @@ final readonly class ErsteSchritte
         public ?\DateTimeImmutable $naechsterAbruf,
         /** Takt der regulären Läufe, lesbar, z. B. „alle 4 Stunden“; null bei unlesbarem BA_LAUF_INTERVALL */
         public ?string $abrufIntervall,
+        /** Aktive KI-Freigabe (ADR 0008): bewertet wird auch ohne eigenen Key */
+        public bool $kiFreigabeAktiv = false,
     ) {
     }
 
@@ -44,6 +46,6 @@ final readonly class ErsteSchritte
 
     public function apiKeyErledigt(): bool
     {
-        return $this->apiKey->istBereit();
+        return $this->apiKey->istBereit() || $this->kiFreigabeAktiv;
     }
 }

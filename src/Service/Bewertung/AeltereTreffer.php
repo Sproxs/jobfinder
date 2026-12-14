@@ -13,7 +13,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * „ältere Treffer bewerten“ (ADR 0006, K7 und Q4; Konzept § 4.6): Treffer bei Neu und Interessant ohne Bewertung,
- * die vor dem Hinterlegen des aktuellen API-Keys zum Treffer wurden, bewertet das automatische Bewerten nicht. Der
+ * die vor dem Hinterlegen des aktuellen API-Keys (bzw. vor der Zustimmung zur KI-Freigabe, ADR 0008) zum Treffer
+ * wurden, bewertet das automatische Bewerten nicht. Der
  * Jobsuchende stößt sie per Knopf an, nach einer Rückfrage zu Anzahl und restlichem eigenem Tageslimit.
  *
  * Bewertet wird im Worker über dieselbe Message wie „Neu bewerten“ (TrefferNeuBewerten); was über das Tageslimit
@@ -31,11 +32,14 @@ final readonly class AeltereTreffer
     }
 
     /**
-     * Wie viele ältere Treffer ohne Bewertung der Jobsuchende hat; ohne Key keine.
+     * Wie viele ältere Treffer ohne Bewertung der Jobsuchende hat; ohne Key (eigenen oder über die KI-Freigabe)
+     * keine. „Älter“ heißt: vor dem Hinterlegen des eigenen Keys bzw. vor der Zustimmung zur KI-Freigabe.
      */
     public function anzahl(Jobsuchender $jobsuchender): int
     {
-        return $this->sichtungen->aeltereTrefferOhneBewertungAnzahl($jobsuchender);
+        $ab = $this->llm->zustand($jobsuchender)->ab;
+
+        return null === $ab ? 0 : $this->sichtungen->aeltereTrefferOhneBewertungAnzahl($jobsuchender, $ab);
     }
 
     /**
@@ -65,7 +69,8 @@ final readonly class AeltereTreffer
     public function bewerten(Jobsuchender $jobsuchender): int
     {
         $jetzt = $this->uhr->now();
-        $ids = $this->sichtungen->aeltereTrefferOhneBewertungIds($jobsuchender);
+        $ab = $this->llm->zustand($jobsuchender)->ab;
+        $ids = null === $ab ? [] : $this->sichtungen->aeltereTrefferOhneBewertungIds($jobsuchender, $ab);
         foreach ($ids as $id) {
             $this->bus->dispatch(new TrefferNeuBewerten($id, $jetzt));
         }

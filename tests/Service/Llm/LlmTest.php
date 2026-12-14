@@ -197,7 +197,7 @@ final class LlmTest extends KernelTestCase
         $ohneKey = $this->jobsuchendenAnlegen('ohne-key@example.org');
         $llm = $this->llm();
 
-        self::assertSame(ApiKeyZustand::Fehlt, $llm->zustand($ohneKey));
+        self::assertSame(ApiKeyZustand::Fehlt, $llm->zustand($ohneKey)->eigenerKey);
         self::assertFalse($llm->istEingerichtet($ohneKey));
         $this->keinCallErwartet($llm, $this->anfrage(LlmZweck::Bewerten, $ohneKey), ApiKeyZustand::Fehlt);
     }
@@ -208,7 +208,7 @@ final class LlmTest extends KernelTestCase
         $this->em->flush();
         $llm = $this->llm();
 
-        self::assertSame(ApiKeyZustand::Ungueltig, $llm->zustand($this->jobsuchender));
+        self::assertSame(ApiKeyZustand::Ungueltig, $llm->zustand($this->jobsuchender)->eigenerKey);
         self::assertFalse($llm->istEingerichtet($this->jobsuchender));
         $this->keinCallErwartet($llm, $this->anfrage(LlmZweck::Bewerten), ApiKeyZustand::Ungueltig);
     }
@@ -221,7 +221,7 @@ final class LlmTest extends KernelTestCase
         $this->em->flush();
         $llm = $this->llm();
 
-        self::assertSame(ApiKeyZustand::NeuEingeben, $llm->zustand($this->jobsuchender));
+        self::assertSame(ApiKeyZustand::NeuEingeben, $llm->zustand($this->jobsuchender)->eigenerKey);
         self::assertFalse($llm->istEingerichtet($this->jobsuchender));
         $fehler = $this->keinCallErwartet($llm, $this->anfrage(LlmZweck::Bewerten), ApiKeyZustand::NeuEingeben);
         self::assertStringContainsString('neu eingeben', $fehler->getMessage());
@@ -254,7 +254,7 @@ final class LlmTest extends KernelTestCase
 
         $jobsuchender = $this->jobsuchenderNeuGeladen();
         self::assertSame((new \DateTimeImmutable('2026-12-10 14:00:00', new \DateTimeZone(self::BERLIN)))->getTimestamp(), $jobsuchender->getApiKeyUngueltigSeit()?->getTimestamp());
-        self::assertSame(ApiKeyZustand::Ungueltig, $llm->zustand($jobsuchender));
+        self::assertSame(ApiKeyZustand::Ungueltig, $llm->zustand($jobsuchender)->eigenerKey);
 
         // Kein weiterer Versuch für ihn, auch wenn Anthropic inzwischen wieder annähme
         $this->anbieter->fehler = null;
