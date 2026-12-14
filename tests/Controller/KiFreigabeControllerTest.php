@@ -682,7 +682,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         $this->client->loginUser($this->anna);
         $this->client->request('GET', '/einstellungen');
         self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'am 14.12.2026 abgelehnt');
-        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'ab dem 13.01.2027');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'ab dem 13.01.2027 um 10:00 Uhr');
         self::assertSelectorNotExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
         $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen')]);
         self::assertTrue($this->anfrage($this->anna)->istAbgelehnt(), 'vor Ablauf der 30 Tage ändert ein POST nichts');
@@ -692,6 +692,26 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'am 14.12.2026 abgelehnt');
         $this->client->submit($crawler->selectButton('KI-Freigabe anfragen')->form());
         self::assertTrue($this->anfrage($this->anna)->istOffen());
+    }
+
+    /**
+     * Die Sperre gilt auf die Uhrzeit genau: Am Tag des Ablaufs, aber vor der Uhrzeit der Ablehnung, nennt die Anzeige
+     * die Uhrzeit, der Knopf fehlt und ein POST ändert nichts.
+     */
+    public function testAmTagDesAblaufsVorDerUhrzeitDerAblehnungNenntDieAnzeigeDieUhrzeitUndSperrtNoch(): void
+    {
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        $this->client->loginUser($this->admin);
+        $crawler = $this->client->request('GET', '/konten');
+        $this->client->submit($this->zeile($crawler, 'anna@example.org')->filter('form.ki-freigabe-anfrage-ablehnen')->form());
+
+        self::mockTime(new \DateTimeImmutable('2027-01-13 09:59:00', new \DateTimeZone('Europe/Berlin')));
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'Erneut anfragen kannst du ab dem 13.01.2027 um 10:00 Uhr.');
+        self::assertSelectorNotExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+        $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen')]);
+        self::assertTrue($this->anfrage($this->anna)->istAbgelehnt(), 'vor der Uhrzeit der Ablehnung ändert ein POST nichts');
     }
 
     public function testAblehnenBrauchtEinGueltigesCsrfTokenUndEinenAdmin(): void

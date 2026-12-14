@@ -21,7 +21,7 @@
             {% if anfrage.istAbgelehnt() %}
                 <p class="anfrage-abgelehnt">
                     Deine Anfrage der KI-Freigabe wurde am {{ anfrage.anfrage.abgelehntAm|date('d.m.Y') }} abgelehnt.
-                    {%- if not anfrage.kannAnfragen %} Erneut anfragen kannst du ab dem {{ anfrage.anfrage.erneutMoeglichAb()|date('d.m.Y') }}.{% endif %}
+                    {%- if not anfrage.kannAnfragen %} Erneut anfragen kannst du ab dem {{ anfrage.anfrage.erneutMoeglichAb()|date('d.m.Y') }} um {{ anfrage.anfrage.erneutMoeglichAb()|date('H:i') }} Uhr.{% endif %}
                 </p>
             {% endif %}
             {% if anfrage.kannAnfragen %}

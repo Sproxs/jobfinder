@@ -25,7 +25,7 @@ Der Grund: Für einen Teil der Beta-Nutzer ist ein eigenes Anthropic-Konto eine 
 
 ## Consequences
 
-- Neue Tabelle `ki_freigabe_anfrage` (#197; je Jobsuchendem höchstens eine Zeile: angefragt am, abgelehnt am). Eine abgelehnte Anfrage bleibt stehen, solange sie die erneute Anfrage sperrt und bis ein Admin doch freigibt.
+- Neue Tabelle `ki_freigabe_anfrage` (#197; je Jobsuchendem höchstens eine Zeile: angefragt am, abgelehnt am). Eine abgelehnte Anfrage bleibt stehen, bis ein Admin doch freigibt, der Jobsuchende nach Ablauf der 30 Tage erneut anfragt oder das Konto endgültig gelöscht wird, also auch über die 30 Tage hinaus (damit „abgelehnt am“ sichtbar bleibt); ein gültiger eigener Key entfernt sie nicht. Die 30 Tage gelten auf die Uhrzeit der Ablehnung genau; der Jobsuchende sieht Datum und Uhrzeit, ab der er erneut anfragen kann.
 - Neue Tabelle `ki_freigabe` (je Jobsuchendem höchstens eine Zeile: Admin, Tageslimit, kleinerer Wert des Jobsuchenden, erteilt am, zugestimmt am, beendet am) und an `llm_verbrauch` die Herkunft des Keys samt Admin (Konzept § 5). Eine vom Admin beendete Freigabe bleibt als Zeile stehen, bis der Jobsuchende den Hinweis ausblendet.
 - Die Datenschutzerklärung nennt die KI-Freigabe: Lebenslauf, Prioritäten und Stellen gehen dann über das Anthropic-Konto des Betreibers an Anthropic. Den Rechtstext prüft der PO (wie Q1).
 - Die Datenschutzerklärung nennt im Abschnitt `#kontenliste` auch die Anfrage (#197, vom PO am 14.12.2026 entschieden: im selben PR): Der Betreiber sieht, wann angefragt und wann abgelehnt wurde, und wie lange beides gespeichert bleibt. Den Rechtstext prüft der PO.
