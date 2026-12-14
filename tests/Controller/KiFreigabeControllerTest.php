@@ -401,6 +401,54 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('#konto-llm .limit', 'Heute 3 von 300 Calls');
     }
 
+    /**
+     * Löscht der Jobsuchende seinen Key bei zugestimmter KI-Freigabe, springt der Key des Admins ein (ADR 0008, F1);
+     * die Meldung sagt das, statt „neue kommen keine hinzu“.
+     */
+    public function testKeyLoeschenBeiAktiverFreigabeNenntDieFreigabe(): void
+    {
+        $this->apiKeyHinterlegen($this->anna);
+        $this->kiFreigabeAnlegen($this->anna, $this->admin);
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+
+        $this->client->submitForm('API-Key löschen');
+
+        self::assertResponseRedirects('/einstellungen', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Der API-Key ist gelöscht.');
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Neue Treffer bewertet der Jobfinder weiter über die KI-Freigabe des Betreibers');
+        self::assertSelectorTextNotContains('main > .hinweis.erfolg', 'neue kommen keine hinzu');
+    }
+
+    public function testKeyLoeschenBeiRuhenderFreigabeSagtWannEsWeitergeht(): void
+    {
+        $this->apiKeyHinterlegen($this->anna);
+        $this->kiFreigabeAnlegen($this->anna, $this->admin);
+        $this->apiKeyAlsUngueltigMarkieren($this->admin, new \DateTimeImmutable('2026-12-13 10:00'));
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+
+        $this->client->submitForm('API-Key löschen');
+
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Deine KI-Freigabe ruht gerade');
+        self::assertSelectorTextNotContains('main > .hinweis.erfolg', 'neue kommen keine hinzu');
+    }
+
+    public function testKeyLoeschenOhneZugestimmteFreigabeBleibtBeiDerBisherigenMeldung(): void
+    {
+        $this->apiKeyHinterlegen($this->anna);
+        $this->kiFreigabeAnlegen($this->anna, $this->admin, zugestimmtAm: null);
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+
+        $this->client->submitForm('API-Key löschen');
+
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Vorhandene Bewertungen bleiben, neue kommen keine hinzu.');
+    }
+
     public function testAusschaltenDurchDenAdminZeigtDemJobsuchendenEinenHinweisBisErIhnAusblendet(): void
     {
         $this->kiFreigabeAnlegen($this->anna, $this->admin);

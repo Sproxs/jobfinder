@@ -215,6 +215,10 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Nur wenn du einen eigenen API-Key hinterlegt hast oder einer KI-Freigabe des Betreibers zugestimmt hast', $anthropic);
         self::assertStringContainsString('über dein eigenes Anthropic-Konto', $anthropic);
         self::assertStringContainsString('ohne Key und ohne KI-Freigabe geht nichts an Anthropic', $anthropic);
+        // Nach dem Löschen des eigenen Keys springt bei zugestimmter KI-Freigabe der Key des Betreibers ein (ADR 0008, F1)
+        self::assertStringNotContainsString('Löschst du den Key, gehen keine weiteren Daten an Anthropic', $anthropic);
+        self::assertStringContainsString('Löschst du den Key, gehen über deinen Key keine weiteren Daten an Anthropic', $anthropic);
+        self::assertStringContainsString('Hast du einer KI-Freigabe zugestimmt, gehen sie danach über das Anthropic-Konto des Betreibers an Anthropic, bis du die Freigabe beendest', $anthropic);
         // KI-Freigabe (#196, ADR 0008)
         $freigabe = $this->client->getCrawler()->filter('#ki-freigabe')->text();
         self::assertStringContainsString('Erst wenn du in der App zustimmst', $freigabe);
