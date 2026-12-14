@@ -192,6 +192,25 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('„zuletzt aktiv“', $this->seitentext());
     }
 
+    /**
+     * Anfrage der KI-Freigabe (#197, Entscheidung des PO vom 14.12.2026): Die Kontenliste nennt, wann angefragt und
+     * wann abgelehnt wurde, und wie lange beides gespeichert bleibt.
+     */
+    public function testNenntInDerKontenlisteDieAnfrageDerKiFreigabe(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $kontenliste = $this->client->getCrawler()->filter('#kontenliste')->text();
+        foreach ([
+            'Fragst du die KI-Freigabe selbst an, sieht der Betreiber dort, wann du angefragt hast',
+            'wann er abgelehnt hat',
+            'du sie zurückziehst, du einen gültigen eigenen API-Key hinterlegst oder das Konto endgültig gelöscht wird',
+            'Eine Ablehnung bleibt gespeichert, bis der Betreiber eine Freigabe erteilt, du erneut anfragst oder das Konto endgültig gelöscht wird',
+        ] as $angabe) {
+            self::assertStringContainsString($angabe, $kontenliste);
+        }
+    }
+
     public function testDriveScopeUndLimitedUseStehenWoertlichDarin(): void
     {
         $text = $this->seitentext();

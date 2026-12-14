@@ -18,6 +18,8 @@ final readonly class KiFreigabeSchaltung
         /** @var self::ERTEILT|self::GEAENDERT|self::AUSGESCHALTET|self::UNVERAENDERT */
         public string $art,
         public bool $mailVerschickt,
+        /** Beim Erteilen: Der Jobsuchende hatte angefragt, die Freigabe ist ohne Zustimmungsschritt sofort zugestimmt */
+        public bool $angefragt = false,
     ) {
     }
 }

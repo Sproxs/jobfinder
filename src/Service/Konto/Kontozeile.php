@@ -8,7 +8,7 @@ use App\Entity\KiFreigabeStand;
 use App\Service\Llm\ApiKeyZustand;
 
 /**
- * Ein Konto in der Kontenliste des Admins (#195) samt KI-Freigabe (#196). Enthält nur den Zustand der API-Keys, nie
+ * Ein Konto in der Kontenliste des Admins (#195) samt KI-Freigabe (#196) und ihrer Anfrage (#197). Enthält nur den Zustand der API-Keys, nie
  * einen Key oder Teile davon.
  */
 final readonly class Kontozeile
@@ -41,7 +41,19 @@ final readonly class Kontozeile
         public int $callsUeberAdminHeute = 0,
         /** LLM-Calls über den Key eines Admins heute und an den 29 Kalendertagen davor */
         public int $callsUeberAdminDreissigTage = 0,
+        /** Seit wann eine offene Anfrage der KI-Freigabe besteht (#197); null ohne offene */
+        public ?\DateTimeImmutable $angefragtAm = null,
+        /** Wann ein Admin die letzte Anfrage abgelehnt hat (#197); null ohne Ablehnung */
+        public ?\DateTimeImmutable $abgelehntAm = null,
     ) {
+    }
+
+    /**
+     * Ob eine offene Anfrage besteht, die der angemeldete Admin freigeben oder ablehnen kann (nicht das eigene Konto).
+     */
+    public function hatOffeneAnfrage(): bool
+    {
+        return null !== $this->angefragtAm && !$this->istEigenesKonto;
     }
 
     /**

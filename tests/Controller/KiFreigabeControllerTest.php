@@ -6,10 +6,12 @@ namespace App\Tests\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
+use App\Entity\KiFreigabeAnfrage;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Repository\KiFreigabeAnfrageRepository;
 use App\Repository\KiFreigabeRepository;
 use App\Service\Konto\Mailversand;
 use App\Service\Sichtung\Sichtungsergebnis;
@@ -30,7 +32,8 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 /**
  * KI-Freigabe in der Oberfläche (#196, ADR 0008): Schalter in der Kontenliste, Zustimmung und Beenden in Einstellungen
- * und Trefferliste, Anzeige in den Einstellungen und Summen auf der Statusseite.
+ * und Trefferliste, Anzeige in den Einstellungen und Summen auf der Statusseite. Dazu die Anfrage durch den
+ * Jobsuchenden mit Freigeben, Ablehnen und Zurückziehen (#197).
  */
 final class KiFreigabeControllerTest extends WebTestCase
 {
@@ -487,6 +490,290 @@ final class KiFreigabeControllerTest extends WebTestCase
             ['30 Tage', '3', '1.300', '130'],
             $this->zellen('#llm-ueber-admins .ueber-admins-dreissig-tage'),
         );
+    }
+
+    public function testOhneKeyUndOhneFreigabeZeigenEinstellungenUndTrefferlisteDenKnopfMitDemHinweisZurDatenweitergabe(): void
+    {
+        $this->client->loginUser($this->anna);
+
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe #ki-freigabe-anfrage .datenweitergabe', 'Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic');
+        self::assertSelectorExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+
+        $this->client->request('GET', '/');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic');
+        self::assertSelectorExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+    }
+
+    public function testMitGueltigemEigenemKeyOderMitFreigabeGibtEsDenKnopfNicht(): void
+    {
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $this->apiKeyHinterlegen($bernd);
+        $this->client->loginUser($bernd);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorNotExists('#ki-freigabe-anfrage');
+        $this->client->request('GET', '/');
+        self::assertSelectorNotExists('#ki-freigabe-anfrage');
+
+        foreach ([null, '2026-12-01 10:00:00'] as $zugestimmtAm) {
+            $em = self::getContainer()->get(EntityManagerInterface::class);
+            foreach (self::getContainer()->get(KiFreigabeRepository::class)->findAll() as $alt) {
+                $em->remove($alt);
+            }
+            $em->flush();
+            $this->kiFreigabeAnlegen($this->anna, $this->admin, zugestimmtAm: $zugestimmtAm);
+            $this->client->loginUser($this->anna);
+            $this->client->request('GET', '/einstellungen');
+            self::assertSelectorNotExists('#ki-freigabe-anfrage', 'mit Freigabe, zugestimmt: '.($zugestimmtAm ?? 'nein'));
+            $this->client->request('GET', '/');
+            self::assertSelectorNotExists('#ki-freigabe-anfrage');
+        }
+    }
+
+    public function testDieDetailansichtZeigtImHinweisBewertungAusDenKnopfMitDemHinweisZurDatenweitergabe(): void
+    {
+        $this->trefferAnlegen($this->anna, 'Entwickler', '2026-12-13 10:00:00');
+        $sichtung = self::getContainer()->get(EntityManagerInterface::class)->getRepository(Sichtung::class)->findOneBy([]);
+        self::assertNotNull($sichtung);
+        $this->client->loginUser($this->anna);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertSelectorTextContains('#bewertung-aus', 'Bewertung aus: kein API-Key hinterlegt');
+        self::assertSelectorTextContains('#bewertung-aus .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic');
+        $knopf = $crawler->filter('#bewertung-aus form[action="/einstellungen/ki-freigabe/anfragen"] button');
+        self::assertSame('KI-Freigabe anfragen', trim($knopf->text()));
+        self::assertCount(1, $crawler->filter('#bewertung-aus form[action="/einstellungen/ki-freigabe/anfragen"] input[name="treffer"]'), 'das Feld treffer genau einmal');
+
+        $this->client->submit($knopf->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#bewertung', 303);
+        self::assertQueuedEmailCount(0);
+        self::assertTrue($this->anfrage($this->anna)->istOffen());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Deine Anfrage ist beim Betreiber');
+        self::assertSelectorTextContains('#bewertung-aus .anfrage-offen', 'Du hast die KI-Freigabe am 14.12.2026 angefragt');
+        self::assertSelectorNotExists('#bewertung-aus button:contains("KI-Freigabe anfragen")', 'mit offener Anfrage kein Knopf');
+
+        // Zurückziehen führt ebenfalls zurück zum Treffer
+        $this->client->submit($this->client->getCrawler()->selectButton('Anfrage zurückziehen')->form());
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#bewertung', 303);
+    }
+
+    public function testEinZielTrefferOhneGueltigeNummerFuehrtZuDenEinstellungen(): void
+    {
+        $this->client->loginUser($this->anna);
+
+        $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen'), 'ziel' => 'treffer', 'treffer' => '//boese.example']);
+
+        self::assertResponseRedirects('/einstellungen#ki-freigabe', 303);
+    }
+
+    public function testAnfragenSpeichertDieAnfrageOhneMail(): void
+    {
+        $this->client->loginUser($this->anna);
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        $this->client->submit($crawler->selectButton('KI-Freigabe anfragen')->form());
+
+        self::assertResponseRedirects('/einstellungen#ki-freigabe', 303);
+        self::assertQueuedEmailCount(0);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Deine Anfrage ist beim Betreiber');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-offen', 'Du hast die KI-Freigabe am 14.12.2026 angefragt');
+        self::assertSelectorNotExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+        self::assertTrue($this->anfrage($this->anna)->istOffen());
+    }
+
+    public function testAnfragenAusDerTrefferlisteFuehrtZurueckZurTrefferliste(): void
+    {
+        $this->client->loginUser($this->anna);
+        $crawler = $this->client->request('GET', '/');
+
+        $this->client->submit($crawler->selectButton('KI-Freigabe anfragen')->form());
+
+        self::assertResponseRedirects('/', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-offen', 'angefragt');
+    }
+
+    public function testAnfragenBrauchtEinGueltigesCsrfTokenUndEinPostAmKnopfVorbeiWirdAbgelehnt(): void
+    {
+        $this->client->loginUser($this->anna);
+        foreach (['anfragen', 'anfrage-zurueckziehen'] as $aktion) {
+            $this->client->request('POST', '/einstellungen/ki-freigabe/'.$aktion, ['_token' => 'falsch']);
+            self::assertResponseStatusCodeSame(403, $aktion);
+        }
+        self::assertSame(0, self::getContainer()->get(KiFreigabeAnfrageRepository::class)->count([]));
+
+        // Mit gültigem eigenem Key gibt es den Knopf nicht; ein POST ändert nichts
+        $this->apiKeyHinterlegen($this->anna);
+        $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen')]);
+        self::assertResponseRedirects();
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.fehler', 'Du kannst die KI-Freigabe gerade nicht anfragen');
+        self::assertSame(0, self::getContainer()->get(KiFreigabeAnfrageRepository::class)->count([]));
+    }
+
+    public function testDieKontenlisteZeigtOffeneAnfragenObenMitDatumUndDieZahlAmNavigationslink(): void
+    {
+        $this->jobsuchendenAnlegen('aaron@example.org');
+        $zora = $this->jobsuchendenAnlegen('zora@example.org');
+        $this->anfrageAnlegen($zora, '2026-12-10 08:00:00');
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        $this->client->loginUser($this->admin);
+
+        $crawler = $this->client->request('GET', '/konten');
+
+        self::assertResponseIsSuccessful();
+        $reihenfolge = $crawler->filter('#konten tbody tr')->each(static fn (Crawler $zeile): string => (string) $zeile->attr('data-email'));
+        self::assertSame(['zora@example.org', 'anna@example.org', 'aaron@example.org', 'admin@example.org'], $reihenfolge, 'offene Anfragen oben, die älteste zuerst');
+        self::assertSame('angefragt am 10.12.2026', trim($this->zeile($crawler, 'zora@example.org')->filter('.anfrage-offen')->text()));
+        self::assertCount(1, $this->zeile($crawler, 'anna@example.org')->filter('form.ki-freigabe-anfrage-ablehnen'));
+        self::assertSame('–', trim($this->zeile($crawler, 'aaron@example.org')->filter('.ki-freigabe-anfrage')->text()));
+        self::assertSelectorTextContains('.navigation .konten-link .offene-anfragen', '2');
+
+        // Ohne offene Anfragen keine Zahl, und Nicht-Admins sehen den Link ohnehin nicht
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorNotExists('.navigation .konten-link');
+    }
+
+    public function testGibtDerAdminEineAnfrageFreiIstSieSofortAktivMitMailOhneZustimmungsschritt(): void
+    {
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        $this->client->loginUser($this->admin);
+
+        $this->schalten($this->anna, an: true, tageslimit: '30');
+
+        self::assertResponseRedirects('/konten#konto-'.$this->anna->getId(), 303);
+        self::assertQueuedEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertSame('anna@example.org', $mail->getTo()[0]->getAddress());
+        self::assertStringContainsString('wirkt sofort', (string) $mail->getTextBody());
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'sofort aktiv, weil der Jobsuchende sie angefragt hat');
+        self::assertSame('aktiv', trim($this->zeile($crawler, 'anna@example.org')->filter('.ki-freigabe-stand')->text()));
+        self::assertSame('–', trim($this->zeile($crawler, 'anna@example.org')->filter('.ki-freigabe-anfrage')->text()));
+        self::assertSelectorNotExists('.navigation .konten-link .offene-anfragen');
+        self::assertTrue($this->freigabe($this->anna)->istZugestimmt());
+
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe .ki-freigabe-aktiv', 'KI über den Betreiber (Tageslimit 30)');
+        self::assertSelectorNotExists('#ki-freigabe-zustimmung');
+    }
+
+    public function testAblehnenOhneMailDerJobsuchendeSiehtAbgelehntAmUndFragtFruehestens30TageSpaeterErneutAn(): void
+    {
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        $this->client->loginUser($this->admin);
+        $crawler = $this->client->request('GET', '/konten');
+
+        $this->client->submit($this->zeile($crawler, 'anna@example.org')->filter('form.ki-freigabe-anfrage-ablehnen')->form());
+
+        self::assertResponseRedirects('/konten#konto-'.$this->anna->getId(), 303);
+        self::assertQueuedEmailCount(0);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Anfrage der KI-Freigabe von anna@example.org abgelehnt');
+        self::assertSame('abgelehnt am 14.12.2026', trim($this->zeile($crawler, 'anna@example.org')->filter('.anfrage-abgelehnt')->text()));
+        self::assertSelectorNotExists('.navigation .konten-link .offene-anfragen');
+
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'am 14.12.2026 abgelehnt');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'ab dem '.self::erneutAb());
+        self::assertSelectorNotExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+        $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen')]);
+        self::assertTrue($this->anfrage($this->anna)->istAbgelehnt(), 'vor Ablauf der 30 Tage ändert ein POST nichts');
+
+        self::mockTime(new \DateTimeImmutable('2027-01-13 10:00:00', new \DateTimeZone('Europe/Berlin')));
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'am 14.12.2026 abgelehnt');
+        $this->client->submit($crawler->selectButton('KI-Freigabe anfragen')->form());
+        self::assertTrue($this->anfrage($this->anna)->istOffen());
+    }
+
+    /**
+     * Die Sperre gilt auf die Uhrzeit genau: Am Tag des Ablaufs, aber vor der Uhrzeit der Ablehnung, nennt die Anzeige
+     * die Uhrzeit, der Knopf fehlt und ein POST ändert nichts.
+     */
+    public function testAmTagDesAblaufsVorDerUhrzeitDerAblehnungNenntDieAnzeigeDieUhrzeitUndSperrtNoch(): void
+    {
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        $this->client->loginUser($this->admin);
+        $crawler = $this->client->request('GET', '/konten');
+        $this->client->submit($this->zeile($crawler, 'anna@example.org')->filter('form.ki-freigabe-anfrage-ablehnen')->form());
+
+        // Abgelehnt am 14.12.2026 um 10:00 (Europe/Berlin); eine Minute vor Ablauf ist derselbe Tag, 13.01.2027
+        self::mockTime(new \DateTimeImmutable('2027-01-13 09:59:00', new \DateTimeZone('Europe/Berlin')));
+        $this->client->loginUser($this->anna);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'Erneut anfragen kannst du ab dem '.self::erneutAb().'.');
+        self::assertSelectorNotExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+        $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen')]);
+        self::assertTrue($this->anfrage($this->anna)->istAbgelehnt(), 'vor der Uhrzeit der Ablehnung ändert ein POST nichts');
+    }
+
+    public function testAblehnenBrauchtEinGueltigesCsrfTokenUndEinenAdmin(): void
+    {
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        $id = $this->anna->getId();
+
+        $this->client->loginUser($this->admin);
+        $this->client->request('POST', '/konten/'.$id.'/ki-freigabe-anfrage/ablehnen', ['_token' => 'falsch']);
+        self::assertResponseStatusCodeSame(403);
+
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $this->client->loginUser($bernd);
+        $this->client->request('POST', '/konten/'.$id.'/ki-freigabe-anfrage/ablehnen', ['_token' => $this->token('ki-freigabe-anfrage-ablehnen-'.$id)]);
+        self::assertResponseStatusCodeSame(403);
+
+        self::assertTrue($this->anfrage($this->anna)->istOffen());
+    }
+
+    public function testDerJobsuchendeZiehtSeineAnfrageZurueck(): void
+    {
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        $this->client->loginUser($this->anna);
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        $this->client->submit($crawler->selectButton('Anfrage zurückziehen')->form());
+
+        self::assertResponseRedirects('/einstellungen#ki-freigabe', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'zurückgezogen');
+        self::assertSelectorExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+        self::assertSame(0, self::getContainer()->get(KiFreigabeAnfrageRepository::class)->count([]));
+    }
+
+    /**
+     * „13.01.2027 um 10:00 Uhr“ bei einer Ablehnung zu {@see self::JETZT}, angezeigt in der Zeitzone von PHP wie im
+     * Template (im Betrieb Europe/Berlin laut docker/php/php.ini, in der CI womöglich UTC).
+     */
+    private static function erneutAb(): string
+    {
+        $ab = new \DateTimeImmutable('2027-01-13 10:00:00', new \DateTimeZone('Europe/Berlin'))
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+
+        return $ab->format('d.m.Y').' um '.$ab->format('H:i').' Uhr';
+    }
+
+    private function anfrageAnlegen(Jobsuchender $jobsuchender, string $am): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->persist(new KiFreigabeAnfrage($em->find(Jobsuchender::class, $jobsuchender->getId()) ?? $jobsuchender, new \DateTimeImmutable($am)));
+        $em->flush();
+    }
+
+    private function anfrage(Jobsuchender $jobsuchender): KiFreigabeAnfrage
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $anfrage = self::getContainer()->get(KiFreigabeAnfrageRepository::class)->vonJobsuchendem($jobsuchender);
+        self::assertNotNull($anfrage);
+
+        return $anfrage;
     }
 
     /**

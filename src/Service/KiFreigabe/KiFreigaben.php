@@ -7,6 +7,7 @@ namespace App\Service\KiFreigabe;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
 use App\Entity\KiFreigabeStand;
+use App\Repository\KiFreigabeAnfrageRepository;
 use App\Repository\KiFreigabeRepository;
 use App\Service\Konto\Mailversand;
 use App\Service\Llm\LlmWegwahl;
@@ -24,12 +25,17 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Mails: Erteilen und Ausschalten durch den Admin schicken dem Jobsuchenden eine Mail, ebenso das Ende mit der
  * endgültigen Löschung des Admins; ohne eingerichteten Mailversand geht keine raus, geschaltet wird trotzdem. Beendet
  * der Jobsuchende selbst, geht keine Mail raus.
+ *
+ * Anfragen (#197): Hat der Jobsuchende die Freigabe angefragt, gilt das als Zustimmung; erteilt ein Admin sie, ist sie
+ * sofort zugestimmt, und die Mail kommt ohne Zustimmungsschritt. Mit dem Erteilen verschwindet die Anfrage, auch eine
+ * abgelehnte.
  */
 final readonly class KiFreigaben
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
         private KiFreigabeRepository $freigaben,
+        private KiFreigabeAnfrageRepository $anfragen,
         private LlmWegwahl $wegwahl,
         private KiFreigabeMail $mail,
         private Mailversand $mailversand,
@@ -119,9 +125,19 @@ final readonly class KiFreigaben
         }
 
         if (null === $zeile) {
-            $this->entityManager->persist(new KiFreigabe($jobsuchender, $admin, $tageslimit, $jetzt));
+            $zeile = new KiFreigabe($jobsuchender, $admin, $tageslimit, $jetzt);
+            $this->entityManager->persist($zeile);
         } else {
             $zeile->neuErteilen($admin, $tageslimit, $jetzt);
+        }
+        // Eine offene Anfrage gilt als Zustimmung (#197); erledigt ist mit dem Erteilen jede Anfrage
+        $anfrage = $this->anfragen->vonJobsuchendem($jobsuchender);
+        $angefragt = null !== $anfrage && $anfrage->istOffen();
+        if ($angefragt) {
+            $zeile->zustimmen($jetzt);
+        }
+        if (null !== $anfrage) {
+            $this->entityManager->remove($anfrage);
         }
         try {
             $this->entityManager->flush();
@@ -130,7 +146,11 @@ final readonly class KiFreigaben
             throw new GleichzeitigeKiFreigabe($e);
         }
 
-        return new KiFreigabeSchaltung(KiFreigabeSchaltung::ERTEILT, $this->mailSchicken(fn () => $this->mail->erteilt($jobsuchender, $tageslimit)));
+        return new KiFreigabeSchaltung(
+            KiFreigabeSchaltung::ERTEILT,
+            $this->mailSchicken(fn () => $this->mail->erteilt($jobsuchender, $tageslimit, $angefragt)),
+            $angefragt,
+        );
     }
 
     /**
