@@ -682,7 +682,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         $this->client->loginUser($this->anna);
         $this->client->request('GET', '/einstellungen');
         self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'am 14.12.2026 abgelehnt');
-        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'ab dem 13.01.2027 um 10:00 Uhr');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'ab dem '.self::erneutAb());
         self::assertSelectorNotExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
         $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen')]);
         self::assertTrue($this->anfrage($this->anna)->istAbgelehnt(), 'vor Ablauf der 30 Tage ändert ein POST nichts');
@@ -705,10 +705,11 @@ final class KiFreigabeControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/konten');
         $this->client->submit($this->zeile($crawler, 'anna@example.org')->filter('form.ki-freigabe-anfrage-ablehnen')->form());
 
+        // Abgelehnt am 14.12.2026 um 10:00 (Europe/Berlin); eine Minute vor Ablauf ist derselbe Tag, 13.01.2027
         self::mockTime(new \DateTimeImmutable('2027-01-13 09:59:00', new \DateTimeZone('Europe/Berlin')));
         $this->client->loginUser($this->anna);
         $this->client->request('GET', '/einstellungen');
-        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'Erneut anfragen kannst du ab dem 13.01.2027 um 10:00 Uhr.');
+        self::assertSelectorTextContains('#ki-freigabe-anfrage .anfrage-abgelehnt', 'Erneut anfragen kannst du ab dem '.self::erneutAb().'.');
         self::assertSelectorNotExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
         $this->client->request('POST', '/einstellungen/ki-freigabe/anfragen', ['_token' => $this->token('ki-freigabe-anfragen')]);
         self::assertTrue($this->anfrage($this->anna)->istAbgelehnt(), 'vor der Uhrzeit der Ablehnung ändert ein POST nichts');
@@ -744,6 +745,18 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('main > .hinweis.erfolg', 'zurückgezogen');
         self::assertSelectorExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
         self::assertSame(0, self::getContainer()->get(KiFreigabeAnfrageRepository::class)->count([]));
+    }
+
+    /**
+     * „13.01.2027 um 10:00 Uhr“ bei einer Ablehnung zu {@see self::JETZT}, angezeigt in der Zeitzone von PHP wie im
+     * Template (im Betrieb Europe/Berlin laut docker/php/php.ini, in der CI womöglich UTC).
+     */
+    private static function erneutAb(): string
+    {
+        $ab = new \DateTimeImmutable('2027-01-13 10:00:00', new \DateTimeZone('Europe/Berlin'))
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+
+        return $ab->format('d.m.Y').' um '.$ab->format('H:i').' Uhr';
     }
 
     private function anfrageAnlegen(Jobsuchender $jobsuchender, string $am): void
