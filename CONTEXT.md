@@ -117,7 +117,7 @@ Die Firma will den Jobsuchenden nicht.
 _Avoid_: Abgelehnt, Rejection
 
 **Funkstille**:
-Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin: Es steht kein Termin bevor, und auch der letzte vergangene Termin liegt so lange zurück. Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen, ab M6 auch in der Tagesmail; „Nachfassen“ legt einen Termin an, danach kommt der Hinweis frühestens wieder, wenn dieser Termin so lange zurückliegt.
+Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Welche Termine dabei zählen und ab wann die Frist nach einem Termin neu läuft, ist noch offen (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen, ab M6 auch in der Tagesmail; „Nachfassen“ legt einen Termin an.
 _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben
@@ -129,7 +129,7 @@ Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.
 _Avoid_: aktive Bewerbung, offene Bewerbung, Bewerbungsvorgang
 
 **Dokument**:
-Eine Datei (PDF, JPG oder PNG), die der Jobsuchende im Jobfinder ablegt, um sie in Bewerbungsmappen zu verwenden: allgemein für sein Konto (z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben dieser Bewerbung). Hat eine Art (Anschreiben, Lebenslauf, Zeugnis, Sonstiges) und kann als Standard markiert sein, dann ist es in jeder Mappe vorausgewählt. Steht samt Name und Dateiname nur verschlüsselt im Jobfinder. Ein Dokument der Art Lebenslauf ist nicht der Lebenslauf im Kandidatenprofil.
+Eine Datei (PDF, JPG oder PNG), die der Jobsuchende im Jobfinder ablegt, um sie in Bewerbungsmappen zu verwenden: allgemein für sein Konto (z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben dieser Bewerbung). Hat eine Art (Anschreiben, Lebenslauf, Zeugnis, Sonstiges). Ein allgemeines Dokument kann als Standard markiert sein, dann ist es in jeder Mappe vorausgewählt; ein Dokument an einem Treffer nicht. Steht samt Name und Dateiname nur verschlüsselt im Jobfinder. Ein Dokument der Art Lebenslauf ist nicht der Lebenslauf im Kandidatenprofil.
 _Avoid_: Anhang, Datei (als Fachbegriff), Unterlage, Upload
 
 **Bewerbungsmappe**:
