@@ -69,7 +69,8 @@ final class AnschreibenControllerTest extends WebTestCase
         $this->llmEinsetzen();
         $anna = $this->anmelden('anna@example.org', musteranschreiben: 'Liebe Leute, ich schreibe gern locker.');
         $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler (m/w/d)', 'Wir suchen Symfony-Erfahrung.');
-        $this->ansprechpartnerAnlegen($treffer, 'Zeichenkette-nur-im-Ansprechpartner');
+        $this->ansprechpartnerAnlegen($treffer, 'Petra Personal', 'Teamleitung Recruiting', 'petra.personal@example.org', '+49 30 1234567');
+        $this->ansprechpartnerAnlegen($treffer, 'Max Fachbereich');
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         $knopf = $crawler->filter('#anschreiben form.anschreiben-entwerfen button');
@@ -104,7 +105,9 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertStringContainsString('Liebe Leute, ich schreibe gern locker.', $anfrage->eingabe);
         self::assertStringContainsString('PHP-Entwickler (m/w/d)', $anfrage->eingabe);
         self::assertStringContainsString('Wir suchen Symfony-Erfahrung.', $anfrage->eingabe);
-        self::assertStringNotContainsString('Zeichenkette-nur-im-Ansprechpartner', $anfrage->eingabe, 'Ansprechpartner gehen nicht an das LLM (Konzept § 4.11)');
+        // Ansprechpartner gehen mit allen Angaben an das LLM (Entscheidung des PO vom 15.12.2026, Konzept § 4.11)
+        self::assertStringContainsString("<ansprechpartner>\n<name>Petra Personal</name>\n<rolle>Teamleitung Recruiting</rolle>\n<email>petra.personal@example.org</email>\n<telefon>+49 30 1234567</telefon>\n</ansprechpartner>", $anfrage->eingabe);
+        self::assertStringContainsString("<ansprechpartner>\n<name>Max Fachbereich</name>\n</ansprechpartner>", $anfrage->eingabe);
         self::assertSame([self::TEST_API_KEY], $this->anbieter->apiKeys);
 
         // Die Seite fragt den Abschnitt nach und bekommt den Text
@@ -202,6 +205,7 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertCount(1, $nachrichten);
         $this->anbieter->daten = ['anschreiben' => 'Ganz neuer Entwurf.'];
         self::getContainer()->get(AnschreibenEntwerfenMessageHandler::class)($nachrichten[0]);
+        self::assertStringContainsString('<ansprechpartner>(keine angegeben)</ansprechpartner>', $this->anbieter->anfragen[\count($this->anbieter->anfragen) - 1]->eingabe, 'ohne Ansprechpartner ein Platzhalter');
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertSame('Ganz neuer Entwurf.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
@@ -446,10 +450,11 @@ final class AnschreibenControllerTest extends WebTestCase
         return $sichtung;
     }
 
-    private function ansprechpartnerAnlegen(Sichtung $treffer, string $name): void
+    private function ansprechpartnerAnlegen(Sichtung $treffer, string $name, ?string $rolle = null, ?string $email = null, ?string $telefon = null): void
     {
         $verschluesselung = self::getContainer()->get(ApiKeyVerschluesselung::class);
-        $this->em()->persist(new Ansprechpartner($treffer, $verschluesselung->verschluesseln($name), null, null, null, new \DateTimeImmutable(self::JETZT)));
+        $verschluesselt = static fn (?string $klartext): ?string => null === $klartext ? null : $verschluesselung->verschluesseln($klartext);
+        $this->em()->persist(new Ansprechpartner($treffer, $verschluesselung->verschluesseln($name), $verschluesselt($rolle), $verschluesselt($email), $verschluesselt($telefon), new \DateTimeImmutable(self::JETZT)));
         $this->em()->flush();
     }
 

@@ -482,8 +482,8 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
-     * Ansprechpartner (#213, Konzept § 4.11): Daten Dritter, welche Angaben, verschlüsselt, nicht an Anthropic,
-     * Löschen und Backups; Rechtsgrundlage berechtigtes Interesse.
+     * Ansprechpartner (#213, Konzept § 4.11): Daten Dritter, welche Angaben, verschlüsselt, nur beim Entwerfen eines
+     * Anschreibens an Anthropic (#215), Löschen und Backups; Rechtsgrundlage berechtigtes Interesse.
      */
     public function testNenntAnsprechpartnerAlsDatenDritter(): void
     {
@@ -491,16 +491,17 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $ansprechpartner = $crawler->filter('#ansprechpartner')->text();
-        foreach (['Ansprechpartner:', 'Daten Dritter', 'Name', 'Rolle', 'E-Mail-Adresse', 'Telefonnummer', 'verschlüsselt', 'gehen nicht an Anthropic', 'löschst du selbst', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
+        foreach (['Ansprechpartner:', 'Daten Dritter', 'Name', 'Rolle', 'E-Mail-Adresse', 'Telefonnummer', 'verschlüsselt', 'An Anthropic gehen sie nur', 'Anschreiben entwerfen', 'löschst du selbst', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
             self::assertStringContainsString($angabe, $ansprechpartner);
         }
+        self::assertStringNotContainsString('gehen nicht an Anthropic', $ansprechpartner);
         self::assertStringContainsString('Ansprechpartner bei Firmen', $crawler->filter('#berechtigtes-interesse')->text());
     }
 
     /**
      * Anschreiben (#215, Konzept § 4.11): Text verschlüsselt, Musteranschreiben im Kandidatenprofil; beim Entwerfen
-     * gehen Lebenslauf, Prioritäten, Musteranschreiben und Stelle über das eigene Anthropic-Konto an Anthropic, nie über
-     * die KI-Freigabe; Rechtsgrundlage Vertrag.
+     * gehen Lebenslauf, Prioritäten, Musteranschreiben, Stelle und Ansprechpartner (Entscheidung des PO vom 15.12.2026)
+     * über das eigene Anthropic-Konto an Anthropic, nie über die KI-Freigabe; Rechtsgrundlage Vertrag.
      */
     public function testNenntDieAnschreibenUndWasDafuerAnAnthropicGeht(): void
     {
@@ -514,9 +515,10 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Musteranschreiben', $crawler->filter('#kandidatenprofil')->text());
 
         $anthropic = $crawler->filter('#anthropic-anschreiben')->text();
-        foreach (['Anschreiben', 'Lebenslauf', 'Prioritäten', 'Musteranschreiben', 'Text der Stelle', 'eigenes Anthropic-Konto', 'nie über eine KI-Freigabe'] as $angabe) {
+        foreach (['Anschreiben', 'Lebenslauf', 'Prioritäten', 'Musteranschreiben', 'Text der Stelle', 'Ansprechpartner des Treffers', 'Name, Rolle, E-Mail-Adresse und Telefonnummer', 'eigenes Anthropic-Konto', 'nie über eine KI-Freigabe'] as $angabe) {
             self::assertStringContainsString($angabe, $anthropic);
         }
+        self::assertStringContainsString('Notizen und Unterlagen gehen dabei nicht an Anthropic', $anthropic);
         self::assertStringContainsString('Anschreiben', $crawler->filter('#rechtsgrundlage-vertrag')->text());
     }
 

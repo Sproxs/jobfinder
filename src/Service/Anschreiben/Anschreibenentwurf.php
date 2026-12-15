@@ -7,6 +7,7 @@ namespace App\Service\Anschreiben;
 use App\Entity\Anschreiben;
 use App\Entity\LlmZweck;
 use App\Repository\KandidatenprofilRepository;
+use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\GuthabenAufgebraucht;
 use App\Service\Llm\Llm;
@@ -23,7 +24,7 @@ use Psr\Log\LoggerInterface;
 /**
  * Schreibt im Worker den Entwurf eines Anschreibens (Konzept § 4.11, #215): ein LLM-Call mit `prompts/anschreiben.md`
  * und dem Modell für Anschreiben (LLM_MODELL_ANSCHREIBEN), Zweck `anschreiben`. Die Eingabe baut Anschreibeneingabe
- * aus Kandidatenprofil, Stelle und Musteranschreiben.
+ * aus Kandidatenprofil, Stelle, den entschlüsselten Ansprechpartnern des Treffers und Musteranschreiben.
  *
  * Ein brauchbarer Entwurf ersetzt den Text. Scheitert der Call oder ist die Antwort unbrauchbar, bleibt der bisherige
  * Text unverändert und das Anschreiben nennt den Grund; den Call protokolliert Llm trotzdem (Tageslimit, Verbrauch).
@@ -54,6 +55,7 @@ final readonly class Anschreibenentwurf
         private Prompts $prompts,
         private KandidatenprofilRepository $kandidatenprofile,
         private Anschreibeneingabe $eingabe,
+        private Ansprechpartnerverwaltung $ansprechpartner,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
@@ -79,7 +81,7 @@ final readonly class Anschreibenentwurf
         $prompt = $this->prompts->laden(self::PROMPT);
         $anfrage = new LlmAnfrage(
             $prompt->text,
-            $this->eingabe->fuer($profil, $sichtung->getStelle()),
+            $this->eingabe->fuer($profil, $sichtung->getStelle(), $this->ansprechpartner->liste($sichtung)),
             self::SCHEMA,
             LlmZweck::Anschreiben,
             $jobsuchender,

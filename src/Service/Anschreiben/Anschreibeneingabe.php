@@ -7,16 +7,21 @@ namespace App\Service\Anschreiben;
 use App\Entity\Kandidatenprofil;
 use App\Entity\Stelle;
 use App\Entity\Stellenansicht;
+use App\Service\Ansprechpartner\Ansprechpartnereintrag;
 
 /**
  * Baut die Eingabe eines Anschreiben-Entwurfs (Konzept § 4.11): das Kandidatenprofil (Lebenslauf, Prioritäten), die
- * Stelle, wie der Jobsuchende sie sieht (Titel, Firma, Orte, Beschreibung), und das optionale Musteranschreiben als
- * Stilvorlage. Ansprechpartner, Notizen und Dokumente gehen nicht an das LLM; die Methode bekommt sie deshalb gar nicht
- * erst. Die Texte stehen in Tags, damit das LLM Daten und Anweisungen auseinanderhalten kann.
+ * Stelle, wie der Jobsuchende sie sieht (Titel, Firma, Orte, Beschreibung), die Ansprechpartner des Treffers mit allen
+ * Angaben (Name, Rolle, E-Mail, Telefon; Entscheidung des PO vom 15.12.2026, #215) und das optionale Musteranschreiben
+ * als Stilvorlage. Notizen und Dokumente gehen nicht an das LLM; die Methode bekommt sie deshalb gar nicht erst. Die
+ * Texte stehen in Tags, damit das LLM Daten und Anweisungen auseinanderhalten kann.
  */
 final readonly class Anschreibeneingabe
 {
-    public function fuer(Kandidatenprofil $profil, Stelle $stelle): string
+    /**
+     * @param list<Ansprechpartnereintrag> $ansprechpartner nicht entschlüsselbare werden übergangen
+     */
+    public function fuer(Kandidatenprofil $profil, Stelle $stelle, array $ansprechpartner = []): string
     {
         // Die Stelle, wie der Jobsuchende sie sieht: mit seinen manuellen Anzeigen, ohne die anderer (ADR 0007, E6)
         $stelle = $stelle->fuer($profil->getJobsuchender());
@@ -43,6 +48,8 @@ final readonly class Anschreibeneingabe
             '</beschreibung>',
             '</stelle>',
             '',
+            ...self::ansprechpartner($ansprechpartner),
+            '',
         ];
         if ('' === $musteranschreiben) {
             $teile[] = '<musteranschreiben>(keins, schreib im Standardstil)</musteranschreiben>';
@@ -51,6 +58,31 @@ final readonly class Anschreibeneingabe
         }
 
         return implode("\n", $teile);
+    }
+
+    /**
+     * @param list<Ansprechpartnereintrag> $ansprechpartner
+     *
+     * @return list<string>
+     */
+    private static function ansprechpartner(array $ansprechpartner): array
+    {
+        $zeilen = [];
+        foreach ($ansprechpartner as $eintrag) {
+            if (null === $eintrag->name) {
+                continue;
+            }
+            $zeilen[] = '<ansprechpartner>';
+            $zeilen[] = '<name>'.$eintrag->name.'</name>';
+            foreach (['rolle' => $eintrag->rolle, 'email' => $eintrag->email, 'telefon' => $eintrag->telefon] as $tag => $wert) {
+                if (null !== $wert) {
+                    $zeilen[] = '<'.$tag.'>'.$wert.'</'.$tag.'>';
+                }
+            }
+            $zeilen[] = '</ansprechpartner>';
+        }
+
+        return [] === $zeilen ? ['<ansprechpartner>(keine angegeben)</ansprechpartner>'] : $zeilen;
     }
 
     private static function orte(Stellenansicht $stelle): string
