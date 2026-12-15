@@ -24,6 +24,8 @@ use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
 use App\Entity\StellenOrt;
 use App\Entity\Suchprofil;
+use App\Entity\Termin;
+use App\Entity\TerminArt;
 use App\Message\LoeschmailSenden;
 use App\Message\NeuesSichten;
 use App\Repository\AbfrageAnzeigeRepository;
@@ -38,6 +40,7 @@ use App\Service\Konto\LetzterAdmin;
 use App\Service\Konto\Mailversand;
 use App\Service\Konto\MailversandFehlt;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Service\Termin\TerminAngaben;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmBauen;
@@ -415,6 +418,50 @@ final class KontoloeschungTest extends KernelTestCase
     }
 
     /**
+     * Termine (#212, Konzept § 4.11): In der Löschfrist bleiben sie, die endgültige Löschung entfernt sie mit den
+     * Sichtungen des Kontos; die Termine eines anderen Kontos an derselben Stelle bleiben.
+     */
+    public function testDieEndgueltigeLoeschungEntferntDieTermineDesKontos(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($stelle);
+        $this->terminAnlegen($anna, $stelle, TerminArt::Gespraech);
+        $this->terminAnlegen($anna, $stelle, TerminArt::Frist);
+        $bertsTermin = $this->terminAnlegen($bert, $stelle, TerminArt::Nachfassen);
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:00'));
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+        self::assertSame(3, $this->anzahl(Termin::class), 'in der Löschfrist bleiben die Termine');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        $uebrig = $this->em()->getRepository(Termin::class)->findAll();
+        self::assertSame([$bertsTermin], array_map(static fn (Termin $termin): ?int => $termin->getId(), $uebrig));
+    }
+
+    /**
+     * Abgelehnte oder verfallene wartende Konten (#198) verlieren ihre Termine mit dem Konto (#212).
+     */
+    public function testWartendeLoeschenEntferntDieTermineDesKontos(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($stelle);
+        $this->terminAnlegen($anna, $stelle, TerminArt::Gespraech);
+        $this->terminAnlegen($bert, $stelle, TerminArt::Gespraech);
+
+        self::assertSame([(int) $anna->getId()], $this->loeschung()->wartendeLoeschen([(int) $anna->getId()]));
+
+        self::assertSame(1, $this->anzahl(Termin::class));
+    }
+
+    /**
      * Gelöscht werden nur Einträge zu Abfragen, die aus den Suchprofilen des gelöschten Kontos stammen (auch den
      * inaktiven) und aus keinem Suchprofil eines verbleibenden Kontos (ADR 0007, „Suchdaten nach der Löschung“).
      */
@@ -687,6 +734,27 @@ final class KontoloeschungTest extends KernelTestCase
         self::assertCount(1, $links);
 
         return $links[0];
+    }
+
+    /**
+     * Ein Termin an einem Treffer des Jobsuchenden zu dieser Stelle (legt die Sichtung an, falls nötig).
+     */
+    private function terminAnlegen(Jobsuchender $jobsuchender, Stelle $stelle, TerminArt $art): int
+    {
+        $jetzt = new \DateTimeImmutable(self::JETZT);
+        $sichtung = $this->em()->getRepository(Sichtung::class)->findOneBy(['jobsuchender' => $jobsuchender, 'stelle' => $stelle]);
+        if (null === $sichtung) {
+            $sichtung = new Sichtung($jobsuchender, $stelle, $jetzt);
+            $sichtung->manuellAufnehmen($jetzt);
+            $this->em()->persist($sichtung);
+        }
+        $angaben = TerminAngaben::neu($art);
+        $angaben->datum = new \DateTimeImmutable('2026-12-21');
+        $termin = new Termin($sichtung, $angaben, $jetzt);
+        $this->em()->persist($termin);
+        $this->em()->flush();
+
+        return (int) $termin->getId();
     }
 
     /**

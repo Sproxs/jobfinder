@@ -1,0 +1,49 @@
+{# Termine eines Treffers in der Detailansicht (#212, Konzept § 4.11) #}
+<section class="karte" id="termine">
+    <h2>Termine</h2>
+    {% if termine is empty %}
+        <p class="gedaempft" id="termine-leer">Noch keine Termine.</p>
+    {% else %}
+        <ul class="termine">
+            {% for termin in termine %}
+                <li class="termin" id="termin-{{ termin.id }}">
+                    <div class="termin-kopf">
+                        <span class="etikett termin-art">{{ termin.art.bezeichnung() }}</span>
+                        <span class="termin-zeit">
+                            {{- termin.datum|date('d.m.Y') }}
+                            {%- if termin.uhrzeit %}, {{ termin.uhrzeit|date('H:i') }} Uhr{% if termin.dauerMinuten %} ({{ termin.dauerMinuten }} Min.){% endif %}{% else %}, ganztägig{% endif -%}
+                        </span>
+                    </div>
+                    {% if termin.ort %}
+                        <div class="termin-ort">
+                            {%- if termin.link -%}
+                                <a href="{{ termin.link }}" target="_blank" rel="noopener noreferrer">{{ termin.ort }}</a>
+                            {%- else -%}
+                                {{ termin.ort }}
+                            {%- endif -%}
+                        </div>
+                    {% endif %}
+                    {% if termin.notiz %}
+                        <div class="termin-notiz">{{ termin.notiz|nl2br }}</div>
+                    {% endif %}
+                    <div class="termin-aktionen gedaempft">
+                        <a class="termin-kalender" href="{{ path('termin_kalenderdatei', {id: sichtung.id, termin: termin.id}) }}" data-turbo="false">In Kalender übernehmen</a>
+                        ·
+                        <a class="termin-bearbeiten" href="{{ path('termin_bearbeiten', {id: sichtung.id, termin: termin.id}) }}">Bearbeiten</a>
+                        ·
+                        <form method="post" action="{{ path('termin_loeschen', {id: sichtung.id, termin: termin.id}) }}" class="zeile-aktion termin-loeschen"
+                              data-turbo-confirm="Termin „{{ termin.art.bezeichnung() }}“ am {{ termin.datum|date('d.m.Y') }} löschen?">
+                            <input type="hidden" name="_token" value="{{ csrf_token('termin-loeschen-' ~ termin.id) }}">
+                            <button type="submit" class="link gefaehrlich">Löschen</button>
+                        </form>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <details class="termin-neu">
+        <summary>Termin anlegen</summary>
+        {{ include('termin/_formular.html.twig', {formular: termin_formular, knopf: 'Termin anlegen'}) }}
+    </details>
+</section>

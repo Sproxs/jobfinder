@@ -1156,7 +1156,8 @@ a.zurueck {
     font-size: 1rem;
 }
 
-.detail-seite select {
+.detail-seite select,
+.termin-formular select {
     font: inherit;
     padding: 0.4rem 0.5rem;
     border: 1px solid var(--rand);
@@ -1334,4 +1335,51 @@ a.knopf.zweitrangig {
     margin-top: 0.2rem;
     font-size: 0.9rem;
     overflow-wrap: anywhere;
+}
+
+/* Termine in der Detailansicht (#212): je Termin Art, Zeit, Ort, Notiz und Aktionen */
+.termine {
+    margin: 0 0 0.75rem;
+    padding: 0;
+    list-style: none;
+}
+
+.termin {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--rand);
+}
+
+.termin:last-child {
+    border-bottom: 0;
+}
+
+.termin-kopf {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.termin-zeit {
+    font-weight: 600;
+}
+
+.termin-ort,
+.termin-notiz {
+    margin-top: 0.2rem;
+    overflow-wrap: anywhere;
+}
+
+.termin-aktionen {
+    margin-top: 0.3rem;
+    font-size: 0.9rem;
+}
+
+.termin-neu summary {
+    cursor: pointer;
+    color: var(--akzent);
+}
+
+.termin-neu .formular {
+    margin-top: 0.75rem;
 }

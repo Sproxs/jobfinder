@@ -245,7 +245,7 @@ Output (JSON):
    - KI-Freigabe (§ 4.6): wartet sie auf Zustimmung, oben der Hinweis zur Datenweitergabe mit dem Knopf „KI über den Betreiber nutzen“; hat der Admin sie ausgeschaltet, ein Hinweis darauf, bis der Jobsuchende ihn ausblendet
    - Nicht mehr ausgeschriebene Treffer im Stand Neu oder Interessant sind standardmäßig ausgeblendet. Ab „Beworben“ bleiben sie sichtbar.
    - Hat der Jobsuchende noch keinen einzigen Treffer, steht statt Filtern und Liste „Erste Schritte“: 1. Kandidatenprofil mit Wohnort und Lebenslauf, 2. Suchprofil anlegen (erledigt mit einem aktiven), 3. eigenen API-Key hinterlegen (optional, für Bewertungen; mit aktiver KI-Freigabe gilt der Schritt als erledigt), 4. auf den nächsten Abruf warten, mit dem Zeitpunkt des nächsten regulären BA-Laufs aus dem festen Takt des Schedulers (§ 4.3); ist der Heartbeat überfällig, steht statt des Zeitpunkts, dass Scheduler oder Worker gerade nicht laufen (vom PO am 11.12.2026 bestätigt, PR #150). Erledigte Schritte sind abgehakt, jeder hat einen Link; Schritt 4 führt zu den Suchprofilen, nicht zur Statusseite, die nur Admins sehen (E4). Mit Treffern, aber leerem Filterergebnis bleibt „Keine Treffer mit diesen Filtern.“
-2. **Detailansicht:** Beschreibung (Markdown der Quelle formatiert wie auf deren Seite; fremdes HTML wird nicht ausgeführt, gespeichert und gesichtet wird der unveränderte Text), die Orte und Anzeigen, die der Jobsuchende sehen darf (§ 4.4, § 4.5, E6), Bewertung inkl. Pro/Contra (ohne Bewertung und ohne gültigen eigenen API-Key und ohne aktive KI-Freigabe der Hinweis wie in der Trefferliste), Verlauf des Bewerbungsstands, Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. „Ist eigene Stelle“ trennt die Stelle für den Jobsuchenden und schlägt dem Admin vor, global zu trennen; global trennt nur ein Admin (§ 4.4 Punkt 3, vom PO am 11.12.2026 entschieden, § 8). Der Stand ist frei wählbar.
+2. **Detailansicht:** Beschreibung (Markdown der Quelle formatiert wie auf deren Seite; fremdes HTML wird nicht ausgeführt, gespeichert und gesichtet wird der unveränderte Text), die Orte und Anzeigen, die der Jobsuchende sehen darf (§ 4.4, § 4.5, E6), Bewertung inkl. Pro/Contra (ohne Bewertung und ohne gültigen eigenen API-Key und ohne aktive KI-Freigabe der Hinweis wie in der Trefferliste), Verlauf des Bewerbungsstands, Termine mit „In Kalender übernehmen“, „Bearbeiten“, „Löschen“ und dem Formular „Termin anlegen“ (§ 4.11, #212), Notizen, Buttons „Neu bewerten“ und „ist eigene Stelle“. „Ist eigene Stelle“ trennt die Stelle für den Jobsuchenden und schlägt dem Admin vor, global zu trennen; global trennt nur ein Admin (§ 4.4 Punkt 3, vom PO am 11.12.2026 entschieden, § 8). Der Stand ist frei wählbar.
 3. **Sichtungen:** gescheiterte Sichtungen noch ausgeschriebener Stellen, neueste zuerst, mit Filtergründen pro Suchprofil, Aktion „trotzdem aufnehmen“
    - Filter: Suchprofil, an dem die Stelle gescheitert ist
 4. **Stelle hinzufügen:** Text oder URL → vorausgefülltes Formular → bestätigen (§ 4.3); klappt der Abruf einer URL nicht, bietet die Seite das Einfügen als Text an
@@ -300,8 +300,8 @@ Seit dem 15.12.2026 gehört zum Jobfinder, Bewerbungen zu verwalten und die Unte
 - Ein Dokument mit der Art Lebenslauf ist eine Datei für die Mappe; es ändert den Lebenslauf im Kandidatenprofil nicht, und umgekehrt.
 
 **Termine**
-- Je Treffer beliebig viele **Termine** mit Art (Gespräch, Frist, Nachfassen, Sonstiges), Datum, optional Uhrzeit (ohne Uhrzeit ganztägig), optional Ort oder Link und Notiz.
-- Jeder Termin lässt sich als **Kalenderdatei** (.ics, iCalendar) herunterladen, um ihn in den eigenen Kalender zu übernehmen. Zeiten gelten in Europe/Berlin. Die Datei wird beim Abruf erzeugt, nicht gespeichert; jeder Termin hat eine feste UID, sodass ein erneuter Import denselben Termin aktualisiert. Eine Anbindung an Google Kalender oder einen anderen Kalenderdienst gibt es nicht.
+- Je Treffer beliebig viele **Termine** mit Art (Gespräch, Frist, Nachfassen, Sonstiges), Datum, optional Uhrzeit (ohne Uhrzeit ganztägig) und, nur mit Uhrzeit, Dauer in Minuten (1 bis 1440), optional Ort oder Link und Notiz (#212). Angelegt, bearbeitet und gelöscht werden sie in der Detailansicht des Treffers (§ 4.7 Punkt 2), dort nach Datum und Uhrzeit sortiert (ganztägige zuerst); ein Ort, der mit `http://` oder `https://` beginnt, erscheint als Link. Nur an eigenen Treffern; ein fremder oder unbekannter Treffer oder Termin ergibt 404.
+- Jeder Termin lässt sich als **Kalenderdatei** (.ics, iCalendar nach RFC 5545) herunterladen („In Kalender übernehmen“), um ihn in den eigenen Kalender zu übernehmen. Titel „Art: Stellentitel – Firma“ (wie der Jobsuchende die Stelle sieht), Ort als `LOCATION` (ein Link zusätzlich als `URL`), Notiz als `DESCRIPTION`. Zeiten gelten in Europe/Berlin (`TZID` samt `VTIMEZONE`); ganztägig als Datum mit Ende am Folgetag, mit Dauer mit Ende, mit Uhrzeit ohne Dauer ohne Ende. Die Datei wird beim Abruf erzeugt, nicht gespeichert; jeder Termin hat eine feste UID (aus ID und Zeitpunkt des Anlegens), die `SEQUENCE` steigt mit jeder Änderung (Sekunden seit dem Anlegen), sodass ein erneuter Import denselben Termin aktualisiert. Eine Anbindung an Google Kalender oder einen anderen Kalenderdienst gibt es nicht.
 
 **Ansprechpartner**
 - Je Treffer beliebig viele **Ansprechpartner** mit Name, Rolle, E-Mail und Telefon (alles optional außer dem Namen). Es sind Daten Dritter: Sie stehen nur verschlüsselt in der Datenbank (Verfahren und Schlüssel wie die Dokumente), gehen nicht an das LLM und werden mit dem Treffer bzw. dem Konto gelöscht.
@@ -477,10 +477,14 @@ Dokument         (id, jobsuchender_id, sichtung_id, art, name, dateiname, mime_t
                                               -- Treffer stehen nur in dessen Mappe zur Auswahl und
                                               -- sind dort ohne Markierung vorausgewählt
 
-Termin           (id, sichtung_id, art, datum, uhrzeit, ort, notiz, erstellt_am)
-                                              -- ab M7, § 4.11: art: gespraech, frist, nachfassen,
-                                              -- sonstiges; uhrzeit null = ganztägig; Zeiten in
-                                              -- Europe/Berlin; .ics wird beim Abruf erzeugt
+Termin           (id, sichtung_id, art, datum, uhrzeit, dauer_minuten, ort, notiz, erstellt_am,
+                  geaendert_am)
+                                              -- ab M7, § 4.11 (#212): art: gespraech, frist, nachfassen,
+                                              -- sonstiges; uhrzeit null = ganztägig; dauer_minuten nur
+                                              -- mit uhrzeit; ort: Ort oder Link; Zeiten in
+                                              -- Europe/Berlin; .ics wird beim Abruf erzeugt;
+                                              -- geaendert_am ergibt die SEQUENCE der Kalenderdatei;
+                                              -- gelöscht mit der Sichtung (ON DELETE CASCADE)
 
 Ansprechpartner  (id, sichtung_id, name, rolle, email, telefon, erstellt_am)
                                               -- ab M7, § 4.11: Daten Dritter; name, rolle, email,

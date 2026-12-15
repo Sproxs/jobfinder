@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+
+{% set ueberschrift = termin ? 'Termin bearbeiten' : 'Termin anlegen' %}
+
+{% block title %}{{ ueberschrift }} – Jobfinder{% endblock %}
+
+{% block body %}
+    <p><a href="{{ path('treffer_detail', {id: sichtung.id}) }}#termine" class="zurueck">← zum Treffer</a></p>
+
+    <h1>{{ ueberschrift }}</h1>
+    <p class="gedaempft">{{ stelle.titel }} – {{ stelle.firma }}</p>
+
+    <section class="karte">
+        {{ include('termin/_formular.html.twig', {formular: formular, knopf: termin ? 'Speichern' : 'Termin anlegen'}) }}
+    </section>
+{% endblock %}
