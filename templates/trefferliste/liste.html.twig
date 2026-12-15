@@ -48,7 +48,7 @@
                     {% endfor %}
                 </select>
             </div>
-            <div>
+            <div class="mit-hinweis">
                 <label for="filter-mindest-score">Mindest-Score</label>
                 <input type="number" name="mindest_score" id="filter-mindest-score" min="0" max="100" step="1" inputmode="numeric" value="{{ filter.mindestScore }}" placeholder="0–100" aria-describedby="filter-mindest-score-hilfe">
                 <small id="filter-mindest-score-hilfe" class="gedaempft">Treffer ohne Bewertung bleiben sichtbar.</small>
