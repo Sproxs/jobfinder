@@ -74,20 +74,20 @@ Der Jobfinder verschickt Mails (bisher die Bestätigungsmail nach der Registrier
 
 **Lokal** fängt der Mail-Catcher [Mailpit](https://mailpit.axllent.org/) aus `compose.yaml` alle Mails ab: `.env.dev` setzt dafür `MAILER_DSN=smtp://mailpit:1025`, die Mails stehen unter http://localhost:8025. Nichts verlässt den Rechner. `.env.dev` gilt nur mit `APP_ENV=dev` und überschreibt dort `.env.local`; wer lokal einen anderen Mailserver will, trägt ihn in `.env.dev.local` ein.
 
-**Auf dem Server** über Gmail SMTP mit App-Passwort (Konzept § 2, § 4.10). In `/opt/jobfinder/.env.local` eintragen (Rechte 600) und danach `app`, `worker` und `scheduler` neu starten, z. B. mit `bin/deploy.sh <aktueller Tag>` oder `docker compose -f compose.prod.yaml --env-file .env.local up -d`:
+**Auf dem Server** über ein Postfach im netcup-Webhosting (Konzept § 2, § 4.10; der AVV mit netcup deckt Server und Webhosting). In `/opt/jobfinder/.env.local` eintragen (Rechte 600) und danach `app`, `worker` und `scheduler` neu starten, z. B. mit `bin/deploy.sh <aktueller Tag>` oder `docker compose -f compose.prod.yaml --env-file .env.local up -d`:
 
 ```dotenv
-MAILER_DSN=smtp://ADRESSE%40gmail.com:APPPASSWORT@smtp.gmail.com:587
-MAILER_ABSENDER="Jobfinder <ADRESSE@gmail.com>"
+MAILER_DSN=smtps://ADRESSE%40DOMAIN:PASSWORT@SERVER:465
+MAILER_ABSENDER="Jobfinder <ADRESSE@DOMAIN>"
 ```
 
-1. Im Google-Konto, das die Mails verschicken soll, die Bestätigung in zwei Schritten einschalten und unter https://myaccount.google.com/apppasswords ein App-Passwort anlegen.
-2. In `MAILER_DSN` steht die Gmail-Adresse als Nutzer mit `%40` statt `@`, dahinter das App-Passwort ohne Leerzeichen (16 Buchstaben). Port 587 verschlüsselt mit STARTTLS.
-3. `MAILER_ABSENDER` nennt dieselbe Gmail-Adresse; eine andere Absenderadresse ersetzt Gmail durch die des Kontos.
-4. Zugang prüfen, ohne den Worker: `docker compose run --rm --no-deps app bin/console mailer:test <empfänger> --from=<ADRESSE@gmail.com>` (mit `COMPOSE_FILE` und `COMPOSE_ENV_FILES` wie unter „Produktion“). Danach `bin/deploy.sh <laufender Tag>`, damit `app` und `worker` die neuen Werte lesen.
+1. Im Webhosting Control Panel (Plesk) bei der Domain eine E-Mail-Adresse mit Mailbox anlegen, das Passwort nur aus Buchstaben und Ziffern (sonst müssen Sonderzeichen in `MAILER_DSN` URL-kodiert werden).
+2. Den Postausgangsserver zeigt Plesk neben der Adresse unter „Mail-Clients konfigurieren“ (z. B. `mx9840.netcup.net`, SMTP mit SSL/TLS auf Port 465, daher `smtps://`). In `MAILER_DSN` steht die volle Adresse als Nutzer mit `%40` statt `@`.
+3. `MAILER_ABSENDER` nennt dieselbe Adresse. SPF und DKIM trägt netcup für eine Domain im Webhosting selbst ein; einen DMARC-Eintrag (`TXT` bei `_dmarc`, z. B. `v=DMARC1; p=none; rua=mailto:ADRESSE@DOMAIN`) von Hand anlegen, sonst meldet Gmail DMARC als FAIL.
+4. Zugang prüfen, ohne den Worker: `docker compose run --rm --no-deps app bin/console mailer:test <empfänger> --from=<ADRESSE@DOMAIN>` (mit `COMPOSE_FILE` und `COMPOSE_ENV_FILES` wie unter „Produktion“). Danach `bin/deploy.sh <laufender Tag>`, damit `app` und `worker` die neuen Werte lesen.
 5. Prüfen: als zweites Konto registrieren (Registrierung in den Einstellungen öffnen) und die Bestätigungsmail abwarten, oder „Passwort vergessen“ mit dem eigenen Konto. Kommt keine, zeigt die Statusseite die fehlgeschlagene Message mit der Fehlermeldung des Mailservers.
 
-**netcup sperrt ausgehende Mail-Ports** (25, 465, 587) über die Firewall-Richtlinie „netcup Mail block“ im Server Control Panel. Die Verbindung zu `smtp.gmail.com:587` läuft dann ohne Fehlermeldung in einen Timeout („Connection timed out“). Abhilfe: im SCP beim Server unter „Firewall“ die Richtlinie „netcup Mail block“ entfernen (auf dem Server am 13.12.2026 erledigt).
+**netcup sperrt ausgehende Mail-Ports** (25, 465, 587) über die Firewall-Richtlinie „netcup Mail block“ im Server Control Panel. Die Verbindung zum Mailserver läuft dann ohne Fehlermeldung in einen Timeout („Connection timed out“). Abhilfe: im SCP beim Server unter „Firewall“ die Richtlinie „netcup Mail block“ entfernen (auf dem Server am 13.12.2026 erledigt).
 
 Gmail legt eine Kopie jeder verschickten Mail im Ordner „Gesendet“ des Kontos ab; die Datenschutzerklärung nennt das.
 
@@ -333,7 +333,9 @@ Auf dem Server liegen nur `compose.prod.yaml` und `.env.local` nebeneinander. `.
 
 ```dotenv
 # Pflicht
-JOBFINDER_DOMAIN=jobfinder-mk.de
+JOBFINDER_DOMAIN=jobfinder.example.org
+# Optional: frühere Domains, durch Leerzeichen getrennt, leiten dauerhaft auf JOBFINDER_DOMAIN um
+JOBFINDER_WEITERLEITUNG_VON=jobfinder-mk.de
 APP_SECRET=<openssl rand -hex 32>
 # Nur Buchstaben und Ziffern, es steht unverändert in der Datenbank-URL
 POSTGRES_PASSWORD=<openssl rand -hex 32>
@@ -356,6 +358,7 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | Variable | Bedeutung |
 |---|---|
 | `JOBFINDER_DOMAIN` | Domain, unter der der Jobfinder erreichbar ist; der DNS-Eintrag muss auf den Server zeigen, sonst bekommt Caddy kein Zertifikat |
+| `JOBFINDER_WEITERLEITUNG_VON` | optional: frühere Domains, durch Leerzeichen getrennt. Caddy holt auch für sie ein Zertifikat und leitet jede Anfrage samt Pfad und Query dauerhaft (301) auf dieselbe Adresse unter `JOBFINDER_DOMAIN` um. Ihr DNS-Eintrag muss weiter auf den Server zeigen. Nach einer Änderung (auch an `JOBFINDER_DOMAIN`) `docker compose up -d --force-recreate caddy`, denn `deploy.sh` legt `caddy` nur bei geändertem Caddyfile neu an |
 | `APP_SECRET` | Symfony-Secret (Sessions, CSRF) |
 | `POSTGRES_PASSWORD` | Passwort der Datenbank; `POSTGRES_USER` und `POSTGRES_DB` sind optional (Standard `jobfinder`) |
 | `JOBFINDER_IMAGE`, `JOBFINDER_IMAGE_TAG` | welches Image läuft (Standard `ghcr.io/sproxs/jobfinder:main`); den Tag schreibt `deploy.sh` (siehe „Deployment“), die Statusseite zeigt ihn samt Commit |

@@ -539,6 +539,7 @@ jobs:
           APP_SECRET=$(openssl rand -hex 16)
           POSTGRES_PASSWORD=$(openssl rand -hex 16)
           JOBFINDER_DOMAIN=$DOMAIN
+          JOBFINDER_WEITERLEITUNG_VON=alt.$DOMAIN
           JOBFINDER_IMAGE=jobfinder
           JOBFINDER_IMAGE_TAG=ci
           CADDY_GLOBAL_OPTIONS=local_certs
@@ -576,6 +577,8 @@ jobs:
           grep -q 'Datenschutzerklärung' datenschutz.html
           # Caddy leitet http auf https um
           test "$(curl -sS --resolve "$DOMAIN:80:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "http://$DOMAIN/anmelden")" = "308 https://$DOMAIN/anmelden"
+          # Eine frühere Domain (JOBFINDER_WEITERLEITUNG_VON) leitet samt Pfad und Query dauerhaft um
+          test "$(curl -sS --cacert caddy-root.crt --resolve "alt.$DOMAIN:443:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "https://alt.$DOMAIN/datenschutz?x=1")" = "301 https://$DOMAIN/datenschutz?x=1"
           # Kompilierte Assets liefert Nginx (web) aus public/assets
           asset=$(grep -o '/assets/[^"]*\.css' anmelden.html | head -n 1)
           test -n "$asset"

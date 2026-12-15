@@ -61,6 +61,9 @@ services:
       - "443:443/udp"
     environment:
       JOBFINDER_DOMAIN: ${JOBFINDER_DOMAIN:?JOBFINDER_DOMAIN fehlt in .env.local}
+      # Frühere Domains, durch Leerzeichen getrennt: Caddy holt auch für sie ein Zertifikat und leitet
+      # jede Anfrage dauerhaft (301) auf dieselbe Adresse unter JOBFINDER_DOMAIN um. Leer = keine.
+      JOBFINDER_WEITERLEITUNG_VON: ${JOBFINDER_WEITERLEITUNG_VON:-}
       # Zusätzliche globale Caddy-Optionen, z. B. „local_certs“ für eine interne CA statt
       # Let's Encrypt (CI-Smoke-Test) oder „email du@example.org“ für Hinweise von Let's Encrypt
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
@@ -174,6 +177,9 @@ configs:
   # Nach einer Änderung hier legt bin/deploy.sh caddy neu an (Label de.jobfinder.caddyfile-stand).
   # {$…} ersetzt Caddy beim Start aus seinen Umgebungsvariablen ($$ verhindert, dass Compose es ersetzt)
   #
+  # Frühere Domains (JOBFINDER_WEITERLEITUNG_VON) stehen mit im Block; der Matcher @frueher leitet
+  # sie um, bevor eine Anfrage web erreicht. Ist die Variable leer, gibt es nur JOBFINDER_DOMAIN.
+  #
   # Upstream: Im Normalzustand „web:80“, der Name des Dienstes. Während eines Deployments laufen
   # kurz zwei web-Container; bin/deploy.sh legt Caddy dann mit „caddy reload“ und
   # JOBFINDER_WEB_UPSTREAM auf die Namen der Container fest (#153). lb_policy first: Alle neuen
@@ -185,7 +191,9 @@ configs:
       	{$$CADDY_GLOBAL_OPTIONS}
       }
 
-      {$$JOBFINDER_DOMAIN} {
+      {$$JOBFINDER_DOMAIN} {$$JOBFINDER_WEITERLEITUNG_VON} {
+      	@frueher not host {$$JOBFINDER_DOMAIN}
+      	redir @frueher https://{$$JOBFINDER_DOMAIN}{uri} permanent
       	encode zstd gzip
       	reverse_proxy {$$JOBFINDER_WEB_UPSTREAM:web:80} {
       		lb_policy first
