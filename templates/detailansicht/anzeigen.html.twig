@@ -202,6 +202,8 @@
 
             {{ include('ansprechpartner/_ansprechpartner.html.twig') }}
 
+            {{ include('mappe/_mappe.html.twig') }}
+
             <section class="karte">
                 <h2>Notizen</h2>
                 <form method="post" action="{{ path('treffer_notizen', {id: sichtung.id}) }}" class="formular detail-notizen">

@@ -8,6 +8,7 @@ use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
+use App\Form\AnschreibenHochladenType;
 use App\Form\AnsprechpartnerType;
 use App\Form\TerminType;
 use App\Repository\BewertungRepository;
@@ -18,8 +19,10 @@ use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Bewerbung\Bewerbungsuebersicht;
 use App\Service\Bewertung\NeuBewerten;
+use App\Service\Dokument\Dokumentenablage;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\Llm\Llm;
+use App\Service\Mappe\Bewerbungsmappe;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Sichtung\Entfernungsmessung;
 use App\Service\Termin\TerminAngaben;
@@ -36,7 +39,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Ansprechpartner (AnsprechpartnerController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Ansprechpartner (AnsprechpartnerController), Bewerbungsmappe samt Anschreiben als PDF (MappeController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -54,6 +57,8 @@ final class DetailansichtController extends AbstractController
         private readonly TerminRepository $termine,
         private readonly Ansprechpartnerverwaltung $ansprechpartner,
         private readonly Bewerbungsuebersicht $bewerbungsuebersicht,
+        private readonly Dokumentenablage $ablage,
+        private readonly Bewerbungsmappe $mappe,
     ) {
     }
 
@@ -64,6 +69,7 @@ final class DetailansichtController extends AbstractController
         $stelle = $sichtung->getStelle();
         $bewertungen = $this->bewertungen->vonSichtung($sichtung);
         $bewertungAus = $this->llm->zustand($jobsuchender)->bewertungAus();
+        $belegt = $this->ablage->belegt($jobsuchender);
 
         return $this->render('detailansicht/anzeigen.html.twig', [
             'sichtung' => $sichtung,
@@ -96,6 +102,18 @@ final class DetailansichtController extends AbstractController
                     'action' => $this->generateUrl('ansprechpartner_anlegen', ['id' => $sichtung->getId()]),
                 ])->createView()
                 : null,
+            // Bewerbungsmappe (MappeController, #217): Anschreiben als PDF, Auswahl der Dokumente, festgehaltene Downloads
+            'anschreiben_pdf' => $this->ablage->anschreiben($sichtung),
+            'anschreiben_formular' => $this->ablage->istEingerichtet()
+                ? $this->createForm(AnschreibenHochladenType::class, options: [
+                    'action' => $this->generateUrl('mappe_anschreiben_hochladen', ['id' => $sichtung->getId()]),
+                    'belegt' => $belegt,
+                ])->createView()
+                : null,
+            'max_datei' => Dokumentenablage::MAX_DATEI,
+            'meldung_zu_gross' => Dokumentenablage::meldungZuGross($belegt),
+            'mappe_auswahl' => $this->mappe->auswahl($sichtung),
+            'mappen' => $this->mappe->festgehaltene($sichtung),
         ]);
     }
 

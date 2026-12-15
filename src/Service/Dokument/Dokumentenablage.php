@@ -7,6 +7,7 @@ namespace App\Service\Dokument;
 use App\Entity\Dokument;
 use App\Entity\DokumentArt;
 use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
 use App\Repository\DokumentRepository;
 use App\Service\Backup\Dateigroesse;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
@@ -17,6 +18,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * Dokumentenablage eines Jobsuchenden (Konzept § 4.11, #211): Dateien hochladen, auflisten, herunterladen, löschen.
+ * Allgemeine Dokumente gehören zur Seite „Unterlagen“; das fertige Anschreiben hängt an einem Treffer (#217) und zählt
+ * zu denselben Grenzen.
  *
  * Erlaubt sind PDF, JPG und PNG, erkannt am Inhalt (Dateityp); höchstens 10 MB je Datei und 50 MB je Konto (Summe der
  * Größen vor der Verschlüsselung). Inhalt, Name und Dateiname verschlüsselt sie mit demselben Verfahren und
@@ -33,6 +36,8 @@ final readonly class Dokumentenablage
 
     /** Höchstsumme je Konto: 50 MB */
     public const int MAX_KONTO = 50 * 1024 * 1024;
+
+    private const string NUR_PDF = 'Das Anschreiben muss ein PDF sein; erkannt wird der Typ am Inhalt, nicht an der Endung.';
 
     /** Höchstlänge von Name und Dateiname in Zeichen */
     private const int MAX_NAME = 200;
@@ -81,7 +86,7 @@ final readonly class Dokumentenablage
     }
 
     /**
-     * Speichert ein Dokument verschlüsselt.
+     * Speichert ein allgemeines Dokument verschlüsselt.
      *
      * @param string $titel leer = Dateiname ohne Endung
      *
@@ -92,10 +97,68 @@ final readonly class Dokumentenablage
      */
     public function hochladen(Jobsuchender $jobsuchender, string $inhalt, string $dateiname, DokumentArt $art, string $titel, bool $standard): int
     {
+        return $this->speichern($jobsuchender, null, $inhalt, $dateiname, $art, $titel, $standard);
+    }
+
+    /**
+     * Speichert das fertige Anschreiben eines Treffers als PDF (#217) und ersetzt dabei ein vorhandenes. Es gelten die
+     * Regeln der Ablage; der Platz des ersetzten Anschreibens zählt als frei. Der Titel ist der Dateiname ohne Endung.
+     *
+     * @return int ID des neuen Dokuments
+     *
+     * @throws DokumentAbgelehnt     kein PDF oder über den Grenzen; nichts gespeichert, das bisherige bleibt
+     * @throws ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert
+     */
+    public function anschreibenHochladen(Sichtung $sichtung, string $inhalt, string $dateiname): int
+    {
+        return $this->speichern($sichtung->getJobsuchender(), $sichtung, $inhalt, $dateiname, DokumentArt::Anschreiben, '', false);
+    }
+
+    /**
+     * Das hochgeladene Anschreiben eines Treffers ohne Inhalt; null, wenn es keins gibt.
+     */
+    public function anschreiben(Sichtung $sichtung): ?Dokumenteintrag
+    {
+        $zeilen = $this->dokumente->zeilenDerSichtung($sichtung, DokumentArt::Anschreiben);
+
+        return [] === $zeilen ? null : $this->eintragAus($zeilen[\count($zeilen) - 1]);
+    }
+
+    /**
+     * Die Dokumente, die in der Mappe des Treffers zur Wahl stehen (allgemeine und die dieses Treffers), ohne Inhalt
+     * und unsortiert; Reihenfolge und Vorauswahl legt die Mappenauswahl fest.
+     *
+     * @return list<Dokumenteintrag>
+     */
+    public function fuerMappe(Sichtung $sichtung): array
+    {
+        return array_map($this->eintragAus(...), $this->dokumente->zeilenFuerMappe($sichtung));
+    }
+
+    /**
+     * Welche der IDs noch Dokumente des Jobsuchenden sind.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<int>
+     */
+    public function vorhandeneIds(Jobsuchender $jobsuchender, array $ids): array
+    {
+        return $this->dokumente->vorhandeneIds($jobsuchender, $ids);
+    }
+
+    /**
+     * Gemeinsamer Weg für allgemeine Dokumente und das Anschreiben eines Treffers.
+     */
+    private function speichern(Jobsuchender $jobsuchender, ?Sichtung $sichtung, string $inhalt, string $dateiname, DokumentArt $art, string $titel, bool $standard): int
+    {
         if (!$this->istEingerichtet()) {
             throw new ServerSchluesselFehlt();
         }
-        $mimeTyp = Dateityp::erkennen($inhalt) ?? throw new DokumentAbgelehnt('Diese Datei ist kein PDF, JPG oder PNG. Erlaubt sind nur PDF, JPG oder PNG; erkannt wird der Typ am Inhalt, nicht an der Endung.');
+        $mimeTyp = Dateityp::erkennen($inhalt) ?? throw new DokumentAbgelehnt(null === $sichtung ? 'Diese Datei ist kein PDF, JPG oder PNG. Erlaubt sind nur PDF, JPG oder PNG; erkannt wird der Typ am Inhalt, nicht an der Endung.' : self::NUR_PDF);
+        if (null !== $sichtung && 'application/pdf' !== $mimeTyp) {
+            throw new DokumentAbgelehnt(self::NUR_PDF);
+        }
         $groesse = \strlen($inhalt);
         if ($groesse > self::MAX_DATEI) {
             throw new DokumentAbgelehnt(self::meldungZuGross($this->belegt($jobsuchender), $groesse));
@@ -118,15 +181,21 @@ final readonly class Dokumentenablage
             base64_decode($this->verschluesselung->verschluesseln($inhalt), true),
             $standard,
             $this->clock->now(),
+            $sichtung,
         );
 
         // Gleichzeitige Uploads eines Kontos warten aufeinander, damit zusammen nicht mehr als 50 MB entstehen. Das
         // Ergebnis verlässt die Transaktion als Wert: Eine Ausnahme darin schlösse den EntityManager.
-        $belegtBeiAblehnung = $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $dokument, $groesse): ?int {
+        // Ein Anschreiben ersetzt das bisherige des Treffers; dessen Platz zählt dabei als frei.
+        $belegtBeiAblehnung = $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $sichtung, $dokument, $groesse): ?int {
             $this->entityManager->getConnection()->executeQuery('SELECT id FROM jobsuchender WHERE id = :id FOR UPDATE', ['id' => $jobsuchender->getId()]);
-            $belegt = $this->belegt($jobsuchender);
+            $ersetzt = null === $sichtung ? [] : $this->dokumente->zeilenDerSichtung($sichtung, DokumentArt::Anschreiben);
+            $belegt = $this->belegt($jobsuchender) - array_sum(array_column($ersetzt, 'groesse'));
             if ($belegt + $groesse > self::MAX_KONTO) {
                 return $belegt;
+            }
+            foreach ($ersetzt as $zeile) {
+                $this->dokumente->loeschen($jobsuchender, $zeile['id']);
             }
             $this->entityManager->persist($dokument);
             $this->entityManager->flush();
@@ -145,7 +214,7 @@ final readonly class Dokumentenablage
     }
 
     /**
-     * Die Dokumente des Jobsuchenden ohne Inhalt, nach Art (Mappen-Reihenfolge), innerhalb einer Art in der
+     * Die allgemeinen Dokumente des Jobsuchenden (Seite „Unterlagen“) ohne Inhalt, nach Art (Mappen-Reihenfolge), innerhalb einer Art in der
      * Reihenfolge des Hochladens.
      *
      * @return list<Dokumenteintrag>
@@ -207,7 +276,7 @@ final readonly class Dokumentenablage
     }
 
     /**
-     * @param array{id: int, art: DokumentArt|string, name: string, dateiname: string, mimeTyp: string, groesse: int, standard: bool, hochgeladenAm: \DateTimeImmutable} $zeile
+     * @param array{id: int, art: DokumentArt|string, name: string, dateiname: string, mimeTyp: string, groesse: int, standard: bool, hochgeladenAm: \DateTimeImmutable, sichtungId: ?int} $zeile
      */
     private function eintragAus(array $zeile): Dokumenteintrag
     {
@@ -228,6 +297,7 @@ final readonly class Dokumentenablage
             $zeile['groesse'],
             $zeile['standard'],
             $zeile['hochgeladenAm'],
+            null === $zeile['sichtungId'] ? null : (int) $zeile['sichtungId'],
         );
     }
 

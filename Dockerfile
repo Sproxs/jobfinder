@@ -23,6 +23,8 @@ FROM php:8.5-fpm-trixie AS base
 # Debian trixie bringt nur 17 mit. /backups ist das Ziel der Backups; das Volume `backups`
 # übernimmt beim ersten Start den Besitzer www-data.
 #
+# qpdf fügt die PDFs der Bewerbungsmappe zusammen (#217, Konzept § 4.11, vom PO am 15.12.2026 freigegeben).
+#
 # Die -dev-Pakete braucht nur das Kompilieren der Erweiterungen. Sie fliegen in derselben Schicht
 # wieder raus, nur die Laufzeit-Bibliotheken der Erweiterungen bleiben (ermittelt mit ldd wie im
 # offiziellen PHP-Image; Zeilen „diversion by …“ von dpkg-query nennen keine Pakete). Git steht nur
@@ -40,7 +42,7 @@ RUN set -eux; \
     echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" > /etc/apt/sources.list.d/pgdg.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        nginx unzip \
+        nginx unzip qpdf \
         postgresql-client-${POSTGRES_CLIENT_VERSION}; \
     savedAptMark="$(apt-mark showmanual)"; \
     apt-get install -y --no-install-recommends libicu-dev libpq-dev libzip-dev; \
@@ -60,7 +62,7 @@ RUN set -eux; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
     rm -rf /var/lib/apt/lists/*; \
     php -m | grep -qx intl; php -m | grep -qx pdo_pgsql; php -m | grep -qx zip; php -m | grep -qx pcntl; \
-    pg_dump --version; pg_restore --version; psql --version; \
+    pg_dump --version; pg_restore --version; psql --version; qpdf --version; \
     # Für die Stufe prod, die PHP von hier kopiert: der PostgreSQL-Client als Paket und die Liste
     # der geladenen Module zum Vergleich
     echo "postgresql-client-${POSTGRES_CLIENT_VERSION}" >> /usr/local/etc/jobfinder/laufzeit-pakete; \
@@ -109,7 +111,7 @@ RUN composer dump-autoload --no-dev --classmap-authoritative \
 # Schicht mit (komprimiert rund 118 MB), die sich nachträglich nicht entfernen lässt. Deshalb ein
 # schlankes Debian, in das PHP samt Erweiterungen, Konfiguration und rclone aus base kopiert wird
 # (alles unter /usr/local), ohne Header, phpize und die Helfer zum Bauen von Erweiterungen. Die
-# Laufzeit-Bibliotheken kommen als Pakete laut der Liste aus base, der PostgreSQL-Client aus
+# Laufzeit-Bibliotheken kommen als Pakete laut der Liste aus base, dazu nginx und qpdf, der PostgreSQL-Client aus
 # demselben PGDG-Repository (Schlüssel und Quelle aus base). Fehlt danach eine Bibliothek oder lädt
 # ein Modul nicht, bricht der Build ab: ldd über alles unter /usr/local und Vergleich von `php -m`
 # mit base (#157, PO-Entscheidung vom 12.12.2026).
@@ -128,7 +130,7 @@ RUN --mount=type=bind,from=base,source=/,target=/base set -eux; \
     cp /base/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc /usr/share/postgresql-common/pgdg/; \
     cp /base/etc/apt/sources.list.d/pgdg.list /etc/apt/sources.list.d/; \
     apt-get update; \
-    xargs -r apt-get install -y --no-install-recommends nginx < /base/usr/local/etc/jobfinder/laufzeit-pakete; \
+    xargs -r apt-get install -y --no-install-recommends nginx qpdf < /base/usr/local/etc/jobfinder/laufzeit-pakete; \
     rm -rf /var/lib/apt/lists/*; \
     tar -C /base/usr/local \
         --exclude=./include --exclude=./lib/php/build --exclude=./php/man \
@@ -137,7 +139,7 @@ RUN --mount=type=bind,from=base,source=/,target=/base set -eux; \
         -cf - . | tar -C /usr/local -xf -; \
     if find /usr/local -type f \( -executable -o -name '*.so' \) -exec ldd '{}' ';' 2>/dev/null | grep 'not found'; then exit 1; fi; \
     php -m | diff /base/usr/local/etc/jobfinder/module -; \
-    php-fpm --test; nginx -v; \
+    php-fpm --test; nginx -v; qpdf --version; \
     pg_dump --version; pg_restore --version; psql --version; \
     cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
     install -d -o www-data -g www-data /backups

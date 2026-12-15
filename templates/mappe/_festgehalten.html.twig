@@ -1,0 +1,10 @@
+{# Dokumente einer festgehaltenen Mappe (#217), lesbar auch nach dem Löschen eines Dokuments #}
+<ol class="mappe-festgehalten">
+    {% for dokument in mappe.dokumente %}
+        <li>
+            <span class="mappe-festgehalten-name">{{ dokument.name ?? 'Name nicht entschlüsselbar' }}</span>
+            <span class="gedaempft">({{ dokument.art.bezeichnung() }}{% if dokument.geloescht %}, inzwischen gelöscht{% endif %})</span>
+            <code class="gedaempft mappe-pruefsumme" title="SHA-256: {{ dokument.pruefsumme }}">{{ dokument.pruefsumme|slice(0, 12) }}</code>
+        </li>
+    {% endfor %}
+</ol>

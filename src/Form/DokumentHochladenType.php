@@ -32,29 +32,17 @@ final class DokumentHochladenType extends AbstractType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         \assert(\is_int($options['belegt']));
-        $zuGross = Dokumentenablage::meldungZuGross($options['belegt']);
 
         $builder
-            ->add('datei', FileType::class, [
-                'label' => 'Datei',
-                'required' => true,
-                'help' => \sprintf(
+            ->add('datei', FileType::class, self::dateiOptionen(
+                $options['belegt'],
+                \sprintf(
                     'PDF, JPG oder PNG, höchstens %s je Datei und %s für alle Unterlagen zusammen.',
                     Dateigroesse::lesbar(Dokumentenablage::MAX_DATEI),
                     Dateigroesse::lesbar(Dokumentenablage::MAX_KONTO),
                 ),
-                'attr' => ['accept' => 'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png'],
-                'constraints' => [
-                    new Assert\NotNull(message: 'Wähle eine Datei aus.'),
-                    new Assert\File(
-                        maxSize: Dokumentenablage::MAX_DATEI,
-                        maxSizeMessage: $zuGross,
-                        uploadIniSizeErrorMessage: $zuGross,
-                        uploadFormSizeErrorMessage: $zuGross,
-                        uploadErrorMessage: 'Die Datei konnte nicht hochgeladen werden. Versuch es noch einmal.',
-                    ),
-                ],
-            ])
+                'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png',
+            ))
             ->add('art', EnumType::class, [
                 'label' => 'Art',
                 'class' => DokumentArt::class,
@@ -78,17 +66,52 @@ final class DokumentHochladenType extends AbstractType
             ]);
     }
 
-    public function configureOptions(OptionsResolver $resolver): void
+    /**
+     * Optionen des Dateifelds, auch für das Anschreiben an einer Bewerbung (AnschreibenHochladenType, #217): Datei
+     * nötig, höchstens 10 MB, bei jeder zu großen Datei dieselbe Meldung mit dem belegten Platz.
+     *
+     * @return array<string, mixed>
+     */
+    public static function dateiOptionen(int $belegt, string $hilfe, string $accept): array
+    {
+        $zuGross = Dokumentenablage::meldungZuGross($belegt);
+
+        return [
+            'label' => 'Datei',
+            'required' => true,
+            'help' => $hilfe,
+            'attr' => ['accept' => $accept],
+            'constraints' => [
+                new Assert\NotNull(message: 'Wähle eine Datei aus.'),
+                new Assert\File(
+                    maxSize: Dokumentenablage::MAX_DATEI,
+                    maxSizeMessage: $zuGross,
+                    uploadIniSizeErrorMessage: $zuGross,
+                    uploadFormSizeErrorMessage: $zuGross,
+                    uploadErrorMessage: 'Die Datei konnte nicht hochgeladen werden. Versuch es noch einmal.',
+                ),
+            ],
+        ];
+    }
+
+    /**
+     * Über post_max_size kommt gar kein Formularinhalt an; die Meldung hängt der Request-Handler ans Formular.
+     */
+    public static function belegtOptionen(OptionsResolver $resolver): void
     {
         $resolver->setDefault('belegt', 0);
         $resolver->setAllowedTypes('belegt', 'int');
-        // Über post_max_size kommt gar kein Formularinhalt an; die Meldung hängt der Request-Handler ans Formular.
         $resolver->setDefault('upload_max_size_message', static fn (Options $options): \Closure => static function () use ($options): string {
             $belegt = $options['belegt'];
             \assert(\is_int($belegt));
 
             return Dokumentenablage::meldungZuGross($belegt);
         });
+    }
+
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        self::belegtOptionen($resolver);
     }
 
     public function getBlockPrefix(): string
