@@ -24,6 +24,9 @@ final class PasswortVergessenController extends AbstractController
 {
     private const string TOKEN = '[A-Za-z0-9_-]+';
 
+    /** Sitzungsschlüssel für die eingegebene Adresse, die die Seite „gesendet“ einmal anzeigt. */
+    private const string SITZUNG_EMAIL = 'passwort_vergessen_email';
+
     public function __construct(
         private readonly PasswortZuruecksetzung $zuruecksetzung,
         private readonly ValidatorInterface $validator,
@@ -68,16 +71,25 @@ final class PasswortVergessenController extends AbstractController
 
         $this->zuruecksetzung->anfragen($email);
 
+        // Die Seite „gesendet“ nennt die eingegebene Adresse, damit ein Tippfehler auffällt. Das verrät nichts:
+        // Es ist die Adresse, die der Besucher selbst eingegeben hat, mit oder ohne Konto.
+        $request->getSession()->set(self::SITZUNG_EMAIL, $email);
+
         // Weiterleitung statt eigener Seite: Turbo zeigt die Antwort auf ein abgeschicktes Formular nur nach einer
         // Weiterleitung oder bei einem Fehlerstatus an.
         return $this->redirectToRoute('passwort_vergessen_gesendet');
     }
 
-    /** Nach der Anfrage: derselbe Hinweis für jede Adresse. */
+    /**
+     * Nach der Anfrage: derselbe Hinweis für jede Adresse, mit der eingegebenen Adresse. Die Adresse bleibt nur bis
+     * zu diesem Aufruf in der Sitzung; beim erneuten Laden steht der allgemeine Text.
+     */
     #[Route('/passwort-vergessen/gesendet', name: 'passwort_vergessen_gesendet', methods: ['GET'])]
-    public function gesendet(): Response
+    public function gesendet(Request $request): Response
     {
-        return $this->render('passwort/gesendet.html.twig');
+        $email = $request->hasSession() ? $request->getSession()->remove(self::SITZUNG_EMAIL) : null;
+
+        return $this->render('passwort/gesendet.html.twig', ['email' => \is_string($email) ? $email : null]);
     }
 
     /**

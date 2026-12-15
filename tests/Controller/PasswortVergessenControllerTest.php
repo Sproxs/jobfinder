@@ -110,15 +110,34 @@ final class PasswortVergessenControllerTest extends WebTestCase
         $mitKonto = $this->antwortAuf('nutzer@example.org');
         $ohneKonto = $this->antwortAuf('niemand@example.org');
 
+        // Die Seite nennt die eingegebene Adresse; abgesehen davon ist sie für beide gleich.
+        self::assertStringContainsString('nutzer@example.org', $mitKonto[2]);
+        self::assertStringContainsString('niemand@example.org', $ohneKonto[2]);
+        $mitKonto[2] = str_replace('nutzer@example.org', '…', $mitKonto[2]);
+        $ohneKonto[2] = str_replace('niemand@example.org', '…', $ohneKonto[2]);
+
         self::assertSame($mitKonto, $ohneKonto);
         self::assertSame(302, $mitKonto[0]);
         self::assertSame('/passwort-vergessen/gesendet', $mitKonto[1]);
-        self::assertStringContainsString('Gibt es zu dieser Adresse ein Konto', $mitKonto[2]);
-        self::assertStringNotContainsString('nutzer@example.org', $mitKonto[2]);
+        self::assertStringContainsString('Gibt es zu … ein Konto', $mitKonto[2]);
 
         // Nur für das Konto, das es gibt, entsteht eine Mail.
         self::assertCount(1, $this->asyncNachrichten(PasswortMailSenden::class));
         self::assertSame(1, self::getContainer()->get(KontoLinkRepository::class)->count());
+    }
+
+    /** Die Seite „gesendet“ nennt die eingegebene Adresse, damit man einen Tippfehler bemerkt. */
+    public function testGesendetZeigtDieEingegebeneAdresse(): void
+    {
+        $this->anfragen(' Nutzer@Example.org ');
+        $this->client->followRedirect();
+
+        self::assertSelectorTextContains('main', 'Gibt es zu nutzer@example.org ein Konto');
+        self::assertSelectorExists('main a[href="/passwort-vergessen"]');
+
+        // Ohne vorherige Anfrage (oder beim erneuten Aufruf) bleibt der allgemeine Text.
+        $this->client->request('GET', '/passwort-vergessen/gesendet');
+        self::assertSelectorTextContains('main', 'Gibt es zu dieser Adresse ein Konto');
     }
 
     public function testAnfrageBrauchtEinGueltigesCsrfToken(): void

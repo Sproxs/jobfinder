@@ -7,9 +7,9 @@
         <h1>Jobfinder</h1>
         <h2>Sieh in dein Postfach</h2>
 
-        <p>Gibt es zu dieser Adresse ein Konto, haben wir dir eine Mail mit einem Link geschickt. Der Link gilt 1 Stunde und nur einmal; über ihn vergibst du ein neues Passwort.</p>
+        <p>Gibt es zu {% if email %}<strong>{{ email }}</strong>{% else %}dieser Adresse{% endif %} ein Konto, haben wir dir eine Mail mit einem Link geschickt. Der Link gilt 1 Stunde und nur einmal; über ihn vergibst du ein neues Passwort.</p>
         <p class="gedaempft">Keine Mail bekommen? Sieh im Spam-Ordner nach und prüf die Adresse. Ist dein Konto noch nicht bestätigt, kommt keine Mail; nimm dann den Link aus der Bestätigungsmail.</p>
 
-        <p><a href="{{ path('anmelden') }}">Zur Anmeldung</a></p>
+        <p><a href="{{ path('passwort_vergessen') }}">Andere Adresse eingeben</a> · <a href="{{ path('anmelden') }}">Zur Anmeldung</a></p>
     </section>
 {% endblock %}
