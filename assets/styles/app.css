@@ -716,20 +716,6 @@ button.zweitrangig {
 
 .filter small {
     font-size: 0.8rem;
-    line-height: 1.4;
-}
-
-/* Ein Feld mit Hinweis darunter (Mindest-Score) richtet sich wie die übrigen am Eingabefeld aus: Der Hinweis
-   (Abstand 0,3rem plus eine Zeile 0,8rem × 1,4) zählt nicht zur Höhe der Spalte, sondern hängt in den
-   Zeilenabstand, der dafür größer ist, in der letzten Reihe in den unteren Innenabstand. Sonst schöbe er das Feld
-   bei der Ausrichtung nach unten nach oben. */
-.filter:has(> .mit-hinweis) {
-    row-gap: 1.75rem;
-    padding-bottom: 2rem;
-}
-
-.filter > .mit-hinweis {
-    margin-bottom: -1.42rem;
 }
 
 .filter .ankreuzen {

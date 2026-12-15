@@ -48,10 +48,11 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="mit-hinweis">
+            <div>
                 <label for="filter-mindest-score">Mindest-Score</label>
-                <input type="number" name="mindest_score" id="filter-mindest-score" min="0" max="100" step="1" inputmode="numeric" value="{{ filter.mindestScore }}" placeholder="0–100" aria-describedby="filter-mindest-score-hilfe">
+                {# Hinweis über dem Feld: Die Spalten richten sich unten aus; darunter schöbe er das Feld nach oben. #}
                 <small id="filter-mindest-score-hilfe" class="gedaempft">Treffer ohne Bewertung bleiben sichtbar.</small>
+                <input type="number" name="mindest_score" id="filter-mindest-score" min="0" max="100" step="1" inputmode="numeric" value="{{ filter.mindestScore }}" placeholder="0–100" aria-describedby="filter-mindest-score-hilfe">
             </div>
             <div>
                 <label for="filter-sortierung">Sortierung</label>
