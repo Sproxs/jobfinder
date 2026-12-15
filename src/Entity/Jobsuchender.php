@@ -112,6 +112,13 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(nullable: true)]
     private ?int $tageslimit = null;
 
+    /**
+     * Eigenes Tageslimit für Anschreiben (Konzept § 4.11, #215); null = Standard LLM_TAGESLIMIT_ANSCHREIBEN, 0 = keine
+     * Calls. Zählt getrennt vom Tageslimit für Bewerten und Vorausfüllen.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?int $tageslimitAnschreiben = null;
+
     /** Tage bis zum Hinweis auf Funkstille (Konzept § 4.11, #214), ganze Zahl ab 1 */
     #[ORM\Column(options: ['default' => Funkstille::STANDARD_TAGE])]
     private int $funkstilleTage = Funkstille::STANDARD_TAGE;
@@ -361,6 +368,22 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
             return;
         }
         $this->apiKeyUngueltigSeit = $seit;
+    }
+
+    public function getTageslimitAnschreiben(): ?int
+    {
+        return $this->tageslimitAnschreiben;
+    }
+
+    /**
+     * @param int|null $tageslimit ganze Zahl ab 0, null = Standard LLM_TAGESLIMIT_ANSCHREIBEN
+     */
+    public function setTageslimitAnschreiben(?int $tageslimit): void
+    {
+        if (null !== $tageslimit && $tageslimit < 0) {
+            throw new \InvalidArgumentException('Das Tageslimit für Anschreiben ist eine ganze Zahl ab 0.');
+        }
+        $this->tageslimitAnschreiben = $tageslimit;
     }
 
     public function getTageslimit(): ?int

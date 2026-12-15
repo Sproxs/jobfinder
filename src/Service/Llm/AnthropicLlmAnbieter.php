@@ -69,11 +69,13 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'leerer API-Key');
         }
 
+        $modell = null === $anfrage->modell || '' === trim($anfrage->modell) ? $this->modell : trim($anfrage->modell);
+
         try {
             $nachricht = $this->neuerClient($apiKey, self::TIMEOUT_SEKUNDEN)->messages->create(
                 maxTokens: $anfrage->maxTokens,
                 messages: [['role' => 'user', 'content' => $anfrage->eingabe]],
-                model: $this->modell,
+                model: $modell,
                 outputConfig: ['format' => ['type' => 'json_schema', 'schema' => $anfrage->schema]],
                 system: $anfrage->systemprompt,
             );
@@ -88,7 +90,7 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
             throw new LlmFehler(LlmFehlergrund::UngueltigeAntwort, $e::class);
         }
 
-        return $this->antwort($nachricht);
+        return $this->antwort($nachricht, $modell);
     }
 
     /**
@@ -115,10 +117,10 @@ final class AnthropicLlmAnbieter implements LlmAnbieter
         }
     }
 
-    private function antwort(Message $nachricht): LlmAntwort
+    private function antwort(Message $nachricht, string $modell): LlmAntwort
     {
         $verbrauch = new Tokenverbrauch(
-            '' === $nachricht->model ? $this->modell : $nachricht->model,
+            '' === $nachricht->model ? $modell : $nachricht->model,
             $nachricht->usage->inputTokens,
             $nachricht->usage->outputTokens,
         );

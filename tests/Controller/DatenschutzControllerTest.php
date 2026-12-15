@@ -271,7 +271,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Stand: 15. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
-        self::assertStringContainsString('Lebenslauf und Prioritäten speichert die App verschlüsselt', $this->seitentext());
+        self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
     }
 
     public function testKontaktKommtAusDerKonfiguration(): void
@@ -495,6 +495,29 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($angabe, $ansprechpartner);
         }
         self::assertStringContainsString('Ansprechpartner bei Firmen', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
+     * Anschreiben (#215, Konzept § 4.11): Text verschlüsselt, Musteranschreiben im Kandidatenprofil; beim Entwerfen
+     * gehen Lebenslauf, Prioritäten, Musteranschreiben und Stelle über das eigene Anthropic-Konto an Anthropic, nie über
+     * die KI-Freigabe; Rechtsgrundlage Vertrag.
+     */
+    public function testNenntDieAnschreibenUndWasDafuerAnAnthropicGeht(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $anschreiben = $crawler->filter('#anschreiben')->text();
+        foreach (['Anschreiben:', 'verschlüsselt', 'löschst du selbst', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $anschreiben);
+        }
+        self::assertStringContainsString('Musteranschreiben', $crawler->filter('#kandidatenprofil')->text());
+
+        $anthropic = $crawler->filter('#anthropic-anschreiben')->text();
+        foreach (['Anschreiben', 'Lebenslauf', 'Prioritäten', 'Musteranschreiben', 'Text der Stelle', 'eigenes Anthropic-Konto', 'nie über eine KI-Freigabe'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+        self::assertStringContainsString('Anschreiben', $crawler->filter('#rechtsgrundlage-vertrag')->text());
     }
 
     /**

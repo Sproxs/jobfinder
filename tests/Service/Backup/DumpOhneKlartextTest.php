@@ -35,18 +35,18 @@ final class DumpOhneKlartextTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testDerDumpEnthaeltLebenslaufUndPrioritaetenNurVerschluesselt(): void
+    public function testDerDumpEnthaeltLebenslaufPrioritaetenUndMusteranschreibenNurVerschluesselt(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
-        self::getContainer()->get(KandidatenprofilBearbeitung::class)->speichern($jobsuchender, self::LEBENSLAUF, self::PRIORITAETEN, '');
+        self::getContainer()->get(KandidatenprofilBearbeitung::class)->speichern($jobsuchender, self::LEBENSLAUF, self::PRIORITAETEN, '', 'Zeichenkette-nur-im-Musteranschreiben');
 
         $sql = $this->dumpAlsSql();
 
         // Der Dump enthält die Zeile, aber nichts aus ihrem Klartext
         self::assertStringContainsString('nutzer@example.org', $sql, 'der Dump enthält die Daten dieser Datenbank');
         self::assertMatchesRegularExpression('/^COPY public\.kandidatenprofil /m', $sql);
-        self::assertSame(2, substr_count($sql, 'verschluesselt:v1:'), 'Lebenslauf und Prioritäten stehen verschlüsselt im Dump');
-        foreach (['Musterfrau', 'Beispielweg', 'Fachinformatikerin', 'Symfony seit 2019', 'Zeichenkette-nur-im-Lebenslauf', 'Produktfirma', 'Zeichenkette-nur-in-den-Prioritaeten'] as $klartext) {
+        self::assertSame(3, substr_count($sql, 'verschluesselt:v1:'), 'Lebenslauf, Prioritäten und Musteranschreiben stehen verschlüsselt im Dump');
+        foreach (['Musterfrau', 'Beispielweg', 'Fachinformatikerin', 'Symfony seit 2019', 'Zeichenkette-nur-im-Lebenslauf', 'Produktfirma', 'Zeichenkette-nur-in-den-Prioritaeten', 'Zeichenkette-nur-im-Musteranschreiben'] as $klartext) {
             self::assertStringNotContainsString($klartext, $sql);
         }
     }

@@ -58,6 +58,9 @@ final readonly class KontouebersichtAbfrage
             $laeufe,
             $weg,
             $this->llm->callsUeberAdminHeute($jobsuchender),
+            $this->llm->tageslimitAnschreiben($jobsuchender),
+            $this->llm->callsAnschreibenHeute($jobsuchender),
+            $this->llm->modellAnschreiben(),
         );
     }
 }

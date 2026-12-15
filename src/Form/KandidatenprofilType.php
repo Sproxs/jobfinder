@@ -12,7 +12,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * @extends AbstractType<array{lebenslauf: ?string, prioritaeten: ?string, wohnort: ?string}>
+ * @extends AbstractType<array{lebenslauf: ?string, prioritaeten: ?string, musteranschreiben: ?string, wohnort: ?string}>
  */
 final class KandidatenprofilType extends AbstractType
 {
@@ -31,6 +31,13 @@ final class KandidatenprofilType extends AbstractType
                 'required' => false,
                 'help' => 'Was dir bei einer Stelle wichtig ist und was nicht, in deinen Worten.',
                 'attr' => ['rows' => 6],
+                'disabled' => $options['inhalt_gesperrt'],
+            ])
+            ->add('musteranschreiben', TextareaType::class, [
+                'label' => 'Musteranschreiben',
+                'required' => false,
+                'help' => 'Optional: ein Anschreiben, wie du es schreiben würdest. Es dient als Stilvorlage, wenn du in einem Treffer ein Anschreiben entwerfen lässt, und geht dafür mit an Anthropic; für die Bewertung zählt es nicht.',
+                'attr' => ['rows' => 10],
                 'disabled' => $options['inhalt_gesperrt'],
             ])
             ->add('wohnort', TextType::class, [

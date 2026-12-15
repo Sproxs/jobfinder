@@ -9,10 +9,11 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Lebenslauf und Prioritäten eines Jobsuchenden, Maßstab für jede Bewertung.
+ * Lebenslauf und Prioritäten eines Jobsuchenden, Maßstab für jede Bewertung, dazu optional das Musteranschreiben als
+ * Stilvorlage für Anschreiben (Konzept § 4.2, § 4.11); es zählt nicht zum Maßstab der Bewertung.
  * Genau eines pro Jobsuchendem; der Wohnort steht am Jobsuchenden.
  *
- * In der Datenbank stehen Lebenslauf und Prioritäten nur verschlüsselt (#152, Verfahren und Schlüssel wie beim
+ * In der Datenbank stehen Lebenslauf, Prioritäten und Musteranschreiben nur verschlüsselt (#152, Verfahren und Schlüssel wie beim
  * API-Key, ADR 0006). Die Entität arbeitet mit dem Klartext; KandidatenprofilVerschluesselungListener entschlüsselt
  * nach dem Laden und verschlüsselt vor dem Schreiben. Lässt sich ein gespeicherter Wert nicht entschlüsseln, sind
  * Lebenslauf und Prioritäten leer, istEntschluesselbar() ist false, und die gespeicherten Werte bleiben unberührt.
@@ -37,6 +38,10 @@ class Kandidatenprofil
     #[ORM\Column(name: 'prioritaeten', type: Types::TEXT)]
     private string $prioritaetenGespeichert = '';
 
+    /** So, wie das Musteranschreiben in der Datenbank steht, siehe $lebenslaufGespeichert; leer = keins */
+    #[ORM\Column(name: 'musteranschreiben', type: Types::TEXT, options: ['default' => ''])]
+    private string $musteranschreibenGespeichert = '';
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $geaendertAm;
 
@@ -45,6 +50,9 @@ class Kandidatenprofil
 
     /** Klartext, nicht gemappt */
     private string $prioritaeten = '';
+
+    /** Klartext, nicht gemappt */
+    private string $musteranschreiben = '';
 
     /** Ob der Klartext noch nicht (oder nicht mehr aktuell) verschlüsselt in den gespeicherten Werten steht */
     private bool $zuVerschluesseln = false;
@@ -78,6 +86,30 @@ class Kandidatenprofil
     public function getPrioritaeten(): string
     {
         return $this->prioritaeten;
+    }
+
+    /**
+     * Stilvorlage für den Entwurf eines Anschreibens; leer = keine.
+     */
+    public function getMusteranschreiben(): string
+    {
+        return $this->musteranschreiben;
+    }
+
+    /**
+     * Ändert das Musteranschreiben. „Geändert am“ bleibt: Bewertungen veralten dadurch nicht (Konzept § 5).
+     */
+    public function musteranschreibenAendern(string $musteranschreiben): void
+    {
+        if (!$this->entschluesselbar) {
+            throw new \LogicException('Ein Kandidatenprofil, das sich nicht entschlüsseln lässt, wird nicht überschrieben.');
+        }
+        if ($musteranschreiben === $this->musteranschreiben) {
+            return;
+        }
+
+        $this->musteranschreiben = $musteranschreiben;
+        $this->zuVerschluesseln = true;
     }
 
     public function getGeaendertAm(): \DateTimeImmutable
@@ -136,22 +168,23 @@ class Kandidatenprofil
     }
 
     /**
-     * Lebenslauf und Prioritäten, wie sie in der Datenbank stehen. Nur für die Verschlüsselung.
+     * Lebenslauf, Prioritäten und Musteranschreiben, wie sie in der Datenbank stehen. Nur für die Verschlüsselung.
      *
-     * @return array{lebenslauf: string, prioritaeten: string}
+     * @return array{lebenslauf: string, prioritaeten: string, musteranschreiben: string}
      */
     public function gespeicherteWerte(): array
     {
-        return ['lebenslauf' => $this->lebenslaufGespeichert, 'prioritaeten' => $this->prioritaetenGespeichert];
+        return ['lebenslauf' => $this->lebenslaufGespeichert, 'prioritaeten' => $this->prioritaetenGespeichert, 'musteranschreiben' => $this->musteranschreibenGespeichert];
     }
 
     /**
      * Setzt den Klartext nach dem Laden. Nur für die Verschlüsselung.
      */
-    public function entschluesseltSetzen(string $lebenslauf, string $prioritaeten): void
+    public function entschluesseltSetzen(string $lebenslauf, string $prioritaeten, string $musteranschreiben = ''): void
     {
         $this->lebenslauf = $lebenslauf;
         $this->prioritaeten = $prioritaeten;
+        $this->musteranschreiben = $musteranschreiben;
         $this->entschluesselbar = true;
         $this->zuVerschluesseln = false;
     }
@@ -163,6 +196,7 @@ class Kandidatenprofil
     {
         $this->lebenslauf = '';
         $this->prioritaeten = '';
+        $this->musteranschreiben = '';
         $this->entschluesselbar = false;
         $this->zuVerschluesseln = false;
     }
@@ -170,7 +204,7 @@ class Kandidatenprofil
     /**
      * Übernimmt die verschlüsselten Werte des aktuellen Klartexts. Nur für die Verschlüsselung.
      */
-    public function verschluesseltSetzen(string $lebenslaufVerschluesselt, string $prioritaetenVerschluesselt): void
+    public function verschluesseltSetzen(string $lebenslaufVerschluesselt, string $prioritaetenVerschluesselt, string $musteranschreibenVerschluesselt): void
     {
         if (!$this->entschluesselbar) {
             throw new \LogicException('Ein Kandidatenprofil, das sich nicht entschlüsseln lässt, wird nicht überschrieben.');
@@ -178,6 +212,7 @@ class Kandidatenprofil
 
         $this->lebenslaufGespeichert = $lebenslaufVerschluesselt;
         $this->prioritaetenGespeichert = $prioritaetenVerschluesselt;
+        $this->musteranschreibenGespeichert = $musteranschreibenVerschluesselt;
         $this->zuVerschluesseln = false;
     }
 }

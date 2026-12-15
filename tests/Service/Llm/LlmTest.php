@@ -349,6 +349,76 @@ final class LlmTest extends KernelTestCase
         }
     }
 
+    public function testAnschreibenZaehlenNichtFuerDasTageslimitDesBewertens(): void
+    {
+        $this->verbrauchAnlegen('2026-12-10 08:00:00', LlmZweck::Anschreiben);
+        $this->verbrauchAnlegen('2026-12-10 09:00:00', LlmZweck::Anschreiben);
+        $llm = $this->llm(tageslimit: 1);
+
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
+
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame(1, $llm->callsHeute($this->jobsuchender));
+        self::assertSame(2, $llm->callsAnschreibenHeute($this->jobsuchender));
+    }
+
+    public function testAnschreibenHabenEinEigenesTageslimit(): void
+    {
+        $this->verbrauchAnlegen('2026-12-10 08:00:00', LlmZweck::Bewerten);
+        $this->verbrauchAnlegen('2026-12-10 09:00:00', LlmZweck::Bewerten);
+        $llm = $this->llm(tageslimit: 2, tageslimitAnschreiben: 1);
+
+        // Das Tageslimit des Bewertens ist erreicht, das für Anschreiben nicht
+        $llm->anfragen($this->anfrage(LlmZweck::Anschreiben));
+        self::assertSame(0, $llm->restAnschreibenHeute($this->jobsuchender));
+
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Anschreiben));
+            self::fail('TageslimitErreicht erwartet');
+        } catch (TageslimitErreicht $e) {
+            self::assertSame(1, $e->tageslimit);
+        }
+        self::assertCount(1, $this->anbieter->anfragen);
+    }
+
+    public function testDasEigeneTageslimitFuerAnschreibenErsetztDenStandard(): void
+    {
+        $llm = $this->llm(tageslimitAnschreiben: 20);
+        self::assertSame(20, $llm->tageslimitAnschreiben($this->jobsuchender));
+
+        $this->jobsuchender->setTageslimitAnschreiben(0);
+        $this->em->flush();
+
+        self::assertSame(0, $llm->tageslimitAnschreiben($this->jobsuchender));
+        $this->expectException(TageslimitErreicht::class);
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Anschreiben));
+        } finally {
+            self::assertSame([], $this->anbieter->anfragen);
+        }
+    }
+
+    public function testEineAnfrageMitEigenemModellNenntEsAuchImProtokollOhneAntwort(): void
+    {
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Netz, 'nicht erreichbar');
+        $anfrage = new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Anschreiben, $this->jobsuchender, modell: 'claude-sonnet-5-5');
+
+        try {
+            $this->llm()->anfragen($anfrage);
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler) {
+        }
+
+        self::assertSame('claude-sonnet-5-5', $this->anbieter->anfragen[0]->modell);
+        self::assertSame('claude-sonnet-5-5', $this->verbrauch()[0]->getModell());
+    }
+
+    public function testDasModellFuerAnschreibenIstEingestellt(): void
+    {
+        self::assertSame('claude-sonnet-5-5', self::getContainer()->get(Llm::class)->modellAnschreiben());
+        self::assertSame(20, self::getContainer()->get(Llm::class)->standardTageslimitAnschreiben());
+    }
+
     public function testCallsAndererJobsuchenderZaehlenNichtFuerDasEigeneTageslimit(): void
     {
         $andere = $this->jobsuchendenAnlegen('andere@example.org');
@@ -534,9 +604,9 @@ final class LlmTest extends KernelTestCase
         }
     }
 
-    private function llm(int $tageslimit = 300): Llm
+    private function llm(int $tageslimit = 300, int $tageslimitAnschreiben = 20): Llm
     {
-        return $this->llmBauen($this->anbieter, $tageslimit);
+        return $this->llmBauen($this->anbieter, $tageslimit, standardTageslimitAnschreiben: $tageslimitAnschreiben);
     }
 
     private function anfrage(LlmZweck $zweck, ?Jobsuchender $jobsuchender = null): LlmAnfrage
