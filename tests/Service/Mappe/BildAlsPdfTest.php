@@ -6,6 +6,7 @@ namespace App\Tests\Service\Mappe;
 
 use App\Service\Mappe\BildAlsPdf;
 use App\Service\Mappe\BildNichtLesbar;
+use App\Service\Mappe\PngBild;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
@@ -31,6 +32,15 @@ final class BildAlsPdfTest extends TestCase
         yield 'PNG mit Palette' => ['palette.png', 'image/png'];
         yield 'PNG mit Transparenz' => ['transparent.png', 'image/png'];
         yield 'PNG mit 16 Bit je Kanal' => ['sechzehn-bit.png', 'image/png'];
+        yield 'PNG mit Zeilensprung und Palette' => ['interlaced.png', 'image/png'];
+        yield 'PNG mit Zeilensprung in RGB' => ['png/adam7-rgb-gefiltert.png', 'image/png'];
+        yield 'PNG mit Zeilensprung, Alphakanal und 16 Bit' => ['png/adam7-rgba16.png', 'image/png'];
+        yield 'PNG mit Zeilensprung in Graustufen mit 2 Bit' => ['png/adam7-grau2.png', 'image/png'];
+        yield 'PNG mit Zeilensprung und transparenter Palette' => ['png/adam7-palette4.png', 'image/png'];
+        yield 'PNG mit transparenter Palette' => ['png/flach-palette4.png', 'image/png'];
+        yield 'PNG in Graustufen mit 2 Bit' => ['png/flach-grau2.png', 'image/png'];
+        yield 'PNG in RGB mit transparenter Farbe' => ['png/rgb-farbschluessel.png', 'image/png'];
+        yield 'PNG in Graustufen mit transparentem Grauwert' => ['png/grau-farbschluessel.png', 'image/png'];
     }
 
     #[DataProvider('bilder')]
@@ -76,11 +86,34 @@ final class BildAlsPdfTest extends TestCase
         self::assertStringContainsString('/SMask', $pdf);
     }
 
-    public function testInterlacedPngWirdAbgelehnt(): void
+    public function testInterlacedPngWirdUebernommen(): void
     {
-        $this->expectException(BildNichtLesbar::class);
+        $pdf = BildAlsPdf::seite(self::fixture('png/adam7-rgb.png'), 'image/png');
 
-        BildAlsPdf::seite(self::fixture('interlaced.png'), 'image/png');
+        // Ohne Zeilensprung in der PDF: die entpackten Pixel, zeilenweise, ohne PNG-Prädiktor
+        self::assertStringNotContainsString('/Predictor', $pdf);
+        self::assertSame(self::pixel('png/flach-rgb.png'), self::streamDaten($pdf, 5));
+    }
+
+    public function testTransparenteFarbenEinerPaletteWerdenZurMaske(): void
+    {
+        $pdf = BildAlsPdf::seite(self::fixture('png/flach-palette4.png'), 'image/png');
+
+        self::assertStringContainsString('/SMask 6 0 R', $pdf);
+        // tRNS: Index 0 ganz durchsichtig, Index 1 halb, die übrigen deckend; Index = (x·3 + y) mod 5
+        $erwartet = '';
+        for ($y = 0; $y < 11; ++$y) {
+            for ($x = 0; $x < 13; ++$x) {
+                $erwartet .= \chr([0, 0x80, 0xFF, 0xFF, 0xFF][($x * 3 + $y) % 5]);
+            }
+        }
+        self::assertSame(bin2hex($erwartet), bin2hex(self::streamDaten($pdf, 6)));
+    }
+
+    public function testTransparenteFarbeOhnePaletteWirdZurFarbmaske(): void
+    {
+        self::assertStringContainsString('/Mask [0 0 0 0 0 0]', BildAlsPdf::seite(self::fixture('png/rgb-farbschluessel.png'), 'image/png'));
+        self::assertStringContainsString('/Mask [3 3]', BildAlsPdf::seite(self::fixture('png/grau-farbschluessel.png'), 'image/png'));
     }
 
     public function testKaputtesBildWirdAbgelehnt(): void
@@ -103,6 +136,24 @@ final class BildAlsPdfTest extends TestCase
         self::assertIsString($inhalt);
 
         return $inhalt;
+    }
+
+    private static function pixel(string $datei): string
+    {
+        return PngBild::lesen(self::fixture($datei))->pixel();
+    }
+
+    /**
+     * Die entpackten Daten des Streams im Objekt mit der Nummer (BildAlsPdf schreibt sie mit FlateDecode).
+     */
+    private static function streamDaten(string $pdf, int $objekt): string
+    {
+        self::assertSame(1, preg_match('~\n'.$objekt.' 0 obj\n<<.*?/Length (\d+) >>\nstream\n~s', $pdf, $treffer, \PREG_OFFSET_CAPTURE));
+        $start = $treffer[0][1] + \strlen($treffer[0][0]);
+        $daten = gzuncompress(substr($pdf, $start, (int) $treffer[1][0]));
+        self::assertIsString($daten);
+
+        return $daten;
     }
 
     /**

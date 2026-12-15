@@ -65,3 +65,7 @@ when@test:
         App\Service\Llm\ApiKeyVerschluesselung:
             autowire: true
             public: true
+        # Austauschbar in tests/Controller/MappeControllerTest.php (qpdf fehlt, Zeitüberschreitung, scheitert)
+        App\Service\Mappe\Qpdf:
+            autowire: true
+            public: true

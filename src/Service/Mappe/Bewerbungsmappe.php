@@ -17,6 +17,7 @@ use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -41,6 +42,7 @@ final readonly class Bewerbungsmappe
         private MappeRepository $mappen,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -169,17 +171,22 @@ final readonly class Bewerbungsmappe
         }
 
         $positionen = array_keys($pdfs);
+        $mappe = null;
         try {
-            $mappe = $this->qpdf->zusammenfuegen(array_values($pdfs));
+            if ([] !== $pdfs) {
+                $mappe = $this->qpdf->zusammenfuegen(array_values($pdfs));
+            }
         } catch (PdfNichtLesbar $e) {
             foreach ($e->positionen as $index) {
                 $position = $positionen[$index];
                 $fehler[$position] = \sprintf('%s ist beschädigt oder mit einem Passwort geschützt.', ucfirst(self::bezeichnung($dokumente[$position])));
             }
-            if ([] === $fehler) {
-                throw new \RuntimeException('qpdf ist gescheitert, ohne dass ein einzelnes PDF scheitert: '.$e->getMessage(), previous: $e);
-            }
-            $mappe = null;
+        } catch (QpdfGescheitert $e) {
+            // qpdf selbst ist gestört (fehlt, Zeitüberschreitung, scheitert ohne nicht lesbares PDF): kein Fehler des
+            // Jobsuchenden, also ein Hinweis statt eines 500ers und ein Eintrag im Log für den Betrieb
+            $this->logger->error('Bewerbungsmappe: qpdf ist gestört. {meldung}', ['meldung' => $e->getMessage(), 'exception' => $e]);
+
+            throw new MappeNichtErstellbar(\sprintf('Die Mappe lässt sich gerade nicht als PDF zusammenfügen: %s Versuch es später noch einmal; als ZIP lässt sich die Mappe trotzdem herunterladen.', $e->grund), previous: $e);
         }
 
         if ([] === $fehler && null !== $mappe) {

@@ -7,6 +7,7 @@ namespace App\Tests\Service\Mappe;
 use App\Service\Mappe\BildAlsPdf;
 use App\Service\Mappe\PdfNichtLesbar;
 use App\Service\Mappe\Qpdf;
+use App\Service\Mappe\QpdfGescheitert;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -49,6 +50,51 @@ final class QpdfTest extends TestCase
         } catch (PdfNichtLesbar $e) {
             self::assertSame([1, 3], $e->positionen);
         }
+    }
+
+    public function testFehlendesQpdfMeldetKeinePdfAlsNichtLesbar(): void
+    {
+        $this->expectException(QpdfGescheitert::class);
+        $this->expectExceptionMessage('nicht installiert');
+
+        (new Qpdf('/nicht/vorhanden/qpdf'))->zusammenfuegen([self::fixture('anschreiben-1.4.pdf')]);
+    }
+
+    public function testZeitueberschreitungWirdZuQpdfGescheitert(): void
+    {
+        $this->expectException(QpdfGescheitert::class);
+        $this->expectExceptionMessage('zu lange gebraucht');
+
+        (new Qpdf(self::ersatzprogramm('sleep 5'), 0.5))->zusammenfuegen([self::fixture('anschreiben-1.4.pdf')]);
+    }
+
+    public function testScheitertNurDasZusammenfuegenWirdDasZuQpdfGescheitert(): void
+    {
+        // Mehr als eine Eingabe (--empty --pages a b -- ziel, 6 Argumente): Fehler; jede einzeln (5): in Ordnung
+        $programm = self::ersatzprogramm('if [ "$#" -gt 5 ]; then echo "kaputt" >&2; exit 2; fi; exit 0');
+
+        $this->expectException(QpdfGescheitert::class);
+        try {
+            (new Qpdf($programm))->zusammenfuegen([self::fixture('anschreiben-1.4.pdf'), self::fixture('lebenslauf-1.7.pdf')]);
+        } catch (QpdfGescheitert $e) {
+            self::assertSame('qpdf ist gescheitert, obwohl jedes PDF einzeln lesbar ist.', $e->grund);
+            self::assertStringContainsString('kaputt', $e->getMessage());
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Ein Shell-Skript statt qpdf, das nach dem Test wieder verschwindet.
+     */
+    private static function ersatzprogramm(string $befehl): string
+    {
+        $pfad = sys_get_temp_dir().'/qpdf-ersatz-'.bin2hex(random_bytes(6));
+        file_put_contents($pfad, "#!/bin/sh\n".$befehl."\n");
+        chmod($pfad, 0o700);
+        register_shutdown_function(static fn () => @unlink($pfad));
+
+        return $pfad;
     }
 
     private static function fixture(string $datei): string

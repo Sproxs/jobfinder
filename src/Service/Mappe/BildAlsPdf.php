@@ -9,10 +9,10 @@ namespace App\Service\Mappe;
  * hohe, Querformat für breite Bilder; das Bild füllt die Seite so weit, wie es ohne Verzerren geht, und steht in der
  * Mitte.
  *
- * Ohne Bibliothek: Ein JPG kommt unverändert in die PDF (DCTDecode), ein PNG ohne Transparenz mit seinen komprimierten
- * Daten samt PNG-Prädiktor (FlateDecode). Nur ein PNG mit Alphakanal wird entpackt, entfiltert und in Farbe und Maske
- * (SMask) geteilt. PNGs mit Zeilensprung (interlaced) werden abgelehnt; die Transparenz eines PNG mit Palette (tRNS)
- * bleibt unberücksichtigt, das Bild erscheint deckend.
+ * Ohne Bibliothek: Ein JPG kommt unverändert in die PDF (DCTDecode), ein PNG ohne Zeilensprung und ohne Alpha mit
+ * seinen komprimierten Daten samt PNG-Prädiktor (FlateDecode), eine durchsichtige Farbe als Farbmaske. Ein PNG mit
+ * Zeilensprung (Adam7), Alphakanal oder Alphawerten in der Palette (tRNS) entpackt PngBild; Alpha wird zur Maske
+ * (SMask). So wird jedes PNG, das die Dokumentenablage annimmt, eine Seite (bis 128 MB entpackt).
  */
 final class BildAlsPdf
 {
@@ -20,9 +20,6 @@ final class BildAlsPdf
     private const float A4_KURZ = 595.28;
 
     private const float A4_LANG = 841.89;
-
-    /** Höchstgröße der entpackten Bilddaten eines PNG mit Alphakanal (Schutz des Arbeitsspeichers) */
-    private const int MAX_ENTPACKT = 128 * 1024 * 1024;
 
     /**
      * @param string $mimeTyp image/jpeg oder image/png
@@ -68,195 +65,117 @@ final class BildAlsPdf
     }
 
     /**
+     * Ohne Zeilensprung und ohne Alpha (Kanal oder Palette mit tRNS) kommen die komprimierten Daten samt PNG-Prädiktor
+     * unverändert in die PDF; eine durchsichtige Farbe (tRNS bei Grau oder RGB) wird zur Farbmaske (/Mask). Sonst
+     * entpackt PngBild die Pixel; ein Alphakanal oder die Alphawerte einer Palette werden zur Maske (SMask).
+     *
      * @return array{breite: int, hoehe: int, woerterbuch: string, daten: string, maske: ?array{woerterbuch: string, daten: string}}
      */
     private static function png(string $inhalt): array
     {
-        if (!str_starts_with($inhalt, "\x89PNG\r\n\x1A\n")) {
-            throw new BildNichtLesbar('Das Bild ist kein lesbares PNG.');
-        }
-
-        $kopf = null;
-        $palette = '';
-        $idat = '';
-        $position = 8;
-        $laenge = \strlen($inhalt);
-        while ($position + 8 <= $laenge) {
-            $chunk = unpack('Nlaenge/a4typ', $inhalt, $position);
-            if (false === $chunk) {
-                break;
-            }
-            /** @var array{laenge: int, typ: string} $chunk */
-            $daten = substr($inhalt, $position + 8, $chunk['laenge']);
-            if (\strlen($daten) !== $chunk['laenge']) {
-                throw new BildNichtLesbar('Das PNG ist unvollständig.');
-            }
-            $position += 12 + $chunk['laenge'];
-
-            if ('IHDR' === $chunk['typ']) {
-                $kopf = unpack('Nbreite/Nhoehe/Ctiefe/Cfarbtyp/Ckompression/Cfilter/Czeilensprung', $daten);
-            } elseif ('PLTE' === $chunk['typ']) {
-                $palette = $daten;
-            } elseif ('IDAT' === $chunk['typ']) {
-                $idat .= $daten;
-            } elseif ('IEND' === $chunk['typ']) {
-                break;
-            }
-        }
-
-        if (!\is_array($kopf) || '' === $idat) {
-            throw new BildNichtLesbar('Das PNG ist unvollständig.');
-        }
-        /** @var array{breite: int, hoehe: int, tiefe: int, farbtyp: int, kompression: int, filter: int, zeilensprung: int} $kopf */
-        if ($kopf['breite'] < 1 || $kopf['hoehe'] < 1 || 0 !== $kopf['kompression'] || 0 !== $kopf['filter']) {
-            throw new BildNichtLesbar('Das PNG ist beschädigt.');
-        }
-        if (0 !== $kopf['zeilensprung']) {
-            throw new BildNichtLesbar('PNGs mit Zeilensprung (interlaced) lassen sich nicht in die PDF übernehmen. Speichere das Bild ohne Zeilensprung oder als JPG.');
-        }
-
-        $tiefe = $kopf['tiefe'];
-        $farbtyp = $kopf['farbtyp'];
-        [$farbraum, $farbkanaele, $alpha] = match ($farbtyp) {
-            0 => ['/DeviceGray', 1, false],
-            2 => ['/DeviceRGB', 3, false],
-            3 => [self::palette($palette), 1, false],
-            4 => ['/DeviceGray', 1, true],
-            6 => ['/DeviceRGB', 3, true],
-            default => throw new BildNichtLesbar('Das PNG hat einen unbekannten Farbtyp.'),
+        $png = PngBild::lesen($inhalt);
+        $farbraum = match ($png->farbtyp) {
+            0, 4 => '/DeviceGray',
+            2, 6 => '/DeviceRGB',
+            default => \sprintf('[/Indexed /DeviceRGB %d <%s>]', intdiv(\strlen($png->palette), 3) - 1, bin2hex($png->palette)),
         };
-        $erlaubteTiefen = match ($farbtyp) {
-            0 => [1, 2, 4, 8, 16],
-            3 => [1, 2, 4, 8],
-            default => [8, 16],
-        };
-        if (!\in_array($tiefe, $erlaubteTiefen, true)) {
-            throw new BildNichtLesbar('Das PNG hat eine ungültige Farbtiefe.');
-        }
+        $bild = ['breite' => $png->breite, 'hoehe' => $png->hoehe];
+        $alphakanal = \in_array($png->farbtyp, [4, 6], true);
+        $palettenAlpha = 3 === $png->farbtyp && null !== $png->transparenz;
 
-        $bild = [
-            'breite' => $kopf['breite'],
-            'hoehe' => $kopf['hoehe'],
-        ];
-        $basis = \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d /Filter /FlateDecode', $kopf['breite'], $kopf['hoehe'], $farbraum, $tiefe);
-
-        if (!$alpha) {
+        if (!$png->zeilensprung && !$alphakanal && !$palettenAlpha) {
             return $bild + [
-                'woerterbuch' => $basis.\sprintf(' /DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent %d /Columns %d >>', $farbkanaele, $tiefe, $kopf['breite']),
-                'daten' => $idat,
+                'woerterbuch' => \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d%s /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent %d /Columns %d >>', $png->breite, $png->hoehe, $farbraum, $png->tiefe, self::farbmaske($png, $png->tiefe), $png->kanaele(), $png->tiefe, $png->breite),
+                'daten' => $png->idat,
                 'maske' => null,
             ];
         }
 
-        [$farbe, $maske] = self::alphaTrennen($idat, $kopf['breite'], $kopf['hoehe'], $farbkanaele, intdiv($tiefe, 8));
+        $pixel = $png->pixel();
+        $tiefe = $png->pixeltiefe();
+        $basis = \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d', $png->breite, $png->hoehe, $farbraum, $tiefe);
+        $maskenWoerterbuch = \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent %%d /Filter /FlateDecode', $png->breite, $png->hoehe);
+
+        if ($alphakanal) {
+            [$farbe, $maske] = self::alphaTrennen($pixel, $png->breite, $png->hoehe, $png->kanaele() - 1, intdiv($tiefe, 8));
+
+            return $bild + [
+                'woerterbuch' => $basis.' /Filter /FlateDecode',
+                'daten' => self::komprimiert($farbe),
+                'maske' => ['woerterbuch' => \sprintf($maskenWoerterbuch, $tiefe), 'daten' => self::komprimiert($maske)],
+            ];
+        }
+
+        if (3 === $png->farbtyp && null !== $png->transparenz) {
+            // Alphawert je Palettenindex; Einträge ohne Wert in tRNS sind deckend
+            $alpha = [];
+            for ($index = 0; $index < 256; ++$index) {
+                $alpha[\chr($index)] = $index < \strlen($png->transparenz) ? $png->transparenz[$index] : "\xFF";
+            }
+
+            return $bild + [
+                'woerterbuch' => $basis.' /Filter /FlateDecode',
+                'daten' => self::komprimiert($pixel),
+                'maske' => ['woerterbuch' => \sprintf($maskenWoerterbuch, 8), 'daten' => self::komprimiert(strtr($pixel, $alpha))],
+            ];
+        }
 
         return $bild + [
-            'woerterbuch' => $basis,
-            'daten' => $farbe,
-            'maske' => [
-                'woerterbuch' => \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent %d /Filter /FlateDecode', $kopf['breite'], $kopf['hoehe'], $tiefe),
-                'daten' => $maske,
-            ],
+            'woerterbuch' => $basis.self::farbmaske($png, $tiefe).' /Filter /FlateDecode',
+            'daten' => self::komprimiert($pixel),
+            'maske' => null,
         ];
     }
 
     /**
-     * Farbraum /Indexed aus dem PLTE-Chunk.
+     * Die durchsichtige Farbe eines PNG in Grau oder RGB als Farbmaske (/Mask [min max …]) für Abtastwerte mit der
+     * gegebenen Tiefe; leer ohne.
      */
-    private static function palette(string $palette): string
+    private static function farbmaske(PngBild $png, int $tiefe): string
     {
-        $eintraege = intdiv(\strlen($palette), 3);
-        if ($eintraege < 1 || $eintraege > 256 || 0 !== \strlen($palette) % 3) {
-            throw new BildNichtLesbar('Das PNG hat keine gültige Palette.');
+        if (null === $png->transparenz || !\in_array($png->farbtyp, [0, 2], true)) {
+            return '';
+        }
+        $grenzen = [];
+        foreach (str_split($png->transparenz, 2) as $paar) {
+            $wert = ((\ord($paar[0]) << 8) | \ord($paar[1])) & ((1 << $png->tiefe) - 1);
+            // Grau unter 8 Bit liefert PngBild auf 0–255 gestreckt, die Farbmaske muss mit
+            if ($tiefe > $png->tiefe) {
+                $wert *= intdiv(255, (1 << $png->tiefe) - 1);
+            }
+            $grenzen[] = $wert.' '.$wert;
         }
 
-        return \sprintf('[/Indexed /DeviceRGB %d <%s>]', $eintraege - 1, bin2hex($palette));
+        return ' /Mask ['.implode(' ', $grenzen).']';
     }
 
     /**
-     * Entpackt und entfiltert die Bilddaten eines PNG mit Alphakanal und teilt sie in Farbe und Maske, beide wieder
-     * komprimiert.
+     * Teilt entpackte Pixel mit Alphakanal in Farbe und Maske.
      *
      * @param int $farbkanaele  1 (Grau) oder 3 (RGB), ohne Alpha
      * @param int $bytesJeKanal 1 (8 Bit) oder 2 (16 Bit)
      *
-     * @return array{string, string} Farbe und Maske, je zlib-komprimiert
+     * @return array{string, string} Farbe und Maske, unkomprimiert
      */
-    private static function alphaTrennen(string $idat, int $breite, int $hoehe, int $farbkanaele, int $bytesJeKanal): array
+    private static function alphaTrennen(string $pixel, int $breite, int $hoehe, int $farbkanaele, int $bytesJeKanal): array
     {
-        $bpp = ($farbkanaele + 1) * $bytesJeKanal;
-        $zeile = $breite * $bpp;
-        $erwartet = ($zeile + 1) * $hoehe;
-        if ($erwartet > self::MAX_ENTPACKT) {
-            throw new BildNichtLesbar('Das PNG mit Transparenz ist zu groß, um es in die PDF zu übernehmen. Speichere es ohne Transparenz oder als JPG.');
-        }
-        $daten = @gzuncompress($idat, $erwartet);
-        if (false === $daten || \strlen($daten) !== $erwartet) {
-            throw new BildNichtLesbar('Das PNG ist beschädigt.');
-        }
-
         $farbBytes = $farbkanaele * $bytesJeKanal;
+        $zeile = $breite * ($farbBytes + $bytesJeKanal);
         $farbe = '';
         $maske = '';
-        $vorige = str_repeat("\0", $zeile);
         for ($y = 0; $y < $hoehe; ++$y) {
-            $start = $y * ($zeile + 1);
-            $roh = substr($daten, $start + 1, $zeile);
-            $aktuell = self::entfiltern(\ord($daten[$start]), $roh, $vorige, $bpp);
-            $vorige = $aktuell;
+            $aktuell = substr($pixel, $y * $zeile, $zeile);
             // Je Pixel erst die Farb-, dann die Alpha-Bytes
             $farbe .= (string) preg_replace('/(.{'.$farbBytes.'}).{'.$bytesJeKanal.'}/s', '$1', $aktuell);
             $maske .= (string) preg_replace('/.{'.$farbBytes.'}(.{'.$bytesJeKanal.'})/s', '$1', $aktuell);
         }
 
-        return [(string) gzcompress($farbe), (string) gzcompress($maske)];
+        return [$farbe, $maske];
     }
 
-    /**
-     * Macht den PNG-Filter einer Zeile rückgängig (PNG-Spezifikation, Abschnitt 9).
-     */
-    private static function entfiltern(int $filter, string $zeile, string $vorige, int $bpp): string
+    private static function komprimiert(string $daten): string
     {
-        $laenge = \strlen($zeile);
-        switch ($filter) {
-            case 0:
-                return $zeile;
-            case 1:
-                for ($i = $bpp; $i < $laenge; ++$i) {
-                    $zeile[$i] = \chr((\ord($zeile[$i]) + \ord($zeile[$i - $bpp])) & 0xFF);
-                }
-
-                return $zeile;
-            case 2:
-                for ($i = 0; $i < $laenge; ++$i) {
-                    $zeile[$i] = \chr((\ord($zeile[$i]) + \ord($vorige[$i])) & 0xFF);
-                }
-
-                return $zeile;
-            case 3:
-                for ($i = 0; $i < $laenge; ++$i) {
-                    $links = $i >= $bpp ? \ord($zeile[$i - $bpp]) : 0;
-                    $zeile[$i] = \chr((\ord($zeile[$i]) + intdiv($links + \ord($vorige[$i]), 2)) & 0xFF);
-                }
-
-                return $zeile;
-            case 4:
-                for ($i = 0; $i < $laenge; ++$i) {
-                    $a = $i >= $bpp ? \ord($zeile[$i - $bpp]) : 0;
-                    $b = \ord($vorige[$i]);
-                    $c = $i >= $bpp ? \ord($vorige[$i - $bpp]) : 0;
-                    $p = $a + $b - $c;
-                    $pa = abs($p - $a);
-                    $pb = abs($p - $b);
-                    $pc = abs($p - $c);
-                    $vorhersage = ($pa <= $pb && $pa <= $pc) ? $a : ($pb <= $pc ? $b : $c);
-                    $zeile[$i] = \chr((\ord($zeile[$i]) + $vorhersage) & 0xFF);
-                }
-
-                return $zeile;
-            default:
-                throw new BildNichtLesbar('Das PNG ist beschädigt.');
-        }
+        return (string) gzcompress($daten);
     }
 
     /**

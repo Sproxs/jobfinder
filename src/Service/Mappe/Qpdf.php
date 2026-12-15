@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service\Mappe;
 
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Exception\RuntimeException as ProcessFehler;
 use Symfony\Component\Process\Process;
 
 /**
@@ -12,21 +14,34 @@ use Symfony\Component\Process\Process;
  * Produktions- und im Dev-Image (Debian-Paket); es liest auch neuere PDF-Versionen mit Objekt-Streams.
  *
  * Kleine Schäden, die qpdf selbst repariert (Rückgabewert 3, nur Warnungen), gelten als gelesen. Scheitert das
- * Zusammenfügen, prüft es jede PDF einzeln, um die nicht lesbaren zu benennen.
+ * Zusammenfügen, prüft es jede PDF einzeln, um die nicht lesbaren zu benennen (PdfNichtLesbar). Ist qpdf selbst
+ * gestört (fehlt, Zeitüberschreitung, scheitert ohne nicht lesbares PDF), wirft es QpdfGescheitert.
  */
-final class Qpdf
+final readonly class Qpdf
 {
-    private const int TIMEOUT_SEKUNDEN = 120;
-
     /** qpdf: Rückgabewert bei Warnungen, Ausgabe trotzdem geschrieben */
     private const int NUR_WARNUNGEN = 3;
+
+    /** Shell-Konvention: Programm nicht ausführbar (126) bzw. nicht gefunden (127) */
+    private const array NICHT_AUSFUEHRBAR = [126, 127];
+
+    /**
+     * @param string $programm        Pfad oder Name des Programms (in den Tests ein Ersatz)
+     * @param float  $timeoutSekunden je Aufruf von qpdf
+     */
+    public function __construct(
+        private string $programm = 'qpdf',
+        private float $timeoutSekunden = 120.0,
+    ) {
+    }
 
     /**
      * @param list<string> $pdfs Inhalte der PDFs in der Reihenfolge der Mappe
      *
      * @return string die zusammengefügte PDF
      *
-     * @throws PdfNichtLesbar
+     * @throws PdfNichtLesbar  eines oder mehrere PDFs sind nicht lesbar
+     * @throws QpdfGescheitert qpdf selbst ist gestört
      */
     public function zusammenfuegen(array $pdfs): string
     {
@@ -52,13 +67,17 @@ final class Qpdf
                         $nichtLesbar[] = $position;
                     }
                 }
+                $fehler = trim($prozess->getErrorOutput()) ?: \sprintf('qpdf endete mit Rückgabewert %d.', (int) $prozess->getExitCode());
+                if ([] === $nichtLesbar) {
+                    throw new QpdfGescheitert('qpdf ist gescheitert, obwohl jedes PDF einzeln lesbar ist.', $fehler);
+                }
 
-                throw new PdfNichtLesbar($nichtLesbar, trim($prozess->getErrorOutput()) ?: 'qpdf ist gescheitert.');
+                throw new PdfNichtLesbar($nichtLesbar, $fehler);
             }
 
-            $inhalt = file_get_contents($ziel);
+            $inhalt = @file_get_contents($ziel);
             if (false === $inhalt) {
-                throw new \RuntimeException('Die zusammengefügte PDF lässt sich nicht lesen.');
+                throw new QpdfGescheitert('qpdf hat keine zusammengefügte PDF geschrieben.');
             }
 
             return $inhalt;
@@ -69,11 +88,22 @@ final class Qpdf
 
     /**
      * @param list<string> $pfade
+     *
+     * @throws QpdfGescheitert
      */
     private function qpdf(array $pfade, string $ziel): Process
     {
-        $prozess = new Process(['qpdf', '--empty', '--pages', ...$pfade, '--', $ziel], timeout: self::TIMEOUT_SEKUNDEN);
-        $prozess->run();
+        $prozess = new Process([$this->programm, '--empty', '--pages', ...$pfade, '--', $ziel], timeout: $this->timeoutSekunden);
+        try {
+            $prozess->run();
+        } catch (ProcessTimedOutException $e) {
+            throw new QpdfGescheitert(\sprintf('qpdf hat zu lange gebraucht (Grenze %s s).', str_replace('.', ',', (string) $this->timeoutSekunden)), previous: $e);
+        } catch (ProcessFehler $e) {
+            throw new QpdfGescheitert('qpdf ist nicht installiert oder lässt sich nicht starten.', $e->getMessage(), $e);
+        }
+        if (\in_array($prozess->getExitCode(), self::NICHT_AUSFUEHRBAR, true)) {
+            throw new QpdfGescheitert('qpdf ist nicht installiert oder lässt sich nicht starten.', trim($prozess->getErrorOutput()) ?: \sprintf('Rückgabewert %d', (int) $prozess->getExitCode()));
+        }
 
         return $prozess;
     }

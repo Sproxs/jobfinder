@@ -10,11 +10,13 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Mappe\Qpdf;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -348,7 +350,7 @@ final class MappeControllerTest extends WebTestCase
         $this->dokument($anna, 'lebenslauf-1.7.pdf', DokumentArt::Lebenslauf, 'Lebenslauf', true);
         $this->dokument($anna, 'kaputt.pdf', DokumentArt::Zeugnis, 'Kaputtes Zeugnis', true);
         $this->dokument($anna, 'passwort.pdf', DokumentArt::Sonstiges, 'Geschütztes PDF', true);
-        $this->dokument($anna, 'interlaced.png', DokumentArt::Sonstiges, 'Zeilensprung', true);
+        $this->dokument($anna, 'kaputt.png', DokumentArt::Sonstiges, 'Kaputtes Bild', true);
 
         $this->mappeHerunterladen($treffer, 'pdf');
 
@@ -356,7 +358,7 @@ final class MappeControllerTest extends WebTestCase
         $this->client->followRedirect();
         $hinweis = $this->client->getCrawler()->filter('#mappe .hinweis.fehler')->text();
         self::assertStringContainsString('„Kaputtes Zeugnis“ ist beschädigt oder mit einem Passwort geschützt.', $hinweis);
-        self::assertStringContainsString('„Zeilensprung“: PNGs mit Zeilensprung', $hinweis);
+        self::assertStringContainsString('„Kaputtes Bild“: Das PNG ist unvollständig.', $hinweis);
         self::assertStringContainsString('als ZIP lässt sich die Mappe trotzdem herunterladen', $hinweis);
         self::assertStringNotContainsString('Lebenslauf', $hinweis);
         self::assertSame(0, $this->anzahl('mappe'));
@@ -369,6 +371,58 @@ final class MappeControllerTest extends WebTestCase
         $this->mappeHerunterladen($treffer, 'zip');
         self::assertResponseIsSuccessful();
         self::assertCount(4, $this->zipInhalt((string) $this->client->getResponse()->getContent()));
+        self::assertSame(1, $this->anzahl('mappe'));
+    }
+
+    public function testJedesZulaessigeBildWirdEineSeiteAuchMitZeilensprungUndTransparenterPalette(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->dokument($anna, 'interlaced.png', DokumentArt::Zeugnis, 'A Zeilensprung', true);
+        $this->dokument($anna, 'png/adam7-palette4.png', DokumentArt::Zeugnis, 'B Palette', true);
+        $this->dokument($anna, 'png/adam7-rgba16.png', DokumentArt::Zeugnis, 'C Alpha', true);
+
+        $this->mappeHerunterladen($treffer, 'pdf');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertCount(3, $this->seiten((string) $this->client->getResponse()->getContent()));
+        self::assertSame(1, $this->anzahl('mappe'));
+    }
+
+    /**
+     * @return iterable<string, array{string, float, string}>
+     */
+    public static function qpdfStoerungen(): iterable
+    {
+        yield 'qpdf fehlt' => ['', 120.0, 'qpdf ist nicht installiert'];
+        yield 'Zeitüberschreitung' => ['sleep 5', 0.5, 'hat zu lange gebraucht'];
+        yield 'nur das Zusammenfügen scheitert' => ['if [ "$#" -gt 5 ]; then exit 2; fi; exit 0', 120.0, 'qpdf ist gescheitert'];
+    }
+
+    #[DataProvider('qpdfStoerungen')]
+    public function testStoerungVonQpdfErgibtEinenHinweisStattEines500ers(string $skript, float $timeout, string $grund): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->dokument($anna, 'lebenslauf-1.7.pdf', DokumentArt::Lebenslauf, 'Lebenslauf', true);
+        $this->dokument($anna, 'zeugnis.jpg', DokumentArt::Zeugnis, 'Zeugnis', true);
+        $this->client->disableReboot();
+        self::getContainer()->set(Qpdf::class, new Qpdf('' === $skript ? '/nicht/vorhanden/qpdf' : $this->ersatzprogramm($skript), $timeout));
+
+        $this->mappeHerunterladen($treffer, 'pdf');
+
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#mappe', 303);
+        $this->client->followRedirect();
+        $hinweis = $this->client->getCrawler()->filter('#mappe .hinweis.fehler')->text();
+        self::assertStringContainsString('Die Mappe lässt sich gerade nicht als PDF zusammenfügen', $hinweis);
+        self::assertStringContainsString($grund, $hinweis);
+        self::assertStringContainsString('als ZIP lässt sich die Mappe trotzdem herunterladen', $hinweis);
+        self::assertStringNotContainsString('beschädigt', $hinweis);
+        self::assertSame(0, $this->anzahl('mappe'));
+
+        $this->mappeHerunterladen($treffer, 'zip');
+        self::assertResponseIsSuccessful();
         self::assertSame(1, $this->anzahl('mappe'));
     }
 
@@ -457,7 +511,7 @@ final class MappeControllerTest extends WebTestCase
 
     private function dokument(Jobsuchender $jobsuchender, string $fixture, DokumentArt $art, string $titel, bool $standard): int
     {
-        return $this->ablage()->hochladen($jobsuchender, $this->fixture($fixture), $fixture, $art, $titel, $standard);
+        return $this->ablage()->hochladen($jobsuchender, $this->fixture($fixture), basename($fixture), $art, $titel, $standard);
     }
 
     private function anschreibenHochladen(Sichtung $sichtung, string $inhalt, string $dateiname): void
@@ -494,6 +548,21 @@ final class MappeControllerTest extends WebTestCase
             'format' => $format,
             'dokumente' => $ids,
         ]);
+    }
+
+    /**
+     * Ein Shell-Skript statt qpdf; tearDown räumt es weg.
+     */
+    private function ersatzprogramm(string $befehl): string
+    {
+        $verzeichnis = sys_get_temp_dir().'/qpdf-ersatz-'.bin2hex(random_bytes(6));
+        mkdir($verzeichnis);
+        $pfad = $verzeichnis.'/qpdf';
+        file_put_contents($pfad, "#!/bin/sh\n".$befehl."\n");
+        chmod($pfad, 0o700);
+        $this->tempDateien[] = $pfad;
+
+        return $pfad;
     }
 
     /**
