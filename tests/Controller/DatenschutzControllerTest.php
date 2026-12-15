@@ -451,7 +451,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Nach einem Fehlversuch steht die eingegebene E-Mail-Adresse in der Sitzung', $anmeldeversuche);
         self::assertStringContainsString('CSRF-Cookie', $crawler->filter('#csrf-cookie')->text());
         $protokolle = $crawler->filter('#protokolle')->text();
-        foreach (['Protokolle:', 'Browserkennung und verweisender Seite', 'ohne deine IP-Adresse', 'die Links aus den Mails erscheinen dort nur gekürzt', 'Die App protokolliert technische Abläufe'] as $angabe) {
+        foreach (['Protokolle:', 'Browserkennung und verweisender Seite', 'ohne deine IP-Adresse', 'in diesem Zugriffsprotokoll erscheinen die Links aus den Mails nur gekürzt', 'Die App protokolliert technische Abläufe', 'können die Fehlermeldungen von Webserver und App die aufgerufene Adresse und die verweisende Seite vollständig enthalten, auch einen Link aus einer Mail'] as $angabe) {
             self::assertStringContainsString($angabe, $protokolle);
         }
         self::assertStringNotContainsString('Zugriffsprotokolle', $this->seitentext());
