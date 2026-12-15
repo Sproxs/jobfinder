@@ -25,7 +25,7 @@ final class KalenderdateiTest extends TestCase
     {
         $termin = $this->termin(TerminArt::Gespraech, '2026-12-21', '10:30', 90, 'Musterstraße 1, Augsburg', 'Mappe mitbringen');
 
-        $datei = $this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable('2026-12-15 13:45:10', new \DateTimeZone('Europe/Berlin')));
+        $datei = $this->kalenderdatei()->erzeugen($termin, self::zeit('2026-12-15 13:45:10'));
 
         self::assertSame(
             [
@@ -73,7 +73,7 @@ final class KalenderdateiTest extends TestCase
     {
         $termin = $this->termin(TerminArt::Frist, '2026-12-31');
 
-        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable(self::JETZT)));
+        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, self::zeit(self::JETZT)));
 
         self::assertContains('DTSTART;VALUE=DATE:20261231', $zeilen);
         self::assertContains('DTEND;VALUE=DATE:20270101', $zeilen, 'Ganztägig endet am Folgetag (exklusiv).');
@@ -87,7 +87,7 @@ final class KalenderdateiTest extends TestCase
     {
         $termin = $this->termin(TerminArt::Nachfassen, '2026-07-01', '09:00');
 
-        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable(self::JETZT)));
+        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, self::zeit(self::JETZT)));
 
         self::assertContains('DTSTART;TZID=Europe/Berlin:20260701T090000', $zeilen);
         self::assertSame([], preg_grep('/^DTEND/', $zeilen));
@@ -99,20 +99,20 @@ final class KalenderdateiTest extends TestCase
         // Am 28.03.2027 springt die Uhr um 02:00 auf 03:00; 01:30 + 60 Minuten ist 03:30 Ortszeit
         $termin = $this->termin(TerminArt::Sonstiges, '2027-03-28', '01:30', 60);
 
-        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable(self::JETZT)));
+        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, self::zeit(self::JETZT)));
 
         self::assertContains('DTSTART;TZID=Europe/Berlin:20270328T013000', $zeilen);
         self::assertContains('DTEND;TZID=Europe/Berlin:20270328T033000', $zeilen);
 
         $spaet = $this->termin(TerminArt::Sonstiges, '2026-12-31', '23:30', 120);
-        self::assertContains('DTEND;TZID=Europe/Berlin:20270101T013000', self::zeilen($this->kalenderdatei()->erzeugen($spaet, new \DateTimeImmutable(self::JETZT))));
+        self::assertContains('DTEND;TZID=Europe/Berlin:20270101T013000', self::zeilen($this->kalenderdatei()->erzeugen($spaet, self::zeit(self::JETZT))));
     }
 
     public function testLinkAlsOrtStehtAuchAlsUrl(): void
     {
         $termin = $this->termin(TerminArt::Gespraech, '2026-12-21', '10:30', 30, 'https://meet.example.org/abc-def?x=1;y=2');
 
-        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable(self::JETZT)));
+        $zeilen = self::zeilen($this->kalenderdatei()->erzeugen($termin, self::zeit(self::JETZT)));
 
         self::assertContains('LOCATION:https://meet.example.org/abc-def?x=1\;y=2', $zeilen);
         self::assertContains('URL:https://meet.example.org/abc-def?x=1;y=2', $zeilen);
@@ -123,7 +123,7 @@ final class KalenderdateiTest extends TestCase
         $notiz = "Fragen: Gehalt; Homeoffice, Team\\Projekte\r\nZweite Zeile mit Umlauten äöüß ".str_repeat('Überlänge ', 12);
         $termin = $this->termin(TerminArt::Gespraech, '2026-12-21', notiz: $notiz);
 
-        $datei = $this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable(self::JETZT));
+        $datei = $this->kalenderdatei()->erzeugen($termin, self::zeit(self::JETZT));
 
         foreach (explode("\r\n", $datei) as $zeile) {
             self::assertLessThanOrEqual(75, \strlen($zeile), 'Keine Zeile über 75 Oktette: '.$zeile);
@@ -136,12 +136,12 @@ final class KalenderdateiTest extends TestCase
     public function testUidBleibtBeimAendernUndSequenceSteigt(): void
     {
         $termin = $this->termin(TerminArt::Gespraech, '2026-12-21', '10:30');
-        $vorher = self::zeilen($this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable(self::JETZT)));
+        $vorher = self::zeilen($this->kalenderdatei()->erzeugen($termin, self::zeit(self::JETZT)));
 
         $angaben = TerminAngaben::aus($termin);
         $angaben->uhrzeit = new \DateTimeImmutable('14:00');
-        $termin->aendern($angaben, new \DateTimeImmutable('2026-12-16 08:00:00'));
-        $nachher = self::zeilen($this->kalenderdatei()->erzeugen($termin, new \DateTimeImmutable(self::JETZT)));
+        $termin->aendern($angaben, self::zeit('2026-12-16 08:00:00'));
+        $nachher = self::zeilen($this->kalenderdatei()->erzeugen($termin, self::zeit(self::JETZT)));
 
         self::assertSame(preg_grep('/^UID:/', $vorher), preg_grep('/^UID:/', $nachher));
         self::assertContains('SEQUENCE:0', $vorher);
@@ -161,17 +161,25 @@ final class KalenderdateiTest extends TestCase
 
     private function termin(TerminArt $art, string $datum, ?string $uhrzeit = null, ?int $dauer = null, ?string $ort = null, ?string $notiz = null): Termin
     {
-        $sichtung = new Sichtung(new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::JETZT)), new Stelle('Beispiel GmbH', 'PHP-Entwickler (m/w/d)', new \DateTimeImmutable(self::JETZT)), new \DateTimeImmutable(self::JETZT));
+        $sichtung = new Sichtung(new Jobsuchender('anna@example.org', self::zeit(self::JETZT)), new Stelle('Beispiel GmbH', 'PHP-Entwickler (m/w/d)', self::zeit(self::JETZT)), self::zeit(self::JETZT));
         $angaben = TerminAngaben::neu($art);
         $angaben->datum = new \DateTimeImmutable($datum);
         $angaben->uhrzeit = null === $uhrzeit ? null : new \DateTimeImmutable($uhrzeit);
         $angaben->dauerMinuten = $dauer;
         $angaben->ort = $ort;
         $angaben->notiz = $notiz;
-        $termin = new Termin($sichtung, $angaben, new \DateTimeImmutable(self::JETZT));
+        $termin = new Termin($sichtung, $angaben, self::zeit(self::JETZT));
         (new \ReflectionProperty(Termin::class, 'id'))->setValue($termin, 17);
 
         return $termin;
+    }
+
+    /**
+     * Zeitpunkt in Europe/Berlin, unabhängig von der Zeitzone, mit der PHP läuft (die CI läuft in UTC).
+     */
+    private static function zeit(string $zeit): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($zeit, new \DateTimeZone('Europe/Berlin'));
     }
 
     /**

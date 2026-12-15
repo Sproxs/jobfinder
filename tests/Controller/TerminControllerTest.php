@@ -243,7 +243,8 @@ final class TerminControllerTest extends WebTestCase
         self::assertContains('VERSION:2.0', $zeilen);
         self::assertContains('TZID:Europe/Berlin', $zeilen);
         self::assertContains(\sprintf('UID:termin-%d-%d@jobfinder', $termin->getId(), (new \DateTimeImmutable(self::JETZT))->getTimestamp()), $zeilen);
-        self::assertContains('DTSTAMP:20261215T113000Z', $zeilen);
+        // Jetzt in UTC; die Zeitzone von PHP ist im Container Europe/Berlin, in der CI UTC
+        self::assertContains('DTSTAMP:'.(new \DateTimeImmutable(self::JETZT))->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis\Z'), $zeilen);
         self::assertContains('DTSTART;TZID=Europe/Berlin:20261221T103000', $zeilen);
         self::assertContains('DTEND;TZID=Europe/Berlin:20261221T120000', $zeilen);
         self::assertContains('SUMMARY:Gespräch: PHP-Entwickler (m/w/d) – Beispiel GmbH', $zeilen);
