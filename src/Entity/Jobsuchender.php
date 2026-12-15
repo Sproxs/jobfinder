@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\JobsuchenderRepository;
+use App\Service\Bewerbung\Funkstille;
 use App\Service\Llm\Kalendertag;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -110,6 +111,10 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     /** Eigenes Tageslimit für LLM-Calls (K3); null = Standard LLM_TAGESLIMIT, 0 = keine Calls */
     #[ORM\Column(nullable: true)]
     private ?int $tageslimit = null;
+
+    /** Tage bis zum Hinweis auf Funkstille (Konzept § 4.11, #214), ganze Zahl ab 1 */
+    #[ORM\Column(options: ['default' => Funkstille::STANDARD_TAGE])]
+    private int $funkstilleTage = Funkstille::STANDARD_TAGE;
 
     /**
      * Kalendertag (Europe/Berlin) der letzten angemeldeten Anfrage, für die Kontenliste des Admins (#195);
@@ -372,6 +377,22 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
             throw new \InvalidArgumentException('Das Tageslimit ist eine ganze Zahl ab 0.');
         }
         $this->tageslimit = $tageslimit;
+    }
+
+    public function getFunkstilleTage(): int
+    {
+        return $this->funkstilleTage;
+    }
+
+    /**
+     * @param int $tage ganze Zahl ab 1
+     */
+    public function setFunkstilleTage(int $tage): void
+    {
+        if ($tage < 1) {
+            throw new \InvalidArgumentException('Die Tage bis zur Funkstille sind eine ganze Zahl ab 1.');
+        }
+        $this->funkstilleTage = $tage;
     }
 
     public function getZuletztAktiv(): ?\DateTimeImmutable

@@ -117,7 +117,7 @@ Die Firma will den Jobsuchenden nicht.
 _Avoid_: Abgelehnt, Rejection
 
 **Funkstille**:
-Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Welche Termine dabei zählen und ab wann die Frist nach einem Termin neu läuft, ist noch offen (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen, ab M6 auch in der Tagesmail; „Nachfassen“ legt einen Termin an.
+Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Ein Termin mit Datum ab heute unterdrückt den Hinweis; nach einem vergangenen Termin läuft die Frist ab dessen Datum neu (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen und in der Detailansicht, ab M6 auch in der Tagesmail; „Nachfassen“ legt einen Termin an.
 _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben

@@ -148,6 +148,9 @@
         <div class="detail-seite">
             <section class="karte">
                 <h2>Bewerbungsstand</h2>
+                {% if funkstille %}
+                    {{ include('bewerbungen/_funkstille.html.twig', {sichtung: sichtung, funkstille_tage: funkstille_tage, ziel: 'detail'}, with_context = false) }}
+                {% endif %}
                 <form method="post" action="{{ path('treffer_stand', {id: sichtung.id}) }}" class="formular detail-stand">
                     <input type="hidden" name="_token" value="{{ csrf_token('treffer-stand-' ~ sichtung.id) }}">
                     <div>

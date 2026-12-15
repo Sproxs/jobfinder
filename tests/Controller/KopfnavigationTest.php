@@ -53,6 +53,7 @@ final class KopfnavigationTest extends WebTestCase
         $punkte = $this->punkte($crawler);
         self::assertSame(['Treffer', '/'], $punkte[0]);
         self::assertSame(['Sichtungen', '/sichtungen'], $punkte[1]);
+        self::assertSame(['Bewerbungen', '/bewerbungen'], $punkte[2]);
     }
 
     public function testDasLogoFuehrtWeiterhinZurTrefferliste(): void
@@ -82,6 +83,7 @@ final class KopfnavigationTest extends WebTestCase
         yield 'alle offenen neu bewerten' => ['/treffer/neu-bewerten', 'Treffer'];
         yield 'ältere Treffer bewerten' => ['/treffer/aeltere-bewerten', 'Treffer'];
         yield 'Sichtungen' => ['/sichtungen', 'Sichtungen'];
+        yield 'Bewerbungen' => ['/bewerbungen', 'Bewerbungen'];
         yield 'Stelle hinzufügen' => ['/stelle-hinzufuegen', 'Stelle hinzufügen'];
         yield 'Suchprofile' => ['/suchprofile', 'Suchprofile'];
         yield 'Suchprofil anlegen' => ['/suchprofile/neu', 'Suchprofile'];
@@ -180,7 +182,7 @@ final class KopfnavigationTest extends WebTestCase
         $crawler = $this->aufrufen('/datenschutz');
 
         self::assertResponseIsSuccessful();
-        self::assertCount(9, $crawler->filter('nav.navigation a'), 'Die Navigation ist da.');
+        self::assertCount(10, $crawler->filter('nav.navigation a'), 'Die Navigation ist da.');
         self::assertCount(0, $crawler->filter('nav.navigation [aria-current]'));
     }
 

@@ -1,0 +1,95 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Bewerbungen – Jobfinder{% endblock %}
+
+{% block inhalt_klasse %}inhalt breit{% endblock %}
+
+{% block body %}
+    <div class="kopfzeile">
+        <h1>Bewerbungen</h1>
+        <span class="gedaempft" id="bewerbungszahl">{{ bewerbungen|length|number_format(0, ',', '.') }} {{ bewerbungen|length == 1 ? 'Bewerbung' : 'Bewerbungen' }}</span>
+    </div>
+
+    <section class="karte" id="naechste-termine">
+        <h2>Nächste Termine</h2>
+        {% if naechste_termine is empty %}
+            <p class="gedaempft" id="naechste-termine-leer">Keine Termine in den nächsten {{ naechste_termine_tage }} Tagen.</p>
+        {% else %}
+            <ul class="termine">
+                {% for termin in naechste_termine %}
+                    {% set stelle = termin.sichtung.stellenansicht %}
+                    <li class="termin" id="naechster-termin-{{ termin.id }}">
+                        <div class="termin-kopf">
+                            <span class="termin-zeit">
+                                {{- termin.datum|date('d.m.Y') }}
+                                {%- if termin.uhrzeit %}, {{ termin.uhrzeit|date('H:i') }} Uhr{% else %}, ganztägig{% endif -%}
+                            </span>
+                            <span class="etikett termin-art">{{ termin.art.bezeichnung() }}</span>
+                        </div>
+                        <div class="termin-stelle">
+                            <a href="{{ path('treffer_detail', {id: termin.sichtung.id}) }}#termine">{{ stelle.titel }}</a>
+                            <span class="gedaempft">· {{ stelle.firma }}</span>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+
+    <form method="get" action="{{ path('bewerbungen') }}" class="filter karte" id="bewerbungsfilter">
+        <div class="ankreuzen">
+            <input type="checkbox" name="abgeschlossene" id="filter-abgeschlossene" value="1"{{ abgeschlossene ? ' checked' }}>
+            <label for="filter-abgeschlossene">auch abgeschlossene (Verworfen, Absage)</label>
+        </div>
+        <div class="filter-aktionen">
+            <button type="submit">Filtern</button>
+        </div>
+    </form>
+
+    {% for zeile in bewerbungen %}
+        {% set sichtung = zeile.sichtung %}
+        {% set stelle = zeile.stelle %}
+        <article class="karte treffer bewerbung" id="bewerbung-{{ sichtung.id }}">
+            <div class="treffer-kopf">
+                <div>
+                    <h2 class="treffer-titel"><a href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ stelle.titel }}</a></h2>
+                    <div class="treffer-firma">{{ stelle.firma }}</div>
+                </div>
+                <div class="treffer-etiketten">
+                    <span class="etikett bewerbung-stand">{{ sichtung.bewerbungsstand.bezeichnung() }}</span>
+                    {% if zeile.funkstille %}
+                        <span class="etikett warnung bewerbung-funkstille">Funkstille</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <dl class="angaben">
+                <dt>Seit</dt>
+                <dd class="bewerbung-seit">{{ sichtung.standGeaendertAm ? sichtung.standGeaendertAm|date('d.m.Y') : '–' }}</dd>
+
+                <dt>Nächster Termin</dt>
+                <dd class="bewerbung-naechster-termin">
+                    {%- if zeile.naechsterTermin -%}
+                        {% set termin = zeile.naechsterTermin %}
+                        {{- termin.datum|date('d.m.Y') }}
+                        {%- if termin.uhrzeit %}, {{ termin.uhrzeit|date('H:i') }} Uhr{% endif %} ({{ termin.art.bezeichnung() }})
+                    {%- else -%}
+                        –
+                    {%- endif -%}
+                </dd>
+            </dl>
+
+            {% if zeile.funkstille %}
+                {{ include('bewerbungen/_funkstille.html.twig', {sichtung: sichtung, funkstille_tage: funkstille_tage, ziel: 'bewerbungen', abgeschlossene: abgeschlossene}, with_context = false) }}
+            {% endif %}
+        </article>
+    {% else %}
+        <p class="gedaempft" id="bewerbungen-leer">
+            {%- if abgeschlossene -%}
+                Keine Bewerbungen.
+            {%- else -%}
+                Keine laufenden Bewerbungen. Eine Bewerbung läuft, sobald ein Treffer auf „Beworben“, „Gespräch“ oder „Angebot“ steht.
+            {%- endif -%}
+        </p>
+    {% endfor %}
+{% endblock %}

@@ -11,6 +11,7 @@ use App\Entity\KiFreigabe;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Entity\Sichtung;
+use App\Entity\StandVerlauf;
 use App\Service\Sichtungsliste\Sichtungsfilter;
 use App\Service\Trefferliste\Trefferfilter;
 use App\Service\Trefferliste\Treffersortierung;
@@ -312,6 +313,41 @@ class SichtungRepository extends ServiceEntityRepository
             ->setParameter('ab', $ab->setTimezone(new \DateTimeZone(date_default_timezone_get())), 'datetime_immutable')
             ->setParameter('jobsuchender', $jobsuchender)
             ->setParameter('offen', [Bewerbungsstand::Neu->value, Bewerbungsstand::Interessant->value]);
+    }
+
+    /**
+     * Die laufenden Bewerbungen des Jobsuchenden (Glossar: Treffer im Stand Beworben, Gespräch oder Angebot; #214),
+     * samt Stelle, Orten und Anzeigen, unsortiert. Mit $abgeschlossene zusätzlich die Treffer bei „Verworfen“ oder
+     * „Absage“, die vorher einmal laufende Bewerbung waren (im Verlauf Beworben, Gespräch oder Angebot).
+     *
+     * @return list<Sichtung>
+     */
+    public function bewerbungen(Jobsuchender $jobsuchender, bool $abgeschlossene): array
+    {
+        $laufend = [Bewerbungsstand::Beworben->value, Bewerbungsstand::Gespraech->value, Bewerbungsstand::Angebot->value];
+        $abfrage = $this->createQueryBuilder('si')
+            ->addSelect('st', 'o', 'a')
+            ->join('si.stelle', 'st')
+            ->leftJoin('st.orte', 'o')
+            ->leftJoin('st.anzeigen', 'a')
+            ->where('si.jobsuchender = :jobsuchender')
+            ->andWhere('si.istTreffer = true')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setParameter('laufend', $laufend);
+
+        if ($abgeschlossene) {
+            $abfrage
+                ->andWhere('si.bewerbungsstand IN (:laufend) OR (si.bewerbungsstand IN (:abgeschlossen) AND EXISTS ('
+                    .'SELECT v.id FROM '.StandVerlauf::class.' v WHERE v.sichtung = si AND v.nach IN (:laufend)))')
+                ->setParameter('abgeschlossen', [Bewerbungsstand::Verworfen->value, Bewerbungsstand::Absage->value]);
+        } else {
+            $abfrage->andWhere('si.bewerbungsstand IN (:laufend)');
+        }
+
+        /** @var list<Sichtung> $bewerbungen */
+        $bewerbungen = $abfrage->getQuery()->getResult();
+
+        return $bewerbungen;
     }
 
     /**
