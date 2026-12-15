@@ -1,0 +1,11 @@
+{{ form_start(formular, {attr: {class: 'formular ansprechpartner-formular', novalidate: 'novalidate'}}) }}
+    {{ form_errors(formular) }}
+    {{ form_row(formular.name) }}
+    {{ form_row(formular.rolle) }}
+    {{ form_row(formular.email) }}
+    {{ form_row(formular.telefon) }}
+    <p class="gedaempft ansprechpartner-hinweis">Die Angaben speichert der Jobfinder verschlüsselt; sie gehen nicht an die KI.</p>
+    <div class="aktionen">
+        <button type="submit">{{ knopf }}</button>
+    </div>
+{{ form_end(formular) }}

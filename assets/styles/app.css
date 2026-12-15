@@ -1383,3 +1383,53 @@ a.knopf.zweitrangig {
 .termin-neu .formular {
     margin-top: 0.75rem;
 }
+
+/* Ansprechpartner in der Detailansicht (#213): je Person Name, Rolle, Mail und Telefon als Link, Aktionen */
+.ansprechpartner-liste {
+    margin: 0 0 0.75rem;
+    padding: 0;
+    list-style: none;
+}
+
+.ansprechpartner {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--rand);
+}
+
+.ansprechpartner:last-child {
+    border-bottom: 0;
+}
+
+.ansprechpartner-kopf {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.ansprechpartner-name {
+    font-weight: 600;
+}
+
+.ansprechpartner-kontakt {
+    margin-top: 0.2rem;
+    overflow-wrap: anywhere;
+}
+
+.ansprechpartner-telefon {
+    white-space: nowrap;
+}
+
+.ansprechpartner-aktionen {
+    margin-top: 0.3rem;
+    font-size: 0.9rem;
+}
+
+.ansprechpartner-neu summary {
+    cursor: pointer;
+    color: var(--akzent);
+}
+
+.ansprechpartner-neu .formular {
+    margin-top: 0.75rem;
+}

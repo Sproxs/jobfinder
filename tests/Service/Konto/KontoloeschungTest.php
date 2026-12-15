@@ -6,6 +6,7 @@ namespace App\Tests\Service\Konto;
 
 use App\Entity\AbfrageAnzeige;
 use App\Entity\AbfrageHerkunft;
+use App\Entity\Ansprechpartner;
 use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
@@ -31,6 +32,8 @@ use App\Message\NeuesSichten;
 use App\Repository\AbfrageAnzeigeRepository;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\KontoLinkRepository;
+use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
+use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Ba\BaAbfrage;
 use App\Service\Ba\BaLauf;
 use App\Service\Bewertung\Bewertungsantwort;
@@ -462,6 +465,50 @@ final class KontoloeschungTest extends KernelTestCase
     }
 
     /**
+     * Ansprechpartner (#213, Konzept § 4.11): In der Löschfrist bleiben sie, die endgültige Löschung entfernt sie mit
+     * den Sichtungen des Kontos; die Ansprechpartner eines anderen Kontos an derselben Stelle bleiben.
+     */
+    public function testDieEndgueltigeLoeschungEntferntDieAnsprechpartnerDesKontos(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($stelle);
+        $this->ansprechpartnerAnlegen($anna, $stelle, 'Erika Muster');
+        $this->ansprechpartnerAnlegen($anna, $stelle, 'Max Beispiel');
+        $bertsAnsprechpartner = $this->ansprechpartnerAnlegen($bert, $stelle, 'Berta Beispiel');
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:00'));
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+        self::assertSame(3, $this->anzahl(Ansprechpartner::class), 'in der Löschfrist bleiben die Ansprechpartner');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        $uebrig = $this->em()->getRepository(Ansprechpartner::class)->findAll();
+        self::assertSame([$bertsAnsprechpartner], array_map(static fn (Ansprechpartner $ansprechpartner): ?int => $ansprechpartner->getId(), $uebrig));
+    }
+
+    /**
+     * Abgelehnte oder verfallene wartende Konten (#198) verlieren ihre Ansprechpartner mit dem Konto (#213).
+     */
+    public function testWartendeLoeschenEntferntDieAnsprechpartnerDesKontos(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($stelle);
+        $this->ansprechpartnerAnlegen($anna, $stelle, 'Erika Muster');
+        $this->ansprechpartnerAnlegen($bert, $stelle, 'Berta Beispiel');
+
+        self::assertSame([(int) $anna->getId()], $this->loeschung()->wartendeLoeschen([(int) $anna->getId()]));
+
+        self::assertSame(1, $this->anzahl(Ansprechpartner::class));
+    }
+
+    /**
      * Gelöscht werden nur Einträge zu Abfragen, die aus den Suchprofilen des gelöschten Kontos stammen (auch den
      * inaktiven) und aus keinem Suchprofil eines verbleibenden Kontos (ADR 0007, „Suchdaten nach der Löschung“).
      */
@@ -755,6 +802,26 @@ final class KontoloeschungTest extends KernelTestCase
         $this->em()->flush();
 
         return (int) $termin->getId();
+    }
+
+    /**
+     * Ein Ansprechpartner an einem Treffer des Jobsuchenden zu dieser Stelle (legt die Sichtung an, falls nötig).
+     */
+    private function ansprechpartnerAnlegen(Jobsuchender $jobsuchender, Stelle $stelle, string $name): int
+    {
+        $jetzt = new \DateTimeImmutable(self::JETZT);
+        $sichtung = $this->em()->getRepository(Sichtung::class)->findOneBy(['jobsuchender' => $jobsuchender, 'stelle' => $stelle]);
+        if (null === $sichtung) {
+            $sichtung = new Sichtung($jobsuchender, $stelle, $jetzt);
+            $sichtung->manuellAufnehmen($jetzt);
+            $this->em()->persist($sichtung);
+            $this->em()->flush();
+        }
+        $angaben = new AnsprechpartnerAngaben();
+        $angaben->name = $name;
+        $angaben->email = 'kontakt@example.org';
+
+        return (int) self::getContainer()->get(Ansprechpartnerverwaltung::class)->anlegen($sichtung, $angaben)->getId();
     }
 
     /**

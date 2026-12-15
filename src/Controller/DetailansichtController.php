@@ -8,11 +8,14 @@ use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
+use App\Form\AnsprechpartnerType;
 use App\Form\TerminType;
 use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
 use App\Repository\TerminRepository;
+use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
+use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\Llm\Llm;
@@ -32,7 +35,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf, Termine (TerminController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf, Termine (TerminController), Ansprechpartner (AnsprechpartnerController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -48,6 +51,7 @@ final class DetailansichtController extends AbstractController
         private readonly Llm $llm,
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
         private readonly TerminRepository $termine,
+        private readonly Ansprechpartnerverwaltung $ansprechpartner,
     ) {
     }
 
@@ -79,6 +83,14 @@ final class DetailansichtController extends AbstractController
             'termin_formular' => $this->createForm(TerminType::class, TerminAngaben::neu(), [
                 'action' => $this->generateUrl('termin_anlegen', ['id' => $sichtung->getId()]),
             ])->createView(),
+            // Ansprechpartner entschlüsselt und das Formular „Ansprechpartner anlegen“ (AnsprechpartnerController, #213);
+            // ohne Server-Schlüssel statt des Formulars ein Hinweis
+            'ansprechpartner' => $this->ansprechpartner->liste($sichtung),
+            'ansprechpartner_formular' => $this->ansprechpartner->istEingerichtet()
+                ? $this->createForm(AnsprechpartnerType::class, new AnsprechpartnerAngaben(), [
+                    'action' => $this->generateUrl('ansprechpartner_anlegen', ['id' => $sichtung->getId()]),
+                ])->createView()
+                : null,
         ]);
     }
 

@@ -1,0 +1,55 @@
+{# Ansprechpartner eines Treffers in der Detailansicht (#213, Konzept § 4.11) #}
+<section class="karte" id="ansprechpartner">
+    <h2>Ansprechpartner</h2>
+    {% if ansprechpartner is empty %}
+        <p class="gedaempft" id="ansprechpartner-leer">Noch keine Ansprechpartner.</p>
+    {% else %}
+        <ul class="ansprechpartner-liste">
+            {% for person in ansprechpartner %}
+                <li class="ansprechpartner" id="ansprechpartner-{{ person.id }}">
+                    {% if person.istEntschluesselbar %}
+                        <div class="ansprechpartner-kopf">
+                            <span class="ansprechpartner-name">{{ person.name }}</span>
+                            {% if person.rolle %}<span class="ansprechpartner-rolle gedaempft">{{ person.rolle }}</span>{% endif %}
+                        </div>
+                        {% if person.email or person.telefon %}
+                            <div class="ansprechpartner-kontakt">
+                                {% if person.email %}<a class="ansprechpartner-email" href="{{ person.emailLink }}">{{ person.email }}</a>{% endif %}
+                                {% if person.email and person.telefon %} · {% endif %}
+                                {% if person.telefon %}
+                                    {%- if person.telefonLink -%}
+                                        <a class="ansprechpartner-telefon" href="{{ person.telefonLink }}">{{ person.telefon }}</a>
+                                    {%- else -%}
+                                        <span class="ansprechpartner-telefon">{{ person.telefon }}</span>
+                                    {%- endif -%}
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    {% else %}
+                        <p class="hinweis fehler ansprechpartner-kaputt">Dieser Ansprechpartner lässt sich nicht entschlüsseln. Du kannst ihn nur löschen.</p>
+                    {% endif %}
+                    <div class="ansprechpartner-aktionen gedaempft">
+                        {% if person.istEntschluesselbar %}
+                            <a class="ansprechpartner-bearbeiten" href="{{ path('ansprechpartner_bearbeiten', {id: sichtung.id, ansprechpartner: person.id}) }}">Bearbeiten</a>
+                            ·
+                        {% endif %}
+                        <form method="post" action="{{ path('ansprechpartner_loeschen', {id: sichtung.id, ansprechpartner: person.id}) }}" class="zeile-aktion ansprechpartner-loeschen"
+                              data-turbo-confirm="{{ person.istEntschluesselbar ? 'Ansprechpartner „' ~ person.name ~ '“ löschen?' : 'Ansprechpartner löschen?' }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('ansprechpartner-loeschen-' ~ person.id) }}">
+                            <button type="submit" class="link gefaehrlich">Löschen</button>
+                        </form>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    {% if ansprechpartner_formular %}
+        <details class="ansprechpartner-neu">
+            <summary>Ansprechpartner anlegen</summary>
+            {{ include('ansprechpartner/_formular.html.twig', {formular: ansprechpartner_formular, knopf: 'Ansprechpartner anlegen'}) }}
+        </details>
+    {% else %}
+        <p class="hinweis fehler" id="ansprechpartner-sperre">Ansprechpartner lassen sich gerade nicht anlegen: Auf dem Server fehlt der Schlüssel für die Verschlüsselung (LLM_KEY_SCHLUESSEL fehlt). Wende dich an den Admin.</p>
+    {% endif %}
+</section>
