@@ -22,7 +22,7 @@ final class KandidatenprofilType extends AbstractType
             ->add('lebenslauf', TextareaType::class, [
                 'label' => 'Lebenslauf',
                 'required' => false,
-                'help' => 'Als Text, z. B. aus deinem CV kopiert, oder unten als PDF hochladen. Er ist der Maßstab für jede Bewertung.',
+                'help' => 'Als Text, z. B. aus deinem CV kopiert, oder unten als PDF hochladen. Er ist der Maßstab für jede Bewertung. Bitte lass hier und in den Prioritäten Angaben zu Gesundheit, Behinderung, Religion, politischer Meinung, Gewerkschaftszugehörigkeit oder sexueller Orientierung weg: Die App braucht sie nicht, und bei einer Bewertung gingen sie an Anthropic.',
                 'attr' => ['rows' => 16],
                 'disabled' => $options['inhalt_gesperrt'],
             ])
