@@ -96,6 +96,24 @@
         </form>
     </section>
 
+    <section class="karte" id="funkstille">
+        <h2>Funkstille</h2>
+        <p>
+            Hinweis auf Funkstille an einer Bewerbung im Stand „Beworben“ nach <strong>{{ funkstille_tage }}</strong> {{ funkstille_tage == 1 ? 'Tag' : 'Tagen' }} ohne Standwechsel und ohne Termin{% if funkstille_tage == standard_funkstille_tage %} (Standard){% endif %}.
+        </p>
+        <form method="post" action="{{ path('einstellungen_funkstille') }}" class="formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('funkstille-speichern') }}">
+            <div>
+                <label for="funkstille_tage_feld">Tage bis zur Funkstille</label>
+                <input type="number" id="funkstille_tage_feld" name="funkstille_tage" min="1" step="1" inputmode="numeric" value="{{ funkstille_tage }}" placeholder="{{ standard_funkstille_tage }} (Standard)">
+                <p class="help-text">
+                    Ganze Zahl ab 1, leer = Standard ({{ standard_funkstille_tage }}). Gezählt wird ab dem Wechsel auf „Beworben“ oder ab dem letzten vergangenen Termin, je nachdem, was später war; ein Termin ab heute unterdrückt den Hinweis.
+                </p>
+            </div>
+            <button type="submit">Speichern</button>
+        </form>
+    </section>
+
     {% if ki_freigabe or ki_freigabe_beendet or ki_freigabe_anfrage %}
         <section class="karte" id="ki-freigabe">
             <h2>KI über den Betreiber</h2>

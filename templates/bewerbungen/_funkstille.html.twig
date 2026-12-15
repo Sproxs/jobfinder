@@ -1,0 +1,8 @@
+{# Hinweis auf Funkstille (#214, Konzept § 4.11) mit Knopf „Nachfassen“. Erwartet: sichtung, funkstille_tage, ziel, abgeschlossene #}
+<div class="hinweis warnung funkstille">
+    <p>
+        <strong>Funkstille:</strong> Seit mindestens {{ funkstille_tage }} {{ funkstille_tage == 1 ? 'Tag' : 'Tagen' }} kein Standwechsel und kein Termin.
+        „Nachfassen“ legt einen Termin für heute an.
+    </p>
+    {{ include('bewerbungen/_nachfassen.html.twig') }}
+</div>

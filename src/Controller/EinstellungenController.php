@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
 use App\Security\PasswortRegeln;
+use App\Service\Bewerbung\Funkstille;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
@@ -33,14 +34,14 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), die KI-Freigabe
  * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
- * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), für Admins der Schalter „Registrierung offen/zu“. Tagesmail- und Funkstille-Einstellungen folgen in M6.
+ * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tage bis zur Funkstille (#214), für Admins der Schalter „Registrierung offen/zu“. Tagesmail-Einstellungen folgen in M6.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
  */
 final class EinstellungenController extends AbstractController
 {
-    /** Größter Wert der Spalte jobsuchender.tageslimit (INT) */
+    /** Größter Wert der Spalten jobsuchender.tageslimit und jobsuchender.funkstille_tage (INT) */
     private const int TAGESLIMIT_HOECHSTENS = 2147483647;
 
     /**
@@ -79,6 +80,8 @@ final class EinstellungenController extends AbstractController
             'llm_modell' => $llmModell = $this->llm->modell(),
             'kosten_fuer_anderes_modell' => self::KOSTEN_GEMESSEN_FUER_MODELL !== $llmModell,
             'tageslimit' => $jobsuchender->getTageslimit(),
+            'funkstille_tage' => $jobsuchender->getFunkstilleTage(),
+            'standard_funkstille_tage' => Funkstille::STANDARD_TAGE,
             'passwort_mindestlaenge' => PasswortRegeln::MINDESTLAENGE,
             'standard_tageslimit' => $this->standardTageslimit,
             'konto' => $this->kontouebersicht->abfragen($jobsuchender),
@@ -150,6 +153,30 @@ final class EinstellungenController extends AbstractController
             : \sprintf('Das Tageslimit ist gespeichert: %d Calls pro Tag.', $tageslimit));
 
         return $this->redirectToRoute('einstellungen', status: Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Tage bis zum Hinweis auf Funkstille (#214, Konzept § 4.11): ganze Zahl ab 1, leer = Standard 14.
+     */
+    #[Route('/einstellungen/funkstille', name: 'einstellungen_funkstille', methods: ['POST'])]
+    public function funkstilleSpeichern(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('funkstille-speichern', $request);
+
+        $eingabe = trim($request->request->getString('funkstille_tage'));
+        // Nur Ziffern (auch mit führender 0); die Grenze nach oben ist nur die der Datenbankspalte (INT)
+        $tage = '' === $eingabe ? Funkstille::STANDARD_TAGE : (1 === preg_match('/^\d{1,10}$/', $eingabe) ? (int) $eingabe : 0);
+        if ($tage < 1 || $tage > self::TAGESLIMIT_HOECHSTENS) {
+            $this->addFlash('fehler', 'Die Tage bis zur Funkstille sind eine ganze Zahl ab 1 (leer = Standard). Nichts geändert.');
+
+            return $this->redirectToRoute('einstellungen', ['_fragment' => 'funkstille'], Response::HTTP_SEE_OTHER);
+        }
+
+        $jobsuchender->setFunkstilleTage($tage);
+        $this->entityManager->flush();
+        $this->addFlash('erfolg', \sprintf('Gespeichert: Funkstille nach %d %s.', $tage, 1 === $tage ? 'Tag' : 'Tagen'));
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'funkstille'], Response::HTTP_SEE_OTHER);
     }
 
     /**

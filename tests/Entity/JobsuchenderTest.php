@@ -90,6 +90,19 @@ final class JobsuchenderTest extends TestCase
         $jobsuchender->setTageslimit(-1);
     }
 
+    /** Funkstille-Tage (#214, Konzept § 4.11): ganze Zahl ab 1, Standard 14. */
+    public function testFunkstilleTage(): void
+    {
+        $jobsuchender = self::jobsuchender();
+        self::assertSame(14, $jobsuchender->getFunkstilleTage());
+
+        $jobsuchender->setFunkstilleTage(1);
+        self::assertSame(1, $jobsuchender->getFunkstilleTage());
+
+        $this->expectException(\InvalidArgumentException::class);
+        $jobsuchender->setFunkstilleTage(0);
+    }
+
     /** Löschfrist (ADR 0007, E5): 7 Tage ab dem Antrag. */
     public function testLoeschfristBeginntMitDemAntragUndEndetNach7Tagen(): void
     {

@@ -1,0 +1,7 @@
+{# Knopf „Nachfassen“ (#214): legt einen ganztägigen Termin der Art Nachfassen für heute an. Erwartet: sichtung, ziel ('bewerbungen' oder 'detail'), abgeschlossene #}
+<form method="post" action="{{ path('treffer_nachfassen', {id: sichtung.id}) }}" class="nachfassen">
+    <input type="hidden" name="_token" value="{{ csrf_token('treffer-nachfassen-' ~ sichtung.id) }}">
+    <input type="hidden" name="ziel" value="{{ ziel }}">
+    {% if abgeschlossene|default(false) %}<input type="hidden" name="abgeschlossene" value="1">{% endif %}
+    <button type="submit" class="zweitrangig">Nachfassen</button>
+</form>

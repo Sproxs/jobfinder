@@ -16,6 +16,7 @@ use App\Repository\SuchprofilRepository;
 use App\Repository\TerminRepository;
 use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
+use App\Service\Bewerbung\Bewerbungsuebersicht;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\Llm\Llm;
@@ -35,7 +36,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf, Termine (TerminController), Ansprechpartner (AnsprechpartnerController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Ansprechpartner (AnsprechpartnerController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -52,6 +53,7 @@ final class DetailansichtController extends AbstractController
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
         private readonly TerminRepository $termine,
         private readonly Ansprechpartnerverwaltung $ansprechpartner,
+        private readonly Bewerbungsuebersicht $bewerbungsuebersicht,
     ) {
     }
 
@@ -79,7 +81,10 @@ final class DetailansichtController extends AbstractController
             // Im Hinweis der Knopf „KI-Freigabe anfragen“ bzw. der Stand der Anfrage (#197); null = kommt nicht in Frage
             'ki_freigabe_anfrage' => null === $bewertungAus ? null : $this->kiFreigabeAnfragen->stand($jobsuchender),
             // Termine mit Kalenderdatei und das Formular „Termin anlegen“ (TerminController, #212)
-            'termine' => $this->termine->vonSichtung($sichtung),
+            'termine' => $termine = $this->termine->vonSichtung($sichtung),
+            // Hinweis auf Funkstille mit Knopf „Nachfassen“ (BewerbungenController, #214)
+            'funkstille' => $this->bewerbungsuebersicht->funkstilleBei($sichtung, $termine),
+            'funkstille_tage' => $jobsuchender->getFunkstilleTage(),
             'termin_formular' => $this->createForm(TerminType::class, TerminAngaben::neu(), [
                 'action' => $this->generateUrl('termin_anlegen', ['id' => $sichtung->getId()]),
             ])->createView(),
