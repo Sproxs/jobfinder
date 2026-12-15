@@ -294,7 +294,7 @@ Seit dem 15.12.2026 gehört zum Jobfinder, Bewerbungen zu verwalten und die Unte
 - Jeder Jobsuchende legt Dateien in seinem Konto ab (**Dokument**): entweder allgemein (Seite „Dokumente“, z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben für diese Bewerbung). Jedes Dokument hat eine **Art**: Anschreiben, Lebenslauf, Zeugnis oder Sonstiges, dazu einen Namen. Allgemeine Dokumente lassen sich **als Standard markieren**; sie sind dann in jeder Bewerbungsmappe vorausgewählt.
 - **Dateitypen:** PDF, JPG und PNG, erkannt am Inhalt, nicht nur an der Endung; anderes wird abgelehnt.
 - **Grenzen:** höchstens 10 MB je Datei und 50 MB je Konto (Summe der Dateigrößen vor der Verschlüsselung). Was darüber geht, wird nicht gespeichert, die Seite nennt die Grenze und den noch freien Platz.
-- **Verschlüsselung:** Inhalt und Dateiname stehen nur verschlüsselt in der Datenbank, mit demselben Verfahren und demselben Server-Schlüssel `LLM_KEY_SCHLUESSEL` wie der Lebenslauf (§ 4.2, [ADR 0006](adr/0006-eigener-api-key-pro-jobsuchendem.md)). Ohne den Schlüssel lässt sich nichts hochladen und die Seite sagt es; lässt sich ein Dokument nicht entschlüsseln, zeigt die Seite einen Hinweis statt eines Fehlers, es lässt sich dann nur löschen.
+- **Verschlüsselung:** Inhalt, Name und Dateiname stehen nur verschlüsselt in der Datenbank (Name und Dateiname vom PO am 15.12.2026 entschieden, #210), mit demselben Verfahren und demselben Server-Schlüssel `LLM_KEY_SCHLUESSEL` wie der Lebenslauf (§ 4.2, [ADR 0006](adr/0006-eigener-api-key-pro-jobsuchendem.md)). Sortieren oder Suchen nach dem Namen geschieht deshalb nach dem Entschlüsseln in PHP, nicht in der Datenbank. Ohne den Schlüssel lässt sich nichts hochladen und die Seite sagt es; lässt sich ein Dokument nicht entschlüsseln, zeigt die Seite einen Hinweis statt eines Fehlers, es lässt sich dann nur löschen.
 - **In der Datenbank, nicht in einem Volume:** Damit sind die Dokumente ohne Weiteres in jedem Backup (lokal und in Google Drive, § 4.9), in der Wiederherstellung und in der Kontolöschung enthalten. Die Backups werden dadurch größer (§ 7).
 - **Löschen:** Der Jobsuchende löscht ein Dokument selbst; die endgültige Löschung des Kontos (§ 4.1) entfernt alle seine Dokumente. In Backups bleiben sie bis zu deren Rotation (§ 4.9).
 - Ein Dokument mit der Art Lebenslauf ist eine Datei für die Mappe; es ändert den Lebenslauf im Kandidatenprofil nicht, und umgekehrt.
@@ -332,7 +332,7 @@ Seit dem 15.12.2026 gehört zum Jobfinder, Bewerbungen zu verwalten und die Unte
 - Je Treffer stellt der Jobsuchende eine **Bewerbungsmappe** zusammen: Er hakt Dokumente an, vorausgewählt sind die als Standard markierten allgemeinen Dokumente.
 - **Reihenfolge:** Anschreiben, Lebenslauf, Zeugnisse, Sonstiges; innerhalb einer Art in der Reihenfolge des Hochladens.
 - **Download** als eine PDF (alle Dokumente hintereinander, jedes Bild als eigene PDF-Seite) **und** als ZIP (die Dateien unverändert, mit vorangestellter Nummer in Mappen-Reihenfolge). Lässt sich ein PDF nicht zusammenfügen (etwa passwortgeschützt oder beschädigt), nennt die Seite das Dokument; das ZIP geht trotzdem. Die Mappe wird beim Download erzeugt, nicht gespeichert.
-- **Festhalten:** Jeder Download wird am Treffer festgehalten: Zeitpunkt, Format und die Dokumente in ihrer Reihenfolge (Name und Art, auch wenn ein Dokument später gelöscht wird). Die Detailansicht zeigt so, welche Unterlagen heruntergeladen und damit vermutlich eingereicht wurden; ob tatsächlich eingereicht wurde, sagt der Bewerbungsstand.
+- **Festhalten:** Jeder Download wird am Treffer festgehalten: Zeitpunkt, Format und die Dokumente in ihrer Reihenfolge (Name und Art, auch wenn ein Dokument später gelöscht wird; die Namen stehen verschlüsselt wie der Name des Dokuments). Die Detailansicht zeigt so, welche Unterlagen heruntergeladen und damit vermutlich eingereicht wurden; ob tatsächlich eingereicht wurde, sagt der Bewerbungsstand.
 - **Werkzeuge** (vom PO am 15.12.2026 freigegeben): Debian-Paket `qpdf` im Image zum Zusammenfügen der PDFs, ein kleines Composer-Paket, das ein Bild als PDF-Seite schreibt (z. B. `setasign/fpdf`); das ZIP entsteht mit der vorhandenen PHP-Erweiterung.
 
 **Datenschutzerklärung:** Dokumente und Ansprechpartner (Daten Dritter) und die Anschreiben über das eigene Anthropic-Konto kommen als Absatz in die Datenschutzerklärung (§ 4.1), bevor M7 online geht; den Rechtstext prüft der PO wie bisher selbst.
@@ -469,8 +469,8 @@ Dokument         (id, jobsuchender_id, sichtung_id, art, name, dateiname, mime_t
                                               -- sonstiges; mime_typ: application/pdf, image/jpeg,
                                               -- image/png; groesse in Byte vor der Verschlüsselung
                                               -- (höchstens 10 MB, Summe je Konto höchstens 50 MB);
-                                              -- inhalt (bytea) und dateiname nur verschlüsselt wie
-                                              -- lebenslauf; standard: in jeder Mappe vorausgewählt,
+                                              -- inhalt (bytea), name und dateiname nur verschlüsselt
+                                              -- wie lebenslauf; standard: in jeder Mappe vorausgewählt,
                                               -- nur bei allgemeinen Dokumenten
 
 Termin           (id, sichtung_id, art, datum, uhrzeit, ort, notiz, erstellt_am)
@@ -495,6 +495,7 @@ Mappe            (id, sichtung_id, format, dokumente JSON, heruntergeladen_am)
                                               -- ab M7, § 4.11: je Download der Bewerbungsmappe eine
                                               -- Zeile; format: pdf, zip; dokumente: in Mappen-Reihenfolge
                                               -- je dokument_id (null, wenn später gelöscht), name und art;
+                                              -- name jeweils nur verschlüsselt wie Dokument.name;
                                               -- die Datei selbst wird nicht gespeichert
 
 QuellenLauf      (id, quelle, art (regulär/voll-abgleich), abfrage, abfrage_schluessel, gestartet, beendet,
@@ -614,6 +615,7 @@ Vom PO am 15.12.2026 für das Bewerben entschieden (#210; § 1, § 2, § 4.6, §
 - **Anschreiben:** KI-Entwurf je Treffer aus Kandidatenprofil, Anzeige und optionalem Musteranschreiben (Stilvorlage), frei bearbeitbar; „neu entwerfen“ fragt vorher nach; zusätzlich „überarbeiten per Anweisung“ (je ein KI-Aufruf). Kein PDF-Layout im Jobfinder: nur Text mit „Kopieren“; das fertige Anschreiben lädt der Jobsuchende als PDF an der Bewerbung hoch, es kommt vorne in die Mappe
 - **Modell und Tageslimit:** `LLM_MODELL_ANSCHREIBEN` (Standard Sonnet 5.5) nur für Anschreiben, die Bewertung bleibt bei `LLM_MODELL`; eigenes Tageslimit nur für Anschreiben (Standard 20, einstellbar wie das bisherige), Verbrauch getrennt sichtbar; das bisherige Tageslimit gilt weiter für Bewerten und Vorausfüllen. Anschreiben nur mit gültigem eigenem API-Key, nicht über die KI-Freigabe
 - **Mappe:** je Bewerbung Dokumente anhaken (Standard-Dokumente vorausgewählt), Reihenfolge Anschreiben, Lebenslauf, Zeugnisse, Sonstiges; Download als eine PDF und als ZIP; festgehalten wird, was heruntergeladen wurde
+- **Namen der Dokumente** (Nachfrage zu #210, Option A): `Dokument.name` und die Namen in `Mappe.dokumente` stehen verschlüsselt wie `dateiname`, nicht im Klartext
 - **Verwaltung:** Termine je Bewerbung (Gespräch, Frist, Nachfassen, Sonstiges) mit Kalenderdatei (.ics); Ansprechpartner (Name, Rolle, Mail, Telefon), verschlüsselt; Übersicht der laufenden Bewerbungen. Kein Google Kalender
 - **Funkstille:** Hinweis, wenn seit dem Wechsel auf „Beworben“ X Tage (Standard 14, Einstellung) kein Standwechsel und kein Termin war; nur in der App (Übersicht, Knopf „Nachfassen“ legt einen Termin an), per Mail erst mit der Tagesmail in M6
 - **Neue Abhängigkeiten:** Debian-Paket `qpdf` im Image, ein kleines Composer-Paket für Bild als PDF-Seite (z. B. `setasign/fpdf`); ZIP mit der vorhandenen PHP-Erweiterung

@@ -129,7 +129,7 @@ Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.
 _Avoid_: aktive Bewerbung, offene Bewerbung, Bewerbungsvorgang
 
 **Dokument**:
-Eine Datei (PDF, JPG oder PNG), die der Jobsuchende im Jobfinder ablegt, um sie in Bewerbungsmappen zu verwenden: allgemein für sein Konto (z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben dieser Bewerbung). Hat eine Art (Anschreiben, Lebenslauf, Zeugnis, Sonstiges) und kann als Standard markiert sein, dann ist es in jeder Mappe vorausgewählt. Steht nur verschlüsselt im Jobfinder. Ein Dokument der Art Lebenslauf ist nicht der Lebenslauf im Kandidatenprofil.
+Eine Datei (PDF, JPG oder PNG), die der Jobsuchende im Jobfinder ablegt, um sie in Bewerbungsmappen zu verwenden: allgemein für sein Konto (z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben dieser Bewerbung). Hat eine Art (Anschreiben, Lebenslauf, Zeugnis, Sonstiges) und kann als Standard markiert sein, dann ist es in jeder Mappe vorausgewählt. Steht samt Name und Dateiname nur verschlüsselt im Jobfinder. Ein Dokument der Art Lebenslauf ist nicht der Lebenslauf im Kandidatenprofil.
 _Avoid_: Anhang, Datei (als Fachbegriff), Unterlage, Upload
 
 **Bewerbungsmappe**:
