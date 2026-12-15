@@ -369,7 +369,7 @@ NOMINATIM_USER_AGENT="Jobfinder/0.1 (+https://github.com/Sproxs/jobfinder; du@ex
 | `REGISTRIERUNG_SETUP_TOKEN`, `HEARTBEAT_PING_URL` | Setup-Token für die erste Registrierung und Ping-URL des Heartbeats, siehe „Konfiguration“; beides Secrets |
 | `DATENSCHUTZ_NAME`, `DATENSCHUTZ_ANSCHRIFT`, `DATENSCHUTZ_EMAIL` | Verantwortlicher auf der Seite `/datenschutz`, siehe „Konfiguration“; keine Secrets, aber personenbezogen und deshalb nicht im Repo |
 | `LLM_MODELL`, `LLM_TAGESLIMIT`, `LLM_MODELL_ANSCHREIBEN`, `LLM_TAGESLIMIT_ANSCHREIBEN` | LLM für Bewertung und Anschreiben (Modelle und Standard-Tageslimits), siehe „Konfiguration“; die API-Keys hinterlegt jeder Jobsuchende selbst; ohne Eintrag gelten die Standards aus `.env` |
-| `LLM_KEY_SCHLUESSEL` | Server-Schlüssel für die verschlüsselt gespeicherten API-Keys, Lebensläufe und Prioritäten der Jobsuchenden, siehe „Konfiguration“; ein Secret, das nicht im Backup liegt |
+| `LLM_KEY_SCHLUESSEL` | Server-Schlüssel für die verschlüsselt gespeicherten API-Keys, Lebensläufe, Prioritäten und Musteranschreiben der Jobsuchenden sowie Dokumente, Ansprechpartner und Anschreiben, siehe „Konfiguration“; ein Secret, das nicht im Backup liegt |
 | `BACKUP_DRIVE_ORDNER`, `BACKUP_DRIVE_TOKEN`, `BACKUP_DRIVE_CLIENT_ID`, `BACKUP_DRIVE_CLIENT_SECRET`, `BACKUP_DRIVE_PASSWORT`, `BACKUP_DRIVE_SALT` | verschlüsselte Backups in Google Drive, siehe „Backups in Google Drive“; Token, Client-Secret, Passwort und Salt sind Secrets |
 | alle Einstellungen aus `.env` | z. B. `NOMINATIM_USER_AGENT`, `MAILER_DSN`, `BACKUP_ZEITPLAN`; ohne Eintrag gilt der Platzhalter aus `.env` |
 
