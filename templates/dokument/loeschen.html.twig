@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Dokument löschen – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Dokument löschen</h1>
+
+    <section class="karte">
+        {% if dokument.istEntschluesselbar() %}
+            <p>Willst du <strong>{{ dokument.name }}</strong> ({{ dokument.art.bezeichnung() }}, {{ dokument.dateiname }}) wirklich löschen?</p>
+        {% else %}
+            <p>Willst du dieses Dokument ({{ dokument.art.bezeichnung() }}, hochgeladen am {{ dokument.hochgeladenAm|date('d.m.Y') }}), das sich nicht entschlüsseln lässt, wirklich löschen?</p>
+        {% endif %}
+        <p>Es verschwindet sofort aus deinen Unterlagen; in den Backups bleibt es, bis diese rotiert sind.</p>
+        <form method="post" action="{{ path('unterlagen_loeschen_bestaetigen', {id: dokument.id}) }}" class="dokument-loeschen">
+            <input type="hidden" name="_token" value="{{ csrf_token('dokument-loeschen-' ~ dokument.id) }}">
+            <button type="submit">Ja, löschen</button>
+            <a href="{{ path('unterlagen') }}">Abbrechen</a>
+        </form>
+    </section>
+{% endblock %}

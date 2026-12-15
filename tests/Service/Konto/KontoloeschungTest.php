@@ -9,6 +9,8 @@ use App\Entity\AbfrageHerkunft;
 use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
+use App\Entity\Dokument;
+use App\Entity\DokumentArt;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
 use App\Entity\KontoLink;
@@ -30,6 +32,7 @@ use App\Repository\KontoLinkRepository;
 use App\Service\Ba\BaAbfrage;
 use App\Service\Ba\BaLauf;
 use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Dokument\Dokumentenablage;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\LetzterAdmin;
 use App\Service\Konto\Mailversand;
@@ -363,6 +366,52 @@ final class KontoloeschungTest extends KernelTestCase
         self::assertSame([$schluessel('Java'), $schluessel('Symfony')], $laeufe);
         $zuordnungen = array_map(static fn (AbfrageAnzeige $eintrag): string => $eintrag->getAbfrageSchluessel(), $this->em()->getRepository(AbfrageAnzeige::class)->findBy([], ['id' => 'ASC']));
         self::assertSame([$schluessel('Java'), $schluessel('Symfony')], $zuordnungen);
+    }
+
+    /**
+     * Dokumente (#211, Konzept § 4.11): In der Löschfrist bleiben sie wie die anderen Daten, die endgültige Löschung
+     * entfernt alle Dokumente des Kontos; die eines anderen Kontos bleiben.
+     */
+    public function testDieEndgueltigeLoeschungEntferntAlleDokumenteDesKontos(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $ablage = self::getContainer()->get(Dokumentenablage::class);
+        $ablage->hochladen($anna, "%PDF-1.4\nLebenslauf", 'cv.pdf', DokumentArt::Lebenslauf, '', true);
+        $ablage->hochladen($anna, "\x89PNG\r\n\x1A\nZeugnis", 'zeugnis.png', DokumentArt::Zeugnis, '', false);
+        $bertsDokument = $ablage->hochladen($bert, "%PDF-1.4\nBert", 'bert.pdf', DokumentArt::Sonstiges, '', false);
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:00'));
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+        self::assertSame(3, $this->anzahl(Dokument::class), 'in der Löschfrist bleiben die Dokumente');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        $uebrig = $this->em()->getRepository(Dokument::class)->findAll();
+        self::assertCount(1, $uebrig);
+        self::assertSame($bertsDokument, $uebrig[0]->getId());
+    }
+
+    /**
+     * Ein wartendes Konto kann Dokumente ablegen wie andere Daten; abgelehnt oder nach Ablauf der Zulassungsfrist
+     * verschwinden sie mit dem Konto (#211, #198).
+     */
+    public function testWartendeLoeschenEntferntDieDokumenteDesKontos(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $ablage = self::getContainer()->get(Dokumentenablage::class);
+        $ablage->hochladen($anna, "%PDF-1.4\nLebenslauf", 'cv.pdf', DokumentArt::Lebenslauf, '', true);
+        $ablage->hochladen($bert, "%PDF-1.4\nBert", 'bert.pdf', DokumentArt::Sonstiges, '', false);
+        self::assertSame(2, $this->anzahl(Dokument::class));
+
+        self::assertSame([(int) $anna->getId()], $this->loeschung()->wartendeLoeschen([(int) $anna->getId()]));
+
+        self::assertSame(1, $this->anzahl(Dokument::class));
+        self::assertSame(\strlen("%PDF-1.4\nBert"), $ablage->belegt($this->geladen('bert@example.org')));
     }
 
     /**
