@@ -94,7 +94,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertResponseRedirects('/anmelden');
     }
 
-    public function testEnthaeltDieAbschnitteEinsBisAcht(): void
+    public function testEnthaeltDieAbschnitteEinsBisNeun(): void
     {
         $this->client->request('GET', '/datenschutz');
 
@@ -105,11 +105,12 @@ final class DatenschutzControllerTest extends WebTestCase
             '1. Verantwortlicher und Kontakt',
             '2. Wozu die App dient',
             '3. Welche Daten verarbeitet werden',
-            '4. Empfänger und Dienste',
-            '5. Google Drive',
-            '6. Speicherdauer',
-            '7. Rechte der Betroffenen',
-            '8. Stand',
+            '4. Rechtsgrundlagen',
+            '5. Empfänger und Dienste',
+            '6. Google Drive',
+            '7. Speicherdauer',
+            '8. Rechte der Betroffenen',
+            '9. Stand',
         ], $ueberschriften);
     }
 
@@ -125,14 +126,14 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Passwort nur als Hash', 'Kandidatenprofil', 'Lebenslauf', 'Prioritäten', 'Wohnort', 'Koordinaten', 'Suchprofile', 'Bewerbungsstand', 'Verlauf', 'Notizen', 'Session-Cookie', 'in ihrer Datenbank', 'kein Tracking', 'IP-Adresse'] as $angabe) {
             self::assertStringContainsString($angabe, $text);
         }
-        // 4. Empfänger und Dienste
+        // 5. Empfänger und Dienste
         foreach (['netcup', 'Nominatim', 'OpenStreetMap', 'Bundesagentur für Arbeit', 'Anthropic', 'USA', 'healthchecks.io', 'keine personenbezogenen Daten'] as $empfaenger) {
             self::assertStringContainsString($empfaenger, $text);
         }
-        // 5. Google Drive
+        // 6. Google Drive
         self::assertStringContainsString('rclone crypt', $text);
         self::assertStringContainsString('nicht zum Training von KI-Modellen', $text);
-        // 6. Speicherdauer
+        // 7. Speicherdauer
         self::assertStringContainsString('die letzten 4 wöchentlichen', $text);
         self::assertStringContainsString('die letzten 3 vor einem Deploy', $text);
         // Sessions in der Datenbank (#141): Speicherort, Speicherdauer, nicht in den Backups
@@ -143,19 +144,18 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringNotContainsString('Nach der Anmeldung setzt die App ein Cookie', $text);
         self::assertStringContainsString('Sitzungen ohne Anmeldung, auch nach einem gescheiterten Anmeldeversuch: bis 24 Minuten', $text);
         self::assertStringContainsString('Sitzungen sind in keinem Backup enthalten', $text);
-        // 7. Rechte der Betroffenen
+        // 8. Rechte der Betroffenen
         foreach (['Auskunft', 'Berichtigung', 'Löschung', 'Einschränkung', 'Datenübertragbarkeit', 'Widerspruch', 'Aufsichtsbehörde'] as $recht) {
             self::assertStringContainsString($recht, $text);
         }
         self::assertSelectorExists('a[href="https://myaccount.google.com/permissions"]');
-        // 8. Stand
+        // 9. Stand
         self::assertMatchesRegularExpression('/Stand: \d{1,2}\. \w+ \d{4}/u', $text);
     }
 
     /**
-     * Ergänzungen für die offene Beta (#144, Konzept § 4.1): Registrierung mit Mail, Mailversand über Google,
-     * Löschfrist von 7 Tagen, Daten in Backups bis zu 4 Wochen, selbst hinzugefügte Anzeigen privat, Statusseite
-     * nur für den Betreiber.
+     * Ergänzungen für die offene Beta (#144, Konzept § 4.1): Registrierung mit Mail, Löschfrist von 7 Tagen, Daten in
+     * Backups bis zu 4 Wochen, selbst hinzugefügte Anzeigen privat, Statusseite nur für die Admins.
      */
     public function testNenntDieRegelnDerOffenenBeta(): void
     {
@@ -166,45 +166,49 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Registrierung', 'Passwort vergessen', 'Löschung', '48 Stunden', '1 Stunde', 'nur ein Hash'] as $angabe) {
             self::assertStringContainsString($angabe, $links);
         }
-        $gmail = $crawler->filter('#gmail')->text();
-        self::assertStringContainsString('Mailserver von Google', $gmail);
-        self::assertStringContainsString('„Gesendet“', $gmail);
         $loeschfrist = $crawler->filter('#loeschfrist')->text();
         self::assertStringContainsString('7 Tage', $loeschfrist);
         self::assertStringContainsString('abbrechen', $loeschfrist);
         self::assertStringContainsString('nie bestätigt', $this->seitentext());
         self::assertStringContainsString('bis zu 4 Wochen', $this->seitentext());
         self::assertStringContainsString('nur du siehst sie', $crawler->filter('#eigene-anzeigen')->text());
-        self::assertStringContainsString('sieht nur der Betreiber', $crawler->filter('#statusseite')->text());
+        self::assertStringContainsString('sehen nur die Admins', $crawler->filter('#statusseite')->text());
     }
 
     /**
-     * Kontenliste des Admins (#195): Der Betreiber sieht die Konten mit E-Mail, „zuletzt aktiv“ und Verbrauch.
+     * Kontenliste des Admins (#195): Die Admins sehen die Konten mit E-Mail, „zuletzt aktiv“ und Verbrauch.
      */
     public function testNenntDieKontenlisteDesBetreibers(): void
     {
         $this->client->request('GET', '/datenschutz');
 
         $kontenliste = $this->client->getCrawler()->filter('#kontenliste')->text();
-        foreach (['nur der Betreiber', 'E-Mail-Adresse', '„zuletzt aktiv“', 'Verbrauch', 'LLM-Calls', 'API-Key selbst zeigt die Liste nie'] as $angabe) {
+        foreach (['nur die Admins', 'E-Mail-Adresse', '„zuletzt aktiv“', 'Verbrauch', 'LLM-Calls', 'API-Key selbst zeigt die Liste nie'] as $angabe) {
             self::assertStringContainsString($angabe, $kontenliste);
         }
         self::assertStringContainsString('„zuletzt aktiv“', $this->seitentext());
     }
 
     /**
-     * Zulassung neuer Konten (#198): Der Betreiber sieht die Adresse neuer Konten und entscheidet; abgelehnte und
-     * nicht zugelassene Konten werden gelöscht.
+     * Zulassung neuer Konten (#198, #208): Die Admins sehen die Adresse neuer Konten und entscheiden; abgelehnte Konten
+     * werden sofort gelöscht, nicht zugelassene beim nächsten täglichen Lauf.
      */
     public function testNenntDieZulassungNeuerKonten(): void
     {
         $this->client->request('GET', '/datenschutz');
 
         $zulassung = $this->client->getCrawler()->filter('#zulassung')->text();
-        foreach (['Neue Konten muss der Betreiber derzeit zulassen', 'sieht er nach der Bestätigung deiner E-Mail-Adresse die Adresse', 'entscheidet, ob er dein Konto zulässt', 'Lehnt er ab oder lässt er dein Konto innerhalb von 30 Tagen nach der Bestätigung nicht zu, wird es sofort endgültig gelöscht'] as $angabe) {
+        foreach ([
+            'Neue Konten müssen die Admins derzeit zulassen',
+            'sehen sie in der Kontenliste deine Adresse',
+            'Per Mail bekommen sie deine Adresse und 7 Tage vor Ablauf der Frist eine Erinnerung mit dem Löschtermin',
+            'Lehnt ein Admin ab, wird dein Konto sofort endgültig gelöscht',
+            'ist es 30 Tage nach der Bestätigung nicht zugelassen, wird es beim nächsten täglichen Lauf endgültig gelöscht',
+        ] as $angabe) {
             self::assertStringContainsString($angabe, $zulassung);
         }
-        self::assertStringContainsString('Ein Konto, das 30 Tage nach der Bestätigung der E-Mail-Adresse noch nicht zugelassen ist, ebenso.', $this->seitentext());
+        self::assertStringNotContainsString('Betreiber', $zulassung);
+        self::assertStringContainsString('Ein Konto, das 30 Tage nach der Bestätigung der E-Mail-Adresse noch nicht zugelassen ist, wird beim nächsten täglichen Lauf endgültig gelöscht.', $this->seitentext());
     }
 
     /**
@@ -217,10 +221,10 @@ final class DatenschutzControllerTest extends WebTestCase
 
         $kontenliste = $this->client->getCrawler()->filter('#kontenliste')->text();
         foreach ([
-            'Fragst du die KI-Freigabe selbst an, sieht der Betreiber dort, wann du angefragt hast',
+            'Fragst du die KI-Freigabe selbst an, sehen die Admins dort, wann du angefragt hast',
             'wann er abgelehnt hat',
             'du sie zurückziehst, du einen gültigen eigenen API-Key hinterlegst oder das Konto endgültig gelöscht wird',
-            'Eine Ablehnung bleibt gespeichert, bis der Betreiber eine Freigabe erteilt, du erneut anfragst oder das Konto endgültig gelöscht wird',
+            'Eine Ablehnung bleibt gespeichert, bis ein Admin eine Freigabe erteilt, du erneut anfragst oder das Konto endgültig gelöscht wird',
         ] as $angabe) {
             self::assertStringContainsString($angabe, $kontenliste);
         }
@@ -255,7 +259,8 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Hast du einer KI-Freigabe zugestimmt, gehen sie danach über das Anthropic-Konto des Betreibers an Anthropic, bis du die Freigabe beendest', $anthropic);
         // KI-Freigabe (#196, ADR 0008)
         $freigabe = $this->client->getCrawler()->filter('#ki-freigabe')->text();
-        self::assertStringContainsString('Erst wenn du in der App zustimmst', $freigabe);
+        self::assertStringContainsString('Erst wenn du in der App zustimmst oder die Freigabe selbst anfragst (die Anfrage gilt als Zustimmung)', $freigabe);
+        self::assertStringContainsString('Beendet ein Admin die Freigabe, bekommst du eine Mail.', $freigabe);
         self::assertStringContainsString('über das Anthropic-Konto des Betreibers an Anthropic', $freigabe);
         self::assertStringContainsString('Lebenslauf, Prioritäten und die Stellen', $freigabe);
         foreach (['Lebenslauf', 'Prioritäten', 'Stelle'] as $daten) {
@@ -263,14 +268,10 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 14. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 15. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf und Prioritäten speichert die App verschlüsselt', $this->seitentext());
-        // Keine rechtliche Bewertung im Text
-        foreach (['AVV', 'Auftragsverarbeitung', 'Art. 28', 'Rechtsgrundlage'] as $rechtlich) {
-            self::assertStringNotContainsString($rechtlich, $this->seitentext());
-        }
     }
 
     public function testKontaktKommtAusDerKonfiguration(): void
@@ -332,7 +333,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $this->client->request('GET', $pfad);
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextSame('footer.fuss a[href="/datenschutz"]', 'Datenschutz');
+        self::assertSelectorTextSame('footer.fuss a[href="/datenschutz"]', 'Anbieter und Datenschutz');
     }
 
     public function testFussVerlinktDatenschutzAuchAngemeldet(): void
@@ -342,6 +343,157 @@ final class DatenschutzControllerTest extends WebTestCase
         $this->client->request('GET', '/einstellungen');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextSame('footer.fuss a[href="/datenschutz"]', 'Datenschutz');
+        self::assertSelectorTextSame('footer.fuss a[href="/datenschutz"]', 'Anbieter und Datenschutz');
+    }
+
+    /**
+     * Rechtsgrundlagen (#208, Entscheidungen des PO vom 14.12.2026): Vertrag, Einwilligung für die KI-Freigabe,
+     * berechtigtes Interesse, TDDDG für die Cookies, Pflichtangaben und keine automatisierte Entscheidung.
+     */
+    public function testNenntDieRechtsgrundlagen(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        self::assertSelectorTextSame('#rechtsgrundlagen h2', '4. Rechtsgrundlagen');
+        $text = $crawler->filter('#rechtsgrundlagen')->text();
+        foreach ([
+            'Art. 6 Abs. 1 lit. b DSGVO',
+            'die Bewertung mit deinem eigenen API-Key',
+            'Die Bewertung über das Anthropic-Konto des Betreibers (KI-Freigabe) beruht auf deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO)',
+            'indem du die Freigabe beendest',
+            'Art. 6 Abs. 1 lit. f DSGVO',
+            'Protokolle, die Drosselung von Anmeldungen, Registrierungen und Mails, Backups, die Statusseite, die Kontenliste und die Zulassung neuer Konten',
+            'Angaben Dritter in selbst hinzugefügten Anzeigen',
+            'Session-Cookie und CSRF-Cookie sind für den Betrieb unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG)',
+            'Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort',
+            'Alles andere ist freiwillig',
+            'eine automatisierte Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt',
+        ] as $angabe) {
+            self::assertStringContainsString($angabe, $text);
+        }
+    }
+
+    /**
+     * Vertragspartner und Drittlandübermittlung in Abschnitt 5 (#208).
+     */
+    public function testNenntVertragspartnerUndDrittlandUebermittlung(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $netcup = $crawler->filter('#netcup')->text();
+        foreach (['netcup GmbH (Karlsruhe, Deutschland)', 'Hosting und Mailversand', 'Auftragsverarbeiter'] as $angabe) {
+            self::assertStringContainsString($angabe, $netcup);
+        }
+        $anthropic = $crawler->filter('#anthropic-vertrag')->text();
+        foreach (['nach deinem eigenen Vertrag mit Anthropic', 'Anthropic Ireland, Limited (Dublin, Irland) Auftragsverarbeiter des Betreibers', 'Standardvertragsklauseln', 'nach 30 Tagen', 'nicht zum Training'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+        $nominatim = $crawler->filter('#nominatim')->text();
+        foreach (['OpenStreetMap Foundation (Vereinigtes Königreich)', 'Orte selbst hinzugefügter Anzeigen', 'Angemessenheitsbeschluss'] as $angabe) {
+            self::assertStringContainsString($angabe, $nominatim);
+        }
+        $google = $crawler->filter('#google')->text();
+        foreach (['Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland', 'Google LLC', 'EU-US Data Privacy Framework'] as $angabe) {
+            self::assertStringContainsString($angabe, $google);
+        }
+        self::assertStringContainsString('„Vermittler ausschließen“', $crawler->filter('#bundesagentur')->text());
+        self::assertStringContainsString('ruft der Server die Seite ab; ihr Betreiber sieht dabei nur die Adresse des Servers', $crawler->filter('#stelle-per-url')->text());
+    }
+
+    /**
+     * Mailversand über netcup statt Gmail (#208, Entscheidung des PO vom 14.12.2026), mit allen Mailarten aus
+     * templates/emails/.
+     */
+    public function testMailversandUeberNetcupOhneGmail(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        self::assertSelectorNotExists('#gmail');
+        $mail = $crawler->filter('#mail')->text();
+        self::assertStringStartsWith('netcup (Mailversand):', $mail);
+        foreach ([
+            'Bestätigung der E-Mail-Adresse', // bestaetigung
+            'Zurücksetzen des Passworts', // passwort_zuruecksetzen
+            'Löschung des Kontos', // konto_loeschung
+            'KI-Freigabe (erteilt, beendet)', // ki_freigabe_erteilt, ki_freigabe_beendet
+            'Zulassung (zugelassen, abgelehnt)', // konto_zugelassen, konto_abgelehnt
+            'Hinweise auf wartende Konten', // konto_wartet
+            'Erinnerungen an deren Löschtermin', // konten_verfallen_bald
+            'Mailserver von netcup',
+            'nicht in einem Ordner „Gesendet“',
+        ] as $angabe) {
+            self::assertStringContainsString($angabe, $mail);
+        }
+        $text = $this->seitentext();
+        self::assertStringNotContainsString('Gmail', $text);
+        self::assertStringNotContainsString('Kopien der verschickten Mails im', $text);
+    }
+
+    /**
+     * Ergänzungen in Abschnitt 3 (#208): Bewertungen und Sichtungen, LLM-Calls, alle Anmeldeversuche, CSRF-Cookie,
+     * Protokolle ohne Nutzer-IP, Hinweis zu besonderen Kategorien.
+     */
+    public function testNenntBewertungenAnmeldeversucheCookiesUndProtokolle(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $bewertungen = $crawler->filter('#bewertungen')->text();
+        foreach (['Bewertungen und Sichtungen', 'Score, Begründung, Pro und Contra', 'Frühere Bewertungen bleiben beim Neubewerten erhalten', 'Gründe, warum sie kein Treffer ist', 'unverschlüsselt'] as $angabe) {
+            self::assertStringContainsString($angabe, $bewertungen);
+        }
+        self::assertStringContainsString('jeder LLM-Call mit Zeitpunkt, Zweck, Modell, verbrauchten Tokens und der Angabe, ob er über deinen Key oder eine KI-Freigabe lief', $crawler->filter('#api-key')->text());
+        $anmeldeversuche = $crawler->filter('#anmeldeversuche')->text();
+        self::assertStringContainsString('eine Anmeldung versucht wurde, erfolgreich oder nicht', $anmeldeversuche);
+        self::assertStringContainsString('Nach einem Fehlversuch steht die eingegebene E-Mail-Adresse in der Sitzung', $anmeldeversuche);
+        self::assertStringContainsString('CSRF-Cookie', $crawler->filter('#csrf-cookie')->text());
+        $protokolle = $crawler->filter('#protokolle')->text();
+        foreach (['Protokolle:', 'Browserkennung und verweisender Seite', 'ohne deine IP-Adresse', 'in diesem Zugriffsprotokoll erscheinen die Links aus den Mails nur gekürzt', 'Die App protokolliert technische Abläufe', 'können die Fehlermeldungen von Webserver und App die aufgerufene Adresse und die verweisende Seite vollständig enthalten, auch einen Link aus einer Mail'] as $angabe) {
+            self::assertStringContainsString($angabe, $protokolle);
+        }
+        self::assertStringNotContainsString('Zugriffsprotokolle', $this->seitentext());
+        $kategorien = $crawler->filter('#besondere-kategorien')->text();
+        foreach (['Gesundheit', 'Behinderung', 'Religion', 'politischer Meinung', 'Gewerkschaftszugehörigkeit', 'sexueller Orientierung'] as $angabe) {
+            self::assertStringContainsString($angabe, $kategorien);
+        }
+        self::assertStringContainsString('die letzten Suchanfragen an die Bundesagentur mit Suchbegriff, Wohnort und Umkreis, ohne Angabe des Kontos', $crawler->filter('#statusseite')->text());
+        foreach (['#statusseite', '#kontenliste', '#zulassung'] as $abschnitt) {
+            self::assertStringNotContainsString('Betreiber', $crawler->filter($abschnitt)->text());
+        }
+    }
+
+    /**
+     * Speicherdauer (#208): Löschung beim nächsten täglichen Lauf, Drive-Papierkorb, was nach dem Löschen bleibt.
+     */
+    public function testSpeicherdauerNenntTaeglichenLaufPapierkorbUndReste(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        self::assertStringContainsString('beim nächsten täglichen Lauf endgültig gelöscht', $crawler->filter('#loeschfrist')->text());
+        $text = $this->seitentext();
+        self::assertStringContainsString('Ein Konto, das nie bestätigt wird, wird beim nächsten täglichen Lauf gelöscht', $text);
+        self::assertStringContainsString('In Google Drive liegen gelöschte Backups danach noch bis zu 30 Tage im Papierkorb.', $text);
+        self::assertStringContainsString('auch die Bewertungen und die Quellenläufe', $text);
+        $reste = $crawler->filter('#nach-dem-loeschen')->text();
+        self::assertStringContainsString('der Ortstext im Ortscache', $reste);
+        self::assertStringContainsString('deren Firma und Titel', $reste);
+    }
+
+    /**
+     * Widerspruchsrecht als eigener Absatz und zuständige Aufsichtsbehörde (#208).
+     */
+    public function testNenntWiderspruchsrechtUndAufsichtsbehoerde(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $widerspruch = $crawler->filter('#widerspruch')->text();
+        self::assertStringStartsWith('Widerspruchsrecht (Art. 21 DSGVO):', $widerspruch);
+        self::assertStringContainsString('aus Gründen, die sich aus deiner besonderen Situation ergeben, jederzeit widersprechen', $widerspruch);
+        self::assertStringContainsString('Bayerische Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach', $crawler->filter('#aufsichtsbehoerde')->text());
     }
 }

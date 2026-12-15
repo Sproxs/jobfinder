@@ -56,6 +56,24 @@ final class KandidatenprofilControllerTest extends WebTestCase
         self::assertSelectorNotExists('#wohnort-status');
     }
 
+    /**
+     * Hinweis zu besonderen Kategorien personenbezogener Daten am Feld „Lebenslauf“ (#208, Entscheidung des PO vom
+     * 14.12.2026).
+     */
+    public function testLebenslaufHatHinweisZuBesonderenKategorien(): void
+    {
+        $this->anmelden('nutzer@example.org');
+
+        $this->client->request('GET', '/kandidatenprofil');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#kandidatenprofil_lebenslauf_help');
+        $hilfe = $this->client->getCrawler()->filter('#kandidatenprofil_lebenslauf_help')->text();
+        foreach (['Prioritäten', 'Gesundheit', 'Behinderung', 'Religion', 'politischer Meinung', 'Gewerkschaftszugehörigkeit', 'sexueller Orientierung', 'an Anthropic'] as $angabe) {
+            self::assertStringContainsString($angabe, $hilfe);
+        }
+    }
+
     public function testSpeichernMitGefundenemWohnortZeigtDenOrt(): void
     {
         $this->anmelden('nutzer@example.org');
