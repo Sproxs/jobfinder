@@ -112,8 +112,9 @@ final class BildAlsPdfTest extends TestCase
      */
     private static function qpdf(array $argumente, string $pdf): array
     {
-        $pfad = tempnam(sys_get_temp_dir(), 'bild-pdf-');
-        self::assertIsString($pfad);
+        // Mit Endung .pdf: Auf dem Ubuntu-Runner der CI scheitert qpdf an Dateien ohne sie mit „Permission denied“
+        // (vermutlich sein AppArmor-Profil); Qpdf selbst benennt seine Dateien ebenso.
+        $pfad = sys_get_temp_dir().'/bild-pdf-'.bin2hex(random_bytes(6)).'.pdf';
         file_put_contents($pfad, $pdf);
         try {
             $prozess = new Process(['qpdf', ...$argumente, $pfad]);
