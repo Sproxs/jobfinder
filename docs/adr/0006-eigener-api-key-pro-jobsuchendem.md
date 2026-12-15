@@ -10,7 +10,7 @@ Jeder Jobsuchende hinterlegt in den Einstellungen seinen eigenen Anthropic-API-K
 - **K6 Modell:** bleibt global `LLM_MODELL`.
 - **K7 Bestand:** Automatisch bewertet und nachgeholt werden nur Treffer, die nach dem Hinterlegen des Keys entstanden sind. Ältere Treffer ohne Bewertung bewertet der Jobsuchende auf Knopfdruck.
 - **K8 Anzeige:** nie im Klartext, nie im Formular vorbelegt; angezeigt werden nur „hinterlegt am …“ und die letzten 4 Zeichen.
-- **Q1 Datenschutz:** Den Rechtstext klärt der PO selbst. Beschrieben wird nur der Ablauf: Lebenslauf, Prioritäten und Stelle gehen über das eigene Anthropic-Konto des Jobsuchenden an Anthropic. Ob und welcher Vertrag (AVV) dafür nötig ist, ist eine offene Frage (Konzept § 7).
+- **Q1 Datenschutz:** Den Rechtstext klärt der PO selbst. Beschrieben wird nur der Ablauf: Lebenslauf, Prioritäten und Stelle gehen über das eigene Anthropic-Konto des Jobsuchenden an Anthropic. Ob und welcher Vertrag (AVV) dafür nötig ist, ist eine offene Frage (Konzept § 7). Entschieden am 14.12.2026 (#208): Mit eigenem Key verarbeitet Anthropic die Daten nach dem Vertrag des Jobsuchenden mit Anthropic; die Datenschutzerklärung nennt das samt Rechtsgrundlage (Vertrag, Art. 6 Abs. 1 lit. b DSGVO).
 - **Q2 Konsolenbefehle:** `app:bewerten` und `app:llm:probe` brauchen immer `--email`; es gibt kein Bewerten für alle Jobsuchenden auf einmal.
 - **Q3 Keine Obergrenze:** Das eigene Tageslimit ist frei wählbar; die Einstellungsseite weist auf das Ausgabenlimit in der Anthropic-Console hin.
 - **Q4 Zwei Knöpfe:** „ältere Treffer bewerten“ (Treffer ohne Bewertung von vor dem Hinterlegen des aktuellen Keys) und „alle offenen neu bewerten“.
