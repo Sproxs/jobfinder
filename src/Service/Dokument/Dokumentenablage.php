@@ -1,0 +1,238 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Dokument;
+
+use App\Entity\Dokument;
+use App\Entity\DokumentArt;
+use App\Entity\Jobsuchender;
+use App\Repository\DokumentRepository;
+use App\Service\Backup\Dateigroesse;
+use App\Service\Llm\ApiKeyNichtEntschluesselbar;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Llm\ServerSchluesselFehlt;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
+
+/**
+ * Dokumentenablage eines Jobsuchenden (Konzept § 4.11, #211): Dateien hochladen, auflisten, herunterladen, löschen.
+ *
+ * Erlaubt sind PDF, JPG und PNG, erkannt am Inhalt (Dateityp); höchstens 10 MB je Datei und 50 MB je Konto (Summe der
+ * Größen vor der Verschlüsselung). Inhalt, Name und Dateiname verschlüsselt sie mit demselben Verfahren und
+ * Server-Schlüssel wie Lebenslauf und API-Key (`sodium_crypto_secretbox` mit LLM_KEY_SCHLUESSEL, ADR 0006). Ohne den
+ * Schlüssel lässt sich nichts hochladen; lässt sich ein Dokument nicht entschlüsseln, steht es ohne Namen in der
+ * Liste und lässt sich nur löschen.
+ *
+ * Jeder Zugriff geht über den Jobsuchenden: Dokumente anderer gibt es für ihn nicht.
+ */
+final readonly class Dokumentenablage
+{
+    /** Höchstgröße einer Datei: 10 MB */
+    public const int MAX_DATEI = 10 * 1024 * 1024;
+
+    /** Höchstsumme je Konto: 50 MB */
+    public const int MAX_KONTO = 50 * 1024 * 1024;
+
+    /** Höchstlänge von Name und Dateiname in Zeichen */
+    private const int MAX_NAME = 200;
+
+    public function __construct(
+        private DokumentRepository $dokumente,
+        private ApiKeyVerschluesselung $verschluesselung,
+        private EntityManagerInterface $entityManager,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    /**
+     * Ob ein gültiger LLM_KEY_SCHLUESSEL gesetzt ist; ohne ihn lässt sich nichts hochladen.
+     */
+    public function istEingerichtet(): bool
+    {
+        return $this->verschluesselung->istEingerichtet();
+    }
+
+    /**
+     * Belegter Platz des Kontos in Byte.
+     */
+    public function belegt(Jobsuchender $jobsuchender): int
+    {
+        return $this->dokumente->belegt($jobsuchender);
+    }
+
+    /**
+     * Speichert ein Dokument verschlüsselt.
+     *
+     * @param string $titel leer = Dateiname ohne Endung
+     *
+     * @return int ID des neuen Dokuments
+     *
+     * @throws DokumentAbgelehnt     bei anderem Dateityp oder über den Grenzen; nichts gespeichert
+     * @throws ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert
+     */
+    public function hochladen(Jobsuchender $jobsuchender, string $inhalt, string $dateiname, DokumentArt $art, string $titel, bool $standard): int
+    {
+        if (!$this->istEingerichtet()) {
+            throw new ServerSchluesselFehlt();
+        }
+        $mimeTyp = Dateityp::erkennen($inhalt) ?? throw new DokumentAbgelehnt('Diese Datei ist kein PDF, JPG oder PNG. Erlaubt sind nur PDF, JPG oder PNG; erkannt wird der Typ am Inhalt, nicht an der Endung.');
+        $groesse = \strlen($inhalt);
+        if ($groesse > self::MAX_DATEI) {
+            throw new DokumentAbgelehnt(\sprintf('Die Datei ist zu groß (%s). Erlaubt sind höchstens %s je Datei; noch frei: %s.', Dateigroesse::lesbar($groesse), Dateigroesse::lesbar(self::MAX_DATEI), Dateigroesse::lesbar(max(0, self::MAX_KONTO - $this->belegt($jobsuchender)))));
+        }
+
+        $dateiname = self::dateinameBereinigen($dateiname, $mimeTyp);
+        $name = self::einzeilig($titel);
+        if ('' === $name) {
+            $name = pathinfo($dateiname, \PATHINFO_FILENAME);
+        }
+        $name = mb_substr($name, 0, self::MAX_NAME);
+
+        $dokument = new Dokument(
+            $jobsuchender,
+            $art,
+            $this->verschluesselung->verschluesseln($name),
+            $this->verschluesselung->verschluesseln($dateiname),
+            $mimeTyp,
+            $groesse,
+            base64_decode($this->verschluesselung->verschluesseln($inhalt), true),
+            $standard,
+            $this->clock->now(),
+        );
+
+        // Gleichzeitige Uploads eines Kontos warten aufeinander, damit zusammen nicht mehr als 50 MB entstehen. Das
+        // Ergebnis verlässt die Transaktion als Wert: Eine Ausnahme darin schlösse den EntityManager.
+        $belegtBeiAblehnung = $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $dokument, $groesse): ?int {
+            $this->entityManager->getConnection()->executeQuery('SELECT id FROM jobsuchender WHERE id = :id FOR UPDATE', ['id' => $jobsuchender->getId()]);
+            $belegt = $this->belegt($jobsuchender);
+            if ($belegt + $groesse > self::MAX_KONTO) {
+                return $belegt;
+            }
+            $this->entityManager->persist($dokument);
+            $this->entityManager->flush();
+
+            return null;
+        });
+        if (null !== $belegtBeiAblehnung) {
+            throw new DokumentAbgelehnt(\sprintf('Die Datei (%s) passt nicht mehr in deine Unterlagen: Erlaubt sind höchstens %s je Konto, %s belegt, noch frei: %s. Lösch zuerst ein anderes Dokument.', Dateigroesse::lesbar($groesse), Dateigroesse::lesbar(self::MAX_KONTO), Dateigroesse::lesbar($belegtBeiAblehnung), Dateigroesse::lesbar(max(0, self::MAX_KONTO - $belegtBeiAblehnung))));
+        }
+
+        $id = $dokument->getId() ?? throw new \LogicException('Das Dokument hat nach dem Speichern keine ID.');
+        // Den verschlüsselten Inhalt nicht im EntityManager halten (bis zu 10 MB).
+        $this->entityManager->detach($dokument);
+
+        return $id;
+    }
+
+    /**
+     * Die Dokumente des Jobsuchenden ohne Inhalt, nach Art (Mappen-Reihenfolge), innerhalb einer Art in der
+     * Reihenfolge des Hochladens.
+     *
+     * @return list<Dokumenteintrag>
+     */
+    public function liste(Jobsuchender $jobsuchender): array
+    {
+        $eintraege = array_map($this->eintragAus(...), $this->dokumente->zeilen($jobsuchender));
+        usort($eintraege, static fn (Dokumenteintrag $a, Dokumenteintrag $b): int => [$a->art->rang(), $a->hochgeladenAm, $a->id] <=> [$b->art->rang(), $b->hochgeladenAm, $b->id]);
+
+        return $eintraege;
+    }
+
+    /**
+     * Ein Dokument des Jobsuchenden ohne Inhalt; null, wenn es nicht ihm gehört.
+     */
+    public function eintrag(Jobsuchender $jobsuchender, int $id): ?Dokumenteintrag
+    {
+        $zeile = $this->dokumente->zeile($jobsuchender, $id);
+
+        return null === $zeile ? null : $this->eintragAus($zeile);
+    }
+
+    /**
+     * Das entschlüsselte Dokument; null, wenn es nicht dem Jobsuchenden gehört.
+     *
+     * @throws DokumentNichtEntschluesselbar
+     */
+    public function datei(Jobsuchender $jobsuchender, int $id): ?Dokumentdatei
+    {
+        $dokument = $this->dokumente->vonJobsuchendem($jobsuchender, $id);
+        if (null === $dokument) {
+            return null;
+        }
+
+        try {
+            $datei = new Dokumentdatei(
+                $this->verschluesselung->entschluesseln($dokument->getDateiname()),
+                $dokument->getMimeTyp(),
+                $this->verschluesselung->entschluesseln(base64_encode($dokument->getInhalt())),
+            );
+        } catch (ApiKeyNichtEntschluesselbar $e) {
+            throw new DokumentNichtEntschluesselbar($e->getMessage(), previous: $e);
+        } finally {
+            // Den Inhalt nicht im EntityManager halten (bis zu 10 MB).
+            $this->entityManager->detach($dokument);
+        }
+
+        return $datei;
+    }
+
+    /**
+     * Löscht das Dokument, wenn es dem Jobsuchenden gehört.
+     *
+     * @return bool false, wenn es nicht ihm gehört oder nicht existiert
+     */
+    public function loeschen(Jobsuchender $jobsuchender, int $id): bool
+    {
+        return $this->dokumente->loeschen($jobsuchender, $id);
+    }
+
+    /**
+     * @param array{id: int, art: DokumentArt|string, name: string, dateiname: string, mimeTyp: string, groesse: int, standard: bool, hochgeladenAm: \DateTimeImmutable} $zeile
+     */
+    private function eintragAus(array $zeile): Dokumenteintrag
+    {
+        try {
+            $name = $this->verschluesselung->entschluesseln($zeile['name']);
+            $dateiname = $this->verschluesselung->entschluesseln($zeile['dateiname']);
+        } catch (ApiKeyNichtEntschluesselbar) {
+            $name = null;
+            $dateiname = null;
+        }
+
+        return new Dokumenteintrag(
+            $zeile['id'],
+            $zeile['art'] instanceof DokumentArt ? $zeile['art'] : DokumentArt::from($zeile['art']),
+            $name,
+            $dateiname,
+            $zeile['mimeTyp'],
+            $zeile['groesse'],
+            $zeile['standard'],
+            $zeile['hochgeladenAm'],
+        );
+    }
+
+    /**
+     * Nur der letzte Teil eines Pfads (manche Browser schicken ihn mit), ohne Steuerzeichen; leer wird
+     * „dokument.<endung>“.
+     */
+    private static function dateinameBereinigen(string $dateiname, string $mimeTyp): string
+    {
+        $teile = preg_split('~[/\\\\]~', $dateiname) ?: [];
+        $dateiname = (string) end($teile);
+        $dateiname = trim((string) preg_replace('/[\x00-\x1F\x7F]/u', '', mb_scrub($dateiname, 'UTF-8')));
+        if ('' === $dateiname || '.' === $dateiname || '..' === $dateiname) {
+            $dateiname = 'dokument.'.Dateityp::endung($mimeTyp);
+        }
+
+        return mb_substr($dateiname, 0, self::MAX_NAME);
+    }
+
+    /**
+     * Zeilenumbrüche und Tabs werden zu Leerzeichen, mehrere Leerzeichen zu einem, außen keine.
+     */
+    private static function einzeilig(string $text): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/[\x00-\x08\x0E-\x1F\x7F]/u', '', mb_scrub($text, 'UTF-8'))));
+    }
+}

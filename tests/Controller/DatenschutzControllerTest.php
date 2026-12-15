@@ -466,6 +466,22 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Dokumentenablage (#211, Konzept § 4.11): welche Dateien, verschlüsselt, nicht an Anthropic, Angaben Dritter,
+     * Löschen und Backups; Rechtsgrundlage Vertrag.
+     */
+    public function testNenntDieDokumentenablage(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $dokumente = $crawler->filter('#dokumente')->text();
+        foreach (['Unterlagen:', 'PDF, JPG oder PNG', 'Lebenslauf', 'Zeugnisse', 'Art, Titel, Dateiname, Größe', 'verschlüsselt', 'gehen nicht an Anthropic', 'Angaben Dritter', 'löschst du selbst', 'mit dem Konto', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $dokumente);
+        }
+        self::assertStringContainsString('die Ablage deiner Unterlagen', $crawler->filter('#rechtsgrundlagen')->text());
+    }
+
+    /**
      * Speicherdauer (#208): Löschung beim nächsten täglichen Lauf, Drive-Papierkorb, was nach dem Löschen bleibt.
      */
     public function testSpeicherdauerNenntTaeglichenLaufPapierkorbUndReste(): void

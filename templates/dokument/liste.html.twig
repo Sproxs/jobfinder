@@ -1,0 +1,60 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Unterlagen – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Unterlagen</h1>
+    <p class="gedaempft">
+        Lebenslauf, Zeugnisse und sonstige Unterlagen legst du hier einmal ab. Sie stehen nur verschlüsselt im Jobfinder
+        und gehen nicht an die KI. Ein Dokument der Art Lebenslauf ändert den Lebenslauf im Kandidatenprofil nicht.
+    </p>
+    <p id="unterlagen-platz" class="gedaempft">{{ belegt|dateigroesse }} von {{ max_konto|dateigroesse }} belegt, noch frei: {{ (max_konto - belegt) > 0 ? (max_konto - belegt)|dateigroesse : '0 B' }}.</p>
+
+    {% if not eingerichtet %}
+        <p id="unterlagen-sperre" class="hinweis fehler">
+            Unterlagen lassen sich gerade nicht hochladen: Auf dem Server ist kein Schlüssel zum Verschlüsseln eingerichtet
+            (LLM_KEY_SCHLUESSEL fehlt). Wende dich an den Admin.
+        </p>
+    {% endif %}
+
+    <section class="karte">
+        <h2>Abgelegt</h2>
+        {% if dokumente is empty %}
+            <p id="unterlagen-leer" class="gedaempft">Noch keine Unterlagen.</p>
+        {% else %}
+            <ul id="unterlagen-liste" class="dokumente">
+                {% for dokument in dokumente %}
+                    <li class="dokument" id="dokument-{{ dokument.id }}">
+                        <div class="dokument-kopf">
+                            {% if dokument.istEntschluesselbar() %}
+                                <a class="herunterladen dokument-name" href="{{ path('unterlagen_datei', {id: dokument.id}) }}" data-turbo="false">{{ dokument.name }}</a>
+                            {% else %}
+                                <span class="dokument-name hinweis fehler">Dieses Dokument lässt sich nicht entschlüsseln. Du kannst es nur löschen.</span>
+                            {% endif %}
+                            <span class="etikett dokument-art">{{ dokument.art.bezeichnung() }}</span>
+                            {% if dokument.standard %}<span class="etikett standard">Standard für die Mappe</span>{% endif %}
+                        </div>
+                        <div class="dokument-angaben gedaempft">
+                            {% if dokument.dateiname %}<span class="dokument-dateiname">{{ dokument.dateiname }}</span> · {% endif %}
+                            {{ dokument.groesse|dateigroesse }} · hochgeladen am {{ dokument.hochgeladenAm|date('d.m.Y, H:i') }} Uhr ·
+                            <a class="loeschen" href="{{ path('unterlagen_loeschen', {id: dokument.id}) }}">Löschen</a>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+
+    {% if formular %}
+        <section class="karte">
+            <h2>Hochladen</h2>
+            {{ form_start(formular, {attr: {class: 'formular dokument-hochladen', novalidate: 'novalidate'}}) }}
+                {{ form_row(formular.datei) }}
+                {{ form_row(formular.art) }}
+                {{ form_row(formular.titel) }}
+                {{ form_row(formular.standard) }}
+                <button type="submit">Hochladen</button>
+            {{ form_end(formular) }}
+        </section>
+    {% endif %}
+{% endblock %}

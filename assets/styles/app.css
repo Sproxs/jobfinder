@@ -1301,3 +1301,37 @@ a.knopf.zweitrangig {
     display: inline;
     margin: 0 0.75rem 0 0;
 }
+
+/* Seite „Unterlagen“ (#211): je Dokument eine Zeile mit Name, Art und Angaben; schmal bricht alles um */
+.dokumente {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dokument {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--rand);
+}
+
+.dokument:last-child {
+    border-bottom: 0;
+}
+
+.dokument-kopf {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.dokument-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.dokument-angaben {
+    margin-top: 0.2rem;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
