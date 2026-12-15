@@ -35,7 +35,9 @@ final readonly class AnschreibenEntwerfenMessageHandler
         $sichtung = $this->entityManager->find(Sichtung::class, $nachricht->sichtungId);
         $anschreiben = null === $sichtung ? null : $this->anschreiben->vonSichtung($sichtung);
         $angefordertAm = $anschreiben?->getEntwurfAngefordertAm();
-        if (null === $anschreiben || null === $angefordertAm || $angefordertAm->getTimestamp() !== $nachricht->angefordertAm->getTimestamp()) {
+        // Die Spalte speichert die Uhrzeit ohne Zeitzone; deshalb vergleicht der Handler die Uhrzeit, wie sie gespeichert
+        // wurde, nicht den Zeitpunkt
+        if (null === $anschreiben || null === $angefordertAm || $angefordertAm->format('Y-m-d H:i:s') !== $nachricht->angefordertAm->format('Y-m-d H:i:s')) {
             $this->logger->info('Anschreiben-Entwurf übersprungen: Sichtung {sichtung} erwartet diesen Entwurf nicht (mehr).', $kontext);
 
             return;
