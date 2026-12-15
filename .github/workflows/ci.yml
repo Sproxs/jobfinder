@@ -298,6 +298,29 @@ jobs:
           # Absolute URLs müssen den Host-Port enthalten (HTTP_HOST in docker/nginx/default.conf)
           grep -q 'http://localhost:8080/_wdt/' anmelden.html
 
+      - name: Zugriffsprotokolle ohne Tokens aus den Mails
+        # #208: web (Nginx) schreibt bei den Routen mit Token {token} statt des Tokens, auch im Referer;
+        # app (php-fpm) protokolliert nur /index.php. Der Status der Antworten spielt keine Rolle.
+        run: |
+          token="CiGeheimToken_$(date +%s%N)"
+          for route in registrieren/bestaetigen passwort-zuruecksetzen konto-loeschung-abbrechen; do
+            url="http://localhost:8080/$route/$token"
+            curl -s -o /dev/null -w "GET /$route: %{http_code}\n" -H "Referer: $url?von=mail" "$url"
+            curl -s -o /dev/null -w "POST /$route: %{http_code}\n" -X POST -d 'leer=1' -H "Referer: $url" "$url"
+          done
+          sleep 1
+          docker compose logs --no-log-prefix web | grep -E '/(registrieren/bestaetigen|passwort-zuruecksetzen|konto-loeschung-abbrechen)/' | tee web-token.log
+          for route in registrieren/bestaetigen passwort-zuruecksetzen konto-loeschung-abbrechen; do
+            for methode in GET POST; do
+              grep -qF "\"$methode /$route/{token} HTTP/1.1\"" web-token.log
+            done
+            grep -qF "\"http://localhost:8080/$route/{token}?von=mail\"" web-token.log
+          done
+          if docker compose logs web app | grep -F "$token"; then
+            echo "::error::Token steht im Zugriffsprotokoll"
+            exit 1
+          fi
+
       - name: Backup und Wiederherstellen
         # Ablauf wie im README: sichern, Worker und Scheduler stoppen, wiederherstellen, migrieren, starten.
         # Prüft pg_dump/pg_restore in der Version des Servers und das Volume backups.
