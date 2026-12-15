@@ -48,8 +48,16 @@
     {% if formular %}
         <section class="karte">
             <h2>Hochladen</h2>
-            {{ form_start(formular, {attr: {class: 'formular dokument-hochladen', novalidate: 'novalidate'}}) }}
-                {{ form_row(formular.datei) }}
+            {# Über 10 MB lehnt schon der Browser ab: Dateien über dem Body-Limit von nginx kämen nie bei PHP an. #}
+            {{ form_start(formular, {attr: {
+                class: 'formular dokument-hochladen',
+                novalidate: 'novalidate',
+                'data-controller': 'dateigroesse',
+                'data-dateigroesse-max-value': max_datei,
+                'data-dateigroesse-meldung-value': meldung_zu_gross,
+            }}) }}
+                {{ form_row(formular.datei, {attr: {'data-dateigroesse-target': 'feld', 'data-action': 'dateigroesse#pruefen'}}) }}
+                <p class="hinweis fehler" data-dateigroesse-target="hinweis" role="alert" hidden></p>
                 {{ form_row(formular.art) }}
                 {{ form_row(formular.titel) }}
                 {{ form_row(formular.standard) }}

@@ -36,13 +36,16 @@ final class DokumentController extends AbstractController
     public function liste(#[CurrentUser] Jobsuchender $jobsuchender): Response
     {
         $eingerichtet = $this->ablage->istEingerichtet();
+        $belegt = $this->ablage->belegt($jobsuchender);
 
         return $this->render('dokument/liste.html.twig', [
             'dokumente' => $this->ablage->liste($jobsuchender),
-            'belegt' => $this->ablage->belegt($jobsuchender),
+            'belegt' => $belegt,
             'max_konto' => Dokumentenablage::MAX_KONTO,
+            'max_datei' => Dokumentenablage::MAX_DATEI,
+            'meldung_zu_gross' => Dokumentenablage::meldungZuGross($belegt),
             'eingerichtet' => $eingerichtet,
-            'formular' => $eingerichtet ? $this->createForm(DokumentHochladenType::class, ['art' => DokumentArt::Zeugnis], ['action' => $this->generateUrl('unterlagen_hochladen')]) : null,
+            'formular' => $eingerichtet ? $this->createForm(DokumentHochladenType::class, ['art' => DokumentArt::Zeugnis], ['action' => $this->generateUrl('unterlagen_hochladen'), 'belegt' => $belegt]) : null,
         ]);
     }
 
@@ -53,7 +56,7 @@ final class DokumentController extends AbstractController
             return $this->zurueck('fehler', 'Unterlagen lassen sich gerade nicht hochladen: Auf dem Server ist kein Schlüssel zum Verschlüsseln eingerichtet (LLM_KEY_SCHLUESSEL fehlt). Wende dich an den Admin.');
         }
 
-        $formular = $this->createForm(DokumentHochladenType::class);
+        $formular = $this->createForm(DokumentHochladenType::class, options: ['belegt' => $this->ablage->belegt($jobsuchender)]);
         $formular->handleRequest($request);
         if (!$formular->isSubmitted() || !$formular->isValid()) {
             $meldungen = [];

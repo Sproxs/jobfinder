@@ -132,6 +132,71 @@ final class DokumentControllerTest extends WebTestCase
         self::assertSame(1, $this->anzahlDokumente());
     }
 
+    public function testUeber10MbNenntGrenzeUndBelegtenPlatz(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->belegen($anna, 3 * 1024 * 1024);
+
+        $this->hochladen(self::PDF.str_repeat('x', Dokumentenablage::MAX_DATEI), 'gross.pdf', 'sonstiges', '', false);
+
+        self::assertResponseRedirects('/unterlagen', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'höchstens 10,0 MB je Datei');
+        self::assertSelectorTextContains('.hinweis.fehler', '3,0 MB von 50,0 MB belegt, noch frei: 47,0 MB');
+        self::assertSame(1, $this->anzahlDokumente());
+    }
+
+    public function testUeberDerGrenzeVonPhpNenntDieRichtigeGrenzeUndDenBelegtenPlatz(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->belegen($anna, 3 * 1024 * 1024);
+        $werte = $this->client->request('GET', '/unterlagen')->filter('form.dokument-hochladen')->form(['dokument[art]' => 'zeugnis'])->getPhpValues();
+        // So kommt eine Datei über upload_max_filesize (php.ini) an: ohne Inhalt, mit UPLOAD_ERR_INI_SIZE.
+        $datei = new UploadedFile($this->tempDatei('', 'gross.pdf'), 'gross.pdf', null, \UPLOAD_ERR_INI_SIZE, true);
+
+        $this->client->request('POST', '/unterlagen', $werte, ['dokument' => ['datei' => $datei]]);
+
+        self::assertResponseRedirects('/unterlagen', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'höchstens 10,0 MB je Datei');
+        self::assertSelectorTextContains('.hinweis.fehler', '3,0 MB von 50,0 MB belegt');
+        self::assertSelectorTextNotContains('.hinweis.fehler', 'MiB');
+        self::assertSame(1, $this->anzahlDokumente());
+    }
+
+    public function testUeberPostMaxSizeNenntDieRichtigeGrenzeUndDenBelegtenPlatz(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->belegen($anna, 3 * 1024 * 1024);
+        $this->client->request('GET', '/unterlagen');
+
+        // Über post_max_size verwirft PHP den ganzen Body; übrig bleibt nur die angekündigte Länge.
+        $this->client->request('POST', '/unterlagen', server: ['CONTENT_LENGTH' => (string) (1024 * 1024 * 1024)]);
+
+        self::assertResponseRedirects('/unterlagen', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'höchstens 10,0 MB je Datei');
+        self::assertSelectorTextContains('.hinweis.fehler', '3,0 MB von 50,0 MB belegt');
+        self::assertSame(1, $this->anzahlDokumente());
+    }
+
+    public function testDieSeitePrueftDieGroesseSchonVorDemAbschicken(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->belegen($anna, 3 * 1024 * 1024);
+
+        $crawler = $this->client->request('GET', '/unterlagen');
+
+        // Dateien über dem Body-Limit von nginx (21 MB) kämen gar nicht bei PHP an: Die Seite lehnt alles über 10 MB
+        // schon im Browser ab (Stimulus-Controller dateigroesse), mit derselben Meldung.
+        $formular = $crawler->filter('form.dokument-hochladen');
+        self::assertSame('dateigroesse', $formular->attr('data-controller'));
+        self::assertSame((string) Dokumentenablage::MAX_DATEI, $formular->attr('data-dateigroesse-max-value'));
+        self::assertSame(Dokumentenablage::meldungZuGross(3 * 1024 * 1024), $formular->attr('data-dateigroesse-meldung-value'));
+        self::assertSame('feld', $crawler->filter('input[type=file][name="dokument[datei]"]')->attr('data-dateigroesse-target'));
+        self::assertCount(1, $crawler->filter('form.dokument-hochladen [data-dateigroesse-target="hinweis"]'));
+    }
+
     public function testOhneDateiGibtEsEinenHinweis(): void
     {
         $this->anmelden('anna@example.org');
@@ -301,6 +366,18 @@ final class DokumentControllerTest extends WebTestCase
     private function ablage(): Dokumentenablage
     {
         return self::getContainer()->get(Dokumentenablage::class);
+    }
+
+    /**
+     * Legt ein Dokument der angegebenen Größe an, ohne so viel zu verschlüsseln: Für den belegten Platz zählt nur die
+     * Größe.
+     */
+    private function belegen(Jobsuchender $jobsuchender, int $groesse): void
+    {
+        self::getContainer()->get(Connection::class)->executeStatement(
+            "INSERT INTO dokument (jobsuchender_id, art, name, dateiname, mime_typ, groesse, inhalt, standard, hochgeladen_am) VALUES (:id, 'sonstiges', 'x', 'x', 'application/pdf', :groesse, '\\x00', false, '2026-12-01 10:00:00')",
+            ['id' => $jobsuchender->getId(), 'groesse' => $groesse],
+        );
     }
 
     private function anzahlDokumente(): int

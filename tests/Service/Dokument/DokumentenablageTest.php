@@ -106,13 +106,40 @@ final class DokumentenablageTest extends KernelTestCase
             $this->ablage()->hochladen($anna, self::pdfMitGroesse(Dokumentenablage::MAX_DATEI + 1), 'gross.pdf', DokumentArt::Sonstiges, '', false);
             self::fail('Eine Datei über 10 MB darf nicht angenommen werden.');
         } catch (DokumentAbgelehnt $e) {
-            self::assertStringContainsString('höchstens 10,0 MB', $e->getMessage());
+            self::assertStringContainsString('höchstens 10,0 MB je Datei', $e->getMessage());
+            self::assertStringContainsString('0 B von 50,0 MB belegt', $e->getMessage());
             self::assertStringContainsString('noch frei: 50,0 MB', $e->getMessage());
         }
 
         self::assertSame(0, $this->ablage()->belegt($anna));
         $this->ablage()->hochladen($anna, self::pdfMitGroesse(Dokumentenablage::MAX_DATEI), 'genau.pdf', DokumentArt::Sonstiges, '', false);
         self::assertSame(Dokumentenablage::MAX_DATEI, $this->ablage()->belegt($anna));
+    }
+
+    public function testZuGrosseDateiNenntDenBelegtenPlatz(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->ablage()->hochladen($anna, self::pdfMitGroesse(3 * 1024 * 1024), 'drei.pdf', DokumentArt::Sonstiges, '', false);
+
+        try {
+            $this->ablage()->hochladen($anna, self::pdfMitGroesse(Dokumentenablage::MAX_DATEI + 1), 'gross.pdf', DokumentArt::Sonstiges, '', false);
+            self::fail('Eine Datei über 10 MB darf nicht angenommen werden.');
+        } catch (DokumentAbgelehnt $e) {
+            self::assertStringContainsString('3,0 MB von 50,0 MB belegt', $e->getMessage());
+            self::assertStringContainsString('noch frei: 47,0 MB', $e->getMessage());
+        }
+    }
+
+    public function testMeldungZuGrossOhneBekannteGroesseNenntGrenzeUndBelegtenPlatz(): void
+    {
+        self::assertSame(
+            'Die Datei ist zu groß. Erlaubt sind höchstens 10,0 MB je Datei; 3,0 MB von 50,0 MB belegt, noch frei: 47,0 MB.',
+            Dokumentenablage::meldungZuGross(3 * 1024 * 1024),
+        );
+        self::assertSame(
+            'Die Datei ist zu groß (12,0 MB). Erlaubt sind höchstens 10,0 MB je Datei; 50,0 MB von 50,0 MB belegt, noch frei: 0 B.',
+            Dokumentenablage::meldungZuGross(Dokumentenablage::MAX_KONTO, 12 * 1024 * 1024),
+        );
     }
 
     public function testLehntAbWennDasKontoUeber50MbKaeme(): void

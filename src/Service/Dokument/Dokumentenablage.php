@@ -62,6 +62,25 @@ final readonly class Dokumentenablage
     }
 
     /**
+     * Hinweis zu einer Datei über 10 MB, mit dem belegten Platz des Kontos. Gilt auch, wenn PHP oder das Formular die
+     * Datei schon ablehnt (dann ist ihre Größe nicht bekannt).
+     *
+     * @param int      $belegt  belegter Platz des Kontos in Byte
+     * @param int|null $groesse Größe der Datei in Byte, falls bekannt
+     */
+    public static function meldungZuGross(int $belegt, ?int $groesse = null): string
+    {
+        return \sprintf(
+            'Die Datei ist zu groß%s. Erlaubt sind höchstens %s je Datei; %s von %s belegt, noch frei: %s.',
+            null === $groesse ? '' : ' ('.Dateigroesse::lesbar($groesse).')',
+            Dateigroesse::lesbar(self::MAX_DATEI),
+            Dateigroesse::lesbar($belegt),
+            Dateigroesse::lesbar(self::MAX_KONTO),
+            Dateigroesse::lesbar(max(0, self::MAX_KONTO - $belegt)),
+        );
+    }
+
+    /**
      * Speichert ein Dokument verschlüsselt.
      *
      * @param string $titel leer = Dateiname ohne Endung
@@ -79,7 +98,7 @@ final readonly class Dokumentenablage
         $mimeTyp = Dateityp::erkennen($inhalt) ?? throw new DokumentAbgelehnt('Diese Datei ist kein PDF, JPG oder PNG. Erlaubt sind nur PDF, JPG oder PNG; erkannt wird der Typ am Inhalt, nicht an der Endung.');
         $groesse = \strlen($inhalt);
         if ($groesse > self::MAX_DATEI) {
-            throw new DokumentAbgelehnt(\sprintf('Die Datei ist zu groß (%s). Erlaubt sind höchstens %s je Datei; noch frei: %s.', Dateigroesse::lesbar($groesse), Dateigroesse::lesbar(self::MAX_DATEI), Dateigroesse::lesbar(max(0, self::MAX_KONTO - $this->belegt($jobsuchender)))));
+            throw new DokumentAbgelehnt(self::meldungZuGross($this->belegt($jobsuchender), $groesse));
         }
 
         $dateiname = self::dateinameBereinigen($dateiname, $mimeTyp);
