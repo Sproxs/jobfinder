@@ -61,7 +61,7 @@ Die 7 Tage zwischen dem Antrag eines Jobsuchenden, sein Konto zu löschen, und d
 _Avoid_: Karenzzeit, Papierkorb, deaktiviertes Konto
 
 **Kandidatenprofil**:
-Lebenslauf und Prioritäten des Jobsuchenden. Maßstab für jede Bewertung.
+Lebenslauf und Prioritäten des Jobsuchenden. Maßstab für jede Bewertung. Dazu optional ein Musteranschreiben als Stilvorlage für Anschreiben; es zählt nicht zum Maßstab der Bewertung.
 _Avoid_: Profil, CV, Nutzerprofil
 
 **Suchprofil**:
@@ -117,5 +117,33 @@ Die Firma will den Jobsuchenden nicht.
 _Avoid_: Abgelehnt, Rejection
 
 **Funkstille**:
-Eine Bewerbung, auf die die Firma seit längerer Zeit nicht reagiert hat. Ein Hinweis, kein eigener Bewerbungsstand.
+Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Welche Termine dabei zählen und ab wann die Frist nach einem Termin neu läuft, ist noch offen (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen, ab M6 auch in der Tagesmail; „Nachfassen“ legt einen Termin an.
 _Avoid_: Ghosting, Keine Rückmeldung (als Status)
+
+### Bewerben
+
+Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor; abschicken macht der Jobsuchende selbst. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
+
+**Laufende Bewerbung**:
+Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.
+_Avoid_: aktive Bewerbung, offene Bewerbung, Bewerbungsvorgang
+
+**Dokument**:
+Eine Datei (PDF, JPG oder PNG), die der Jobsuchende im Jobfinder ablegt, um sie in Bewerbungsmappen zu verwenden: allgemein für sein Konto (z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben dieser Bewerbung). Hat eine Art (Anschreiben, Lebenslauf, Zeugnis, Sonstiges). Ein allgemeines Dokument kann als Standard markiert sein, dann ist es in jeder Mappe vorausgewählt; ein Dokument an einem Treffer nicht, es steht nur in der Mappe dieses Treffers zur Auswahl und ist dort immer vorausgewählt. Steht samt Name und Dateiname nur verschlüsselt im Jobfinder. Ein Dokument der Art Lebenslauf ist nicht der Lebenslauf im Kandidatenprofil.
+_Avoid_: Anhang, Datei (als Fachbegriff), Unterlage, Upload
+
+**Bewerbungsmappe**:
+Die Dokumente, die der Jobsuchende für einen Treffer auswählt (zur Auswahl: die allgemeinen Dokumente und die dieses Treffers; vorausgewählt: alle Dokumente dieses Treffers und die als Standard markierten allgemeinen), in der Reihenfolge Anschreiben, Lebenslauf, Zeugnisse, Sonstiges, heruntergeladen als eine PDF oder als ZIP. Jeder Download wird mit den enthaltenen Dokumenten festgehalten. Kurz: Mappe.
+_Avoid_: Bewerbungsunterlagen (als Fachbegriff), Paket, Portfolio
+
+**Anschreiben**:
+Der Text, mit dem sich der Jobsuchende auf einen Treffer bewirbt; höchstens eines je Treffer. Ein KI-Entwurf aus Kandidatenprofil, Stelle und optionalem **Musteranschreiben** (Stilvorlage im Kandidatenprofil), den der Jobsuchende frei bearbeitet, neu entwerfen oder per Anweisung überarbeiten lässt und herauskopiert. Das fertig gesetzte Anschreiben als PDF ist ein Dokument der Art Anschreiben.
+_Avoid_: Motivationsschreiben, Cover Letter, Begleitschreiben
+
+**Termin**:
+Ein Datum an einem Treffer: Gespräch, Frist, Nachfassen oder Sonstiges, mit oder ohne Uhrzeit, als Kalenderdatei (.ics) herunterladbar.
+_Avoid_: Ereignis, Erinnerung, Event
+
+**Ansprechpartner**:
+Eine Person auf Seiten der Firma zu einem Treffer, mit Name, Rolle, E-Mail und Telefon. Daten Dritter: nur verschlüsselt im Jobfinder, gehen nicht an das LLM.
+_Avoid_: Kontakt, Recruiter (als Fachbegriff), Kontaktperson
