@@ -129,11 +129,11 @@ Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.
 _Avoid_: aktive Bewerbung, offene Bewerbung, Bewerbungsvorgang
 
 **Dokument**:
-Eine Datei (PDF, JPG oder PNG), die der Jobsuchende im Jobfinder ablegt, um sie in Bewerbungsmappen zu verwenden: allgemein für sein Konto (z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben dieser Bewerbung). Hat eine Art (Anschreiben, Lebenslauf, Zeugnis, Sonstiges). Ein allgemeines Dokument kann als Standard markiert sein, dann ist es in jeder Mappe vorausgewählt; ein Dokument an einem Treffer nicht, aber ein Dokument der Art Anschreiben an einem Treffer ist in dessen Mappe immer vorausgewählt. Steht samt Name und Dateiname nur verschlüsselt im Jobfinder. Ein Dokument der Art Lebenslauf ist nicht der Lebenslauf im Kandidatenprofil.
+Eine Datei (PDF, JPG oder PNG), die der Jobsuchende im Jobfinder ablegt, um sie in Bewerbungsmappen zu verwenden: allgemein für sein Konto (z. B. Lebenslauf, Zeugnisse) oder an einem Treffer (z. B. das fertige Anschreiben dieser Bewerbung). Hat eine Art (Anschreiben, Lebenslauf, Zeugnis, Sonstiges). Ein allgemeines Dokument kann als Standard markiert sein, dann ist es in jeder Mappe vorausgewählt; ein Dokument an einem Treffer nicht, es steht nur in der Mappe dieses Treffers zur Auswahl und ist dort immer vorausgewählt. Steht samt Name und Dateiname nur verschlüsselt im Jobfinder. Ein Dokument der Art Lebenslauf ist nicht der Lebenslauf im Kandidatenprofil.
 _Avoid_: Anhang, Datei (als Fachbegriff), Unterlage, Upload
 
 **Bewerbungsmappe**:
-Die Dokumente, die der Jobsuchende für einen Treffer auswählt (vorausgewählt: die als Standard markierten allgemeinen Dokumente und das Anschreiben-Dokument dieses Treffers), in der Reihenfolge Anschreiben, Lebenslauf, Zeugnisse, Sonstiges, heruntergeladen als eine PDF oder als ZIP. Jeder Download wird mit den enthaltenen Dokumenten festgehalten. Kurz: Mappe.
+Die Dokumente, die der Jobsuchende für einen Treffer auswählt (zur Auswahl: die allgemeinen Dokumente und die dieses Treffers; vorausgewählt: alle Dokumente dieses Treffers und die als Standard markierten allgemeinen), in der Reihenfolge Anschreiben, Lebenslauf, Zeugnisse, Sonstiges, heruntergeladen als eine PDF oder als ZIP. Jeder Download wird mit den enthaltenen Dokumenten festgehalten. Kurz: Mappe.
 _Avoid_: Bewerbungsunterlagen (als Fachbegriff), Paket, Portfolio
 
 **Anschreiben**:

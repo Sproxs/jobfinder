@@ -330,8 +330,7 @@ Seit dem 15.12.2026 gehört zum Jobfinder, Bewerbungen zu verwalten und die Unte
 - **Verbrauch:** Die Calls stehen als `LlmVerbrauch` mit den Zwecken `anschreiben` und `ueberarbeiten` (§ 4.6, § 5). Die Übersicht zum eigenen Konto in den Einstellungen zeigt sie getrennt vom Bewerten, mit eigenem Tageslimit und Modell; die Statusseite zeigt sie in den Summen je Zweck.
 
 **Bewerbungsmappe**
-- Je Treffer stellt der Jobsuchende eine **Bewerbungsmappe** zusammen: Er hakt Dokumente an. Vorausgewählt sind die als Standard markierten allgemeinen Dokumente und die Dokumente der Art Anschreiben an diesem Treffer: Das fertige Anschreiben, das der Jobsuchende an der Bewerbung hochlädt, kommt laut Entscheidung des PO vorne in die Mappe (§ 8), ohne dass er es von Hand anhakt.
-- **Offen (Frage an den PO, vor dem Ticket zur Mappe in M7 zu entscheiden):** Welche Dokumente stehen zur Auswahl, nur die allgemeinen und die dieses Treffers oder auch die anderer Treffer? Und sind die übrigen Dokumente dieses Treffers (andere Art als Anschreiben) ebenfalls vorausgewählt?
+- Je Treffer stellt der Jobsuchende eine **Bewerbungsmappe** zusammen: Er hakt Dokumente an. Zur Auswahl stehen die allgemeinen Dokumente und die Dokumente dieses Treffers, nicht die Dokumente anderer Treffer. Vorausgewählt sind alle Dokumente dieses Treffers, dazu die als Standard markierten allgemeinen Dokumente; jedes lässt sich abwählen. So kommt das fertige Anschreiben, das der Jobsuchende an der Bewerbung hochlädt, ohne Anhaken vorne in die Mappe (§ 8).
 - **Reihenfolge:** Anschreiben, Lebenslauf, Zeugnisse, Sonstiges; innerhalb einer Art in der Reihenfolge des Hochladens.
 - **Download** als eine PDF (alle Dokumente hintereinander, jedes Bild als eigene PDF-Seite) **und** als ZIP (die Dateien unverändert, mit vorangestellter Nummer in Mappen-Reihenfolge). Lässt sich ein PDF nicht zusammenfügen (etwa passwortgeschützt oder beschädigt), nennt die Seite das Dokument; das ZIP geht trotzdem. Die Mappe wird beim Download erzeugt, nicht gespeichert.
 - **Festhalten:** Jeder Download wird am Treffer festgehalten: Zeitpunkt, Format und die Dokumente in ihrer Reihenfolge (Name und Art, auch wenn ein Dokument später gelöscht wird; die Namen stehen verschlüsselt wie der Name des Dokuments). Die Detailansicht zeigt so, welche Unterlagen heruntergeladen und damit vermutlich eingereicht wurden; ob tatsächlich eingereicht wurde, sagt der Bewerbungsstand.
@@ -473,9 +472,9 @@ Dokument         (id, jobsuchender_id, sichtung_id, art, name, dateiname, mime_t
                                               -- (höchstens 10 MB, Summe je Konto höchstens 50 MB);
                                               -- inhalt (bytea), name und dateiname nur verschlüsselt
                                               -- wie lebenslauf; standard: in jeder Mappe vorausgewählt,
-                                              -- nur bei allgemeinen Dokumenten; Dokumente der Art
-                                              -- anschreiben an einem Treffer sind in dessen Mappe
-                                              -- ohne Markierung vorausgewählt
+                                              -- nur bei allgemeinen Dokumenten; Dokumente an einem
+                                              -- Treffer stehen nur in dessen Mappe zur Auswahl und
+                                              -- sind dort ohne Markierung vorausgewählt
 
 Termin           (id, sichtung_id, art, datum, uhrzeit, ort, notiz, erstellt_am)
                                               -- ab M7, § 4.11: art: gespraech, frist, nachfassen,
@@ -618,7 +617,7 @@ Vom PO am 15.12.2026 für das Bewerben entschieden (#210; § 1, § 2, § 4.6, §
 - **Dokumentenablage:** Dateien pro Konto, verschlüsselt wie der Lebenslauf, in der Datenbank (nicht in einem Volume) und damit in Backups, Wiederherstellung und Kontolöschung, mit Grenzen (10 MB je Datei, 50 MB je Konto); Dateitypen PDF, JPG und PNG, Bilder werden in der Mappe zu je einer PDF-Seite
 - **Anschreiben:** KI-Entwurf je Treffer aus Kandidatenprofil, Anzeige und optionalem Musteranschreiben (Stilvorlage), frei bearbeitbar; „neu entwerfen“ fragt vorher nach; zusätzlich „überarbeiten per Anweisung“ (je ein KI-Aufruf). Kein PDF-Layout im Jobfinder: nur Text mit „Kopieren“; das fertige Anschreiben lädt der Jobsuchende als PDF an der Bewerbung hoch, es kommt vorne in die Mappe
 - **Modell und Tageslimit:** `LLM_MODELL_ANSCHREIBEN` (Standard Sonnet 5.5) nur für Anschreiben, die Bewertung bleibt bei `LLM_MODELL`; eigenes Tageslimit nur für Anschreiben (Standard 20, einstellbar wie das bisherige), Verbrauch getrennt sichtbar; das bisherige Tageslimit gilt weiter für Bewerten und Vorausfüllen. Anschreiben nur mit gültigem eigenem API-Key, nicht über die KI-Freigabe
-- **Mappe:** je Bewerbung Dokumente anhaken (Standard-Dokumente vorausgewählt; das an der Bewerbung hochgeladene Anschreiben kommt vorne in die Mappe, ist also ebenfalls vorausgewählt), Reihenfolge Anschreiben, Lebenslauf, Zeugnisse, Sonstiges; Download als eine PDF und als ZIP; festgehalten wird, was heruntergeladen wurde
+- **Mappe:** je Bewerbung Dokumente anhaken (zur Auswahl stehen die allgemeinen Dokumente und die dieses Treffers, nicht die anderer Treffer; vorausgewählt sind alle Dokumente dieses Treffers und die als Standard markierten allgemeinen, so kommt das an der Bewerbung hochgeladene Anschreiben vorne in die Mappe; Auswahlmenge und Vorauswahl auf Nachfrage zu #210 mit 1A und 2A entschieden, [Kommentar](https://github.com/Sproxs/jobfinder/issues/210#issuecomment-7742671568)), Reihenfolge Anschreiben, Lebenslauf, Zeugnisse, Sonstiges; Download als eine PDF und als ZIP; festgehalten wird, was heruntergeladen wurde
 - **Namen der Dokumente** (Nachfrage zu #210, Option A): `Dokument.name` und die Namen in `Mappe.dokumente` stehen verschlüsselt wie `dateiname`, nicht im Klartext
 - **Verwaltung:** Termine je Bewerbung (Gespräch, Frist, Nachfassen, Sonstiges) mit Kalenderdatei (.ics); Ansprechpartner (Name, Rolle, Mail, Telefon), verschlüsselt; Übersicht der laufenden Bewerbungen. Kein Google Kalender
 - **Funkstille:** Hinweis, wenn seit dem Wechsel auf „Beworben“ X Tage (Standard 14, Einstellung) kein Standwechsel und kein Termin war; nur in der App (Übersicht, Knopf „Nachfassen“ legt einen Termin an), per Mail erst mit der Tagesmail in M6
