@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+
+{% set ueberschrift = ansprechpartner ? 'Ansprechpartner bearbeiten' : 'Ansprechpartner anlegen' %}
+
+{% block title %}{{ ueberschrift }} – Jobfinder{% endblock %}
+
+{% block body %}
+    <p><a href="{{ path('treffer_detail', {id: sichtung.id}) }}#ansprechpartner" class="zurueck">← zum Treffer</a></p>
+
+    <h1>{{ ueberschrift }}</h1>
+    <p class="gedaempft">{{ stelle.titel }} – {{ stelle.firma }}</p>
+
+    <section class="karte">
+        {{ include('ansprechpartner/_formular.html.twig', {formular: formular, knopf: ansprechpartner ? 'Speichern' : 'Ansprechpartner anlegen'}) }}
+    </section>
+{% endblock %}

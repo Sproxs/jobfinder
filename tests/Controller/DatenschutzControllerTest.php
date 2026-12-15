@@ -482,6 +482,22 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Ansprechpartner (#213, Konzept § 4.11): Daten Dritter, welche Angaben, verschlüsselt, nicht an Anthropic,
+     * Löschen und Backups; Rechtsgrundlage berechtigtes Interesse.
+     */
+    public function testNenntAnsprechpartnerAlsDatenDritter(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $ansprechpartner = $crawler->filter('#ansprechpartner')->text();
+        foreach (['Ansprechpartner:', 'Daten Dritter', 'Name', 'Rolle', 'E-Mail-Adresse', 'Telefonnummer', 'verschlüsselt', 'gehen nicht an Anthropic', 'löschst du selbst', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $ansprechpartner);
+        }
+        self::assertStringContainsString('Ansprechpartner bei Firmen', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
      * Speicherdauer (#208): Löschung beim nächsten täglichen Lauf, Drive-Papierkorb, was nach dem Löschen bleibt.
      */
     public function testSpeicherdauerNenntTaeglichenLaufPapierkorbUndReste(): void
