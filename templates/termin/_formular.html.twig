@@ -1,0 +1,12 @@
+{{ form_start(formular, {attr: {class: 'formular termin-formular', novalidate: 'novalidate'}}) }}
+    {{ form_errors(formular) }}
+    {{ form_row(formular.art) }}
+    {{ form_row(formular.datum) }}
+    {{ form_row(formular.uhrzeit) }}
+    {{ form_row(formular.dauerMinuten) }}
+    {{ form_row(formular.ort) }}
+    {{ form_row(formular.notiz) }}
+    <div class="aktionen">
+        <button type="submit">{{ knopf }}</button>
+    </div>
+{{ form_end(formular) }}
