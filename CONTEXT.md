@@ -141,7 +141,7 @@ Der Text, mit dem sich der Jobsuchende auf einen Treffer bewirbt; höchstens ein
 _Avoid_: Motivationsschreiben, Cover Letter, Begleitschreiben
 
 **Termin**:
-Ein Datum an einem Treffer: Gespräch, Frist, Nachfassen oder Sonstiges, mit oder ohne Uhrzeit, als Kalenderdatei (.ics) herunterladbar.
+Ein Datum an einem Treffer: Gespräch, Frist, Nachfassen oder Sonstiges, mit oder ohne Uhrzeit (mit Uhrzeit optional mit Dauer), optional mit Ort oder Link und Notiz, als Kalenderdatei (.ics) herunterladbar.
 _Avoid_: Ereignis, Erinnerung, Event
 
 **Ansprechpartner**:

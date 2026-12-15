@@ -8,14 +8,17 @@ use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
+use App\Form\TerminType;
 use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
+use App\Repository\TerminRepository;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Sichtung\Entfernungsmessung;
+use App\Service\Termin\TerminAngaben;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -29,7 +32,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf, Termine (TerminController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -44,6 +47,7 @@ final class DetailansichtController extends AbstractController
         private readonly NeuBewerten $neuBewerten,
         private readonly Llm $llm,
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
+        private readonly TerminRepository $termine,
     ) {
     }
 
@@ -70,6 +74,11 @@ final class DetailansichtController extends AbstractController
             'bewertung_aus' => $bewertungAus,
             // Im Hinweis der Knopf „KI-Freigabe anfragen“ bzw. der Stand der Anfrage (#197); null = kommt nicht in Frage
             'ki_freigabe_anfrage' => null === $bewertungAus ? null : $this->kiFreigabeAnfragen->stand($jobsuchender),
+            // Termine mit Kalenderdatei und das Formular „Termin anlegen“ (TerminController, #212)
+            'termine' => $this->termine->vonSichtung($sichtung),
+            'termin_formular' => $this->createForm(TerminType::class, TerminAngaben::neu(), [
+                'action' => $this->generateUrl('termin_anlegen', ['id' => $sichtung->getId()]),
+            ])->createView(),
         ]);
     }
 
