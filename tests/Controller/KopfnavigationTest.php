@@ -87,6 +87,7 @@ final class KopfnavigationTest extends WebTestCase
         yield 'Suchprofil anlegen' => ['/suchprofile/neu', 'Suchprofile'];
         yield 'Suchprofil bearbeiten' => ['/suchprofile/{suchprofil}/bearbeiten', 'Suchprofile'];
         yield 'Kandidatenprofil' => ['/kandidatenprofil', 'Kandidatenprofil'];
+        yield 'Unterlagen' => ['/unterlagen', 'Unterlagen'];
         yield 'Einstellungen' => ['/einstellungen', 'Einstellungen'];
         yield 'Konto löschen' => ['/einstellungen/konto-loeschen', 'Einstellungen'];
         yield 'Status' => ['/status', 'Status'];
@@ -179,7 +180,7 @@ final class KopfnavigationTest extends WebTestCase
         $crawler = $this->aufrufen('/datenschutz');
 
         self::assertResponseIsSuccessful();
-        self::assertCount(8, $crawler->filter('nav.navigation a'), 'Die Navigation ist da.');
+        self::assertCount(9, $crawler->filter('nav.navigation a'), 'Die Navigation ist da.');
         self::assertCount(0, $crawler->filter('nav.navigation [aria-current]'));
     }
 
