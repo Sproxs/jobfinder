@@ -677,7 +677,8 @@ button.zweitrangig {
 .filter {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    /* Oben ausrichten: Der Hinweis unter dem Mindest-Score macht diese Spalte höher; bei flex-end rutschte ihr Feld nach oben. */
+    align-items: flex-start;
     gap: 1rem 1.5rem;
     padding: 1rem 1.5rem;
 }
@@ -719,10 +720,11 @@ button.zweitrangig {
 }
 
 .filter .ankreuzen {
+    /* Mittig: steht das Kästchen in der Reihe der Felder, liegt es so auf Höhe der Auswahlfelder. */
+    align-self: center;
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    padding-bottom: 0.4rem;
 }
 
 .filter .ankreuzen label {
@@ -730,6 +732,7 @@ button.zweitrangig {
 }
 
 .filter .filter-aktionen {
+    align-self: center;
     display: flex;
     align-items: center;
     gap: 1rem;
