@@ -288,6 +288,9 @@ final class AnschreibenControllerTest extends WebTestCase
         yield 'mit ungültigem Key' => ['ungueltig', 'API-Key ungültig'];
         yield 'ohne Lebenslauf' => ['ohne-lebenslauf', Anschreibenverwaltung::OHNE_KANDIDATENPROFIL];
         yield 'wartendes Konto' => ['wartend', Anschreibenverwaltung::KONTO_WARTET];
+        // Anmelden geht in der Löschfrist nicht (testInDerLoeschfristGehtKeineAnmeldungUndKeinEntwurf), und der
+        // Löschantrag beendet alle Sitzungen. Hier überlebt eine Sitzung trotzdem: Knopf und Controller sperren auch dann.
+        yield 'in der Löschfrist' => ['loeschfrist', Anschreibenverwaltung::KONTO_IN_LOESCHFRIST];
     }
 
     #[DataProvider('sperren')]
@@ -304,6 +307,11 @@ final class AnschreibenControllerTest extends WebTestCase
             $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable('2026-12-14 10:00:00'));
         }
         $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        if ('loeschfrist' === $fall) {
+            // Direkt an der Entität: Das Passwort bleibt, die Sitzung aus loginUser() also gültig
+            $anna->loeschungBeantragen(new \DateTimeImmutable('2026-12-15 09:00:00'));
+            $this->em()->flush();
+        }
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertResponseIsSuccessful();
@@ -317,17 +325,38 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertSame([], $this->anbieter->anfragen);
     }
 
-    public function testInDerLoeschfristGehtKeinEntwurf(): void
+    /**
+     * In der Löschfrist kann sich niemand anmelden (Konzept § 4.1): Ohne Sitzung führen Seite und POST zur Anmeldung,
+     * und es geht nichts an den Worker. Eine Message aus der Zeit vor dem Löschantrag schickt nichts an Anthropic.
+     */
+    public function testInDerLoeschfristGehtKeineAnmeldungUndKeinEntwurf(): void
     {
         $this->llmEinsetzen();
-        $anna = $this->anmelden('anna@example.org');
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->apiKeyHinterlegen($anna);
         $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
         $anna->loeschungBeantragen(new \DateTimeImmutable('2026-12-15 09:00:00'));
         $this->em()->flush();
 
         self::assertSame(Anschreibenverwaltung::KONTO_IN_LOESCHFRIST, self::getContainer()->get(Anschreibenverwaltung::class)->sperrgrund($treffer));
 
-        // Auch eine Message aus der Zeit davor schickt nichts an Anthropic
+        // Anmelden mit richtigem Passwort scheitert
+        $this->client->request('GET', '/anmelden');
+        $this->client->submitForm('Anmelden', ['email' => 'anna@example.org', 'passwort' => self::TEST_PASSWORT]);
+        self::assertResponseRedirects('/anmelden');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'Für dieses Konto ist die Löschung beantragt');
+
+        // Ohne Anmeldung kein Knopf und kein Entwurf
+        $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertResponseRedirects('/anmelden');
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/entwerfen', ['_token' => 'egal', 'ersetzen' => '1']);
+        self::assertResponseRedirects('/anmelden');
+        self::assertSame([], $this->asyncNachrichten(AnschreibenEntwerfen::class), 'nichts an den Worker');
+
+        // Auch eine Message aus der Zeit davor schickt nichts an Anthropic (die Anfragen haben den EntityManager geleert)
+        $treffer = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($treffer);
         $anschreiben = new Anschreiben($treffer, new \DateTimeImmutable(self::JETZT));
         $anschreiben->entwurfAnfordern(new \DateTimeImmutable(self::JETZT));
         $this->em()->persist($anschreiben);

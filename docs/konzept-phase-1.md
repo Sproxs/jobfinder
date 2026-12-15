@@ -493,7 +493,8 @@ Termin           (id, sichtung_id, art, datum, uhrzeit, dauer_minuten, ort, noti
 Ansprechpartner  (id, sichtung_id, name, rolle, email, telefon, erstellt_am)
                                               -- ab M7, § 4.11 (#213): Daten Dritter; name, rolle, email,
                                               -- telefon nur verschlüsselt wie lebenslauf; gehen
-                                              -- nicht an das LLM; gelöscht mit der Sichtung
+                                              -- nur beim Entwurf eines Anschreibens an das LLM
+                                              -- (§ 4.11, #215); gelöscht mit der Sichtung
                                               -- (ON DELETE CASCADE)
 
 Anschreiben      (id, sichtung_id (eindeutig), text, modell, prompt_version, entworfen_am,
