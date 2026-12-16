@@ -452,9 +452,13 @@ final class AnschreibenControllerTest extends WebTestCase
         $this->entwurfSchreiben($treffer);
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
-        $feld = $crawler->filter('#anschreiben input#anschreiben_anweisung');
+        $feld = $crawler->filter('#anschreiben textarea#anschreiben_anweisung');
         self::assertCount(1, $feld, 'Feld „Ändere so: …“ unter dem Anschreiben');
         self::assertSame('1000', $feld->attr('maxlength'));
+        // Enter in einem einzeiligen Feld würde den ersten Submit-Knopf auslösen, also „Anschreiben speichern“, und die
+        // Anweisung verwerfen. Im Formular gibt es deshalb kein Eingabefeld mit impliziter Übermittlung: In der Textarea
+        // macht Enter nur einen Zeilenumbruch.
+        self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-formular input:not([type="hidden"])'), 'kein Feld, in dem Enter „Anschreiben speichern“ auslöst');
         self::assertStringContainsString('Ändere so:', $crawler->filter('#anschreiben label[for="anschreiben_anweisung"]')->text());
         self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'), 'ohne vorige Fassung kein „Rückgängig“');
 
@@ -614,7 +618,7 @@ final class AnschreibenControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
-        self::assertCount(0, $crawler->filter('#anschreiben input#anschreiben_anweisung'), 'ohne Text kein „Ändere so“');
+        self::assertCount(0, $crawler->filter('#anschreiben textarea#anschreiben_anweisung'), 'ohne Text kein „Ändere so“');
         $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', [
             '_token' => $this->token($crawler, 'anschreiben-speichern'),
             'text' => '  ',
@@ -651,7 +655,7 @@ final class AnschreibenControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertResponseIsSuccessful();
-        self::assertNotNull($crawler->filter('#anschreiben input#anschreiben_anweisung')->attr('disabled'));
+        self::assertNotNull($crawler->filter('#anschreiben textarea#anschreiben_anweisung')->attr('disabled'));
         self::assertNotNull($crawler->filter('#anschreiben button.anschreiben-ueberarbeiten')->attr('disabled'));
         self::assertStringContainsString($hinweis, $crawler->filter('#anschreiben-gesperrt')->text());
 
@@ -678,7 +682,7 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben .anschreiben-fehler')->text());
         self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der Text bleibt');
-        self::assertNotNull($crawler->filter('#anschreiben input#anschreiben_anweisung')->attr('disabled'));
+        self::assertNotNull($crawler->filter('#anschreiben textarea#anschreiben_anweisung')->attr('disabled'));
         self::assertNotNull($crawler->filter('#anschreiben button.anschreiben-ueberarbeiten')->attr('disabled'));
         self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben-gesperrt')->text());
 
@@ -710,7 +714,7 @@ final class AnschreibenControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('LLM_KEY_SCHLUESSEL', $crawler->filter('#anschreiben-gesperrt')->text());
-        self::assertCount(0, $crawler->filter('#anschreiben input#anschreiben_anweisung'));
+        self::assertCount(0, $crawler->filter('#anschreiben textarea#anschreiben_anweisung'));
         self::assertCount(0, $crawler->filter('#anschreiben button.anschreiben-ueberarbeiten'));
         self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'));
 
@@ -808,6 +812,44 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertCount(1, $this->anbieter->anfragen, 'kein Call für die verworfene Überarbeitung');
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertSame('Von Hand geschrieben.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+    }
+
+    public function testRueckgaengigVerwirftEineLiegengebliebeneUeberarbeitung(): void
+    {
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $entwurf = $this->client->request('GET', '/treffer/'.$treffer->getId())->filter('textarea#anschreiben_text')->text(null, false);
+        $this->anbieter->daten = ['anschreiben' => 'Die überarbeitete Fassung.'];
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Überarbeiten')->form(), ['anweisung' => 'förmlicher']);
+        $nachrichten = $this->asyncNachrichten(AnschreibenUeberarbeiten::class);
+        self::assertCount(1, $nachrichten);
+        $calls = \count($this->anbieter->anfragen);
+
+        // Die zweite Überarbeitung bleibt liegen; danach zeigt die Seite „Rückgängig“ wieder an
+        $uhr = Clock::get();
+        self::assertInstanceOf(MockClock::class, $uhr);
+        $uhr->sleep((Anschreiben::ENTWURF_HOECHSTENS_MINUTEN + 1) * 60);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-rueckgaengig')->selectButton('Rückgängig')->form());
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+
+        // Die späte Message ersetzt den wiederhergestellten Text nicht mehr
+        $this->anbieter->daten = ['anschreiben' => 'Die späte Überarbeitung.'];
+        self::getContainer()->get(AnschreibenUeberarbeitenMessageHandler::class)($nachrichten[0]);
+        self::assertCount($calls, $this->anbieter->anfragen, 'kein Call für die verworfene Überarbeitung');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame($entwurf, $crawler->filter('textarea#anschreiben_text')->text(null, false));
+
+        // Die überarbeitete Fassung ist weiter die vorige und lässt sich zurückholen
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-rueckgaengig')->selectButton('Rückgängig')->form());
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Die überarbeitete Fassung.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
     }
 
     public function testUeberarbeitenUndRueckgaengigFremderTreffer404UndUngueltigesToken403(): void

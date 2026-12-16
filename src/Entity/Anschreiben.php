@@ -198,6 +198,9 @@ class Anschreiben
         }
         [$this->text, $this->vorigeFassung] = [$this->vorigeFassung, $this->text];
         $this->geaendertAm = $am;
+        // Wie beim Speichern von Hand: Eine liegengebliebene Anforderung ist verworfen, eine späte Message ersetzt den
+        // wiederhergestellten Text nicht mehr (Konzept § 4.11)
+        $this->entwurfAngefordertAm = null;
 
         return true;
     }

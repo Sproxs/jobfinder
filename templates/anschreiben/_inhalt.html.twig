@@ -46,9 +46,10 @@
                 {# Überarbeiten im selben Formular, damit der Text im Feld mitkommt, auch ungespeichert (#216) #}
                 <div class="anschreiben-ueberarbeiten-feld">
                     <label for="anschreiben_anweisung">Ändere so: …</label>
-                    <input type="text" name="anweisung" id="anschreiben_anweisung" maxlength="{{ constant('App\\Controller\\AnschreibenController::MAX_ZEICHEN_ANWEISUNG') }}"
-                           placeholder="z. B. kürzer, förmlicher oder betone Projekt X"
-                           {{- anschreiben.sperrgrund ? ' disabled aria-describedby="anschreiben-gesperrt"' }}>
+                    {# Textarea statt einzeiligem Feld: Enter löst dort kein Absenden aus, sonst griffe der erste Knopf („Anschreiben speichern“) und die Anweisung ginge verloren #}
+                    <textarea name="anweisung" id="anschreiben_anweisung" rows="2" maxlength="{{ constant('App\\Controller\\AnschreibenController::MAX_ZEICHEN_ANWEISUNG') }}"
+                              placeholder="z. B. kürzer, förmlicher oder betone Projekt X"
+                              {{- anschreiben.sperrgrund ? ' disabled aria-describedby="anschreiben-gesperrt"' }}></textarea>
                     <div class="aktionen">
                         <button type="submit" class="zweitrangig anschreiben-ueberarbeiten" formaction="{{ path('anschreiben_ueberarbeiten', {id: sichtung.id}) }}"
                                 {{- anschreiben.sperrgrund ? ' disabled aria-describedby="anschreiben-gesperrt"' }}>Überarbeiten</button>
