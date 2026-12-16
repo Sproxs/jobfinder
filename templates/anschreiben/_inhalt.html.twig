@@ -7,7 +7,7 @@
     {% if anschreiben.entwurfLaeuft %}
         <div class="hinweis anschreiben-wird-entworfen" role="status"
              data-controller="nachladen" data-nachladen-url-value="{{ path('anschreiben_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
-            Das Anschreiben wird entworfen … Das dauert meist unter einer Minute.
+            Die KI schreibt am Anschreiben (Entwurf oder Überarbeitung) … Das dauert meist unter einer Minute.
             <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#anschreiben">Seite neu laden</a>
         </div>
     {% elseif anschreiben.entwurfFehler %}
