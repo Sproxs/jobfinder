@@ -9,7 +9,8 @@ namespace App\Service\Mappe;
  * hohe, Querformat für breite Bilder; das Bild füllt die Seite so weit, wie es ohne Verzerren geht, und steht in der
  * Mitte.
  *
- * Die PDF schreibt FPDF (`setasign/fpdf`, ADR 0010). Ein JPG übernimmt FPDF unverändert. Ein PNG geht vorher durch GD
+ * Die PDF schreibt FPDF (`setasign/fpdf`, ADR 0010). Ein JPG übernimmt FPDF unverändert, ebenso ein deckendes PNG ohne
+ * Zeilensprung mit höchstens 8 Bit je Kanal (nach einer Prüfung der Bilddaten). Jedes andere PNG geht vorher durch GD
  * (`ext-gd`), weil FPDF weder Zeilensprung noch 16 Bit je Kanal noch Alphawerte einer Palette kennt: GD liest jedes
  * PNG, das die Dokumentenablage annimmt, und schreibt es ohne Zeilensprung mit 8 Bit je Kanal in RGB neu, bei
  * möglicher Transparenz mit Alphakanal, den FPDF zur Maske (SMask) macht (Antwort des PO vom 15.12.2026, PR #228).
@@ -17,8 +18,10 @@ namespace App\Service\Mappe;
 final class BildAlsPdf
 {
     /**
-     * Mehr Pixel nimmt die Mappe bei einem PNG nicht an: GD hält je Pixel 4 Byte, FPDF trennt danach Farbe und Alpha in
-     * weiteren Kopien. Bei 20 Megapixeln (A4 mit gut 450 dpi) bleibt eine Anfrage deutlich unter `memory_limit` (512M).
+     * Mehr Pixel nimmt die Mappe bei einem PNG nicht an, das GD neu schreiben muss (Zeilensprung, 16 Bit oder
+     * Transparenz): GD hält je Pixel 4 Byte, FPDF trennt danach Farbe und Alpha in weiteren Kopien. Bei 20 Megapixeln
+     * (A4 mit gut 450 dpi) bleibt eine Anfrage deutlich unter `memory_limit` (512M). Ein deckendes PNG, das FPDF direkt
+     * liest, hat keine solche Grenze. Ob diese Grenze bleibt, ist eine offene Frage an den PO (PR #228).
      */
     public const int MAX_PIXEL = 20_000_000;
 
@@ -83,6 +86,11 @@ final class BildAlsPdf
         if (false === $info || \IMAGETYPE_PNG !== $info[2] || $info[0] < 1 || $info[1] < 1) {
             throw new BildNichtLesbar('Das Bild ist kein lesbares PNG.');
         }
+        if (self::kannFpdfDirektLesen($inhalt)) {
+            self::bilddatenPruefen($inhalt, $info[0], $info[1]);
+
+            return [$inhalt, 'PNG', $info[0], $info[1]];
+        }
         if ($info[0] * $info[1] > self::MAX_PIXEL) {
             throw new BildNichtLesbar(\sprintf('Das PNG ist zu groß, um es in die PDF zu übernehmen (über %d Megapixel). Speichere es kleiner oder als JPG.', intdiv(self::MAX_PIXEL, 1_000_000)));
         }
@@ -118,6 +126,85 @@ final class BildAlsPdf
         }
 
         return [$daten, 'PNG', $info[0], $info[1]];
+    }
+
+    /**
+     * Ein deckendes PNG ohne Zeilensprung mit höchstens 8 Bit je Kanal in Graustufen, RGB oder mit Palette übernimmt
+     * FPDF unverändert: Es kopiert die gepackten Bilddaten (IDAT) in die PDF, ohne sie zu entpacken. So braucht auch ein
+     * großer Scan (A4 mit 600 dpi, rund 35 Megapixel) kaum mehr Arbeitsspeicher als die Datei selbst.
+     */
+    private static function kannFpdfDirektLesen(string $inhalt): bool
+    {
+        if (\strlen($inhalt) < 33 || 'IHDR' !== substr($inhalt, 12, 4)) {
+            return false;
+        }
+        $bit = \ord($inhalt[24]);
+        $farbtyp = \ord($inhalt[25]);
+        $gueltig = match ($farbtyp) {
+            0, 3 => \in_array($bit, [1, 2, 4, 8], true),
+            2 => 8 === $bit,
+            default => false,
+        };
+
+        return $gueltig
+            && "\0\0" === substr($inhalt, 26, 2) // Kompression und Filter wie in der Norm
+            && "\0" === $inhalt[28] // ohne Zeilensprung
+            && !self::kannTransparentSein($inhalt);
+    }
+
+    /**
+     * Prüft, ob sich die Bilddaten eines PNG, das FPDF unverändert übernimmt, vollständig entpacken lassen und genau
+     * so viele Bytes ergeben, wie das Bild braucht. Entpackt wird stückweise und ohne das Ergebnis zu behalten, so dass
+     * auch eine Datei, die sich stark entpacken lässt, den Arbeitsspeicher nicht füllt.
+     *
+     * @throws BildNichtLesbar
+     */
+    private static function bilddatenPruefen(string $inhalt, int $breite, int $hoehe): void
+    {
+        $kanaele = 2 === \ord($inhalt[25]) ? 3 : 1;
+        $zeile = intdiv($breite * $kanaele * \ord($inhalt[24]) + 7, 8);
+        $erwartet = $hoehe * (1 + $zeile);
+
+        $kontext = inflate_init(\ZLIB_ENCODING_DEFLATE);
+        if (false === $kontext) {
+            throw new \RuntimeException('zlib lässt sich nicht starten.');
+        }
+        $entpackt = 0;
+        $ende = false;
+        $pos = 8;
+        $laenge = \strlen($inhalt);
+        while ($pos + 8 <= $laenge) {
+            $chunk = unpack('Nlaenge', $inhalt, $pos);
+            \assert(\is_array($chunk) && \is_int($chunk['laenge']));
+            $typ = substr($inhalt, $pos + 4, 4);
+            $daten = $pos + 8;
+            if ($daten + $chunk['laenge'] + 4 > $laenge) {
+                break;
+            }
+            if ('IEND' === $typ) {
+                $ende = true;
+                break;
+            }
+            if ('IDAT' === $typ) {
+                // In Stücken von 8 KB: Mehr als rund das Tausendfache entpackt Deflate aus einem Stück nicht
+                for ($i = 0; $i < $chunk['laenge']; $i += 8192) {
+                    $stueck = substr($inhalt, $daten + $i, min(8192, $chunk['laenge'] - $i));
+                    $ausgabe = @inflate_add($kontext, $stueck, \ZLIB_SYNC_FLUSH);
+                    if (false === $ausgabe) {
+                        throw new BildNichtLesbar('Das PNG ist beschädigt.');
+                    }
+                    $entpackt += \strlen($ausgabe);
+                    if ($entpackt > $erwartet) {
+                        throw new BildNichtLesbar('Das PNG ist beschädigt.');
+                    }
+                }
+            }
+            $pos = $daten + $chunk['laenge'] + 4;
+        }
+
+        if (!$ende || $entpackt !== $erwartet || \ZLIB_STREAM_END !== inflate_get_status($kontext)) {
+            throw new BildNichtLesbar('Das PNG ist beschädigt.');
+        }
     }
 
     /**

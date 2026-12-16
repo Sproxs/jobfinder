@@ -135,10 +135,74 @@ final class BildAlsPdfTest extends TestCase
         }
     }
 
+    public function testGrosserScanInGraustufenWirdEineSeite(): void
+    {
+        // A4 mit 600 dpi in Graustufen (rund 35 Megapixel): FPDF übernimmt die gepackten Daten, GD kommt nicht dran
+        $png = self::png(4961, 7016, 0, 8, \chr(0).str_repeat("\xF0", 4961));
+
+        $pdf = BildAlsPdf::seite($png, 'image/png');
+
+        self::assertStringContainsString('/Width 4961', $pdf);
+        self::assertStringContainsString('/Height 7016', $pdf);
+        self::assertStringContainsString('/ColorSpace /DeviceGray', $pdf);
+        self::assertStringNotContainsString('/SMask', $pdf);
+        [$code, $ausgabe] = self::qpdf(['--check'], $pdf);
+        self::assertSame(0, $code, $ausgabe);
+    }
+
+    public function testGrossesPngInRgbWirdEineSeite(): void
+    {
+        $png = self::png(6000, 4000, 2, 8, \chr(0).str_repeat("\x10\x80\xF0", 6000));
+
+        $pdf = BildAlsPdf::seite($png, 'image/png');
+
+        self::assertStringContainsString('/Width 6000', $pdf);
+        self::assertStringContainsString('/ColorSpace /DeviceRGB', $pdf);
+    }
+
+    public function testDeckendesPngMitBeschaedigtenBilddatenWirdAbgelehnt(): void
+    {
+        $png = self::png(20, 10, 0, 8, \chr(0).str_repeat("\x80", 20));
+        // Ein Byte mitten in den gepackten Daten verfälscht: Die Prüfsumme von zlib stimmt nicht mehr
+        $idat = strpos($png, 'IDAT');
+        self::assertIsInt($idat);
+        $png[$idat + 8] = \chr(\ord($png[$idat + 8]) ^ 0xFF);
+
+        $this->expectException(BildNichtLesbar::class);
+        $this->expectExceptionMessage('Das PNG ist beschädigt.');
+
+        BildAlsPdf::seite($png, 'image/png');
+    }
+
+    public function testDeckendesPngMitZuWenigBilddatenWirdAbgelehnt(): void
+    {
+        // Der Kopf verspricht 11 Zeilen, die Daten reichen für 10
+        $png = self::png(20, 10, 0, 8, \chr(0).str_repeat("\x80", 20));
+        $png = substr_replace($png, pack('N', 11), 20, 4);
+        $png = substr_replace($png, pack('N', crc32(substr($png, 12, 17))), 29, 4);
+
+        $this->expectException(BildNichtLesbar::class);
+        $this->expectExceptionMessage('Das PNG ist beschädigt.');
+
+        BildAlsPdf::seite($png, 'image/png');
+    }
+
+    public function testDeckendesPngDasSichSehrStarkEntpacktWirdAbgelehntOhneEsGanzZuEntpacken(): void
+    {
+        // Der Kopf verspricht 10 × 10 Pixel, die Daten entpacken sich zu 64 MB
+        $png = self::png(10, 10, 0, 8, str_repeat("\0", 1024 * 1024), 64);
+
+        $this->expectException(BildNichtLesbar::class);
+        $this->expectExceptionMessage('Das PNG ist beschädigt.');
+
+        BildAlsPdf::seite($png, 'image/png');
+    }
+
     public function testZuGrossesPngWirdMitHinweisAbgelehnt(): void
     {
-        // Nur der Kopf eines PNG mit 5000 × 5000 Pixeln: mehr als 20 Megapixel, GD kommt gar nicht erst dran
-        $ihdr = 'IHDR'.pack('NN', 5000, 5000)."\x08\x02\x00\x00\x00";
+        // Nur der Kopf eines PNG mit Alphakanal und 5000 × 5000 Pixeln: mehr als 20 Megapixel, und GD müsste es neu
+        // schreiben; GD kommt gar nicht erst dran
+        $ihdr = 'IHDR'.pack('NN', 5000, 5000)."\x08\x06\x00\x00\x00";
         $png = "\x89PNG\r\n\x1A\n".pack('N', 13).$ihdr.pack('N', crc32($ihdr));
 
         $this->expectException(BildNichtLesbar::class);
@@ -159,6 +223,30 @@ final class BildAlsPdfTest extends TestCase
         $this->expectException(BildNichtLesbar::class);
 
         BildAlsPdf::seite("\xFF\xD8\xFFkein JPG", 'image/jpeg');
+    }
+
+    /**
+     * Ein PNG ohne Zeilensprung, dessen Bilddaten aus $zeilen Wiederholungen von $zeile bestehen (Filterbyte am Anfang
+     * jeder Zeile); stückweise gepackt, damit der Test die entpackten Daten nicht ganz im Speicher hält.
+     *
+     * @param int<0, 255> $farbtyp
+     * @param int<0, 255> $bit
+     */
+    private static function png(int $breite, int $hoehe, int $farbtyp, int $bit, string $zeile, ?int $zeilen = null): string
+    {
+        $kontext = deflate_init(\ZLIB_ENCODING_DEFLATE, ['level' => 9]);
+        self::assertNotFalse($kontext);
+        $gepackt = '';
+        for ($y = 0, $n = $zeilen ?? $hoehe; $y < $n; ++$y) {
+            $gepackt .= deflate_add($kontext, $zeile, \ZLIB_NO_FLUSH);
+        }
+        $gepackt .= deflate_add($kontext, '', \ZLIB_FINISH);
+        $chunk = static fn (string $typ, string $daten): string => pack('N', \strlen($daten)).$typ.$daten.pack('N', crc32($typ.$daten));
+
+        return "\x89PNG\r\n\x1A\n"
+            .$chunk('IHDR', pack('NN', $breite, $hoehe).\chr($bit).\chr($farbtyp)."\x00\x00\x00")
+            .$chunk('IDAT', $gepackt)
+            .$chunk('IEND', '');
     }
 
     private static function fixture(string $datei): string

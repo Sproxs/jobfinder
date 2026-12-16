@@ -8,6 +8,7 @@ use App\Entity\DokumentArt;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Service\Dokument\DokumentAbgelehnt;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Mappe\Qpdf;
@@ -129,6 +130,50 @@ final class MappeControllerTest extends WebTestCase
         $this->client->followRedirect();
         self::assertSelectorTextContains('#mappe .hinweis.fehler', 'höchstens 50,0 MB');
         self::assertSame(1, $this->anzahl('dokument'));
+    }
+
+    public function testAnschreibenUeber10MbWirdImFormularAbgelehntUndDasBisherigeBleibt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->anschreibenHochladen($treffer, $this->fixture('anschreiben-1.4.pdf'), 'Anschreiben alt.pdf');
+        $belegt = \strlen($this->fixture('anschreiben-1.4.pdf'));
+
+        $this->anschreibenHochladen($treffer, str_pad("%PDF-1.4\n", Dokumentenablage::MAX_DATEI + 1, 'x'), 'Anschreiben neu.pdf');
+
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#mappe', 303);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('#mappe .hinweis.fehler', 'höchstens 10,0 MB je Datei');
+        self::assertSelectorTextContains('#mappe .hinweis.fehler', \sprintf('%d B von 50,0 MB belegt', $belegt));
+        self::assertSame('Anschreiben alt', trim($crawler->filter('#mappe-anschreiben .dokument-name')->text()));
+        self::assertSame(1, $this->anzahl('dokument'));
+        self::assertSame($belegt, $this->ablage()->belegt($anna));
+    }
+
+    public function testAnschreibenUeber10MbLehntAuchDieAblageSelbstAbUndSpeichertNichts(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->ablage()->anschreibenHochladen($treffer, $this->fixture('anschreiben-1.4.pdf'), 'Anschreiben alt.pdf');
+        $belegt = \strlen($this->fixture('anschreiben-1.4.pdf'));
+
+        try {
+            // Am Formular vorbei: Die Ablage prüft die Grenze je Datei selbst (gleiche Regeln wie #211)
+            $this->ablage()->anschreibenHochladen($treffer, str_pad("%PDF-1.4\n", Dokumentenablage::MAX_DATEI + 1, 'x'), 'Anschreiben neu.pdf');
+            self::fail('Ein Anschreiben über 10 MB darf nicht angenommen werden.');
+        } catch (DokumentAbgelehnt $e) {
+            self::assertStringContainsString('Die Datei ist zu groß', $e->getMessage());
+            self::assertStringContainsString('höchstens 10,0 MB je Datei', $e->getMessage());
+        }
+
+        self::assertSame(1, $this->anzahl('dokument'));
+        self::assertSame($belegt, $this->ablage()->belegt($anna));
+        self::assertSame('Anschreiben alt', $this->ablage()->anschreiben($treffer)?->name);
+
+        // Genau 10 MB gehen noch und ersetzen das bisherige
+        $this->ablage()->anschreibenHochladen($treffer, str_pad("%PDF-1.4\n", Dokumentenablage::MAX_DATEI, 'x'), 'Anschreiben neu.pdf');
+        self::assertSame(1, $this->anzahl('dokument'));
+        self::assertSame(Dokumentenablage::MAX_DATEI, $this->ablage()->belegt($anna));
     }
 
     public function testErsetzenLaesstNurDasNeueAnschreibenUndGibtDenPlatzDesAltenFrei(): void
