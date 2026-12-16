@@ -512,9 +512,9 @@ Anschreiben      (id, sichtung_id (eindeutig), text, modell, prompt_version, ent
 Mappe            (id, sichtung_id, format, dokumente JSON, heruntergeladen_am)
                                               -- ab M7, § 4.11: je Download der Bewerbungsmappe eine
                                               -- Zeile; format: pdf, zip; dokumente: in Mappen-Reihenfolge
-                                              -- je dokument_id (bleibt stehen, wenn das Dokument später
-                                              -- gelöscht wird), art, name und pruefsumme (SHA-256 des
-                                              -- Inhalts, #217); name nur verschlüsselt wie Dokument.name;
+                                              -- je dokument_id (null, wenn später gelöscht), art, name und
+                                              -- pruefsumme (SHA-256 des Inhalts, #217); name nur
+                                              -- verschlüsselt wie Dokument.name;
                                               -- die Datei selbst wird nicht gespeichert
 
 QuellenLauf      (id, quelle, art (regulär/voll-abgleich), abfrage, abfrage_schluessel, gestartet, beendet,

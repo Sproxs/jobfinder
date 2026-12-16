@@ -9,6 +9,7 @@ use App\Entity\DokumentArt;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Repository\DokumentRepository;
+use App\Repository\MappeRepository;
 use App\Service\Backup\Dateigroesse;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -44,6 +45,7 @@ final readonly class Dokumentenablage
 
     public function __construct(
         private DokumentRepository $dokumente,
+        private MappeRepository $mappen,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -136,18 +138,6 @@ final readonly class Dokumentenablage
     }
 
     /**
-     * Welche der IDs noch Dokumente des Jobsuchenden sind.
-     *
-     * @param list<int> $ids
-     *
-     * @return list<int>
-     */
-    public function vorhandeneIds(Jobsuchender $jobsuchender, array $ids): array
-    {
-        return $this->dokumente->vorhandeneIds($jobsuchender, $ids);
-    }
-
-    /**
      * Gemeinsamer Weg für allgemeine Dokumente und das Anschreiben eines Treffers.
      */
     private function speichern(Jobsuchender $jobsuchender, ?Sichtung $sichtung, string $inhalt, string $dateiname, DokumentArt $art, string $titel, bool $standard): int
@@ -196,6 +186,7 @@ final readonly class Dokumentenablage
             }
             foreach ($ersetzt as $zeile) {
                 $this->dokumente->loeschen($jobsuchender, $zeile['id']);
+                $this->mappen->dokumentGeloescht($jobsuchender, $zeile['id']);
             }
             $this->entityManager->persist($dokument);
             $this->entityManager->flush();
@@ -266,13 +257,20 @@ final readonly class Dokumentenablage
     }
 
     /**
-     * Löscht das Dokument, wenn es dem Jobsuchenden gehört.
+     * Löscht das Dokument, wenn es dem Jobsuchenden gehört; in festgehaltenen Mappen wird seine `dokument_id` null.
      *
      * @return bool false, wenn es nicht ihm gehört oder nicht existiert
      */
     public function loeschen(Jobsuchender $jobsuchender, int $id): bool
     {
-        return $this->dokumente->loeschen($jobsuchender, $id);
+        return $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $id): bool {
+            if (!$this->dokumente->loeschen($jobsuchender, $id)) {
+                return false;
+            }
+            $this->mappen->dokumentGeloescht($jobsuchender, $id);
+
+            return true;
+        });
     }
 
     /**

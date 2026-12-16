@@ -295,7 +295,7 @@ final class MappeControllerTest extends WebTestCase
     {
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna);
-        $this->ablage()->anschreibenHochladen($treffer, $this->fixture('anschreiben-1.4.pdf'), 'Anschreiben.pdf');
+        $anschreiben = $this->ablage()->anschreibenHochladen($treffer, $this->fixture('anschreiben-1.4.pdf'), 'Anschreiben.pdf');
         $zeugnis = $this->dokument($anna, 'zeugnis.jpg', DokumentArt::Zeugnis, 'Zeugnis Muster GmbH', true);
 
         $this->mappeHerunterladen($treffer, 'zip');
@@ -329,8 +329,13 @@ final class MappeControllerTest extends WebTestCase
             'Zeugnis Muster GmbH (Zeugnis) '.substr(hash('sha256', $this->fixture('zeugnis.jpg')), 0, 12),
         ], $eintraege);
 
-        // Ein später gelöschtes Dokument bleibt im Eintrag lesbar
+        // Ein später gelöschtes Dokument bleibt im Eintrag lesbar; seine dokument_id wird null (Konzept § 5)
         $this->ablage()->loeschen($anna, $zeugnis);
+        $dokumente = $this->mappenDokumente();
+        self::assertCount(1, $dokumente);
+        self::assertSame([$anschreiben, null], array_column($dokumente[0], 'dokument_id'));
+        self::assertSame(['anschreiben', 'zeugnis'], array_column($dokumente[0], 'art'));
+        self::assertSame(hash('sha256', $this->fixture('zeugnis.jpg')), $dokumente[0][1]['pruefsumme']);
         self::mockTime(new \DateTimeImmutable('2026-12-16 09:00:00'));
         $this->mappeHerunterladen($treffer, 'pdf');
         self::assertResponseIsSuccessful();
@@ -342,6 +347,42 @@ final class MappeControllerTest extends WebTestCase
         $frueher = $crawler->filter('.mappe-frueher li')->eq(1)->text();
         self::assertStringContainsString('Zeugnis Muster GmbH', $frueher);
         self::assertStringContainsString('inzwischen gelöscht', $frueher);
+    }
+
+    public function testLoeschenUndErsetzenDesAnschreibensSetzenDokumentIdInAllenMappenAufNull(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $zeugnis = $this->dokument($anna, 'zeugnis.jpg', DokumentArt::Zeugnis, 'Zeugnis', true);
+        $this->anschreibenHochladen($treffer, $this->fixture('anschreiben-1.4.pdf'), 'Erste Fassung.pdf');
+        $this->mappeHerunterladen($treffer, 'zip');
+        $this->mappeHerunterladen($treffer, 'zip');
+        self::assertCount(2, $this->mappenDokumente());
+
+        // Ein neues Anschreiben ersetzt das alte: in beiden Mappen wird dessen dokument_id null
+        $this->anschreibenHochladen($treffer, $this->fixture('anschreiben-1.4.pdf'), 'Zweite Fassung.pdf');
+        foreach ($this->mappenDokumente() as $dokumente) {
+            self::assertSame([null, $zeugnis], array_column($dokumente, 'dokument_id'));
+        }
+
+        $this->mappeHerunterladen($treffer, 'zip');
+        $neu = $this->db()->fetchOne("SELECT id FROM dokument WHERE art = 'anschreiben'");
+        self::assertIsInt($neu);
+
+        // Löschen über die Detailansicht
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('form.mappe-anschreiben-loeschen')->form());
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#mappe', 303);
+        $mappen = $this->mappenDokumente();
+        self::assertCount(3, $mappen);
+        foreach ($mappen as $dokumente) {
+            self::assertSame([null, $zeugnis], array_column($dokumente, 'dokument_id'));
+        }
+
+        // Die Anzeige leitet „inzwischen gelöscht“ aus dokument_id null ab
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertStringContainsString('inzwischen gelöscht', $crawler->filter('#mappe-zuletzt li')->eq(0)->text());
+        self::assertStringNotContainsString('inzwischen gelöscht', $crawler->filter('#mappe-zuletzt li')->eq(1)->text());
     }
 
     public function testBeschaedigtesPdfErgibtEinenHinweisStattEines500ersUndZipGehtTrotzdem(): void
@@ -636,6 +677,24 @@ final class MappeControllerTest extends WebTestCase
         \assert(is_numeric($anzahl));
 
         return (int) $anzahl;
+    }
+
+    /**
+     * Die Dokumente jeder festgehaltenen Mappe, in der Reihenfolge des Festhaltens.
+     *
+     * @return list<list<array<string, mixed>>>
+     */
+    private function mappenDokumente(): array
+    {
+        $mappen = [];
+        foreach ($this->db()->fetchFirstColumn('SELECT dokumente FROM mappe ORDER BY id') as $json) {
+            self::assertIsString($json);
+            /** @var list<array<string, mixed>> $dokumente */
+            $dokumente = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+            $mappen[] = $dokumente;
+        }
+
+        return $mappen;
     }
 
     private function db(): Connection

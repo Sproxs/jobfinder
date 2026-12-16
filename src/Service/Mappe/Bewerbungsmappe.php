@@ -128,13 +128,6 @@ final readonly class Bewerbungsmappe
     public function festgehaltene(Sichtung $sichtung): array
     {
         $mappen = $this->mappen->vonSichtung($sichtung);
-        $ids = [];
-        foreach ($mappen as $mappe) {
-            foreach ($mappe->getDokumente() as $eintrag) {
-                $ids[] = $eintrag['dokument_id'];
-            }
-        }
-        $vorhanden = $this->ablage->vorhandeneIds($sichtung->getJobsuchender(), array_values(array_unique($ids)));
 
         return array_map(fn (Mappe $mappe): FestgehalteneMappe => new FestgehalteneMappe(
             $mappe->getHeruntergeladenAm(),
@@ -143,7 +136,7 @@ final readonly class Bewerbungsmappe
                 DokumentArt::tryFrom($eintrag['art']) ?? DokumentArt::Sonstiges,
                 $this->entschluesselt($eintrag['name']),
                 $eintrag['pruefsumme'],
-                !\in_array($eintrag['dokument_id'], $vorhanden, true),
+                null === $eintrag['dokument_id'],
             ), $mappe->getDokumente()),
         ), $mappen);
     }

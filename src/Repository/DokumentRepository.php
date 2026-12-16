@@ -95,32 +95,6 @@ class DokumentRepository extends ServiceEntityRepository
     }
 
     /**
-     * Welche der IDs noch Dokumente des Jobsuchenden sind.
-     *
-     * @param list<int> $ids
-     *
-     * @return list<int>
-     */
-    public function vorhandeneIds(Jobsuchender $jobsuchender, array $ids): array
-    {
-        if ([] === $ids) {
-            return [];
-        }
-
-        /** @var list<int> $vorhanden */
-        $vorhanden = $this->createQueryBuilder('d')
-            ->select('d.id')
-            ->where('d.jobsuchender = :jobsuchender')
-            ->andWhere('d.id IN (:ids)')
-            ->setParameter('jobsuchender', $jobsuchender)
-            ->setParameter('ids', $ids)
-            ->getQuery()
-            ->getSingleColumnResult();
-
-        return array_map(intval(...), $vorhanden);
-    }
-
-    /**
      * Ein Dokument des Jobsuchenden ohne Inhalt; null, wenn es nicht ihm gehört oder nicht existiert.
      *
      * @return Zeile|null

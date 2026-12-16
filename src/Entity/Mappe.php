@@ -13,10 +13,10 @@ use Doctrine\ORM\Mapping as ORM;
  * Format und mit welchen Dokumenten in welcher Reihenfolge. Die Datei selbst wird nicht gespeichert.
  *
  * Je Dokument stehen ID, Art, Name (verschlüsselt wie `Dokument.name`) und die SHA-256-Prüfsumme des Inhalts darin,
- * damit der Eintrag lesbar bleibt, wenn das Dokument später gelöscht wird. Mit der Sichtung verschwinden ihre Mappen
+ * damit der Eintrag lesbar bleibt, wenn das Dokument später gelöscht wird; die ID wird dann null (Konzept § 5). Mit der Sichtung verschwinden ihre Mappen
  * (ON DELETE CASCADE).
  *
- * @phpstan-type MappenEintrag array{dokument_id: int, art: string, name: string, pruefsumme: string}
+ * @phpstan-type MappenEintrag array{dokument_id: ?int, art: string, name: string, pruefsumme: string}
  */
 #[ORM\Entity(repositoryClass: MappeRepository::class)]
 #[ORM\Index(name: 'idx_mappe_sichtung', columns: ['sichtung_id'])]
