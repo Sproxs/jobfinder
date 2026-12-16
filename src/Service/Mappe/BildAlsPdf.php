@@ -14,16 +14,26 @@ namespace App\Service\Mappe;
  * (`ext-gd`), weil FPDF weder Zeilensprung noch 16 Bit je Kanal noch Alphawerte einer Palette kennt: GD liest jedes
  * PNG, das die Dokumentenablage annimmt, und schreibt es ohne Zeilensprung mit 8 Bit je Kanal in RGB neu, bei
  * möglicher Transparenz mit Alphakanal, den FPDF zur Maske (SMask) macht (Antwort des PO vom 15.12.2026, PR #228).
+ * Hat so ein PNG mehr als MAX_PIXEL, verkleinert GD es dabei für die Seite (Antwort des PO vom 16.12.2026, PR #228,
+ * Option C); die Datei in der Ablage und im ZIP bleibt unverändert.
  */
 final class BildAlsPdf
 {
     /**
-     * Mehr Pixel nimmt die Mappe bei einem PNG nicht an, das GD neu schreiben muss (Zeilensprung, 16 Bit oder
-     * Transparenz): GD hält je Pixel 4 Byte, FPDF trennt danach Farbe und Alpha in weiteren Kopien. Bei 20 Megapixeln
-     * (A4 mit gut 450 dpi) bleibt eine Anfrage deutlich unter `memory_limit` (512M). Ein deckendes PNG, das FPDF direkt
-     * liest, hat keine solche Grenze. Ob diese Grenze bleibt, ist eine offene Frage an den PO (PR #228).
+     * Mehr Pixel bekommt die Seite bei einem PNG nicht, das GD neu schreiben muss (Zeilensprung, 16 Bit oder
+     * Transparenz): Ein größeres verkleinert GD dabei auf höchstens so viele Pixel, im selben Seitenverhältnis
+     * (Antwort des PO vom 16.12.2026, PR #228, Option C). 20 Megapixel sind A4 mit gut 450 dpi. Ein deckendes PNG, das
+     * FPDF direkt liest, und ein JPG bleiben unverändert, gleich wie viele Pixel sie haben.
      */
     public const int MAX_PIXEL = 20_000_000;
+
+    /**
+     * Mehr Pixel liest GD nicht ein: Es hält je Pixel 4 Byte (ein Bild mit Palette dazu 1 Byte), daneben die verkleinerte
+     * Fassung mit bis zu 80 MB. Bei 50 Megapixeln bleibt das mit den übrigen Dokumenten der Mappe unter `memory_limit`
+     * (512M); darüber endete die Anfrage mit einem Fehler 500 statt mit einem Hinweis. So viele Pixel hat ein PNG unter
+     * 10 MB mit Zeilensprung, 16 Bit oder Transparenz nur, wenn es sich ungewöhnlich stark packen lässt.
+     */
+    public const int MAX_PIXEL_GD = 50_000_000;
 
     /** A4 in Punkt (1/72 Zoll), wie FPDF es rechnet */
     private const float A4_KURZ = 595.28;
@@ -91,29 +101,33 @@ final class BildAlsPdf
 
             return [$inhalt, 'PNG', $info[0], $info[1]];
         }
-        if ($info[0] * $info[1] > self::MAX_PIXEL) {
-            throw new BildNichtLesbar(\sprintf('Das PNG ist zu groß, um es in die PDF zu übernehmen (über %d Megapixel). Speichere es kleiner oder als JPG.', intdiv(self::MAX_PIXEL, 1_000_000)));
+        if ($info[0] * $info[1] > self::MAX_PIXEL_GD) {
+            throw new BildNichtLesbar(\sprintf('Das PNG ist zu groß, um es in die PDF zu übernehmen (über %d Megapixel mit Zeilensprung, 16 Bit oder Transparenz). Speichere es kleiner oder als JPG.', intdiv(self::MAX_PIXEL_GD, 1_000_000)));
         }
+        [$breite, $hoehe] = self::zielgroesse($info[0], $info[1]);
 
         // Ein beschädigtes PNG meldet libpng als Warnung, das Ergebnis ist dann false
         $bild = @imagecreatefromstring($inhalt);
         if (false === $bild) {
             throw new BildNichtLesbar('Das PNG ist beschädigt.');
         }
-        if (!imageistruecolor($bild)) {
-            imagepalettetotruecolor($bild);
-        }
         $transparent = self::kannTransparentSein($inhalt);
         if ($transparent && imagecolortransparent($bild) >= 0) {
             // Eine durchsichtige Farbe (tRNS bei Grau oder RGB) kennt GD nur als Farbschlüssel, den imagepng mit
-            // Alphakanal übergeht. imagecopy lässt Pixel in dieser Farbe aus, auf der durchsichtigen Fläche bleiben
-            // sie durchsichtig.
-            $flaeche = imagecreatetruecolor($info[0], $info[1]);
-            imagealphablending($flaeche, false);
-            imagefill($flaeche, 0, 0, (int) imagecolorallocatealpha($flaeche, 0, 0, 0, 127));
-            imagecopy($flaeche, $bild, 0, 0, 0, 0, $info[0], $info[1]);
+            // Alphakanal übergeht. imagecopyresized lässt Pixel in dieser Farbe aus, auf der durchsichtigen Fläche
+            // bleiben sie durchsichtig; verkleinert wird dabei ohne Mitteln, denn gemittelt fiele der Farbschlüssel weg.
+            $flaeche = self::flaeche($breite, $hoehe);
+            imagecopyresized($flaeche, $bild, 0, 0, 0, 0, $breite, $hoehe, $info[0], $info[1]);
             $bild = $flaeche;
+        } elseif ($breite !== $info[0]) {
+            // Liest auch eine Palette samt Transparenz richtig (gdImageGetTrueColorPixel)
+            $flaeche = self::flaeche($breite, $hoehe);
+            imagecopyresampled($flaeche, $bild, 0, 0, 0, 0, $breite, $hoehe, $info[0], $info[1]);
+            $bild = $flaeche;
+        } elseif (!imageistruecolor($bild)) {
+            imagepalettetotruecolor($bild);
         }
+        unset($flaeche);
         imageinterlace($bild, false);
         imagealphablending($bild, false);
         imagesavealpha($bild, $transparent);
@@ -125,7 +139,41 @@ final class BildAlsPdf
             throw new BildNichtLesbar('Das PNG ist beschädigt.');
         }
 
-        return [$daten, 'PNG', $info[0], $info[1]];
+        return [$daten, 'PNG', $breite, $hoehe];
+    }
+
+    /**
+     * Breite und Höhe der Seite für ein PNG, das GD neu schreibt: unverändert bis MAX_PIXEL, sonst im selben
+     * Seitenverhältnis so verkleinert, dass es höchstens MAX_PIXEL sind.
+     *
+     * @return array{int<1, max>, int<1, max>}
+     */
+    private static function zielgroesse(int $breite, int $hoehe): array
+    {
+        if ($breite * $hoehe <= self::MAX_PIXEL) {
+            return [max(1, $breite), max(1, $hoehe)];
+        }
+        $faktor = sqrt(self::MAX_PIXEL / ($breite * $hoehe));
+
+        return [max(1, (int) floor($breite * $faktor)), max(1, (int) floor($hoehe * $faktor))];
+    }
+
+    /**
+     * Leere, ganz durchsichtige Fläche in Echtfarben, auf die GD ohne Überblenden kopiert.
+     *
+     * @param int<1, max> $breite
+     * @param int<1, max> $hoehe
+     */
+    private static function flaeche(int $breite, int $hoehe): \GdImage
+    {
+        $flaeche = imagecreatetruecolor($breite, $hoehe);
+        if (false === $flaeche) {
+            throw new \RuntimeException('GD legt keine Fläche für ein Bild der Bewerbungsmappe an.');
+        }
+        imagealphablending($flaeche, false);
+        imagefill($flaeche, 0, 0, (int) imagecolorallocatealpha($flaeche, 0, 0, 0, 127));
+
+        return $flaeche;
     }
 
     /**

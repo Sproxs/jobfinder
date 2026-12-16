@@ -198,15 +198,71 @@ final class BildAlsPdfTest extends TestCase
         BildAlsPdf::seite($png, 'image/png');
     }
 
-    public function testZuGrossesPngWirdMitHinweisAbgelehnt(): void
+    public function testGrossesPngMitAlphakanalWirdFuerDieSeiteVerkleinert(): void
     {
-        // Nur der Kopf eines PNG mit Alphakanal und 5000 × 5000 Pixeln: mehr als 20 Megapixel, und GD müsste es neu
-        // schreiben; GD kommt gar nicht erst dran
-        $ihdr = 'IHDR'.pack('NN', 5000, 5000)."\x08\x06\x00\x00\x00";
+        // 6000 × 4000 Pixel mit Alphakanal (24 Megapixel): GD muss es neu schreiben und verkleinert es dabei auf höchstens
+        // 20 Megapixel im selben Seitenverhältnis (Antwort des PO vom 16.12.2026, Option C)
+        $png = self::png(6000, 4000, 6, 8, "\0".str_repeat("\x10\x20\x30\x80", 6000));
+
+        $pdf = BildAlsPdf::seite($png, 'image/png');
+
+        [$code, $ausgabe] = self::qpdf(['--check'], $pdf);
+        self::assertSame(0, $code, $ausgabe);
+        self::assertStringContainsString('/MediaBox [0 0 841.89 595.28]', $pdf);
+        self::assertStringContainsString("/Width 5477\n/Height 3651", $pdf);
+        self::assertLessThanOrEqual(BildAlsPdf::MAX_PIXEL, 5477 * 3651);
+        // Die Transparenz bleibt erhalten
+        $maske = self::maske($pdf);
+        self::assertSame(5477 * 3651, \strlen($maske));
+        self::assertEqualsWithDelta(0x80, \ord($maske[1000]), 2);
+    }
+
+    public function testGrossesPngMitTransparenterFarbeWirdVerkleinertUndBehaeltDieTransparenz(): void
+    {
+        // 6000 × 4000 Pixel in RGB, die linke Hälfte in der durchsichtigen Farbe (tRNS), die rechte deckend
+        $zeile = "\0".str_repeat("\x11\x22\x33", 3000).str_repeat("\xAA\xBB\xCC", 3000);
+        $png = self::png(6000, 4000, 2, 8, $zeile, trns: "\x00\x11\x00\x22\x00\x33");
+
+        $pdf = BildAlsPdf::seite($png, 'image/png');
+
+        [$code, $ausgabe] = self::qpdf(['--check'], $pdf);
+        self::assertSame(0, $code, $ausgabe);
+        self::assertStringContainsString("/Width 5477\n/Height 3651", $pdf);
+        $maske = self::maske($pdf);
+        self::assertSame(5477 * 3651, \strlen($maske));
+        // Erste Zeile: links durchsichtig, rechts deckend
+        self::assertSame("\x00", $maske[10]);
+        self::assertSame("\xFF", $maske[5477 - 10]);
+    }
+
+    public function testPngMitZeilensprungUeberDerGrenzeWirdVerkleinert(): void
+    {
+        // 5000 × 4500 Pixel (22,5 Megapixel), deckend, aber mit Zeilensprung: das liest FPDF nicht, GD schreibt es neu
+        $bild = imagecreatetruecolor(5000, 4500);
+        self::assertNotFalse($bild);
+        imageinterlace($bild, true);
+        ob_start();
+        imagepng($bild, null, 9);
+        $png = (string) ob_get_clean();
+        unset($bild);
+        self::assertSame("\x01", $png[28], 'mit Zeilensprung');
+
+        $pdf = BildAlsPdf::seite($png, 'image/png');
+
+        // 22,5 Megapixel werden 4714 × 4242
+        self::assertStringContainsString("/Width 4714\n/Height 4242", $pdf);
+        self::assertStringNotContainsString('/SMask', $pdf);
+    }
+
+    public function testPngDasSichZuGrossEntpacktWirdMitHinweisAbgelehnt(): void
+    {
+        // Nur der Kopf eines PNG mit Alphakanal und 10000 × 10000 Pixeln: GD müsste es neu schreiben, bräuchte dafür
+        // aber mehr Arbeitsspeicher, als eine Anfrage hat; GD kommt gar nicht erst dran
+        $ihdr = 'IHDR'.pack('NN', 10000, 10000)."\x08\x06\x00\x00\x00";
         $png = "\x89PNG\r\n\x1A\n".pack('N', 13).$ihdr.pack('N', crc32($ihdr));
 
         $this->expectException(BildNichtLesbar::class);
-        $this->expectExceptionMessage('über 20 Megapixel');
+        $this->expectExceptionMessage('zu groß');
 
         BildAlsPdf::seite($png, 'image/png');
     }
@@ -232,7 +288,7 @@ final class BildAlsPdfTest extends TestCase
      * @param int<0, 255> $farbtyp
      * @param int<0, 255> $bit
      */
-    private static function png(int $breite, int $hoehe, int $farbtyp, int $bit, string $zeile, ?int $zeilen = null): string
+    private static function png(int $breite, int $hoehe, int $farbtyp, int $bit, string $zeile, ?int $zeilen = null, ?string $trns = null): string
     {
         $kontext = deflate_init(\ZLIB_ENCODING_DEFLATE, ['level' => 9]);
         self::assertNotFalse($kontext);
@@ -245,6 +301,7 @@ final class BildAlsPdfTest extends TestCase
 
         return "\x89PNG\r\n\x1A\n"
             .$chunk('IHDR', pack('NN', $breite, $hoehe).\chr($bit).\chr($farbtyp)."\x00\x00\x00")
+            .(null === $trns ? '' : $chunk('tRNS', $trns))
             .$chunk('IDAT', $gepackt)
             .$chunk('IEND', '');
     }
