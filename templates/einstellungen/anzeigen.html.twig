@@ -113,8 +113,8 @@
                 <label for="tageslimit_anschreiben_feld">Entwürfe pro Tag</label>
                 <input type="number" id="tageslimit_anschreiben_feld" name="tageslimit_anschreiben" min="0" step="1" inputmode="numeric" value="{{ tageslimit_anschreiben }}" placeholder="{{ standard_tageslimit_anschreiben }} (Standard)">
                 <p class="help-text">
-                    Ganze Zahl ab 0, leer = Standard ({{ standard_tageslimit_anschreiben }}). Gilt für die Anschreiben-Entwürfe eines Kalendertags (ab 00:00 Uhr), getrennt vom Tageslimit oben.
-                    Ist es erreicht, ist der Knopf „Anschreiben entwerfen“ bis Mitternacht aus; nachgeholt wird nichts.
+                    Ganze Zahl ab 0, leer = Standard ({{ standard_tageslimit_anschreiben }}). Gilt für die Entwürfe und Überarbeitungen von Anschreiben eines Kalendertags (ab 00:00 Uhr) zusammen, getrennt vom Tageslimit oben.
+                    Ist es erreicht, sind „Anschreiben entwerfen“ und „Überarbeiten“ bis Mitternacht aus; nachgeholt wird nichts.
                     Anschreiben laufen immer über deinen eigenen API-Key, mit dem Modell <code>{{ konto.modellAnschreiben }}</code>.
                 </p>
             </div>
@@ -222,9 +222,9 @@
             {% if konto.tageslimitErreicht() %}
                 <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
             {% endif %}
-            <p class="limit-anschreiben">Anschreiben: heute {{ konto.callsAnschreibenHeute }} von {{ konto.tageslimitAnschreiben }} Entwürfen (eigenes Tageslimit, nur mit deinem eigenen API-Key, Modell <code>{{ konto.modellAnschreiben }}</code>).</p>
+            <p class="limit-anschreiben">Anschreiben: heute {{ konto.callsAnschreibenHeute }} von {{ konto.tageslimitAnschreiben }} Calls für Entwürfe und Überarbeitungen (eigenes Tageslimit, nur mit deinem eigenen API-Key, Modell <code>{{ konto.modellAnschreiben }}</code>).</p>
             {% if konto.tageslimitAnschreibenErreicht() %}
-                <p class="hinweis fehler">Tageslimit für Anschreiben erreicht: Bis Mitternacht lässt sich kein Anschreiben mehr entwerfen.</p>
+                <p class="hinweis fehler">Tageslimit für Anschreiben erreicht: Bis Mitternacht lässt sich kein Anschreiben mehr entwerfen oder überarbeiten.</p>
             {% endif %}
             {% if konto.llmVerbrauch.zeilen is empty %}
                 <p class="gedaempft">Keine LLM-Calls in den letzten {{ llm_tage }} Tagen.</p>

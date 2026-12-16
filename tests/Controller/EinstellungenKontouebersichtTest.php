@@ -184,7 +184,7 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
 
         // Anschreiben zählen nicht für das Tageslimit des Bewertens
         self::assertSelectorTextContains('#konto-llm .limit', 'Heute 1 von 2 Calls');
-        self::assertSelectorTextContains('#konto-llm .limit-anschreiben', 'Anschreiben: heute 2 von 3 Entwürfen');
+        self::assertSelectorTextContains('#konto-llm .limit-anschreiben', 'Anschreiben: heute 2 von 3 Calls für Entwürfe und Überarbeitungen');
         self::assertSelectorTextContains('#konto-llm .limit-anschreiben', 'claude-sonnet-5-5');
         self::assertSelectorNotExists('#konto-llm .fehler');
         $zweck = $crawler->filter('#konto-llm tbody tr')->each(static fn ($zeile): string => trim($zeile->filter('td')->first()->text()));

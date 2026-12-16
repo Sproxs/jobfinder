@@ -18,6 +18,8 @@ enum LlmZweck: string
     case Probe = 'probe';
     /** Einen Anschreiben-Entwurf zu einem Treffer schreiben (Konzept § 4.11, #215) */
     case Anschreiben = 'anschreiben';
+    /** Ein Anschreiben per Anweisung überarbeiten (Konzept § 4.11, #216) */
+    case Ueberarbeiten = 'ueberarbeiten';
 
     /**
      * Zwecke mit eigenem Tageslimit (LLM_TAGESLIMIT_ANSCHREIBEN), die nur mit dem eigenen API-Key laufen, nie über
@@ -27,7 +29,7 @@ enum LlmZweck: string
      */
     public static function fuerAnschreiben(): array
     {
-        return [self::Anschreiben];
+        return [self::Anschreiben, self::Ueberarbeiten];
     }
 
     public function istFuerAnschreiben(): bool
@@ -42,6 +44,7 @@ enum LlmZweck: string
             self::Vorausfuellen => 'Vorausfüllen',
             self::Probe => 'Testanfrage',
             self::Anschreiben => 'Anschreiben',
+            self::Ueberarbeiten => 'Anschreiben überarbeiten',
         };
     }
 }

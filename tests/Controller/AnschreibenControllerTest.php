@@ -13,7 +13,9 @@ use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Message\AnschreibenEntwerfen;
+use App\Message\AnschreibenUeberarbeiten;
 use App\MessageHandler\AnschreibenEntwerfenMessageHandler;
+use App\MessageHandler\AnschreibenUeberarbeitenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -38,9 +40,10 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 
 /**
- * Anschreiben per KI entwerfen (Konzept § 4.11, #215): Knopf in der Detailansicht, Entwurf im Worker mit
- * `prompts/anschreiben.md` und LLM_MODELL_ANSCHREIBEN, frei bearbeitbar und verschlüsselt gespeichert, „Neu entwerfen“
- * mit Rückfrage, eigenes Tageslimit und nur mit eigenem API-Key. Das LLM ist eine Attrappe, ohne Netz.
+ * Anschreiben per KI entwerfen (Konzept § 4.11, #215) und per Anweisung überarbeiten (#216): Knopf in der
+ * Detailansicht, Entwurf im Worker mit `prompts/anschreiben.md` und LLM_MODELL_ANSCHREIBEN, frei bearbeitbar und
+ * verschlüsselt gespeichert, „Neu entwerfen“ mit Rückfrage, „Ändere so: …“ mit `prompts/anschreiben-ueberarbeiten.md` und „Rückgängig“, eigenes Tageslimit und nur
+ * mit eigenem API-Key. Das LLM ist eine Attrappe, ohne Netz.
  */
 final class AnschreibenControllerTest extends WebTestCase
 {
@@ -151,7 +154,7 @@ final class AnschreibenControllerTest extends WebTestCase
         $crawler = $this->client->followRedirect();
         self::assertSelectorTextContains('.hinweis.erfolg', 'Anschreiben gespeichert.');
         self::assertSame("Mein eigener Text.\nZweite Zeile.", $crawler->filter('textarea#anschreiben_text')->text(null, false));
-        self::assertStringContainsString('entworfen am', $crawler->filter('.anschreiben-stand')->text(), 'der letzte KI-Schritt bleibt vermerkt');
+        self::assertStringContainsString('letzter KI-Schritt', $crawler->filter('.anschreiben-stand')->text(), 'der letzte KI-Schritt bleibt vermerkt');
 
         $roh = $this->textRoh($treffer);
         self::assertStringNotContainsString('eigener Text', $roh);
@@ -168,7 +171,7 @@ final class AnschreibenControllerTest extends WebTestCase
 
         $crawler = $this->client->followRedirect();
         self::assertSame('Von Hand geschrieben.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
-        self::assertStringNotContainsString('entworfen am', $crawler->filter('.anschreiben-stand')->text());
+        self::assertStringNotContainsString('KI-Schritt', $crawler->filter('.anschreiben-stand')->text());
     }
 
     public function testNeuEntwerfenFragtVorherUndErsetztDenBearbeitetenTextErstNachDerRueckfrage(): void
@@ -435,6 +438,345 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertCount(1, $crawler->filter('#anschreiben .anschreiben-ohne-schluessel'));
         self::assertCount(0, $crawler->filter('#anschreiben textarea'));
         self::assertStringContainsString('LLM_KEY_SCHLUESSEL', $crawler->filter('#anschreiben-gesperrt')->text());
+    }
+
+    public function testUeberarbeitenSchicktDenAktuellenTextUndDieAnweisungUndErsetztDenText(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', musteranschreiben: 'Liebe Leute, ich schreibe gern locker.');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler (m/w/d)', 'Wir suchen Symfony-Erfahrung.');
+        $this->ansprechpartnerAnlegen($treffer, 'Petra Personal', 'Teamleitung Recruiting', 'petra.personal@example.org');
+        $this->entwurfSchreiben($treffer);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $feld = $crawler->filter('#anschreiben input#anschreiben_anweisung');
+        self::assertCount(1, $feld, 'Feld „Ändere so: …“ unter dem Anschreiben');
+        self::assertSame('1000', $feld->attr('maxlength'));
+        self::assertStringContainsString('Ändere so:', $crawler->filter('#anschreiben label[for="anschreiben_anweisung"]')->text());
+        self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'), 'ohne vorige Fassung kein „Rückgängig“');
+
+        // Von Hand bearbeitet, aber nicht gespeichert: Der Call bekommt den Text aus dem Feld
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Überarbeiten')->form(), [
+            'text' => "Mein von Hand bearbeiteter Text.\r\nMit freundlichen Grüßen",
+            'anweisung' => '  kürzer und förmlicher, betone Projekt X  ',
+        ]);
+
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        $nachrichten = $this->asyncNachrichten(AnschreibenUeberarbeiten::class);
+        self::assertCount(1, $nachrichten, 'eine Message an den Worker');
+        self::assertSame([], $this->asyncNachrichten(AnschreibenEntwerfen::class));
+        self::assertCount(1, $this->anbieter->anfragen, 'überarbeitet wird erst im Worker');
+        $transport = self::getContainer()->get(Connection::class)->fetchOne('SELECT string_agg(body, \'\') FROM messenger_messages');
+        self::assertIsString($transport);
+        self::assertStringNotContainsString('Projekt X', $transport, 'die Anweisung steht nur verschlüsselt im Transport');
+        self::assertStringNotContainsString('Projekt X', json_encode((array) $nachrichten[0], \JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('von Hand bearbeiteter', $this->textRoh($treffer), 'der Text ist verschlüsselt gespeichert');
+
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('wird überarbeitet', $crawler->filter('.hinweis.erfolg')->text());
+        self::assertCount(1, $crawler->filter('#anschreiben .anschreiben-wird-entworfen'));
+        self::assertSame("Mein von Hand bearbeiteter Text.\nMit freundlichen Grüßen", $crawler->filter('textarea#anschreiben_text')->text(null, false));
+
+        $this->anbieter->daten = ['anschreiben' => 'Kurz und förmlich, mit Projekt X.'];
+        self::getContainer()->get(AnschreibenUeberarbeitenMessageHandler::class)($nachrichten[0]);
+
+        self::assertCount(2, $this->anbieter->anfragen);
+        $anfrage = $this->anbieter->anfragen[1];
+        self::assertSame(LlmZweck::Ueberarbeiten, $anfrage->zweck);
+        self::assertSame('claude-sonnet-5-5', $anfrage->modell, 'gleiches Modell wie der Entwurf');
+        self::assertStringContainsString('überarbeitest', $anfrage->systemprompt, 'eigener Prompt prompts/anschreiben-ueberarbeiten.md');
+        self::assertStringContainsString("<anschreiben>\nMein von Hand bearbeiteter Text.\nMit freundlichen Grüßen\n</anschreiben>", $anfrage->eingabe);
+        self::assertStringContainsString("<anweisung>\nkürzer und förmlicher, betone Projekt X\n</anweisung>", $anfrage->eingabe);
+        self::assertStringContainsString('Erika Musterfrau, PHP seit 2015', $anfrage->eingabe);
+        self::assertStringContainsString('Liebe Leute, ich schreibe gern locker.', $anfrage->eingabe);
+        self::assertStringContainsString('Wir suchen Symfony-Erfahrung.', $anfrage->eingabe);
+        self::assertStringNotContainsString('Petra Personal', $anfrage->eingabe, 'die Ansprechpartner gehen nur beim Entwurf an das LLM');
+        self::assertSame([self::TEST_API_KEY, self::TEST_API_KEY], $this->anbieter->apiKeys);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Kurz und förmlich, mit Projekt X.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        self::assertStringContainsString('letzter KI-Schritt (Entwurf oder Überarbeitung) am 15.12.2026', $crawler->filter('#anschreiben .anschreiben-stand')->text());
+
+        $verbrauch = $this->em()->getRepository(LlmVerbrauch::class)->findBy([], ['id' => 'ASC']);
+        self::assertCount(2, $verbrauch);
+        self::assertSame(LlmZweck::Ueberarbeiten, $verbrauch[1]->getZweck());
+        self::assertSame('claude-sonnet-5-5', $verbrauch[1]->getModell());
+
+        $vorige = self::getContainer()->get(Connection::class)->fetchOne('SELECT vorige_fassung FROM anschreiben WHERE sichtung_id = :id', ['id' => $treffer->getId()]);
+        self::assertIsString($vorige);
+        self::assertStringNotContainsString('von Hand bearbeiteter', $vorige, 'die vorige Fassung steht nur verschlüsselt in der Datenbank');
+    }
+
+    public function testRueckgaengigStelltDieVorigeFassungWiederHer(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->daten = ['anschreiben' => 'Die überarbeitete Fassung.'];
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Die überarbeitete Fassung.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        $rueckgaengig = $crawler->filter('#anschreiben form.anschreiben-rueckgaengig');
+        self::assertCount(1, $rueckgaengig);
+        $this->client->submit($rueckgaengig->selectButton('Rückgängig')->form());
+
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('vorige Fassung', $crawler->filter('.hinweis.erfolg')->text());
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        self::assertCount(2, $this->em()->getRepository(LlmVerbrauch::class)->findAll(), 'Rückgängig macht keinen Call');
+
+        // Die überarbeitete Fassung ist jetzt die vorige; ein zweites „Rückgängig“ holt sie zurück
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-rueckgaengig')->selectButton('Rückgängig')->form());
+        $crawler = $this->client->followRedirect();
+        self::assertSame('Die überarbeitete Fassung.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+
+        // Speichern von Hand behält die vorige Fassung
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Anschreiben speichern')->form(), ['text' => 'Von Hand nachgebessert.']);
+        $crawler = $this->client->followRedirect();
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-rueckgaengig')->selectButton('Rückgängig')->form());
+        $crawler = $this->client->followRedirect();
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false));
+
+        // Neu entwerfen ersetzt den Text ohne vorige Fassung (wie bisher, mit Rückfrage)
+        $this->anbieter->daten = ['anschreiben' => 'Ganz neuer Entwurf.'];
+        $this->entwurfSchreiben($treffer, ersetzen: true);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Ganz neuer Entwurf.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'));
+
+        // Ohne vorige Fassung ändert ein POST nichts
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/rueckgaengig', ['_token' => $this->token($crawler, 'anschreiben-speichern')]);
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        $crawler = $this->client->followRedirect();
+        self::assertSame('Ganz neuer Entwurf.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+    }
+
+    public function testScheitertDasUeberarbeitenBleibenTextUndVorigeFassungUnveraendert(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Serverfehler, 'HTTP 529 overloaded_error');
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+        $this->anbieter->fehler = null;
+        $this->anbieter->daten = ['anschreiben' => ''];
+        $this->ueberarbeitenLassen($treffer, 'förmlicher');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der bisherige Text bleibt');
+        self::assertStringContainsString('unbrauchbar', $crawler->filter('#anschreiben .anschreiben-fehler')->text());
+        self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'), 'keine vorige Fassung');
+        self::assertCount(3, $this->em()->getRepository(LlmVerbrauch::class)->findAll(), 'die gescheiterten Calls zählen');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function ungueltigeAnweisungen(): iterable
+    {
+        yield 'leer' => ['   ', 'Schreib in „Ändere so“'];
+        yield 'zu lang' => [str_repeat('x', 1001), '1.000 Zeichen'];
+    }
+
+    #[DataProvider('ungueltigeAnweisungen')]
+    public function testEineLeereOderZuLangeAnweisungSchicktNichts(string $anweisung, string $meldung): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', [
+            '_token' => $this->token($crawler, 'anschreiben-speichern'),
+            'text' => self::ENTWURF,
+            'anweisung' => $anweisung,
+        ]);
+
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', $meldung);
+        self::assertSame([], $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
+    }
+
+    public function testOhneTextGibtEsNichtsZuUeberarbeiten(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertCount(0, $crawler->filter('#anschreiben input#anschreiben_anweisung'), 'ohne Text kein „Ändere so“');
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', [
+            '_token' => $this->token($crawler, 'anschreiben-speichern'),
+            'text' => '  ',
+            'anweisung' => 'kürzer',
+        ]);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'kein Text');
+        self::assertSame([], $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
+    }
+
+    #[DataProvider('sperren')]
+    public function testUeberarbeitenHatDieselbenSperrenWieDasEntwerfen(string $fall, string $hinweis): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', apiKey: 'ohne-key' !== $fall && 'nur-freigabe' !== $fall, lebenslauf: 'ohne-lebenslauf' === $fall ? '' : 'Erika Musterfrau, PHP seit 2015', zugelassen: 'wartend' !== $fall);
+        if ('nur-freigabe' === $fall) {
+            $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+            $this->apiKeyHinterlegen($admin);
+            $this->kiFreigabeAnlegen($anna, $admin);
+        }
+        if ('ungueltig' === $fall) {
+            $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable('2026-12-14 10:00:00'));
+        }
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        // Ein von Hand geschriebener Text geht immer
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->form(), ['text' => 'Von Hand geschrieben.']);
+        if ('loeschfrist' === $fall) {
+            // Die Anfrage hat den EntityManager geleert; deshalb das Konto neu laden
+            $anna = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? throw new \LogicException();
+            $anna->loeschungBeantragen(new \DateTimeImmutable('2026-12-15 09:00:00'));
+            $this->em()->flush();
+        }
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertResponseIsSuccessful();
+        self::assertNotNull($crawler->filter('#anschreiben input#anschreiben_anweisung')->attr('disabled'));
+        self::assertNotNull($crawler->filter('#anschreiben button.anschreiben-ueberarbeiten')->attr('disabled'));
+        self::assertStringContainsString($hinweis, $crawler->filter('#anschreiben-gesperrt')->text());
+
+        $this->ueberarbeitenAmKnopfVorbei($treffer, $crawler);
+        self::assertSelectorTextContains('.hinweis.fehler', $hinweis);
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testUeberarbeitenZaehltInsTageslimitFuerAnschreiben(): void
+    {
+        $this->llmEinsetzen(tageslimitAnschreiben: 2);
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->daten = ['anschreiben' => 'Die überarbeitete Fassung.'];
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertNotNull($crawler->filter('#anschreiben button.anschreiben-ueberarbeiten')->attr('disabled'));
+        self::assertStringContainsString('Tageslimit für Anschreiben (2 pro Tag) ist heute erreicht', $crawler->filter('#anschreiben-gesperrt')->text());
+        // Rückgängig ist kein Call und geht weiter
+        self::assertCount(1, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig button:not([disabled])'));
+
+        $this->ueberarbeitenAmKnopfVorbei($treffer, $crawler);
+        self::assertSelectorTextContains('.hinweis.fehler', 'Tageslimit für Anschreiben');
+        self::assertCount(2, $this->anbieter->anfragen);
+    }
+
+    public function testWaehrendEinEntwurfOderEineUeberarbeitungLaeuftSindUeberarbeitenUndRueckgaengigAus(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->daten = ['anschreiben' => 'Die überarbeitete Fassung.'];
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $token = $this->token($crawler, 'anschreiben-speichern');
+        $rueckgaengigToken = (string) $crawler->filter('#anschreiben form.anschreiben-rueckgaengig input[name="_token"]')->attr('value');
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Überarbeiten')->form(), ['anweisung' => 'förmlicher']);
+        self::assertCount(1, $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
+
+        $crawler = $this->client->followRedirect();
+        self::assertCount(0, $crawler->filter('#anschreiben button.anschreiben-ueberarbeiten:not([disabled])'));
+        self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'));
+
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', ['_token' => $token, 'text' => 'x', 'anweisung' => 'noch kürzer']);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', Anschreibenverwaltung::ENTWURF_LAEUFT);
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/rueckgaengig', ['_token' => $rueckgaengigToken]);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', Anschreibenverwaltung::ENTWURF_LAEUFT);
+        self::assertCount(1, $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Die überarbeitete Fassung.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+    }
+
+    public function testEineUeberholteUeberarbeitungAendertNichts(): void
+    {
+        // Die Uhr in der Zeitzone von PHP, wie in testEinLiegengebliebenerEntwurfUeberschreibtKeinenSpaeterVonHandGespeichertenText
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Überarbeiten')->form(), ['anweisung' => 'kürzer']);
+        $nachrichten = $this->asyncNachrichten(AnschreibenUeberarbeiten::class);
+        self::assertCount(1, $nachrichten);
+
+        // Der Jobsuchende speichert von Hand, bevor der Worker dran ist: Das verwirft die Überarbeitung
+        $uhr = Clock::get();
+        self::assertInstanceOf(MockClock::class, $uhr);
+        $uhr->sleep((Anschreiben::ENTWURF_HOECHSTENS_MINUTEN + 1) * 60);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Anschreiben speichern')->form(), ['text' => 'Von Hand geschrieben.']);
+
+        self::getContainer()->get(AnschreibenUeberarbeitenMessageHandler::class)($nachrichten[0]);
+        self::assertCount(1, $this->anbieter->anfragen, 'kein Call für die verworfene Überarbeitung');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Von Hand geschrieben.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+    }
+
+    public function testUeberarbeitenUndRueckgaengigFremderTreffer404UndUngueltigesToken403(): void
+    {
+        $this->llmEinsetzen();
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $fremder = $this->trefferAnlegen($bert, 'Fremde Stelle');
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+
+        foreach (['/anschreiben/ueberarbeiten', '/anschreiben/rueckgaengig'] as $pfad) {
+            $this->client->request('POST', '/treffer/'.$fremder->getId().$pfad, ['_token' => 'falsch', 'anweisung' => 'kürzer']);
+            self::assertResponseStatusCodeSame(404, $pfad);
+            $this->client->request('POST', '/treffer/'.$treffer->getId().$pfad, ['_token' => 'falsch', 'anweisung' => 'kürzer', 'text' => 'x']);
+            self::assertResponseStatusCodeSame(403, $pfad);
+        }
+        self::assertSame([], $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
+    }
+
+    /**
+     * Fordert die Überarbeitung über die Seite an (mit dem Text, der im Feld steht) und lässt den Worker sie schreiben.
+     */
+    private function ueberarbeitenLassen(Sichtung $treffer, string $anweisung): void
+    {
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Überarbeiten')->form(), ['anweisung' => $anweisung]);
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        $nachrichten = $this->asyncNachrichten(AnschreibenUeberarbeiten::class);
+        self::assertCount(1, $nachrichten);
+        self::getContainer()->get(AnschreibenUeberarbeitenMessageHandler::class)($nachrichten[0]);
+        self::getContainer()->get(Connection::class)->executeStatement('DELETE FROM messenger_messages');
+        $uhr = Clock::get();
+        self::assertInstanceOf(MockClock::class, $uhr);
+        $uhr->sleep(1);
+    }
+
+    private function ueberarbeitenAmKnopfVorbei(Sichtung $treffer, Crawler $crawler): void
+    {
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', [
+            '_token' => $this->token($crawler, 'anschreiben-speichern'),
+            'text' => $crawler->filter('textarea#anschreiben_text')->text(null, false),
+            'anweisung' => 'kürzer',
+        ]);
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        self::assertSame([], $this->asyncNachrichten(AnschreibenUeberarbeiten::class), 'ein POST am Knopf vorbei schickt nichts an den Worker');
+        $this->client->followRedirect();
     }
 
     private function postAmKnopfVorbei(Sichtung $treffer): void

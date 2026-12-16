@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Service\Anschreiben;
 
 use App\Entity\Anschreiben;
+use App\Entity\Kandidatenprofil;
 use App\Entity\LlmZweck;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
+use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\GuthabenAufgebraucht;
 use App\Service\Llm\Llm;
@@ -29,10 +31,16 @@ use Psr\Log\LoggerInterface;
  * Ein brauchbarer Entwurf ersetzt den Text. Scheitert der Call oder ist die Antwort unbrauchbar, bleibt der bisherige
  * Text unverändert und das Anschreiben nennt den Grund; den Call protokolliert Llm trotzdem (Tageslimit, Verbrauch).
  * Nichts wird wiederholt oder nachgeholt: Der Jobsuchende fordert bei Bedarf neu an.
+ *
+ * Überarbeiten per Anweisung (#216) läuft genauso, mit `prompts/anschreiben-ueberarbeiten.md`, demselben Modell und
+ * Tageslimit, Zweck `ueberarbeiten`, und ohne Ansprechpartner. Eine brauchbare Überarbeitung ersetzt den Text, der
+ * bisherige wird zur vorigen Fassung.
  */
 final readonly class Anschreibenentwurf
 {
     public const string PROMPT = 'anschreiben';
+
+    public const string PROMPT_UEBERARBEITEN = 'anschreiben-ueberarbeiten';
 
     /** Obergrenze für die Antwort; ein Anschreiben hat etwa 250 bis 400 Wörter */
     public const int MAX_TOKENS = 4096;
@@ -69,6 +77,47 @@ final readonly class Anschreibenentwurf
     public function entwerfen(Anschreiben $anschreiben): bool
     {
         $sichtung = $anschreiben->getSichtung();
+
+        return $this->ausfuehren(
+            $anschreiben,
+            self::PROMPT,
+            LlmZweck::Anschreiben,
+            fn (Kandidatenprofil $profil): string => $this->eingabe->fuer($profil, $sichtung->getStelle(), $this->ansprechpartner->liste($sichtung)),
+        );
+    }
+
+    /**
+     * Überarbeitet den aktuellen Text nach der Anweisung des Jobsuchenden (#216).
+     *
+     * @return bool ob die Überarbeitung den Text ersetzt hat
+     */
+    public function ueberarbeiten(Anschreiben $anschreiben, string $anweisung): bool
+    {
+        $verschluesselt = $anschreiben->getText();
+        try {
+            $text = null === $verschluesselt ? '' : $this->verschluesselung->entschluesseln($verschluesselt);
+        } catch (ApiKeyNichtEntschluesselbar) {
+            return $this->gescheitert($anschreiben, 'Das gespeicherte Anschreiben lässt sich nicht entschlüsseln; es gibt nichts zu überarbeiten.');
+        }
+        if ('' === trim($text)) {
+            return $this->gescheitert($anschreiben, Anschreibenverwaltung::OHNE_TEXT);
+        }
+        $stelle = $anschreiben->getSichtung()->getStelle();
+
+        return $this->ausfuehren(
+            $anschreiben,
+            self::PROMPT_UEBERARBEITEN,
+            LlmZweck::Ueberarbeiten,
+            fn (Kandidatenprofil $profil): string => $this->eingabe->fuerUeberarbeitung($profil, $stelle, $text, $anweisung),
+        );
+    }
+
+    /**
+     * @param \Closure(Kandidatenprofil): string $eingabe
+     */
+    private function ausfuehren(Anschreiben $anschreiben, string $promptName, LlmZweck $zweck, \Closure $eingabe): bool
+    {
+        $sichtung = $anschreiben->getSichtung();
         $jobsuchender = $sichtung->getJobsuchender();
         $profil = $this->kandidatenprofile->vonJobsuchendem($jobsuchender);
         if (null === $profil || '' === trim($profil->getLebenslauf())) {
@@ -78,12 +127,12 @@ final readonly class Anschreibenentwurf
             return $this->gescheitert($anschreiben, Anschreibenverwaltung::OHNE_SERVER_SCHLUESSEL);
         }
 
-        $prompt = $this->prompts->laden(self::PROMPT);
+        $prompt = $this->prompts->laden($promptName);
         $anfrage = new LlmAnfrage(
             $prompt->text,
-            $this->eingabe->fuer($profil, $sichtung->getStelle(), $this->ansprechpartner->liste($sichtung)),
+            $eingabe($profil),
             self::SCHEMA,
-            LlmZweck::Anschreiben,
+            $zweck,
             $jobsuchender,
             self::MAX_TOKENS,
             $this->llm->modellAnschreiben(),
@@ -104,7 +153,8 @@ final readonly class Anschreibenentwurf
         $text = \is_string($text) ? Anschreibenverwaltung::normalisiert($text) : '';
         if ('' === $text || mb_strlen($text) > self::MAX_ZEICHEN) {
             // Ohne die Antwort selbst: Sie kann Angaben aus dem Lebenslauf wiedergeben.
-            $this->logger->warning('Anschreiben-Entwurf für Sichtung {sichtung} unbrauchbar: {fehler}', [
+            $this->logger->warning('Anschreiben ({zweck}) für Sichtung {sichtung} unbrauchbar: {fehler}', [
+                'zweck' => $zweck->value,
                 'sichtung' => $sichtung->getId(),
                 'fehler' => '' === $text ? 'kein Text' : 'zu lang',
                 'modell' => $antwort->verbrauch->modell,
@@ -119,7 +169,11 @@ final readonly class Anschreibenentwurf
         } catch (ServerSchluesselFehlt) {
             return $this->gescheitert($anschreiben, Anschreibenverwaltung::OHNE_SERVER_SCHLUESSEL);
         }
-        $anschreiben->entwurfUebernehmen($verschluesselt, $antwort->verbrauch->modell, $prompt->version, $this->uhr->now());
+        if (LlmZweck::Ueberarbeiten === $zweck) {
+            $anschreiben->ueberarbeitungUebernehmen($verschluesselt, $antwort->verbrauch->modell, $prompt->version, $this->uhr->now());
+        } else {
+            $anschreiben->entwurfUebernehmen($verschluesselt, $antwort->verbrauch->modell, $prompt->version, $this->uhr->now());
+        }
         $this->entityManager->flush();
 
         return true;
@@ -142,7 +196,7 @@ final readonly class Anschreibenentwurf
             LlmFehlergrund::NichtEingerichtet => $fehler->getMessage(),
             LlmFehlergrund::Zugang => 'Anthropic hat deinen API-Key abgewiesen. Hinterlege in den Einstellungen einen neuen; der Text ist unverändert.',
             LlmFehlergrund::Netz, LlmFehlergrund::Ratenlimit, LlmFehlergrund::Serverfehler => 'Anthropic war gerade nicht erreichbar oder überlastet; der Text ist unverändert. Versuch es später noch einmal.',
-            default => 'Anthropic hat keinen brauchbaren Entwurf geliefert ('.$fehler->grund->bezeichnung().'); der Text ist unverändert. Versuch es noch einmal.',
+            default => 'Anthropic hat keine brauchbare Antwort geliefert ('.$fehler->grund->bezeichnung().'); der Text ist unverändert. Versuch es noch einmal.',
         };
     }
 }
