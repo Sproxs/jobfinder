@@ -15,6 +15,7 @@ use App\Service\Dokument\Dokumentenablage;
 use App\Service\Dokument\DokumentNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -67,8 +68,42 @@ final readonly class Bewerbungsmappe
      */
     public function erstellen(Sichtung $sichtung, array $dokumentIds, MappeFormat $format): Mappendatei
     {
-        $gewaehlt = [];
+        // Auswählen, Laden und Festhalten in einer Transaktion: Die gewählten Dokumente sind darin gesperrt (FOR SHARE),
+        // ein gleichzeitiges Löschen oder Ersetzen wartet, bis die Mappe festgehalten ist, und setzt dann ihre
+        // dokument_id auf null (Konzept § 5). Über die Verbindung statt wrapInTransaction, weil eine Ausnahme darin
+        // (etwa ein beschädigtes PDF) sonst den EntityManager schlösse.
+        $verbindung = $this->entityManager->getConnection();
+        $verbindung->beginTransaction();
+        try {
+            $datei = $this->erstellenGesperrt($sichtung, $dokumentIds, $format);
+            $verbindung->commit();
+        } catch (\Throwable $e) {
+            $verbindung->rollBack();
+
+            throw $e;
+        }
+
+        return $datei;
+    }
+
+    /**
+     * @param list<int> $dokumentIds
+     *
+     * @throws MappeNichtErstellbar
+     * @throws \OutOfBoundsException
+     */
+    private function erstellenGesperrt(Sichtung $sichtung, array $dokumentIds, MappeFormat $format): Mappendatei
+    {
         $ids = array_values(array_unique($dokumentIds));
+        if ([] !== $ids) {
+            $this->entityManager->getConnection()->executeQuery(
+                'SELECT id FROM dokument WHERE jobsuchender_id = :jobsuchender AND id IN (:ids) FOR SHARE',
+                ['jobsuchender' => $sichtung->getJobsuchender()->getId(), 'ids' => $ids],
+                ['ids' => ArrayParameterType::INTEGER],
+            );
+        }
+
+        $gewaehlt = [];
         foreach ($this->auswahl($sichtung) as $eintrag) {
             if (\in_array($eintrag->dokument->id, $ids, true)) {
                 $gewaehlt[] = $eintrag->dokument;

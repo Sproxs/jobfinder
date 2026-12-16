@@ -482,9 +482,9 @@ final class MappeControllerTest extends WebTestCase
      */
     public static function qpdfStoerungen(): iterable
     {
-        yield 'qpdf fehlt' => ['', 120.0, 'qpdf ist nicht installiert'];
+        yield 'qpdf fehlt' => ['', 45.0, 'qpdf ist nicht installiert'];
         yield 'Zeitüberschreitung' => ['sleep 5', 0.5, 'hat zu lange gebraucht'];
-        yield 'nur das Zusammenfügen scheitert' => ['if [ "$#" -gt 5 ]; then exit 2; fi; exit 0', 120.0, 'qpdf ist gescheitert'];
+        yield 'nur das Zusammenfügen scheitert' => ['if [ "$#" -gt 5 ]; then exit 2; fi; exit 0', 45.0, 'qpdf ist gescheitert'];
     }
 
     #[DataProvider('qpdfStoerungen')]
@@ -635,6 +635,50 @@ final class MappeControllerTest extends WebTestCase
             'format' => $format,
             'dokumente' => $ids,
         ]);
+    }
+
+    public function testWaehrendDesErstellensWartetDasLoeschenEinesGewaehltenDokuments(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->dokument($anna, 'lebenslauf-1.7.pdf', DokumentArt::Lebenslauf, 'Lebenslauf', true);
+        $zeugnis = $this->dokument($anna, 'zeugnis.jpg', DokumentArt::Zeugnis, 'Zeugnis', true);
+
+        // Während qpdf läuft (Dokumente geladen, Mappe noch nicht festgehalten), versucht eine zweite Verbindung, das
+        // Zeugnis zu löschen; sie wartet höchstens 1 s auf die Sperre und schreibt auf, wie es ausging.
+        $parameter = $this->db()->getParams();
+        $text = static fn (mixed $wert): string => \is_scalar($wert) ? (string) $wert : '';
+        $ergebnis = $this->tempDatei('', 'ergebnis.txt');
+        $loeschen = $this->tempDatei(\sprintf(<<<'PHP'
+            <?php
+            $pdo = new PDO(%s, %s, %s, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo->exec("SET lock_timeout = '1s'");
+            try {
+                $anzahl = $pdo->exec('DELETE FROM dokument WHERE id = %d');
+                file_put_contents(%s, 'gelöscht '.$anzahl);
+            } catch (PDOException $e) {
+                file_put_contents(%s, 'gesperrt '.$e->getCode());
+            }
+            PHP,
+            var_export(\sprintf('pgsql:host=%s;port=%s;dbname=%s', $text($parameter['host'] ?? 'localhost'), $text($parameter['port'] ?? 5432), $text($parameter['dbname'] ?? '')), true),
+            var_export($parameter['user'] ?? '', true),
+            var_export($parameter['password'] ?? '', true),
+            $zeugnis,
+            var_export($ergebnis, true),
+            var_export($ergebnis, true),
+        ), 'loeschen.php');
+        $this->client->disableReboot();
+        self::getContainer()->set(Qpdf::class, new Qpdf($this->ersatzprogramm(\sprintf('php %s; exec qpdf "$@"', escapeshellarg($loeschen)))));
+
+        $this->mappeHerunterladen($treffer, 'pdf');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('gesperrt 55P03', file_get_contents($ergebnis), 'Das Löschen muss warten, bis die Mappe festgehalten ist.');
+        self::assertSame([[$zeugnis]], array_map(static fn (array $dokumente): array => array_values(array_filter(array_column($dokumente, 'dokument_id'), static fn (mixed $id): bool => $id === $zeugnis)), $this->mappenDokumente()));
+
+        // Danach geht das Löschen, und die festgehaltene Mappe verweist nicht mehr auf das Zeugnis (Konzept § 5)
+        self::assertTrue($this->ablage()->loeschen($anna, $zeugnis));
+        self::assertSame([null], array_slice(array_column($this->mappenDokumente()[0], 'dokument_id'), 1));
     }
 
     /**

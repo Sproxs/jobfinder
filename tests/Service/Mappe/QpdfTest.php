@@ -68,6 +68,29 @@ final class QpdfTest extends TestCase
         (new Qpdf(self::ersatzprogramm('sleep 5'), 0.5))->zusammenfuegen([self::fixture('anschreiben-1.4.pdf')]);
     }
 
+    public function testZeitgrenzeGiltFuerAlleAufrufeZusammenAuchDieEinzelpruefungen(): void
+    {
+        // Zusammenfügen scheitert sofort, jede Einzelprüfung braucht 1 s: Bei drei PDFs wären das 3 s, die Grenze von
+        // 1,5 s gilt aber für alle Aufrufe zusammen (unter dem Timeout von nginx, Konzept § 4.11)
+        $programm = self::ersatzprogramm('if [ "$#" -gt 5 ]; then exit 2; fi; sleep 1; exit 0');
+        $start = hrtime(true);
+
+        try {
+            (new Qpdf($programm, 1.5))->zusammenfuegen([self::fixture('anschreiben-1.4.pdf'), self::fixture('lebenslauf-1.7.pdf'), self::fixture('anschreiben-1.4.pdf')]);
+            self::fail('Erwartet: QpdfGescheitert');
+        } catch (QpdfGescheitert $e) {
+            self::assertStringContainsString('zu lange gebraucht', $e->grund);
+        }
+        self::assertLessThan(2.5, (hrtime(true) - $start) / 1e9);
+    }
+
+    public function testStandardZeitgrenzeLiegtUnterDemTimeoutVonNginx(): void
+    {
+        // nginx wartet ohne fastcgi_read_timeout 60 s auf PHP (docker/nginx/default.conf setzt keinen eigenen Wert)
+        self::assertStringNotContainsString('fastcgi_read_timeout', (string) file_get_contents(__DIR__.'/../../../docker/nginx/default.conf'));
+        self::assertLessThanOrEqual(45.0, Qpdf::ZEITGRENZE_SEKUNDEN);
+    }
+
     public function testScheitertNurDasZusammenfuegenWirdDasZuQpdfGescheitert(): void
     {
         // Mehr als eine Eingabe (--empty --pages a b -- ziel, 6 Argumente): Fehler; jede einzeln (5): in Ordnung
