@@ -9,14 +9,20 @@ namespace App\Service\Mappe;
  * hohe, Querformat für breite Bilder; das Bild füllt die Seite so weit, wie es ohne Verzerren geht, und steht in der
  * Mitte.
  *
- * Ohne Bibliothek: Ein JPG kommt unverändert in die PDF (DCTDecode), ein PNG ohne Zeilensprung und ohne Alpha mit
- * seinen komprimierten Daten samt PNG-Prädiktor (FlateDecode), eine durchsichtige Farbe als Farbmaske. Ein PNG mit
- * Zeilensprung (Adam7), Alphakanal oder Alphawerten in der Palette (tRNS) entpackt PngBild; Alpha wird zur Maske
- * (SMask). So wird jedes PNG, das die Dokumentenablage annimmt, eine Seite (bis 128 MB entpackt).
+ * Die PDF schreibt FPDF (`setasign/fpdf`, ADR 0010). Ein JPG übernimmt FPDF unverändert. Ein PNG geht vorher durch GD
+ * (`ext-gd`), weil FPDF weder Zeilensprung noch 16 Bit je Kanal noch Alphawerte einer Palette kennt: GD liest jedes
+ * PNG, das die Dokumentenablage annimmt, und schreibt es ohne Zeilensprung mit 8 Bit je Kanal in RGB neu, bei
+ * möglicher Transparenz mit Alphakanal, den FPDF zur Maske (SMask) macht (Antwort des PO vom 15.12.2026, PR #228).
  */
 final class BildAlsPdf
 {
-    /** A4 in Punkt (1/72 Zoll): 210 × 297 mm */
+    /**
+     * Mehr Pixel nimmt die Mappe bei einem PNG nicht an: GD hält je Pixel 4 Byte, FPDF trennt danach Farbe und Alpha in
+     * weiteren Kopien. Bei 20 Megapixeln (A4 mit gut 450 dpi) bleibt eine Anfrage deutlich unter `memory_limit` (512M).
+     */
+    public const int MAX_PIXEL = 20_000_000;
+
+    /** A4 in Punkt (1/72 Zoll), wie FPDF es rechnet */
     private const float A4_KURZ = 595.28;
 
     private const float A4_LANG = 841.89;
@@ -28,17 +34,29 @@ final class BildAlsPdf
      */
     public static function seite(string $inhalt, string $mimeTyp): string
     {
-        $bild = match ($mimeTyp) {
+        [$daten, $typ, $breite, $hoehe] = match ($mimeTyp) {
             'image/jpeg' => self::jpg($inhalt),
             'image/png' => self::png($inhalt),
             default => throw new \InvalidArgumentException('Kein Bildtyp der Dokumentenablage: '.$mimeTyp),
         };
 
-        return self::pdf($bild);
+        // FPDF liest Bilder nur aus Dateien
+        $pfad = tempnam(sys_get_temp_dir(), 'mappe-bild-');
+        if (false === $pfad) {
+            throw new \RuntimeException('Keine temporäre Datei für ein Bild der Bewerbungsmappe.');
+        }
+        try {
+            file_put_contents($pfad, $daten);
+            unset($daten);
+
+            return self::pdf($pfad, $typ, $breite, $hoehe);
+        } finally {
+            @unlink($pfad);
+        }
     }
 
     /**
-     * @return array{breite: int, hoehe: int, woerterbuch: string, daten: string, maske: ?array{woerterbuch: string, daten: string}}
+     * @return array{string, string, int, int} Daten, Bildtyp für FPDF, Breite, Höhe
      */
     private static function jpg(string $inhalt): array
     {
@@ -46,186 +64,103 @@ final class BildAlsPdf
         if (false === $info || \IMAGETYPE_JPEG !== $info[2] || $info[0] < 1 || $info[1] < 1) {
             throw new BildNichtLesbar('Das Bild ist kein lesbares JPG.');
         }
-        $kanaele = $info['channels'] ?? 3;
-        [$farbraum, $decode] = match ($kanaele) {
-            1 => ['/DeviceGray', ''],
-            3 => ['/DeviceRGB', ''],
-            // Wie üblich (Adobe): CMYK-JPGs sind invertiert gespeichert
-            4 => ['/DeviceCMYK', ' /Decode [1 0 1 0 1 0 1 0]'],
-            default => throw new BildNichtLesbar('Das JPG hat eine unbekannte Zahl von Farbkanälen.'),
-        };
+        if (!\in_array($info['channels'] ?? 3, [1, 3, 4], true)) {
+            throw new BildNichtLesbar('Das JPG hat eine unbekannte Zahl von Farbkanälen.');
+        }
 
-        return [
-            'breite' => $info[0],
-            'hoehe' => $info[1],
-            'woerterbuch' => \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent 8%s /Filter /DCTDecode', $info[0], $info[1], $farbraum, $decode),
-            'daten' => $inhalt,
-            'maske' => null,
-        ];
+        return [$inhalt, 'JPG', $info[0], $info[1]];
     }
 
     /**
-     * Ohne Zeilensprung und ohne Alpha (Kanal oder Palette mit tRNS) kommen die komprimierten Daten samt PNG-Prädiktor
-     * unverändert in die PDF; eine durchsichtige Farbe (tRNS bei Grau oder RGB) wird zur Farbmaske (/Mask). Sonst
-     * entpackt PngBild die Pixel; ein Alphakanal oder die Alphawerte einer Palette werden zur Maske (SMask).
+     * Schreibt das PNG mit GD neu: ohne Zeilensprung, 8 Bit je Kanal in RGB, mit Alphakanal nur, wenn das Bild
+     * Transparenz haben kann (Alphakanal oder tRNS); sonst ohne, damit keine überflüssige Maske entsteht.
      *
-     * @return array{breite: int, hoehe: int, woerterbuch: string, daten: string, maske: ?array{woerterbuch: string, daten: string}}
+     * @return array{string, string, int, int} Daten, Bildtyp für FPDF, Breite, Höhe
      */
     private static function png(string $inhalt): array
     {
-        $png = PngBild::lesen($inhalt);
-        $farbraum = match ($png->farbtyp) {
-            0, 4 => '/DeviceGray',
-            2, 6 => '/DeviceRGB',
-            default => \sprintf('[/Indexed /DeviceRGB %d <%s>]', intdiv(\strlen($png->palette), 3) - 1, bin2hex($png->palette)),
-        };
-        $bild = ['breite' => $png->breite, 'hoehe' => $png->hoehe];
-        $alphakanal = \in_array($png->farbtyp, [4, 6], true);
-        $palettenAlpha = 3 === $png->farbtyp && null !== $png->transparenz;
-
-        if (!$png->zeilensprung && !$alphakanal && !$palettenAlpha) {
-            return $bild + [
-                'woerterbuch' => \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d%s /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent %d /Columns %d >>', $png->breite, $png->hoehe, $farbraum, $png->tiefe, self::farbmaske($png, $png->tiefe), $png->kanaele(), $png->tiefe, $png->breite),
-                'daten' => $png->idat,
-                'maske' => null,
-            ];
+        $info = @getimagesizefromstring($inhalt);
+        if (false === $info || \IMAGETYPE_PNG !== $info[2] || $info[0] < 1 || $info[1] < 1) {
+            throw new BildNichtLesbar('Das Bild ist kein lesbares PNG.');
+        }
+        if ($info[0] * $info[1] > self::MAX_PIXEL) {
+            throw new BildNichtLesbar(\sprintf('Das PNG ist zu groß, um es in die PDF zu übernehmen (über %d Megapixel). Speichere es kleiner oder als JPG.', intdiv(self::MAX_PIXEL, 1_000_000)));
         }
 
-        $pixel = $png->pixel();
-        $tiefe = $png->pixeltiefe();
-        $basis = \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d', $png->breite, $png->hoehe, $farbraum, $tiefe);
-        $maskenWoerterbuch = \sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent %%d /Filter /FlateDecode', $png->breite, $png->hoehe);
-
-        if ($alphakanal) {
-            [$farbe, $maske] = self::alphaTrennen($pixel, $png->breite, $png->hoehe, $png->kanaele() - 1, intdiv($tiefe, 8));
-
-            return $bild + [
-                'woerterbuch' => $basis.' /Filter /FlateDecode',
-                'daten' => self::komprimiert($farbe),
-                'maske' => ['woerterbuch' => \sprintf($maskenWoerterbuch, $tiefe), 'daten' => self::komprimiert($maske)],
-            ];
+        // Ein beschädigtes PNG meldet libpng als Warnung, das Ergebnis ist dann false
+        $bild = @imagecreatefromstring($inhalt);
+        if (false === $bild) {
+            throw new BildNichtLesbar('Das PNG ist beschädigt.');
+        }
+        if (!imageistruecolor($bild)) {
+            imagepalettetotruecolor($bild);
+        }
+        $transparent = self::kannTransparentSein($inhalt);
+        if ($transparent && imagecolortransparent($bild) >= 0) {
+            // Eine durchsichtige Farbe (tRNS bei Grau oder RGB) kennt GD nur als Farbschlüssel, den imagepng mit
+            // Alphakanal übergeht. imagecopy lässt Pixel in dieser Farbe aus, auf der durchsichtigen Fläche bleiben
+            // sie durchsichtig.
+            $flaeche = imagecreatetruecolor($info[0], $info[1]);
+            imagealphablending($flaeche, false);
+            imagefill($flaeche, 0, 0, (int) imagecolorallocatealpha($flaeche, 0, 0, 0, 127));
+            imagecopy($flaeche, $bild, 0, 0, 0, 0, $info[0], $info[1]);
+            $bild = $flaeche;
+        }
+        imageinterlace($bild, false);
+        imagealphablending($bild, false);
+        imagesavealpha($bild, $transparent);
+        ob_start();
+        $geschrieben = imagepng($bild);
+        $daten = (string) ob_get_clean();
+        unset($bild);
+        if (!$geschrieben || '' === $daten) {
+            throw new BildNichtLesbar('Das PNG ist beschädigt.');
         }
 
-        if (3 === $png->farbtyp && null !== $png->transparenz) {
-            // Alphawert je Palettenindex; Einträge ohne Wert in tRNS sind deckend
-            $alpha = [];
-            for ($index = 0; $index < 256; ++$index) {
-                $alpha[\chr($index)] = $index < \strlen($png->transparenz) ? $png->transparenz[$index] : "\xFF";
-            }
-
-            return $bild + [
-                'woerterbuch' => $basis.' /Filter /FlateDecode',
-                'daten' => self::komprimiert($pixel),
-                'maske' => ['woerterbuch' => \sprintf($maskenWoerterbuch, 8), 'daten' => self::komprimiert(strtr($pixel, $alpha))],
-            ];
-        }
-
-        return $bild + [
-            'woerterbuch' => $basis.self::farbmaske($png, $tiefe).' /Filter /FlateDecode',
-            'daten' => self::komprimiert($pixel),
-            'maske' => null,
-        ];
+        return [$daten, 'PNG', $info[0], $info[1]];
     }
 
     /**
-     * Die durchsichtige Farbe eines PNG in Grau oder RGB als Farbmaske (/Mask [min max …]) für Abtastwerte mit der
-     * gegebenen Tiefe; leer ohne.
+     * Farbtyp mit Alphakanal (4 oder 6, Byte 25 im IHDR) oder ein Chunk tRNS vor den Bilddaten.
      */
-    private static function farbmaske(PngBild $png, int $tiefe): string
+    private static function kannTransparentSein(string $inhalt): bool
     {
-        if (null === $png->transparenz || !\in_array($png->farbtyp, [0, 2], true)) {
-            return '';
+        if (\in_array(\ord($inhalt[25] ?? "\0"), [4, 6], true)) {
+            return true;
         }
-        $grenzen = [];
-        foreach (str_split($png->transparenz, 2) as $paar) {
-            $wert = ((\ord($paar[0]) << 8) | \ord($paar[1])) & ((1 << $png->tiefe) - 1);
-            // Grau unter 8 Bit liefert PngBild auf 0–255 gestreckt, die Farbmaske muss mit
-            if ($tiefe > $png->tiefe) {
-                $wert *= intdiv(255, (1 << $png->tiefe) - 1);
-            }
-            $grenzen[] = $wert.' '.$wert;
-        }
+        $trns = strpos($inhalt, 'tRNS');
+        $idat = strpos($inhalt, 'IDAT');
 
-        return ' /Mask ['.implode(' ', $grenzen).']';
+        return false !== $trns && (false === $idat || $trns < $idat);
     }
 
-    /**
-     * Teilt entpackte Pixel mit Alphakanal in Farbe und Maske.
-     *
-     * @param int $farbkanaele  1 (Grau) oder 3 (RGB), ohne Alpha
-     * @param int $bytesJeKanal 1 (8 Bit) oder 2 (16 Bit)
-     *
-     * @return array{string, string} Farbe und Maske, unkomprimiert
-     */
-    private static function alphaTrennen(string $pixel, int $breite, int $hoehe, int $farbkanaele, int $bytesJeKanal): array
+    private static function pdf(string $pfad, string $typ, int $breite, int $hoehe): string
     {
-        $farbBytes = $farbkanaele * $bytesJeKanal;
-        $zeile = $breite * ($farbBytes + $bytesJeKanal);
-        $farbe = '';
-        $maske = '';
-        for ($y = 0; $y < $hoehe; ++$y) {
-            $aktuell = substr($pixel, $y * $zeile, $zeile);
-            // Je Pixel erst die Farb-, dann die Alpha-Bytes
-            $farbe .= (string) preg_replace('/(.{'.$farbBytes.'}).{'.$bytesJeKanal.'}/s', '$1', $aktuell);
-            $maske .= (string) preg_replace('/.{'.$farbBytes.'}(.{'.$bytesJeKanal.'})/s', '$1', $aktuell);
-        }
-
-        return [$farbe, $maske];
-    }
-
-    private static function komprimiert(string $daten): string
-    {
-        return (string) gzcompress($daten);
-    }
-
-    /**
-     * Schreibt die PDF: Katalog, Seitenbaum, eine Seite, Inhalt, Bild und gegebenenfalls Maske.
-     *
-     * @param array{breite: int, hoehe: int, woerterbuch: string, daten: string, maske: ?array{woerterbuch: string, daten: string}} $bild
-     */
-    private static function pdf(array $bild): string
-    {
-        $quer = $bild['breite'] > $bild['hoehe'];
+        $quer = $breite > $hoehe;
         $seiteBreite = $quer ? self::A4_LANG : self::A4_KURZ;
         $seiteHoehe = $quer ? self::A4_KURZ : self::A4_LANG;
-        $faktor = min($seiteBreite / $bild['breite'], $seiteHoehe / $bild['hoehe']);
-        $breite = round($bild['breite'] * $faktor, 2);
-        $hoehe = round($bild['hoehe'] * $faktor, 2);
-        $x = max(0.0, round(($seiteBreite - $breite) / 2, 2));
-        $y = max(0.0, round(($seiteHoehe - $hoehe) / 2, 2));
+        $faktor = min($seiteBreite / $breite, $seiteHoehe / $hoehe);
+        $w = $breite * $faktor;
+        $h = $hoehe * $faktor;
 
-        $inhalt = \sprintf('q %.2F 0 0 %.2F %.2F %.2F cm /Bild Do Q', $breite, $hoehe, $x, $y);
-        $bildWoerterbuch = $bild['woerterbuch'].(null === $bild['maske'] ? '' : ' /SMask 6 0 R');
+        try {
+            $pdf = new \FPDF($quer ? 'L' : 'P', 'pt', 'A4');
+            // Unkomprimiert bleibt nur der Inhalt der Seite (eine Zeile); die Bilddaten sind es ohnehin
+            $pdf->SetCompression(false);
+            $pdf->SetAutoPageBreak(false);
+            $pdf->SetMargins(0, 0);
+            $pdf->AddPage();
+            $pdf->Image($pfad, max(0.0, ($seiteBreite - $w) / 2), max(0.0, ($seiteHoehe - $h) / 2), $w, $h, $typ);
 
-        $objekte = [
-            1 => '<< /Type /Catalog /Pages 2 0 R >>',
-            2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            3 => \sprintf('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2F %.2F] /Resources << /XObject << /Bild 5 0 R >> >> /Contents 4 0 R >>', $seiteBreite, $seiteHoehe),
-            4 => self::stream('', $inhalt),
-            5 => self::stream($bildWoerterbuch, $bild['daten']),
-        ];
-        if (null !== $bild['maske']) {
-            $objekte[6] = self::stream($bild['maske']['woerterbuch'], $bild['maske']['daten']);
+            $ausgabe = $pdf->Output('S');
+        } catch (\Exception $e) {
+            // FPDF meldet jeden Fehler als \Exception („FPDF error: …“), etwa bei einem unvollständigen JPG
+            throw new BildNichtLesbar('JPG' === $typ ? 'Das Bild ist kein lesbares JPG.' : 'Das PNG ist beschädigt.', previous: $e);
+        }
+        if (!\is_string($ausgabe)) {
+            throw new \LogicException('FPDF liefert mit Output(\'S\') keinen Text.');
         }
 
-        $pdf = "%PDF-1.5\n%\xE2\xE3\xCF\xD3\n";
-        $versaetze = [];
-        foreach ($objekte as $nummer => $objekt) {
-            $versaetze[$nummer] = \strlen($pdf);
-            $pdf .= $nummer." 0 obj\n".$objekt."\nendobj\n";
-        }
-        $xref = \strlen($pdf);
-        $pdf .= 'xref'."\n".'0 '.(\count($objekte) + 1)."\n".'0000000000 65535 f '."\n";
-        foreach ($versaetze as $versatz) {
-            $pdf .= \sprintf("%010d 00000 n \n", $versatz);
-        }
-        $pdf .= \sprintf("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", \count($objekte) + 1, $xref);
-
-        return $pdf;
-    }
-
-    private static function stream(string $woerterbuch, string $daten): string
-    {
-        return \sprintf("<< %s%s/Length %d >>\nstream\n", $woerterbuch, '' === $woerterbuch ? '' : ' ', \strlen($daten)).$daten."\nendstream";
+        return $ausgabe;
     }
 }

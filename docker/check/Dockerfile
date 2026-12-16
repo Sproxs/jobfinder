@@ -35,9 +35,9 @@ RUN --mount=type=secret,id=ca,mode=0444 \
     && apt-get $apt_ca update \
     && apt-get $apt_ca install -y --no-install-recommends \
         git unzip qpdf \
-        libicu-dev libpq-dev libzip-dev \
+        libicu-dev libpng-dev libpq-dev libzip-dev \
         libreadline8t64 liblz4-1 libzstd1 \
-    && docker-php-ext-install -j"$(nproc)" intl pcntl pdo_pgsql zip \
+    && docker-php-ext-install -j"$(nproc)" gd intl pcntl pdo_pgsql zip \
     && rm -rf /var/lib/apt/lists/* \
     && ldconfig \
     && qpdf --version \

@@ -24,6 +24,7 @@ FROM php:8.5-fpm-trixie AS base
 # übernimmt beim ersten Start den Besitzer www-data.
 #
 # qpdf fügt die PDFs der Bewerbungsmappe zusammen (#217, Konzept § 4.11, vom PO am 15.12.2026 freigegeben).
+# gd (nur mit PNG) braucht setasign/fpdf; die Mappe schreibt damit PNGs vor FPDF neu (#217, ADR 0010, PO am 15.12.2026).
 #
 # Die -dev-Pakete braucht nur das Kompilieren der Erweiterungen. Sie fliegen in derselben Schicht
 # wieder raus, nur die Laufzeit-Bibliotheken der Erweiterungen bleiben (ermittelt mit ldd wie im
@@ -45,8 +46,8 @@ RUN set -eux; \
         nginx unzip qpdf \
         postgresql-client-${POSTGRES_CLIENT_VERSION}; \
     savedAptMark="$(apt-mark showmanual)"; \
-    apt-get install -y --no-install-recommends libicu-dev libpq-dev libzip-dev; \
-    docker-php-ext-install -j"$(nproc)" intl pcntl pdo_pgsql zip; \
+    apt-get install -y --no-install-recommends libicu-dev libpng-dev libpq-dev libzip-dev; \
+    docker-php-ext-install -j"$(nproc)" gd intl pcntl pdo_pgsql zip; \
     apt-mark auto '.*' > /dev/null; \
     apt-mark manual $savedAptMark > /dev/null; \
     install -d /usr/local/etc/jobfinder; \
@@ -61,7 +62,7 @@ RUN set -eux; \
     xargs -r apt-mark manual < /usr/local/etc/jobfinder/laufzeit-pakete; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
     rm -rf /var/lib/apt/lists/*; \
-    php -m | grep -qx intl; php -m | grep -qx pdo_pgsql; php -m | grep -qx zip; php -m | grep -qx pcntl; \
+    php -m | grep -qx gd; php -m | grep -qx intl; php -m | grep -qx pdo_pgsql; php -m | grep -qx zip; php -m | grep -qx pcntl; \
     pg_dump --version; pg_restore --version; psql --version; qpdf --version; \
     # Für die Stufe prod, die PHP von hier kopiert: der PostgreSQL-Client als Paket und die Liste
     # der geladenen Module zum Vergleich

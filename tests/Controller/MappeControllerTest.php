@@ -256,10 +256,11 @@ final class MappeControllerTest extends WebTestCase
         self::assertCount(4, $seiten);
         self::assertStringContainsString('Anschreiben PDF 1.4', $seiten[0]);
         self::assertStringContainsString('Lebenslauf PDF 1.7', $seiten[1]);
-        // Bilder: je eine Seite in A4, das JPG (quer) im Querformat, das PNG (hoch) im Hochformat
-        self::assertMatchesRegularExpression('~/MediaBox \[\s*0\s+0\s+841\.89\s+595\.28\s*\]~', $seiten[2]);
+        // Bilder: je eine Seite in A4, das JPG (quer) im Querformat, das PNG (hoch) im Hochformat. FPDF legt die
+        // MediaBox in den Seitenbaum, qpdf schreibt sie beim Zusammenfügen als eigenes Objekt an die Seite.
+        self::assertMatchesRegularExpression('~\[\s*0\s+0\s+841\.89\s+595\.28\s*\]~', $seiten[2]);
         self::assertStringContainsString('/DCTDecode', $seiten[2]);
-        self::assertMatchesRegularExpression('~/MediaBox \[\s*0\s+0\s+595\.28\s+841\.89\s*\]~', $seiten[3]);
+        self::assertMatchesRegularExpression('~\[\s*0\s+0\s+595\.28\s+841\.89\s*\]~', $seiten[3]);
     }
 
     public function testAlsZipHerunterladenMitSprechendenNamenUndUnveraendertenDateien(): void
@@ -358,7 +359,7 @@ final class MappeControllerTest extends WebTestCase
         $this->client->followRedirect();
         $hinweis = $this->client->getCrawler()->filter('#mappe .hinweis.fehler')->text();
         self::assertStringContainsString('„Kaputtes Zeugnis“ ist beschädigt oder mit einem Passwort geschützt.', $hinweis);
-        self::assertStringContainsString('„Kaputtes Bild“: Das PNG ist unvollständig.', $hinweis);
+        self::assertStringContainsString('„Kaputtes Bild“: Das PNG ist beschädigt.', $hinweis);
         self::assertStringContainsString('als ZIP lässt sich die Mappe trotzdem herunterladen', $hinweis);
         self::assertStringNotContainsString('Lebenslauf', $hinweis);
         self::assertSame(0, $this->anzahl('mappe'));

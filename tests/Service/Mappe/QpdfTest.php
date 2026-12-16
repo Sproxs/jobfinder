@@ -33,8 +33,8 @@ final class QpdfTest extends TestCase
         self::assertCount(4, $seiten);
         self::assertStringContainsString('Anschreiben PDF 1.4', $seiten[0]);
         self::assertStringContainsString('Lebenslauf PDF 1.7', $seiten[1]);
-        self::assertStringContainsString('/Bild Do', $seiten[2]);
-        self::assertStringContainsString('/Bild Do', $seiten[3]);
+        self::assertStringContainsString('/I1 Do', $seiten[2]);
+        self::assertStringContainsString('/I1 Do', $seiten[3]);
     }
 
     public function testBeschaedigtesPdfWirdMitSeinerPositionGemeldet(): void

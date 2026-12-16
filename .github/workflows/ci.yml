@@ -47,7 +47,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: intl, pdo_pgsql, zip
+          extensions: gd, intl, pdo_pgsql, zip
           coverage: none
           tools: composer:v2
 
@@ -133,7 +133,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: intl, pdo_pgsql, zip
+          extensions: gd, intl, pdo_pgsql, zip
           coverage: none
           tools: composer:v2
 

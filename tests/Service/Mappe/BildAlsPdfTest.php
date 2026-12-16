@@ -6,14 +6,14 @@ namespace App\Tests\Service\Mappe;
 
 use App\Service\Mappe\BildAlsPdf;
 use App\Service\Mappe\BildNichtLesbar;
-use App\Service\Mappe\PngBild;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
 /**
- * Ein Bild der Dokumentenablage wird für die Bewerbungsmappe zu einer PDF-Seite in A4 (#217, Konzept § 4.11).
- * Geprüft wird das Ergebnis mit `qpdf --check`, wie es auch beim Zusammenfügen liest.
+ * Ein Bild der Dokumentenablage wird für die Bewerbungsmappe zu einer PDF-Seite in A4 (#217, Konzept § 4.11), geschrieben
+ * mit FPDF, PNGs vorher durch GD (ADR 0010). Geprüft wird das Ergebnis mit `qpdf --check`, wie es auch beim
+ * Zusammenfügen liest; Masken liest qpdf entpackt aus.
  */
 final class BildAlsPdfTest extends TestCase
 {
@@ -66,7 +66,7 @@ final class BildAlsPdfTest extends TestCase
 
         self::assertStringContainsString('/MediaBox [0 0 595.28 841.89]', $pdf);
         // Höhe begrenzt: 841,89 pt hoch, 561,26 pt breit, waagrecht zentriert
-        self::assertMatchesRegularExpression('~q 561\.26 0 0 841\.89 17\.01 0\.00 cm /Bild Do Q~', $pdf);
+        self::assertMatchesRegularExpression('~q 561\.26 0 0 841\.89 17\.01 0\.00 cm /I1 Do Q~', $pdf);
     }
 
     public function testQuerformatKommtAufEineA4SeiteImQuerformat(): void
@@ -76,7 +76,17 @@ final class BildAlsPdfTest extends TestCase
 
         self::assertStringContainsString('/MediaBox [0 0 841.89 595.28]', $pdf);
         // Höhe begrenzt: 595,28 pt hoch, 892,92 pt breit wäre zu breit, also Breite begrenzt: 841,89 × 561,26
-        self::assertMatchesRegularExpression('~q 841\.89 0 0 561\.26 0\.00 17\.01 cm /Bild Do Q~', $pdf);
+        self::assertMatchesRegularExpression('~q 841\.89 0 0 561\.26 0\.00 17\.01 cm /I1 Do Q~', $pdf);
+    }
+
+    public function testJpgKommtUnveraendertInDiePdf(): void
+    {
+        $jpg = self::fixture('zeugnis.jpg');
+
+        $pdf = BildAlsPdf::seite($jpg, 'image/jpeg');
+
+        self::assertStringContainsString('/Filter /DCTDecode', $pdf);
+        self::assertStringContainsString($jpg, $pdf);
     }
 
     public function testTransparenzWirdAlsMaskeUebernommen(): void
@@ -86,34 +96,55 @@ final class BildAlsPdfTest extends TestCase
         self::assertStringContainsString('/SMask', $pdf);
     }
 
+    public function testDeckendesPngBekommtKeineMaske(): void
+    {
+        self::assertStringNotContainsString('/SMask', BildAlsPdf::seite(self::fixture('zeugnis.png'), 'image/png'));
+    }
+
     public function testInterlacedPngWirdUebernommen(): void
     {
         $pdf = BildAlsPdf::seite(self::fixture('png/adam7-rgb.png'), 'image/png');
 
-        // Ohne Zeilensprung in der PDF: die entpackten Pixel, zeilenweise, ohne PNG-Prädiktor
-        self::assertStringNotContainsString('/Predictor', $pdf);
-        self::assertSame(self::pixel('png/flach-rgb.png'), self::streamDaten($pdf, 5));
+        self::assertStringContainsString('/Width 13', $pdf);
+        self::assertStringContainsString('/Height 11', $pdf);
+        // Dieselben Pixel wie das Bild ohne Zeilensprung
+        self::assertSame(self::bildDaten(BildAlsPdf::seite(self::fixture('png/flach-rgb.png'), 'image/png')), self::bildDaten($pdf));
     }
 
     public function testTransparenteFarbenEinerPaletteWerdenZurMaske(): void
     {
-        $pdf = BildAlsPdf::seite(self::fixture('png/flach-palette4.png'), 'image/png');
+        $maske = self::maske(BildAlsPdf::seite(self::fixture('png/flach-palette4.png'), 'image/png'));
 
-        self::assertStringContainsString('/SMask 6 0 R', $pdf);
-        // tRNS: Index 0 ganz durchsichtig, Index 1 halb, die übrigen deckend; Index = (x·3 + y) mod 5
-        $erwartet = '';
+        // tRNS: Index 0 ganz durchsichtig, Index 1 halb, die übrigen deckend; Index = (x·3 + y) mod 5. GD hält Alpha
+        // mit 7 Bit, halb durchsichtig liegt danach knapp neben 0x80.
+        self::assertSame(13 * 11, \strlen($maske));
         for ($y = 0; $y < 11; ++$y) {
             for ($x = 0; $x < 13; ++$x) {
-                $erwartet .= \chr([0, 0x80, 0xFF, 0xFF, 0xFF][($x * 3 + $y) % 5]);
+                $erwartet = [0, 0x80, 0xFF, 0xFF, 0xFF][($x * 3 + $y) % 5];
+                self::assertEqualsWithDelta($erwartet, \ord($maske[$y * 13 + $x]), 2, \sprintf('Pixel %d/%d', $x, $y));
             }
         }
-        self::assertSame(bin2hex($erwartet), bin2hex(self::streamDaten($pdf, 6)));
     }
 
-    public function testTransparenteFarbeOhnePaletteWirdZurFarbmaske(): void
+    public function testTransparenteFarbeOhnePaletteWirdZurMaske(): void
     {
-        self::assertStringContainsString('/Mask [0 0 0 0 0 0]', BildAlsPdf::seite(self::fixture('png/rgb-farbschluessel.png'), 'image/png'));
-        self::assertStringContainsString('/Mask [3 3]', BildAlsPdf::seite(self::fixture('png/grau-farbschluessel.png'), 'image/png'));
+        foreach (['png/rgb-farbschluessel.png', 'png/grau-farbschluessel.png'] as $datei) {
+            $maske = self::maske(BildAlsPdf::seite(self::fixture($datei), 'image/png'));
+            self::assertStringContainsString("\x00", $maske, $datei);
+            self::assertStringContainsString("\xFF", $maske, $datei);
+        }
+    }
+
+    public function testZuGrossesPngWirdMitHinweisAbgelehnt(): void
+    {
+        // Nur der Kopf eines PNG mit 5000 × 5000 Pixeln: mehr als 20 Megapixel, GD kommt gar nicht erst dran
+        $ihdr = 'IHDR'.pack('NN', 5000, 5000)."\x08\x02\x00\x00\x00";
+        $png = "\x89PNG\r\n\x1A\n".pack('N', 13).$ihdr.pack('N', crc32($ihdr));
+
+        $this->expectException(BildNichtLesbar::class);
+        $this->expectExceptionMessage('über 20 Megapixel');
+
+        BildAlsPdf::seite($png, 'image/png');
     }
 
     public function testKaputtesBildWirdAbgelehnt(): void
@@ -138,20 +169,34 @@ final class BildAlsPdfTest extends TestCase
         return $inhalt;
     }
 
-    private static function pixel(string $datei): string
+    /**
+     * Die entpackten Daten des Bildes (FPDF: Objekt mit /Subtype /Image ohne /SMask-Rolle, das erste).
+     */
+    private static function bildDaten(string $pdf): string
     {
-        return PngBild::lesen(self::fixture($datei))->pixel();
+        if (1 !== preg_match('~\n(\d+) 0 obj\n<</Type /XObject\n/Subtype /Image~', $pdf, $treffer)) {
+            self::fail('Kein Bild in der PDF');
+        }
+
+        return self::objektDaten($pdf, (int) $treffer[1]);
     }
 
     /**
-     * Die entpackten Daten des Streams im Objekt mit der Nummer (BildAlsPdf schreibt sie mit FlateDecode).
+     * Die entpackte Maske (SMask) des Bildes, ohne die Filterbytes am Zeilenanfang (qpdf wendet den Prädiktor an).
      */
-    private static function streamDaten(string $pdf, int $objekt): string
+    private static function maske(string $pdf): string
     {
-        self::assertSame(1, preg_match('~\n'.$objekt.' 0 obj\n<<.*?/Length (\d+) >>\nstream\n~s', $pdf, $treffer, \PREG_OFFSET_CAPTURE));
-        $start = $treffer[0][1] + \strlen($treffer[0][0]);
-        $daten = gzuncompress(substr($pdf, $start, (int) $treffer[1][0]));
-        self::assertIsString($daten);
+        if (1 !== preg_match('~/SMask (\d+) 0 R~', $pdf, $treffer)) {
+            self::fail('Keine Maske');
+        }
+
+        return self::objektDaten($pdf, (int) $treffer[1]);
+    }
+
+    private static function objektDaten(string $pdf, int $objekt): string
+    {
+        [$code, $daten] = self::qpdf(['--show-object='.$objekt, '--filtered-stream-data'], $pdf);
+        self::assertSame(0, $code, $daten);
 
         return $daten;
     }
