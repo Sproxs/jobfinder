@@ -14,9 +14,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Schreibt den angeforderten Anschreiben-Entwurf (Konzept § 4.11, #215). Nur, solange das Anschreiben genau diese
- * Anforderung erwartet: Ist der Treffer weg, der Entwurf schon geschrieben oder gescheitert oder inzwischen neu
- * angefordert, endet die Message ohne Call. Ob ein Call stattfinden darf (eigener Key, Tageslimit, Löschfrist,
- * wartendes Konto), prüft Llm; geht er nicht, nennt das Anschreiben den Grund.
+ * Anforderung erwartet: Ist der Treffer weg, der Entwurf schon geschrieben oder gescheitert, inzwischen neu
+ * angefordert oder durch Speichern von Hand verworfen, endet die Message ohne Call. Ob ein Call stattfinden darf
+ * (eigener Key, Tageslimit, Löschfrist, wartendes Konto), prüft Llm; geht er nicht, nennt das Anschreiben den Grund.
  */
 #[AsMessageHandler]
 final readonly class AnschreibenEntwerfenMessageHandler

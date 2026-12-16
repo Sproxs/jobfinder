@@ -127,7 +127,9 @@ class Anschreiben
     }
 
     /**
-     * Ersetzt den Text von Hand; der letzte KI-Schritt bleibt vermerkt.
+     * Ersetzt den Text von Hand; der letzte KI-Schritt bleibt vermerkt. Eine offene Anforderung (etwa ein
+     * liegengebliebener Entwurf) ist damit verworfen: Kommt ihre Message später noch an, ersetzt sie den von Hand
+     * gespeicherten Text nicht mehr.
      *
      * @param string $textVerschluesselt verschlüsselt
      */
@@ -135,6 +137,7 @@ class Anschreiben
     {
         $this->text = $textVerschluesselt;
         $this->geaendertAm = $am;
+        $this->entwurfAngefordertAm = null;
     }
 
     public function entwurfAnfordern(\DateTimeImmutable $am): void

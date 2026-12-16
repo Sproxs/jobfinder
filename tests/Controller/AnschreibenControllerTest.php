@@ -255,6 +255,39 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertCount(1, $this->anbieter->anfragen);
     }
 
+    public function testEinLiegengebliebenerEntwurfUeberschreibtKeinenSpaeterVonHandGespeichertenText(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-entwerfen')->form());
+        $nachrichten = $this->asyncNachrichten(AnschreibenEntwerfen::class);
+        self::assertCount(1, $nachrichten);
+
+        // Der Worker steht; nach ENTWURF_HOECHSTENS_MINUTEN gilt der Entwurf als liegengeblieben
+        $uhr = Clock::get();
+        self::assertInstanceOf(MockClock::class, $uhr);
+        $uhr->sleep((Anschreiben::ENTWURF_HOECHSTENS_MINUTEN + 1) * 60);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->form(), ['text' => 'Von Hand geschrieben.']);
+        self::assertResponseRedirects();
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('Anschreiben gespeichert.', $crawler->filter('.hinweis.erfolg')->text());
+
+        $this->em()->clear();
+        $anschreiben = self::getContainer()->get(AnschreibenRepository::class)->vonSichtung($this->em()->find(Sichtung::class, $treffer->getId()) ?? throw new \LogicException());
+        self::assertNotNull($anschreiben);
+        self::assertNull($anschreiben->getEntwurfAngefordertAm(), 'Speichern von Hand verwirft die offene Anforderung');
+
+        // Jetzt kommt die alte Message doch noch an
+        self::getContainer()->get(AnschreibenEntwerfenMessageHandler::class)($nachrichten[0]);
+
+        self::assertSame([], $this->anbieter->anfragen, 'keine Anfrage an das LLM');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Von Hand geschrieben.', $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der Text bleibt unverändert');
+    }
+
     public function testDasTageslimitFuerAnschreibenSchaltetDenKnopfAusUndZaehltGetrenntVomBewerten(): void
     {
         $this->llmEinsetzen(tageslimit: 1, tageslimitAnschreiben: 1);
