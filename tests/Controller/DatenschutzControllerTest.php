@@ -534,6 +534,8 @@ final class DatenschutzControllerTest extends WebTestCase
 
         $anschreiben = $crawler->filter('#anschreiben')->text();
         self::assertStringNotContainsString('frühere Fassungen hebt sie nicht auf', $anschreiben);
+        self::assertStringNotContainsString('Zeitpunkt des Entwurfs', $anschreiben);
+        self::assertStringContainsString('bei einem Entwurf oder einer Überarbeitung, Modell und Zeitpunkt des letzten KI-Schritts', $anschreiben);
         foreach (['Fassung vor der letzten Überarbeitung', '„Rückgängig“', 'Ältere Fassungen hebt sie nicht auf', 'ein neuer Entwurf verwirft auch die vorige Fassung', 'werden Text und vorige Fassung gelöscht'] as $angabe) {
             self::assertStringContainsString($angabe, $anschreiben);
         }
