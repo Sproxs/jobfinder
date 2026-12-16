@@ -13,7 +13,7 @@ use Doctrine\ORM\Events;
 use Psr\Log\LoggerInterface;
 
 /**
- * Hält Lebenslauf und Prioritäten in der Datenbank verschlüsselt (#152): entschlüsselt nach dem Laden und
+ * Hält Lebenslauf, Prioritäten und Musteranschreiben in der Datenbank verschlüsselt (#152): entschlüsselt nach dem Laden und
  * verschlüsselt vor dem Schreiben, wenn sich der Klartext geändert hat. Ein unverändertes Kandidatenprofil wird
  * nicht neu verschlüsselt (sonst schriebe jede neue Nonce die Zeile neu).
  *
@@ -38,6 +38,7 @@ final readonly class KandidatenprofilVerschluesselungListener
             $profil->entschluesseltSetzen(
                 $this->verschluesselung->entschluesseln($gespeichert['lebenslauf']),
                 $this->verschluesselung->entschluesseln($gespeichert['prioritaeten']),
+                $this->verschluesselung->entschluesseln($gespeichert['musteranschreiben']),
             );
         } catch (KandidatenprofilNichtEntschluesselbar $e) {
             $profil->alsNichtEntschluesselbarMarkieren();
@@ -65,6 +66,7 @@ final readonly class KandidatenprofilVerschluesselungListener
         $profil->verschluesseltSetzen(
             $this->verschluesselung->verschluesseln($profil->getLebenslauf()),
             $this->verschluesselung->verschluesseln($profil->getPrioritaeten()),
+            $this->verschluesselung->verschluesseln($profil->getMusteranschreiben()),
         );
     }
 }

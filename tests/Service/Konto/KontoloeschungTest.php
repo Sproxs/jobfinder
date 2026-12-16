@@ -6,6 +6,7 @@ namespace App\Tests\Service\Konto;
 
 use App\Entity\AbfrageAnzeige;
 use App\Entity\AbfrageHerkunft;
+use App\Entity\Anschreiben;
 use App\Entity\Ansprechpartner;
 use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
@@ -32,12 +33,14 @@ use App\Message\NeuesSichten;
 use App\Repository\AbfrageAnzeigeRepository;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\KontoLinkRepository;
+use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Ba\BaAbfrage;
 use App\Service\Ba\BaLauf;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Dokument\Dokumentenablage;
+use App\Service\KandidatenprofilBearbeitung;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\LetzterAdmin;
 use App\Service\Konto\Mailversand;
@@ -489,6 +492,35 @@ final class KontoloeschungTest extends KernelTestCase
         $this->em()->clear();
         $uebrig = $this->em()->getRepository(Ansprechpartner::class)->findAll();
         self::assertSame([$bertsAnsprechpartner], array_map(static fn (Ansprechpartner $ansprechpartner): ?int => $ansprechpartner->getId(), $uebrig));
+    }
+
+    /**
+     * Anschreiben und Musteranschreiben (#215, Konzept § 4.11): Die endgültige Löschung entfernt die Anschreiben mit den
+     * Sichtungen und das Musteranschreiben mit dem Kandidatenprofil; das Anschreiben eines anderen Kontos bleibt.
+     */
+    public function testDieEndgueltigeLoeschungEntferntAnschreibenUndMusteranschreiben(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($stelle);
+        $this->ansprechpartnerAnlegen($anna, $stelle, 'Erika Muster');
+        $this->ansprechpartnerAnlegen($bert, $stelle, 'Berta Beispiel');
+        $verwaltung = self::getContainer()->get(Anschreibenverwaltung::class);
+        $sichtungen = $this->em()->getRepository(Sichtung::class);
+        $verwaltung->speichern($sichtungen->findOneBy(['jobsuchender' => $anna]) ?? self::fail('keine Sichtung'), 'Annas Anschreiben');
+        $verwaltung->speichern($sichtungen->findOneBy(['jobsuchender' => $bert]) ?? self::fail('keine Sichtung'), 'Berts Anschreiben');
+        self::getContainer()->get(KandidatenprofilBearbeitung::class)->speichern($anna, 'Lebenslauf', '', '', 'Annas Musteranschreiben');
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        $uebrig = $this->em()->getRepository(Anschreiben::class)->findAll();
+        self::assertCount(1, $uebrig);
+        self::assertSame($bert->getId(), $uebrig[0]->getSichtung()->getJobsuchender()->getId());
+        self::assertSame(0, $this->anzahl(Kandidatenprofil::class));
     }
 
     /**

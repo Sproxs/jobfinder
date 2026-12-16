@@ -40,6 +40,8 @@ framework:
             App\Message\BewertungenNachholen: async
             # „Neu bewerten“ aus der Detailansicht und „alle offenen neu bewerten“
             App\Message\TrefferNeuBewerten: async
+            # Anschreiben-Entwurf aus der Detailansicht (#215)
+            App\Message\AnschreibenEntwerfen: async
             # Stündliches Löschen abgelaufener Sessions (#141)
             App\Message\SessionsAufraeumen: async
             # Bestätigungsmail: Token und Mail entstehen erst im Worker, die Message trägt nur die ID des Links (#137)

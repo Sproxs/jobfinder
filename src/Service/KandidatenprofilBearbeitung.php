@@ -21,7 +21,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Der Wohnort wird bei jedem Speichern über den Geocoder aufgelöst (dank Ortscache meist ohne Anfrage).
  * Ändert er sich (Label oder Koordinaten), geht nach dem Speichern ein neues Sichten an den Worker (Konzept § 3).
  *
- * Lebenslauf und Prioritäten stehen verschlüsselt in der Datenbank (#152). Fehlt der Server-Schlüssel oder lässt
+ * Lebenslauf, Prioritäten und Musteranschreiben stehen verschlüsselt in der Datenbank (#152, #215). Fehlt der Server-Schlüssel oder lässt
  * sich Gespeichertes nicht entschlüsseln, gilt eine Sperre: Lebenslauf und Prioritäten bleiben dann unberührt.
  */
 final readonly class KandidatenprofilBearbeitung
@@ -57,9 +57,10 @@ final readonly class KandidatenprofilBearbeitung
     }
 
     /**
-     * Gilt eine Sperre, speichert das nur den Wohnort; Lebenslauf und Prioritäten bleiben, wie sie gespeichert sind.
+     * Gilt eine Sperre, speichert das nur den Wohnort; Lebenslauf, Prioritäten und Musteranschreiben bleiben, wie sie
+     * gespeichert sind. $musteranschreiben null lässt das Musteranschreiben unverändert.
      */
-    public function speichern(Jobsuchender $jobsuchender, string $lebenslauf, string $prioritaeten, string $wohnort): KandidatenprofilGespeichert
+    public function speichern(Jobsuchender $jobsuchender, string $lebenslauf, string $prioritaeten, string $wohnort, ?string $musteranschreiben = null): KandidatenprofilGespeichert
     {
         $jetzt = $this->uhr->now();
 
@@ -67,10 +68,14 @@ final readonly class KandidatenprofilBearbeitung
         if ($inhaltGespeichert) {
             $profil = $this->laden($jobsuchender);
             if (null === $profil) {
-                $this->entityManager->persist(new Kandidatenprofil($jobsuchender, $lebenslauf, $prioritaeten, $jetzt));
+                $profil = new Kandidatenprofil($jobsuchender, $lebenslauf, $prioritaeten, $jetzt);
+                $this->entityManager->persist($profil);
             } else {
                 $profil->aendern($lebenslauf, $prioritaeten, $jetzt);
                 $this->altbestandVormerken($profil);
+            }
+            if (null !== $musteranschreiben) {
+                $profil->musteranschreibenAendern($musteranschreiben);
             }
         }
 

@@ -1,0 +1,77 @@
+{#
+    Inhalt des Abschnitts „Anschreiben“ als Turbo-Frame. Während ein Entwurf läuft, lädt der Stimulus-Controller
+    „nachladen“ den Frame alle paar Sekunden neu (AnschreibenController::abschnitt), bis der Text da ist.
+    Formulare verlassen den Frame (_top), damit die Hinweise der Seite erscheinen.
+#}
+<turbo-frame id="anschreiben-inhalt" target="_top">
+    {% if anschreiben.entwurfLaeuft %}
+        <div class="hinweis anschreiben-wird-entworfen" role="status"
+             data-controller="nachladen" data-nachladen-url-value="{{ path('anschreiben_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
+            Das Anschreiben wird entworfen … Das dauert meist unter einer Minute.
+            <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#anschreiben">Seite neu laden</a>
+        </div>
+    {% elseif anschreiben.entwurfFehler %}
+        <p class="hinweis fehler anschreiben-fehler">Der letzte Entwurf hat nicht geklappt: {{ anschreiben.entwurfFehler }}</p>
+    {% endif %}
+
+    {% if not anschreiben.entschluesselbar %}
+        <p class="hinweis fehler anschreiben-kaputt">Das gespeicherte Anschreiben lässt sich nicht entschlüsseln. Du kannst es nur neu entwerfen lassen.</p>
+    {% elseif not anschreiben.speicherbar %}
+        <p class="hinweis fehler anschreiben-ohne-schluessel">Auf diesem Server fehlt <code>LLM_KEY_SCHLUESSEL</code>, deshalb lässt sich kein Anschreiben speichern.</p>
+    {% endif %}
+
+    {% if anschreiben.entschluesselbar and (anschreiben.speicherbar or anschreiben.hatText()) %}
+        <form method="post" action="{{ path('anschreiben_speichern', {id: sichtung.id}) }}" class="formular anschreiben-formular" data-controller="kopieren">
+            <input type="hidden" name="_token" value="{{ csrf_token('anschreiben-speichern-' ~ sichtung.id) }}">
+            <div>
+                <label for="anschreiben_text" class="unsichtbar">Text des Anschreibens</label>
+                <textarea name="text" id="anschreiben_text" rows="18" data-kopieren-target="quelle"
+                          {{- anschreiben.entwurfLaeuft or not anschreiben.speicherbar ? ' readonly' }}
+                          placeholder="Schreib hier dein Anschreiben oder lass es unten entwerfen.">{{ anschreiben.text }}</textarea>
+                {% if anschreiben.geaendertAm %}
+                    <p class="help-text anschreiben-stand">
+                        Zuletzt geändert am {{ anschreiben.geaendertAm|date('d.m.Y, H:i') }} Uhr
+                        {%- if anschreiben.entworfenAm %}, entworfen am {{ anschreiben.entworfenAm|date('d.m.Y, H:i') }} Uhr mit {{ anschreiben.modell }}{% endif %}.
+                    </p>
+                {% endif %}
+            </div>
+            <div class="aktionen">
+                {% if anschreiben.speicherbar and not anschreiben.entwurfLaeuft %}
+                    <button type="submit">Anschreiben speichern</button>
+                {% endif %}
+                <button type="button" class="zweitrangig anschreiben-kopieren" data-action="kopieren#kopieren" data-kopieren-target="knopf" hidden>Kopieren</button>
+                <span class="gedaempft" data-kopieren-target="meldung" role="status"></span>
+            </div>
+        </form>
+    {% endif %}
+
+    {% set ersetzt = anschreiben.hatText() or not anschreiben.entschluesselbar %}
+    {% set knopf = ersetzt ? 'Neu entwerfen' : 'Anschreiben entwerfen' %}
+    {% if anschreiben.sperrgrund %}
+        <div class="anschreiben-entwerfen">
+            <button type="button" disabled aria-describedby="anschreiben-gesperrt">{{ knopf }}</button>
+            <small id="anschreiben-gesperrt" class="gedaempft">
+                {{ anschreiben.sperrgrund }}
+                {% if anschreiben.sperrgrund == constant('App\\Service\\Anschreiben\\Anschreibenverwaltung::OHNE_KANDIDATENPROFIL') %}
+                    <a href="{{ path('kandidatenprofil') }}">Kandidatenprofil bearbeiten</a>
+                {% elseif anschreiben.sperrgrundInEinstellungen %}
+                    <a href="{{ path('einstellungen') }}">zu den Einstellungen</a>
+                {% endif %}
+            </small>
+        </div>
+    {% elseif ersetzt %}
+        <p class="anschreiben-entwerfen">
+            <a href="{{ path('anschreiben_neu_entwerfen', {id: sichtung.id}) }}" class="knopf zweitrangig anschreiben-neu-entwerfen">{{ knopf }}</a>
+            <small class="gedaempft">Ersetzt den Text durch einen neuen Entwurf, vorher kommt eine Rückfrage. Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Entwürfen.</small>
+        </p>
+    {% else %}
+        <form method="post" action="{{ path('anschreiben_entwerfen', {id: sichtung.id}) }}" class="anschreiben-entwerfen">
+            <input type="hidden" name="_token" value="{{ csrf_token('anschreiben-entwerfen-' ~ sichtung.id) }}">
+            <button type="submit">{{ knopf }}</button>
+            <small class="gedaempft">
+                Ein KI-Entwurf aus deinem Kandidatenprofil (mit Musteranschreiben, falls hinterlegt) und der Stelle, über deinen API-Key.
+                Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Entwürfen.
+            </small>
+        </form>
+    {% endif %}
+</turbo-frame>

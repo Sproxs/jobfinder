@@ -137,7 +137,7 @@ Die Dokumente, die der Jobsuchende für einen Treffer auswählt (zur Auswahl: di
 _Avoid_: Bewerbungsunterlagen (als Fachbegriff), Paket, Portfolio
 
 **Anschreiben**:
-Der Text, mit dem sich der Jobsuchende auf einen Treffer bewirbt; höchstens eines je Treffer. Ein KI-Entwurf aus Kandidatenprofil, Stelle und optionalem **Musteranschreiben** (Stilvorlage im Kandidatenprofil), den der Jobsuchende frei bearbeitet, neu entwerfen oder per Anweisung überarbeiten lässt und herauskopiert. Das fertig gesetzte Anschreiben als PDF ist ein Dokument der Art Anschreiben.
+Der Text, mit dem sich der Jobsuchende auf einen Treffer bewirbt; höchstens eines je Treffer. Ein KI-Entwurf aus Kandidatenprofil, Stelle, den **Ansprechpartnern** des Treffers (falls vorhanden) und optionalem **Musteranschreiben** (Stilvorlage im Kandidatenprofil), den der Jobsuchende frei bearbeitet, neu entwerfen oder per Anweisung überarbeiten lässt und herauskopiert. Das fertig gesetzte Anschreiben als PDF ist ein Dokument der Art Anschreiben.
 _Avoid_: Motivationsschreiben, Cover Letter, Begleitschreiben
 
 **Termin**:
@@ -145,5 +145,5 @@ Ein Datum an einem Treffer: Gespräch, Frist, Nachfassen oder Sonstiges, mit ode
 _Avoid_: Ereignis, Erinnerung, Event
 
 **Ansprechpartner**:
-Eine Person auf Seiten der Firma zu einem Treffer, mit Name, Rolle, E-Mail und Telefon. Daten Dritter: nur verschlüsselt im Jobfinder, gehen nicht an das LLM.
+Eine Person auf Seiten der Firma zu einem Treffer, mit Name, Rolle, E-Mail und Telefon. Daten Dritter: nur verschlüsselt im Jobfinder; an das LLM gehen sie nur beim Entwurf eines Anschreibens zu ihrem Treffer.
 _Avoid_: Kontakt, Recruiter (als Fachbegriff), Kontaktperson

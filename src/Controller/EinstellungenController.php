@@ -31,7 +31,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), die KI-Freigabe
+ * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), das Tageslimit für Anschreiben (#215), die KI-Freigabe
  * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
  * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tage bis zur Funkstille (#214), für Admins der Schalter „Registrierung offen/zu“. Tagesmail-Einstellungen folgen in M6.
@@ -80,6 +80,8 @@ final class EinstellungenController extends AbstractController
             'llm_modell' => $llmModell = $this->llm->modell(),
             'kosten_fuer_anderes_modell' => self::KOSTEN_GEMESSEN_FUER_MODELL !== $llmModell,
             'tageslimit' => $jobsuchender->getTageslimit(),
+            'tageslimit_anschreiben' => $jobsuchender->getTageslimitAnschreiben(),
+            'standard_tageslimit_anschreiben' => $this->llm->standardTageslimitAnschreiben(),
             'funkstille_tage' => $jobsuchender->getFunkstilleTage(),
             'standard_funkstille_tage' => Funkstille::STANDARD_TAGE,
             'passwort_mindestlaenge' => PasswortRegeln::MINDESTLAENGE,
@@ -153,6 +155,35 @@ final class EinstellungenController extends AbstractController
             : \sprintf('Das Tageslimit ist gespeichert: %d Calls pro Tag.', $tageslimit));
 
         return $this->redirectToRoute('einstellungen', status: Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Eigenes Tageslimit für Anschreiben (#215, Konzept § 4.11): ganze Zahl ab 0, leer = Standard
+     * LLM_TAGESLIMIT_ANSCHREIBEN. Zählt getrennt vom Tageslimit oben.
+     */
+    #[Route('/einstellungen/tageslimit-anschreiben', name: 'einstellungen_tageslimit_anschreiben', methods: ['POST'])]
+    public function tageslimitAnschreibenSpeichern(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('tageslimit-anschreiben-speichern', $request);
+
+        $eingabe = trim($request->request->getString('tageslimit_anschreiben'));
+        $tageslimit = null;
+        if ('' !== $eingabe) {
+            $tageslimit = 1 === preg_match('/^\d{1,10}$/', $eingabe) ? (int) $eingabe : null;
+            if (null === $tageslimit || $tageslimit > self::TAGESLIMIT_HOECHSTENS) {
+                $this->addFlash('fehler', 'Das Tageslimit für Anschreiben ist eine ganze Zahl ab 0 (leer = Standard). Nichts geändert.');
+
+                return $this->redirectToRoute('einstellungen', ['_fragment' => 'tageslimit-anschreiben'], Response::HTTP_SEE_OTHER);
+            }
+        }
+
+        $jobsuchender->setTageslimitAnschreiben($tageslimit);
+        $this->entityManager->flush();
+        $this->addFlash('erfolg', null === $tageslimit
+            ? \sprintf('Das Tageslimit für Anschreiben ist wieder der Standard (%d Entwürfe pro Tag).', $this->llm->standardTageslimitAnschreiben())
+            : \sprintf('Das Tageslimit für Anschreiben ist gespeichert: %d Entwürfe pro Tag.', $tageslimit));
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'tageslimit-anschreiben'], Response::HTTP_SEE_OTHER);
     }
 
     /**

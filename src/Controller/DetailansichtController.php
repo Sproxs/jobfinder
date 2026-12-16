@@ -14,6 +14,7 @@ use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
 use App\Repository\TerminRepository;
+use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Bewerbung\Bewerbungsuebersicht;
@@ -36,7 +37,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Ansprechpartner (AnsprechpartnerController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Ansprechpartner (AnsprechpartnerController), Anschreiben (AnschreibenController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -54,6 +55,7 @@ final class DetailansichtController extends AbstractController
         private readonly TerminRepository $termine,
         private readonly Ansprechpartnerverwaltung $ansprechpartner,
         private readonly Bewerbungsuebersicht $bewerbungsuebersicht,
+        private readonly Anschreibenverwaltung $anschreiben,
     ) {
     }
 
@@ -96,6 +98,8 @@ final class DetailansichtController extends AbstractController
                     'action' => $this->generateUrl('ansprechpartner_anlegen', ['id' => $sichtung->getId()]),
                 ])->createView()
                 : null,
+            // Anschreiben mit Knopf „Anschreiben entwerfen“ (AnschreibenController, #215)
+            'anschreiben' => $this->anschreiben->stand($sichtung),
         ]);
     }
 

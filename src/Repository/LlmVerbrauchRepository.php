@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Jobsuchender;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -30,10 +31,13 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
     }
 
     /**
-     * Zahl der Calls des Jobsuchenden ab $seit, alle Zwecke (für sein Tageslimit); mit $herkunft nur die über diesen
-     * Key (ADR 0008).
+     * Zahl der Calls des Jobsuchenden ab $seit (für sein Tageslimit); mit $herkunft nur die über diesen Key (ADR 0008),
+     * mit $nurZwecke nur diese Zwecke, ohne die in $ohneZwecke.
+     *
+     * @param list<LlmZweck>|null $nurZwecke  null = alle
+     * @param list<LlmZweck>      $ohneZwecke
      */
-    public function anzahlSeit(\DateTimeImmutable $seit, Jobsuchender $jobsuchender, ?LlmKeyHerkunft $herkunft = null): int
+    public function anzahlSeit(\DateTimeImmutable $seit, Jobsuchender $jobsuchender, ?LlmKeyHerkunft $herkunft = null, ?array $nurZwecke = null, array $ohneZwecke = []): int
     {
         $abfrage = $this->createQueryBuilder('v')
             ->select('COUNT(v.id)')
@@ -43,6 +47,12 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
             ->setParameter('jobsuchender', $jobsuchender->getId());
         if (null !== $herkunft) {
             $abfrage->andWhere('v.keyHerkunft = :herkunft')->setParameter('herkunft', $herkunft->value);
+        }
+        if (null !== $nurZwecke) {
+            $abfrage->andWhere('v.zweck IN (:nurZwecke)')->setParameter('nurZwecke', array_map(static fn (LlmZweck $z): string => $z->value, $nurZwecke));
+        }
+        if ([] !== $ohneZwecke) {
+            $abfrage->andWhere('v.zweck NOT IN (:ohneZwecke)')->setParameter('ohneZwecke', array_map(static fn (LlmZweck $z): string => $z->value, $ohneZwecke));
         }
 
         return (int) $abfrage->getQuery()->getSingleScalarResult();
@@ -113,7 +123,7 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
             $abfrage->andWhere('v.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender->getId());
         }
 
-        /** @var list<array{zweck: \App\Entity\LlmZweck, modell: string, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
+        /** @var list<array{zweck: LlmZweck, modell: string, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
         $zeilen = $abfrage->getQuery()->getArrayResult();
 
         $summen = [];

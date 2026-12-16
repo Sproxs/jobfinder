@@ -22,7 +22,7 @@ final readonly class Kontouebersicht
         public ApiKeyZustand $apiKey,
         /** Eigener Wert, sonst LLM_TAGESLIMIT (für Calls mit dem eigenen Key) */
         public int $tageslimit,
-        /** Eigene Calls heute (Kalendertag Europe/Berlin, alle Zwecke) */
+        /** Eigene Calls heute (Kalendertag Europe/Berlin, alle Zwecke außer Anschreiben) */
         public int $callsHeute,
         /** Eigene Calls und Tokens heute und in den letzten 30 Tagen je Zweck und Modell */
         public LlmVerbrauchstabelle $llmVerbrauch,
@@ -33,7 +33,18 @@ final readonly class Kontouebersicht
         public LlmWeg $weg,
         /** Eigene Calls heute über den Key eines Admins (KI-Freigabe) */
         public int $callsUeberAdminHeute = 0,
+        /** Eigener Wert, sonst LLM_TAGESLIMIT_ANSCHREIBEN */
+        public int $tageslimitAnschreiben = 20,
+        /** Eigene Calls für Anschreiben heute */
+        public int $callsAnschreibenHeute = 0,
+        /** LLM_MODELL_ANSCHREIBEN */
+        public string $modellAnschreiben = '',
     ) {
+    }
+
+    public function tageslimitAnschreibenErreicht(): bool
+    {
+        return $this->callsAnschreibenHeute >= $this->tageslimitAnschreiben;
     }
 
     public function tageslimitErreicht(): bool

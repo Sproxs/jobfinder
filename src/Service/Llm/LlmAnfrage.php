@@ -19,6 +19,7 @@ final readonly class LlmAnfrage
      * @param array<string, mixed> $schema       JSON-Schema der Antwort (ein Objekt)
      * @param Jobsuchender         $jobsuchender für wen der Call ist
      * @param int                  $maxTokens    Obergrenze für die Antwort; wird sie erreicht, ist die Antwort abgeschnitten
+     * @param string|null          $modell       Modell für diesen Call; null = das eingestellte (LLM_MODELL)
      */
     public function __construct(
         public string $systemprompt,
@@ -27,6 +28,7 @@ final readonly class LlmAnfrage
         public LlmZweck $zweck,
         public Jobsuchender $jobsuchender,
         public int $maxTokens = self::STANDARD_MAX_TOKENS,
+        public ?string $modell = null,
     ) {
     }
 }

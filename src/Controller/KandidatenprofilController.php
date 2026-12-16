@@ -34,12 +34,13 @@ final class KandidatenprofilController extends AbstractController
         $formular = $this->createForm(KandidatenprofilType::class, [
             'lebenslauf' => $profil?->getLebenslauf() ?? '',
             'prioritaeten' => $profil?->getPrioritaeten() ?? '',
+            'musteranschreiben' => $profil?->getMusteranschreiben() ?? '',
             'wohnort' => $jobsuchender->getWohnortLabel() ?? '',
         ], ['inhalt_gesperrt' => null !== $sperre]);
         $formular->handleRequest($request);
 
         if ($formular->isSubmitted() && $formular->isValid()) {
-            /** @var array{lebenslauf: ?string, prioritaeten: ?string, wohnort: ?string} $daten */
+            /** @var array{lebenslauf: ?string, prioritaeten: ?string, musteranschreiben: ?string, wohnort: ?string} $daten */
             $daten = $formular->getData();
 
             $gespeichert = $this->bearbeitung->speichern(
@@ -47,6 +48,7 @@ final class KandidatenprofilController extends AbstractController
                 $daten['lebenslauf'] ?? '',
                 $daten['prioritaeten'] ?? '',
                 $daten['wohnort'] ?? '',
+                $daten['musteranschreiben'] ?? '',
             );
 
             if ($gespeichert->inhaltGespeichert) {

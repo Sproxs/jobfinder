@@ -326,6 +326,44 @@ final class EinstellungenControllerTest extends WebTestCase
         self::assertSelectorTextContains('#tageslimit', '300');
     }
 
+    public function testEigenesTageslimitFuerAnschreibenSpeichernUndZurueckAufDenStandard(): void
+    {
+        $this->anmelden('anna@example.org');
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringContainsString('Höchstens 20 Entwürfe pro Tag (Standard)', $crawler->filter('#tageslimit-anschreiben')->text());
+
+        $this->tageslimitAnschreibenSpeichern('5');
+        self::assertResponseRedirects('/einstellungen#tageslimit-anschreiben', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', 'Tageslimit für Anschreiben');
+        self::assertSame(5, $this->jobsuchender('anna@example.org')->getTageslimitAnschreiben());
+        self::assertNull($this->jobsuchender('anna@example.org')->getTageslimit(), 'das Tageslimit fürs Bewerten bleibt');
+        self::assertSame('5', $this->client->getCrawler()->filter('#tageslimit-anschreiben input[name="tageslimit_anschreiben"]')->attr('value'));
+
+        $this->tageslimitAnschreibenSpeichern('0');
+        $this->client->followRedirect();
+        self::assertSame(0, $this->jobsuchender('anna@example.org')->getTageslimitAnschreiben());
+        self::assertSelectorTextContains('#tageslimit-anschreiben', 'keine Entwürfe');
+
+        $this->tageslimitAnschreibenSpeichern('-1');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'ganze Zahl');
+        self::assertSame(0, $this->jobsuchender('anna@example.org')->getTageslimitAnschreiben());
+
+        $this->tageslimitAnschreibenSpeichern('');
+        $this->client->followRedirect();
+        self::assertNull($this->jobsuchender('anna@example.org')->getTageslimitAnschreiben());
+
+        $this->client->request('POST', '/einstellungen/tageslimit-anschreiben', ['_token' => 'falsch', 'tageslimit_anschreiben' => '9']);
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    private function tageslimitAnschreibenSpeichern(string $wert): void
+    {
+        $this->client->request('GET', '/einstellungen');
+        $this->client->submitForm('Tageslimit für Anschreiben speichern', ['tageslimit_anschreiben' => $wert]);
+    }
+
     /**
      * @return iterable<string, array{string}>
      */

@@ -381,6 +381,29 @@ final class StatusControllerTest extends WebTestCase
         self::assertSelectorTextNotContains('#llm', 'Tageslimit erreicht');
     }
 
+    public function testZeigtAnschreibenAlsEigenenZweckGetrenntVomBewerten(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $andere = $this->jobsuchendenAnlegen('andere@example.org');
+        $this->llmCallAnlegen('2026-11-25 09:00:00', LlmZweck::Bewerten, 5000, 600, $andere);
+        $this->llmCallAnlegen('2026-11-25 09:30:00', LlmZweck::Anschreiben, 3000, 900, $andere, modell: 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-24 12:00:00', LlmZweck::Anschreiben, 2000, 800, $admin, modell: 'claude-sonnet-5-5');
+        $this->client->loginUser($admin);
+
+        $crawler = $this->client->request('GET', '/status');
+
+        $zeilen = $crawler->filter('#llm tbody tr');
+        self::assertCount(2, $zeilen);
+        self::assertSame(
+            ['Bewerten', 'claude-haiku-5-5', '1', '5.000 / 600', '1', '5.000 / 600'],
+            $zeilen->eq(0)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['Anschreiben', 'claude-sonnet-5-5', '1', '3.000 / 900', '2', '5.000 / 1.700'],
+            $zeilen->eq(1)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+    }
+
     public function testZeigtDenVerbrauchAllerJobsuchendenAlsSummenOhneDenEigenen(): void
     {
         self::getContainer()->set(LlmAnbieter::class, new LlmAnbieterAttrappe(modell: 'claude-opus-5-5'));
