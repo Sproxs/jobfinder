@@ -15,6 +15,7 @@ use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\KandidatenprofilRoh;
 use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -227,6 +228,40 @@ final class KandidatenprofilControllerTest extends WebTestCase
         self::assertSelectorNotExists('#kandidatenprofil-sperre');
         self::assertSame('Erika Musterfrau, Symfony seit 2019', $crawler->filter('textarea[name="kandidatenprofil[lebenslauf]"]')->text());
         self::assertSame('Hybrid, Produktfirma', $crawler->filter('textarea[name="kandidatenprofil[prioritaeten]"]')->text());
+    }
+
+    public function testDasMusteranschreibenIstOptionalUndStehtVerschluesseltInDerDatenbank(): void
+    {
+        $jobsuchender = $this->anmelden('nutzer@example.org');
+        $this->speichern('Erika Musterfrau, Symfony seit 2019', 'Hybrid', '');
+        $vorher = $this->kandidatenprofilRoh($jobsuchender);
+        self::assertStringStartsWith('verschluesselt:v1:', $this->musteranschreibenRoh($jobsuchender), 'auch ein leeres steht verschlüsselt');
+
+        $crawler = $this->client->request('GET', '/kandidatenprofil');
+        self::assertStringContainsString('Stilvorlage', $crawler->filter('#kandidatenprofil_musteranschreiben_help')->text());
+        $this->client->submitForm('Speichern', [
+            'kandidatenprofil[lebenslauf]' => 'Erika Musterfrau, Symfony seit 2019',
+            'kandidatenprofil[prioritaeten]' => 'Hybrid',
+            'kandidatenprofil[musteranschreiben]' => 'Sehr geehrte Damen und Herren, mit Freude habe ich gelesen …',
+            'kandidatenprofil[wohnort]' => '',
+        ]);
+        self::assertResponseRedirects('/kandidatenprofil', 303);
+
+        $roh = $this->musteranschreibenRoh($jobsuchender);
+        self::assertStringStartsWith('verschluesselt:v1:', $roh);
+        self::assertStringNotContainsString('Freude', $roh);
+        self::assertSame($vorher['geaendert_am'], $this->kandidatenprofilRoh($jobsuchender)['geaendert_am'], 'das Musteranschreiben lässt Bewertungen nicht veralten');
+
+        $crawler = $this->client->followRedirect();
+        self::assertSame('Sehr geehrte Damen und Herren, mit Freude habe ich gelesen …', $crawler->filter('textarea[name="kandidatenprofil[musteranschreiben]"]')->text());
+    }
+
+    private function musteranschreibenRoh(Jobsuchender $jobsuchender): string
+    {
+        $wert = self::getContainer()->get(Connection::class)->fetchOne('SELECT musteranschreiben FROM kandidatenprofil WHERE jobsuchender_id = :id', ['id' => $jobsuchender->getId()]);
+        self::assertIsString($wert);
+
+        return $wert;
     }
 
     public function testNichtEntschluesselbaresProfilZeigtEinenHinweisStattEinesFehlersUndWirdNichtUeberschrieben(): void

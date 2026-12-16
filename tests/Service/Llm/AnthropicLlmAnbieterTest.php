@@ -104,6 +104,44 @@ final class AnthropicLlmAnbieterTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string|null, string}>
+     */
+    public static function modelleDerAnfrage(): iterable
+    {
+        yield 'Modell der Anfrage (Anschreiben)' => ['claude-sonnet-5-5', 'claude-sonnet-5-5'];
+        yield 'Modell der Anfrage mit Leerraum' => ['  claude-sonnet-5-5 ', 'claude-sonnet-5-5'];
+        yield 'ohne Modell: LLM_MODELL' => [null, 'claude-haiku-5-5'];
+        yield 'leeres Modell: LLM_MODELL' => ['  ', 'claude-haiku-5-5'];
+    }
+
+    /**
+     * Gibt die Antwort kein Modell an, steht im Verbrauch das Modell, mit dem der Call rausging.
+     */
+    #[DataProvider('modelleDerAnfrage')]
+    public function testDasModellDerAnfrageGehtRausUndStehtImVerbrauch(?string $modellDerAnfrage, string $erwartet): void
+    {
+        /** @var list<string> $bodies */
+        $bodies = [];
+        $http = new MockHttpClient(
+            /** @param array<string, mixed> $optionen */
+            static function (string $methode, string $url, array $optionen) use (&$bodies): MockResponse {
+                $bodies[] = self::body($optionen);
+
+                return self::nachricht('{"antwort":"ok"}', modell: '');
+            },
+        );
+        $anfrage = new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Probe, self::jobsuchender(), modell: $modellDerAnfrage);
+
+        $antwort = $this->anbieter($http)->anfragen($anfrage, self::KEY);
+
+        self::assertCount(1, $bodies);
+        $body = json_decode($bodies[0], true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame($erwartet, $body['model']);
+        self::assertSame($erwartet, $antwort->verbrauch->modell, 'Fallback bei leerem model in der Antwort');
+    }
+
+    /**
      * @return iterable<string, array{MockResponse, LlmFehlergrund, string}>
      */
     public static function httpFehler(): iterable

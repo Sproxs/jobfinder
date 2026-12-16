@@ -169,6 +169,42 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
         self::assertSelectorTextContains('#konto-llm .fehler', 'Tageslimit erreicht');
     }
 
+    public function testZeigtAnschreibenGetrenntMitEigenemTageslimitUndModell(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($jobsuchender);
+        $jobsuchender->setTageslimit(2);
+        $jobsuchender->setTageslimitAnschreiben(3);
+        $this->llmCallAnlegen('2026-11-25 08:00:00', LlmZweck::Bewerten, 1, 1, $jobsuchender);
+        $this->llmCallAnlegen('2026-11-25 08:01:00', LlmZweck::Anschreiben, 2000, 700, $jobsuchender, modell: 'claude-sonnet-5-5');
+        $this->llmCallAnlegen('2026-11-25 08:02:00', LlmZweck::Anschreiben, 2000, 700, $jobsuchender, modell: 'claude-sonnet-5-5');
+        $this->client->loginUser($jobsuchender);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        // Anschreiben zählen nicht für das Tageslimit des Bewertens
+        self::assertSelectorTextContains('#konto-llm .limit', 'Heute 1 von 2 Calls');
+        self::assertSelectorTextContains('#konto-llm .limit-anschreiben', 'Anschreiben: heute 2 von 3 Entwürfen');
+        self::assertSelectorTextContains('#konto-llm .limit-anschreiben', 'claude-sonnet-5-5');
+        self::assertSelectorNotExists('#konto-llm .fehler');
+        $zweck = $crawler->filter('#konto-llm tbody tr')->each(static fn ($zeile): string => trim($zeile->filter('td')->first()->text()));
+        self::assertSame(['Bewerten', 'Anschreiben'], $zweck);
+    }
+
+    public function testWarntWennDasTageslimitFuerAnschreibenErreichtIst(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($jobsuchender);
+        $jobsuchender->setTageslimitAnschreiben(1);
+        $this->llmCallAnlegen('2026-11-25 08:01:00', LlmZweck::Anschreiben, 2000, 700, $jobsuchender, modell: 'claude-sonnet-5-5');
+        $this->client->loginUser($jobsuchender);
+
+        $this->client->request('GET', '/einstellungen');
+
+        self::assertSelectorTextContains('#konto-llm .fehler', 'Tageslimit für Anschreiben erreicht');
+        self::assertSelectorTextNotContains('#konto-llm', 'unbewertete Treffer werden morgen nachgeholt');
+    }
+
     public function testZeigtDieQuellenlaeufeDerEigenenAbfragenMitAllenAngaben(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');

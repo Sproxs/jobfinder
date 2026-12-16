@@ -43,6 +43,7 @@ final readonly class KandidatenprofilAltbestand
                 $this->verbindung->update('kandidatenprofil', [
                     'lebenslauf' => $this->verschluesselt($zeile['lebenslauf']),
                     'prioritaeten' => $this->verschluesselt($zeile['prioritaeten']),
+                    'musteranschreiben' => '' === $zeile['musteranschreiben'] ? '' : $this->verschluesselt($zeile['musteranschreiben']),
                 ], ['id' => $zeile['id']]);
             }
 
@@ -58,22 +59,26 @@ final readonly class KandidatenprofilAltbestand
     }
 
     /**
-     * @return list<array{id: int, lebenslauf: string, prioritaeten: string}>
+     * Ein leeres Musteranschreiben gilt nicht als Altbestand; es enthält nichts.
+     *
+     * @return list<array{id: int, lebenslauf: string, prioritaeten: string, musteranschreiben: string}>
      */
     private function zeilen(bool $sperren = false): array
     {
         $zeilen = [];
-        $abfrage = 'SELECT id, lebenslauf, prioritaeten FROM kandidatenprofil ORDER BY id'.($sperren ? ' FOR UPDATE' : '');
+        $abfrage = 'SELECT id, lebenslauf, prioritaeten, musteranschreiben FROM kandidatenprofil ORDER BY id'.($sperren ? ' FOR UPDATE' : '');
         foreach ($this->verbindung->fetchAllAssociative($abfrage) as $zeile) {
             $lebenslauf = $zeile['lebenslauf'];
             $prioritaeten = $zeile['prioritaeten'];
-            if (!\is_int($zeile['id']) || !\is_string($lebenslauf) || !\is_string($prioritaeten)) {
+            $musteranschreiben = $zeile['musteranschreiben'];
+            if (!\is_int($zeile['id']) || !\is_string($lebenslauf) || !\is_string($prioritaeten) || !\is_string($musteranschreiben)) {
                 throw new \UnexpectedValueException('Unerwartete Zeile in kandidatenprofil.');
             }
-            if (KandidatenprofilVerschluesselung::istVerschluesselt($lebenslauf) && KandidatenprofilVerschluesselung::istVerschluesselt($prioritaeten)) {
+            if (KandidatenprofilVerschluesselung::istVerschluesselt($lebenslauf) && KandidatenprofilVerschluesselung::istVerschluesselt($prioritaeten)
+                && ('' === $musteranschreiben || KandidatenprofilVerschluesselung::istVerschluesselt($musteranschreiben))) {
                 continue;
             }
-            $zeilen[] = ['id' => $zeile['id'], 'lebenslauf' => $lebenslauf, 'prioritaeten' => $prioritaeten];
+            $zeilen[] = ['id' => $zeile['id'], 'lebenslauf' => $lebenslauf, 'prioritaeten' => $prioritaeten, 'musteranschreiben' => $musteranschreiben];
         }
 
         return $zeilen;

@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Anschreiben;
+
+/**
+ * Das Anschreiben eines Treffers, wie die Detailansicht es zeigt (Konzept § 4.11).
+ */
+final readonly class Anschreibenstand
+{
+    public function __construct(
+        /** Der entschlüsselte Text; null = noch keiner oder nicht entschlüsselbar */
+        public ?string $text,
+        /** False, wenn sich ein gespeicherter Text nicht entschlüsseln lässt */
+        public bool $entschluesselbar,
+        /** Ob gerade ein Entwurf im Worker läuft */
+        public bool $entwurfLaeuft,
+        /** Warum der letzte Entwurf scheiterte */
+        public ?string $entwurfFehler,
+        /** Modell des letzten KI-Schritts */
+        public ?string $modell,
+        public ?\DateTimeImmutable $entworfenAm,
+        public ?\DateTimeImmutable $geaendertAm,
+        /** Warum „Anschreiben entwerfen“ gerade aus ist; null = es geht */
+        public ?string $sperrgrund,
+        /** Ob der Sperrgrund mit den Einstellungen behoben wird (API-Key, Tageslimit) */
+        public bool $sperrgrundInEinstellungen,
+        /** Ob sich ein Text speichern lässt (Server-Schlüssel da, Text entschlüsselbar) */
+        public bool $speicherbar,
+        /** Calls für Anschreiben, die heute noch gehen, und das Tageslimit dafür */
+        public int $restHeute,
+        public int $tageslimit,
+    ) {
+    }
+
+    public function hatText(): bool
+    {
+        return null !== $this->text && '' !== trim($this->text);
+    }
+}

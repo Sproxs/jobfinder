@@ -128,6 +128,26 @@ final class LlmKiFreigabeTest extends KernelTestCase
         self::assertNull($this->neu($this->admin)->getApiKeyUngueltigSeit(), 'nur der eigene Key ist ungültig');
     }
 
+    public function testAnschreibenLaufenNieUeberDieFreigabe(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        $llm = $this->llm();
+
+        try {
+            $llm->anfragen(new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Anschreiben, $this->jobsuchender));
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler $fehler) {
+            self::assertSame(LlmFehlergrund::NichtEingerichtet, $fehler->grund);
+            self::assertStringContainsString('eigenen API-Key', $fehler->getMessage());
+        }
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame([], $this->verbrauch());
+
+        // Bewerten geht weiter über die Freigabe
+        $llm->anfragen($this->anfrage());
+        self::assertSame([self::KEY_ADMIN], $this->anbieter->apiKeys);
+    }
+
     public function testVorDerZustimmungFindetKeinCallStatt(): void
     {
         $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, zugestimmtAm: null);

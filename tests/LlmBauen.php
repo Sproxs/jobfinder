@@ -110,7 +110,7 @@ trait LlmBauen
      * Das LLM mit dem angegebenen Anbieter, dem Server-Schlüssel der Testumgebung und einem eigenen Speicher für die
      * Pause bei aufgebrauchtem Guthaben.
      */
-    protected function llmBauen(LlmAnbieter $anbieter, int $standardTageslimit = 300, ?ClockInterface $uhr = null, ?LoggerInterface $logger = null): Llm
+    protected function llmBauen(LlmAnbieter $anbieter, int $standardTageslimit = 300, ?ClockInterface $uhr = null, ?LoggerInterface $logger = null, int $standardTageslimitAnschreiben = 20): Llm
     {
         $container = self::getContainer();
         $uhr ??= $container->get(ClockInterface::class);
@@ -127,6 +127,7 @@ trait LlmBauen
             $uhr,
             $logger,
             $standardTageslimit,
+            $standardTageslimitAnschreiben,
         );
     }
 }

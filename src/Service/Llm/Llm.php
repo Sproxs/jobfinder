@@ -7,6 +7,7 @@ namespace App\Service\Llm;
 use App\Entity\Jobsuchender;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
 use App\Repository\LlmVerbrauchRepository;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -29,12 +30,17 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *   Zwecke gegen seinen eigenen Wert aus den Einstellungen, sonst LLM_TAGESLIMIT (K3). Über die KI-Freigabe zählen
  *   seine Calls über den Key eines Admins gegen das Tageslimit der Freigabe (oder seinen kleineren Wert). 0 heißt
  *   kein Call.
+ * - **Anschreiben** (Konzept § 4.11): Calls für Anschreiben (LlmZweck::fuerAnschreiben()) laufen nur mit dem gültigen
+ *   eigenen Key, nie über die KI-Freigabe, und zählen gegen ein eigenes Tageslimit (eigener Wert, sonst
+ *   LLM_TAGESLIMIT_ANSCHREIBEN); für das Tageslimit oben zählen sie nicht, und umgekehrt.
  * - **Guthaben:** Meldet Anthropic aufgebrauchtes Guthaben, gehen über diesen Key bis zum nächsten Kalendertag keine
  *   Calls mehr raus, wie beim Tageslimit (K5): beim Key eines Admins also auch für ihn und alle seine Freigaben. Die Pause steht nur im Cache `llm_guthaben.cache`; geht sie
  *   verloren, kostet das höchstens einen weiteren abgewiesenen Call.
  */
 final readonly class Llm
 {
+    public const string ANSCHREIBEN_NUR_EIGENER_KEY = 'Anschreiben brauchen einen gültigen eigenen API-Key; über die KI-Freigabe des Betreibers laufen sie nicht.';
+
     public function __construct(
         private LlmAnbieter $anbieter,
         private LlmVerbrauchRepository $verbrauch,
@@ -45,7 +51,67 @@ final readonly class Llm
         private LoggerInterface $logger,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private int $standardTageslimit,
+        #[Autowire(env: 'int:LLM_TAGESLIMIT_ANSCHREIBEN')]
+        private int $standardTageslimitAnschreiben = 20,
+        #[Autowire(env: 'LLM_MODELL_ANSCHREIBEN')]
+        private string $modellAnschreiben = 'claude-sonnet-5-5',
     ) {
+    }
+
+    /**
+     * Das Modell für Anschreiben (LLM_MODELL_ANSCHREIBEN), global wie LLM_MODELL.
+     */
+    public function modellAnschreiben(): string
+    {
+        return trim($this->modellAnschreiben);
+    }
+
+    /**
+     * LLM_TAGESLIMIT_ANSCHREIBEN: gilt für jeden Jobsuchenden ohne eigenes Tageslimit für Anschreiben.
+     */
+    public function standardTageslimitAnschreiben(): int
+    {
+        return $this->standardTageslimitAnschreiben;
+    }
+
+    /**
+     * Das Tageslimit für Anschreiben: eigener Wert aus den Einstellungen, sonst LLM_TAGESLIMIT_ANSCHREIBEN.
+     */
+    public function tageslimitAnschreiben(Jobsuchender $jobsuchender): int
+    {
+        return $jobsuchender->getTageslimitAnschreiben() ?? $this->standardTageslimitAnschreiben;
+    }
+
+    /**
+     * Calls des Jobsuchenden für Anschreiben im heutigen Kalendertag (Europe/Berlin).
+     */
+    public function callsAnschreibenHeute(Jobsuchender $jobsuchender): int
+    {
+        return $this->verbrauch->anzahlSeit(Kalendertag::beginn($this->uhr->now()), $jobsuchender, nurZwecke: LlmZweck::fuerAnschreiben());
+    }
+
+    /**
+     * Calls für Anschreiben, die heute noch gehen, bevor das Tageslimit für Anschreiben erreicht ist.
+     */
+    public function restAnschreibenHeute(Jobsuchender $jobsuchender): int
+    {
+        return max(0, $this->tageslimitAnschreiben($jobsuchender) - $this->callsAnschreibenHeute($jobsuchender));
+    }
+
+    /**
+     * Ob für den Jobsuchenden Anschreiben möglich sind: nur mit gültigem eigenem Key (nicht über die KI-Freigabe).
+     */
+    public function istFuerAnschreibenEingerichtet(Jobsuchender $jobsuchender): bool
+    {
+        return $this->zugang->zustand($jobsuchender)->istBereit();
+    }
+
+    /**
+     * Ob Anthropic heute aufgebrauchtes Guthaben für den eigenen Key des Jobsuchenden gemeldet hat.
+     */
+    public function eigenesGuthabenAufgebraucht(Jobsuchender $jobsuchender): bool
+    {
+        return $this->guthabenDesKeysAufgebraucht($jobsuchender);
     }
 
     /**
@@ -97,11 +163,12 @@ final readonly class Llm
     }
 
     /**
-     * Calls des Jobsuchenden im heutigen Kalendertag (Europe/Berlin), alle Zwecke und alle Keys.
+     * Calls des Jobsuchenden im heutigen Kalendertag (Europe/Berlin), alle Keys und alle Zwecke außer Anschreiben
+     * (die haben ihr eigenes Tageslimit).
      */
     public function callsHeute(Jobsuchender $jobsuchender): int
     {
-        return $this->verbrauch->anzahlSeit(Kalendertag::beginn($this->uhr->now()), $jobsuchender);
+        return $this->verbrauch->anzahlSeit(Kalendertag::beginn($this->uhr->now()), $jobsuchender, ohneZwecke: LlmZweck::fuerAnschreiben());
     }
 
     /**
@@ -165,6 +232,9 @@ final readonly class Llm
         if ($jobsuchender->istWartend()) {
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, 'Konto wartet auf die Zulassung: Für dieses Konto finden noch keine LLM-Calls statt.');
         }
+        if ($anfrage->zweck->istFuerAnschreiben()) {
+            return $this->anschreibenAnfragen($anfrage);
+        }
         $weg = $this->zustand($jobsuchender);
         $keyInhaber = $weg->keyInhaber;
         if (null === $keyInhaber) {
@@ -178,11 +248,41 @@ final readonly class Llm
             throw new TageslimitErreicht($weg->istUeberFreigabe() && null !== $weg->freigabe ? $weg->freigabe->wirksamesTageslimit() : $this->eigenesTageslimit($jobsuchender));
         }
 
+        return $this->senden($anfrage, $keyInhaber, $ueberAdmin);
+    }
+
+    /**
+     * Anschreiben: nur mit dem gültigen eigenen Key, gegen das eigene Tageslimit für Anschreiben.
+     */
+    private function anschreibenAnfragen(LlmAnfrage $anfrage): LlmAntwort
+    {
+        $jobsuchender = $anfrage->jobsuchender;
+        if (!$this->istFuerAnschreibenEingerichtet($jobsuchender)) {
+            $eigenerKey = $this->zugang->zustand($jobsuchender);
+            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $this->wegwahl->weg($jobsuchender)->istUeberFreigabe() || '' === $eigenerKey->hinweis() ? self::ANSCHREIBEN_NUR_EIGENER_KEY : $eigenerKey->hinweis());
+        }
+        if ($this->guthabenDesKeysAufgebraucht($jobsuchender)) {
+            throw new GuthabenAufgebraucht();
+        }
+        if ($this->restAnschreibenHeute($jobsuchender) <= 0) {
+            throw new TageslimitErreicht($this->tageslimitAnschreiben($jobsuchender));
+        }
+
+        return $this->senden($anfrage, $jobsuchender, null);
+    }
+
+    /**
+     * @param Jobsuchender      $keyInhaber wessen Key den Call bezahlt
+     * @param Jobsuchender|null $ueberAdmin der Admin, wenn der Call über die KI-Freigabe läuft
+     */
+    private function senden(LlmAnfrage $anfrage, Jobsuchender $keyInhaber, ?Jobsuchender $ueberAdmin): LlmAntwort
+    {
+        $jobsuchender = $anfrage->jobsuchender;
         try {
             $antwort = $this->anbieter->anfragen($anfrage, $this->zugang->apiKey($keyInhaber));
         } catch (LlmFehler $fehler) {
             if (LlmFehlergrund::NichtEingerichtet !== $fehler->grund) {
-                $this->protokollieren($anfrage, $fehler->verbrauch ?? new Tokenverbrauch($this->anbieter->modell(), 0, 0), $ueberAdmin);
+                $this->protokollieren($anfrage, $fehler->verbrauch ?? new Tokenverbrauch($anfrage->modell ?? $this->anbieter->modell(), 0, 0), $ueberAdmin);
             }
             $this->logger->warning('LLM-Call ({zweck}) für Jobsuchenden {jobsuchender} fehlgeschlagen: {fehler}', [
                 'zweck' => $anfrage->zweck->value,
