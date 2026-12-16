@@ -257,6 +257,10 @@ final class AnschreibenControllerTest extends WebTestCase
 
     public function testEinLiegengebliebenerEntwurfUeberschreibtKeinenSpaeterVonHandGespeichertenText(): void
     {
+        // Die Uhr in der Zeitzone von PHP: Die Spalte speichert die Uhrzeit ohne Zeitzone, und Doctrine liest sie in
+        // dieser Zeitzone zurück. In der CI ist das UTC, im Image Europe/Berlin; sonst gälte der Entwurf dort eine
+        // Stunde länger als laufend.
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
         $this->llmEinsetzen();
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
