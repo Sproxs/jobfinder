@@ -100,17 +100,17 @@
         <h2>Tageslimit für Anschreiben</h2>
         <p>
             {% if tageslimit_anschreiben is null %}
-                Höchstens <strong>{{ standard_tageslimit_anschreiben }}</strong> Entwürfe pro Tag (Standard).
+                Höchstens <strong>{{ standard_tageslimit_anschreiben }}</strong> Calls für Entwürfe und Überarbeitungen pro Tag (Standard).
             {% elseif tageslimit_anschreiben == 0 %}
-                Tageslimit <strong>0</strong>: keine Entwürfe.
+                Tageslimit <strong>0</strong>: keine Entwürfe und keine Überarbeitungen.
             {% else %}
-                Höchstens <strong>{{ tageslimit_anschreiben }}</strong> Entwürfe pro Tag.
+                Höchstens <strong>{{ tageslimit_anschreiben }}</strong> Calls für Entwürfe und Überarbeitungen pro Tag.
             {% endif %}
         </p>
         <form method="post" action="{{ path('einstellungen_tageslimit_anschreiben') }}" class="formular">
             <input type="hidden" name="_token" value="{{ csrf_token('tageslimit-anschreiben-speichern') }}">
             <div>
-                <label for="tageslimit_anschreiben_feld">Entwürfe pro Tag</label>
+                <label for="tageslimit_anschreiben_feld">Calls für Entwürfe und Überarbeitungen pro Tag</label>
                 <input type="number" id="tageslimit_anschreiben_feld" name="tageslimit_anschreiben" min="0" step="1" inputmode="numeric" value="{{ tageslimit_anschreiben }}" placeholder="{{ standard_tageslimit_anschreiben }} (Standard)">
                 <p class="help-text">
                     Ganze Zahl ab 0, leer = Standard ({{ standard_tageslimit_anschreiben }}). Gilt für die Entwürfe und Überarbeitungen von Anschreiben eines Kalendertags (ab 00:00 Uhr) zusammen, getrennt vom Tageslimit oben.

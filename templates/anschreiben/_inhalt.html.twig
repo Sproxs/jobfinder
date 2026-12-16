@@ -85,7 +85,7 @@
     {% elseif ersetzt %}
         <p class="anschreiben-entwerfen">
             <a href="{{ path('anschreiben_neu_entwerfen', {id: sichtung.id}) }}" class="knopf zweitrangig anschreiben-neu-entwerfen">{{ knopf }}</a>
-            <small class="gedaempft">Ersetzt den Text durch einen neuen Entwurf, vorher kommt eine Rückfrage. Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Entwürfen.</small>
+            <small class="gedaempft">Ersetzt den Text durch einen neuen Entwurf, vorher kommt eine Rückfrage. Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.</small>
         </p>
     {% else %}
         <form method="post" action="{{ path('anschreiben_entwerfen', {id: sichtung.id}) }}" class="anschreiben-entwerfen">
@@ -93,7 +93,7 @@
             <button type="submit">{{ knopf }}</button>
             <small class="gedaempft">
                 Ein KI-Entwurf aus deinem Kandidatenprofil (mit Musteranschreiben, falls hinterlegt) und der Stelle, über deinen API-Key.
-                Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Entwürfen.
+                Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.
             </small>
         </form>
     {% endif %}

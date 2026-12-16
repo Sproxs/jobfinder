@@ -38,6 +38,9 @@ use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 /**
  * Anschreiben per KI entwerfen (Konzept § 4.11, #215) und per Anweisung überarbeiten (#216): Knopf in der
@@ -304,7 +307,7 @@ final class AnschreibenControllerTest extends WebTestCase
         $this->verbrauchAnlegen($anna, LlmZweck::Bewerten);
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
-        self::assertStringContainsString('Heute noch 1 von 1 Entwürfen', $crawler->filter('#anschreiben .anschreiben-entwerfen')->text());
+        self::assertStringContainsString('Heute noch 1 von 1 Calls für Entwürfe und Überarbeitungen', $crawler->filter('#anschreiben .anschreiben-entwerfen')->text());
         $this->verbrauchAnlegen($anna, LlmZweck::Anschreiben);
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
@@ -657,6 +660,80 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertSame([], $this->anbieter->anfragen);
     }
 
+    /**
+     * Meldet Anthropic, dass das Guthaben aufgebraucht ist, sperrt das wie beim Entwerfen (#215) auch das Überarbeiten
+     * bis zum nächsten Tag: Feld und Knopf sind aus, der Hinweis erscheint, und ein POST am Knopf vorbei schickt nichts.
+     */
+    public function testUeberarbeitenIstBeiAufgebrauchtemGuthabenGesperrt(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+        self::assertCount(2, $this->anbieter->anfragen);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben .anschreiben-fehler')->text());
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der Text bleibt');
+        self::assertNotNull($crawler->filter('#anschreiben input#anschreiben_anweisung')->attr('disabled'));
+        self::assertNotNull($crawler->filter('#anschreiben button.anschreiben-ueberarbeiten')->attr('disabled'));
+        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben-gesperrt')->text());
+
+        $this->anbieter->fehler = null;
+        $this->ueberarbeitenAmKnopfVorbei($treffer, $crawler);
+        self::assertSelectorTextContains('.hinweis.fehler', Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT);
+        self::assertCount(2, $this->anbieter->anfragen, 'kein weiterer Call');
+    }
+
+    /**
+     * Ohne LLM_KEY_SCHLUESSEL lässt sich wie beim Entwerfen (#215) auch nichts überarbeiten oder zurücknehmen: Es gibt
+     * weder „Ändere so“ noch „Rückgängig“, und ein POST am Knopf vorbei schickt nichts an den Worker.
+     */
+    public function testOhneServerSchluesselLaesstSichNichtsUeberarbeitenUndNichtsZuruecknehmen(): void
+    {
+        self::getContainer()->set(ApiKeyVerschluesselung::class, new ApiKeyVerschluesselung(''));
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', apiKey: false, profil: false);
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        // Ein Anschreiben mit voriger Fassung aus der Zeit, als der Schlüssel noch gesetzt war
+        $frueher = new ApiKeyVerschluesselung($this->serverSchluesselDerTestumgebung());
+        $am = new \DateTimeImmutable('2026-12-14 10:00:00');
+        $anschreiben = new Anschreiben($treffer, $am);
+        $anschreiben->textAendern($frueher->verschluesseln(self::ENTWURF), $am);
+        $anschreiben->ueberarbeitungUebernehmen($frueher->verschluesseln('Die überarbeitete Fassung.'), 'claude-sonnet-5-5', 1, $am);
+        $this->em()->persist($anschreiben);
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('LLM_KEY_SCHLUESSEL', $crawler->filter('#anschreiben-gesperrt')->text());
+        self::assertCount(0, $crawler->filter('#anschreiben input#anschreiben_anweisung'));
+        self::assertCount(0, $crawler->filter('#anschreiben button.anschreiben-ueberarbeiten'));
+        self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'));
+
+        $token = $this->csrfToken('anschreiben-speichern-'.$treffer->getId());
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', ['_token' => $token, 'text' => 'Von Hand.', 'anweisung' => 'kürzer']);
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'LLM_KEY_SCHLUESSEL');
+        self::assertSame([], $this->asyncNachrichten(AnschreibenUeberarbeiten::class), 'nichts an den Worker');
+
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/rueckgaengig', ['_token' => $token]);
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'keine vorige Fassung');
+        self::assertSame([], $this->anbieter->anfragen);
+        $roh = self::getContainer()->get(Connection::class)->fetchAssociative('SELECT text, vorige_fassung FROM anschreiben WHERE sichtung_id = :id', ['id' => $treffer->getId()]);
+        self::assertIsArray($roh);
+        self::assertIsString($roh['vorige_fassung']);
+        self::assertIsString($roh['text']);
+        self::assertSame(self::ENTWURF, $frueher->entschluesseln($roh['vorige_fassung']), 'nichts getauscht');
+        self::assertSame('Die überarbeitete Fassung.', $frueher->entschluesseln($roh['text']));
+    }
+
     public function testUeberarbeitenZaehltInsTageslimitFuerAnschreiben(): void
     {
         $this->llmEinsetzen(tageslimitAnschreiben: 2);
@@ -883,6 +960,37 @@ final class AnschreibenControllerTest extends WebTestCase
     private function token(Crawler $crawler, string $formular): string
     {
         return (string) $crawler->filter('form.'.('anschreiben-speichern' === $formular ? 'anschreiben-formular' : $formular).' input[name="_token"]')->attr('value');
+    }
+
+    private function serverSchluesselDerTestumgebung(): string
+    {
+        $schluessel = $_SERVER['LLM_KEY_SCHLUESSEL'] ?? $_ENV['LLM_KEY_SCHLUESSEL'] ?? null;
+        self::assertIsString($schluessel);
+
+        return $schluessel;
+    }
+
+    /**
+     * Ein gültiges CSRF-Token der Sitzung des Test-Clients, auch für Formulare, die die Seite nicht ausgibt: erzeugt
+     * mit dem Token-Manager auf der Session der letzten Anfrage (wie in KiFreigabeControllerTest).
+     */
+    private function csrfToken(string $id): string
+    {
+        $session = $this->client->getRequest()->getSession();
+        $anfrage = new Request();
+        $anfrage->setSession($session);
+        $stapel = self::getContainer()->get(RequestStack::class);
+        $stapel->push($anfrage);
+        try {
+            $tokenManager = self::getContainer()->get('security.csrf.token_manager');
+            self::assertInstanceOf(CsrfTokenManagerInterface::class, $tokenManager);
+            $token = $tokenManager->getToken($id)->getValue();
+        } finally {
+            $stapel->pop();
+        }
+        $session->save();
+
+        return $token;
     }
 
     private function em(): EntityManagerInterface
