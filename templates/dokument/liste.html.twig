@@ -8,7 +8,7 @@
         Lebenslauf, Zeugnisse und sonstige Unterlagen legst du hier einmal ab. Sie stehen nur verschlüsselt im Jobfinder
         und gehen nicht an die KI. Ein Dokument der Art Lebenslauf ändert den Lebenslauf im Kandidatenprofil nicht.
     </p>
-    <p id="unterlagen-platz" class="gedaempft">{{ belegt|dateigroesse }} von {{ max_konto|dateigroesse }} belegt, noch frei: {{ (max_konto - belegt) > 0 ? (max_konto - belegt)|dateigroesse : '0 B' }}.</p>
+    <p id="unterlagen-platz" class="gedaempft">{{ belegt|dateigroesse }} von {{ max_konto|dateigroesse }} belegt (zusammen mit den Anschreiben an Bewerbungen), noch frei: {{ (max_konto - belegt) > 0 ? (max_konto - belegt)|dateigroesse : '0 B' }}.</p>
 
     {% if not eingerichtet %}
         <p id="unterlagen-sperre" class="hinweis fehler">

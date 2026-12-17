@@ -14,7 +14,6 @@ use App\Service\Llm\ServerSchluesselFehlt;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -101,12 +100,7 @@ final class DokumentController extends AbstractController
             throw $this->createNotFoundException();
         }
 
-        return new Response($datei->inhalt, Response::HTTP_OK, [
-            'Content-Type' => $datei->mimeTyp,
-            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $datei->dateiname, self::ascii($datei->dateiname)),
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return DateiAntwort::anhang($datei->inhalt, $datei->mimeTyp, $datei->dateiname);
     }
 
     #[Route('/unterlagen/{id}/loeschen', name: 'unterlagen_loeschen', requirements: ['id' => '\d+'], methods: ['GET'])]
@@ -135,15 +129,5 @@ final class DokumentController extends AbstractController
         $this->addFlash($art, $meldung);
 
         return $this->redirectToRoute('unterlagen', status: Response::HTTP_SEE_OTHER);
-    }
-
-    /**
-     * Ersatzname für alte Browser: nur druckbares ASCII, ohne Anführungszeichen, Prozent und Schrägstriche.
-     */
-    private static function ascii(string $dateiname): string
-    {
-        $ascii = (string) preg_replace('/[^\x20-\x7E]|["%\/\\\\]/', '_', $dateiname);
-
-        return '' === trim($ascii, '_ ') ? 'dokument' : $ascii;
     }
 }

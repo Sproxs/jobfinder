@@ -47,13 +47,14 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: intl, pdo_pgsql, zip
+          extensions: gd, intl, pdo_pgsql, zip
           coverage: none
           tools: composer:v2
 
-      - name: PostgreSQL-Client 18 im Hintergrund installieren
+      - name: PostgreSQL-Client 18 und qpdf im Hintergrund installieren
         # Für tests/Service/Backup/PostgresWiederherstellungTest.php: pg_dump, pg_restore und psql
         # in der Version des Servers (wie POSTGRES_CLIENT_VERSION im Dockerfile), aus dem PGDG-Repository.
+        # qpdf für die Bewerbungsmappe (#217, tests/Service/Mappe/, tests/Controller/MappeControllerTest.php).
         # Erst nach setup-php: Das installiert selbst Pakete per apt/dpkg. Lief dieser Schritt parallel
         # dazu, fehlte zeitweise libpcre2-8.so.0 und der Post-Invoke-Hook von apt-get update scheiterte (#183).
         # Parallel läuft er jetzt nur noch zu composer install. Retries gegen kurze Aussetzer der Spiegel.
@@ -63,7 +64,7 @@ jobs:
             pgdg=/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
             if [ ! -x "$pgdg" ]; then sudo apt-get update && sudo apt-get install -y postgresql-common; fi
             sudo "$pgdg" -y \
-              && sudo apt-get install -y --no-install-recommends postgresql-client-18 \
+              && sudo apt-get install -y --no-install-recommends postgresql-client-18 qpdf \
               && touch "$RUNNER_TEMP/pg-client.fertig"
           ) > "$RUNNER_TEMP/pg-client.log" 2>&1 &
 
@@ -85,7 +86,7 @@ jobs:
       - name: Abhängigkeiten installieren
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: PostgreSQL-Client 18 bereit
+      - name: PostgreSQL-Client 18 und qpdf bereit
         # Vorrang vor dem vorinstallierten Client des Runners
         run: |
           for i in $(seq 1 240); do test -e "$RUNNER_TEMP/pg-client.fertig" && break; sleep 0.5; done
@@ -93,6 +94,7 @@ jobs:
           test -e "$RUNNER_TEMP/pg-client.fertig"
           echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
           /usr/lib/postgresql/18/bin/psql --version | grep ' 18\.'
+          qpdf --version
 
       - name: rclone installieren
         run: |
@@ -131,7 +133,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: intl, pdo_pgsql, zip
+          extensions: gd, intl, pdo_pgsql, zip
           coverage: none
           tools: composer:v2
 
