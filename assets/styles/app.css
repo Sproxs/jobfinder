@@ -1433,3 +1433,70 @@ a.knopf.zweitrangig {
 .ansprechpartner-neu .formular {
     margin-top: 0.75rem;
 }
+
+/* Bewerbungsmappe in der Detailansicht (#217): Anschreiben als PDF, Dokumente zum Anhaken, festgehaltene Downloads */
+.mappe-anschreiben-neu summary,
+.mappe-frueher summary {
+    cursor: pointer;
+    color: var(--akzent);
+}
+
+.mappe-anschreiben-neu .formular {
+    margin-top: 0.75rem;
+}
+
+#mappe-anschreiben {
+    margin-bottom: 1rem;
+}
+
+.mappe-auswahl {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mappe-dokument {
+    padding: 0.35rem 0;
+    border-bottom: 1px solid var(--rand);
+}
+
+.mappe-dokument:last-child {
+    border-bottom: 0;
+}
+
+.mappe-dokument label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-weight: normal;
+    cursor: pointer;
+}
+
+.mappe-dokument input {
+    margin: 0;
+}
+
+.mappe-dokument-name {
+    overflow-wrap: anywhere;
+}
+
+.mappe-formular .aktionen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.mappe-festgehalten {
+    margin: 0.3rem 0 0.75rem;
+    padding-left: 1.4rem;
+}
+
+.mappe-festgehalten li {
+    overflow-wrap: anywhere;
+}
+
+.mappe-pruefsumme {
+    font-size: 0.8rem;
+}

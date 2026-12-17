@@ -268,7 +268,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 15. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 16. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -479,6 +479,27 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($angabe, $dokumente);
         }
         self::assertStringContainsString('die Ablage deiner Unterlagen', $crawler->filter('#rechtsgrundlagen')->text());
+    }
+
+    /**
+     * Bewerbungsmappe (#217, Antwort des PO vom 15.12.2026 auf Frage 2 im PR #228): das Anschreiben als PDF unter den
+     * Unterlagen, gelöscht in der Detailansicht und mit dem Treffer; die festgehaltenen Mappen als eigener Punkt.
+     */
+    public function testNenntAnschreibenAlsPdfUndFestgehalteneMappen(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $dokumente = $crawler->filter('#dokumente')->text();
+        self::assertStringContainsString('das fertige Anschreiben, das du an einem Treffer als PDF hochlädst', $dokumente);
+        self::assertStringContainsString('ein Anschreiben in der Detailansicht seines Treffers', $dokumente);
+        self::assertStringContainsString('mit dem Treffer wird sein Anschreiben gelöscht', $dokumente);
+
+        $mappen = $crawler->filter('#mappen')->text();
+        foreach (['Bewerbungsmappen:', 'wann und in welchem Format (PDF oder ZIP)', 'Art, Titel (verschlüsselt) und eine Prüfsumme', 'auch wenn du das Dokument später löschst', 'Die Mappe selbst speichert die App nicht', 'mit dem Treffer und mit dem Konto gelöscht', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $mappen);
+        }
+        self::assertStringContainsString('samt der festgehaltenen Bewerbungsmappen', $crawler->filter('#rechtsgrundlagen')->text());
     }
 
     /**

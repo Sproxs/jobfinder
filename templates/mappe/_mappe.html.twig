@@ -1,0 +1,101 @@
+{# Bewerbungsmappe eines Treffers in der Detailansicht (#217, Konzept § 4.11): Anschreiben als PDF, Auswahl der
+   Dokumente, Download als PDF oder ZIP und der zuletzt festgehaltene Download #}
+<section class="karte" id="mappe">
+    <h2>Bewerbungsmappe</h2>
+    {# Meldungen des MappeController hier statt oben auf der Seite: Der Browser springt nach dem Absenden hierher #}
+    {% for nachricht in app.flashes('mappe_erfolg') %}
+        <p class="hinweis erfolg" role="status">{{ nachricht }}</p>
+    {% endfor %}
+    {% for nachricht in app.flashes('mappe_fehler') %}
+        <p class="hinweis fehler" role="alert">{{ nachricht }}</p>
+    {% endfor %}
+
+    <h3>Anschreiben als PDF</h3>
+    <div id="mappe-anschreiben">
+        {% if anschreiben_pdf %}
+            <div class="dokument-kopf">
+                {% if anschreiben_pdf.istEntschluesselbar() %}
+                    <a class="herunterladen dokument-name" href="{{ path('unterlagen_datei', {id: anschreiben_pdf.id}) }}" data-turbo="false">{{ anschreiben_pdf.name }}</a>
+                {% else %}
+                    <span class="dokument-name hinweis fehler">Das Anschreiben lässt sich nicht entschlüsseln. Du kannst es nur löschen oder ersetzen.</span>
+                {% endif %}
+            </div>
+            <div class="dokument-angaben gedaempft">
+                {{ anschreiben_pdf.groesse|dateigroesse }} · hochgeladen am {{ anschreiben_pdf.hochgeladenAm|date('d.m.Y, H:i') }} Uhr ·
+                <form method="post" action="{{ path('mappe_anschreiben_loeschen', {id: sichtung.id}) }}" class="zeile-aktion mappe-anschreiben-loeschen" data-turbo-confirm="Das Anschreiben löschen?">
+                    <input type="hidden" name="_token" value="{{ csrf_token('mappe-anschreiben-loeschen-' ~ sichtung.id) }}">
+                    <button type="submit" class="link gefaehrlich">Löschen</button>
+                </form>
+            </div>
+        {% else %}
+            <p class="gedaempft" id="mappe-anschreiben-leer">Noch kein Anschreiben hochgeladen. Es kommt vorne in die Mappe.</p>
+        {% endif %}
+
+        {% if anschreiben_formular %}
+            <details class="mappe-anschreiben-neu"{{ anschreiben_pdf ? '' : ' open' }}>
+                <summary>{{ anschreiben_pdf ? 'Anschreiben ersetzen' : 'Anschreiben hochladen' }}</summary>
+                {# Über 10 MB lehnt schon der Browser ab, wie auf der Seite „Unterlagen“ #}
+                {{ form_start(anschreiben_formular, {attr: {
+                    class: 'formular mappe-anschreiben-hochladen',
+                    novalidate: 'novalidate',
+                    'data-controller': 'dateigroesse',
+                    'data-dateigroesse-max-value': max_datei,
+                    'data-dateigroesse-meldung-value': meldung_zu_gross,
+                }}) }}
+                    {{ form_row(anschreiben_formular.datei, {attr: {'data-dateigroesse-target': 'feld', 'data-action': 'dateigroesse#pruefen'}}) }}
+                    <p class="hinweis fehler" data-dateigroesse-target="hinweis" role="alert" hidden></p>
+                    <button type="submit">{{ anschreiben_pdf ? 'Ersetzen' : 'Hochladen' }}</button>
+                {{ form_end(anschreiben_formular) }}
+            </details>
+        {% else %}
+            <p class="hinweis fehler" id="mappe-anschreiben-sperre">Das Anschreiben lässt sich gerade nicht hochladen: Auf dem Server fehlt der Schlüssel für die Verschlüsselung (LLM_KEY_SCHLUESSEL fehlt). Wende dich an den Admin.</p>
+        {% endif %}
+    </div>
+
+    <h3>Mappe</h3>
+    {% if mappe_auswahl is empty %}
+        <p class="gedaempft" id="mappe-leer">Noch keine Dokumente. Lebenslauf und Zeugnisse legst du unter <a href="{{ path('unterlagen') }}">Unterlagen</a> ab.</p>
+    {% else %}
+        {# Ohne Turbo: Die Antwort ist eine Datei zum Herunterladen #}
+        <form method="post" action="{{ path('mappe_herunterladen', {id: sichtung.id}) }}" class="formular mappe-formular" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ csrf_token('mappe-' ~ sichtung.id) }}">
+            <ol class="mappe-auswahl">
+                {% for eintrag in mappe_auswahl %}
+                    {% set dokument = eintrag.dokument %}
+                    <li class="mappe-dokument">
+                        <label class="ankreuzen">
+                            <input type="checkbox" name="dokumente[]" value="{{ dokument.id }}"{{ eintrag.vorausgewaehlt ? ' checked' }}>
+                            <span class="mappe-dokument-name">{{ dokument.istEntschluesselbar() ? dokument.name : 'Nicht entschlüsselbares Dokument' }}</span>
+                            <span class="etikett dokument-art">{{ dokument.art.bezeichnung() }}</span>
+                            {% if dokument.standard %}<span class="etikett standard">Standard</span>{% endif %}
+                        </label>
+                    </li>
+                {% endfor %}
+            </ol>
+            <p class="help-text">Reihenfolge: Anschreiben, Lebenslauf, Zeugnisse, Sonstiges, innerhalb der Art nach Titel. Bilder werden in der PDF zu je einer Seite in A4.</p>
+            <div class="aktionen">
+                <button type="submit" name="format" value="pdf">Als PDF herunterladen</button>
+                <button type="submit" name="format" value="zip" class="zweitrangig">Als ZIP herunterladen</button>
+            </div>
+        </form>
+    {% endif %}
+
+    {% if mappen is empty %}
+        <p class="gedaempft" id="mappe-noch-nie">Noch keine Mappe erstellt.</p>
+    {% else %}
+        {% set zuletzt = mappen|first %}
+        <div id="mappe-zuletzt">
+            <p>Mappe zuletzt erstellt am {{ zuletzt.heruntergeladenAm|date('d.m.Y, H:i') }} Uhr als {{ zuletzt.format.bezeichnung() }} mit:</p>
+            {{ include('mappe/_festgehalten.html.twig', {mappe: zuletzt}, with_context = false) }}
+        </div>
+        {% if mappen|length > 1 %}
+            <details class="mappe-frueher">
+                <summary>Frühere Mappen ({{ mappen|length - 1 }})</summary>
+                {% for mappe in mappen|slice(1) %}
+                    <p>{{ mappe.heruntergeladenAm|date('d.m.Y, H:i') }} Uhr als {{ mappe.format.bezeichnung() }}:</p>
+                    {{ include('mappe/_festgehalten.html.twig', {mappe: mappe}, with_context = false) }}
+                {% endfor %}
+            </details>
+        {% endif %}
+    {% endif %}
+</section>

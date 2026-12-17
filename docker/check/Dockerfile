@@ -1,6 +1,6 @@
 # Werkzeug-Image für `composer check` in Cloud-Sitzungen (bin/check-cloud.sh): PHP 8.5 als CLI
 # mit denselben Erweiterungen wie das App-Image (Dockerfile im Projektordner), dazu Composer,
-# Git, rclone und der PostgreSQL-Client. Kein Nginx, kein Supervisor, kein Projektcode; der Projektordner wird
+# Git, rclone, qpdf (Bewerbungsmappe, #217) und der PostgreSQL-Client. Kein Nginx, kein Supervisor, kein Projektcode; der Projektordner wird
 # beim Lauf eingebunden.
 #
 # Gebaut mit `docker build --network host` und dem Proxy der Sitzung (HTTPS_PROXY als
@@ -34,12 +34,13 @@ RUN --mount=type=secret,id=ca,mode=0444 \
     && if [ -s /run/secrets/ca ]; then apt_ca="-o Acquire::https::CAInfo=/run/secrets/ca"; fi \
     && apt-get $apt_ca update \
     && apt-get $apt_ca install -y --no-install-recommends \
-        git unzip \
-        libicu-dev libpq-dev libzip-dev \
+        git unzip qpdf \
+        libicu-dev libpng-dev libpq-dev libzip-dev \
         libreadline8t64 liblz4-1 libzstd1 \
-    && docker-php-ext-install -j"$(nproc)" intl pcntl pdo_pgsql zip \
+    && docker-php-ext-install -j"$(nproc)" gd intl pcntl pdo_pgsql zip \
     && rm -rf /var/lib/apt/lists/* \
     && ldconfig \
+    && qpdf --version \
     && pg_dump --version | grep -q ' 18\.' && pg_restore --version | grep -q ' 18\.' && psql --version | grep -q ' 18\.'
 
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone

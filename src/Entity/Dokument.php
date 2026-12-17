@@ -15,9 +15,13 @@ use Doctrine\ORM\Mapping as ORM;
  * Inhalt, Name und Dateiname stehen nur verschlüsselt in der Tabelle (gleiches Verfahren und gleicher Server-Schlüssel
  * wie der Lebenslauf); ver- und entschlüsselt wird in der Dokumentenablage, nicht hier. Die Entität hält deshalb nur
  * die gespeicherten Werte. Mit dem Jobsuchenden verschwinden seine Dokumente (ON DELETE CASCADE).
+ *
+ * Ohne Sichtung ist es ein allgemeines Dokument (Seite „Unterlagen“), mit Sichtung ein Dokument dieser Bewerbung, etwa
+ * das fertige Anschreiben (#217); es verschwindet mit der Sichtung (ON DELETE CASCADE).
  */
 #[ORM\Entity(repositoryClass: DokumentRepository::class)]
 #[ORM\Index(name: 'idx_dokument_jobsuchender', columns: ['jobsuchender_id'])]
+#[ORM\Index(name: 'idx_dokument_sichtung', columns: ['sichtung_id'])]
 class Dokument
 {
     #[ORM\Id]
@@ -28,6 +32,11 @@ class Dokument
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Jobsuchender $jobsuchender;
+
+    /** null = allgemeines Dokument */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?Sichtung $sichtung;
 
     public function __construct(
         Jobsuchender $jobsuchender,
@@ -53,8 +62,10 @@ class Dokument
         private bool $standard,
         #[ORM\Column]
         private \DateTimeImmutable $hochgeladenAm,
+        ?Sichtung $sichtung = null,
     ) {
         $this->jobsuchender = $jobsuchender;
+        $this->sichtung = $sichtung;
     }
 
     public function getId(): ?int
@@ -65,6 +76,11 @@ class Dokument
     public function getJobsuchender(): Jobsuchender
     {
         return $this->jobsuchender;
+    }
+
+    public function getSichtung(): ?Sichtung
+    {
+        return $this->sichtung;
     }
 
     public function getArt(): DokumentArt

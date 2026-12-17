@@ -11,6 +11,14 @@ Sammelt laufend Stellenanzeigen aus mehreren Quellen, prüft sie gegen eigene Su
 
 Docker mit Docker Compose v2. PHP und Composer auf dem Host sind nicht nötig.
 
+Das Image bringt neben PHP und Nginx diese Programme mit (Produktions- und Dev-Image, `Dockerfile`):
+
+- **PostgreSQL-Client 18** (`pg_dump`, `pg_restore`, `psql`) für die Backups,
+- **rclone** für die Backups in Google Drive,
+- **qpdf** (Debian-Paket) zum Zusammenfügen der Bewerbungsmappe als eine PDF (#217, Konzept § 4.11). Bilder werden vorher mit `setasign/fpdf` zu je einer A4-Seite, PNGs dafür mit der PHP-Erweiterung **gd** neu geschrieben (im Dev- und Produktions-Image).
+
+Wer PHPUnit ohne Image direkt auf dem Host laufen lässt, braucht dafür `qpdf` im `PATH` (wie die CI, die es per `apt-get` installiert) und die PHP-Erweiterung `gd`.
+
 ## Starten
 
 ```bash
@@ -541,7 +549,7 @@ bin/check-cloud.sh test     # andere Composer-Skripte gehen auch
 Die Sitzung hat nur PHP 8.3, keinen laufenden Docker-Daemon, und Zip-Downloads von GitHub sind dort gesperrt (403). Das Skript
 
 1. startet bei Bedarf den Docker-Daemon (Log unter `~/.cache/jobfinder-check/dockerd.log`),
-2. baut einmalig das Werkzeug-Image `docker/check/Dockerfile`: PHP 8.5 als CLI mit intl, pcntl, pdo_pgsql und zip, Composer, Git, rclone in der Version aus dem `Dockerfile` und den PostgreSQL-Client 18 (`pg_dump`, `pg_restore`, `psql` aus dem Image `postgres:18-trixie`, für die Tests von Sichern und Wiederherstellen). Gebaut wird im Host-Netz über den Proxy der Sitzung; dessen CA kommt als Build-Secret herein und landet nicht im Image,
+2. baut einmalig das Werkzeug-Image `docker/check/Dockerfile`: PHP 8.5 als CLI mit gd, intl, pcntl, pdo_pgsql und zip, Composer, Git, qpdf, rclone in der Version aus dem `Dockerfile` und den PostgreSQL-Client 18 (`pg_dump`, `pg_restore`, `psql` aus dem Image `postgres:18-trixie`, für die Tests von Sichern und Wiederherstellen). Gebaut wird im Host-Netz über den Proxy der Sitzung; dessen CA kommt als Build-Secret herein und landet nicht im Image,
 3. füllt den Composer-Cache mit `bin/composer-cache-aus-git.sh`: Jeder Commit aus `composer.lock` wird per `git fetch --depth 1` geholt und als Zip dort abgelegt, wo Composer die Datei der Dist-URL sucht. `composer install --prefer-dist` lädt danach nichts mehr herunter,
 4. startet PostgreSQL 18 aus `docker/check/compose.yaml` unter eigenem Projektnamen (`jobfinder-check-<Arbeitsbaum>-<PID>`), Daten im Arbeitsspeicher, auf einem zufälligen Port an `127.0.0.1`,
 5. führt im Werkzeug-Image `composer install` und `composer check` aus, mit dem Projektordner unter `/app`, und räumt Container und Datenbank danach ab.
