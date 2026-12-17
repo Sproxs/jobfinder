@@ -142,7 +142,7 @@ final readonly class Anschreibenverwaltung
      */
     public function entwurfAnfordern(Sichtung $sichtung): void
     {
-        $angefordertAm = $this->anfordern($sichtung);
+        $angefordertAm = $this->anfordern($sichtung, null);
 
         $this->bus->dispatch(new AnschreibenEntwerfen(
             $sichtung->getId() ?? throw new \LogicException('Nur gespeicherte Sichtungen haben ein Anschreiben.'),
@@ -151,11 +151,12 @@ final readonly class Anschreibenverwaltung
     }
 
     /**
-     * Vermerkt am Anschreiben, dass ein KI-Schritt im Worker läuft; legt es an, wenn es noch keins gibt.
+     * Vermerkt am Anschreiben, dass ein KI-Schritt im Worker läuft; legt es an, wenn es noch keins gibt. Mit Anweisung
+     * (verschlüsselt) ist es eine Überarbeitung, die Anweisung bleibt bis zur Verarbeitung am Anschreiben.
      *
      * @return \DateTimeImmutable Zeitpunkt der Anforderung, auf ganze Sekunden
      */
-    private function anfordern(Sichtung $sichtung): \DateTimeImmutable
+    private function anfordern(Sichtung $sichtung, ?string $anweisungVerschluesselt): \DateTimeImmutable
     {
         $jetzt = $this->uhr->now();
         // Auf ganze Sekunden, wie der Zeitpunkt in der Datenbank steht; sonst passte die Message nie
@@ -165,7 +166,11 @@ final readonly class Anschreibenverwaltung
             $anschreiben = new Anschreiben($sichtung, $angefordertAm);
             $this->entityManager->persist($anschreiben);
         }
-        $anschreiben->entwurfAnfordern($angefordertAm);
+        if (null === $anweisungVerschluesselt) {
+            $anschreiben->entwurfAnfordern($angefordertAm);
+        } else {
+            $anschreiben->ueberarbeitungAnfordern($anweisungVerschluesselt, $angefordertAm);
+        }
         $this->entityManager->flush();
 
         return $angefordertAm;
@@ -184,12 +189,12 @@ final readonly class Anschreibenverwaltung
         if (null !== $text && self::normalisiert($text) !== $this->stand($sichtung)->text) {
             $this->speichern($sichtung, $text);
         }
-        $angefordertAm = $this->anfordern($sichtung);
+        $angefordertAm = $this->anfordern($sichtung, $anweisungVerschluesselt);
 
+        // Die Message trägt nur IDs; die Anweisung liegt verschlüsselt am Anschreiben (Entscheidung des PO vom 17.12.2026)
         $this->bus->dispatch(new AnschreibenUeberarbeiten(
             $sichtung->getId() ?? throw new \LogicException('Nur gespeicherte Sichtungen haben ein Anschreiben.'),
             $angefordertAm,
-            $anweisungVerschluesselt,
         ));
     }
 

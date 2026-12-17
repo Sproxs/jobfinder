@@ -477,6 +477,12 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertIsString($transport);
         self::assertStringNotContainsString('Projekt X', $transport, 'die Anweisung steht nur verschlüsselt im Transport');
         self::assertStringNotContainsString('Projekt X', json_encode((array) $nachrichten[0], \JSON_THROW_ON_ERROR));
+        // Entscheidung des PO vom 17.12.2026 (Option B): Die Message trägt nur IDs, die Anweisung liegt verschlüsselt am
+        // Anschreiben, bis der Worker sie verarbeitet hat
+        self::assertSame(['sichtungId', 'angefordertAm'], array_keys(get_object_vars($nachrichten[0])), 'die Message trägt nur IDs');
+        $anweisungRoh = $this->anweisungRoh($treffer);
+        self::assertIsString($anweisungRoh, 'die Anweisung liegt am Anschreiben');
+        self::assertStringNotContainsString('Projekt X', $anweisungRoh, 'nur verschlüsselt');
         self::assertStringNotContainsString('von Hand bearbeiteter', $this->textRoh($treffer), 'der Text ist verschlüsselt gespeichert');
 
         $crawler = $this->client->followRedirect();
@@ -488,6 +494,7 @@ final class AnschreibenControllerTest extends WebTestCase
         self::getContainer()->get(AnschreibenUeberarbeitenMessageHandler::class)($nachrichten[0]);
 
         self::assertCount(2, $this->anbieter->anfragen);
+        self::assertNull($this->anweisungRoh($treffer), 'nach der Überarbeitung ist die Anweisung gelöscht');
         $anfrage = $this->anbieter->anfragen[1];
         self::assertSame(LlmZweck::Ueberarbeiten, $anfrage->zweck);
         self::assertSame('claude-sonnet-5-5', $anfrage->modell, 'gleiches Modell wie der Entwurf');
@@ -597,9 +604,11 @@ final class AnschreibenControllerTest extends WebTestCase
 
         $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Serverfehler, 'HTTP 529 overloaded_error');
         $this->ueberarbeitenLassen($treffer, 'kürzer');
+        self::assertNull($this->anweisungRoh($treffer), 'auch nach einem gescheiterten Call ist die Anweisung gelöscht');
         $this->anbieter->fehler = null;
         $this->anbieter->daten = ['anschreiben' => ''];
         $this->ueberarbeitenLassen($treffer, 'förmlicher');
+        self::assertNull($this->anweisungRoh($treffer), 'auch nach einer unbrauchbaren Antwort');
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der bisherige Text bleibt');
@@ -865,7 +874,9 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertInstanceOf(MockClock::class, $uhr);
         $uhr->sleep((Anschreiben::ENTWURF_HOECHSTENS_MINUTEN + 1) * 60);
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertNotNull($this->anweisungRoh($treffer));
         $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Anschreiben speichern')->form(), ['text' => 'Von Hand geschrieben.']);
+        self::assertNull($this->anweisungRoh($treffer), 'Speichern von Hand verwirft die Überarbeitung samt Anweisung');
 
         self::getContainer()->get(AnschreibenUeberarbeitenMessageHandler::class)($nachrichten[0]);
         self::assertCount(1, $this->anbieter->anfragen, 'kein Call für die verworfene Überarbeitung');
@@ -895,8 +906,10 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertInstanceOf(MockClock::class, $uhr);
         $uhr->sleep((Anschreiben::ENTWURF_HOECHSTENS_MINUTEN + 1) * 60);
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertNotNull($this->anweisungRoh($treffer));
         $this->client->submit($crawler->filter('#anschreiben form.anschreiben-rueckgaengig')->selectButton('Rückgängig')->form());
         self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anschreiben', 303);
+        self::assertNull($this->anweisungRoh($treffer), '„Rückgängig“ verwirft die Überarbeitung samt Anweisung');
 
         // Die späte Message ersetzt den wiederhergestellten Text nicht mehr
         $this->anbieter->daten = ['anschreiben' => 'Die späte Überarbeitung.'];
@@ -909,6 +922,39 @@ final class AnschreibenControllerTest extends WebTestCase
         $this->client->submit($crawler->filter('#anschreiben form.anschreiben-rueckgaengig')->selectButton('Rückgängig')->form());
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertSame('Die überarbeitete Fassung.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+    }
+
+    public function testEinNeuerEntwurfVerwirftEineLiegengebliebeneUeberarbeitungSamtAnweisung(): void
+    {
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Überarbeiten')->form(), ['anweisung' => 'kürzer']);
+        $ueberarbeiten = $this->asyncNachrichten(AnschreibenUeberarbeiten::class);
+        self::assertCount(1, $ueberarbeiten);
+        self::assertNotNull($this->anweisungRoh($treffer));
+
+        // Die Überarbeitung bleibt liegen; der Jobsuchende entwirft neu
+        $uhr = Clock::get();
+        self::assertInstanceOf(MockClock::class, $uhr);
+        $uhr->sleep((Anschreiben::ENTWURF_HOECHSTENS_MINUTEN + 1) * 60);
+        $this->anbieter->daten = ['anschreiben' => 'Ganz neuer Entwurf.'];
+        $rueckfrage = $this->client->request('GET', '/treffer/'.$treffer->getId().'/anschreiben/neu-entwerfen');
+        $this->client->submit($rueckfrage->filter('#neu-entwerfen-bestaetigen')->form());
+        self::assertNull($this->anweisungRoh($treffer), 'die neue Anforderung verwirft die Anweisung');
+
+        // Die späte Überarbeitung macht keinen Call
+        $calls = \count($this->anbieter->anfragen);
+        self::getContainer()->get(AnschreibenUeberarbeitenMessageHandler::class)($ueberarbeiten[0]);
+        self::assertCount($calls, $this->anbieter->anfragen);
+        $entwerfen = $this->asyncNachrichten(AnschreibenEntwerfen::class);
+        self::getContainer()->get(AnschreibenEntwerfenMessageHandler::class)($entwerfen[\count($entwerfen) - 1]);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Ganz neuer Entwurf.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        self::assertNull($this->anweisungRoh($treffer));
     }
 
     public function testUeberarbeitenUndRueckgaengigFremderTreffer404UndUngueltigesToken403(): void
@@ -1048,6 +1094,17 @@ final class AnschreibenControllerTest extends WebTestCase
     {
         $this->em()->persist(new LlmVerbrauch($jobsuchender, $zweck, 'claude-haiku-5-5', 1, 1, new \DateTimeImmutable('2026-12-15 09:00:00', new \DateTimeZone('Europe/Berlin'))));
         $this->em()->flush();
+    }
+
+    /**
+     * Die Anweisung, wie sie in der Datenbank steht (verschlüsselt); null = keine.
+     */
+    private function anweisungRoh(Sichtung $treffer): ?string
+    {
+        $anweisung = self::getContainer()->get(Connection::class)->fetchOne('SELECT anweisung FROM anschreiben WHERE sichtung_id = :id', ['id' => $treffer->getId()]);
+        self::assertTrue(null === $anweisung || \is_string($anweisung));
+
+        return $anweisung;
     }
 
     private function textRoh(Sichtung $treffer): string

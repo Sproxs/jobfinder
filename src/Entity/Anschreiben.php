@@ -18,6 +18,10 @@ use Doctrine\ORM\Mapping as ORM;
  * der Text vor der letzten Überarbeitung per Anweisung (#216); „Rückgängig“ tauscht sie mit dem Text. Ältere Fassungen
  * gibt es nicht, und ein neuer Entwurf verwirft die vorige Fassung.
  *
+ * Die Anweisung einer angeforderten Überarbeitung liegt verschlüsselt hier, bis der Worker sie verarbeitet hat; die
+ * Message trägt nur IDs (Entscheidung des PO vom 17.12.2026). Jeder Abschluss des KI-Schritts (Erfolg, Fehler) und
+ * jede Änderung, die ihn verwirft (Speichern von Hand, „Rückgängig“, neue Anforderung), löscht sie.
+ *
  * Dazu der Stand eines angeforderten Entwurfs, solange der Worker daran arbeitet, und der Grund, wenn der letzte
  * scheiterte; damit zeigt die Detailansicht „wird entworfen“ bzw. warum es nicht ging. Mit der Sichtung verschwindet
  * das Anschreiben (ON DELETE CASCADE), mit dem Konto also auch.
@@ -44,6 +48,10 @@ class Anschreiben
     /** Verschlüsselt; der Text vor der letzten Überarbeitung (#216), null = keine vorige Fassung */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $vorigeFassung = null;
+
+    /** Verschlüsselt; die Anweisung der laufenden Überarbeitung (#216), null = keine */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $anweisung = null;
 
     /** Modell des letzten KI-Schritts; null = nur von Hand geschrieben */
     #[ORM\Column(length: 100, nullable: true)]
@@ -100,6 +108,14 @@ class Anschreiben
         return $this->vorigeFassung;
     }
 
+    /**
+     * Die Anweisung der laufenden Überarbeitung, verschlüsselt; null = keine.
+     */
+    public function getAnweisung(): ?string
+    {
+        return $this->anweisung;
+    }
+
     public function getModell(): ?string
     {
         return $this->modell;
@@ -151,6 +167,7 @@ class Anschreiben
         $this->text = $textVerschluesselt;
         $this->geaendertAm = $am;
         $this->entwurfAngefordertAm = null;
+        $this->anweisung = null;
     }
 
     /**
@@ -170,6 +187,19 @@ class Anschreiben
     {
         $this->entwurfAngefordertAm = $am;
         $this->entwurfFehler = null;
+        // Eine neue Anforderung verwirft eine liegengebliebene Überarbeitung samt Anweisung
+        $this->anweisung = null;
+    }
+
+    /**
+     * Fordert eine Überarbeitung an (#216); die Anweisung bleibt verschlüsselt hier, bis der Worker sie verarbeitet hat.
+     *
+     * @param string $anweisungVerschluesselt verschlüsselt
+     */
+    public function ueberarbeitungAnfordern(string $anweisungVerschluesselt, \DateTimeImmutable $am): void
+    {
+        $this->entwurfAnfordern($am);
+        $this->anweisung = $anweisungVerschluesselt;
     }
 
     /**
@@ -210,6 +240,7 @@ class Anschreiben
         // Wie beim Speichern von Hand: Eine liegengebliebene Anforderung ist verworfen, eine späte Message ersetzt den
         // wiederhergestellten Text nicht mehr (Konzept § 4.11)
         $this->entwurfAngefordertAm = null;
+        $this->anweisung = null;
 
         return true;
     }
@@ -223,6 +254,7 @@ class Anschreiben
         $this->geaendertAm = $am;
         $this->entwurfAngefordertAm = null;
         $this->entwurfFehler = null;
+        $this->anweisung = null;
     }
 
     /**
@@ -232,5 +264,6 @@ class Anschreiben
     {
         $this->entwurfAngefordertAm = null;
         $this->entwurfFehler = mb_substr($grund, 0, 500);
+        $this->anweisung = null;
     }
 }

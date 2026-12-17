@@ -44,8 +44,18 @@ final readonly class AnschreibenUeberarbeitenMessageHandler
             return;
         }
 
+        // Die Anweisung liegt verschlüsselt am Anschreiben, nicht in der Message (Entscheidung des PO vom 17.12.2026)
+        $anweisungVerschluesselt = $anschreiben->getAnweisung();
+        if (null === $anweisungVerschluesselt) {
+            $anschreiben->entwurfGescheitert('Zu dieser Überarbeitung fehlt die Anweisung; der Text ist unverändert. Versuch es noch einmal.');
+            $this->entityManager->flush();
+            $this->logger->warning('Anschreiben-Überarbeitung für Sichtung {sichtung}: keine Anweisung am Anschreiben.', $kontext);
+
+            return;
+        }
+
         try {
-            $anweisung = $this->verschluesselung->entschluesseln($nachricht->anweisungVerschluesselt);
+            $anweisung = $this->verschluesselung->entschluesseln($anweisungVerschluesselt);
         } catch (ApiKeyNichtEntschluesselbar) {
             $anschreiben->entwurfGescheitert('Die Anweisung ließ sich nicht entschlüsseln; der Text ist unverändert. Versuch es noch einmal.');
             $this->entityManager->flush();
