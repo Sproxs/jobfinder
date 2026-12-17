@@ -588,6 +588,33 @@ final class AnschreibenControllerTest extends WebTestCase
     {
         yield 'leer' => ['   ', 'Schreib in „Ändere so“'];
         yield 'zu lang' => [str_repeat('x', 1001), '1.000 Zeichen'];
+        // Im Browser 1.001 Zeichen: Jeder Umbruch zählt dort als eins, kommt aber als \r\n an
+        yield 'zu lang mit Umbrüchen' => [str_repeat(str_repeat('x', 90)."\r\n", 10).str_repeat('x', 91), '1.000 Zeichen'];
+    }
+
+    public function testEineMehrzeiligeAnweisungMitTausendZeichenImBrowserGehtDurch(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+
+        // Eine Textarea zählt für maxlength jeden Umbruch als ein Zeichen, schickt ihn aber als \r\n
+        $zeile = str_repeat('x', 90);
+        $anweisung = str_repeat($zeile."\r\n", 10).$zeile;
+        self::assertSame(1000, mb_strlen(str_replace("\r\n", "\n", $anweisung)), 'im Browser genau 1.000 Zeichen');
+        self::assertGreaterThan(1000, mb_strlen($anweisung));
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', [
+            '_token' => $this->token($crawler, 'anschreiben-speichern'),
+            'text' => self::ENTWURF,
+            'anweisung' => $anweisung,
+        ]);
+
+        $this->client->followRedirect();
+        self::assertSelectorNotExists('.hinweis.fehler');
+        self::assertCount(1, $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
     }
 
     #[DataProvider('ungueltigeAnweisungen')]
@@ -780,9 +807,13 @@ final class AnschreibenControllerTest extends WebTestCase
         $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/ueberarbeiten', ['_token' => $token, 'text' => 'x', 'anweisung' => 'noch kürzer']);
         $this->client->followRedirect();
         self::assertSelectorTextContains('.hinweis.fehler', Anschreibenverwaltung::ENTWURF_LAEUFT);
+        self::assertSelectorTextContains('.hinweis.fehler', 'Entwurf oder Überarbeitung', 'der Hinweis nennt auch die Überarbeitung');
         $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/rueckgaengig', ['_token' => $rueckgaengigToken]);
         $this->client->followRedirect();
         self::assertSelectorTextContains('.hinweis.fehler', Anschreibenverwaltung::ENTWURF_LAEUFT);
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben', ['_token' => $token, 'text' => 'Von Hand.']);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'Entwurf oder Überarbeitung', 'auch beim Speichern');
         self::assertCount(1, $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertSame('Die überarbeitete Fassung.', $crawler->filter('textarea#anschreiben_text')->text(null, false));

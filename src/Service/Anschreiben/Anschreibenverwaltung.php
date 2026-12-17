@@ -39,7 +39,7 @@ final readonly class Anschreibenverwaltung
     public const string OHNE_SERVER_SCHLUESSEL = 'Auf diesem Server fehlt LLM_KEY_SCHLUESSEL, deshalb lässt sich kein Anschreiben speichern.';
     public const string OHNE_TEXT = 'Es gibt noch kein Anschreiben, also kein Text zum Überarbeiten.';
     public const string OHNE_KANDIDATENPROFIL = 'Für einen Entwurf braucht es ein Kandidatenprofil mit Lebenslauf.';
-    public const string ENTWURF_LAEUFT = 'Ein Entwurf wird gerade geschrieben.';
+    public const string ENTWURF_LAEUFT = 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung).';
     public const string KONTO_WARTET = 'Dein Konto wartet auf die Zulassung; bis dahin finden keine LLM-Calls statt.';
     public const string KONTO_IN_LOESCHFRIST = 'Dein Konto ist in der Löschfrist; es finden keine LLM-Calls statt.';
     public const string OHNE_API_KEY = 'Anschreiben brauchen einen eigenen API-Key. Hinterlege ihn in den Einstellungen.';

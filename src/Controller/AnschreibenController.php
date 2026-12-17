@@ -62,7 +62,7 @@ final class AnschreibenController extends AbstractController
         if (!$stand->speicherbar) {
             $this->addFlash('fehler', $stand->entschluesselbar ? Anschreibenverwaltung::OHNE_SERVER_SCHLUESSEL : 'Das gespeicherte Anschreiben lässt sich nicht entschlüsseln; es bleibt, wie es ist.');
         } elseif ($stand->entwurfLaeuft) {
-            $this->addFlash('fehler', 'Gerade wird ein Entwurf geschrieben, der den Text ersetzt. Speichere danach noch einmal.');
+            $this->addFlash('fehler', 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung); das Ergebnis ersetzt den Text. Speichere danach noch einmal.');
         } elseif (mb_strlen($text) > self::MAX_ZEICHEN) {
             $this->addFlash('fehler', \sprintf('Das Anschreiben ist länger als %s Zeichen und wurde nicht gespeichert.', number_format(self::MAX_ZEICHEN, 0, ',', '.')));
         } else {
@@ -122,7 +122,9 @@ final class AnschreibenController extends AbstractController
         $sichtung = $this->eigenerTreffer($id, $jobsuchender);
         $this->csrfPruefen('anschreiben-speichern-'.$id, $request);
 
-        $anweisung = trim($request->request->getString('anweisung'));
+        // Zeilenenden wie beim Speichern normalisieren, bevor die Länge geprüft wird: Eine Textarea zählt für
+        // maxlength jeden Umbruch als ein Zeichen, schickt ihn aber als \r\n.
+        $anweisung = Anschreibenverwaltung::normalisiert($request->request->getString('anweisung'));
         $text = $request->request->has('text') ? $request->request->getString('text') : null;
         $stand = $this->verwaltung->stand($sichtung);
         $sperrgrund = $this->verwaltung->sperrgrund($sichtung);
