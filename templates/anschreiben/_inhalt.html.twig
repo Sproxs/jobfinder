@@ -7,7 +7,7 @@
     {% if anschreiben.entwurfLaeuft %}
         <div class="hinweis anschreiben-wird-entworfen" role="status"
              data-controller="nachladen" data-nachladen-url-value="{{ path('anschreiben_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
-            Das Anschreiben wird entworfen … Das dauert meist unter einer Minute.
+            Die KI schreibt am Anschreiben (Entwurf oder Überarbeitung) … Das dauert meist unter einer Minute.
             <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#anschreiben">Seite neu laden</a>
         </div>
     {% elseif anschreiben.entwurfFehler %}
@@ -31,7 +31,7 @@
                 {% if anschreiben.geaendertAm %}
                     <p class="help-text anschreiben-stand">
                         Zuletzt geändert am {{ anschreiben.geaendertAm|date('d.m.Y, H:i') }} Uhr
-                        {%- if anschreiben.entworfenAm %}, entworfen am {{ anschreiben.entworfenAm|date('d.m.Y, H:i') }} Uhr mit {{ anschreiben.modell }}{% endif %}.
+                        {%- if anschreiben.entworfenAm %}, letzter KI-Schritt (Entwurf oder Überarbeitung) am {{ anschreiben.entworfenAm|date('d.m.Y, H:i') }} Uhr mit {{ anschreiben.modell }}{% endif %}.
                     </p>
                 {% endif %}
             </div>
@@ -42,7 +42,31 @@
                 <button type="button" class="zweitrangig anschreiben-kopieren" data-action="kopieren#kopieren" data-kopieren-target="knopf" hidden>Kopieren</button>
                 <span class="gedaempft" data-kopieren-target="meldung" role="status"></span>
             </div>
+            {% if anschreiben.speicherbar and anschreiben.hatText() and not anschreiben.entwurfLaeuft %}
+                {# Überarbeiten im selben Formular, damit der Text im Feld mitkommt, auch ungespeichert (#216) #}
+                <div class="anschreiben-ueberarbeiten-feld">
+                    <label for="anschreiben_anweisung">Ändere so: …</label>
+                    {# Textarea statt einzeiligem Feld: Enter löst dort kein Absenden aus, sonst griffe der erste Knopf („Anschreiben speichern“) und die Anweisung ginge verloren #}
+                    <textarea name="anweisung" id="anschreiben_anweisung" rows="2" maxlength="{{ constant('App\\Controller\\AnschreibenController::MAX_ZEICHEN_ANWEISUNG') }}"
+                              placeholder="z. B. kürzer, förmlicher oder betone Projekt X"
+                              {{- anschreiben.sperrgrund ? ' disabled aria-describedby="anschreiben-gesperrt"' }}></textarea>
+                    <div class="aktionen">
+                        <button type="submit" class="zweitrangig anschreiben-ueberarbeiten" formaction="{{ path('anschreiben_ueberarbeiten', {id: sichtung.id}) }}"
+                                {{- anschreiben.sperrgrund ? ' disabled aria-describedby="anschreiben-gesperrt"' }}>Überarbeiten</button>
+                        {% if not anschreiben.sperrgrund %}
+                            <small class="gedaempft">Die KI überarbeitet den Text im Feld nach deiner Anweisung (höchstens 1.000 Zeichen), über deinen API-Key. Die bisherige Fassung kannst du danach mit „Rückgängig“ wiederherstellen.</small>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
         </form>
+        {% if anschreiben.speicherbar and anschreiben.hatVorigeFassung and not anschreiben.entwurfLaeuft %}
+            <form method="post" action="{{ path('anschreiben_rueckgaengig', {id: sichtung.id}) }}" class="anschreiben-rueckgaengig">
+                <input type="hidden" name="_token" value="{{ csrf_token('anschreiben-speichern-' ~ sichtung.id) }}">
+                <button type="submit" class="zweitrangig">Rückgängig</button>
+                <small class="gedaempft">Stellt die Fassung vor der letzten Überarbeitung wieder her; die jetzige wird dafür zur vorigen.</small>
+            </form>
+        {% endif %}
     {% endif %}
 
     {% set ersetzt = anschreiben.hatText() or not anschreiben.entschluesselbar %}
@@ -62,7 +86,7 @@
     {% elseif ersetzt %}
         <p class="anschreiben-entwerfen">
             <a href="{{ path('anschreiben_neu_entwerfen', {id: sichtung.id}) }}" class="knopf zweitrangig anschreiben-neu-entwerfen">{{ knopf }}</a>
-            <small class="gedaempft">Ersetzt den Text durch einen neuen Entwurf, vorher kommt eine Rückfrage. Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Entwürfen.</small>
+            <small class="gedaempft">Ersetzt den Text durch einen neuen Entwurf, vorher kommt eine Rückfrage. Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.</small>
         </p>
     {% else %}
         <form method="post" action="{{ path('anschreiben_entwerfen', {id: sichtung.id}) }}" class="anschreiben-entwerfen">
@@ -70,7 +94,7 @@
             <button type="submit">{{ knopf }}</button>
             <small class="gedaempft">
                 Ein KI-Entwurf aus deinem Kandidatenprofil (mit Musteranschreiben, falls hinterlegt) und der Stelle, über deinen API-Key.
-                Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Entwürfen.
+                Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.
             </small>
         </form>
     {% endif %}

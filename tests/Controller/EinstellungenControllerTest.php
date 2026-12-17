@@ -330,7 +330,7 @@ final class EinstellungenControllerTest extends WebTestCase
     {
         $this->anmelden('anna@example.org');
         $crawler = $this->client->request('GET', '/einstellungen');
-        self::assertStringContainsString('Höchstens 20 Entwürfe pro Tag (Standard)', $crawler->filter('#tageslimit-anschreiben')->text());
+        self::assertStringContainsString('Höchstens 20 Calls für Entwürfe und Überarbeitungen pro Tag (Standard)', $crawler->filter('#tageslimit-anschreiben')->text());
 
         $this->tageslimitAnschreibenSpeichern('5');
         self::assertResponseRedirects('/einstellungen#tageslimit-anschreiben', 303);
@@ -343,7 +343,7 @@ final class EinstellungenControllerTest extends WebTestCase
         $this->tageslimitAnschreibenSpeichern('0');
         $this->client->followRedirect();
         self::assertSame(0, $this->jobsuchender('anna@example.org')->getTageslimitAnschreiben());
-        self::assertSelectorTextContains('#tageslimit-anschreiben', 'keine Entwürfe');
+        self::assertSelectorTextContains('#tageslimit-anschreiben', 'keine Entwürfe und keine Überarbeitungen');
 
         $this->tageslimitAnschreibenSpeichern('-1');
         $this->client->followRedirect();

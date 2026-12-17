@@ -31,6 +31,8 @@ final readonly class Anschreibenstand
         /** Calls für Anschreiben, die heute noch gehen, und das Tageslimit dafür */
         public int $restHeute,
         public int $tageslimit,
+        /** Ob es eine vorige Fassung gibt, die „Rückgängig“ wiederherstellt (#216) */
+        public bool $hatVorigeFassung = false,
     ) {
     }
 

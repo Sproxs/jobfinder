@@ -14,8 +14,13 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * Der Text steht nur verschlüsselt in der Tabelle (Verfahren und Server-Schlüssel wie Lebenslauf und Ansprechpartner);
  * ver- und entschlüsselt wird in der Anschreibenverwaltung. Modell, Prompt-Version und „entworfen am“ nennen den
- * letzten KI-Schritt, bei einem nur von Hand geschriebenen Text sind sie null. Frühere Fassungen werden nicht
- * aufgehoben.
+ * letzten KI-Schritt, bei einem nur von Hand geschriebenen Text sind sie null. Aufgehoben wird nur die vorige Fassung:
+ * der Text vor der letzten Überarbeitung per Anweisung (#216); „Rückgängig“ tauscht sie mit dem Text. Ältere Fassungen
+ * gibt es nicht, und ein neuer Entwurf verwirft die vorige Fassung.
+ *
+ * Die Anweisung einer angeforderten Überarbeitung liegt verschlüsselt hier, bis der Worker sie verarbeitet hat; die
+ * Message trägt nur IDs (Entscheidung des PO vom 17.12.2026). Jeder Abschluss des KI-Schritts (Erfolg, Fehler) und
+ * jede Änderung, die ihn verwirft (Speichern von Hand, „Rückgängig“, neue Anforderung), löscht sie.
  *
  * Dazu der Stand eines angeforderten Entwurfs, solange der Worker daran arbeitet, und der Grund, wenn der letzte
  * scheiterte; damit zeigt die Detailansicht „wird entworfen“ bzw. warum es nicht ging. Mit der Sichtung verschwindet
@@ -39,6 +44,14 @@ class Anschreiben
     /** Verschlüsselt; null = noch kein Text (z. B. solange der erste Entwurf läuft) */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $text = null;
+
+    /** Verschlüsselt; der Text vor der letzten Überarbeitung (#216), null = keine vorige Fassung */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $vorigeFassung = null;
+
+    /** Verschlüsselt; die Anweisung der laufenden Überarbeitung (#216), null = keine */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $anweisung = null;
 
     /** Modell des letzten KI-Schritts; null = nur von Hand geschrieben */
     #[ORM\Column(length: 100, nullable: true)]
@@ -85,6 +98,22 @@ class Anschreiben
     public function getText(): ?string
     {
         return $this->text;
+    }
+
+    /**
+     * Die vorige Fassung, verschlüsselt; null = keine.
+     */
+    public function getVorigeFassung(): ?string
+    {
+        return $this->vorigeFassung;
+    }
+
+    /**
+     * Die Anweisung der laufenden Überarbeitung, verschlüsselt; null = keine.
+     */
+    public function getAnweisung(): ?string
+    {
+        return $this->anweisung;
     }
 
     public function getModell(): ?string
@@ -138,20 +167,85 @@ class Anschreiben
         $this->text = $textVerschluesselt;
         $this->geaendertAm = $am;
         $this->entwurfAngefordertAm = null;
+        $this->anweisung = null;
     }
 
+    /**
+     * Leeren und Speichern löscht auch die vorige Fassung, „Rückgängig“ entfällt (#216, Entscheidung des PO vom
+     * 17.12.2026). Den Text selbst setzt textAendern(); ob er leer ist, weiß nur, wer ihn unverschlüsselt kennt.
+     */
+    public function vorigeFassungVerwerfen(): void
+    {
+        $this->vorigeFassung = null;
+    }
+
+    /**
+     * Fordert einen KI-Schritt beim Worker an: einen Entwurf oder eine Überarbeitung (#216); beide sperren den Text, bis
+     * sie fertig sind.
+     */
     public function entwurfAnfordern(\DateTimeImmutable $am): void
     {
         $this->entwurfAngefordertAm = $am;
         $this->entwurfFehler = null;
+        // Eine neue Anforderung verwirft eine liegengebliebene Überarbeitung samt Anweisung
+        $this->anweisung = null;
     }
 
     /**
-     * Ein Entwurf ersetzt den Text.
+     * Fordert eine Überarbeitung an (#216); die Anweisung bleibt verschlüsselt hier, bis der Worker sie verarbeitet hat.
+     *
+     * @param string $anweisungVerschluesselt verschlüsselt
+     */
+    public function ueberarbeitungAnfordern(string $anweisungVerschluesselt, \DateTimeImmutable $am): void
+    {
+        $this->entwurfAnfordern($am);
+        $this->anweisung = $anweisungVerschluesselt;
+    }
+
+    /**
+     * Ein Entwurf ersetzt den Text; eine vorige Fassung gehört zum alten Text und verfällt.
      *
      * @param string $textVerschluesselt verschlüsselt
      */
     public function entwurfUebernehmen(string $textVerschluesselt, string $modell, int $promptVersion, \DateTimeImmutable $am): void
+    {
+        $this->vorigeFassung = null;
+        $this->kiSchrittUebernehmen($textVerschluesselt, $modell, $promptVersion, $am);
+    }
+
+    /**
+     * Eine Überarbeitung per Anweisung ersetzt den Text; der bisherige wird zur vorigen Fassung (#216).
+     *
+     * @param string $textVerschluesselt verschlüsselt
+     */
+    public function ueberarbeitungUebernehmen(string $textVerschluesselt, string $modell, int $promptVersion, \DateTimeImmutable $am): void
+    {
+        $this->vorigeFassung = $this->text;
+        $this->kiSchrittUebernehmen($textVerschluesselt, $modell, $promptVersion, $am);
+    }
+
+    /**
+     * „Rückgängig“ (#216): Die vorige Fassung wird wieder der Text, der bisherige Text die vorige Fassung; ein zweites
+     * „Rückgängig“ holt ihn also zurück. Ohne vorige Fassung ändert sich nichts. Der letzte KI-Schritt bleibt vermerkt.
+     *
+     * @return bool ob es eine vorige Fassung gab
+     */
+    public function rueckgaengig(\DateTimeImmutable $am): bool
+    {
+        if (null === $this->vorigeFassung) {
+            return false;
+        }
+        [$this->text, $this->vorigeFassung] = [$this->vorigeFassung, $this->text];
+        $this->geaendertAm = $am;
+        // Wie beim Speichern von Hand: Eine liegengebliebene Anforderung ist verworfen, eine späte Message ersetzt den
+        // wiederhergestellten Text nicht mehr (Konzept § 4.11)
+        $this->entwurfAngefordertAm = null;
+        $this->anweisung = null;
+
+        return true;
+    }
+
+    private function kiSchrittUebernehmen(string $textVerschluesselt, string $modell, int $promptVersion, \DateTimeImmutable $am): void
     {
         $this->text = $textVerschluesselt;
         $this->modell = $modell;
@@ -160,14 +254,16 @@ class Anschreiben
         $this->geaendertAm = $am;
         $this->entwurfAngefordertAm = null;
         $this->entwurfFehler = null;
+        $this->anweisung = null;
     }
 
     /**
-     * Der Entwurf scheiterte; der bisherige Text bleibt unverändert.
+     * Der Entwurf oder die Überarbeitung scheiterte; der bisherige Text und die vorige Fassung bleiben unverändert.
      */
     public function entwurfGescheitert(string $grund): void
     {
         $this->entwurfAngefordertAm = null;
         $this->entwurfFehler = mb_substr($grund, 0, 500);
+        $this->anweisung = null;
     }
 }

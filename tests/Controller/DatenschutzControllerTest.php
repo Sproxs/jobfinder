@@ -544,6 +544,31 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Anschreiben überarbeiten (#216, Konzept § 4.11, Entscheidung des PO vom 16.12.2026, Option A): Die Fassung vor
+     * der letzten Überarbeitung wird verschlüsselt aufgehoben und mit Treffer und Konto gelöscht; beim Überarbeiten
+     * gehen aktueller Text und Anweisung an Anthropic, die Ansprechpartner nicht. Die Anweisung liegt verschlüsselt am
+     * Anschreiben, bis die Überarbeitung abgeschlossen ist (Entscheidung des PO vom 17.12.2026, Option B).
+     */
+    public function testNenntVorigeFassungUndWasBeimUeberarbeitenAnAnthropicGeht(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $anschreiben = $crawler->filter('#anschreiben')->text();
+        self::assertStringNotContainsString('frühere Fassungen hebt sie nicht auf', $anschreiben);
+        self::assertStringNotContainsString('Zeitpunkt des Entwurfs', $anschreiben);
+        self::assertStringContainsString('bei einem Entwurf oder einer Überarbeitung, Modell und Zeitpunkt des letzten KI-Schritts', $anschreiben);
+        foreach (['Fassung vor der letzten Überarbeitung', '„Rückgängig“', 'Ältere Fassungen hebt sie nicht auf', 'ein neuer Entwurf verwirft auch die vorige Fassung', 'mit dem Konto Text und vorige Fassung gelöscht', 'leerst und speicherst; das löscht auch die vorige Fassung', 'und deine Anweisung zum Überarbeiten, bis die Überarbeitung abgeschlossen ist'] as $angabe) {
+            self::assertStringContainsString($angabe, $anschreiben);
+        }
+
+        $anthropic = $crawler->filter('#anthropic-anschreiben')->text();
+        foreach (['Anschreiben überarbeiten', 'außer den Ansprechpartnern', 'der aktuelle Text des Anschreibens', 'deine Anweisung'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+    }
+
+    /**
      * Speicherdauer (#208): Löschung beim nächsten täglichen Lauf, Drive-Papierkorb, was nach dem Löschen bleibt.
      */
     public function testSpeicherdauerNenntTaeglichenLaufPapierkorbUndReste(): void

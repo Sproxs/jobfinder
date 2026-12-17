@@ -42,6 +42,8 @@ framework:
             App\Message\TrefferNeuBewerten: async
             # Anschreiben-Entwurf aus der Detailansicht (#215)
             App\Message\AnschreibenEntwerfen: async
+            # Anschreiben per Anweisung überarbeiten (#216)
+            App\Message\AnschreibenUeberarbeiten: async
             # Stündliches Löschen abgelaufener Sessions (#141)
             App\Message\SessionsAufraeumen: async
             # Bestätigungsmail: Token und Mail entstehen erst im Worker, die Message trägt nur die ID des Links (#137)

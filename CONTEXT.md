@@ -137,7 +137,7 @@ Die Dokumente, die der Jobsuchende für einen Treffer auswählt (zur Auswahl: di
 _Avoid_: Bewerbungsunterlagen (als Fachbegriff), Paket, Portfolio
 
 **Anschreiben**:
-Der Text, mit dem sich der Jobsuchende auf einen Treffer bewirbt; höchstens eines je Treffer. Ein KI-Entwurf aus Kandidatenprofil, Stelle, den **Ansprechpartnern** des Treffers (falls vorhanden) und optionalem **Musteranschreiben** (Stilvorlage im Kandidatenprofil), den der Jobsuchende frei bearbeitet, neu entwerfen oder per Anweisung überarbeiten lässt und herauskopiert. Das fertig gesetzte Anschreiben als PDF ist ein Dokument der Art Anschreiben.
+Der Text, mit dem sich der Jobsuchende auf einen Treffer bewirbt; höchstens eines je Treffer. Ein KI-Entwurf aus Kandidatenprofil, Stelle, den **Ansprechpartnern** des Treffers (falls vorhanden) und optionalem **Musteranschreiben** (Stilvorlage im Kandidatenprofil), den der Jobsuchende frei bearbeitet, neu entwerfen oder per Anweisung überarbeiten lässt und herauskopiert. Nach einer Überarbeitung bleibt die vorige Fassung erhalten und lässt sich mit „Rückgängig“ wiederherstellen, bis ein neuer Entwurf kommt oder der Jobsuchende den Text leert und speichert. Das fertig gesetzte Anschreiben als PDF ist ein Dokument der Art Anschreiben.
 _Avoid_: Motivationsschreiben, Cover Letter, Begleitschreiben
 
 **Termin**:

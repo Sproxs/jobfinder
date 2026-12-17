@@ -23,13 +23,47 @@ final readonly class Anschreibeneingabe
      */
     public function fuer(Kandidatenprofil $profil, Stelle $stelle, array $ansprechpartner = []): string
     {
+        return implode("\n", [
+            ...self::profilUndStelle($profil, $stelle),
+            '',
+            ...self::ansprechpartner($ansprechpartner),
+            '',
+            ...self::musteranschreiben($profil),
+        ]);
+    }
+
+    /**
+     * Die Eingabe einer Überarbeitung per Anweisung (#216): Kandidatenprofil, Stelle und Musteranschreiben wie beim
+     * Entwurf, dazu der aktuelle Text und die Anweisung, aber ohne die Ansprechpartner (Konzept § 4.11, Datenschutz).
+     */
+    public function fuerUeberarbeitung(Kandidatenprofil $profil, Stelle $stelle, string $text, string $anweisung): string
+    {
+        return implode("\n", [
+            ...self::profilUndStelle($profil, $stelle),
+            '',
+            ...self::musteranschreiben($profil),
+            '',
+            '<anschreiben>',
+            trim($text),
+            '</anschreiben>',
+            '',
+            '<anweisung>',
+            trim($anweisung),
+            '</anweisung>',
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function profilUndStelle(Kandidatenprofil $profil, Stelle $stelle): array
+    {
         // Die Stelle, wie der Jobsuchende sie sieht: mit seinen manuellen Anzeigen, ohne die anderer (ADR 0007, E6)
         $stelle = $stelle->fuer($profil->getJobsuchender());
         $prioritaeten = trim($profil->getPrioritaeten());
-        $musteranschreiben = trim($profil->getMusteranschreiben());
         $beschreibung = trim((string) $stelle->getBeschreibung());
 
-        $teile = [
+        return [
             '<kandidatenprofil>',
             '<lebenslauf>',
             trim($profil->getLebenslauf()),
@@ -47,17 +81,19 @@ final readonly class Anschreibeneingabe
             '' === $beschreibung ? '(keine Beschreibung)' : $beschreibung,
             '</beschreibung>',
             '</stelle>',
-            '',
-            ...self::ansprechpartner($ansprechpartner),
-            '',
         ];
-        if ('' === $musteranschreiben) {
-            $teile[] = '<musteranschreiben>(keins, schreib im Standardstil)</musteranschreiben>';
-        } else {
-            array_push($teile, '<musteranschreiben>', $musteranschreiben, '</musteranschreiben>');
-        }
+    }
 
-        return implode("\n", $teile);
+    /**
+     * @return list<string>
+     */
+    private static function musteranschreiben(Kandidatenprofil $profil): array
+    {
+        $musteranschreiben = trim($profil->getMusteranschreiben());
+
+        return '' === $musteranschreiben
+            ? ['<musteranschreiben>(keins, schreib im Standardstil)</musteranschreiben>']
+            : ['<musteranschreiben>', $musteranschreiben, '</musteranschreiben>'];
     }
 
     /**

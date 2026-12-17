@@ -180,8 +180,8 @@ final class EinstellungenController extends AbstractController
         $jobsuchender->setTageslimitAnschreiben($tageslimit);
         $this->entityManager->flush();
         $this->addFlash('erfolg', null === $tageslimit
-            ? \sprintf('Das Tageslimit für Anschreiben ist wieder der Standard (%d Entwürfe pro Tag).', $this->llm->standardTageslimitAnschreiben())
-            : \sprintf('Das Tageslimit für Anschreiben ist gespeichert: %d Entwürfe pro Tag.', $tageslimit));
+            ? \sprintf('Das Tageslimit für Anschreiben ist wieder der Standard (%d Calls für Entwürfe und Überarbeitungen pro Tag).', $this->llm->standardTageslimitAnschreiben())
+            : \sprintf('Das Tageslimit für Anschreiben ist gespeichert: %d Calls für Entwürfe und Überarbeitungen pro Tag.', $tageslimit));
 
         return $this->redirectToRoute('einstellungen', ['_fragment' => 'tageslimit-anschreiben'], Response::HTTP_SEE_OTHER);
     }

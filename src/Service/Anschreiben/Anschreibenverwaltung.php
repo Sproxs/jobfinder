@@ -7,6 +7,7 @@ namespace App\Service\Anschreiben;
 use App\Entity\Anschreiben;
 use App\Entity\Sichtung;
 use App\Message\AnschreibenEntwerfen;
+use App\Message\AnschreibenUeberarbeiten;
 use App\Repository\AnschreibenRepository;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
@@ -19,8 +20,9 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Anschreiben an Treffern (Konzept § 4.11, #215): anzeigen, von Hand speichern und einen KI-Entwurf beim Worker
- * anfordern. Den Entwurf selbst schreibt Anschreibenentwurf im Worker.
+ * Anschreiben an Treffern (Konzept § 4.11, #215, #216): anzeigen, von Hand speichern, einen KI-Entwurf oder eine
+ * Überarbeitung per Anweisung beim Worker anfordern und die vorige Fassung wiederherstellen („Rückgängig“). Entwurf und
+ * Überarbeitung selbst schreibt Anschreibenentwurf im Worker.
  *
  * Der Text steht nur verschlüsselt in der Datenbank, mit Verfahren und Server-Schlüssel wie Lebenslauf und
  * Ansprechpartner (`sodium_crypto_secretbox` mit LLM_KEY_SCHLUESSEL, ADR 0006, ADR 0010 B3). Ohne den Schlüssel lässt
@@ -29,13 +31,15 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * „Anschreiben entwerfen“ ist aus, solange einer dieser Gründe gilt (sperrgrund()): kein Server-Schlüssel, ein Entwurf
  * läuft schon, wartendes Konto oder Konto in der Löschfrist, kein Kandidatenprofil mit Lebenslauf, kein gültiger eigener
  * API-Key (die KI-Freigabe gilt nicht), Tageslimit für Anschreiben erreicht, Guthaben aufgebraucht. Ein POST am Knopf
- * vorbei schickt dann nichts an den Worker.
+ * vorbei schickt dann nichts an den Worker. Dieselben Gründe sperren „Überarbeiten“ (#216); dafür braucht es außerdem
+ * einen Text.
  */
 final readonly class Anschreibenverwaltung
 {
     public const string OHNE_SERVER_SCHLUESSEL = 'Auf diesem Server fehlt LLM_KEY_SCHLUESSEL, deshalb lässt sich kein Anschreiben speichern.';
+    public const string OHNE_TEXT = 'Es gibt noch kein Anschreiben, also kein Text zum Überarbeiten.';
     public const string OHNE_KANDIDATENPROFIL = 'Für einen Entwurf braucht es ein Kandidatenprofil mit Lebenslauf.';
-    public const string ENTWURF_LAEUFT = 'Ein Entwurf wird gerade geschrieben.';
+    public const string ENTWURF_LAEUFT = 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung).';
     public const string KONTO_WARTET = 'Dein Konto wartet auf die Zulassung; bis dahin finden keine LLM-Calls statt.';
     public const string KONTO_IN_LOESCHFRIST = 'Dein Konto ist in der Löschfrist; es finden keine LLM-Calls statt.';
     public const string OHNE_API_KEY = 'Anschreiben brauchen einen eigenen API-Key. Hinterlege ihn in den Einstellungen.';
@@ -73,6 +77,15 @@ final readonly class Anschreibenverwaltung
                 $entschluesselbar = false;
             }
         }
+        $vorigeFassung = false;
+        if (null !== $anschreiben?->getVorigeFassung()) {
+            try {
+                $this->verschluesselung->entschluesseln($anschreiben->getVorigeFassung());
+                $vorigeFassung = true;
+            } catch (ApiKeyNichtEntschluesselbar) {
+                // Eine nicht entschlüsselbare vorige Fassung lässt sich nicht wiederherstellen
+            }
+        }
         $jobsuchender = $sichtung->getJobsuchender();
         [$sperrgrund, $inEinstellungen] = $this->sperre($sichtung, $anschreiben);
 
@@ -89,6 +102,7 @@ final readonly class Anschreibenverwaltung
             $this->istEingerichtet() && $entschluesselbar,
             $this->llm->restAnschreibenHeute($jobsuchender),
             $this->llm->tageslimitAnschreiben($jobsuchender),
+            $vorigeFassung,
         );
     }
 
@@ -101,13 +115,14 @@ final readonly class Anschreibenverwaltung
     }
 
     /**
-     * Speichert den Text von Hand; legt das Anschreiben an, wenn es noch keins gibt. Ein leerer Text bleibt leer.
+     * Speichert den Text von Hand; legt das Anschreiben an, wenn es noch keins gibt. Ein leerer Text bleibt leer und verwirft auch die vorige Fassung.
      *
      * @throws ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert
      */
     public function speichern(Sichtung $sichtung, string $text): void
     {
-        $verschluesselt = $this->verschluesselung->verschluesseln(self::normalisiert($text));
+        $normalisiert = self::normalisiert($text);
+        $verschluesselt = $this->verschluesselung->verschluesseln($normalisiert);
         $jetzt = $this->uhr->now();
         $anschreiben = $this->anschreiben->vonSichtung($sichtung);
         if (null === $anschreiben) {
@@ -115,6 +130,10 @@ final readonly class Anschreibenverwaltung
             $this->entityManager->persist($anschreiben);
         }
         $anschreiben->textAendern($verschluesselt, $jetzt);
+        if ('' === $normalisiert) {
+            // Leer heißt leer: auch die vorige Fassung ist weg (Datenschutzerklärung, #anschreiben)
+            $anschreiben->vorigeFassungVerwerfen();
+        }
         $this->entityManager->flush();
     }
 
@@ -122,6 +141,22 @@ final readonly class Anschreibenverwaltung
      * Fordert einen Entwurf beim Worker an. Der Aufrufer prüft vorher sperrgrund().
      */
     public function entwurfAnfordern(Sichtung $sichtung): void
+    {
+        $angefordertAm = $this->anfordern($sichtung, null);
+
+        $this->bus->dispatch(new AnschreibenEntwerfen(
+            $sichtung->getId() ?? throw new \LogicException('Nur gespeicherte Sichtungen haben ein Anschreiben.'),
+            $angefordertAm,
+        ));
+    }
+
+    /**
+     * Vermerkt am Anschreiben, dass ein KI-Schritt im Worker läuft; legt es an, wenn es noch keins gibt. Mit Anweisung
+     * (verschlüsselt) ist es eine Überarbeitung, die Anweisung bleibt bis zur Verarbeitung am Anschreiben.
+     *
+     * @return \DateTimeImmutable Zeitpunkt der Anforderung, auf ganze Sekunden
+     */
+    private function anfordern(Sichtung $sichtung, ?string $anweisungVerschluesselt): \DateTimeImmutable
     {
         $jetzt = $this->uhr->now();
         // Auf ganze Sekunden, wie der Zeitpunkt in der Datenbank steht; sonst passte die Message nie
@@ -131,13 +166,52 @@ final readonly class Anschreibenverwaltung
             $anschreiben = new Anschreiben($sichtung, $angefordertAm);
             $this->entityManager->persist($anschreiben);
         }
-        $anschreiben->entwurfAnfordern($angefordertAm);
+        if (null === $anweisungVerschluesselt) {
+            $anschreiben->entwurfAnfordern($angefordertAm);
+        } else {
+            $anschreiben->ueberarbeitungAnfordern($anweisungVerschluesselt, $angefordertAm);
+        }
         $this->entityManager->flush();
 
-        $this->bus->dispatch(new AnschreibenEntwerfen(
+        return $angefordertAm;
+    }
+
+    /**
+     * Fordert eine Überarbeitung per Anweisung beim Worker an (#216). Der Aufrufer prüft vorher sperrgrund(), ob es einen
+     * Text gibt und ob die Anweisung passt. Ist ein Text mitgegeben (der Inhalt des Textfelds, auch ungespeichert) und
+     * weicht er vom gespeicherten ab, wird er zuerst gespeichert; überarbeitet wird dann er.
+     *
+     * @throws ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert, nichts angefordert
+     */
+    public function ueberarbeitenAnfordern(Sichtung $sichtung, ?string $text, string $anweisung): void
+    {
+        $anweisungVerschluesselt = $this->verschluesselung->verschluesseln(self::normalisiert($anweisung));
+        if (null !== $text && self::normalisiert($text) !== $this->stand($sichtung)->text) {
+            $this->speichern($sichtung, $text);
+        }
+        $angefordertAm = $this->anfordern($sichtung, $anweisungVerschluesselt);
+
+        // Die Message trägt nur IDs; die Anweisung liegt verschlüsselt am Anschreiben (Entscheidung des PO vom 17.12.2026)
+        $this->bus->dispatch(new AnschreibenUeberarbeiten(
             $sichtung->getId() ?? throw new \LogicException('Nur gespeicherte Sichtungen haben ein Anschreiben.'),
             $angefordertAm,
         ));
+    }
+
+    /**
+     * „Rückgängig“ (#216): stellt die vorige Fassung wieder her; der bisherige Text wird zur vorigen Fassung.
+     *
+     * @return bool ob es eine vorige Fassung gab
+     */
+    public function rueckgaengig(Sichtung $sichtung): bool
+    {
+        $anschreiben = $this->anschreiben->vonSichtung($sichtung);
+        if (null === $anschreiben || !$anschreiben->rueckgaengig($this->uhr->now())) {
+            return false;
+        }
+        $this->entityManager->flush();
+
+        return true;
     }
 
     /**
