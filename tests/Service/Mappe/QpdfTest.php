@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Mappe;
 
-use App\Service\Mappe\BildAlsPdf;
+use App\Service\Mappe\Bildseite;
 use App\Service\Mappe\PdfNichtLesbar;
 use App\Service\Mappe\Qpdf;
 use App\Service\Mappe\QpdfGescheitert;
@@ -24,8 +24,8 @@ final class QpdfTest extends TestCase
         $pdf = (new Qpdf())->zusammenfuegen([
             self::fixture('anschreiben-1.4.pdf'),
             self::fixture('lebenslauf-1.7.pdf'),
-            BildAlsPdf::seite(self::fixture('zeugnis.jpg'), 'image/jpeg'),
-            BildAlsPdf::seite(self::fixture('zeugnis.png'), 'image/png'),
+            Bildseite::seite(self::fixture('zeugnis.jpg'), 'image/jpeg'),
+            Bildseite::seite(self::fixture('zeugnis.png'), 'image/png'),
         ]);
 
         self::assertStringStartsWith('%PDF-', $pdf);

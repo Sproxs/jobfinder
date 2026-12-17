@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Mappe;
 
-use App\Service\Mappe\BildAlsPdf;
 use App\Service\Mappe\BildNichtLesbar;
+use App\Service\Mappe\Bildseite;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
@@ -15,7 +15,7 @@ use Symfony\Component\Process\Process;
  * mit FPDF, PNGs vorher durch GD (ADR 0010). Geprüft wird das Ergebnis mit `qpdf --check`, wie es auch beim
  * Zusammenfügen liest; Masken liest qpdf entpackt aus.
  */
-final class BildAlsPdfTest extends TestCase
+final class BildseiteTest extends TestCase
 {
     private const string FIXTURES = __DIR__.'/../../Fixtures/mappe/';
 
@@ -46,7 +46,7 @@ final class BildAlsPdfTest extends TestCase
     #[DataProvider('bilder')]
     public function testJedesBildWirdEineGueltigePdfSeite(string $datei, string $mimeTyp): void
     {
-        $pdf = BildAlsPdf::seite(self::fixture($datei), $mimeTyp);
+        $pdf = Bildseite::seite(self::fixture($datei), $mimeTyp);
 
         self::assertStringStartsWith('%PDF-', $pdf);
         [$code, $ausgabe] = self::qpdf(['--check'], $pdf);
@@ -62,7 +62,7 @@ final class BildAlsPdfTest extends TestCase
     public function testHochformatFuelltEineA4SeiteImHochformat(): void
     {
         // zeugnis.png ist 80 × 120 Pixel
-        $pdf = BildAlsPdf::seite(self::fixture('zeugnis.png'), 'image/png');
+        $pdf = Bildseite::seite(self::fixture('zeugnis.png'), 'image/png');
 
         self::assertStringContainsString('/MediaBox [0 0 595.28 841.89]', $pdf);
         // Höhe begrenzt: 841,89 pt hoch, 561,26 pt breit, waagrecht zentriert
@@ -72,7 +72,7 @@ final class BildAlsPdfTest extends TestCase
     public function testQuerformatKommtAufEineA4SeiteImQuerformat(): void
     {
         // zeugnis.jpg ist 120 × 80 Pixel
-        $pdf = BildAlsPdf::seite(self::fixture('zeugnis.jpg'), 'image/jpeg');
+        $pdf = Bildseite::seite(self::fixture('zeugnis.jpg'), 'image/jpeg');
 
         self::assertStringContainsString('/MediaBox [0 0 841.89 595.28]', $pdf);
         // Höhe begrenzt: 595,28 pt hoch, 892,92 pt breit wäre zu breit, also Breite begrenzt: 841,89 × 561,26
@@ -83,7 +83,7 @@ final class BildAlsPdfTest extends TestCase
     {
         $jpg = self::fixture('zeugnis.jpg');
 
-        $pdf = BildAlsPdf::seite($jpg, 'image/jpeg');
+        $pdf = Bildseite::seite($jpg, 'image/jpeg');
 
         self::assertStringContainsString('/Filter /DCTDecode', $pdf);
         self::assertStringContainsString($jpg, $pdf);
@@ -91,29 +91,29 @@ final class BildAlsPdfTest extends TestCase
 
     public function testTransparenzWirdAlsMaskeUebernommen(): void
     {
-        $pdf = BildAlsPdf::seite(self::fixture('transparent.png'), 'image/png');
+        $pdf = Bildseite::seite(self::fixture('transparent.png'), 'image/png');
 
         self::assertStringContainsString('/SMask', $pdf);
     }
 
     public function testDeckendesPngBekommtKeineMaske(): void
     {
-        self::assertStringNotContainsString('/SMask', BildAlsPdf::seite(self::fixture('zeugnis.png'), 'image/png'));
+        self::assertStringNotContainsString('/SMask', Bildseite::seite(self::fixture('zeugnis.png'), 'image/png'));
     }
 
     public function testInterlacedPngWirdUebernommen(): void
     {
-        $pdf = BildAlsPdf::seite(self::fixture('png/adam7-rgb.png'), 'image/png');
+        $pdf = Bildseite::seite(self::fixture('png/adam7-rgb.png'), 'image/png');
 
         self::assertStringContainsString('/Width 13', $pdf);
         self::assertStringContainsString('/Height 11', $pdf);
         // Dieselben Pixel wie das Bild ohne Zeilensprung
-        self::assertSame(self::bildDaten(BildAlsPdf::seite(self::fixture('png/flach-rgb.png'), 'image/png')), self::bildDaten($pdf));
+        self::assertSame(self::bildDaten(Bildseite::seite(self::fixture('png/flach-rgb.png'), 'image/png')), self::bildDaten($pdf));
     }
 
     public function testTransparenteFarbenEinerPaletteWerdenZurMaske(): void
     {
-        $maske = self::maske(BildAlsPdf::seite(self::fixture('png/flach-palette4.png'), 'image/png'));
+        $maske = self::maske(Bildseite::seite(self::fixture('png/flach-palette4.png'), 'image/png'));
 
         // tRNS: Index 0 ganz durchsichtig, Index 1 halb, die übrigen deckend; Index = (x·3 + y) mod 5. GD hält Alpha
         // mit 7 Bit, halb durchsichtig liegt danach knapp neben 0x80.
@@ -129,7 +129,7 @@ final class BildAlsPdfTest extends TestCase
     public function testTransparenteFarbeOhnePaletteWirdZurMaske(): void
     {
         foreach (['png/rgb-farbschluessel.png', 'png/grau-farbschluessel.png'] as $datei) {
-            $maske = self::maske(BildAlsPdf::seite(self::fixture($datei), 'image/png'));
+            $maske = self::maske(Bildseite::seite(self::fixture($datei), 'image/png'));
             self::assertStringContainsString("\x00", $maske, $datei);
             self::assertStringContainsString("\xFF", $maske, $datei);
         }
@@ -140,7 +140,7 @@ final class BildAlsPdfTest extends TestCase
         // A4 mit 600 dpi in Graustufen (rund 35 Megapixel): FPDF übernimmt die gepackten Daten, GD kommt nicht dran
         $png = self::png(4961, 7016, 0, 8, \chr(0).str_repeat("\xF0", 4961));
 
-        $pdf = BildAlsPdf::seite($png, 'image/png');
+        $pdf = Bildseite::seite($png, 'image/png');
 
         self::assertStringContainsString('/Width 4961', $pdf);
         self::assertStringContainsString('/Height 7016', $pdf);
@@ -154,7 +154,7 @@ final class BildAlsPdfTest extends TestCase
     {
         $png = self::png(6000, 4000, 2, 8, \chr(0).str_repeat("\x10\x80\xF0", 6000));
 
-        $pdf = BildAlsPdf::seite($png, 'image/png');
+        $pdf = Bildseite::seite($png, 'image/png');
 
         self::assertStringContainsString('/Width 6000', $pdf);
         self::assertStringContainsString('/ColorSpace /DeviceRGB', $pdf);
@@ -171,7 +171,7 @@ final class BildAlsPdfTest extends TestCase
         $this->expectException(BildNichtLesbar::class);
         $this->expectExceptionMessage('Das PNG ist beschädigt.');
 
-        BildAlsPdf::seite($png, 'image/png');
+        Bildseite::seite($png, 'image/png');
     }
 
     public function testDeckendesPngMitZuWenigBilddatenWirdAbgelehnt(): void
@@ -184,7 +184,7 @@ final class BildAlsPdfTest extends TestCase
         $this->expectException(BildNichtLesbar::class);
         $this->expectExceptionMessage('Das PNG ist beschädigt.');
 
-        BildAlsPdf::seite($png, 'image/png');
+        Bildseite::seite($png, 'image/png');
     }
 
     public function testDeckendesPngDasSichSehrStarkEntpacktWirdAbgelehntOhneEsGanzZuEntpacken(): void
@@ -195,7 +195,7 @@ final class BildAlsPdfTest extends TestCase
         $this->expectException(BildNichtLesbar::class);
         $this->expectExceptionMessage('Das PNG ist beschädigt.');
 
-        BildAlsPdf::seite($png, 'image/png');
+        Bildseite::seite($png, 'image/png');
     }
 
     public function testGrossesPngMitAlphakanalWirdFuerDieSeiteVerkleinert(): void
@@ -204,13 +204,13 @@ final class BildAlsPdfTest extends TestCase
         // 20 Megapixel im selben Seitenverhältnis (Antwort des PO vom 16.12.2026, Option C)
         $png = self::png(6000, 4000, 6, 8, "\0".str_repeat("\x10\x20\x30\x80", 6000));
 
-        $pdf = BildAlsPdf::seite($png, 'image/png');
+        $pdf = Bildseite::seite($png, 'image/png');
 
         [$code, $ausgabe] = self::qpdf(['--check'], $pdf);
         self::assertSame(0, $code, $ausgabe);
         self::assertStringContainsString('/MediaBox [0 0 841.89 595.28]', $pdf);
         self::assertStringContainsString("/Width 5477\n/Height 3651", $pdf);
-        self::assertLessThanOrEqual(BildAlsPdf::MAX_PIXEL, 5477 * 3651);
+        self::assertLessThanOrEqual(Bildseite::MAX_PIXEL, 5477 * 3651);
         // Die Transparenz bleibt erhalten
         $maske = self::maske($pdf);
         self::assertSame(5477 * 3651, \strlen($maske));
@@ -223,7 +223,7 @@ final class BildAlsPdfTest extends TestCase
         $zeile = "\0".str_repeat("\x11\x22\x33", 3000).str_repeat("\xAA\xBB\xCC", 3000);
         $png = self::png(6000, 4000, 2, 8, $zeile, trns: "\x00\x11\x00\x22\x00\x33");
 
-        $pdf = BildAlsPdf::seite($png, 'image/png');
+        $pdf = Bildseite::seite($png, 'image/png');
 
         [$code, $ausgabe] = self::qpdf(['--check'], $pdf);
         self::assertSame(0, $code, $ausgabe);
@@ -247,7 +247,7 @@ final class BildAlsPdfTest extends TestCase
         unset($bild);
         self::assertSame("\x01", $png[28], 'mit Zeilensprung');
 
-        $pdf = BildAlsPdf::seite($png, 'image/png');
+        $pdf = Bildseite::seite($png, 'image/png');
 
         // 22,5 Megapixel werden 4714 × 4242
         self::assertStringContainsString("/Width 4714\n/Height 4242", $pdf);
@@ -264,21 +264,21 @@ final class BildAlsPdfTest extends TestCase
         $this->expectException(BildNichtLesbar::class);
         $this->expectExceptionMessage('zu groß');
 
-        BildAlsPdf::seite($png, 'image/png');
+        Bildseite::seite($png, 'image/png');
     }
 
     public function testKaputtesBildWirdAbgelehnt(): void
     {
         $this->expectException(BildNichtLesbar::class);
 
-        BildAlsPdf::seite("\x89PNG\r\n\x1A\nnur der Anfang", 'image/png');
+        Bildseite::seite("\x89PNG\r\n\x1A\nnur der Anfang", 'image/png');
     }
 
     public function testKaputtesJpgWirdAbgelehnt(): void
     {
         $this->expectException(BildNichtLesbar::class);
 
-        BildAlsPdf::seite("\xFF\xD8\xFFkein JPG", 'image/jpeg');
+        Bildseite::seite("\xFF\xD8\xFFkein JPG", 'image/jpeg');
     }
 
     /**

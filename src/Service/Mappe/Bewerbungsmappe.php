@@ -25,7 +25,7 @@ use Symfony\Component\Filesystem\Filesystem;
  * Bewerbungsmappe eines Treffers (Glossar „Bewerbungsmappe“, Konzept § 4.11, #217): Auswahl der Dokumente, Erstellen
  * als eine PDF oder als ZIP und Festhalten jedes Downloads.
  *
- * - PDF: alle Dokumente hintereinander, jedes Bild als eigene Seite in A4 (BildAlsPdf), zusammengefügt mit qpdf.
+ * - PDF: alle Dokumente hintereinander, jedes Bild als eigene Seite in A4 (Bildseite), zusammengefügt mit qpdf.
  *   Lässt sich ein Dokument nicht übernehmen (beschädigt, mit Passwort geschützt, Bild in unbekannter Form), nennt die
  *   Meldung es; das ZIP geht trotzdem.
  * - ZIP: die Dateien unverändert, mit vorangestellter Nummer in Mappen-Reihenfolge und dem Titel als Dateinamen.
@@ -192,7 +192,7 @@ final readonly class Bewerbungsmappe
                 continue;
             }
             try {
-                $pdfs[$position] = BildAlsPdf::seite($dateien[$position], $dokument->mimeTyp);
+                $pdfs[$position] = Bildseite::seite($dateien[$position], $dokument->mimeTyp);
             } catch (BildNichtLesbar $e) {
                 $fehler[$position] = \sprintf('%s: %s', ucfirst(self::bezeichnung($dokument)), $e->getMessage());
             }

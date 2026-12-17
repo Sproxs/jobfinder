@@ -15,9 +15,10 @@ namespace App\Service\Mappe;
  * PNG, das die Dokumentenablage annimmt, und schreibt es ohne Zeilensprung mit 8 Bit je Kanal in RGB neu, bei
  * möglicher Transparenz mit Alphakanal, den FPDF zur Maske (SMask) macht (Antwort des PO vom 15.12.2026, PR #228).
  * Hat so ein PNG mehr als MAX_PIXEL, verkleinert GD es dabei für die Seite (Antwort des PO vom 16.12.2026, PR #228,
- * Option C); die Datei in der Ablage und im ZIP bleibt unverändert.
+ * Option C); die Datei in der Ablage und im ZIP bleibt unverändert. Die eigene Prüfung, welche PNGs FPDF direkt lesen
+ * kann, und die Prüfung ihrer Bilddaten sind gewollt (Antwort des PO vom 16.12.2026, PR #228, Frage 2, Option A).
  */
-final class BildAlsPdf
+final class Bildseite
 {
     /**
      * Mehr Pixel bekommt die Seite bei einem PNG nicht, das GD neu schreiben muss (Zeilensprung, 16 Bit oder
@@ -32,6 +33,8 @@ final class BildAlsPdf
      * Fassung mit bis zu 80 MB. Bei 50 Megapixeln bleibt das mit den übrigen Dokumenten der Mappe unter `memory_limit`
      * (512M); darüber endete die Anfrage mit einem Fehler 500 statt mit einem Hinweis. So viele Pixel hat ein PNG unter
      * 10 MB mit Zeilensprung, 16 Bit oder Transparenz nur, wenn es sich ungewöhnlich stark packen lässt.
+     * Die Ablehnung darüber ist eine Ausnahme zu „Abgelehnt wird es nicht“ (Antwort des PO vom 16.12.2026, PR #228,
+     * Frage 1, Option C), bis ein Bildwerkzeug in einem eigenen Folge-Ticket jedes PNG verkleinern kann.
      */
     public const int MAX_PIXEL_GD = 50_000_000;
 
