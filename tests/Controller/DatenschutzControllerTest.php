@@ -557,7 +557,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringNotContainsString('frühere Fassungen hebt sie nicht auf', $anschreiben);
         self::assertStringNotContainsString('Zeitpunkt des Entwurfs', $anschreiben);
         self::assertStringContainsString('bei einem Entwurf oder einer Überarbeitung, Modell und Zeitpunkt des letzten KI-Schritts', $anschreiben);
-        foreach (['Fassung vor der letzten Überarbeitung', '„Rückgängig“', 'Ältere Fassungen hebt sie nicht auf', 'ein neuer Entwurf verwirft auch die vorige Fassung', 'werden Text und vorige Fassung gelöscht'] as $angabe) {
+        foreach (['Fassung vor der letzten Überarbeitung', '„Rückgängig“', 'Ältere Fassungen hebt sie nicht auf', 'ein neuer Entwurf verwirft auch die vorige Fassung', 'mit dem Konto Text und vorige Fassung gelöscht', 'leerst und speicherst; das löscht auch die vorige Fassung'] as $angabe) {
             self::assertStringContainsString($angabe, $anschreiben);
         }
 

@@ -561,6 +561,33 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertSame('Ganz neuer Entwurf.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
     }
 
+    public function testLeerenUndSpeichernVerwirftAuchDieVorigeFassung(): void
+    {
+        // Entscheidung des PO vom 17.12.2026 (Option A): „leer“ heißt wirklich leer, auch die vorige Fassung ist weg
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->daten = ['anschreiben' => 'Die überarbeitete Fassung.'];
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertCount(1, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'));
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Anschreiben speichern')->form(), ['text' => "  \r\n "]);
+        $crawler = $this->client->followRedirect();
+
+        self::assertSame('', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        self::assertCount(0, $crawler->filter('#anschreiben form.anschreiben-rueckgaengig'), 'kein „Rückgängig“ mehr');
+        $vorige = self::getContainer()->get(Connection::class)->fetchOne('SELECT vorige_fassung FROM anschreiben WHERE sichtung_id = :id', ['id' => $treffer->getId()]);
+        self::assertNull($vorige, 'die vorige Fassung ist auch in der Datenbank gelöscht');
+
+        // Ein POST am Knopf vorbei holt nichts zurück
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anschreiben/rueckgaengig', ['_token' => $this->token($crawler, 'anschreiben-speichern')]);
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('keine vorige Fassung', $crawler->filter('.hinweis.fehler')->text());
+        self::assertSame('', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+    }
+
     public function testScheitertDasUeberarbeitenBleibenTextUndVorigeFassungUnveraendert(): void
     {
         $this->llmEinsetzen();
@@ -613,7 +640,8 @@ final class AnschreibenControllerTest extends WebTestCase
         ]);
 
         $this->client->followRedirect();
-        self::assertSelectorNotExists('.hinweis.fehler');
+        // Der versteckte Hinweis zur Dateigröße beim Hochladen (#217) zählt nicht
+        self::assertSelectorNotExists('.hinweis.fehler:not([hidden])');
         self::assertCount(1, $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
     }
 

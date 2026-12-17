@@ -154,6 +154,15 @@ class Anschreiben
     }
 
     /**
+     * Leeren und Speichern löscht auch die vorige Fassung, „Rückgängig“ entfällt (#216, Entscheidung des PO vom
+     * 17.12.2026). Den Text selbst setzt textAendern(); ob er leer ist, weiß nur, wer ihn unverschlüsselt kennt.
+     */
+    public function vorigeFassungVerwerfen(): void
+    {
+        $this->vorigeFassung = null;
+    }
+
+    /**
      * Fordert einen KI-Schritt beim Worker an: einen Entwurf oder eine Überarbeitung (#216); beide sperren den Text, bis
      * sie fertig sind.
      */

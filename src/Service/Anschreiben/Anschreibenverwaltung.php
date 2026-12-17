@@ -115,13 +115,14 @@ final readonly class Anschreibenverwaltung
     }
 
     /**
-     * Speichert den Text von Hand; legt das Anschreiben an, wenn es noch keins gibt. Ein leerer Text bleibt leer.
+     * Speichert den Text von Hand; legt das Anschreiben an, wenn es noch keins gibt. Ein leerer Text bleibt leer und verwirft auch die vorige Fassung.
      *
      * @throws ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert
      */
     public function speichern(Sichtung $sichtung, string $text): void
     {
-        $verschluesselt = $this->verschluesselung->verschluesseln(self::normalisiert($text));
+        $normalisiert = self::normalisiert($text);
+        $verschluesselt = $this->verschluesselung->verschluesseln($normalisiert);
         $jetzt = $this->uhr->now();
         $anschreiben = $this->anschreiben->vonSichtung($sichtung);
         if (null === $anschreiben) {
@@ -129,6 +130,10 @@ final readonly class Anschreibenverwaltung
             $this->entityManager->persist($anschreiben);
         }
         $anschreiben->textAendern($verschluesselt, $jetzt);
+        if ('' === $normalisiert) {
+            // Leer heißt leer: auch die vorige Fassung ist weg (Datenschutzerklärung, #anschreiben)
+            $anschreiben->vorigeFassungVerwerfen();
+        }
         $this->entityManager->flush();
     }
 
