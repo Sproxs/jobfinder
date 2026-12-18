@@ -79,18 +79,32 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - Bei ca. 1.000 Calls/Monat bleiben grob 30 Calls pro Tag. Das reicht nur für wenige Abfragen und Seiten, daher ein festes Tagesbudget im Adapter.
 - Adzuna aggregiert andere Börsen, es wird also viele Überschneidungen mit der BA geben.
 
+**Messung vor dem Einbau** (vom PO am 18.12.2026 entschieden, Konzept § 4.3): Ein Messbefehl fragt Adzuna für alle aktiven Suchprofile ab, eine Abfrage je (Suchprofil, Keyword) mit `what`, `where` (Wohnort), `distance` (Umkreis), `max_days_old=30`, eine Seite mit `results_per_page=50`; identische Abfragen zusammengelegt, höchstens 25 Calls je Aufruf (einstellbar). Er zählt, was neu wäre, und speichert nichts. Danach entscheidet der PO über den Einbau. Vorher nennt die Datenschutzerklärung Adzuna, weil Keywords und Wohnorte aller Jobsuchenden dorthin gehen.
+
 ## Arbeitnow (offene API)
 
 **Zugang:** `GET https://www.arbeitnow.com/api/job-board-api`, kein Key, **keine dokumentierten Filterparameter**. Es ist ein kompletter Feed mit Seiten.
 
 **Felder pro Anzeige:** `slug`, `company_name`, `title`, `description` (HTML), `remote` (bool), `url`, `tags[]`, `job_types[]`, `location` (Freitext), `created_at` (Unix-Zeit)
 
-**Folgen**
-- Suchprofile lassen sich nicht in eine Abfrage übersetzen. Wir holen die neuesten Seiten und filtern lokal. Sobald nur noch bekannte `slug`s kommen, wird abgebrochen.
-- **Keine Koordinaten**, nur Ortsnamen, also brauchen wir Geocoding.
-- Kein Gehaltsfeld, Gehalt steht höchstens im Text.
+**Stichprobe vom 18.12.2026** (aus einer Cloud-Sitzung, vor der Planung von M5, #230):
+- **Umfang:** 300 Anzeigen je Seite, rund 2 MB je Seite. Der Feed wird stündlich aktualisiert, etwa 600–800 neue Anzeigen am Tag.
+- **Seiten und Ende:** Der ganze Feed endet zwischen Seite 25 und 30 und reicht nur etwa eine Woche zurück. Die Seitengrößen schwanken (300, 168, 150, 50).
+- **Sortierung:** nach `created_at`, aber nicht streng; eine Seite kann einzelne ältere Anzeigen enthalten als die nächste.
+- **Orte:** vor allem London, Berlin, Paris, Zürich, München. Etwa ein Viertel der Anzeigen ist deutschsprachig; 92 von 1.500 sind remote, 61 von 1.500 haben keinen Ort (keine davon remote), rund 240 von 1.500 nennen ein Gehalt im Text.
+- **Profil des PO** (Penzberg, 40 km, PHP/JavaScript): im Umkreis 0 Anzeigen, rund 5 in München (etwa 46 km Luftlinie, also außerhalb), rund 6 remote (meist Freelance, Drupal).
+- **Nutzungsbedingungen** laut API-Antwort: kostenlos, „please do not abuse“, ein Link zurück ist erwünscht, für kommerzielle Nutzung Kontakt aufnehmen.
+- **Erreichbarkeit:** `www.arbeitnow.com`, `arbeitnow.com` und `api.adzuna.com` sind seit 18.12.2026 in der Cloud-Umgebung „Default“ erlaubt; echte Testdaten lassen sich dort speichern. `rest.arbeitsagentur.de` ist dort nicht erlaubt.
+
+**Folgen** (Regeln in Konzept § 4.3, vom PO am 18.12.2026 entschieden)
+- Suchprofile lassen sich nicht in eine Abfrage übersetzen. Wir holen die neuesten Seiten und filtern lokal: übernommen wird nur, was zu einem Keyword eines aktiven Suchprofils passt.
+- **Abbruch:** sobald alle Anzeigen einer Seite älter sind als der Start des letzten erfolgreichen Laufs minus 1 Tag (Puffer für die nicht strenge Sortierung) oder beim Seitenlimit (Standard 10 Seiten, etwa 20 MB). „Nur bekannte `slug`s“ taugt nicht als Abbruch, weil nicht passende Anzeigen nicht gespeichert werden.
+- **Kein Voll-Abgleich:** Anzeigen fallen nach etwa einer Woche aus dem Feed, egal ob die Stelle besetzt ist. Eine Anzeige gilt deshalb 30 Tage nach ihrem ersten Erscheinen als verschwunden (einstellbar).
+- **Keine Koordinaten**, nur Ortsnamen, also brauchen wir Geocoding, weltweit (siehe „Geocoding“). Anzeigen ohne Ort werden verworfen, außer sie sind remote.
+- Kein Gehaltsfeld, Gehalt steht höchstens im Text (nur zur Anzeige).
+- `description` ist HTML und wird beim Normalisieren in Markdown umgewandelt.
 - `remote` ist ein echtes Feld, die einzige Quelle mit expliziter Remote-Angabe.
-- Antworten sind groß (Seiten mit mehreren MB), daher nur wenige Seiten pro Lauf.
+- Antworten sind groß (rund 2 MB je Seite), daher ein Seitenlimit je Lauf. User-Agent wie bei Nominatim aus der Konfiguration.
 
 ## Geocoding: Nominatim (OpenStreetMap)
 
@@ -98,6 +112,7 @@ Arbeitnow, Alert-Mails, manuelle Anzeigen, Suchorte und der Wohnort liefern nur 
 - Höchstens 1 Anfrage pro Sekunde, Ergebnisse dauerhaft cachen (`Ortscache`)
 - Laut Nutzungsrichtlinie ist ein identifizierender User-Agent Pflicht (App-Name + Kontakt). Vor der Umsetzung die aktuelle Richtlinie prüfen: https://operations.osmfoundation.org/policies/nominatim/
 - Kein Treffer → Ort ohne Koordinaten, die Entfernung ist dann unbekannt und schließt nicht aus
+- **Weltweit nur für Arbeitnow** (vom PO am 18.12.2026 entschieden, Konzept § 4.3): Orte von Arbeitnow-Anzeigen werden ohne `countrycodes=de` gesucht, mit eigenem Eintrag im Ortscache (getrennt von der Suche in Deutschland). Manuelle Anzeigen, der Wohnort und später die Alert-Mails suchen weiter nur in Deutschland.
 
 Umsetzung (#3):
 - Anfrage: `GET https://nominatim.openstreetmap.org/search?q=<ort>&format=jsonv2&countrycodes=de&limit=1`, `Accept-Language: de`, Timeout 10 s. Ausgewertet werden nur `lat` und `lon` des ersten Treffers.
@@ -123,4 +138,4 @@ Der Jobsuchende gibt den Link zu einer Anzeige auf irgendeiner Seite an (Karrier
 Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
 - BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes
 - Kontingent und Parameter bei Adzuna für `de`
-- Seitenaufbau und Sortierung bei Arbeitnow
+- Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst (oben); gespeicherte Antworten als Testdaten kommen mit dem Adapter
