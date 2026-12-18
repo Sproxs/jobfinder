@@ -810,7 +810,7 @@ Für die Umsetzung offen (nach der Vorgabe oben Sache der Tickets, kein Hinderni
 
 - **#139:** Wie die Löschung erkennt, welche Abfragen nur aus Suchprofilen des Kontos stammen, auch bei Einträgen aus früheren, inzwischen geänderten oder gelöschten Suchprofilen des Kontos, die heute aus keinem Suchprofil mehr stammen. Mit #139 nur für die heutigen Suchprofile umgesetzt; vom PO am 12.12.2026 als Lücke vorerst hingenommen und am 13.12.2026 entschieden (Option A, unten): geschlossen mit #182 (§ 4.1, „Suchdaten“).
 - **#139 und #159:** Nach dem Entfernen der `AbfrageAnzeige`-Einträge gehören deren BA-Anzeigen zu keiner Abfrage mehr; der Voll-Abgleich muss sie trotzdem als Anzeigen erkennen, deren Abfragen alle nicht mehr laufen, sonst hielten sie ihre Stellen ausgeschrieben.
-- **Trennen (M5):** wie das Trennen für sich gespeichert wird, wo der Admin die Vorschläge sieht und ob ein Admin auch ohne Vorschlag global trennt. Vom PO am 18.12.2026 entschieden (#230, unten): Ein Trennen für sich gibt es nicht mehr, die Vorschläge stehen auf der Statusseite, ein Admin trennt auch ohne Vorschlag.
+- **Trennen (M5):** wie das Trennen für sich gespeichert wird, wo der Admin die Vorschläge sieht und ob ein Admin auch ohne Vorschlag global trennt. Vom PO am 18.12.2026 entschieden (#230, oben): Ein Trennen für sich gibt es nicht mehr, die Vorschläge stehen auf der Statusseite, ein Admin trennt auch ohne Vorschlag.
 
 Vom PO am 12.12.2026 zur Frage aus der Prüfung von PR #169 entschieden ([Kommentar in PR #169](https://github.com/Sproxs/jobfinder/pull/169#issuecomment-7650487926); § 4.1, § 7, [ADR 0007](adr/0007-offene-beta.md)):
 
