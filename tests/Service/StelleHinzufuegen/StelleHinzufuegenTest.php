@@ -106,6 +106,16 @@ final class StelleHinzufuegenTest extends KernelTestCase
         self::assertSame([['Penzberg', '82377', 47.7529, 11.3766], ['München', null, 47.7529, 11.3766]], $orte);
     }
 
+    public function testOrteEinerManuellenAnzeigeWerdenNurInDeutschlandGesucht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+
+        $this->hinzufuegen($anna, $this->angaben(orte: ['London', 'München']));
+
+        self::assertSame(['London', 'München'], $this->geocoder->anfragen);
+        self::assertSame([], $this->geocoder->weltweit, 'Manuelle Anzeigen suchen nicht weltweit (nur Arbeitnow, #231)');
+    }
+
     public function testOrtOhneTrefferBeimGeocodingBleibtOhneKoordinaten(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');

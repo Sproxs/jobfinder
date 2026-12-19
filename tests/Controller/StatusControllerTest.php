@@ -173,7 +173,40 @@ final class StatusControllerTest extends WebTestCase
     }
 
     /**
-     * Bei 390 px reicht die Breite weder für die sechs Spalten des LLM-Verbrauchs noch für die zehn der
+     * Arbeitnow-Läufe stehen wie BA-Läufe in der Tabelle (#231), ohne Abfrage, mit übersprungenen und nicht passenden
+     * Anzeigen; bei der BA gibt es „nicht passend“ nicht.
+     */
+    public function testZeigtArbeitnowLaeufeMitUebersprungenenUndNichtPassendenAnzeigen(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $ba = new QuellenLauf('ba', QuellenLaufArt::Regulaer, '„PHP“ in München (25 km)', new \DateTimeImmutable('2026-11-25 08:30:00'), 'php|münchen|25');
+        $ba->beenden(new \DateTimeImmutable('2026-11-25 08:31:00'), abgerufen: 30, neu: 3, aktualisiert: 26, vollstaendig: true);
+        $arbeitnow = new QuellenLauf('arbeitnow', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-11-25 07:15:00'));
+        $arbeitnow->beenden(new \DateTimeImmutable('2026-11-25 07:16:40'), abgerufen: 600, neu: 9, aktualisiert: 2, vollstaendig: true, uebersprungen: 17);
+        $em->persist($ba);
+        $em->persist($arbeitnow);
+        $em->flush();
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
+
+        $crawler = $this->client->request('GET', '/status');
+
+        $zeilen = $crawler->filter('#quellenlaeufe tbody tr');
+        self::assertCount(2, $zeilen);
+        $zelle = static fn (int $zeile, string $spalte): string => $zeilen->eq($zeile)->filter(\sprintf('td[data-spalte="%s"]', $spalte))->text();
+        self::assertSame('arbeitnow', $zelle(1, 'Quelle'));
+        self::assertSame('–', $zelle(1, 'Abfrage'));
+        self::assertSame('600', $zelle(1, 'Abgerufen'));
+        self::assertSame('9', $zelle(1, 'Neu'));
+        self::assertSame('2', $zelle(1, 'Aktualisiert'));
+        self::assertSame('17', $zelle(1, 'Übersprungen'));
+        self::assertSame('572', $zelle(1, 'Nicht passend'));
+        self::assertSame('ja', $zelle(1, 'Vollständig'));
+        self::assertSame('0', $zelle(0, 'Übersprungen'));
+        self::assertSame('–', $zelle(0, 'Nicht passend'));
+    }
+
+    /**
+     * Bei 390 px reicht die Breite weder für die sechs Spalten des LLM-Verbrauchs noch für die zwölf der
      * Quellenläufe. Beide Tabellen sind deshalb als `schmal-gestapelt` ausgezeichnet (unter 40rem jede Zeile als
      * Block, siehe `GestapelteTabellenTest`), und jede Zelle trägt ihren Spaltennamen, der dann vor dem Wert steht.
      */
@@ -205,7 +238,7 @@ final class StatusControllerTest extends WebTestCase
             self::assertInstanceOf(\DOMElement::class, $zelle);
             self::assertNotSame('', $zelle->getAttribute('data-spalte'), 'Zelle ohne Spaltennamen: '.trim($zelle->textContent));
         }
-        // Ein offener Lauf hat eine Zelle statt fünf, ohne Fehler bleibt die Zeile „Fehler“ gestapelt weg
+        // Ein offener Lauf hat eine Zelle statt sieben, ohne Fehler bleibt die Zeile „Fehler“ gestapelt weg
         self::assertSame('Ergebnis', $crawler->filter('#quellenlaeufe tbody tr')->eq(0)->filter('td[colspan]')->attr('data-spalte'));
         self::assertCount(2, $crawler->filter('#quellenlaeufe td.fehlertext.leer'));
         self::assertCount(1, $crawler->filter('#quellenlaeufe td.fehlertext:not(.leer)'));

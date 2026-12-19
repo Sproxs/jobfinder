@@ -112,6 +112,36 @@ final class GecachterGeocoderTest extends KernelTestCase
         self::assertInstanceOf(GecachterGeocoder::class, self::getContainer()->get(Geocoder::class));
     }
 
+    /**
+     * Die weltweite Suche für Arbeitnow (Konzept § 4.3, #231) hat eigene Einträge im Ortscache: „London“ in
+     * Deutschland und „London“ weltweit vermischen sich nicht, und beide werden je einmal angefragt.
+     */
+    public function testWeltweiteSucheHatEigenenCacheEintrag(): void
+    {
+        $deutschland = MockResponse::fromFile(self::FIXTURES.'kein-treffer.json');
+        $weltweit = new MockResponse('[{"lat":"51.5","lon":"-0.12"}]');
+        $client = new MockHttpClient([$deutschland, $weltweit]);
+        $geocoder = $this->gecacht($this->nominatim($client));
+
+        $inDeutschland = $geocoder->geocode('London');
+        $inDerWelt = $geocoder->geocode('London', weltweit: true);
+        $this->em->clear();
+        $nochmalDeutschland = $geocoder->geocode('london');
+        $nochmalWeltweit = $geocoder->geocode(' LONDON ', weltweit: true);
+
+        self::assertSame(2, $client->getRequestsCount());
+        self::assertStringContainsString('countrycodes=de', $deutschland->getRequestUrl());
+        self::assertStringNotContainsString('countrycodes', $weltweit->getRequestUrl());
+        self::assertFalse($inDeutschland->istBekannt());
+        self::assertFalse($nochmalDeutschland->istBekannt());
+        self::assertEquals(Geocodierung::gefunden(51.5, -0.12), $inDerWelt);
+        self::assertEquals($inDerWelt, $nochmalWeltweit);
+        self::assertSame(['london', 'weltweit:london'], array_map(
+            static fn (Ortscache $eintrag): string => $eintrag->getAnfrage(),
+            $this->repository->findBy([], ['anfrage' => 'ASC']),
+        ));
+    }
+
     private function nominatim(MockHttpClient $client): NominatimGeocoder
     {
         return new NominatimGeocoder($client, new Drossel(new MockClock(), new DrosselSpeicherImArbeitsspeicher()), new NullLogger(), 'Jobfinder-Test/1.0');

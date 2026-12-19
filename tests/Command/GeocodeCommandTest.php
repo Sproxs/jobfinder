@@ -54,7 +54,7 @@ final class GeocodeCommandTest extends TestCase
             {
             }
 
-            public function geocode(string $anfrage): Geocodierung
+            public function geocode(string $anfrage, bool $weltweit = false): Geocodierung
             {
                 return $this->ergebnis;
             }

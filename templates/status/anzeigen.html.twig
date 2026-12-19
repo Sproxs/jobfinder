@@ -236,7 +236,7 @@
         {% if status.quellenlaeufe is empty %}
             <p class="gedaempft">Noch keine Quellenläufe.</p>
         {% else %}
-            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }} aller Abfragen, neueste zuerst.</p>
+            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }} Läufe aller Quellen (bei der BA je Abfrage), neueste zuerst. Übersprungen: verworfene Anzeigen (Arbeitnow: ohne Ort und nicht remote, unvollständig oder zurückgestellt, weil das Geocoding scheiterte); nicht passend: Arbeitnow-Anzeigen ohne Keyword eines aktiven Suchprofils.</p>
             <div class="tabelle-rahmen">
                 <table class="tabelle schmal-gestapelt">
                     <thead>
@@ -249,6 +249,8 @@
                             <th class="zahlspalte">Abgerufen</th>
                             <th class="zahlspalte">Neu</th>
                             <th class="zahlspalte">Aktualisiert</th>
+                            <th class="zahlspalte">Übersprungen</th>
+                            <th class="zahlspalte">Nicht passend</th>
                             <th>Vollständig</th>
                             <th>Fehler</th>
                         </tr>
@@ -265,9 +267,11 @@
                                     <td class="zahlspalte" data-spalte="Abgerufen">{{ lauf.abgerufen }}</td>
                                     <td class="zahlspalte" data-spalte="Neu">{{ lauf.neu }}</td>
                                     <td class="zahlspalte" data-spalte="Aktualisiert">{{ lauf.aktualisiert }}</td>
+                                    <td class="zahlspalte" data-spalte="Übersprungen">{{ lauf.uebersprungen }}</td>
+                                    <td class="zahlspalte" data-spalte="Nicht passend">{{ lauf.nichtPassend ?? '–' }}</td>
                                     <td data-spalte="Vollständig">{{ lauf.istVollstaendig() ? 'ja' : 'nein' }}</td>
                                 {% else %}
-                                    <td colspan="5" class="gedaempft" data-spalte="Ergebnis">läuft oder abgebrochen</td>
+                                    <td colspan="7" class="gedaempft" data-spalte="Ergebnis">läuft oder abgebrochen</td>
                                 {% endif %}
                                 <td class="fehlertext{{ lauf.fehler ? '' : ' leer' }}" data-spalte="Fehler">{{ lauf.fehler ?? '' }}</td>
                             </tr>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Entity\QuellenLaufArt;
+use App\Message\ArbeitnowLaufStarten;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
@@ -48,6 +49,15 @@ final readonly class Schedule implements ScheduleProviderInterface
      * (in der Sommerzeit eine Stunde später), mit Abstand zu Voll-Abgleich und Backup zur vollen Stunde.
      */
     public const string BA_LAUF_TAKTBEGINN = '2026-01-01 00:30';
+
+    /** Arbeitnow läuft 2× täglich (Konzept § 4.3) */
+    public const string ARBEITNOW_LAUF_INTERVALL = '12 hours';
+
+    /**
+     * Beginn des Takts der Arbeitnow-Läufe in der Zeitzone von PHP: 07:15 und 19:15 Uhr, mit Abstand zu den BA-Läufen
+     * (:30), zum Voll-Abgleich und zum Backup.
+     */
+    public const string ARBEITNOW_LAUF_TAKTBEGINN = '2026-01-01 07:15';
 
     /** Standard für BA_VOLL_ABGLEICH_ZEITPLAN: wöchentlich (Konzept § 4.3), einen Tag vor dem Backup */
     public const string BA_VOLL_ABGLEICH_ZEITPLAN = 'saturday 03:00';
@@ -102,6 +112,10 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->add(RecurringMessage::trigger($this->backup, new RedispatchMessage(new BackupErstellen(), self::WORKER)))
             ->add(RecurringMessage::trigger(self::baLaufTrigger($this->baLaufIntervall), new RedispatchMessage(new BaLaufStarten(), self::WORKER)))
             ->add(RecurringMessage::trigger($this->baVollAbgleich, new RedispatchMessage(new BaLaufStarten(QuellenLaufArt::VollAbgleich), self::WORKER)))
+            ->add(RecurringMessage::trigger(
+                new PeriodicalTrigger(self::ARBEITNOW_LAUF_INTERVALL, new \DateTimeImmutable(self::ARBEITNOW_LAUF_TAKTBEGINN)),
+                new RedispatchMessage(new ArbeitnowLaufStarten(), self::WORKER),
+            ))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
             ->add(RecurringMessage::every(self::UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new UnbestaetigteKontenLoeschen(), self::WORKER)))

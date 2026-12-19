@@ -116,13 +116,24 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - Antworten sind groß (rund 2 MB je Seite), daher ein Seitenlimit je Lauf. User-Agent wie bei Nominatim aus der Konfiguration.
 - **Rohdaten und Leser** (siehe „Für jeden automatischen Quellen-Adapter“): Die Anzeige speichert ihren Eintrag aus dem Feed samt `description` (HTML), `location`, `remote` und `tags`, und der Adapter bringt einen `AnzeigeNeuLesen`-Leser für die Quelle mit, der daraus wie beim Einsammeln normalisiert (#231). Ohne ihn lehnt das Trennen an Stellen mit Arbeitnow-Anzeigen ab.
 
+Umsetzung (#231):
+- Anfrage: `GET https://www.arbeitnow.com/api/job-board-api?page=<n>`, User-Agent aus `NOMINATIM_USER_AGENT`, Timeout 30 s je Seite. Ausgewertet wird die Liste `data`; fehlt sie, ist die Antwort kein JSON oder kommt ein HTTP-Fehlerstatus, bricht der Lauf mit Fehler ab.
+- Höchstens `ARBEITNOW_SEITENLIMIT` Seiten je Lauf (Standard 10). Keine eigene Drossel: Ein Lauf ruft die Seiten nacheinander ab, 2× täglich.
+- `location` wird an „;“ getrennt, jeder Teil getrimmt, doppelte zählen einmal. Ohne Ort und nicht remote oder ohne `slug`, `company_name` oder `title` zählt die Anzeige als übersprungen.
+- Die Beschreibung wird mit derselben Umwandlung wie bei „Stelle per URL“ (`Seitentext`) Markdown: Überschriften und Listen bleiben, Skripte und Stile fallen weg. `created_at` (Unix-Zeit) wird das Veröffentlichungsdatum.
+- **Echte Antworten** vom 19.12.2026 liegen anonymisiert unter `tests/Fixtures/arbeitnow/`: `seite-1.json` (erste Seite, auf 13 von 300 Anzeigen gekürzt: deutsche, ausländische, remote, ohne Ort) und `leer.json` (`page=100`, hinter dem Ende: `data` ist eine leere Liste, `links.next` und `meta.from` sind `null`, HTTP 200). Feed, Normalisieren und Lauf sind auch dagegen getestet; ein Lauf auf dem Server steht noch aus.
+- **Als Entitäten kodiertes HTML:** 35 von 300 Anzeigen der ersten Seite (oft von Greenhouse, z. B. alle ohne Ort) liefern `description` noch einmal kodiert (`&lt;div class=&quot;…`), dahinter einen echten Absatz von Arbeitnow (`<p>Find … on Arbeitnow</p>`). Beginnt die Beschreibung mit `&lt;`, wird sie vor der Umwandlung einmal dekodiert; anderes HTML bleibt, wie es ist.
+- Mailadressen hat Arbeitnow in den Beschreibungen schon durch `-----` ersetzt. `location` ist Freitext auch für Remote-Anzeigen („Remote“, „Homeoffice“, „Remote job“, „Poste à distance“). Solche Teile (ganzer Teil, ohne Groß/klein, auch „Home Office“, „Fully Remote“, „100% Remote“, „Remote (EU)“, „Work from home“, „Anywhere“, „Télétravail“, „Mobiles Arbeiten“) sind kein Ort und werden nicht geocodiert; nennt `location` nur sie und ist `remote` nicht `true`, zählt die Anzeige als ohne Ort und übersprungen (vom PO am 19.12.2026 entschieden, PR #238).
+- Scheitert das Geocoding eines Orts technisch, wird eine Anzeige, die nicht remote ist, zurückgestellt (nicht übernommen, als übersprungen gezählt); der Lauf endet mit Fehler, damit der nächste sie erneut liest (Konzept § 4.3, vom PO am 19.12.2026 entschieden, PR #238).
+- Leser fürs Trennen: `ArbeitnowAnzeigeNeuLesen` normalisiert `rohdaten.eintrag` mit `ArbeitnowNormalisierung` und geocodiert die Orte weltweit wie der Lauf (`ArbeitnowOrte`, dieselben Einträge im Ortscache). Unbrauchbare Rohdaten oder technisch gescheitertes Geocoding einer Anzeige, die nicht remote ist, ergeben nichts; das Trennen lehnt dann mit Meldung ab.
+
 ## Geocoding: Nominatim (OpenStreetMap)
 
 Arbeitnow, Alert-Mails, manuelle Anzeigen, Suchorte und der Wohnort liefern nur Ortsnamen oder PLZ. Entschieden: Nominatim.
 - Höchstens 1 Anfrage pro Sekunde, Ergebnisse dauerhaft cachen (`Ortscache`)
 - Laut Nutzungsrichtlinie ist ein identifizierender User-Agent Pflicht (App-Name + Kontakt). Vor der Umsetzung die aktuelle Richtlinie prüfen: https://operations.osmfoundation.org/policies/nominatim/
 - Kein Treffer → Ort ohne Koordinaten, die Entfernung ist dann unbekannt und schließt nicht aus
-- **Weltweit nur für Arbeitnow** (vom PO am 18.12.2026 entschieden, Konzept § 4.3): Orte von Arbeitnow-Anzeigen werden ohne `countrycodes=de` gesucht, mit eigenem Eintrag im Ortscache (getrennt von der Suche in Deutschland). Manuelle Anzeigen, der Wohnort und später die Alert-Mails suchen weiter nur in Deutschland.
+- **Weltweit nur für Arbeitnow** (vom PO am 18.12.2026 entschieden, Konzept § 4.3): Orte von Arbeitnow-Anzeigen werden ohne `countrycodes=de` gesucht, mit eigenem Eintrag im Ortscache (getrennt von der Suche in Deutschland). Manuelle Anzeigen, der Wohnort und später die Alert-Mails suchen weiter nur in Deutschland. Umgesetzt mit #231: `Geocoder::geocode($ort, weltweit: true)`; der Cache-Schlüssel der weltweiten Suche trägt das Präfix `weltweit:` (z. B. `weltweit:london`), sonst gelten dieselben Regeln (Drossel, kein Treffer wird gecacht, Fehler nicht).
 
 Umsetzung (#3):
 - Anfrage: `GET https://nominatim.openstreetmap.org/search?q=<ort>&format=jsonv2&countrycodes=de&limit=1`, `Accept-Language: de`, Timeout 10 s. Ausgewertet werden nur `lat` und `lon` des ersten Treffers.
@@ -148,4 +159,4 @@ Der Jobsuchende gibt den Link zu einer Anzeige auf irgendeiner Seite an (Karrier
 Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
 - BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes
 - Kontingent und Parameter bei Adzuna für `de`
-- Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst (oben); gespeicherte Antworten als Testdaten kommen mit dem Adapter
+- Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst, echte Antworten vom 19.12.2026 liegen als Testdaten vor (siehe „Arbeitnow“, Umsetzung); ein Lauf auf dem Server steht noch aus
