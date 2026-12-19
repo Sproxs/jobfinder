@@ -8,8 +8,10 @@ use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Vorschlagsergebnis;
 use App\Message\NachTrennenSichten;
 use App\Repository\SichtungRepository;
+use App\Repository\VorschlagZumTrennenRepository;
 use App\Service\Sichtung\ManuellAufnehmen;
 use App\Service\Sichtung\Sichten;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,6 +32,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Manuelle Anzeigen anderer verraten sich dabei nicht (ADR 0007, E6): Der Admin trennt nur Anzeigen, die er sieht,
  * an einer Stelle, an der er mindestens zwei Anzeigen sieht; die Angaben, die für alle gelten, kommen nur aus
  * Anzeigen anderer Quellen; trennt er eine eigene manuelle Anzeige, ändert sich für andere nichts.
+ *
+ * Offene Vorschläge zum Trennen der Anzeige (VorschlaegeZumTrennen, #234) gelten danach als getrennt.
  */
 final readonly class Trennen
 {
@@ -46,6 +50,7 @@ final readonly class Trennen
         private ClockInterface $uhr,
         private Sichten $sichten,
         private ManuellAufnehmen $manuellAufnehmen,
+        private VorschlagZumTrennenRepository $vorschlaege,
         #[AutowireIterator(AnzeigeNeuLesen::TAG)]
         iterable $leser,
     ) {
@@ -110,6 +115,10 @@ final readonly class Trennen
 
         foreach ($this->betroffeneSichtungen($alt, $anzeige) as $sichtung) {
             $sichtung->stelleGetrennt($jetzt);
+        }
+        // Offene Vorschläge zum Trennen dieser Anzeige sind damit erledigt, auch wenn der Admin ohne sie trennt (#234)
+        foreach ($this->vorschlaege->offeneZu($anzeige) as $vorschlag) {
+            $vorschlag->entscheiden(Vorschlagsergebnis::Getrennt);
         }
 
         $this->entityManager->flush();
