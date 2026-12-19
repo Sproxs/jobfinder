@@ -133,6 +133,75 @@ final class TrennenTest extends KernelTestCase
         self::assertSame('Zweite', $this->stelle($neu->getId())->getBeschreibung());
     }
 
+    /**
+     * Mängelliste M1: Was nicht aus der abgetrennten Anzeige kam, bleibt samt `beschreibung_seit`; sonst sähe Bob nach
+     * dem Trennen einer fremden Anzeige plötzlich die Beschreibung der Stelle statt seiner eigenen (§ 4.4).
+     */
+    public function testAngabenAndererAnzeigenBleibenSamtBeschreibungSeit(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $bob = $this->jobsuchendenAnlegen('bob@example.org');
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61]);
+        self::mockTime(new \DateTimeImmutable('2026-12-02 08:00:00'));
+        $this->manuellZuordnen($bob, 'm-bob', 'Ulm', 'Bobs Beschreibung');
+        // Erst nach Bobs Anzeige liefert A-1 eine Beschreibung und ein Gehalt
+        self::mockTime(new \DateTimeImmutable('2026-12-03 08:00:00'));
+        $a = $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], details: [
+            'stellenangebotsBeschreibung' => 'BA-Text',
+            'artDerVerguetung' => 'FESTGEHALT',
+            'verguetungsangabe' => 'JAHRESGEHALT',
+            'festgehalt' => 50000,
+        ]);
+        $alteId = $a->getStelle()->getId();
+        self::mockTime(new \DateTimeImmutable('2026-12-04 08:00:00'));
+        $b = $this->baZuordnen('A-2', ort: ['Augsburg', '86150', 48.37, 10.89], homeoffice: true, details: [
+            'stellenangebotsBeschreibung' => 'Zweiter Text',
+            'artDerVerguetung' => 'FESTGEHALT',
+            'verguetungsangabe' => 'JAHRESGEHALT',
+            'festgehalt' => 70000,
+        ]);
+        self::assertSame('Bobs Beschreibung', $b->getStelle()->fuer($bob)->getBeschreibung());
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $this->trennen($b, $admin);
+        $this->em->clear();
+
+        $alt = $this->stelle($alteId);
+        $bob = $this->em->find(Jobsuchender::class, $bob->getId());
+        self::assertInstanceOf(Jobsuchender::class, $bob);
+        self::assertSame('BA-Text', $alt->getBeschreibung());
+        self::assertEquals(new \DateTimeImmutable('2026-12-03 08:00:00'), $alt->getBeschreibungSeit());
+        self::assertSame([50000, 50000], [$alt->getGehaltMin(), $alt->getGehaltMax()]);
+        self::assertSame(['München'], self::orte($alt));
+        self::assertSame(Arbeitsmodell::Unbekannt, $alt->getArbeitsmodell());
+        self::assertSame('Bobs Beschreibung', $alt->fuer($bob)->getBeschreibung());
+    }
+
+    /**
+     * Kam die Beschreibung nur aus der abgetrennten Anzeige, bekommt die Stelle die der ersten verbliebenen Anzeige,
+     * die eine hat; `beschreibung_seit` liegt nicht vor dem ersten Abruf dieser Anzeige und nicht vor dem bisherigen.
+     */
+    public function testAngabenNurAusDerAbgetrenntenAnzeigeKommenAusDenVerbliebenen(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $a = $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], details: ['stellenangebotsBeschreibung' => 'Erste']);
+        $alteId = $a->getStelle()->getId();
+        self::mockTime(new \DateTimeImmutable('2026-12-03 08:00:00'));
+        $this->baZuordnen('A-2', ort: ['München', '81673', 48.13, 11.61], details: ['stellenangebotsBeschreibung' => 'Zweite']);
+        self::mockTime(new \DateTimeImmutable('2026-12-04 08:00:00'));
+        $this->baZuordnen('A-3', ort: ['Augsburg', '86150', 48.37, 10.89], details: ['stellenangebotsBeschreibung' => 'Dritte']);
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $this->trennen($this->anzeige('A-1'), $admin);
+        $this->em->clear();
+
+        $alt = $this->stelle($alteId);
+        self::assertSame('Zweite', $alt->getBeschreibung());
+        self::assertEquals(new \DateTimeImmutable('2026-12-03 08:00:00'), $alt->getBeschreibungSeit());
+        // München liefert auch A-2: Der Ort bleibt
+        self::assertSame(['München', 'Augsburg'], self::orte($alt));
+    }
+
     public function testOhneAktiveAnzeigeIstDieAlteStelleNichtMehrAusgeschrieben(): void
     {
         $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);

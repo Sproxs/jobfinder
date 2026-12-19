@@ -18,7 +18,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /**
  * Trennen (Konzept § 4.4 Punkt 3, #233): Ein Admin trennt eine Anzeige von ihrer Stelle, sofort und für alle. Die
  * Anzeige bekommt eine eigene Stelle mit ihren Angaben (Firma, Titel, Orte, Beschreibung usw.), die alte Stelle
- * berechnet Orte und unbekannte Angaben aus ihren verbliebenen Anzeigen neu; Firma und Titel bleiben.
+ * verliert die Angaben, die nur aus ihr kamen, und berechnet sie aus ihren verbliebenen Anzeigen neu; alle anderen
+ * Angaben bleiben samt `beschreibung_seit` (AngabenNachTrennen). Firma und Titel bleiben.
  *
  * Bestehende Sichtungen und Treffer bleiben samt allem, was an ihnen hängt, an der alten Stelle; ihre Bewertungen
  * gelten als veraltet (Sichtung::istBewertungVeraltet()). Danach sichtet der Worker beide Stellen
@@ -83,7 +84,7 @@ final readonly class Trennen
         if (null !== $gelesen) {
             foreach ($alt->getAnzeigen() as $andere) {
                 if ($andere !== $anzeige) {
-                    $verbliebene[] = [$andere, $this->lesen($andere)];
+                    $verbliebene[] = [$this->lesen($andere), $andere->getAbgerufenAm()];
                 }
             }
         }
@@ -96,10 +97,7 @@ final readonly class Trennen
             // Eine manuelle Anzeige trägt nichts zu den Angaben bei, die für alle gelten; nur ihre Orte gehen mit.
             $alt->orteDerAnzeigeAbgeben($anzeige, $neu);
         } else {
-            $alt->angabenVergessen();
-            foreach ($verbliebene as [$andere, $angaben]) {
-                AngabenErgaenzen::aus($alt, $angaben, $andere->getAbgerufenAm());
-            }
+            AngabenNachTrennen::neuBerechnen($alt, $gelesen, $verbliebene);
             $alt->nachTrennenNeuBerechnen($jetzt);
         }
 

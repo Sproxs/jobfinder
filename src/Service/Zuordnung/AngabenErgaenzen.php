@@ -10,7 +10,7 @@ use App\Entity\Stelle;
 /**
  * Die Regel, nach der eine Anzeige anderer Quellen als „manuell“ die Angaben ihrer Stelle füllt (Konzept § 4.4): Orte
  * ergänzen, unbekannte Angaben aus der Anzeige füllen, bekannte bleiben; nur „Vermittlerstelle: ja“ setzt sich immer
- * durch. Gilt beim Zuordnen und beim Trennen, wenn eine Stelle ihre Angaben aus ihren Anzeigen neu berechnet.
+ * durch. Gilt beim Zuordnen und beim Trennen für die neue Stelle; für die alte Stelle siehe AngabenNachTrennen.
  */
 final class AngabenErgaenzen
 {

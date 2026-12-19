@@ -114,6 +114,39 @@ final class NachTrennenSichtenMessageHandlerTest extends KernelTestCase
         self::assertEquals(new \DateTimeImmutable('2026-12-02 08:00:00'), $bertsTreffer->getGesichtetAm());
     }
 
+    /**
+     * Mängelliste M2: Die alte Stelle wird für alle neu gesichtet, auch für Jobsuchende ohne aktives Suchprofil; nur
+     * ruhende Konten (Löschfrist, wartend) bleiben unberührt.
+     */
+    public function testAlteStelleWirdAuchFuerJobsuchendeOhneAktivesSuchprofilNeuGesichtet(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $carla = $this->jobsuchendenAnlegen('carla@example.org');
+        $dora = $this->jobsuchendenAnlegen('dora@example.org');
+        $this->baZuordnen('A-1', null);
+        $b = $this->baZuordnen('A-2', 'Wir arbeiten mit Symfony.');
+        $alt = $b->getStelle();
+        $carlasTreffer = $this->trefferAnlegen($carla, $alt, Bewerbungsstand::Interessant);
+        $dorasTreffer = $this->trefferAnlegen($dora, $alt, Bewerbungsstand::Interessant);
+        $dora->loeschungBeantragen(new \DateTimeImmutable('2026-12-01 09:00:00'));
+        $this->em()->flush();
+        $neu = self::getContainer()->get(Trennen::class)->trennen($b, $admin);
+        self::mockTime(new \DateTimeImmutable('2026-12-02 08:00:00'));
+
+        $this->handler()(new NachTrennenSichten((int) $alt->getId(), (int) $neu->getId()));
+
+        $carlasTreffer = $this->sichtung($carlasTreffer->getId());
+        self::assertTrue($carlasTreffer->istTreffer());
+        self::assertSame(Bewerbungsstand::Interessant, $carlasTreffer->getBewerbungsstand());
+        self::assertFalse($carlasTreffer->erfuelltSuchprofile());
+        self::assertEquals(new \DateTimeImmutable('2026-12-02 08:00:00'), $carlasTreffer->getGesichtetAm());
+        $dorasTreffer = $this->sichtung($dorasTreffer->getId());
+        self::assertTrue($dorasTreffer->erfuelltSuchprofile());
+        self::assertEquals(new \DateTimeImmutable('2026-12-01 08:30:00'), $dorasTreffer->getGesichtetAm());
+        // Ohne Suchprofil keine neue Sichtung der neuen Stelle
+        self::assertSame([], $this->em()->getRepository(Sichtung::class)->findBy(['stelle' => $neu->getId()]));
+    }
+
     private function baZuordnen(string $referenznummer, ?string $beschreibung): Anzeige
     {
         $normalisiert = self::getContainer()->get(BaNormalisierung::class)->normalisieren(

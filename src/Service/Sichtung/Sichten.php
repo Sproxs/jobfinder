@@ -84,17 +84,25 @@ final class Sichten
     }
 
     /**
-     * Sichten nach dem Trennen (Konzept § 4.4 Punkt 3) für alle Jobsuchenden mit mindestens einem aktiven Suchprofil
-     * außerhalb der Löschfrist: die alte Stelle nach den Regeln beim neuen Sichten (§ 3, § 4.5), also auch die Treffer
-     * ab „Interessant“ von Jobsuchenden, für die sie nicht mehr ausgeschrieben ist; die neue Stelle wie eine neu
-     * angelegte (Treffer starten bei „Neu“). Mehrfach aufgerufen ändert sich nichts mehr.
+     * Sichten nach dem Trennen (Konzept § 4.4 Punkt 3), ohne ruhende Konten (Löschfrist, wartend):
+     * - die alte Stelle für alle nach den Regeln beim neuen Sichten (§ 3, § 4.5): für die Jobsuchenden mit mindestens
+     *   einem aktiven Suchprofil und für alle mit einer Sichtung der Stelle, auch ohne aktives Suchprofil; auch die
+     *   Treffer ab „Interessant“ von Jobsuchenden, für die sie nicht mehr ausgeschrieben ist;
+     * - die neue Stelle wie eine neu angelegte für alle mit mindestens einem aktiven Suchprofil (Treffer starten bei
+     *   „Neu“).
+     * Mehrfach aufgerufen ändert sich nichts mehr.
      */
     public function nachTrennenSichten(int $alteStelleId, int $neueStelleId): Sichtenbilanz
     {
         $bilanz = new Sichtenbilanz();
         $am = $this->clock->now();
-        foreach ($this->suchprofilRepository->jobsuchendeMitAktivemSuchprofil() as $jobsuchenderId) {
+        $mitSuchprofil = $this->suchprofilRepository->jobsuchendeMitAktivemSuchprofil();
+        $alle = array_values(array_unique([...$mitSuchprofil, ...$this->sichtungRepository->jobsuchendeMitSichtungZu($alteStelleId)]));
+        sort($alle);
+        foreach ($alle as $jobsuchenderId) {
             $this->portionsweiseSichten($jobsuchenderId, [$alteStelleId], $bilanz, $am, true, true);
+        }
+        foreach ($mitSuchprofil as $jobsuchenderId) {
             $this->portionsweiseSichten($jobsuchenderId, [$neueStelleId], $bilanz, $am, true);
         }
 

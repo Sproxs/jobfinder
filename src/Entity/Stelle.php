@@ -325,20 +325,12 @@ class Stelle
     }
 
     /**
-     * Beim Trennen (§ 4.4 Punkt 3): Die Angaben, die für alle gelten, werden aus den verbliebenen Anzeigen neu
-     * berechnet. Dafür vergisst die Stelle sie zuerst: Beschreibung, Branche, Arbeitsmodell, Gehalt, Vermittlerstelle
-     * und die Orte, die für alle gelten. Firma und Titel bleiben, ebenso die Orte aus manuellen Anzeigen.
+     * Beim Trennen (§ 4.4 Punkt 3): Ein Ort, den nur die abgetrennte Anzeige lieferte, geht der Stelle verloren
+     * (siehe AngabenNachTrennen).
      */
-    public function angabenVergessen(): void
+    public function ortEntfernen(StellenOrt $ort): void
     {
-        $this->setBeschreibung(null);
-        $this->branche = null;
-        $this->arbeitsmodell = Arbeitsmodell::Unbekannt;
-        $this->setGehalt(null, null);
-        $this->istVermittlerstelle = null;
-        foreach ($this->getOrte() as $ort) {
-            $this->orte->removeElement($ort);
-        }
+        $this->orte->removeElement($ort);
     }
 
     /**
