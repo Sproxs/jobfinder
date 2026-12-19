@@ -11,7 +11,6 @@ use App\Message\StellenSichten;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\SuchprofilRepository;
 use App\Service\Geocoding\Geocoder;
-use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\Zuordnung;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
