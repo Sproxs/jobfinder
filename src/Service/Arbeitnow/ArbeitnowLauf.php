@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Arbeitnow;
 
-use App\Entity\Arbeitsmodell;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\ArbeitnowAnzeigenAbrufen;
@@ -13,7 +12,6 @@ use App\Repository\QuellenLaufRepository;
 use App\Repository\SuchprofilRepository;
 use App\Service\Geocoding\Geocoder;
 use App\Service\Zuordnung\NormalisierteAnzeige;
-use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\Zuordnung;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -124,7 +122,7 @@ final readonly class ArbeitnowLauf
                     continue;
                 }
 
-                $geocodiert = $this->geocodiert($anzeige);
+                $geocodiert = ArbeitnowOrte::geocodiert($this->geocoder, $anzeige);
                 if (null === $geocodiert) {
                     ++$zurueckgestellt;
                     $this->logger->warning('Arbeitnow-Anzeige zurückgestellt, Geocoding technisch gescheitert: {slug}', ['slug' => $anzeige->externeId]);
@@ -171,46 +169,6 @@ final readonly class ArbeitnowLauf
         }
         $lauf->beenden($this->uhr->now(), 0, 0, 0, false, 'Abgebrochen: '.$fehler);
         $this->entityManager->flush();
-    }
-
-    /**
-     * Die Orte der Anzeige mit Koordinaten, weltweit gesucht (Konzept § 4.3); ohne Treffer bleibt ein Ort ohne
-     * Koordinaten. Null, wenn die Anzeige zurückgestellt wird: nicht remote und das Geocoding eines Orts ist technisch
-     * gescheitert.
-     */
-    private function geocodiert(NormalisierteAnzeige $anzeige): ?NormalisierteAnzeige
-    {
-        if ([] === $anzeige->orte) {
-            return $anzeige;
-        }
-
-        $orte = [];
-        foreach ($anzeige->orte as $ort) {
-            $geocodierung = $this->geocoder->geocode($ort->label, weltweit: true);
-            if ($geocodierung->istFehler && Arbeitsmodell::Remote !== $anzeige->arbeitsmodell) {
-                return null;
-            }
-            $orte[] = new NormalisierterOrt($ort->label, $ort->plz, $geocodierung->lat, $geocodierung->lon);
-        }
-
-        return new NormalisierteAnzeige(
-            quelle: $anzeige->quelle,
-            externeId: $anzeige->externeId,
-            firma: $anzeige->firma,
-            titel: $anzeige->titel,
-            orte: $orte,
-            url: $anzeige->url,
-            rohdaten: $anzeige->rohdaten,
-            veroeffentlichtAm: $anzeige->veroeffentlichtAm,
-            beschreibung: $anzeige->beschreibung,
-            branche: $anzeige->branche,
-            arbeitsmodell: $anzeige->arbeitsmodell,
-            gehaltMin: $anzeige->gehaltMin,
-            gehaltMax: $anzeige->gehaltMax,
-            gehaltHochgerechnet: $anzeige->gehaltHochgerechnet,
-            istVermittlerstelle: $anzeige->istVermittlerstelle,
-            hinzugefuegtVon: $anzeige->hinzugefuegtVon,
-        );
     }
 
     /**
