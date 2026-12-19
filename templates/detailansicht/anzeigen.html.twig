@@ -116,7 +116,8 @@
                 <h2>{{ stelle.anzeigen|length == 1 ? 'Anzeige' : 'Anzeigen' }}</h2>
                 <ul class="liste detail-anzeigen">
                     {% for anzeige in stelle.anzeigen %}
-                        <li>
+                        {% set vorschlag = vorschlaege_zum_trennen.nachAnzeige[anzeige.id] ?? null %}
+                        <li data-anzeige="{{ anzeige.id }}">
                             {% if anzeige.url %}
                                 <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>
                             {% else %}
@@ -138,9 +139,34 @@
                                     <button type="submit" class="link">Ist eigene Stelle</button>
                                 </form>
                             {% endif %}
+                            {# Ein Jobsuchender ohne Admin-Rolle schlägt nur vor; danach steht hier der Stand (§ 4.4 Punkt 3, #234) #}
+                            {% if vorschlag %}
+                                <span class="gedaempft">·</span>
+                                {{ _self.vorschlag(vorschlag) }}
+                            {% elseif anzeige.id in vorschlaege_zum_trennen.vorschlagbar %}
+                                <span class="gedaempft">·</span>
+                                <form method="post" action="{{ path('anzeige_vorschlagen', {id: sichtung.id, anzeigeId: anzeige.id}) }}" class="zeile-aktion anzeige-vorschlagen">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('anzeige-vorschlagen-' ~ anzeige.id) }}">
+                                    <button type="submit" class="link" title="Schlägt dem Admin vor, diese Anzeige zu einer eigenen Stelle zu machen">Ist eigene Stelle?</button>
+                                </form>
+                            {% endif %}
                         </li>
                     {% else %}
                         <li class="gedaempft">Keine Anzeige.</li>
+                    {% endfor %}
+                    {# Nach dem eigenen Vorschlag abgetrennt: Die Anzeige hängt jetzt an ihrer eigenen Stelle (#234) #}
+                    {% for vorschlag in vorschlaege_zum_trennen.abgetrennt %}
+                        {% set anzeige = vorschlag.anzeige %}
+                        <li class="anzeige-abgetrennt gedaempft" data-anzeige="{{ anzeige.id }}">
+                            {% if anzeige.url %}
+                                <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>
+                            {% else %}
+                                {{ anzeige.quelle|quelle }}
+                            {% endif %}
+                            <span>·</span>
+                            {{ _self.vorschlag(vorschlag) }}
+                            <span>· jetzt eine eigene Stelle</span>
+                        </li>
                     {% endfor %}
                 </ul>
             </section>
@@ -235,3 +261,8 @@
         </div>
     </div>
 {% endblock %}
+
+{# Stand eines Vorschlags zum Trennen an der Anzeige (#234) #}
+{% macro vorschlag(vorschlag) %}
+    <span class="etikett vorschlag-trennen">vorgeschlagen am {{ vorschlag.vorgeschlagenAm|date('d.m.Y') }}{% if vorschlag.ergebnis %} · {{ vorschlag.ergebnis.bezeichnung() }}{% endif %}</span>
+{% endmacro %}
