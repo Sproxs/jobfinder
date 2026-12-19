@@ -23,6 +23,9 @@ class Anzeige
     /** Kennung der Quelle für Anzeigen, die ein Jobsuchender selbst hinzufügt (Glossar „Manuelle Anzeige“) */
     public const string QUELLE_MANUELL = 'manuell';
 
+    /** Quelle der Anzeigen aus dem Arbeitnow-Feed (Konzept § 4.3) */
+    public const string QUELLE_ARBEITNOW = 'arbeitnow';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

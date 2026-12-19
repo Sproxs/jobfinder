@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\QuellenLaufRepository;
-use App\Service\Arbeitnow\ArbeitnowNormalisierung;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -174,7 +173,7 @@ class QuellenLauf
      */
     public function getNichtPassend(): ?int
     {
-        if (ArbeitnowNormalisierung::QUELLE !== $this->quelle) {
+        if (Anzeige::QUELLE_ARBEITNOW !== $this->quelle) {
             return null;
         }
 

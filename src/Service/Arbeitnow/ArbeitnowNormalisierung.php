@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Arbeitnow;
 
+use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
 use App\Service\StelleHinzufuegen\Seitentext;
 use App\Service\Zuordnung\NormalisierteAnzeige;
@@ -18,14 +19,21 @@ use App\Service\Zuordnung\NormalisierterOrt;
  *   (`&lt;p&gt;…`, dahinter ein echter Absatz von Arbeitnow); beginnt die Beschreibung so, wird sie vorher einmal
  *   dekodiert.
  * - `remote: true` → Arbeitsmodell „remote“, sonst unbekannt.
- * - Orte aus `location`, mehrere getrennt durch „;“, ohne Koordinaten (geocodiert wird danach, weltweit).
+ * - Orte aus `location`, mehrere getrennt durch „;“, ohne Koordinaten (geocodiert wird danach, weltweit). Teile, die
+ *   nur Remote-Arbeit nennen („Remote“, „Homeoffice“, „Poste à distance“ …, PLATZHALTER), sind kein Ort und fallen weg.
  * - Gehalt, Branche und Vermittler-Flags gibt es nicht (unbekannt).
  *
- * Ohne Ort und nicht remote wird die Anzeige verworfen (ADR 0003).
+ * Ohne Ort und nicht remote wird die Anzeige verworfen (ADR 0003), auch wenn `location` nur Platzhalter nennt.
  */
 final readonly class ArbeitnowNormalisierung
 {
-    public const string QUELLE = 'arbeitnow';
+    public const string QUELLE = Anzeige::QUELLE_ARBEITNOW;
+
+    /**
+     * Ein ganzer Teil von `location`, der nur Remote-Arbeit nennt statt eines Orts (in den echten Antworten „Remote“,
+     * „Homeoffice“, „Remote job“, „Poste à distance“), ohne Groß/klein, optional mit Zusatz in Klammern („Remote (EU)“).
+     */
+    private const string PLATZHALTER = '/^(?:100\s*%\s*|fully\s+|full\s+)?(?:remote|home[\s-]?office|work\s+from\s+home|wfh|anywhere|t[ée]l[ée]travail|poste\s+[àa]\s+distance|mobiles\s+arbeiten)(?:\s+(?:job|work|only|first|möglich))?(?:\s*\([^)]*\))?$/iu';
 
     /**
      * @param array<mixed> $eintrag eine Anzeige aus `data` des Feeds
@@ -101,7 +109,7 @@ final readonly class ArbeitnowNormalisierung
         $orte = [];
         foreach (explode(';', $location) as $label) {
             $label = trim((string) preg_replace('/\s+/u', ' ', $label));
-            if ('' !== $label) {
+            if ('' !== $label && 1 !== preg_match(self::PLATZHALTER, $label)) {
                 $orte[$label] = new NormalisierterOrt($label);
             }
         }
