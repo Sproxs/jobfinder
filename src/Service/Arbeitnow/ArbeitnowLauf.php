@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Arbeitnow;
 
+use App\Entity\Arbeitsmodell;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Message\ArbeitnowAnzeigenAbrufen;
@@ -33,8 +34,14 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Seitenlimit (ARBEITNOW_SEITENLIMIT); ohne erfolgreichen Lauf bis zum Seitenlimit. Vollständig ist ein Lauf, der an
  * einer solchen Seite oder einer leeren Seite endet. Ein Fehler bricht das Blättern ab, die gelesenen Anzeigen bleiben.
  *
+ * Scheitert das Geocoding eines Orts technisch (Drossel, Timeout, Nominatim nicht erreichbar), wird eine Anzeige, die
+ * nicht remote ist, zurückgestellt: Ohne Koordinaten gälte ihr Ort als im Umkreis (ADR 0003), eine Stelle in London
+ * würde so Treffer. Der Lauf übernimmt sie nicht und endet mit Fehler; damit zählt er nicht als erfolgreich, und der
+ * nächste Lauf blättert wieder bis zum letzten erfolgreichen zurück und liest sie erneut. Remote-Anzeigen kommen ohne
+ * Koordinaten genauso durch (Ortsregel) und werden übernommen.
+ *
  * Der Lauf zählt: abgerufen (alle gelesenen Anzeigen), neu, aktualisiert, übersprungen (ohne Ort und nicht remote,
- * ohne `slug`, Firma oder Titel); der Rest passt zu keinem Keyword (QuellenLauf::getNichtPassend()).
+ * ohne `slug`, Firma oder Titel, zurückgestellt); der Rest passt zu keinem Keyword (QuellenLauf::getNichtPassend()).
  */
 final readonly class ArbeitnowLauf
 {
@@ -87,6 +94,7 @@ final readonly class ArbeitnowLauf
         $neu = 0;
         $aktualisiert = 0;
         $uebersprungen = 0;
+        $zurueckgestellt = 0;
         $vollstaendig = false;
         $fehler = null;
         $geaenderteStellen = [];
@@ -116,7 +124,14 @@ final readonly class ArbeitnowLauf
                     continue;
                 }
 
-                $ergebnis = $this->zuordnung->zuordnen($this->geocodiert($anzeige));
+                $geocodiert = $this->geocodiert($anzeige);
+                if (null === $geocodiert) {
+                    ++$zurueckgestellt;
+                    $this->logger->warning('Arbeitnow-Anzeige zurückgestellt, Geocoding technisch gescheitert: {slug}', ['slug' => $anzeige->externeId]);
+                    continue;
+                }
+
+                $ergebnis = $this->zuordnung->zuordnen($geocodiert);
                 if ($ergebnis->stelleGeaendert) {
                     $geaenderteStellen[(int) $ergebnis->stelle()->getId()] = true;
                 }
@@ -133,7 +148,12 @@ final readonly class ArbeitnowLauf
             }
         }
 
-        $lauf->beenden($this->uhr->now(), $abgerufen, $neu, $aktualisiert, $vollstaendig, $fehler, uebersprungen: $uebersprungen);
+        if ($zurueckgestellt > 0) {
+            $vollstaendig = false;
+            $fehler ??= \sprintf('%d %s zurückgestellt: Geocoding technisch gescheitert', $zurueckgestellt, 1 === $zurueckgestellt ? 'Anzeige' : 'Anzeigen');
+        }
+
+        $lauf->beenden($this->uhr->now(), $abgerufen, $neu, $aktualisiert, $vollstaendig, $fehler, uebersprungen: $uebersprungen + $zurueckgestellt);
         $this->entityManager->flush();
 
         return [] === $geaenderteStellen ? null : new StellenSichten(array_keys($geaenderteStellen));
@@ -155,9 +175,10 @@ final readonly class ArbeitnowLauf
 
     /**
      * Die Orte der Anzeige mit Koordinaten, weltweit gesucht (Konzept § 4.3); ohne Treffer bleibt ein Ort ohne
-     * Koordinaten.
+     * Koordinaten. Null, wenn die Anzeige zurückgestellt wird: nicht remote und das Geocoding eines Orts ist technisch
+     * gescheitert.
      */
-    private function geocodiert(NormalisierteAnzeige $anzeige): NormalisierteAnzeige
+    private function geocodiert(NormalisierteAnzeige $anzeige): ?NormalisierteAnzeige
     {
         if ([] === $anzeige->orte) {
             return $anzeige;
@@ -166,6 +187,9 @@ final readonly class ArbeitnowLauf
         $orte = [];
         foreach ($anzeige->orte as $ort) {
             $geocodierung = $this->geocoder->geocode($ort->label, weltweit: true);
+            if ($geocodierung->istFehler && Arbeitsmodell::Remote !== $anzeige->arbeitsmodell) {
+                return null;
+            }
             $orte[] = new NormalisierterOrt($ort->label, $ort->plz, $geocodierung->lat, $geocodierung->lon);
         }
 
