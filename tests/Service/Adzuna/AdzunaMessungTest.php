@@ -14,6 +14,7 @@ use App\Repository\SuchprofilRepository;
 use App\Service\Adzuna\AdzunaAbfrage;
 use App\Service\Adzuna\AdzunaAntwort;
 use App\Service\Adzuna\AdzunaMessung;
+use App\Service\Adzuna\AdzunaZugangMaskierer;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\AdzunaSucheAttrappe;
 use App\Tests\JobsuchendeAnlegen;
@@ -28,6 +29,9 @@ final class AdzunaMessungTest extends KernelTestCase
     use TestzustandZuruecksetzen;
 
     private const string JETZT = '2026-12-19 10:00:00';
+    private const string APP_ID = '1a2b3c4d';
+    private const string APP_KEY = '0123456789abcdef0123456789abcdef';
+    private const string NETZWERKFEHLER_MIT_URL = 'Could not resolve host: api.adzuna.com for "https://api.adzuna.com/v1/api/jobs/de/search/1?app_id='.self::APP_ID.'&app_key='.self::APP_KEY.'&what=PHP".';
 
     public function testFragtAlleAktivenSuchprofileAbOhneKontenInDerLoeschfristUndWartendeKonten(): void
     {
@@ -149,6 +153,23 @@ final class AdzunaMessungTest extends KernelTestCase
         self::assertSame(2, $ergebnis->calls);
     }
 
+    /**
+     * Die TransportException des HTTP-Clients nennt die volle URL samt app_id und app_key (z. B. CurlResponse:
+     * `… for "<URL>"`). In die Tabelle des Befehls darf davon nichts gelangen.
+     */
+    public function testNetzwerkfehlerNenntKeineZugangsdaten(): void
+    {
+        $this->suchprofilMitWohnort(['PHP']);
+        $suche = new AdzunaSucheAttrappe(nichtErreichbar: ['php'], netzwerkfehler: self::NETZWERKFEHLER_MIT_URL);
+
+        $ergebnis = $this->messung($suche)->messen(25);
+
+        $fehler = $ergebnis->zeilen[0]->fehler ?? '';
+        self::assertStringNotContainsString(self::APP_ID, $fehler);
+        self::assertStringNotContainsString(self::APP_KEY, $fehler);
+        self::assertSame('nicht erreichbar: Could not resolve host: api.adzuna.com for "https://api.adzuna.com/v1/api/jobs/de/search/1?app_id=***&app_key=***&what=PHP".', $fehler);
+    }
+
     public function testAbgelehnterZugangBrichtAb(): void
     {
         $this->suchprofilMitWohnort(['PHP', 'Symfony']);
@@ -171,6 +192,7 @@ final class AdzunaMessungTest extends KernelTestCase
             $container->get(SuchprofilRepository::class),
             $container->get(StelleRepository::class),
             new MockClock(self::JETZT),
+            new AdzunaZugangMaskierer(self::APP_ID, self::APP_KEY),
         );
     }
 

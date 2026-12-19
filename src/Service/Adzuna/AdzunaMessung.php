@@ -17,7 +17,8 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
  *
  * Fragt dieselben Abfragen wie der BA-Lauf ab (höchstens `$maxCalls`) und gleicht jede Anzeige über den Fingerprint
  * mit den vorhandenen Stellen ab, nach der Regel der Zuordnung (§ 4.4 Punkt 2: zuletzt vor höchstens 90 Tagen
- * gesehen). Speichert nichts: keine Anzeige, keine Stelle, keinen Quellenlauf.
+ * gesehen). Speichert nichts: keine Anzeige, keine Stelle, keinen Quellenlauf. Fehlermeldungen des HTTP-Clients nennen
+ * die volle URL samt app_id und app_key; sie gehen deshalb nur maskiert in das Ergebnis.
  */
 final readonly class AdzunaMessung
 {
@@ -28,6 +29,7 @@ final readonly class AdzunaMessung
         private SuchprofilRepository $suchprofile,
         private StelleRepository $stellen,
         private ClockInterface $uhr,
+        private AdzunaZugangMaskierer $maskierer,
     ) {
         $this->normalisierung = new Normalisierung();
     }
@@ -52,7 +54,7 @@ final readonly class AdzunaMessung
             try {
                 $antwort = $this->suche->suche($abfrage);
             } catch (TransportExceptionInterface $e) {
-                $zeilen[] = AdzunaMesszeile::gescheitert($abfrage->bezeichnung(), 'nicht erreichbar: '.$e->getMessage());
+                $zeilen[] = AdzunaMesszeile::gescheitert($abfrage->bezeichnung(), 'nicht erreichbar: '.$this->maskierer->maskieren($e->getMessage()));
                 continue;
             }
 
@@ -87,7 +89,7 @@ final readonly class AdzunaMessung
         return new AdzunaMessergebnis(
             $zeilen,
             \count($abfragen),
-            \count($zeilen),
+            array_sum(array_map(static fn (AdzunaMesszeile $z): int => $z->calls, $zeilen)),
             $trefferzahlSumme,
             \count($gesamt),
             $vorhandenGesamt,

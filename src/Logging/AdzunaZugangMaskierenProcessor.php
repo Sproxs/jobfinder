@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Logging;
 
+use App\Service\Adzuna\AdzunaZugangMaskierer;
 use Monolog\Attribute\AsMonologProcessor;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
@@ -14,18 +15,13 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * (#235).
  *
  * Adzuna verlangt beide als Query-Parameter, und der HTTP-Client schreibt jede Anfrage mit voller URL ins Log
- * (Kanal `http_client`). Maskiert werden die Werte der Parameter `app_id` und `app_key` in jeder URL und die beiden
- * Werte aus der Umgebung, wo immer sie stehen; in der Nachricht und in Zeichenketten von Kontext und Extra, nicht in
- * Objekten wie Exceptions (wie beim PingUrlMaskierenProcessor).
+ * (Kanal `http_client`). Maskiert wird mit dem AdzunaZugangMaskierer, in der Nachricht und in Zeichenketten von
+ * Kontext und Extra, nicht in Objekten wie Exceptions (wie beim PingUrlMaskierenProcessor).
  */
 #[AsMonologProcessor]
 final readonly class AdzunaZugangMaskierenProcessor implements ProcessorInterface
 {
-    private const string ERSATZ = '***';
-    private const string PARAMETER = '/(?<=[?&]app_id=|[?&]app_key=)[^&\s"\'#]+/';
-
-    /** @var list<string> längste zuerst */
-    private array $geheimnisse;
+    private AdzunaZugangMaskierer $maskierer;
 
     public function __construct(
         #[Autowire(env: 'ADZUNA_APP_ID')]
@@ -33,14 +29,12 @@ final readonly class AdzunaZugangMaskierenProcessor implements ProcessorInterfac
         #[Autowire(env: 'ADZUNA_APP_KEY')]
         string $appKey,
     ) {
-        $geheimnisse = array_values(array_unique(array_filter([trim($appKey), trim($appId)], static fn (string $w): bool => '' !== $w)));
-        usort($geheimnisse, static fn (string $a, string $b): int => \strlen($b) <=> \strlen($a));
-        $this->geheimnisse = $geheimnisse;
+        $this->maskierer = new AdzunaZugangMaskierer($appId, $appKey);
     }
 
     public function __invoke(LogRecord $record): LogRecord
     {
-        $message = $this->maskierenText($record->message);
+        $message = $this->maskierer->maskieren($record->message);
         $context = $this->maskierenArray($record->context);
         $extra = $this->maskierenArray($record->extra);
 
@@ -49,15 +43,6 @@ final readonly class AdzunaZugangMaskierenProcessor implements ProcessorInterfac
         }
 
         return $record->with(message: $message, context: $context, extra: $extra);
-    }
-
-    private function maskierenText(string $text): string
-    {
-        if (str_contains($text, 'app_id=') || str_contains($text, 'app_key=')) {
-            $text = preg_replace(self::PARAMETER, self::ERSATZ, $text) ?? self::ERSATZ;
-        }
-
-        return [] === $this->geheimnisse ? $text : str_replace($this->geheimnisse, self::ERSATZ, $text);
     }
 
     /**
@@ -69,7 +54,7 @@ final readonly class AdzunaZugangMaskierenProcessor implements ProcessorInterfac
     {
         return array_map(
             fn (mixed $wert): mixed => match (true) {
-                \is_string($wert) => $this->maskierenText($wert),
+                \is_string($wert) => $this->maskierer->maskieren($wert),
                 \is_array($wert) => $this->maskierenArray($wert),
                 default => $wert,
             },

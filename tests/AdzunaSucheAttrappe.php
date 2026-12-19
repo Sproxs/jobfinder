@@ -22,11 +22,13 @@ final class AdzunaSucheAttrappe implements AdzunaSuche
     /**
      * @param array<string, AdzunaAntwort> $antworten
      * @param list<string>                 $nichtErreichbar Keywords (klein), bei denen ein Netzwerkfehler kommt
+     * @param string                       $netzwerkfehler  Meldung dieses Netzwerkfehlers
      */
     public function __construct(
         private readonly array $antworten = [],
         private readonly bool $eingerichtet = true,
         private readonly array $nichtErreichbar = [],
+        private readonly string $netzwerkfehler = 'Verbindung abgelehnt',
     ) {
     }
 
@@ -52,7 +54,7 @@ final class AdzunaSucheAttrappe implements AdzunaSuche
         }
         $this->abfragen[] = $abfrage;
         if (\in_array(mb_strtolower($abfrage->was), $this->nichtErreichbar, true)) {
-            throw new TransportException('Verbindung abgelehnt');
+            throw new TransportException($this->netzwerkfehler);
         }
 
         return $this->antworten[mb_strtolower($abfrage->was)] ?? new AdzunaAntwort(200, '{"count":0,"results":[]}');
