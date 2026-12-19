@@ -92,7 +92,7 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - **Seiten und Ende:** Der ganze Feed endet zwischen Seite 25 und 30 und reicht nur etwa eine Woche zurück. Die Seitengrößen schwanken (300, 168, 150, 50).
 - **Sortierung:** nach `created_at`, aber nicht streng; eine Seite kann einzelne ältere Anzeigen enthalten als die nächste.
 - **Orte:** vor allem London, Berlin, Paris, Zürich, München. Etwa ein Viertel der Anzeigen ist deutschsprachig; 92 von 1.500 sind remote, 61 von 1.500 haben keinen Ort (keine davon remote), rund 240 von 1.500 nennen ein Gehalt im Text.
-- **Profil des PO** (Penzberg, 40 km, PHP/JavaScript): im Umkreis 0 Anzeigen, rund 5 in München (etwa 46 km Luftlinie, also außerhalb), rund 6 remote (meist Freelance, Drupal).
+- **Profil des PO** (Kleinstadt in Oberbayern, 40 km, PHP/JavaScript): im Umkreis 0 Anzeigen, rund 5 in der nächsten Großstadt (knapp außerhalb des Umkreises), rund 6 remote (meist Freelance, Drupal).
 - **Nutzungsbedingungen** laut API-Antwort: kostenlos, „please do not abuse“, ein Link zurück ist erwünscht, für kommerzielle Nutzung Kontakt aufnehmen.
 - **Erreichbarkeit:** `www.arbeitnow.com`, `arbeitnow.com` und `api.adzuna.com` sind seit 18.12.2026 in der Cloud-Umgebung „Default“ erlaubt; echte Testdaten lassen sich dort speichern. `rest.arbeitsagentur.de` ist dort nicht erlaubt.
 
