@@ -525,6 +525,26 @@ button.link.gefaehrlich {
     color: var(--fehler);
 }
 
+/* Quellenläufe auf der Statusseite: zwölf Spalten, die in der breiten Inhaltsspalte (72rem) ohne seitliches Scrollen
+   stehen sollen. Spaltennamen („Nicht passend“) und Zeitpunkte (Datum über Uhrzeit) dürfen umbrechen, die Abstände
+   sind enger (nur nebeneinander, gestapelt unter 40rem gilt die Regel weiter unten), und der Fehler bekommt Platz für ganze Wörter, statt auf ein paar Zeichen Breite zusammenzuschrumpfen. */
+#quellenlaeufe .tabelle th,
+#quellenlaeufe .tabelle .zeit {
+    white-space: normal;
+}
+
+@media (min-width: 40.0625rem) {
+    #quellenlaeufe .tabelle th,
+    #quellenlaeufe .tabelle td {
+        padding-left: 0.4rem;
+        padding-right: 0.4rem;
+    }
+}
+
+#quellenlaeufe .tabelle .fehlertext {
+    min-width: 12rem;
+}
+
 /* Tabellen in der schmalen Inhaltsspalte (Übersicht zum eigenen Konto in den Einstellungen): Für alle Spalten
    nebeneinander reicht die Breite nicht, schon gar nicht bei 390 px. Jede Zeile steht deshalb als Block, der
    Spaltenname (data-spalte) vor dem Wert. Nichts scrollt seitlich. Gilt in jeder Breite; die Tabellen der

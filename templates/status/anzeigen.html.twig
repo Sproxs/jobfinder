@@ -236,7 +236,7 @@
         {% if status.quellenlaeufe is empty %}
             <p class="gedaempft">Noch keine Quellenläufe.</p>
         {% else %}
-            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }} Läufe aller Quellen (bei der BA je Abfrage), neueste zuerst. Übersprungen: verworfene Anzeigen (Arbeitnow: ohne Ort und nicht remote); nicht passend: Arbeitnow-Anzeigen ohne Keyword eines aktiven Suchprofils.</p>
+            <p class="gedaempft">Die letzten {{ anzahl_quellenlaeufe }} Läufe aller Quellen (bei der BA je Abfrage), neueste zuerst. Übersprungen: verworfene Anzeigen (Arbeitnow: ohne Ort und nicht remote, unvollständig oder zurückgestellt, weil das Geocoding scheiterte); nicht passend: Arbeitnow-Anzeigen ohne Keyword eines aktiven Suchprofils.</p>
             <div class="tabelle-rahmen">
                 <table class="tabelle schmal-gestapelt">
                     <thead>
