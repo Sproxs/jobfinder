@@ -43,7 +43,7 @@ final class NominatimGeocoder implements Geocoder
         $this->userAgent = $userAgent;
     }
 
-    public function geocode(string $anfrage): Geocodierung
+    public function geocode(string $anfrage, bool $weltweit = false): Geocodierung
     {
         try {
             $gewartet = $this->drossel->warteAufFreigabe();
@@ -72,12 +72,13 @@ final class NominatimGeocoder implements Geocoder
 
         try {
             $antwort = $this->httpClient->request('GET', self::SUCH_URL, [
-                'query' => [
+                // Weltweit (Arbeitnow, Konzept § 4.3) ohne `countrycodes`
+                'query' => array_filter([
                     'q' => $anfrage,
                     'format' => 'jsonv2',
-                    'countrycodes' => 'de',
+                    'countrycodes' => $weltweit ? null : 'de',
                     'limit' => 1,
-                ],
+                ], static fn (mixed $wert): bool => null !== $wert),
                 'headers' => [
                     'User-Agent' => $this->userAgent,
                     'Accept-Language' => 'de',

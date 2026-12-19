@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\QuellenLaufRepository;
+use App\Service\Arbeitnow\ArbeitnowNormalisierung;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -37,6 +38,13 @@ class QuellenLauf
     /** Wie viele Anzeigen der Voll-Abgleich als verschwunden markiert hat; im regulären Lauf immer 0 */
     #[ORM\Column(options: ['default' => 0])]
     private int $verschwunden = 0;
+
+    /**
+     * Verworfene Anzeigen (ab M5): bei Arbeitnow die ohne Ort und nicht remote und die ohne `slug`, Firma oder Titel
+     * (Konzept § 4.3); bei der BA immer 0.
+     */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $uebersprungen = 0;
 
     /** In wie viele Teilabfragen der Voll-Abgleich die Abfrage zerlegt hat (über 10.000 Treffer); 0 = nicht aufgeteilt */
     #[ORM\Column(options: ['default' => 0])]
@@ -81,6 +89,7 @@ class QuellenLauf
         ?string $fehler = null,
         int $verschwunden = 0,
         int $teilabfragen = 0,
+        int $uebersprungen = 0,
     ): void {
         $this->beendet = $beendet;
         $this->abgerufen = $abgerufen;
@@ -88,6 +97,7 @@ class QuellenLauf
         $this->aktualisiert = $aktualisiert;
         $this->verschwunden = $verschwunden;
         $this->teilabfragen = $teilabfragen;
+        $this->uebersprungen = $uebersprungen;
         $this->vollstaendig = $vollstaendig && null === $fehler;
         $this->fehler = $fehler;
     }
@@ -150,6 +160,25 @@ class QuellenLauf
     public function getVerschwunden(): int
     {
         return $this->verschwunden;
+    }
+
+    public function getUebersprungen(): int
+    {
+        return $this->uebersprungen;
+    }
+
+    /**
+     * Bei Arbeitnow die abgerufenen Anzeigen, die zu keinem Keyword eines aktiven Suchprofils passen und deshalb nicht
+     * übernommen wurden (Konzept § 4.3): alle, die weder neu noch aktualisiert noch übersprungen sind. Nicht
+     * gespeichert, sondern daraus berechnet; null bei anderen Quellen.
+     */
+    public function getNichtPassend(): ?int
+    {
+        if (ArbeitnowNormalisierung::QUELLE !== $this->quelle) {
+            return null;
+        }
+
+        return max(0, $this->abgerufen - $this->neu - $this->aktualisiert - $this->uebersprungen);
     }
 
     public function getTeilabfragen(): int
