@@ -76,12 +76,15 @@ final readonly class Trennen
         $alt = $anzeige->getStelle();
         $jetzt = $this->uhr->now();
 
-        // Erst alles lesen, dann ändern: Lässt sich eine Anzeige nicht lesen, bleibt alles, wie es ist.
+        // Erst alles lesen, dann ändern: Lässt sich eine Anzeige nicht lesen, bleibt alles, wie es ist. Die
+        // verbliebenen Anzeigen braucht nur die Neuberechnung der alten Stelle, also nicht bei einer manuellen Anzeige.
         $gelesen = $anzeige->istManuell() ? null : $this->lesen($anzeige);
         $verbliebene = [];
-        foreach ($alt->getAnzeigen() as $andere) {
-            if ($andere !== $anzeige) {
-                $verbliebene[] = [$andere, $this->lesen($andere)];
+        if (null !== $gelesen) {
+            foreach ($alt->getAnzeigen() as $andere) {
+                if ($andere !== $anzeige) {
+                    $verbliebene[] = [$andere, $this->lesen($andere)];
+                }
             }
         }
 

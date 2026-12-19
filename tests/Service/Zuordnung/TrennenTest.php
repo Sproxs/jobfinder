@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Zuordnung;
 
+use App\Entity\Anschreiben;
+use App\Entity\Ansprechpartner;
 use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
+use App\Entity\Mappe;
+use App\Entity\MappeFormat;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Termin;
+use App\Entity\TerminArt;
 use App\Message\NachTrennenSichten;
 use App\Repository\AnzeigeRepository;
 use App\Repository\StelleRepository;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Termin\TerminAngaben;
 use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\Trennen;
@@ -180,6 +187,50 @@ final class TrennenTest extends KernelTestCase
         self::assertTrue($treffer->istBewertungVeraltet(new \DateTimeImmutable('2026-12-06 09:59:59')));
         self::assertFalse($treffer->istBewertungVeraltet(new \DateTimeImmutable('2026-12-06 10:00:00')));
         self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $this->sichtung($sichtung->getId())->getStelleGetrenntAm());
+    }
+
+    public function testTermineAnsprechpartnerAnschreibenUndMappeBleibenAnDerSichtungDerAltenStelle(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->baZuordnen('A-1');
+        $b = $this->baZuordnen('A-2');
+        $alteId = $b->getStelle()->getId();
+        $treffer = $this->trefferAnlegen($anna, $b->getStelle(), Bewerbungsstand::Beworben);
+        $am = new \DateTimeImmutable('2026-12-05 09:30:00');
+        $angaben = TerminAngaben::neu(TerminArt::Gespraech);
+        $angaben->datum = new \DateTimeImmutable('2026-12-10');
+        $termin = new Termin($treffer, $angaben, $am);
+        $ansprechpartner = new Ansprechpartner($treffer, 'Name', 'Rolle', null, null, $am);
+        $anschreiben = new Anschreiben($treffer, $am);
+        $mappe = new Mappe($treffer, MappeFormat::Pdf, [['dokument_id' => null, 'art' => 'lebenslauf', 'name' => 'Lebenslauf.pdf', 'pruefsumme' => 'abc']], $am);
+        foreach ([$termin, $ansprechpartner, $anschreiben, $mappe] as $angehaengt) {
+            $this->em->persist($angehaengt);
+        }
+        $this->em->flush();
+        $ids = [$termin->getId(), $ansprechpartner->getId(), $anschreiben->getId(), $mappe->getId()];
+
+        $neu = $this->trennen($b, $admin);
+        $this->em->clear();
+
+        $angehaengt = [
+            $this->em->find(Termin::class, $ids[0]),
+            $this->em->find(Ansprechpartner::class, $ids[1]),
+            $this->em->find(Anschreiben::class, $ids[2]),
+            $this->em->find(Mappe::class, $ids[3]),
+        ];
+        foreach ($angehaengt as $eines) {
+            self::assertNotNull($eines);
+            self::assertSame($treffer->getId(), $eines->getSichtung()->getId());
+            self::assertSame($alteId, $eines->getSichtung()->getStelle()->getId());
+            self::assertNotSame($neu->getId(), $eines->getSichtung()->getStelle()->getId());
+        }
+        self::assertInstanceOf(Termin::class, $angehaengt[0]);
+        self::assertEquals(new \DateTimeImmutable('2026-12-10'), $angehaengt[0]->getDatum());
+        self::assertSame(TerminArt::Gespraech, $angehaengt[0]->getArt());
+        self::assertInstanceOf(Mappe::class, $angehaengt[3]);
+        self::assertSame('Lebenslauf.pdf', $angehaengt[3]->getDokumente()[0]['name']);
+        self::assertSame(Bewerbungsstand::Beworben, $this->sichtung($treffer->getId())->getBewerbungsstand());
     }
 
     public function testManuelleAnzeigenAndererBleibenUnsichtbarUndAnDerAltenStelle(): void
@@ -348,6 +399,23 @@ final class TrennenTest extends KernelTestCase
 
         $this->expectException(TrennenNichtMoeglich::class);
         $this->trennen($unbekannt, $admin);
+    }
+
+    public function testEigeneManuelleAnzeigeLaesstSichAuchNebenUnlesbarenAnzeigenTrennen(): void
+    {
+        // Die alte Stelle wird beim Abtrennen einer manuellen Anzeige nicht neu berechnet; ihre übrigen Anzeigen
+        // müssen sich deshalb nicht neu lesen lassen (z. B. eine Quelle ohne eigenen Leser).
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $unbekannt = $this->zuordnen(new NormalisierteAnzeige('unbekannte-quelle', 'X-1', self::FIRMA, self::TITEL))->anzeige;
+        $eigene = $this->manuellZuordnen($admin, 'm-admin', 'Ulm', 'Text des Admins');
+        $alteId = $unbekannt->getStelle()->getId();
+        self::assertSame($alteId, $eigene->getStelle()->getId());
+
+        $neu = $this->trennen($eigene, $admin);
+        $this->em->clear();
+
+        self::assertSame(['m-admin'], self::externeIdsAlle($this->stelle($neu->getId())));
+        self::assertSame(['X-1'], self::externeIdsAlle($this->stelle($alteId)));
     }
 
     private function trennen(Anzeige $anzeige, Jobsuchender $admin): Stelle
