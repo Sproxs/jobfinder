@@ -178,8 +178,9 @@ final class TrennenTest extends KernelTestCase
     }
 
     /**
-     * Kam die Beschreibung nur aus der abgetrennten Anzeige, bekommt die Stelle die der ersten verbliebenen Anzeige,
-     * die eine hat; `beschreibung_seit` liegt nicht vor dem ersten Abruf dieser Anzeige und nicht vor dem bisherigen.
+     * Liefert keine verbliebene Anzeige die Beschreibung der Stelle, bekommt die Stelle die der ersten verbliebenen
+     * Anzeige, die eine hat (§ 4.4: unbekannte Angaben füllen). `beschreibung_seit` ist das Trennen, denn seitdem hat
+     * die Stelle diese Beschreibung.
      */
     public function testAngabenNurAusDerAbgetrenntenAnzeigeKommenAusDenVerbliebenen(): void
     {
@@ -197,9 +198,50 @@ final class TrennenTest extends KernelTestCase
 
         $alt = $this->stelle($alteId);
         self::assertSame('Zweite', $alt->getBeschreibung());
-        self::assertEquals(new \DateTimeImmutable('2026-12-03 08:00:00'), $alt->getBeschreibungSeit());
+        self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $alt->getBeschreibungSeit());
         // München liefert auch A-2: Der Ort bleibt
         self::assertSame(['München', 'Augsburg'], self::orte($alt));
+    }
+
+    /**
+     * Mängelliste zu `a12ab1b`, Mangel 1: Die alte Stelle berechnet Orte und unbekannte Angaben aus ihren verbliebenen
+     * Anzeigen neu (Entscheidung 8 des PO). Was keine verbliebene Anzeige liefert, verschwindet, auch wenn die
+     * abgetrennte Anzeige es inzwischen selbst nicht mehr liefert.
+     */
+    public function testAngabenDieKeineVerbliebeneAnzeigeLiefertVerschwindenAuchNachEinerAenderung(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $b = $this->baZuordnen('A-2', ort: ['Augsburg', '86150', 48.37, 10.89], homeoffice: true, details: [
+            'stellenangebotsBeschreibung' => 'Alter Text',
+            'istArbeitnehmerUeberlassung' => true,
+            'artDerVerguetung' => 'FESTGEHALT',
+            'verguetungsangabe' => 'JAHRESGEHALT',
+            'festgehalt' => 60000,
+        ]);
+        $alteId = $b->getStelle()->getId();
+        self::mockTime(new \DateTimeImmutable('2026-12-02 08:00:00'));
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], details: ['istArbeitnehmerUeberlassung' => false, 'istPrivateArbeitsvermittlung' => false]);
+        // Ein späterer Lauf liefert A-2 ohne all das; die Stelle behält ihre bekannten Angaben (§ 4.4)
+        self::mockTime(new \DateTimeImmutable('2026-12-03 08:00:00'));
+        $this->baZuordnen('A-2', ort: ['Ulm', '89073', 48.4, 9.99], details: ['stellenangebotsBeschreibung' => 'Neuer Text', 'istArbeitnehmerUeberlassung' => false, 'istPrivateArbeitsvermittlung' => false]);
+        $vorher = $this->stelle($alteId);
+        self::assertSame(Arbeitsmodell::HomeofficeMoeglich, $vorher->getArbeitsmodell());
+        self::assertSame('Alter Text', $vorher->getBeschreibung());
+        self::assertSame([60000, 60000], [$vorher->getGehaltMin(), $vorher->getGehaltMax()]);
+        self::assertTrue($vorher->istVermittlerstelle());
+        self::assertSame(['Augsburg', 'München', 'Ulm'], self::orte($vorher));
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $this->trennen($this->anzeige('A-2'), $admin);
+        $this->em->clear();
+
+        $alt = $this->stelle($alteId);
+        self::assertSame(['A-1'], self::externeIds($alt));
+        self::assertSame(['München'], self::orte($alt));
+        self::assertNull($alt->getBeschreibung());
+        self::assertSame(Arbeitsmodell::Unbekannt, $alt->getArbeitsmodell());
+        self::assertSame([null, null], [$alt->getGehaltMin(), $alt->getGehaltMax()]);
+        self::assertFalse($alt->istVermittlerstelle());
     }
 
     public function testOhneAktiveAnzeigeIstDieAlteStelleNichtMehrAusgeschrieben(): void
@@ -373,6 +415,37 @@ final class TrennenTest extends KernelTestCase
         self::assertSame(['München'], self::alleOrte($alt));
         self::assertNull($this->sichtung($bobsTreffer->getId())->getStelleGetrenntAm());
         self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $this->sichtung($adminSichtung->getId())->getStelleGetrenntAm());
+    }
+
+    /**
+     * Mängelliste zu `a12ab1b`, Mangel 2: Eine manuelle Anzeige macht die Sichtung ihres Erstellers dauerhaft zum
+     * Treffer bei „Neu“ (§ 4.3, wie „trotzdem aufnehmen“). Das gilt auch an ihrer neuen Stelle, auch ohne aktives
+     * Suchprofil; sein Treffer an der alten Stelle bleibt dort.
+     */
+    public function testEigeneManuelleAnzeigeWirdAnDerNeuenStelleZumTrefferIhresErstellers(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61]);
+        $eigene = $this->manuellZuordnen($admin, 'm-admin', 'Ulm', 'Text des Admins');
+        $alterTreffer = $this->trefferAnlegen($admin, $eigene->getStelle(), Bewerbungsstand::Beworben);
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $neu = $this->trennen($eigene, $admin);
+        $this->em->clear();
+
+        $sichtungen = $this->em->getRepository(Sichtung::class)->findBy(['stelle' => $neu->getId()]);
+        self::assertCount(1, $sichtungen);
+        [$sichtung] = $sichtungen;
+        self::assertSame($admin->getId(), $sichtung->getJobsuchender()->getId());
+        self::assertTrue($sichtung->istTreffer());
+        self::assertTrue($sichtung->istManuellAufgenommen());
+        self::assertSame(Bewerbungsstand::Neu, $sichtung->getBewerbungsstand());
+        self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $sichtung->getTrefferSeit());
+        self::assertNull($sichtung->getStelleGetrenntAm());
+
+        $alterTreffer = $this->sichtung($alterTreffer->getId());
+        self::assertTrue($alterTreffer->istTreffer());
+        self::assertSame(Bewerbungsstand::Beworben, $alterTreffer->getBewerbungsstand());
     }
 
     public function testNurEinAdminTrennt(): void

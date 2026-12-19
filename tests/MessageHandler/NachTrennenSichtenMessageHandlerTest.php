@@ -16,6 +16,7 @@ use App\MessageHandler\NachTrennenSichtenMessageHandler;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Suchprofil\SuchprofilAngaben;
+use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\Trennen;
 use App\Service\Zuordnung\Zuordnung;
 use App\Tests\AsyncNachrichten;
@@ -145,6 +146,38 @@ final class NachTrennenSichtenMessageHandlerTest extends KernelTestCase
         self::assertEquals(new \DateTimeImmutable('2026-12-01 08:30:00'), $dorasTreffer->getGesichtetAm());
         // Ohne Suchprofil keine neue Sichtung der neuen Stelle
         self::assertSame([], $this->em()->getRepository(Sichtung::class)->findBy(['stelle' => $neu->getId()]));
+    }
+
+    /**
+     * Mängelliste zu `a12ab1b`, Mangel 2: Die abgetrennte eigene manuelle Anzeige bleibt für ihren Ersteller ein
+     * Treffer, auch wenn sein Suchprofil nicht passt; das Sichten der neuen Stelle ändert daran nichts (§ 4.3).
+     */
+    public function testEigeneManuelleAnzeigeBleibtNachDemSichtenTrefferIhresErstellers(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->suchprofilAnlegen($admin, ['Kotlin']);
+        $this->baZuordnen('A-1', null);
+        $eigene = self::getContainer()->get(Zuordnung::class)->zuordnen(new NormalisierteAnzeige(
+            quelle: Anzeige::QUELLE_MANUELL,
+            externeId: 'm-admin',
+            firma: 'Muster GmbH',
+            titel: 'Entwickler (m/w/d)',
+            beschreibung: 'Wir arbeiten mit Symfony.',
+            hinzugefuegtVon: $admin,
+        ))->anzeige;
+        $alt = $eigene->getStelle();
+        $neu = self::getContainer()->get(Trennen::class)->trennen($eigene, $admin);
+        self::mockTime(new \DateTimeImmutable('2026-12-02 08:00:00'));
+
+        $this->handler()(new NachTrennenSichten((int) $alt->getId(), (int) $neu->getId()));
+
+        $this->em()->clear();
+        $sichtungen = $this->em()->getRepository(Sichtung::class)->findBy(['stelle' => $neu->getId()]);
+        self::assertCount(1, $sichtungen);
+        self::assertSame($admin->getId(), $sichtungen[0]->getJobsuchender()->getId());
+        self::assertTrue($sichtungen[0]->istTreffer());
+        self::assertFalse($sichtungen[0]->erfuelltSuchprofile());
+        self::assertSame(Bewerbungsstand::Neu, $sichtungen[0]->getBewerbungsstand());
     }
 
     private function baZuordnen(string $referenznummer, ?string $beschreibung): Anzeige

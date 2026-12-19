@@ -10,6 +10,8 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Message\NachTrennenSichten;
 use App\Repository\SichtungRepository;
+use App\Service\Sichtung\ManuellAufnehmen;
+use App\Service\Sichtung\Sichten;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -18,8 +20,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /**
  * Trennen (Konzept § 4.4 Punkt 3, #233): Ein Admin trennt eine Anzeige von ihrer Stelle, sofort und für alle. Die
  * Anzeige bekommt eine eigene Stelle mit ihren Angaben (Firma, Titel, Orte, Beschreibung usw.), die alte Stelle
- * verliert die Angaben, die nur aus ihr kamen, und berechnet sie aus ihren verbliebenen Anzeigen neu; alle anderen
- * Angaben bleiben samt `beschreibung_seit` (AngabenNachTrennen). Firma und Titel bleiben.
+ * berechnet Orte und unbekannte Angaben aus ihren verbliebenen Anzeigen neu (AngabenNachTrennen, Entscheidung 8 des PO);
+ * Firma und Titel bleiben. Eine abgetrennte manuelle Anzeige wird an ihrer neuen Stelle Treffer ihres Erstellers.
  *
  * Bestehende Sichtungen und Treffer bleiben samt allem, was an ihnen hängt, an der alten Stelle; ihre Bewertungen
  * gelten als veraltet (Sichtung::istBewertungVeraltet()). Danach sichtet der Worker beide Stellen
@@ -42,6 +44,8 @@ final readonly class Trennen
         private SichtungRepository $sichtungen,
         private MessageBusInterface $bus,
         private ClockInterface $uhr,
+        private Sichten $sichten,
+        private ManuellAufnehmen $manuellAufnehmen,
         #[AutowireIterator(AnzeigeNeuLesen::TAG)]
         iterable $leser,
     ) {
@@ -84,9 +88,12 @@ final readonly class Trennen
         if (null !== $gelesen) {
             foreach ($alt->getAnzeigen() as $andere) {
                 if ($andere !== $anzeige) {
-                    $verbliebene[] = [$this->lesen($andere), $andere->getAbgerufenAm()];
+                    $verbliebene[] = $andere;
                 }
             }
+            // In der Reihenfolge, in der sie zur Stelle kamen
+            usort($verbliebene, static fn (Anzeige $a, Anzeige $b): int => [$a->getAbgerufenAm(), $a->getId()] <=> [$b->getAbgerufenAm(), $b->getId()]);
+            $verbliebene = array_map($this->lesen(...), $verbliebene);
         }
 
         $neu = null === $gelesen ? $this->stelleAusManuellerAnzeige($anzeige) : $this->stelleAusAnzeige($anzeige, $gelesen);
@@ -97,7 +104,7 @@ final readonly class Trennen
             // Eine manuelle Anzeige trägt nichts zu den Angaben bei, die für alle gelten; nur ihre Orte gehen mit.
             $alt->orteDerAnzeigeAbgeben($anzeige, $neu);
         } else {
-            AngabenNachTrennen::neuBerechnen($alt, $gelesen, $verbliebene);
+            AngabenNachTrennen::neuBerechnen($alt, $verbliebene, $jetzt);
             $alt->nachTrennenNeuBerechnen($jetzt);
         }
 
@@ -106,6 +113,12 @@ final readonly class Trennen
         }
 
         $this->entityManager->flush();
+        if (null === $gelesen) {
+            // Die manuelle Anzeige macht die Sichtung ihres Erstellers an ihrer neuen Stelle dauerhaft zum Treffer bei
+            // „Neu“, wie beim Hinzufügen (§ 4.3); sein Treffer an der alten Stelle bleibt dort.
+            $ersteller = $anzeige->getHinzugefuegtVon() ?? throw new \LogicException('Eine manuelle Anzeige hat einen Ersteller.');
+            $this->manuellAufnehmen->aufnehmen($this->sichten->stelleSichtenFuer($ersteller, $neu));
+        }
         $this->bus->dispatch(new NachTrennenSichten(
             $alt->getId() ?? throw new \LogicException('Die alte Stelle ist gespeichert.'),
             $neu->getId() ?? throw new \LogicException('Die neue Stelle ist gespeichert.'),

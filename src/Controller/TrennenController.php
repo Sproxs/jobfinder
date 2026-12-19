@@ -46,7 +46,9 @@ final class TrennenController extends AbstractController
 
         try {
             $this->trennen->trennen($anzeige, $admin);
-            $this->addFlash('erfolg', 'Die Anzeige ist jetzt eine eigene Stelle. Dein Treffer bleibt an dieser Stelle; beide Stellen werden neu gesichtet.');
+            $this->addFlash('erfolg', $anzeige->istManuell()
+                ? 'Deine Anzeige ist jetzt eine eigene Stelle und dort dein Treffer. Dein Treffer hier bleibt an dieser Stelle; beide Stellen werden neu gesichtet.'
+                : 'Die Anzeige ist jetzt eine eigene Stelle. Dein Treffer bleibt an dieser Stelle; beide Stellen werden neu gesichtet.');
         } catch (TrennenNichtMoeglich $fehler) {
             $this->addFlash('fehler', $fehler->getMessage());
         }

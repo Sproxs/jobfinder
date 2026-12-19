@@ -167,6 +167,32 @@ final class TrennenControllerTest extends WebTestCase
         );
     }
 
+    /**
+     * Mängelliste zu `a12ab1b`, Mangel 2: Trennt der Admin seine eigene manuelle Anzeige ab, ist sie an der neuen Stelle
+     * sein Treffer (§ 4.3), auch ohne aktives Suchprofil; er findet sie in der Detailansicht.
+     */
+    public function testEigeneManuelleAnzeigeIstDanachEinEigenerTreffer(): void
+    {
+        $admin = $this->anmelden('admin@example.org', istAdmin: true);
+        $a = $this->baZuordnen('A-1');
+        $m = $this->zuordnen(new NormalisierteAnzeige(Anzeige::QUELLE_MANUELL, 'm-admin', 'Muster GmbH', 'PHP-Entwickler (m/w/d)', beschreibung: 'Text des Admins', hinzugefuegtVon: $admin));
+        $treffer = $this->trefferAnlegen($admin, $a);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('form.anzeige-trennen[action$="/anzeige/'.$m->getId().'/trennen"]')->form());
+
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('Deine Anzeige ist jetzt eine eigene Stelle und dort dein Treffer.', $crawler->filter('.hinweis.erfolg')->text());
+        $neueStelleId = $this->neuGeladen($m)->getStelle()->getId();
+        $neuerTreffer = $this->em()->getRepository(Sichtung::class)->findOneBy(['stelle' => $neueStelleId, 'jobsuchender' => $admin->getId()]);
+        self::assertInstanceOf(Sichtung::class, $neuerTreffer);
+        self::assertTrue($neuerTreffer->istTreffer());
+
+        $crawler = $this->client->request('GET', '/treffer/'.$neuerTreffer->getId());
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Text des Admins', $crawler->text());
+    }
+
     private function anmelden(string $email, bool $istAdmin = false): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen($email, $istAdmin);
