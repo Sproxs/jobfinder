@@ -268,7 +268,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 16. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 19. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -363,7 +363,7 @@ final class DatenschutzControllerTest extends WebTestCase
             'Die Bewertung über das Anthropic-Konto des Betreibers (KI-Freigabe) beruht auf deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO)',
             'indem du die Freigabe beendest',
             'Art. 6 Abs. 1 lit. f DSGVO',
-            'Protokolle, die Drosselung von Anmeldungen, Registrierungen und Mails, Backups, die Statusseite, die Kontenliste und die Zulassung neuer Konten',
+            'Protokolle, die Drosselung von Anmeldungen, Registrierungen und Mails, Backups, die Statusseite, die Kontenliste, die Zulassung neuer Konten und die Messung bei Adzuna',
             'Angaben Dritter in selbst hinzugefügten Anzeigen',
             'Session-Cookie und CSRF-Cookie sind für den Betrieb unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG)',
             'Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort',
@@ -400,6 +400,30 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         self::assertStringContainsString('„Vermittler ausschließen“', $crawler->filter('#bundesagentur')->text());
         self::assertStringContainsString('ruft der Server die Seite ab; ihr Betreiber sieht dabei nur die Adresse des Servers', $crawler->filter('#stelle-per-url')->text());
+    }
+
+    /**
+     * Messbefehl für Adzuna (#235): Adzuna als Empfänger mit Zweck, übermittelten Daten und Sitz, bevor der Befehl
+     * zum ersten Mal läuft (Konzept § 4.3).
+     */
+    public function testNenntAdzunaAlsEmpfaengerFuerDieMessung(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $adzuna = $crawler->filter('#adzuna')->text();
+        foreach ([
+            'Adzuna (Vereinigtes Königreich)',
+            'ob Adzuna als weitere Quelle für Stellen taugt',
+            'Suchbegriffe aus den aktiven Suchprofilen aller Konten',
+            'Wohnort als Suchort samt Umkreis',
+            'ohne Namen und ohne E-Mail-Adresse',
+            'speichert sie nicht',
+            'Angemessenheitsbeschluss',
+        ] as $angabe) {
+            self::assertStringContainsString($angabe, $adzuna);
+        }
+        self::assertStringContainsString('die Messung bei Adzuna', $crawler->filter('#berechtigtes-interesse')->text());
     }
 
     /**
