@@ -7,8 +7,12 @@ Werkzeug, das für einen Jobsuchenden laufend offene Stellen aus mehreren Quelle
 ### Arbeitsmarkt
 
 **Stelle**:
-Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis ein Admin sie ausdrücklich trennt. Ein Jobsuchender kann eine Stelle nur für sich trennen (das gilt nur in seinen eigenen Ansichten) und schlägt damit dem Admin vor, sie für alle zu trennen. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf, und nur mit deren Angaben. Sind alle ihre aktiven Anzeigen manuelle Anzeigen anderer (mindestens eine), ist sie für ihn nicht mehr ausgeschrieben wie jede andere und er bekommt für sie keine neue Sichtung. Seine bestehende Sichtung und sein Treffer bleiben; er sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
+Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis ein Admin eine Anzeige ausdrücklich abtrennt; sie bekommt dann eine eigene Stelle, für alle. Ein Jobsuchender trennt nicht selbst, er macht nur einen Vorschlag zum Trennen. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf, und nur mit deren Angaben. Sind alle ihre aktiven Anzeigen manuelle Anzeigen anderer (mindestens eine), ist sie für ihn nicht mehr ausgeschrieben wie jede andere und er bekommt für sie keine neue Sichtung. Seine bestehende Sichtung und sein Treffer bleiben; er sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
 _Avoid_: Job, Posting, Jobangebot
+
+**Vorschlag zum Trennen**:
+Der Hinweis eines Jobsuchenden an den Admin, dass eine Anzeige zu einer anderen Position gehört als ihre Stelle („ist eigene Stelle“). Bis der Admin trennt oder ablehnt, bleibt alles, wie es ist, auch für den Jobsuchenden selbst. Beim Trennen bleiben bestehende Treffer an der alten Stelle.
+_Avoid_: Trennen für sich, Trennantrag, Meldung
 
 **Anzeige**:
 Ein konkreter Eintrag zu einer Stelle in genau einer Quelle. Anzeigen der automatischen Quellen sehen alle Jobsuchenden; eine manuelle Anzeige sieht nur, wer sie hinzugefügt hat.
