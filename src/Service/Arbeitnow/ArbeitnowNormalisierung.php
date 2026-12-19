@@ -14,7 +14,9 @@ use App\Service\Zuordnung\NormalisierterOrt;
  * „Arbeitnow“; docs/quellen.md).
  *
  * - Die Beschreibung kommt als HTML und wird Markdown (wie der Text einer Seite bei „Stelle per URL“, Seitentext);
- *   das HTML bleibt nur in den Rohdaten.
+ *   das HTML bleibt nur in den Rohdaten. Manche Anzeigen liefern das HTML noch einmal als Entitäten kodiert
+ *   (`&lt;p&gt;…`, dahinter ein echter Absatz von Arbeitnow); beginnt die Beschreibung so, wird sie vorher einmal
+ *   dekodiert.
  * - `remote: true` → Arbeitsmodell „remote“, sonst unbekannt.
  * - Orte aus `location`, mehrere getrennt durch „;“, ohne Koordinaten (geocodiert wird danach, weltweit).
  * - Gehalt, Branche und Vermittler-Flags gibt es nicht (unbekannt).
@@ -46,7 +48,7 @@ final readonly class ArbeitnowNormalisierung
         }
 
         $html = self::text($eintrag['description'] ?? null);
-        $beschreibung = null === $html ? '' : Seitentext::ausHtml($html, 'UTF-8');
+        $beschreibung = null === $html ? '' : Seitentext::ausHtml(self::entitaetenKodiertesHtmlLesbar($html), 'UTF-8');
 
         return new NormalisierteAnzeige(
             quelle: self::QUELLE,
@@ -76,6 +78,15 @@ final readonly class ArbeitnowNormalisierung
         }
 
         return new \DateTimeImmutable('@'.$zeit)->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+    }
+
+    /**
+     * Dekodiert HTML, das als Entitäten kodiert ist (beginnt mit `&lt;`), einmal; anderes HTML bleibt unverändert,
+     * damit Text wie „&lt; 50“ in echtem HTML stehen bleibt.
+     */
+    private static function entitaetenKodiertesHtmlLesbar(string $html): string
+    {
+        return str_starts_with($html, '&lt;') ? html_entity_decode($html, \ENT_QUOTES | \ENT_HTML5, 'UTF-8') : $html;
     }
 
     /**

@@ -8,12 +8,13 @@ use App\Entity\Arbeitsmodell;
 use App\Service\Arbeitnow\ArbeitnowNormalisierung;
 use App\Service\Arbeitnow\UnbrauchbareArbeitnowAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
+use App\Tests\Fixtures\ArbeitnowFixturesTest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Normalisieren einer Arbeitnow-Anzeige (Konzept § 4.3 „Arbeitnow“, Felder laut docs/quellen.md). Die Einträge sind
- * im Test gebaut, mit den Feldern des Feeds.
+ * Normalisieren einer Arbeitnow-Anzeige (Konzept § 4.3 „Arbeitnow“, Felder laut docs/quellen.md): die gespeicherte
+ * echte Seite aus tests/Fixtures/arbeitnow/ und im Test gebaute Einträge mit den Feldern des Feeds.
  */
 final class ArbeitnowNormalisierungTest extends TestCase
 {
@@ -48,6 +49,72 @@ final class ArbeitnowNormalisierungTest extends TestCase
         ]));
 
         self::assertSame("Wir suchen dich.\n\n## Aufgaben\n\n- PHP & Symfony\n- Tests", $anzeige->beschreibung);
+    }
+
+    /**
+     * Manche Anzeigen liefern ihr HTML noch einmal als Entitäten kodiert (`&lt;p&gt;…`, im Feed vom 19.12.2026 35 von
+     * 300), mit einem angehängten echten Absatz von Arbeitnow. Auch daraus wird Markdown ohne Tags.
+     */
+    public function testAlsEntitaetenKodiertesHtmlWirdAuchMarkdown(): void
+    {
+        $anzeige = (new ArbeitnowNormalisierung())->normalisieren(self::eintrag([
+            'description' => '&lt;p&gt;Wir suchen &lt;strong&gt;dich&lt;/strong&gt;.&lt;/p&gt;&lt;h2&gt;Aufgaben&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;PHP &amp;amp; Symfony&lt;/li&gt;&lt;/ul&gt;<p>Find <a href="https://www.arbeitnow.com">Jobs in Germany</a> on Arbeitnow</p>',
+        ]));
+
+        self::assertSame("Wir suchen dich.\n\n## Aufgaben\n\n- PHP & Symfony\n\nFind Jobs in Germany on Arbeitnow", $anzeige->beschreibung);
+    }
+
+    public function testSpitzeKlammernAlsTextBleibenErhalten(): void
+    {
+        $anzeige = (new ArbeitnowNormalisierung())->normalisieren(self::eintrag([
+            'description' => '<p>Gehalt &lt; 60.000 € &amp; Code wie &lt;b&gt; gehört nicht hierher</p>',
+        ]));
+
+        self::assertSame('Gehalt < 60.000 € & Code wie <b> gehört nicht hierher', $anzeige->beschreibung);
+    }
+
+    /**
+     * Die gespeicherte echte Seite: Anzeigen ohne Ort, die nicht remote sind, werden verworfen; alle anderen haben
+     * Firma, Titel, Datum und eine Beschreibung ohne HTML.
+     */
+    public function testNormalisiertDieGespeicherteSeite(): void
+    {
+        $normalisierung = new ArbeitnowNormalisierung();
+        $anzeigen = [];
+        $verworfen = [];
+        foreach (ArbeitnowFixturesTest::seite('seite-1.json')['data'] as $eintrag) {
+            self::assertIsArray($eintrag);
+            try {
+                $anzeigen[] = $normalisierung->normalisieren($eintrag);
+            } catch (UnbrauchbareArbeitnowAnzeige $e) {
+                $verworfen[] = $e->getMessage();
+            }
+        }
+
+        self::assertSame([
+            'senior-forward-deployed-engineer-digital-ai-sovereignty-171841: ohne Ort und nicht remote',
+            'freelance-brand-designer-ai-training-468142: ohne Ort und nicht remote',
+        ], $verworfen);
+        self::assertCount(11, $anzeigen);
+
+        $orte = [];
+        foreach ($anzeigen as $anzeige) {
+            self::assertNotSame('', $anzeige->firma);
+            self::assertNotSame('', $anzeige->titel);
+            self::assertNotNull($anzeige->veroeffentlichtAm);
+            self::assertNotNull($anzeige->beschreibung, $anzeige->externeId);
+            self::assertDoesNotMatchRegularExpression('#</?(?:p|div|span|h\d|ul|li|strong|br|a)\b#i', $anzeige->beschreibung, $anzeige->externeId);
+            self::assertStringNotContainsString('&lt;', $anzeige->beschreibung, $anzeige->externeId);
+            $orte[$anzeige->externeId] = [array_map(static fn (NormalisierterOrt $ort): string => $ort->label, $anzeige->orte), $anzeige->arbeitsmodell];
+        }
+
+        self::assertSame([['Berlin', 'Munich'], Arbeitsmodell::Unbekannt], $orte['senior-account-executive-enterprise-sales-berlin-munich-195193']);
+        self::assertSame([['Lyon 🇫🇷'], Arbeitsmodell::Unbekannt], $orte['senior-software-engineer-reporting-ia-f-h-lyon-307514']);
+        self::assertSame([['Remote'], Arbeitsmodell::Remote], $orte['remote-junior-software-data-engineer-288655']);
+        self::assertSame([['Homeoffice'], Arbeitsmodell::Remote], $orte['remote-cloud-devsecops-engineer-software-supply-chain-security-bonn-410904']);
+        self::assertSame('Senior Java Fullstack Developer (m/w/d)', $anzeigen[2]->titel);
+        self::assertSame('virtual7 GmbH', $anzeigen[2]->firma);
+        self::assertSame('https://www.arbeitnow.com/jobs/companies/virtual7-gmbh/senior-java-fullstack-developer-hamburg-322009', $anzeigen[2]->url);
     }
 
     public function testLeereBeschreibungIstUnbekannt(): void

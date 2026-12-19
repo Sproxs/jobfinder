@@ -6,14 +6,15 @@ namespace App\Tests\Service\Arbeitnow;
 
 use App\Service\Arbeitnow\ArbeitnowFeedFehler;
 use App\Service\Arbeitnow\HttpArbeitnowFeed;
+use App\Tests\Fixtures\ArbeitnowFixturesTest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * Abruf einer Seite des Arbeitnow-Feeds (docs/quellen.md, „Arbeitnow“). Die Antworten sind im Test gebaut, im Aufbau
- * des Feeds (`data`, `links`, `meta`).
+ * Abruf einer Seite des Arbeitnow-Feeds (docs/quellen.md, „Arbeitnow“): gegen die gespeicherten echten Antworten in
+ * tests/Fixtures/arbeitnow/ und gegen im Test gebaute Antworten im Aufbau des Feeds (`data`, `links`, `meta`).
  */
 final class HttpArbeitnowFeedTest extends TestCase
 {
@@ -32,6 +33,27 @@ final class HttpArbeitnowFeedTest extends TestCase
         $header = $antwort->getRequestOptions()['headers'] ?? [];
         self::assertIsArray($header);
         self::assertContains('User-Agent: '.self::USER_AGENT, $header);
+    }
+
+    public function testLiestDieGespeicherteSeite(): void
+    {
+        $antwort = MockResponse::fromFile(ArbeitnowFixturesTest::VERZEICHNIS.'/seite-1.json');
+        $feed = new HttpArbeitnowFeed(new MockHttpClient($antwort), self::USER_AGENT);
+
+        $seite = $feed->seite(1);
+
+        self::assertCount(13, $seite);
+        self::assertSame('senior-account-executive-enterprise-sales-berlin-munich-195193', $seite[0]['slug'] ?? null);
+        self::assertSame('Berlin; Munich', $seite[0]['location'] ?? null);
+        self::assertSame(1797652518, $seite[0]['created_at'] ?? null);
+    }
+
+    public function testLiestDieGespeicherteLeereSeite(): void
+    {
+        $antwort = MockResponse::fromFile(ArbeitnowFixturesTest::VERZEICHNIS.'/leer.json');
+        $feed = new HttpArbeitnowFeed(new MockHttpClient($antwort), self::USER_AGENT);
+
+        self::assertSame([], $feed->seite(100));
     }
 
     public function testNachDerLetztenSeiteKommtEineLeereListe(): void

@@ -111,7 +111,9 @@ Umsetzung (#231):
 - Höchstens `ARBEITNOW_SEITENLIMIT` Seiten je Lauf (Standard 10). Keine eigene Drossel: Ein Lauf ruft die Seiten nacheinander ab, 2× täglich.
 - `location` wird an „;“ getrennt, jeder Teil getrimmt, doppelte zählen einmal. Ohne Ort und nicht remote oder ohne `slug`, `company_name` oder `title` zählt die Anzeige als übersprungen.
 - Die Beschreibung wird mit derselben Umwandlung wie bei „Stelle per URL“ (`Seitentext`) Markdown: Überschriften und Listen bleiben, Skripte und Stile fallen weg. `created_at` (Unix-Zeit) wird das Veröffentlichungsdatum.
-- **Noch nicht live geprüft:** In der Sitzung von #231 war `www.arbeitnow.com` gesperrt; die Tests laufen gegen im Test gebaute Einträge im Aufbau des Feeds, gespeicherte echte Antworten unter `tests/Fixtures/arbeitnow/` fehlen noch.
+- **Echte Antworten** vom 19.12.2026 liegen anonymisiert unter `tests/Fixtures/arbeitnow/`: `seite-1.json` (erste Seite, auf 13 von 300 Anzeigen gekürzt: deutsche, ausländische, remote, ohne Ort) und `leer.json` (`page=100`, hinter dem Ende: `data` ist eine leere Liste, `links.next` und `meta.from` sind `null`, HTTP 200). Feed, Normalisieren und Lauf sind auch dagegen getestet; ein Lauf auf dem Server steht noch aus.
+- **Als Entitäten kodiertes HTML:** 35 von 300 Anzeigen der ersten Seite (oft von Greenhouse, z. B. alle ohne Ort) liefern `description` noch einmal kodiert (`&lt;div class=&quot;…`), dahinter einen echten Absatz von Arbeitnow (`<p>Find … on Arbeitnow</p>`). Beginnt die Beschreibung mit `&lt;`, wird sie vor der Umwandlung einmal dekodiert; anderes HTML bleibt, wie es ist.
+- Mailadressen hat Arbeitnow in den Beschreibungen schon durch `-----` ersetzt. `location` ist Freitext auch für Remote-Anzeigen („Remote“, „Homeoffice“, „Remote job“, „Poste à distance“); diese Teile werden wie Ortsnamen weltweit geocodiert.
 
 ## Geocoding: Nominatim (OpenStreetMap)
 
@@ -145,4 +147,4 @@ Der Jobsuchende gibt den Link zu einer Anzeige auf irgendeiner Seite an (Karrier
 Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
 - BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes
 - Kontingent und Parameter bei Adzuna für `de`
-- Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst (oben); der Adapter (#231) ist gebaut, gespeicherte echte Antworten als Testdaten fehlen noch (siehe „Arbeitnow“, Umsetzung)
+- Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst, echte Antworten vom 19.12.2026 liegen als Testdaten vor (siehe „Arbeitnow“, Umsetzung); ein Lauf auf dem Server steht noch aus

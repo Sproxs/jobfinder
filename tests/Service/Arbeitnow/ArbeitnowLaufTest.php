@@ -25,6 +25,7 @@ use App\Service\Sichtung\Sichten;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Service\Zuordnung\Zuordnung;
 use App\Tests\ArbeitnowFeedAttrappe;
+use App\Tests\Fixtures\ArbeitnowFixturesTest;
 use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
@@ -35,7 +36,8 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /**
  * Arbeitnow-Lauf (Konzept § 4.3 „Arbeitnow“, #231): Feed blättern, nur passende Anzeigen übernehmen, Orte weltweit
- * geocodieren, zuordnen und einen QuellenLauf je Lauf führen. Die Feed-Einträge sind im Test gebaut.
+ * geocodieren, zuordnen und einen QuellenLauf je Lauf führen. Gegen die gespeicherten echten Seiten in
+ * tests/Fixtures/arbeitnow/ und gegen im Test gebaute Feed-Einträge.
  */
 final class ArbeitnowLaufTest extends KernelTestCase
 {
@@ -117,6 +119,54 @@ final class ArbeitnowLaufTest extends KernelTestCase
         self::assertSame([], $remote->getOrte());
         self::assertSame('Wir nutzen PHP 8.5', $anzeigen['beschreibung']->getStelle()->getBeschreibung());
         self::assertSame('https://www.arbeitnow.com/jobs/companies/beispiel/berlin', $anzeigen['berlin']->getUrl());
+    }
+
+    /**
+     * Die gespeicherte echte Seite (13 Anzeigen: deutsche, ausländische, remote, ohne Ort), danach die gespeicherte leere
+     * Seite. „Software Engineer“ treffen vier Anzeigen im Titel oder in der Beschreibung, zwei ohne Ort sind nicht
+     * remote und werden übersprungen, sieben passen nicht.
+     */
+    public function testLaufGegenDieGespeichertenSeiten(): void
+    {
+        $this->suchprofilAnlegen(['Software Engineer']);
+        $feed = new ArbeitnowFeedAttrappe([
+            self::gespeicherteSeite('seite-1.json'),
+            self::gespeicherteSeite('leer.json'),
+        ]);
+
+        $sichten = $this->abrufen($feed);
+
+        self::assertSame([1, 2], $feed->abgerufen);
+        $lauf = $this->laeufe()[0];
+        self::assertNull($lauf->getFehler());
+        self::assertTrue($lauf->istVollstaendig());
+        self::assertSame(13, $lauf->getAbgerufen());
+        self::assertSame(4, $lauf->getNeu());
+        self::assertSame(0, $lauf->getAktualisiert());
+        self::assertSame(2, $lauf->getUebersprungen());
+        self::assertSame(7, $lauf->getNichtPassend());
+
+        $anzeigen = $this->anzeigen();
+        self::assertSame([
+            'remote-junior-software-data-engineer-288655',
+            'senior-software-engineer-aachen-492743',
+            'senior-software-engineer-developer-infrastructure-gilching-342071',
+            'senior-software-engineer-reporting-ia-f-h-lyon-307514',
+        ], array_keys($anzeigen));
+        self::assertInstanceOf(StellenSichten::class, $sichten);
+        self::assertCount(4, $sichten->stellenIds);
+        self::assertSame(['Gilching, Bayern, Germany', 'Aachen', 'Lyon 🇫🇷', 'Remote'], $this->geocoder->weltweit);
+
+        $remote = $anzeigen['remote-junior-software-data-engineer-288655']->getStelle();
+        self::assertSame(Arbeitsmodell::Remote, $remote->getArbeitsmodell());
+        self::assertSame('CoW DAO', $remote->getFirma());
+
+        // Die Beschreibung kam als Entitäten kodiertes HTML
+        $aachen = $anzeigen['senior-software-engineer-aachen-492743']->getStelle()->getBeschreibung();
+        self::assertNotNull($aachen);
+        self::assertStringNotContainsString('<p>', $aachen);
+        self::assertStringNotContainsString('&lt;', $aachen);
+        self::assertStringEndsWith('Find more English Speaking Jobs in Germany on Arbeitnow', $aachen);
     }
 
     /**
@@ -368,6 +418,14 @@ final class ArbeitnowLaufTest extends KernelTestCase
             'location' => $location,
             'created_at' => $erstellt ?? (new \DateTimeImmutable(self::JETZT))->modify('-1 hour')->getTimestamp(),
         ];
+    }
+
+    /**
+     * @return list<array<mixed>>
+     */
+    private static function gespeicherteSeite(string $datei): array
+    {
+        return array_values(array_filter(ArbeitnowFixturesTest::seite($datei)['data'], \is_array(...)));
     }
 
     /**
