@@ -268,7 +268,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 16. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 19. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -566,6 +566,26 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Anschreiben überarbeiten', 'außer den Ansprechpartnern', 'der aktuelle Text des Anschreibens', 'deine Anweisung'] as $angabe) {
             self::assertStringContainsString($angabe, $anthropic);
         }
+    }
+
+    /**
+     * Vorschläge zum Trennen (#234, Entscheidung 11 des PO vom 19.12.2026, Option A): welche Anzeige ein Jobsuchender
+     * wann vorgeschlagen hat, wer sie sieht, wie lange sie gespeichert bleiben und was nach der Kontolöschung bleibt.
+     */
+    public function testNenntDieVorschlaegeZumTrennen(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $vorschlaege = $crawler->filter('#vorschlaege-zum-trennen')->text();
+        foreach (['Vorschläge zum Trennen:', 'welche Anzeige', 'an welcher Stelle', 'wann du sie vorgeschlagen hast', 'ob ein Admin getrennt oder abgelehnt hat', 'nur die Admins', 'ohne deinen Namen und ohne deine E-Mail-Adresse', 'solange das Konto besteht', 'offenen Vorschläge', 'entschiedenen', 'ohne Bezug zu deinem Konto', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $vorschlaege);
+        }
+        self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#statusseite')->text());
+        self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        $reste = $crawler->filter('#nach-dem-loeschen')->text();
+        self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
+        self::assertStringContainsString('Stand: 19. Dezember 2026', $this->seitentext());
     }
 
     /**
