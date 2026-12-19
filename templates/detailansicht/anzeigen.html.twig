@@ -28,6 +28,10 @@
             <section class="karte detail-bewertung" id="bewertung">
                 <h2>Bewertung</h2>
                 {% if bewertung %}
+                    {% if sichtung.istBewertungVeraltet(bewertung.erstelltAm) %}
+                        {# Konzept § 4.4 Punkt 3: Nach dem Trennen gilt eine ältere Bewertung als veraltet (#233) #}
+                        <p class="hinweis warnung bewertung-veraltet">Veraltet: Am {{ sichtung.stelleGetrenntAm|date('d.m.Y') }} wurde eine Anzeige von dieser Stelle abgetrennt. Die Bewertung kennt noch deren Angaben; „Neu bewerten“ bewertet die Stelle, wie sie jetzt ist.</p>
+                    {% endif %}
                     {{ include('detailansicht/_bewertung.html.twig', {bewertung: bewertung}) }}
                 {% elseif bewertung_aus %}
                     <div class="hinweis warnung" id="bewertung-aus">
@@ -108,7 +112,7 @@
                 </div>
             </section>
 
-            <section class="karte">
+            <section class="karte" id="anzeigen">
                 <h2>{{ stelle.anzeigen|length == 1 ? 'Anzeige' : 'Anzeigen' }}</h2>
                 <ul class="liste detail-anzeigen">
                     {% for anzeige in stelle.anzeigen %}
@@ -124,6 +128,15 @@
                             </span>
                             {% if anzeige.verschwundenSeit %}
                                 <span class="etikett warnung">verschwunden seit {{ anzeige.verschwundenSeit|date('d.m.Y') }}</span>
+                            {% endif %}
+                            {# Trennen nur durch einen Admin, an einer Stelle mit mindestens zwei Anzeigen, die er sieht (§ 4.4 Punkt 3, #233) #}
+                            {% if is_granted('ROLE_ADMIN') and stelle.anzeigen|length >= 2 %}
+                                <span class="gedaempft">·</span>
+                                <form method="post" action="{{ path('anzeige_trennen', {id: sichtung.id, anzeigeId: anzeige.id}) }}" class="zeile-aktion anzeige-trennen"
+                                      data-turbo-confirm="Diese Anzeige ({{ anzeige.quelle|quelle }}) für alle zu einer eigenen Stelle machen? Das lässt sich nicht rückgängig machen. Dein Treffer und die Treffer anderer bleiben an dieser Stelle.">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('anzeige-trennen-' ~ anzeige.id) }}">
+                                    <button type="submit" class="link">Ist eigene Stelle</button>
+                                </form>
                             {% endif %}
                         </li>
                     {% else %}

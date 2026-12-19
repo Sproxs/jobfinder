@@ -71,6 +71,29 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Wer eine Sichtung dieser Stelle hat, ohne ruhende Konten (Löschfrist, wartend; § 4.1, ADR 0009). Für das Sichten
+     * nach dem Trennen (§ 4.4 Punkt 3), das die alte Stelle für alle neu sichtet, auch ohne aktives Suchprofil.
+     *
+     * @return list<int> IDs der Jobsuchenden, aufsteigend
+     */
+    public function jobsuchendeMitSichtungZu(int $stelleId): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('si')
+            ->select('DISTINCT IDENTITY(si.jobsuchender) AS id')
+            ->join('si.jobsuchender', 'j')
+            ->andWhere('IDENTITY(si.stelle) = :stelle')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
+            ->setParameter('stelle', $stelleId)
+            ->orderBy('id')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
      * Ob der Jobsuchende überhaupt einen Treffer hat, egal in welchem Bewerbungsstand und ob noch ausgeschrieben.
      */
     public function hatTreffer(Jobsuchender $jobsuchender): bool

@@ -314,6 +314,56 @@ class Stelle
         }
     }
 
+    /**
+     * Wird von Anzeige::abtrennen() aufgerufen, damit beide Seiten der Beziehung stimmen.
+     *
+     * @internal
+     */
+    public function anzeigeAbgeben(Anzeige $anzeige): void
+    {
+        $this->anzeigen->removeElement($anzeige);
+    }
+
+    /**
+     * Beim Trennen (§ 4.4 Punkt 3): Ein Ort, den nur die abgetrennte Anzeige lieferte, geht der Stelle verloren
+     * (siehe AngabenNachTrennen).
+     */
+    public function ortEntfernen(StellenOrt $ort): void
+    {
+        $this->orte->removeElement($ort);
+    }
+
+    /**
+     * Beim Trennen: Die Orte einer manuellen Anzeige gehen mit ihr zu ihrer eigenen Stelle.
+     */
+    public function orteDerAnzeigeAbgeben(Anzeige $anzeige, self $an): void
+    {
+        foreach ($this->alleOrte() as $ort) {
+            if ($ort->getAnzeige() === $anzeige) {
+                $an->ortHinzufuegen($ort->getLabel(), $ort->getPlz(), $ort->getLat(), $ort->getLon(), $anzeige);
+                $this->orte->removeElement($ort);
+            }
+        }
+    }
+
+    /**
+     * Nach dem Trennen: „Zuletzt gesehen“ aus den verbliebenen Anzeigen anderer Quellen als „manuell“, frühestens
+     * das Anlegen der Stelle (wie bei einer Stelle, die nur manuelle Anzeigen hat, § 4.4 Punkt 2). Liefert keine
+     * davon mehr eine aktive Anzeige, ist die Stelle ab `$am` nicht mehr ausgeschrieben.
+     */
+    public function nachTrennenNeuBerechnen(\DateTimeImmutable $am): void
+    {
+        $this->zuletztGesehen = $this->erstmalsGesehen;
+        foreach ($this->getAnzeigen() as $anzeige) {
+            if ($anzeige->getZuletztGesehen() > $this->zuletztGesehen) {
+                $this->zuletztGesehen = $anzeige->getZuletztGesehen();
+            }
+        }
+        if (!$this->hatAktiveAnzeige()) {
+            $this->alsNichtMehrAusgeschriebenMarkieren($am);
+        }
+    }
+
     public function getId(): ?int
     {
         return $this->id;

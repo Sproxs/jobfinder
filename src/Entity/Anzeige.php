@@ -52,7 +52,10 @@ class Anzeige
     #[ORM\Column]
     private \DateTimeImmutable $zuletztGesehen;
 
-    /** Der Jobsuchende hat die Anzeige von ihrer Stelle getrennt; sie verschmilzt nicht wieder (§ 4.4 Punkt 3) */
+    /**
+     * Ein Admin hat die Anzeige von ihrer früheren Stelle abgetrennt (§ 4.4 Punkt 3). Nur ein Kennzeichen, keine
+     * Trennregel: Die Zuordnung beachtet es nicht, die Anzeige bleibt über Quelle und externe ID an ihrer neuen Stelle.
+     */
     #[ORM\Column]
     private bool $getrennt = false;
 
@@ -234,6 +237,18 @@ class Anzeige
     public function istGetrennt(): bool
     {
         return $this->getrennt;
+    }
+
+    /**
+     * Trennen (§ 4.4 Punkt 3): Die Anzeige hängt ab jetzt an ihrer eigenen Stelle. Was die alte Stelle danach noch
+     * weiß, berechnet der Service Trennen.
+     */
+    public function abtrennen(Stelle $eigeneStelle): void
+    {
+        $this->stelle->anzeigeAbgeben($this);
+        $this->stelle = $eigeneStelle;
+        $eigeneStelle->anzeigeAufnehmen($this);
+        $this->getrennt = true;
     }
 
     public function getVerschwundenSeit(): ?\DateTimeImmutable

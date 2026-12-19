@@ -78,6 +78,14 @@ class Sichtung
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $notizen = null;
 
+    /**
+     * Wann ein Admin zuletzt eine Anzeige von der Stelle abgetrennt hat, die dieser Jobsuchende sieht (Konzept § 4.4
+     * Punkt 3, #233); null = nie. Eine ältere Bewertung gilt dann als veraltet. Gilt je Jobsuchendem, damit das
+     * Abtrennen einer manuellen Anzeige nur bei ihrem Ersteller etwas zeigt, nicht bei anderen (ADR 0007, E6).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $stelleGetrenntAm = null;
+
     /** @var Collection<int, StandVerlauf> */
     #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
     #[ORM\OrderBy(['am' => 'ASC', 'id' => 'ASC'])]
@@ -253,6 +261,27 @@ class Sichtung
     public function istOrtOhneKoordinaten(): bool
     {
         return !array_any($this->getStellenansicht()->getOrte(), static fn (StellenOrt $ort): bool => $ort->hatKoordinaten());
+    }
+
+    /**
+     * Ein Admin hat eine Anzeige abgetrennt, die zur Stelle gehörte, wie dieser Jobsuchende sie sieht.
+     */
+    public function stelleGetrennt(\DateTimeImmutable $am): void
+    {
+        $this->stelleGetrenntAm = $am;
+    }
+
+    public function getStelleGetrenntAm(): ?\DateTimeImmutable
+    {
+        return $this->stelleGetrenntAm;
+    }
+
+    /**
+     * Eine Bewertung von diesem Zeitpunkt ist veraltet, weil danach eine Anzeige von der Stelle abgetrennt wurde.
+     */
+    public function istBewertungVeraltet(\DateTimeImmutable $bewertetAm): bool
+    {
+        return null !== $this->stelleGetrenntAm && $bewertetAm < $this->stelleGetrenntAm;
     }
 
     public function getGesichtetAm(): \DateTimeImmutable

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Zuordnung;
 
 use App\Entity\Anzeige;
-use App\Entity\Arbeitsmodell;
 use App\Entity\Stelle;
 use App\Repository\AnzeigeRepository;
 use App\Repository\StelleRepository;
@@ -131,32 +130,6 @@ final readonly class Zuordnung
         $geaendert = null !== $stelle->getNichtMehrAusgeschriebenSeit();
         $stelle->gesehen($jetzt);
 
-        foreach ($neu->orte as $ort) {
-            $geaendert = $stelle->ortErgaenzen($ort->label, $ort->plz, $ort->lat, $ort->lon) || $geaendert;
-        }
-
-        if (null === $stelle->getBeschreibung() && null !== $neu->beschreibung) {
-            $stelle->setBeschreibung($neu->beschreibung, $jetzt);
-            $geaendert = true;
-        }
-        if (null === $stelle->getBranche() && null !== $neu->branche) {
-            $stelle->setBranche($neu->branche);
-            $geaendert = true;
-        }
-        if (Arbeitsmodell::Unbekannt === $stelle->getArbeitsmodell() && Arbeitsmodell::Unbekannt !== $neu->arbeitsmodell) {
-            $stelle->setArbeitsmodell($neu->arbeitsmodell);
-            $geaendert = true;
-        }
-        if (null === $stelle->getGehaltMin() && null === $stelle->getGehaltMax() && (null !== $neu->gehaltMin || null !== $neu->gehaltMax)) {
-            $stelle->setGehalt($neu->gehaltMin, $neu->gehaltMax, $neu->gehaltHochgerechnet);
-            $geaendert = true;
-        }
-        $vermittlerstelle = true === $neu->istVermittlerstelle ? true : ($stelle->istVermittlerstelle() ?? $neu->istVermittlerstelle);
-        if ($vermittlerstelle !== $stelle->istVermittlerstelle()) {
-            $stelle->setIstVermittlerstelle($vermittlerstelle);
-            $geaendert = true;
-        }
-
-        return $geaendert;
+        return AngabenErgaenzen::aus($stelle, $neu, $jetzt) || $geaendert;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Sichtung;
 
+use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
@@ -83,6 +84,32 @@ final class Sichten
     }
 
     /**
+     * Sichten nach dem Trennen (Konzept § 4.4 Punkt 3), ohne ruhende Konten (Löschfrist, wartend):
+     * - die alte Stelle für alle nach den Regeln beim neuen Sichten (§ 3, § 4.5): für die Jobsuchenden mit mindestens
+     *   einem aktiven Suchprofil und für alle mit einer Sichtung der Stelle, auch ohne aktives Suchprofil; auch die
+     *   Treffer ab „Interessant“ von Jobsuchenden, für die sie nicht mehr ausgeschrieben ist;
+     * - die neue Stelle wie eine neu angelegte für alle mit mindestens einem aktiven Suchprofil (Treffer starten bei
+     *   „Neu“).
+     * Mehrfach aufgerufen ändert sich nichts mehr.
+     */
+    public function nachTrennenSichten(int $alteStelleId, int $neueStelleId): Sichtenbilanz
+    {
+        $bilanz = new Sichtenbilanz();
+        $am = $this->clock->now();
+        $mitSuchprofil = $this->suchprofilRepository->jobsuchendeMitAktivemSuchprofil();
+        $alle = array_values(array_unique([...$mitSuchprofil, ...$this->sichtungRepository->jobsuchendeMitSichtungZu($alteStelleId)]));
+        sort($alle);
+        foreach ($alle as $jobsuchenderId) {
+            $this->portionsweiseSichten($jobsuchenderId, [$alteStelleId], $bilanz, $am, true, true);
+        }
+        foreach ($mitSuchprofil as $jobsuchenderId) {
+            $this->portionsweiseSichten($jobsuchenderId, [$neueStelleId], $bilanz, $am, true);
+        }
+
+        return $bilanz;
+    }
+
+    /**
      * Eine Stelle für einen Jobsuchenden sichten, auch ohne aktives Suchprofil, nach den Regeln beim neuen Sichten;
      * die Sichtung wird angelegt oder neu berechnet und gespeichert. Anders als die übrigen Methoden leert sie den
      * EntityManager nicht. Für eine Stelle, die der Jobsuchende selbst hinzufügt (Konzept § 4.3 „Manuell“); ob sie
@@ -111,9 +138,10 @@ final class Sichten
 
     /**
      * @param list<int> $stellenIds
-     * @param bool      $nurAusgeschriebene Stellen überspringen, die für den Jobsuchenden nicht mehr ausgeschrieben sind
+     * @param bool      $nurAusgeschriebene   Stellen überspringen, die für den Jobsuchenden nicht mehr ausgeschrieben sind
+     * @param bool      $trefferAbInteressant mit $nurAusgeschriebene: seine Treffer ab „Interessant“ trotzdem neu berechnen
      */
-    private function portionsweiseSichten(int $jobsuchenderId, array $stellenIds, Sichtenbilanz $bilanz, \DateTimeImmutable $am, bool $nurAusgeschriebene): void
+    private function portionsweiseSichten(int $jobsuchenderId, array $stellenIds, Sichtenbilanz $bilanz, \DateTimeImmutable $am, bool $nurAusgeschriebene, bool $trefferAbInteressant = false): void
     {
         foreach (array_chunk($stellenIds, self::PORTION) as $portion) {
             $jobsuchender = $this->entityManager->find(Jobsuchender::class, $jobsuchenderId)
@@ -124,11 +152,12 @@ final class Sichten
             $stellen = $this->stelleRepository->mitOrtenUndAnzeigen($portion);
             $neueTreffer = [];
             foreach ($stellen as $stelle) {
-                if ($nurAusgeschriebene && !$stelle->fuer($jobsuchender)->istAusgeschrieben()) {
+                $sichtung = $vorhandene[(int) $stelle->getId()] ?? null;
+                if ($nurAusgeschriebene && !$stelle->fuer($jobsuchender)->istAusgeschrieben()
+                    && !($trefferAbInteressant && null !== $sichtung && $sichtung->istTreffer() && Bewerbungsstand::Neu !== $sichtung->getBewerbungsstand())) {
                     continue;
                 }
 
-                $sichtung = $vorhandene[(int) $stelle->getId()] ?? null;
                 if (null === $sichtung) {
                     $sichtung = new Sichtung($jobsuchender, $stelle, $am);
                     $this->entityManager->persist($sichtung);

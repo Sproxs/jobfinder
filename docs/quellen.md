@@ -2,6 +2,14 @@
 
 Stand: 25.11.2026. Die BA ist live geprüft (#7, siehe unten), die übrigen Quellen beruhen noch auf der öffentlichen Doku und Specs (siehe „Noch nicht verifiziert“). Wie das Tool die Quellen nutzt, steht in `docs/konzept-phase-1.md` § 4.3.
 
+## Für jeden automatischen Quellen-Adapter: Rohdaten und `AnzeigeNeuLesen`
+
+Seit #233 (Trennen durch einen Admin, Konzept § 4.4 Punkt 3) gilt für jede automatische Quelle:
+- **Rohdaten speichern:** Jede Anzeige speichert in `rohdaten` (JSON) die Antwort der Quelle, aus der sie normalisiert wurde. Die Zuordnung ersetzt die Rohdaten einer bekannten Anzeige auf oberster Ebene (`array_replace`); was nur beim ersten Abruf kommt, gehört deshalb unter einen eigenen Schlüssel, damit es erhalten bleibt.
+- **Leser mitbringen:** Jeder Adapter bringt eine Umsetzung von `App\Service\Zuordnung\AnzeigeNeuLesen` mit (Tag `app.anzeige_neu_lesen`, kommt über das Interface automatisch). Sie liest eine gespeicherte Anzeige aus ihren `rohdaten` genau so ins gemeinsame Schema (`NormalisierteAnzeige`) wie die Normalisierung beim Einsammeln, am besten, indem sie dieselbe Normalisierung aufruft.
+- **Die Rohdaten müssen dafür reichen:** Alles, was die Normalisierung für Orte und die unbekannten Angaben (Beschreibung, Branche, Arbeitsmodell, Gehalt, Vermittlerstelle) braucht, muss in `rohdaten` stehen. Reichen sie nicht oder fehlt der Leser, gibt es für die Quelle kein Neu-Lesen, und das Trennen lehnt an Stellen mit Anzeigen dieser Quelle mit einer Meldung ab (eine manuelle Anzeige lässt sich dort trotzdem abtrennen).
+- Manuelle Anzeigen brauchen keinen Leser, ihre Angaben stehen an der Anzeige.
+
 ## Bundesagentur für Arbeit (Jobsuche-API, inoffiziell dokumentiert)
 
 Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen anonymisiert unter `tests/Fixtures/ba/`; `abrufe.json` listet jede Datei mit Pfad, HTTP-Status und Content-Type. Doku der Community: https://github.com/bundesAPI/jobsuche-api. Sie beschreibt noch die alte v4-Suche, vieles davon stimmt nicht mehr.
@@ -63,6 +71,7 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - `externeURL` fehlt in allen gespeicherten Anzeigen. Ohne sie verlinkt der Jobfinder die Anzeige in der Jobbörse: `https://www.arbeitsagentur.de/jobsuche/jobdetail/<referenznummer>`.
 - `datumErsteVeroeffentlichung` und `veroeffentlichungszeitraum.von` können auseinanderliegen (wieder veröffentlichte Anzeige, z. B. 28.10. und 12.11.); als Veröffentlichungsdatum zählt die erste Veröffentlichung.
 - `allianzpartnerName`/`allianzpartnerUrl` nennen die Börse, von der die Anzeige stammt (Hinweis auf Duplikate); bei direkt bei der BA eingestellten Anzeigen steht dort „arbeitsagentur.de“.
+- **Rohdaten:** `{"suche": <Eintrag aus `ergebnisliste`>, "details": <Antwort der Details>}`; bei einer bekannten Anzeige, für die keine Details geholt werden, nur `{"suche": …}`, die gespeicherten Details bleiben durch das Ersetzen auf oberster Ebene erhalten. `App\Service\Ba\BaAnzeigeNeuLesen` gibt beides an `BaNormalisierung` (Details nur, falls vorhanden); ohne `suche` oder bei unbrauchbarer Anzeige liest er nichts.
 
 ## Adzuna (offizielle API)
 
@@ -105,6 +114,7 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - `description` ist HTML und wird beim Normalisieren in Markdown umgewandelt.
 - `remote` ist ein echtes Feld, die einzige Quelle mit expliziter Remote-Angabe.
 - Antworten sind groß (rund 2 MB je Seite), daher ein Seitenlimit je Lauf. User-Agent wie bei Nominatim aus der Konfiguration.
+- **Rohdaten und Leser** (siehe „Für jeden automatischen Quellen-Adapter“): Die Anzeige speichert ihren Eintrag aus dem Feed samt `description` (HTML), `location`, `remote` und `tags`, und der Adapter bringt einen `AnzeigeNeuLesen`-Leser für die Quelle mit, der daraus wie beim Einsammeln normalisiert (#231). Ohne ihn lehnt das Trennen an Stellen mit Arbeitnow-Anzeigen ab.
 
 Umsetzung (#231):
 - Anfrage: `GET https://www.arbeitnow.com/api/job-board-api?page=<n>`, User-Agent aus `NOMINATIM_USER_AGENT`, Timeout 30 s je Seite. Ausgewertet wird die Liste `data`; fehlt sie, ist die Antwort kein JSON oder kommt ein HTTP-Fehlerstatus, bricht der Lauf mit Fehler ab.
