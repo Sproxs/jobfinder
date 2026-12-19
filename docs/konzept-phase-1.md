@@ -184,7 +184,7 @@ Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung. Treffer = **alle**
 | `nur remote` | – (kein Umkreis) | „remote“ und „Homeoffice möglich“ |
 
 - Ohne Wohnort mit Koordinaten entfällt das Ortskriterium bei `egal` und `remote oder hybrid`; `nur remote` gilt weiter.
-- Hat kein Ort der Stelle Koordinaten, ist die Entfernung unbekannt und die Stelle gilt als im Umkreis; die Filtergründe vermerken „Ort ohne Koordinaten“. Arbeitnow-Anzeigen werden beim Normalisieren geocodiert, weltweit (§ 4.3); eine Arbeitnow-Anzeige ganz ohne Ort wird nicht übernommen, außer sie ist remote (§ 4.3, ADR 0003).
+- Hat kein Ort der Stelle Koordinaten, ist die Entfernung unbekannt und die Stelle gilt als im Umkreis; die Filtergründe vermerken „Ort ohne Koordinaten“. Orte ohne Koordinaten werden ab M5 (Arbeitnow) beim Normalisieren geocodiert, Orte von Arbeitnow-Anzeigen weltweit (§ 4.3); eine Arbeitnow-Anzeige ganz ohne Ort wird nicht übernommen, außer sie ist remote (§ 4.3, ADR 0003).
 
 **Vermittler-Textmuster:** eine globale Liste in `config/vermittler_textmuster.yaml`, Startwerte: „im Auftrag unseres Kunden“, „für unseren Kunden“, „Personaldienstleister“, „Personaldienstleistung“, „Arbeitnehmerüberlassung“, „ANÜ“, „Zeitarbeit“, „Personalvermittlung“, „Direktvermittlung“. Ein Muster trifft am Wortanfang (davor Textanfang oder ein Zeichen, das weder Buchstabe noch Ziffer ist; danach darf das Wort weitergehen), ohne Groß/klein, Mehrwort als Phrase. Geprüft wird beim Sichten, nicht beim Zuordnen; eine geänderte Liste wirkt beim nächsten neuen Sichten.
 
