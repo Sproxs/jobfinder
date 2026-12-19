@@ -1,0 +1,491 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Zuordnung;
+
+use App\Entity\Anzeige;
+use App\Entity\Arbeitsmodell;
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Message\NachTrennenSichten;
+use App\Repository\AnzeigeRepository;
+use App\Repository\StelleRepository;
+use App\Service\Ba\BaNormalisierung;
+use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Zuordnung\NormalisierteAnzeige;
+use App\Service\Zuordnung\NormalisierterOrt;
+use App\Service\Zuordnung\Trennen;
+use App\Service\Zuordnung\TrennenNichtMoeglich;
+use App\Service\Zuordnung\Zuordnung;
+use App\Service\Zuordnung\ZuordnungsArt;
+use App\Tests\AsyncNachrichten;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+/**
+ * Ein Admin trennt eine Anzeige von ihrer Stelle (Konzept § 4.4 Punkt 3, #233): Die Anzeige bekommt eine eigene
+ * Stelle, die alte verliert, was nur aus ihr kam; bestehende Treffer bleiben an der alten Stelle.
+ */
+final class TrennenTest extends KernelTestCase
+{
+    use AsyncNachrichten;
+    use ClockSensitiveTrait;
+    use JobsuchendeAnlegen;
+    use TestzustandZuruecksetzen;
+
+    private const string FIRMA = 'Muster GmbH';
+    private const string TITEL = 'PHP-Entwickler (m/w/d)';
+
+    private EntityManagerInterface $em;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->em = self::getContainer()->get(EntityManagerInterface::class);
+        self::mockTime(new \DateTimeImmutable('2026-12-01 08:00:00'));
+    }
+
+    public function testDieAnzeigeBekommtEineNeueStelleUndDieAlteVerliertWasNurAusIhrKam(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], details: ['istArbeitnehmerUeberlassung' => false, 'istPrivateArbeitsvermittlung' => false]);
+        self::mockTime(new \DateTimeImmutable('2026-12-05 08:00:00'));
+        $b = $this->baZuordnen('A-2', ort: ['Augsburg', '86150', 48.37, 10.89], homeoffice: true, details: [
+            'stellenangebotsBeschreibung' => 'Symfony und Vermittlung',
+            'istArbeitnehmerUeberlassung' => true,
+            'artDerVerguetung' => 'FESTGEHALT',
+            'verguetungsangabe' => 'JAHRESGEHALT',
+            'festgehalt' => 60000,
+        ]);
+        $alteId = $b->getStelle()->getId();
+        self::assertSame(['München', 'Augsburg'], self::orte($b->getStelle()));
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $neu = $this->trennen($b, $admin);
+        $this->em->clear();
+
+        $alt = $this->stelle($alteId);
+        $neu = $this->stelle($neu->getId());
+        self::assertNotSame($alt->getId(), $neu->getId());
+
+        // Neue Stelle: Firma, Titel, Orte und Angaben aus der Anzeige
+        self::assertSame([self::FIRMA, self::TITEL], [$neu->getFirma(), $neu->getTitel()]);
+        self::assertSame($alt->getFingerprint(), $neu->getFingerprint());
+        self::assertSame(['Augsburg'], self::orte($neu));
+        self::assertSame('Symfony und Vermittlung', $neu->getBeschreibung());
+        self::assertSame(Arbeitsmodell::HomeofficeMoeglich, $neu->getArbeitsmodell());
+        self::assertSame([60000, 60000], [$neu->getGehaltMin(), $neu->getGehaltMax()]);
+        self::assertTrue($neu->istVermittlerstelle());
+        self::assertEquals(new \DateTimeImmutable('2026-12-05 08:00:00'), $neu->getErstmalsGesehen());
+        self::assertEquals(new \DateTimeImmutable('2026-12-05 08:00:00'), $neu->getZuletztGesehen());
+        self::assertNull($neu->getNichtMehrAusgeschriebenSeit());
+        self::assertSame(['A-2'], self::externeIds($neu));
+
+        $anzeige = $this->anzeige('A-2');
+        self::assertTrue($anzeige->istGetrennt());
+        self::assertSame($neu->getId(), $anzeige->getStelle()->getId());
+
+        // Alte Stelle: Firma und Titel bleiben, alles nur aus der Anzeige ist weg
+        self::assertSame([self::FIRMA, self::TITEL], [$alt->getFirma(), $alt->getTitel()]);
+        self::assertSame(['A-1'], self::externeIds($alt));
+        self::assertSame(['München'], self::orte($alt));
+        self::assertNull($alt->getBeschreibung());
+        self::assertSame(Arbeitsmodell::Unbekannt, $alt->getArbeitsmodell());
+        self::assertSame([null, null], [$alt->getGehaltMin(), $alt->getGehaltMax()]);
+        self::assertFalse($alt->istVermittlerstelle());
+        self::assertEquals(new \DateTimeImmutable('2026-12-01 08:00:00'), $alt->getZuletztGesehen());
+        self::assertNull($alt->getNichtMehrAusgeschriebenSeit());
+        self::assertFalse($this->anzeige('A-1')->istGetrennt());
+
+        self::assertEquals(
+            [new NachTrennenSichten((int) $alteId, (int) $neu->getId())],
+            $this->asyncNachrichten(NachTrennenSichten::class),
+        );
+    }
+
+    public function testAngabenBeiderAnzeigenBleibenAnDerAltenStelle(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], homeoffice: true, details: ['stellenangebotsBeschreibung' => 'Erste']);
+        $b = $this->baZuordnen('A-2', ort: ['München', '81673', 48.13, 11.61], homeoffice: true, details: ['stellenangebotsBeschreibung' => 'Zweite']);
+        $alteId = $b->getStelle()->getId();
+
+        $neu = $this->trennen($b, $admin);
+        $this->em->clear();
+
+        $alt = $this->stelle($alteId);
+        self::assertSame(['München'], self::orte($alt));
+        self::assertSame('Erste', $alt->getBeschreibung());
+        self::assertSame(Arbeitsmodell::HomeofficeMoeglich, $alt->getArbeitsmodell());
+        self::assertSame('Zweite', $this->stelle($neu->getId())->getBeschreibung());
+    }
+
+    public function testOhneAktiveAnzeigeIstDieAlteStelleNichtMehrAusgeschrieben(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $a = $this->baZuordnen('A-1');
+        $b = $this->baZuordnen('A-2');
+        $a->alsVerschwundenMarkieren(new \DateTimeImmutable('2026-12-02 08:00:00'));
+        $this->em->flush();
+        $alteId = $b->getStelle()->getId();
+        self::mockTime(new \DateTimeImmutable('2026-12-03 08:00:00'));
+
+        $this->trennen($b, $admin);
+        $this->em->clear();
+
+        self::assertEquals(new \DateTimeImmutable('2026-12-03 08:00:00'), $this->stelle($alteId)->getNichtMehrAusgeschriebenSeit());
+    }
+
+    public function testEineVerschwundeneAnzeigeErgibtEineNichtMehrAusgeschriebeneStelle(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->baZuordnen('A-1');
+        $b = $this->baZuordnen('A-2');
+        $b->alsVerschwundenMarkieren(new \DateTimeImmutable('2026-12-02 08:00:00'));
+        $this->em->flush();
+        $alteId = $b->getStelle()->getId();
+
+        $neu = $this->trennen($b, $admin);
+        $this->em->clear();
+
+        self::assertEquals(new \DateTimeImmutable('2026-12-02 08:00:00'), $this->stelle($neu->getId())->getNichtMehrAusgeschriebenSeit());
+        self::assertNull($this->stelle($alteId)->getNichtMehrAusgeschriebenSeit());
+    }
+
+    public function testTrefferBleibenAnDerAltenStelleUndIhreBewertungGiltAlsVeraltet(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->baZuordnen('A-1');
+        $b = $this->baZuordnen('A-2');
+        $alt = $b->getStelle();
+        $treffer = $this->trefferAnlegen($anna, $alt, Bewerbungsstand::Beworben);
+        $sichtung = $this->sichtungAnlegen($admin, $alt);
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $this->trennen($b, $admin);
+        $this->em->clear();
+
+        $treffer = $this->sichtung($treffer->getId());
+        self::assertSame($alt->getId(), $treffer->getStelle()->getId());
+        self::assertTrue($treffer->istTreffer());
+        self::assertSame(Bewerbungsstand::Beworben, $treffer->getBewerbungsstand());
+        self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $treffer->getStelleGetrenntAm());
+        self::assertTrue($treffer->istBewertungVeraltet(new \DateTimeImmutable('2026-12-06 09:59:59')));
+        self::assertFalse($treffer->istBewertungVeraltet(new \DateTimeImmutable('2026-12-06 10:00:00')));
+        self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $this->sichtung($sichtung->getId())->getStelleGetrenntAm());
+    }
+
+    public function testManuelleAnzeigenAndererBleibenUnsichtbarUndAnDerAltenStelle(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $bob = $this->jobsuchendenAnlegen('bob@example.org');
+        $a = $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61]);
+        $this->baZuordnen('A-2', ort: ['Augsburg', '86150', 48.37, 10.89]);
+        $m = $this->manuellZuordnen($bob, 'm-bob', 'Ulm', 'Bobs Beschreibung');
+        $alteId = $a->getStelle()->getId();
+        $bobsTreffer = $this->trefferAnlegen($bob, $a->getStelle(), Bewerbungsstand::Interessant);
+
+        $neu = $this->trennen($a, $admin);
+        $this->em->clear();
+
+        $neu = $this->stelle($neu->getId());
+        $alt = $this->stelle($alteId);
+        $bob = $this->em->find(Jobsuchender::class, $bob->getId());
+        self::assertInstanceOf(Jobsuchender::class, $bob);
+
+        // Die neue Stelle kennt Bobs Anzeige nicht, auch nicht deren Ort und Beschreibung
+        self::assertSame(['A-1'], self::externeIdsAlle($neu));
+        self::assertSame(['München'], self::alleOrte($neu));
+        self::assertNull($neu->fuer($bob)->getBeschreibung());
+
+        // An der alten Stelle bleibt sie mit ihren Angaben, nur für Bob
+        self::assertSame(['A-2', 'm-bob'], self::externeIdsAlle($alt));
+        self::assertEqualsCanonicalizing(['Augsburg', 'Ulm'], array_map(static fn ($o): string => $o->getLabel(), $alt->fuer($bob)->getOrte()));
+        self::assertSame('Bobs Beschreibung', $alt->fuer($bob)->getBeschreibung());
+        self::assertSame(['Augsburg'], self::orte($alt));
+        self::assertNull($alt->getBeschreibung());
+        self::assertSame($m->getId(), $this->anzeige('m-bob')->getId());
+        self::assertFalse($this->anzeige('m-bob')->istGetrennt());
+
+        // Bobs Treffer ist eine Anzeige anderer Quelle los: Seine Bewertung gilt als veraltet wie bei allen
+        self::assertNotNull($this->sichtung($bobsTreffer->getId())->getStelleGetrenntAm());
+    }
+
+    public function testEigeneManuelleAnzeigeDesAdminsBekommtEineStelleNurMitIhrenAngaben(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $bob = $this->jobsuchendenAnlegen('bob@example.org');
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], details: ['stellenangebotsBeschreibung' => 'BA-Text']);
+        $eigene = $this->manuellZuordnen($admin, 'm-admin', 'Ulm', 'Text des Admins');
+        $alt = $eigene->getStelle();
+        $alteId = $alt->getId();
+        $vorher = [$alt->getBeschreibung(), self::orte($alt), $alt->getZuletztGesehen(), $alt->getNichtMehrAusgeschriebenSeit()];
+        $adminSichtung = $this->sichtungAnlegen($admin, $alt);
+        $bobsTreffer = $this->trefferAnlegen($bob, $alt, Bewerbungsstand::Interessant);
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $neu = $this->trennen($eigene, $admin);
+        $this->em->clear();
+
+        $neu = $this->stelle($neu->getId());
+        $alt = $this->stelle($alteId);
+        $admin = $this->em->find(Jobsuchender::class, $admin->getId());
+        self::assertInstanceOf(Jobsuchender::class, $admin);
+
+        // Wie eine Stelle aus einer manuellen Anzeige: Firma und Titel der Anzeige, für alle anderen nicht ausgeschrieben
+        self::assertSame(['m-admin'], self::externeIdsAlle($neu));
+        self::assertSame([], self::orte($neu));
+        self::assertSame(['Ulm'], self::alleOrte($neu));
+        self::assertNull($neu->getBeschreibung());
+        self::assertSame('Text des Admins', $neu->fuer($admin)->getBeschreibung());
+        self::assertNotNull($neu->getNichtMehrAusgeschriebenSeit());
+        self::assertTrue($neu->fuer($admin)->istAusgeschrieben());
+
+        // Für alle anderen ändert sich an der alten Stelle nichts, auch nicht der Hinweis auf eine veraltete Bewertung
+        self::assertEquals($vorher, [$alt->getBeschreibung(), self::orte($alt), $alt->getZuletztGesehen(), $alt->getNichtMehrAusgeschriebenSeit()]);
+        self::assertSame(['München'], self::alleOrte($alt));
+        self::assertNull($this->sichtung($bobsTreffer->getId())->getStelleGetrenntAm());
+        self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $this->sichtung($adminSichtung->getId())->getStelleGetrenntAm());
+    }
+
+    public function testNurEinAdminTrennt(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->baZuordnen('A-1');
+        $b = $this->baZuordnen('A-2');
+
+        $this->expectException(TrennenNichtMoeglich::class);
+        $this->trennen($b, $anna);
+    }
+
+    public function testEineFremdeManuelleAnzeigeTrenntDerAdminNicht(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $bob = $this->jobsuchendenAnlegen('bob@example.org');
+        $this->baZuordnen('A-1');
+        $this->baZuordnen('A-2');
+        $m = $this->manuellZuordnen($bob, 'm-bob', 'Ulm', null);
+
+        try {
+            $this->trennen($m, $admin);
+            self::fail('Erwartet: TrennenNichtMoeglich');
+        } catch (TrennenNichtMoeglich) {
+        }
+        $this->em->clear();
+        self::assertCount(1, $this->stellen());
+        self::assertFalse($this->anzeige('m-bob')->istGetrennt());
+    }
+
+    public function testFremdeManuelleAnzeigenZaehlenNichtFuerZweiAnzeigen(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $bob = $this->jobsuchendenAnlegen('bob@example.org');
+        $a = $this->baZuordnen('A-1');
+        $this->manuellZuordnen($bob, 'm-bob', 'Ulm', null);
+
+        try {
+            $this->trennen($a, $admin);
+            self::fail('Erwartet: TrennenNichtMoeglich');
+        } catch (TrennenNichtMoeglich) {
+        }
+        $this->em->clear();
+        self::assertCount(1, $this->stellen());
+        self::assertSame([], $this->asyncNachrichten(NachTrennenSichten::class));
+    }
+
+    public function testEinSpaetererLaufAktualisiertDieAbgetrennteAnzeigeAnIhrerNeuenStelle(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61]);
+        $b = $this->baZuordnen('A-2', ort: ['Augsburg', '86150', 48.37, 10.89]);
+        $alteId = $b->getStelle()->getId();
+        $neu = $this->trennen($b, $admin);
+        $neueId = $neu->getId();
+        self::mockTime(new \DateTimeImmutable('2026-12-08 08:00:00'));
+
+        $ergebnis = $this->zuordnen($this->baAnzeige('A-2', ort: ['Ulm', '89073', 48.4, 9.99]));
+        $this->em->clear();
+
+        self::assertSame(ZuordnungsArt::AnzeigeAktualisiert, $ergebnis->art);
+        self::assertSame($neueId, $ergebnis->anzeige->getStelle()->getId());
+        self::assertSame(['Augsburg', 'Ulm'], self::orte($this->stelle($neueId)));
+        self::assertSame(['München'], self::orte($this->stelle($alteId)));
+        self::assertTrue($this->anzeige('A-2')->istGetrennt());
+    }
+
+    public function testEineNeueAnzeigeMitGleichemFingerprintGehtZurZuletztGesehenenStelle(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->baZuordnen('A-1');
+        self::mockTime(new \DateTimeImmutable('2026-12-02 08:00:00'));
+        $b = $this->baZuordnen('A-2');
+        $alteId = $b->getStelle()->getId();
+        $neueId = $this->trennen($b, $admin)->getId();
+
+        // Die abgetrennte Anzeige wurde zuletzt gesehen: Ihre neue Stelle bekommt die nächste Anzeige
+        self::mockTime(new \DateTimeImmutable('2026-12-03 08:00:00'));
+        self::assertSame($neueId, $this->zuordnen($this->baAnzeige('A-3'))->anzeige->getStelle()->getId());
+
+        // Wird danach die Anzeige der alten Stelle wieder gesehen, ist sie die zuletzt gesehene
+        self::mockTime(new \DateTimeImmutable('2026-12-04 08:00:00'));
+        $this->zuordnen($this->baAnzeige('A-1'));
+        self::mockTime(new \DateTimeImmutable('2026-12-05 08:00:00'));
+        self::assertSame($alteId, $this->zuordnen($this->baAnzeige('A-4'))->anzeige->getStelle()->getId());
+    }
+
+    public function testEineAnzeigeOhneLesbareRohdatenLaesstSichNichtTrennen(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->baZuordnen('A-1');
+        $unbekannt = $this->zuordnen(new NormalisierteAnzeige('unbekannte-quelle', 'X-1', self::FIRMA, self::TITEL))->anzeige;
+
+        $this->expectException(TrennenNichtMoeglich::class);
+        $this->trennen($unbekannt, $admin);
+    }
+
+    private function trennen(Anzeige $anzeige, Jobsuchender $admin): Stelle
+    {
+        return self::getContainer()->get(Trennen::class)->trennen($anzeige, $admin);
+    }
+
+    /**
+     * @param array{string, ?string, ?float, ?float}|null $ort
+     * @param array<string, mixed>                        $details
+     */
+    private function baZuordnen(string $referenznummer, ?array $ort = null, bool $homeoffice = false, array $details = []): Anzeige
+    {
+        return $this->zuordnen($this->baAnzeige($referenznummer, $ort, $homeoffice, $details))->anzeige;
+    }
+
+    /**
+     * Eine BA-Anzeige wie aus der Suche (und den Details), normalisiert wie im Lauf; so lassen sich ihre Rohdaten
+     * beim Trennen wieder lesen.
+     *
+     * @param array{string, ?string, ?float, ?float}|null $ort
+     * @param array<string, mixed>                        $details
+     */
+    private function baAnzeige(string $referenznummer, ?array $ort = null, bool $homeoffice = false, array $details = []): NormalisierteAnzeige
+    {
+        $suche = [
+            'referenznummer' => $referenznummer,
+            'firma' => self::FIRMA,
+            'stellenangebotsTitel' => self::TITEL,
+            'homeofficemoeglich' => $homeoffice,
+        ];
+        if (null !== $ort) {
+            $suche['stellenlokationen'] = [['adresse' => ['ort' => $ort[0], 'plz' => $ort[1]], 'breite' => $ort[2], 'laenge' => $ort[3]]];
+        }
+
+        return self::getContainer()->get(BaNormalisierung::class)->normalisieren($suche, [] === $details ? null : $details + ['referenznummer' => $referenznummer]);
+    }
+
+    private function manuellZuordnen(Jobsuchender $jobsuchender, string $externeId, string $ort, ?string $beschreibung): Anzeige
+    {
+        return $this->zuordnen(new NormalisierteAnzeige(
+            quelle: Anzeige::QUELLE_MANUELL,
+            externeId: $externeId,
+            firma: self::FIRMA,
+            titel: self::TITEL,
+            orte: [new NormalisierterOrt($ort, null, 48.4, 9.99)],
+            beschreibung: $beschreibung,
+            hinzugefuegtVon: $jobsuchender,
+        ))->anzeige;
+    }
+
+    private function zuordnen(NormalisierteAnzeige $anzeige): \App\Service\Zuordnung\Zuordnungsergebnis
+    {
+        return self::getContainer()->get(Zuordnung::class)->zuordnen($anzeige);
+    }
+
+    private function trefferAnlegen(Jobsuchender $jobsuchender, Stelle $stelle, Bewerbungsstand $stand): Sichtung
+    {
+        $sichtung = $this->sichtungAnlegen($jobsuchender, $stelle);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], [], null), new \DateTimeImmutable('2026-12-05 09:00:00'));
+        if (Bewerbungsstand::Neu !== $stand) {
+            $sichtung->standWechseln($stand, new \DateTimeImmutable('2026-12-05 09:00:00'));
+        }
+        $this->em->flush();
+
+        return $sichtung;
+    }
+
+    private function sichtungAnlegen(Jobsuchender $jobsuchender, Stelle $stelle): Sichtung
+    {
+        $sichtung = new Sichtung($jobsuchender, $stelle, new \DateTimeImmutable('2026-12-05 09:00:00'));
+        $this->em->persist($sichtung);
+        $this->em->flush();
+
+        return $sichtung;
+    }
+
+    private function stelle(?int $id): Stelle
+    {
+        $stelle = $this->em->find(Stelle::class, $id);
+        self::assertInstanceOf(Stelle::class, $stelle);
+
+        return $stelle;
+    }
+
+    private function sichtung(?int $id): Sichtung
+    {
+        $sichtung = $this->em->find(Sichtung::class, $id);
+        self::assertInstanceOf(Sichtung::class, $sichtung);
+
+        return $sichtung;
+    }
+
+    private function anzeige(string $externeId): Anzeige
+    {
+        $anzeige = self::getContainer()->get(AnzeigeRepository::class)->findOneBy(['externeId' => $externeId]);
+        self::assertInstanceOf(Anzeige::class, $anzeige);
+
+        return $anzeige;
+    }
+
+    /**
+     * @return list<Stelle>
+     */
+    private function stellen(): array
+    {
+        return self::getContainer()->get(StelleRepository::class)->findBy([], ['id' => 'ASC']);
+    }
+
+    /**
+     * @return list<string> die Orte, die für alle gelten
+     */
+    private static function orte(Stelle $stelle): array
+    {
+        return array_map(static fn ($ort): string => $ort->getLabel(), $stelle->getOrte());
+    }
+
+    /**
+     * @return list<string> alle Orte, auch die aus manuellen Anzeigen
+     */
+    private static function alleOrte(Stelle $stelle): array
+    {
+        return array_map(static fn ($ort): string => $ort->getLabel(), $stelle->alleOrte());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function externeIds(Stelle $stelle): array
+    {
+        return array_map(static fn (Anzeige $a): string => $a->getExterneId(), $stelle->getAnzeigen());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function externeIdsAlle(Stelle $stelle): array
+    {
+        return array_map(static fn (Anzeige $a): string => $a->getExterneId(), $stelle->alleAnzeigen());
+    }
+}
