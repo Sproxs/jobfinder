@@ -39,8 +39,8 @@ class QuellenLauf
     private int $verschwunden = 0;
 
     /**
-     * Verworfene Anzeigen (ab M5): bei Arbeitnow die ohne Ort und nicht remote und die ohne `slug`, Firma oder Titel
-     * (Konzept § 4.3); bei der BA immer 0.
+     * Verworfene Anzeigen (ab M5): bei Arbeitnow die ohne Ort und nicht remote, die ohne `slug`, Firma oder Titel und
+     * die wegen technisch gescheiterten Geocodings zurückgestellten (Konzept § 4.3); bei der BA immer 0.
      */
     #[ORM\Column(options: ['default' => 0])]
     private int $uebersprungen = 0;
