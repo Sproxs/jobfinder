@@ -19,6 +19,8 @@ final readonly class AdzunaMesszeile
         public int $neu,
         public int $gehaltGeschaetzt,
         public ?string $fehler = null,
+        /** verbrauchte Calls; je Abfrage genau einer, weil nur Seite 1 abgefragt wird, auch wenn sie scheitert */
+        public int $calls = 1,
     ) {
     }
 

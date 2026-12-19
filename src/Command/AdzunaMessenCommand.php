@@ -56,11 +56,11 @@ final class AdzunaMessenCommand extends Command
         $ergebnis = $this->messung->messen((int) $maxCalls);
 
         $zeilen = array_map(static fn (AdzunaMesszeile $z): array => null === $z->fehler
-            ? [$z->bezeichnung, $z->trefferzahl, $z->gelesen, $z->vorhanden, $z->neu, $z->gehaltGeschaetzt]
-            : [$z->bezeichnung, 'Fehler: '.$z->fehler, '', '', '', ''], $ergebnis->zeilen);
+            ? [$z->bezeichnung, $z->trefferzahl, $z->gelesen, $z->vorhanden, $z->neu, $z->gehaltGeschaetzt, $z->calls]
+            : [$z->bezeichnung, 'Fehler: '.$z->fehler, '', '', '', '', $z->calls], $ergebnis->zeilen);
         $zeilen[] = new TableSeparator();
-        $zeilen[] = ['Gesamt', $ergebnis->trefferzahlSumme, $ergebnis->gelesen, $ergebnis->vorhanden, $ergebnis->neu, $ergebnis->gehaltGeschaetzt];
-        $io->table(['Abfrage', 'Treffer laut Adzuna', 'Gelesen', 'Vorhanden', 'Neu', 'Gehalt geschätzt'], $zeilen);
+        $zeilen[] = ['Gesamt', $ergebnis->trefferzahlSumme, $ergebnis->gelesen, $ergebnis->vorhanden, $ergebnis->neu, $ergebnis->gehaltGeschaetzt, $ergebnis->calls];
+        $io->table(['Abfrage', 'Treffer laut Adzuna', 'Gelesen', 'Vorhanden', 'Neu', 'Gehalt geschätzt', 'Calls'], $zeilen);
 
         $io->text([
             'Vorhanden: mit dem Fingerprint einer Stelle, die in den letzten 90 Tagen gesehen wurde. Gesamt zählt jede Anzeige einmal.',
