@@ -149,5 +149,5 @@ Der Jobsuchende gibt den Link zu einer Anzeige auf irgendeiner Seite an (Karrier
 
 Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
 - BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes
-- Kontingent und Parameter bei Adzuna für `de`; Antwortformat (`count`, `results`, `<strong>` in Titel und Beschreibung, `salary_is_predicted` als `"0"`/`"1"`, Fehler bei falschem Key). Die Testdaten in `tests/Fixtures/adzuna/` sind nach der Doku nachgebaut (#235), weil es noch keinen Key gibt
+- Kontingent und Parameter bei Adzuna für `de`; Antwortformat (`count`, `results`, `<strong>` in Titel und Beschreibung, `salary_is_predicted` als `"0"`/`"1"`, Fehler bei falschem Key). Die Testdaten in `tests/Fixtures/adzuna/` sind nach der Doku nachgebaut (#235), weil es noch keinen Key gibt; der PO hat das am 19.12.2026 akzeptiert. Echte Antworten und die Bestätigung von Kontingent und Feldern kommen nach seiner Registrierung in ein Folge-Ticket
 - Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst (oben); gespeicherte Antworten als Testdaten kommen mit dem Adapter

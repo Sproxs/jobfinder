@@ -10,8 +10,8 @@ use App\Service\Adzuna\UngueltigeAdzunaAntwort;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Die Antworten in tests/Fixtures/adzuna/ sind nach der Doku von Adzuna nachgebaut, nicht echt (Übergabe in PR zu
- * #235): Sie sind durch echte, anonymisierte Antworten zu ersetzen, sobald ein Key da ist.
+ * Die Antworten in tests/Fixtures/adzuna/ sind nach der Doku von Adzuna nachgebaut, nicht echt (Entscheidung des PO
+ * vom 19.12.2026, #235): Ein Folge-Ticket ersetzt sie durch echte, anonymisierte Antworten, sobald ein Key da ist.
  */
 final class AdzunaErgebnisTest extends TestCase
 {
