@@ -231,6 +231,7 @@ final class VorschlagZumTrennenControllerTest extends WebTestCase
         $abgetrennt = $crawler->filter('.detail-anzeigen > li.anzeige-abgetrennt');
         self::assertCount(1, $abgetrennt);
         self::assertSame('vorgeschlagen am 02.12.2026 · getrennt', $abgetrennt->filter('.vorschlag-trennen')->text());
+        self::assertSame('BA · vorgeschlagen am 02.12.2026 · getrennt · jetzt eine eigene Stelle', $abgetrennt->text(), 'ganze Zeile laut Entscheidung 10 des PO');
         self::assertCount(0, $crawler->filter('form.anzeige-vorschlagen'), 'neben A-1 bleibt keine zweite Anzeige');
     }
 

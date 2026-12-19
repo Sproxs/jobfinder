@@ -453,9 +453,6 @@ final class KontoloeschungTest extends KernelTestCase
     }
 
     /**
-     * Abgelehnte oder verfallene wartende Konten (#198) verlieren ihre Termine mit dem Konto (#212).
-     */
-    /**
      * Vorschläge zum Trennen (#234, Konzept § 4.1, § 5): Die endgültige Löschung entfernt die offenen Vorschläge des
      * Kontos; entschiedene bleiben ohne Bezug zum Jobsuchenden. Die Vorschläge eines anderen Kontos bleiben.
      */
@@ -508,6 +505,9 @@ final class KontoloeschungTest extends KernelTestCase
         );
     }
 
+    /**
+     * Abgelehnte oder verfallene wartende Konten (#198) verlieren ihre Termine mit dem Konto (#212).
+     */
     public function testWartendeLoeschenEntferntDieTermineDesKontos(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
