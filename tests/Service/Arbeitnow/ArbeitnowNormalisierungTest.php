@@ -110,8 +110,9 @@ final class ArbeitnowNormalisierungTest extends TestCase
 
         self::assertSame([['Berlin', 'Munich'], Arbeitsmodell::Unbekannt], $orte['senior-account-executive-enterprise-sales-berlin-munich-195193']);
         self::assertSame([['Lyon 🇫🇷'], Arbeitsmodell::Unbekannt], $orte['senior-software-engineer-reporting-ia-f-h-lyon-307514']);
-        self::assertSame([['Remote'], Arbeitsmodell::Remote], $orte['remote-junior-software-data-engineer-288655']);
-        self::assertSame([['Homeoffice'], Arbeitsmodell::Remote], $orte['remote-cloud-devsecops-engineer-software-supply-chain-security-bonn-410904']);
+        // „Remote“ und „Homeoffice“ in `location` sind kein Ort
+        self::assertSame([[], Arbeitsmodell::Remote], $orte['remote-junior-software-data-engineer-288655']);
+        self::assertSame([[], Arbeitsmodell::Remote], $orte['remote-cloud-devsecops-engineer-software-supply-chain-security-bonn-410904']);
         self::assertSame('Senior Java Fullstack Developer (m/w/d)', $anzeigen[2]->titel);
         self::assertSame('virtual7 GmbH', $anzeigen[2]->firma);
         self::assertSame('https://www.arbeitnow.com/jobs/companies/virtual7-gmbh/senior-java-fullstack-developer-hamburg-322009', $anzeigen[2]->url);
@@ -143,6 +144,58 @@ final class ArbeitnowNormalisierungTest extends TestCase
         $anzeige = (new ArbeitnowNormalisierung())->normalisieren(self::eintrag(['location' => 'Berlin;Berlin']));
 
         self::assertEquals([new NormalisierterOrt('Berlin')], $anzeige->orte);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function platzhalterStattOrt(): iterable
+    {
+        foreach (['Remote', 'remote', 'REMOTE', 'Homeoffice', 'Home Office', 'Home-Office', 'Remote job', 'Fully Remote', '100% Remote', 'Remote (EU)', 'Work from home', 'Anywhere', 'Poste à distance', 'Télétravail', 'Mobiles Arbeiten'] as $platzhalter) {
+            yield $platzhalter => [$platzhalter];
+        }
+    }
+
+    /**
+     * Teile von `location` wie „Remote“ oder „Homeoffice“ sind kein Ort: Sie werden nicht geocodiert und stehen nicht
+     * als Ort an der Stelle; bei einer Remote-Anzeige bleibt sie ohne Ort.
+     */
+    #[DataProvider('platzhalterStattOrt')]
+    public function testPlatzhalterIstKeinOrt(string $platzhalter): void
+    {
+        $anzeige = (new ArbeitnowNormalisierung())->normalisieren(self::eintrag(['location' => $platzhalter, 'remote' => true]));
+
+        self::assertSame([], $anzeige->orte);
+        self::assertSame(Arbeitsmodell::Remote, $anzeige->arbeitsmodell);
+    }
+
+    /**
+     * Ist die Anzeige nicht remote, bleibt sie mit einem Platzhalter ohne Ort und wird verworfen (Konzept § 4.3).
+     */
+    #[DataProvider('platzhalterStattOrt')]
+    public function testPlatzhalterOhneRemoteWirdVerworfen(string $platzhalter): void
+    {
+        $this->expectException(UnbrauchbareArbeitnowAnzeige::class);
+        $this->expectExceptionMessage('ohne Ort und nicht remote');
+
+        (new ArbeitnowNormalisierung())->normalisieren(self::eintrag(['location' => $platzhalter, 'remote' => false]));
+    }
+
+    public function testPlatzhalterNebenEinemOrtFaelltWeg(): void
+    {
+        $anzeige = (new ArbeitnowNormalisierung())->normalisieren(self::eintrag(['location' => 'Berlin; Remote; Homeoffice']));
+
+        self::assertEquals([new NormalisierterOrt('Berlin')], $anzeige->orte);
+    }
+
+    /**
+     * Nur ganze Teile sind Platzhalter; ein Ort, der ein solches Wort enthält, bleibt.
+     */
+    public function testOrtMitAehnlichemNamenBleibt(): void
+    {
+        $anzeige = (new ArbeitnowNormalisierung())->normalisieren(self::eintrag(['location' => 'Remoteville; Homeofficestraße 1, Berlin']));
+
+        self::assertEquals([new NormalisierterOrt('Remoteville'), new NormalisierterOrt('Homeofficestraße 1, Berlin')], $anzeige->orte);
     }
 
     /**

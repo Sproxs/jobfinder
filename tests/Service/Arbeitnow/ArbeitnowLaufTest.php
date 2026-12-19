@@ -155,7 +155,8 @@ final class ArbeitnowLaufTest extends KernelTestCase
         ], array_keys($anzeigen));
         self::assertInstanceOf(StellenSichten::class, $sichten);
         self::assertCount(4, $sichten->stellenIds);
-        self::assertSame(['Gilching, Bayern, Germany', 'Aachen', 'Lyon 🇫🇷', 'Remote'], $this->geocoder->weltweit);
+        // „Remote“ der Remote-Anzeige ist kein Ort und wird nicht geocodiert
+        self::assertSame(['Gilching, Bayern, Germany', 'Aachen', 'Lyon 🇫🇷'], $this->geocoder->weltweit);
 
         $remote = $anzeigen['remote-junior-software-data-engineer-288655']->getStelle();
         self::assertSame(Arbeitsmodell::Remote, $remote->getArbeitsmodell());
@@ -314,6 +315,79 @@ final class ArbeitnowLaufTest extends KernelTestCase
         self::assertSame(1, $lauf->getNeu());
         self::assertSame(['a'], array_keys($this->anzeigen()));
         self::assertNotNull($sichten);
+    }
+
+    /**
+     * Scheitert das Geocoding technisch (Drossel, Timeout, Nominatim nicht erreichbar), stünde ein Ort im Ausland ohne
+     * Koordinaten da und gälte als im Umkreis (ADR 0003). Eine solche Anzeige wird deshalb zurückgestellt: Der Lauf
+     * übernimmt sie nicht, zählt sie als übersprungen und endet mit Fehler, sodass der nächste Lauf wieder bis zum
+     * Start des letzten erfolgreichen Laufs blättert und sie erneut liest. Remote-Anzeigen kommen ohnehin durch; sie
+     * werden übernommen, der Ort bleibt ohne Koordinaten.
+     */
+    public function testScheitertDasGeocodingWirdDieAnzeigeZurueckgestellt(): void
+    {
+        $this->suchprofilAnlegen(['PHP'], umkreisKm: 50);
+        $this->geocoder->nachOrt['London'] = Geocodierung::fehler();
+        $seite = [
+            self::eintrag('london', 'PHP Developer', location: 'London', firma: 'London Ltd'),
+            self::eintrag('muenchen', 'PHP Developer', location: 'München', firma: 'München GmbH'),
+            self::eintrag('london-remote', 'PHP Developer', location: 'London', firma: 'Remote Ltd', remote: true),
+        ];
+
+        $this->abrufen(new ArbeitnowFeedAttrappe([$seite, []]));
+
+        $lauf = $this->laeufe()[0];
+        self::assertSame(3, $lauf->getAbgerufen());
+        self::assertSame(2, $lauf->getNeu());
+        self::assertSame(1, $lauf->getUebersprungen());
+        self::assertSame(0, $lauf->getNichtPassend());
+        self::assertSame('1 Anzeige zurückgestellt: Geocoding technisch gescheitert', $lauf->getFehler());
+        self::assertFalse($lauf->istVollstaendig());
+        self::assertSame(['london-remote', 'muenchen'], array_keys($this->anzeigen()));
+
+        // Der nächste Lauf liest die Anzeige erneut, das Geocoding geht wieder: London ist kein Treffer
+        $this->geocoder->nachOrt['London'] = Geocodierung::gefunden(51.5074, -0.1278);
+        $sichten = $this->abrufen(new ArbeitnowFeedAttrappe([$seite, []]));
+
+        $zweiter = $this->laeufe()[1];
+        self::assertNull($zweiter->getFehler());
+        self::assertSame(1, $zweiter->getNeu());
+        self::assertSame(['london', 'london-remote', 'muenchen'], array_keys($this->anzeigen()));
+        self::assertNotNull($sichten);
+        self::getContainer()->get(Sichten::class)->stellenSichten($sichten->stellenIds);
+        self::assertFalse($this->sichtung('london')->istTreffer());
+    }
+
+    public function testZaehltMehrereZurueckgestellteAnzeigen(): void
+    {
+        $this->suchprofilAnlegen(['PHP']);
+        $this->geocoder->nachOrt['London'] = Geocodierung::fehler();
+
+        $this->abrufen(new ArbeitnowFeedAttrappe([[
+            self::eintrag('a', 'PHP A', location: 'London'),
+            self::eintrag('b', 'PHP B', location: 'Berlin; London', firma: 'Andere'),
+        ]]));
+
+        $lauf = $this->laeufe()[0];
+        self::assertSame(2, $lauf->getUebersprungen());
+        self::assertSame('2 Anzeigen zurückgestellt: Geocoding technisch gescheitert', $lauf->getFehler());
+        self::assertSame([], $this->anzeigen());
+    }
+
+    /**
+     * Ein gemerktes „kein Treffer“ ist kein technischer Fehler: Die Anzeige wird übernommen, der Ort bleibt ohne
+     * Koordinaten (ADR 0003).
+     */
+    public function testOhneTrefferWirdDieAnzeigeUebernommen(): void
+    {
+        $this->suchprofilAnlegen(['PHP']);
+
+        $this->abrufen(new ArbeitnowFeedAttrappe([[self::eintrag('a', 'PHP A', location: 'Nirgendwo')], []]));
+
+        $lauf = $this->laeufe()[0];
+        self::assertNull($lauf->getFehler());
+        self::assertSame(1, $lauf->getNeu());
+        self::assertSame(['a'], array_keys($this->anzeigen()));
     }
 
     public function testEineErneutZugestellteMessageTutNichts(): void
