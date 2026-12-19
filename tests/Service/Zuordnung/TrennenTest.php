@@ -19,6 +19,7 @@ use App\Entity\TerminArt;
 use App\Message\NachTrennenSichten;
 use App\Repository\AnzeigeRepository;
 use App\Repository\StelleRepository;
+use App\Service\Ba\BaAnzeigeNeuLesen;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Termin\TerminAngaben;
@@ -32,6 +33,7 @@ use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -541,6 +543,69 @@ final class TrennenTest extends KernelTestCase
 
         $this->expectException(TrennenNichtMoeglich::class);
         $this->trennen($unbekannt, $admin);
+    }
+
+    /**
+     * @param array<mixed> $rohdaten
+     */
+    #[DataProvider('unbrauchbareBaRohdaten')]
+    public function testEineBaAnzeigeMitUnbrauchbarenRohdatenLaesstSichNichtTrennen(array $rohdaten): void
+    {
+        $this->unlesbarTrennen($rohdaten, abgetrennteIstUnlesbar: true);
+    }
+
+    /**
+     * @param array<mixed> $rohdaten
+     */
+    #[DataProvider('unbrauchbareBaRohdaten')]
+    public function testNebenEinerVerbliebenenBaAnzeigeMitUnbrauchbarenRohdatenLaesstSichNichtTrennen(array $rohdaten): void
+    {
+        $this->unlesbarTrennen($rohdaten, abgetrennteIstUnlesbar: false);
+    }
+
+    /**
+     * Rohdaten, aus denen BaAnzeigeNeuLesen nichts liest.
+     *
+     * @return iterable<string, array{array<mixed>}>
+     */
+    public static function unbrauchbareBaRohdaten(): iterable
+    {
+        yield 'ohne Suche' => [['details' => ['referenznummer' => 'A-1']]];
+        yield 'Details sind kein Array' => [['suche' => ['referenznummer' => 'A-1', 'firma' => self::FIRMA, 'stellenangebotsTitel' => self::TITEL], 'details' => 'kaputt']];
+        yield 'ohne Firma' => [['suche' => ['referenznummer' => 'A-1', 'stellenangebotsTitel' => self::TITEL]]];
+    }
+
+    /**
+     * Zwei BA-Anzeigen an einer Stelle; eine hat unbrauchbare Rohdaten. Trennen lehnt ab und ändert nichts.
+     *
+     * @param array<mixed> $rohdaten
+     */
+    private function unlesbarTrennen(array $rohdaten, bool $abgetrennteIstUnlesbar): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $a = $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], details: ['stellenangebotsBeschreibung' => 'Text A']);
+        $b = $this->baZuordnen('A-2', ort: ['Augsburg', '86150', 48.37, 10.89]);
+        $stelleId = $a->getStelle()->getId();
+        self::assertSame($stelleId, $b->getStelle()->getId());
+        $unlesbar = $abgetrennteIstUnlesbar ? $b : $a;
+        $unlesbar->setRohdaten($rohdaten);
+        $this->em->flush();
+        self::assertNull(self::getContainer()->get(BaAnzeigeNeuLesen::class)->neuLesen($unlesbar));
+
+        try {
+            $this->trennen($b, $admin);
+            self::fail('Erwartet: TrennenNichtMoeglich');
+        } catch (TrennenNichtMoeglich) {
+        }
+        $this->em->clear();
+
+        self::assertCount(1, $this->stellen());
+        $stelle = $this->stelle($stelleId);
+        self::assertSame(['A-1', 'A-2'], self::externeIdsAlle($stelle));
+        self::assertSame(['München', 'Augsburg'], self::orte($stelle));
+        self::assertSame('Text A', $stelle->getBeschreibung());
+        self::assertFalse($this->anzeige('A-2')->istGetrennt());
+        self::assertSame([], $this->asyncNachrichten(NachTrennenSichten::class));
     }
 
     public function testEigeneManuelleAnzeigeLaesstSichAuchNebenUnlesbarenAnzeigenTrennen(): void
