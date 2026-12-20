@@ -34,6 +34,8 @@ framework:
             # Arbeitnow-Lauf (#231): Starten, dann Abrufen und Zuordnen als eigene Message
             App\Message\ArbeitnowLaufStarten: async
             App\Message\ArbeitnowAnzeigenAbrufen: async
+            # Tägliche Prüfung der Laufzeit von Arbeitnow-Anzeigen (#232)
+            App\Message\ArbeitnowLaufzeitPruefen: async
             # Sichten nach dem Zuordnen
             App\Message\StellenSichten: async
             # Sichten beider Stellen nach dem Trennen durch einen Admin (#233)

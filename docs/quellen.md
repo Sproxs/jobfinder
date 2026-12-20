@@ -110,7 +110,7 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 **Folgen** (Regeln in Konzept § 4.3, vom PO am 18.12.2026 entschieden)
 - Suchprofile lassen sich nicht in eine Abfrage übersetzen. Wir holen die neuesten Seiten und filtern lokal: übernommen wird nur, was zu einem Keyword eines aktiven Suchprofils passt.
 - **Abbruch:** sobald alle Anzeigen einer Seite älter sind als der Start des letzten erfolgreichen Laufs minus 1 Tag (Puffer für die nicht strenge Sortierung) oder beim Seitenlimit (Standard 10 Seiten, etwa 20 MB). „Nur bekannte `slug`s“ taugt nicht als Abbruch, weil nicht passende Anzeigen nicht gespeichert werden.
-- **Kein Voll-Abgleich:** Anzeigen fallen nach etwa einer Woche aus dem Feed, egal ob die Stelle besetzt ist. Eine Anzeige gilt deshalb 30 Tage nach ihrem ersten Erscheinen als verschwunden (einstellbar).
+- **Kein Voll-Abgleich:** Anzeigen fallen nach etwa einer Woche aus dem Feed, egal ob die Stelle besetzt ist. Eine Anzeige gilt deshalb 30 Tage nach ihrem ersten Erscheinen als verschwunden (einstellbar über `ARBEITNOW_LAUFZEIT_TAGE`, geprüft einmal am Tag ohne Abfrage an Arbeitnow, #232); taucht sie danach wieder auf, beginnt die Laufzeit neu.
 - **Keine Koordinaten**, nur Ortsnamen, also brauchen wir Geocoding, weltweit (siehe „Geocoding“). Anzeigen ohne Ort werden verworfen, außer sie sind remote.
 - Kein Gehaltsfeld, Gehalt steht höchstens im Text (nur zur Anzeige).
 - `description` ist HTML und wird beim Normalisieren in Markdown umgewandelt.
