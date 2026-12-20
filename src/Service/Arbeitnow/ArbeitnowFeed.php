@@ -11,9 +11,10 @@ namespace App\Service\Arbeitnow;
 interface ArbeitnowFeed
 {
     /**
-     * Die Anzeigen einer Seite (ab 1), wie Arbeitnow sie liefert; eine leere Liste nach der letzten Seite.
+     * Die Einträge einer Seite (ab 1), wie Arbeitnow sie liefert, auch solche, die keine Objekte sind (der Lauf zählt
+     * sie als übersprungen); eine leere Liste nach der letzten Seite.
      *
-     * @return list<array<mixed>>
+     * @return list<mixed>
      *
      * @throws ArbeitnowFeedFehler bei Netzfehler, HTTP-Fehlerstatus oder unerwarteter Antwort
      */

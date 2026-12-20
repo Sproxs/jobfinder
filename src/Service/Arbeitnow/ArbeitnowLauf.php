@@ -37,8 +37,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * nächste Lauf blättert wieder bis zum letzten erfolgreichen zurück und liest sie erneut. Remote-Anzeigen kommen ohne
  * Koordinaten genauso durch (Ortsregel) und werden übernommen.
  *
- * Der Lauf zählt: abgerufen (alle gelesenen Anzeigen), neu, aktualisiert, übersprungen (ohne Ort und nicht remote,
- * ohne `slug`, Firma oder Titel, zurückgestellt); der Rest passt zu keinem Keyword (QuellenLauf::getNichtPassend()).
+ * Der Lauf zählt: abgerufen (alle gelesenen Anzeigen), neu, aktualisiert, übersprungen (kein Objekt, ohne Ort und nicht
+ * remote, ohne `slug`, Firma oder Titel, zurückgestellt); der Rest passt zu keinem Keyword (QuellenLauf::getNichtPassend()).
  * Die Zähler stehen nach jeder bearbeiteten Anzeige als Zwischenstand im Lauf und werden nach jeder Zuordnung
  * gespeichert. Bricht eine Ausnahme den Lauf ab, behält abbrechen() diesen Zwischenstand; die Zähler passen dann zu den
  * Anzeigen, die bis dahin gespeichert wurden. Die Anzeige, an der die Ausnahme auftrat, zählt nicht mit.
@@ -113,6 +113,12 @@ final readonly class ArbeitnowLauf
 
             foreach ($seite as $eintrag) {
                 ++$abgerufen;
+                if (!\is_array($eintrag)) {
+                    ++$uebersprungen;
+                    $lauf->zwischenstand($abgerufen, $neu, $aktualisiert, $uebersprungen + $zurueckgestellt);
+                    $this->logger->info('Arbeitnow-Eintrag übersprungen: kein Objekt ({typ})', ['typ' => get_debug_type($eintrag)]);
+                    continue;
+                }
                 try {
                     $anzeige = $this->normalisierung->normalisieren($eintrag);
                 } catch (UnbrauchbareArbeitnowAnzeige $e) {
@@ -182,14 +188,15 @@ final readonly class ArbeitnowLauf
     }
 
     /**
-     * Ob jede Anzeige der Seite vor der Grenze erstellt wurde. Eine ohne lesbares `created_at` gilt als nicht älter.
+     * Ob jede Anzeige der Seite vor der Grenze erstellt wurde. Eine ohne lesbares `created_at` gilt als nicht älter,
+     * ebenso ein Eintrag, der kein Objekt ist.
      *
-     * @param list<array<mixed>> $seite
+     * @param list<mixed> $seite
      */
     private static function alleAelterAls(array $seite, \DateTimeImmutable $grenze): bool
     {
         foreach ($seite as $eintrag) {
-            $erstellt = ArbeitnowNormalisierung::erstelltAm($eintrag);
+            $erstellt = \is_array($eintrag) ? ArbeitnowNormalisierung::erstelltAm($eintrag) : null;
             if (null === $erstellt || $erstellt >= $grenze) {
                 return false;
             }

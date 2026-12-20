@@ -148,7 +148,7 @@ final class ArbeitnowAnzeigeNeuLesenTest extends KernelTestCase
         $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
         $ba = $this->zuordnen(self::getContainer()->get(BaNormalisierung::class)->normalisieren([
             'referenznummer' => 'A-1',
-            'firma' => 'Harvey',
+            'firma' => 'Verdantis',
             'stellenangebotsTitel' => 'Environmental Sustainability Manager, London',
             'stellenlokationen' => [['adresse' => ['ort' => 'München', 'plz' => '81673'], 'breite' => 48.13, 'laenge' => 11.61]],
         ], null));

@@ -123,6 +123,30 @@ final class ArbeitnowLaufTest extends KernelTestCase
     }
 
     /**
+     * Ein Eintrag in `data`, der kein Objekt ist, zählt als abgerufen und übersprungen, statt still wegzufallen; die
+     * Anzeigen dahinter werden übernommen, und der Lauf ist erfolgreich.
+     */
+    public function testEintraegeOhneObjektWerdenAlsUebersprungenGezaehlt(): void
+    {
+        $this->suchprofilAnlegen(['PHP']);
+        $feed = new ArbeitnowFeedAttrappe([[
+            'kein Objekt',
+            42,
+            self::eintrag('berlin', 'PHP Developer', location: 'Berlin'),
+        ]]);
+
+        $this->abrufen($feed);
+
+        $lauf = $this->laeufe()[0];
+        self::assertTrue($lauf->istBeendet());
+        self::assertNull($lauf->getFehler());
+        self::assertSame(3, $lauf->getAbgerufen());
+        self::assertSame(1, $lauf->getNeu());
+        self::assertSame(2, $lauf->getUebersprungen());
+        self::assertSame(['berlin'], array_keys($this->anzeigen()));
+    }
+
+    /**
      * Ein `slug` oder Ort über 255 Zeichen passt nicht in die Datenbank. Die Anzeige wird übersprungen, statt den Lauf
      * beim Speichern abzubrechen; die Anzeigen dahinter werden übernommen, und der Lauf ist erfolgreich.
      */

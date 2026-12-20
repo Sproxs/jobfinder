@@ -43,9 +43,22 @@ final class HttpArbeitnowFeedTest extends TestCase
         $seite = $feed->seite(1);
 
         self::assertCount(13, $seite);
-        self::assertSame('senior-account-executive-enterprise-sales-berlin-munich-195193', $seite[0]['slug'] ?? null);
-        self::assertSame('Berlin; Munich', $seite[0]['location'] ?? null);
-        self::assertSame(1797652518, $seite[0]['created_at'] ?? null);
+        $erste = $seite[0];
+        self::assertIsArray($erste);
+        self::assertSame('senior-account-executive-enterprise-sales-berlin-munich-195193', $erste['slug'] ?? null);
+        self::assertSame('Berlin; Munich', $erste['location'] ?? null);
+        self::assertSame(1797652518, $erste['created_at'] ?? null);
+    }
+
+    /**
+     * Einträge, die keine Objekte sind, gibt der Feed weiter, damit der Lauf sie als übersprungen zählt.
+     */
+    public function testGibtEintraegeOhneObjektWeiter(): void
+    {
+        $antwort = new MockResponse('{"data":["kein Objekt",{"slug":"a"},null]}');
+        $feed = new HttpArbeitnowFeed(new MockHttpClient($antwort), self::USER_AGENT);
+
+        self::assertSame(['kein Objekt', ['slug' => 'a'], null], $feed->seite(1));
     }
 
     public function testLiestDieGespeicherteLeereSeite(): void

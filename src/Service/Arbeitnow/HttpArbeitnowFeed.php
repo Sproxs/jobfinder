@@ -63,6 +63,6 @@ final readonly class HttpArbeitnowFeed implements ArbeitnowFeed
             throw new ArbeitnowFeedFehler(\sprintf('Seite %d: Antwort ohne Liste „data“', $nummer));
         }
 
-        return array_values(array_filter($daten, \is_array(...)));
+        return $daten;
     }
 }

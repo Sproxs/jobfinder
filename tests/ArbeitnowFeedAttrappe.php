@@ -17,7 +17,7 @@ final class ArbeitnowFeedAttrappe implements ArbeitnowFeed
     public array $abgerufen = [];
 
     /**
-     * @param list<list<array<mixed>>|ArbeitnowFeedFehler> $seiten
+     * @param list<list<mixed>|ArbeitnowFeedFehler> $seiten
      */
     public function __construct(private readonly array $seiten)
     {
