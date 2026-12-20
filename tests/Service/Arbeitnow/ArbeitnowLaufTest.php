@@ -123,6 +123,31 @@ final class ArbeitnowLaufTest extends KernelTestCase
     }
 
     /**
+     * Ein `slug` oder Ort über 255 Zeichen passt nicht in die Datenbank. Die Anzeige wird übersprungen, statt den Lauf
+     * beim Speichern abzubrechen; die Anzeigen dahinter werden übernommen, und der Lauf ist erfolgreich.
+     */
+    public function testZuLangeWerteWerdenUebersprungenUndDerLaufGehtWeiter(): void
+    {
+        $this->suchprofilAnlegen(['PHP']);
+        $feed = new ArbeitnowFeedAttrappe([[
+            self::eintrag(str_repeat('s', 256), 'PHP Developer', location: 'Berlin'),
+            self::eintrag('langer-ort', 'PHP Developer', location: 'Berlin; '.str_repeat('o', 256)),
+            self::eintrag('berlin', 'PHP Developer', location: 'Berlin'),
+        ]]);
+
+        $this->abrufen($feed);
+
+        $lauf = $this->laeufe()[0];
+        self::assertTrue($lauf->istBeendet());
+        self::assertNull($lauf->getFehler());
+        self::assertTrue($lauf->istVollstaendig());
+        self::assertSame(3, $lauf->getAbgerufen());
+        self::assertSame(1, $lauf->getNeu());
+        self::assertSame(2, $lauf->getUebersprungen());
+        self::assertSame(['berlin'], array_keys($this->anzeigen()));
+    }
+
+    /**
      * Die gespeicherte echte Seite (13 Anzeigen: deutsche, ausländische, remote, ohne Ort), danach die gespeicherte leere
      * Seite. „Software Engineer“ treffen vier Anzeigen im Titel oder in der Beschreibung, zwei ohne Ort sind nicht
      * remote und werden übersprungen, sieben passen nicht.

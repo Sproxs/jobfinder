@@ -258,6 +258,48 @@ final class ArbeitnowNormalisierungTest extends TestCase
         (new ArbeitnowNormalisierung())->normalisieren(self::eintrag($felder));
     }
 
+    /**
+     * `slug` und jeder Teil von `location` landen in Spalten mit höchstens 255 Zeichen (`Anzeige.externeId`,
+     * `StellenOrt.label`). Ein längerer Wert würde den Lauf beim Speichern abbrechen, also wird die Anzeige verworfen
+     * (im Lauf: übersprungen).
+     *
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function zuLang(): iterable
+    {
+        yield 'slug' => [['slug' => str_repeat('a', 256)], 'slug länger als 255 Zeichen'];
+        yield 'slug mit Umlauten' => [['slug' => str_repeat('ä', 256)], 'slug länger als 255 Zeichen'];
+        yield 'einziger Ort' => [['location' => str_repeat('B', 256)], 'Ort länger als 255 Zeichen'];
+        yield 'ein Ort von mehreren' => [['location' => 'Berlin; '.str_repeat('ö', 256)], 'Ort länger als 255 Zeichen'];
+        yield 'Ort einer Remote-Anzeige' => [['location' => str_repeat('B', 256), 'remote' => true], 'Ort länger als 255 Zeichen'];
+    }
+
+    /**
+     * @param array<string, mixed> $felder
+     */
+    #[DataProvider('zuLang')]
+    public function testZuLangerWertWirdVerworfen(array $felder, string $grund): void
+    {
+        $this->expectException(UnbrauchbareArbeitnowAnzeige::class);
+        $this->expectExceptionMessage($grund);
+
+        (new ArbeitnowNormalisierung())->normalisieren(self::eintrag($felder));
+    }
+
+    /**
+     * Genau 255 Zeichen passen noch, gezählt in Zeichen, nicht in Bytes; Leerraum um den Teil zählt nicht mit.
+     */
+    public function testHoechstens255ZeichenBleiben(): void
+    {
+        $slug = str_repeat('ä', 255);
+        $ort = str_repeat('ö', 255);
+
+        $anzeige = (new ArbeitnowNormalisierung())->normalisieren(self::eintrag(['slug' => $slug, 'location' => 'Berlin;  '.$ort.'  ']));
+
+        self::assertSame($slug, $anzeige->externeId);
+        self::assertEquals([new NormalisierterOrt('Berlin'), new NormalisierterOrt($ort)], $anzeige->orte);
+    }
+
     public function testOhneOderMitKaputtemDatumUnbekannt(): void
     {
         $normalisierung = new ArbeitnowNormalisierung();
