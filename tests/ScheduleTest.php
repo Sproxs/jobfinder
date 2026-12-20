@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use App\Entity\QuellenLaufArt;
 use App\Message\ArbeitnowLaufStarten;
+use App\Message\ArbeitnowLaufzeitPruefen;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
@@ -296,6 +297,27 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(ArbeitnowLaufStarten::class, $messages[0]->envelope);
+    }
+
+    /** Die Laufzeit der Arbeitnow-Anzeigen prüft ein täglicher Task, ohne Arbeitnow abzufragen (Konzept § 4.3, #232). */
+    public function testDieLaufzeitDerArbeitnowAnzeigenWirdTaeglichGeprueft(): void
+    {
+        $pruefen = self::nachricht(ArbeitnowLaufzeitPruefen::class);
+        $trigger = $pruefen->getTrigger();
+
+        self::assertSame('every 1 day', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-20 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(24 * 3600, $zweiter->getTimestamp() - $erster->getTimestamp());
+
+        $kontext = new MessageContext('default', $pruefen->getId(), $trigger, new \DateTimeImmutable());
+        $messages = [...$pruefen->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(ArbeitnowLaufzeitPruefen::class, $messages[0]->envelope);
     }
 
     public function testFehlendeBewertungenWerdenStuendlichNachgeholt(): void

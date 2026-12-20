@@ -79,6 +79,30 @@ class AnzeigeRepository extends ServiceEntityRepository
     }
 
     /**
+     * Aktive Anzeigen der Quelle, die schon vor $vor aktiv waren (`Anzeige::getAktivSeit()`: erstes Abrufen oder
+     * letztes Wiederauftauchen). Kandidaten für das Ende der Laufzeit von Arbeitnow-Anzeigen (Konzept § 4.3).
+     *
+     * @return list<Anzeige>
+     */
+    public function aktiveAktivSeitVor(string $quelle, \DateTimeImmutable $vor): array
+    {
+        /** @var list<Anzeige> $anzeigen */
+        $anzeigen = $this->createQueryBuilder('a')
+            ->addSelect('s')
+            ->join('a.stelle', 's')
+            ->where('a.quelle = :quelle')
+            ->andWhere('a.verschwundenSeit IS NULL')
+            ->andWhere('COALESCE(a.wiederAktivSeit, a.abgerufenAm) < :vor')
+            ->setParameter('quelle', $quelle)
+            ->setParameter('vor', $vor, Types::DATETIME_IMMUTABLE)
+            ->orderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $anzeigen;
+    }
+
+    /**
      * Aktive Anzeigen der Quelle, die zu keiner der laufenden Abfragen gehören (auch die ganz ohne Eintrag in
      * AbfrageAnzeige) und seit $seit von keinem Lauf mehr gesehen wurden. Kandidaten für den Abschluss des
      * Voll-Abgleichs: Ihre Abfragen laufen alle nicht mehr (Konzept § 4.3).

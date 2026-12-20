@@ -124,7 +124,7 @@ Der Jobfinder ist eine **offene Beta** ([ADR 0007](adr/0007-offene-beta.md)): Je
 - **Welche Anzeigen:** Übernommen wird nur, was zu einem Keyword eines aktiven Suchprofils passt, nach der Keyword-Regel aus § 4.5 (Titel oder Beschreibung, auch mitten im Wort, ohne Groß/klein, Mehrwort als Phrase). Geprüft wird die Beschreibung nach dem Umwandeln in Markdown (siehe „Felder“), also derselbe Text, der gespeichert und später gesichtet wird, nicht das HTML. Suchprofile von Konten in der Löschfrist und von wartenden Konten zählen nicht. Ausschluss-Keywords und die übrigen Kriterien wirken erst beim Sichten. Neue Keywords sehen ältere Anzeigen nicht, wie bei der BA.
 - **Anzeigen ohne Ort:** Eine Anzeige ohne `location` verwirft der Adapter, außer sie ist remote (`remote: true`); der `QuellenLauf` zählt sie als übersprungen ([ADR 0003](adr/0003-ortskriterium-unbekannt-nur-im-umkreis.md)).
 - **Orte im Ausland:** Anzeigen im Ausland werden gespeichert. Ihre Orte werden **weltweit** geocodiert (Nominatim ohne `countrycodes=de`), mit eigenem Eintrag im Ortscache, damit derselbe Ortsname nicht mit dem Ergebnis der Suche in Deutschland vermischt wird. Die Entfernung filtert sie dann beim Sichten aus; eine Remote-Stelle im Ausland kommt bei „remote“ durch (§ 4.5). Die weltweite Ortssuche gilt **nur für Arbeitnow**; manuelle Anzeigen, der Wohnort und später die Alert-Mails suchen weiter nur in Deutschland.
-- **Verschwunden:** Eine Arbeitnow-Anzeige gilt **30 Tage nach ihrem ersten Erscheinen im Feed** als verschwunden (einstellbar), unabhängig davon, ob sie noch im Feed steht. Das prüft ein täglicher Job im Scheduler ohne eigene Abfrage an Arbeitnow. Einen Voll-Abgleich gibt es nicht, weil Anzeigen nach etwa einer Woche aus dem Feed fallen, egal ob die Stelle besetzt ist.
+- **Verschwunden:** Eine Arbeitnow-Anzeige gilt **30 Tage nach ihrem ersten Erscheinen im Feed** als verschwunden (einstellbar), unabhängig davon, ob sie noch im Feed steht. Das prüft ein täglicher Job im Scheduler ohne eigene Abfrage an Arbeitnow. Einen Voll-Abgleich gibt es nicht, weil Anzeigen nach etwa einer Woche aus dem Feed fallen, egal ob die Stelle besetzt ist. Taucht eine verschwundene Anzeige wieder im Feed auf, ist sie wieder aktiv (Zuordnung, § 4.4 Punkt 1 und 4), und ihre Laufzeit beginnt neu. **Umgesetzt mit #232:** `ArbeitnowLaufzeit`, einmal am Tag vom Scheduler angestoßen (`ArbeitnowLaufzeitPruefen`, im Takt der übrigen täglichen Aufgaben ab Start des Schedulers); Laufzeit `ARBEITNOW_LAUFZEIT_TAGE` (Standard 30). Gezählt wird ab dem ersten Abrufen der Anzeige (`abgerufen_am`) oder, wenn sie verschwunden war und wieder aufgetaucht ist, ab dem letzten Wiederauftauchen (`wieder_aktiv_seit`, § 5); erneutes Sehen einer aktiven Anzeige verlängert die Laufzeit nicht. Hat die Stelle danach keine aktive Anzeige mehr, ist sie nicht mehr ausgeschrieben (§ 4.4 Punkt 4). Die Zahl der verschwundenen Anzeigen steht im Log des Workers („Arbeitnow-Laufzeit geprüft: … Anzeigen verschwunden“), nicht in einem `QuellenLauf`.
 - **Felder:** `remote: true` → Arbeitsmodell „remote“, sonst unbekannt. Die Beschreibung kommt als HTML und wird beim Normalisieren in Markdown umgewandelt. Gespeichert, gesichtet und angezeigt wird dieses Markdown; das HTML bleibt nur in `rohdaten` der Anzeige (Ausnahme in § 4.7, Detailansicht). Gehalt nur aus dem Text, also nur zur Anzeige, nie zum Filtern. Branche und Vermittler-Flags gibt es nicht (unbekannt, Vermittler nur über Textmuster).
 
 **Job-Alert-Mails (IMAP)**
@@ -443,7 +443,7 @@ StellenOrt       (id, stelle_id, anzeige_id, label, plz, lat, lon)
 
 Anzeige          (id, stelle_id, quelle, externe_id, url, rohdaten JSON,
                   veroeffentlicht_am, abgerufen_am,
-                  zuletzt_gesehen, verschwunden_seit, getrennt, hinzugefuegt_von_id,
+                  zuletzt_gesehen, verschwunden_seit, wieder_aktiv_seit, getrennt, hinzugefuegt_von_id,
                   firma, titel, beschreibung)
                                               -- UNIQUE(quelle, externe_id); hinzugefuegt_von_id:
                                               -- Jobsuchender, nur bei Quelle „manuell“, sonst null;
@@ -454,6 +454,10 @@ Anzeige          (id, stelle_id, quelle, externe_id, url, rohdaten JSON,
                                               -- firma, titel, beschreibung: nur bei Quelle „manuell“,
                                               -- die Angaben der Anzeige, die nur für ihren Ersteller
                                               -- gelten (§ 4.4, #140); sonst null;
+                                              -- wieder_aktiv_seit: wann die Anzeige zuletzt nach dem
+                                              -- Verschwinden wieder aufgetaucht ist, null = nie; ab
+                                              -- dann (sonst ab abgerufen_am) zählt die Laufzeit von
+                                              -- Arbeitnow-Anzeigen (§ 4.3, #232);
                                               -- getrennt: ein Admin hat die Anzeige von ihrer früheren
                                               -- Stelle abgetrennt (§ 4.4 Punkt 3, PO 18.12.2026). Nur
                                               -- Kennzeichen, keine Trennregel: die Zuordnung beachtet

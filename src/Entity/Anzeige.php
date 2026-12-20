@@ -67,6 +67,13 @@ class Anzeige
     private ?\DateTimeImmutable $verschwundenSeit = null;
 
     /**
+     * Wann die Anzeige zuletzt nach dem Verschwinden wieder aufgetaucht ist; null = nie verschwunden und wieder
+     * aufgetaucht. Davon hängt die Laufzeit von Arbeitnow-Anzeigen ab (Konzept § 4.3 „Verschwunden“, #232).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $wiederAktivSeit = null;
+
+    /**
      * „Hinzugefügt von“: der Jobsuchende, dem die manuelle Anzeige gehört; bei allen anderen Quellen null. Wird mit
      * seinem Konto gelöscht. Eine manuelle Anzeige ohne ihn (Altdaten ohne Admin-Konto) sieht niemand.
      */
@@ -262,10 +269,23 @@ class Anzeige
     }
 
     /**
-     * Die Quelle hat die Anzeige wieder geliefert: zuletzt gesehen setzen, sie ist wieder aktiv.
+     * Seit wann die Anzeige ohne Unterbrechung aktiv ist: seit dem ersten Abrufen oder, wenn sie verschwunden war und
+     * wieder aufgetaucht ist, seit dem letzten Wiederauftauchen. Bei Arbeitnow beginnt hier die Laufzeit (§ 4.3).
+     */
+    public function getAktivSeit(): \DateTimeImmutable
+    {
+        return $this->wiederAktivSeit ?? $this->abgerufenAm;
+    }
+
+    /**
+     * Die Quelle hat die Anzeige wieder geliefert: zuletzt gesehen setzen, sie ist wieder aktiv. War sie verschwunden,
+     * ist sie ab jetzt wieder aktiv (`wiederAktivSeit`).
      */
     public function gesehen(\DateTimeImmutable $am): void
     {
+        if (null !== $this->verschwundenSeit) {
+            $this->wiederAktivSeit = $am;
+        }
         $this->zuletztGesehen = $am;
         $this->verschwundenSeit = null;
     }

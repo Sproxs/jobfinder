@@ -6,6 +6,7 @@ namespace App;
 
 use App\Entity\QuellenLaufArt;
 use App\Message\ArbeitnowLaufStarten;
+use App\Message\ArbeitnowLaufzeitPruefen;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
@@ -58,6 +59,9 @@ final readonly class Schedule implements ScheduleProviderInterface
      * (:30), zum Voll-Abgleich und zum Backup.
      */
     public const string ARBEITNOW_LAUF_TAKTBEGINN = '2026-01-01 07:15';
+
+    /** Die Laufzeit der Arbeitnow-Anzeigen prüft der Scheduler einmal am Tag (Konzept § 4.3, #232) */
+    public const string ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL = '1 day';
 
     /** Standard für BA_VOLL_ABGLEICH_ZEITPLAN: wöchentlich (Konzept § 4.3), einen Tag vor dem Backup */
     public const string BA_VOLL_ABGLEICH_ZEITPLAN = 'saturday 03:00';
@@ -116,6 +120,7 @@ final readonly class Schedule implements ScheduleProviderInterface
                 new PeriodicalTrigger(self::ARBEITNOW_LAUF_INTERVALL, new \DateTimeImmutable(self::ARBEITNOW_LAUF_TAKTBEGINN)),
                 new RedispatchMessage(new ArbeitnowLaufStarten(), self::WORKER),
             ))
+            ->add(RecurringMessage::every(self::ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL, new RedispatchMessage(new ArbeitnowLaufzeitPruefen(), self::WORKER)))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
             ->add(RecurringMessage::every(self::UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new UnbestaetigteKontenLoeschen(), self::WORKER)))
