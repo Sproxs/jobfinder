@@ -1,0 +1,59 @@
+{
+  "__CLASS__": "Adzuna::API::Response::JobSearchResults",
+  "count": 137,
+  "mean": 61234.56,
+  "results": [
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "5012345678",
+      "adref": "eyJhbGciOiJIUzI1NiJ9.eyJzIjoiZXhhbXBsZSJ9.abc",
+      "title": "<strong>PHP</strong> Entwickler (m/w/d)",
+      "description": "Wir suchen eine*n <strong>PHP</strong>-Entwickler*in für unser Team in München. Du arbeitest mit Symfony und PostgreSQL …",
+      "company": {"__CLASS__": "Adzuna::API::Response::Company", "display_name": "Muster Software GmbH"},
+      "location": {"__CLASS__": "Adzuna::API::Response::Location", "display_name": "München, Bayern", "area": ["Deutschland", "Bayern", "Oberbayern", "München"]},
+      "latitude": 48.1371,
+      "longitude": 11.5754,
+      "created": "2026-12-12T08:15:00Z",
+      "redirect_url": "https://www.adzuna.de/land/ad/5012345678?se=example&v=example",
+      "salary_min": 55000,
+      "salary_max": 65000,
+      "salary_is_predicted": "0",
+      "contract_type": "permanent",
+      "contract_time": "full_time",
+      "category": {"__CLASS__": "Adzuna::API::Response::Category", "label": "IT-Stellen", "tag": "it-jobs"}
+    },
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "5023456789",
+      "adref": "eyJhbGciOiJIUzI1NiJ9.eyJzIjoiZXhhbXBsZTIifQ.def",
+      "title": "Senior Backend Developer <strong>PHP</strong> / Laravel",
+      "description": "Für unseren Kunden in Garching suchen wir einen erfahrenen Backend Developer mit <strong>PHP</strong> und Laravel …",
+      "company": {"__CLASS__": "Adzuna::API::Response::Company", "display_name": "Beispiel Personal AG"},
+      "location": {"__CLASS__": "Adzuna::API::Response::Location", "display_name": "Garching bei München, Landkreis München", "area": ["Deutschland", "Bayern", "Oberbayern", "Landkreis München", "Garching bei München"]},
+      "latitude": 48.2496,
+      "longitude": 11.6513,
+      "created": "2026-12-15T13:40:00Z",
+      "redirect_url": "https://www.adzuna.de/land/ad/5023456789?se=example&v=example",
+      "salary_min": 58312.4,
+      "salary_max": 58312.4,
+      "salary_is_predicted": "1",
+      "contract_time": "full_time",
+      "category": {"__CLASS__": "Adzuna::API::Response::Category", "label": "IT-Stellen", "tag": "it-jobs"}
+    },
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "5034567890",
+      "adref": "eyJhbGciOiJIUzI1NiJ9.eyJzIjoiZXhhbXBsZTMifQ.ghi",
+      "title": "Webentwickler <strong>PHP</strong> &amp; JavaScript",
+      "description": "Agentur sucht Verstärkung im Bereich <strong>PHP</strong> und JavaScript …",
+      "company": {"__CLASS__": "Adzuna::API::Response::Company", "display_name": "Agentur Beispiel"},
+      "location": {"__CLASS__": "Adzuna::API::Response::Location", "display_name": "Freising, Landkreis Freising", "area": ["Deutschland", "Bayern", "Oberbayern", "Landkreis Freising", "Freising"]},
+      "latitude": 48.4029,
+      "longitude": 11.7488,
+      "created": "2026-12-17T09:05:00Z",
+      "redirect_url": "https://www.adzuna.de/land/ad/5034567890?se=example&v=example",
+      "salary_is_predicted": "0",
+      "category": {"__CLASS__": "Adzuna::API::Response::Category", "label": "IT-Stellen", "tag": "it-jobs"}
+    }
+  ]
+}
