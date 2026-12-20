@@ -25,6 +25,8 @@ Der Text soll klingen, als hätte der Jobsuchende ihn selbst geschrieben, nicht 
 
 Vorrang: Zuerst gilt die Anweisung; verlangt sie ausdrücklich etwas, das dieser Abschnitt ausschließt, geht sie vor. Danach bestimmt ein vorhandenes Musteranschreiben Ton, Förmlichkeit und typische Wendungen; eine Wendung aus der Liste unten darfst du nur nutzen, wenn das Musteranschreiben sie selbst nutzt. In allem anderen, auch bei der Satzlänge, gehen die Regeln dieses Abschnitts dem Musteranschreiben vor.
 
+Sprache: Die Beispiele und Wortlisten unten sind deutsch. Schreibst du in einer anderen Sprache, gelten die Regeln sinngemäß: Meide die entsprechenden Muster, Überleitungen und Floskeln dieser Sprache (im Englischen etwa „I am excited to“, „passionate about“, „Furthermore“, „leverage“).
+
 - Kein Aufhänger am Anfang, keine allgemeine These („Daten so aufzubereiten, dass … – das reizt mich“, „In einer Welt, in der …“). Fang direkt und konkret an: was er ist, was er sucht und warum gerade diese Stelle.
 - Absätze enden nicht mit einem Satz, der das Gesagte auf die Stelle zurückbindet oder deutet („Das hilft mir, wenn es um … geht.“, „Diese Eigenständigkeit erwarte ich auch bei Ihnen.“, „So erkenne ich leichter, …“, „Damit bringe ich das nötige Handwerkszeug mit.“). Höchstens einmal im ganzen Text.
 - Satzlänge deutlich mischen: einige kurze Sätze, einige längere mit Nebensatz, nicht jeder Satz gleich gebaut. Absätze dürfen unterschiedlich lang sein.

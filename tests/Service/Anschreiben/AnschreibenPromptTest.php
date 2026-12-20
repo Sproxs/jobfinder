@@ -60,6 +60,12 @@ final class AnschreibenPromptTest extends TestCase
         self::assertStringNotContainsString('Satzlänge, Förmlichkeit', $text, 'kein Widerspruch: die Satzlänge kommt nicht aus dem Musteranschreiben');
     }
 
+    #[DataProvider('namen')]
+    public function testKlangGiltSinngemaessAuchInAndererSprache(string $name): void
+    {
+        self::assertMatchesRegularExpression('/^Sprache:[^\n]*anderen Sprache, gelten die Regeln sinngemäß/mu', $this->prompt($name)->text);
+    }
+
     public function testUeberarbeitenPrueftDenGanzenTextNurAufAnweisungUndDieAnweisungGehtVor(): void
     {
         $text = $this->prompt('anschreiben-ueberarbeiten')->text;
