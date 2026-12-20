@@ -54,17 +54,20 @@ final class ArbeitnowLaufCommand extends Command
 
         $auftrag = $this->arbeitnowLauf->starten();
         $gesichtet = new Sichtenbilanz();
+        $ausnahme = null;
         try {
             $sichten = $this->arbeitnowLauf->abrufen($auftrag);
             if (null !== $sichten) {
                 $gesichtet->addieren($this->sichten->stellenSichten($sichten->stellenIds));
             }
         } catch (\Throwable $e) {
+            $ausnahme = $e;
             if (!$this->entityManager->isOpen()) {
                 $io->error('Die Datenbankverbindung ist nach einem Fehler geschlossen: '.$e->getMessage());
 
                 return Command::FAILURE;
             }
+            // Tut nichts, wenn der Lauf schon beendet war (etwa wenn erst das Sichten scheitert).
             $this->arbeitnowLauf->abbrechen($auftrag->quellenLaufId, $e->getMessage());
         }
 
@@ -91,6 +94,12 @@ final class ArbeitnowLaufCommand extends Command
 
         if (null !== $lauf->getFehler()) {
             $io->error('Arbeitnow-Lauf mit Fehler: '.$lauf->getFehler());
+
+            return Command::FAILURE;
+        }
+        if (null !== $ausnahme) {
+            // Der Lauf selbst ist fehlerfrei beendet, gescheitert ist das Sichten danach.
+            $io->error('Sichten nach dem Arbeitnow-Lauf gescheitert: '.$ausnahme->getMessage());
 
             return Command::FAILURE;
         }

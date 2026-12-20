@@ -20,6 +20,7 @@ use App\Repository\SuchprofilRepository;
 use App\Service\Arbeitnow\ArbeitnowFeedFehler;
 use App\Service\Arbeitnow\ArbeitnowLauf;
 use App\Service\Arbeitnow\ArbeitnowNormalisierung;
+use App\Service\Geocoding\Geocoder;
 use App\Service\Geocoding\Geocodierung;
 use App\Service\Sichtung\Sichten;
 use App\Service\Suchprofil\SuchprofilAngaben;
@@ -318,6 +319,62 @@ final class ArbeitnowLaufTest extends KernelTestCase
     }
 
     /**
+     * Eine Ausnahme mitten im Lauf (hier aus dem Geocoder, stellvertretend für Zuordnung oder Datenbank): Die schon
+     * zugeordneten Anzeigen bleiben gespeichert, und die Zähler des abgebrochenen Laufs passen dazu. abbrechen() im
+     * Befehl sieht den Zwischenstand im Speicher, also auch die nicht passende Anzeige.
+     */
+    public function testEineAusnahmeMittenImLaufHinterlaesstZaehlerPassendZumDatenbestand(): void
+    {
+        $this->suchprofilAnlegen(['PHP']);
+        $lauf = $this->lauf($this->feedMitAusnahme(), geocoder: $this->geocoderMitAusnahme());
+        $auftrag = $lauf->starten();
+
+        try {
+            $lauf->abrufen($auftrag);
+            self::fail('Die Ausnahme aus dem Geocoder hätte durchschlagen müssen.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Geocoder kaputt', $e->getMessage());
+        }
+        $lauf->abbrechen($auftrag->quellenLaufId, 'Geocoder kaputt');
+
+        $beendet = $this->laeufe()[0];
+        self::assertSame('Abgebrochen: Geocoder kaputt', $beendet->getFehler());
+        self::assertSame(['a'], array_keys($this->anzeigen()));
+        self::assertSame(2, $beendet->getAbgerufen());
+        self::assertSame(1, $beendet->getNeu());
+        self::assertSame(0, $beendet->getAktualisiert());
+        self::assertSame(0, $beendet->getUebersprungen());
+        self::assertSame(1, $beendet->getNichtPassend());
+    }
+
+    /**
+     * Wie oben, aber im Worker nach einem Datenbankfehler: QuellenLaufAbbrechen liest den Lauf neu aus der Datenbank.
+     * Dort steht der Zwischenstand der letzten Zuordnung, passend zu den gespeicherten Anzeigen.
+     */
+    public function testNachEinerAusnahmeStehtDerZwischenstandInDerDatenbank(): void
+    {
+        $this->suchprofilAnlegen(['PHP']);
+        $lauf = $this->lauf($this->feedMitAusnahme(), geocoder: $this->geocoderMitAusnahme());
+        $auftrag = $lauf->starten();
+
+        try {
+            $lauf->abrufen($auftrag);
+            self::fail('Die Ausnahme aus dem Geocoder hätte durchschlagen müssen.');
+        } catch (\RuntimeException) {
+        }
+        $this->em()->clear();
+        $lauf->abbrechen($auftrag->quellenLaufId, 'Datenbank weg');
+
+        $beendet = $this->laeufe()[0];
+        self::assertSame('Abgebrochen: Datenbank weg', $beendet->getFehler());
+        self::assertSame(['a'], array_keys($this->anzeigen()));
+        self::assertSame(1, $beendet->getAbgerufen());
+        self::assertSame(1, $beendet->getNeu());
+        self::assertSame(0, $beendet->getAktualisiert());
+        self::assertSame(0, $beendet->getUebersprungen());
+    }
+
+    /**
      * Scheitert das Geocoding technisch (Drossel, Timeout, Nominatim nicht erreichbar), stünde ein Ort im Ausland ohne
      * Koordinaten da und gälte als im Umkreis (ADR 0003). Eine solche Anzeige wird deshalb zurückgestellt: Der Lauf
      * übernimmt sie nicht, zählt sie als übersprungen und endet mit Fehler, sodass der nächste Lauf wieder bis zum
@@ -425,14 +482,14 @@ final class ArbeitnowLaufTest extends KernelTestCase
         self::assertGreaterThan(900, $london->getEntfernungKm());
     }
 
-    private function lauf(ArbeitnowFeedAttrappe $feed, int $seitenlimit = 10): ArbeitnowLauf
+    private function lauf(ArbeitnowFeedAttrappe $feed, int $seitenlimit = 10, ?Geocoder $geocoder = null): ArbeitnowLauf
     {
         $container = self::getContainer();
 
         return new ArbeitnowLauf(
             $feed,
             new ArbeitnowNormalisierung(),
-            $this->geocoder,
+            $geocoder ?? $this->geocoder,
             $container->get(Zuordnung::class),
             $container->get(SuchprofilRepository::class),
             $container->get(QuellenLaufRepository::class),
@@ -440,6 +497,34 @@ final class ArbeitnowLaufTest extends KernelTestCase
             $container->get(ClockInterface::class),
             $seitenlimit,
         );
+    }
+
+    private function feedMitAusnahme(): ArbeitnowFeedAttrappe
+    {
+        return new ArbeitnowFeedAttrappe([[
+            self::eintrag('a', 'PHP A', location: 'Berlin'),
+            self::eintrag('x', 'Java X', location: 'Berlin'),
+            self::eintrag('b', 'PHP B', location: 'Kaputtstadt'),
+            self::eintrag('c', 'PHP C', location: 'Berlin'),
+        ]]);
+    }
+
+    private function geocoderMitAusnahme(): Geocoder
+    {
+        return new class($this->geocoder) implements Geocoder {
+            public function __construct(private readonly Geocoder $sonst)
+            {
+            }
+
+            public function geocode(string $anfrage, bool $weltweit = false): Geocodierung
+            {
+                if ('Kaputtstadt' === $anfrage) {
+                    throw new \RuntimeException('Geocoder kaputt');
+                }
+
+                return $this->sonst->geocode($anfrage, $weltweit);
+            }
+        };
     }
 
     private function abrufen(ArbeitnowFeedAttrappe $feed, int $seitenlimit = 10): ?StellenSichten

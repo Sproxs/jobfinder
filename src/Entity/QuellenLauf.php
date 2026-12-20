@@ -101,6 +101,29 @@ class QuellenLauf
         $this->fehler = $fehler;
     }
 
+    /**
+     * Schreibt die Zähler eines noch offenen Laufs fort, damit sie bei einem Abbruch mitten im Lauf zu den schon
+     * gespeicherten Anzeigen passen (siehe abbrechen()).
+     */
+    public function zwischenstand(int $abgerufen, int $neu, int $aktualisiert, int $uebersprungen): void
+    {
+        if ($this->istBeendet()) {
+            throw new \LogicException('Ein beendeter Quellenlauf hat keinen Zwischenstand.');
+        }
+        $this->abgerufen = $abgerufen;
+        $this->neu = $neu;
+        $this->aktualisiert = $aktualisiert;
+        $this->uebersprungen = $uebersprungen;
+    }
+
+    /**
+     * Schließt den Lauf mit Fehler ab und behält alle bisherigen Zähler (den letzten Zwischenstand).
+     */
+    public function abbrechen(\DateTimeImmutable $beendet, string $fehler): void
+    {
+        $this->beenden($beendet, $this->abgerufen, $this->neu, $this->aktualisiert, false, $fehler, $this->verschwunden, $this->teilabfragen, $this->uebersprungen);
+    }
+
     public function getId(): ?int
     {
         return $this->id;

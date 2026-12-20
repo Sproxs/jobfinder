@@ -39,6 +39,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * Der Lauf zählt: abgerufen (alle gelesenen Anzeigen), neu, aktualisiert, übersprungen (ohne Ort und nicht remote,
  * ohne `slug`, Firma oder Titel, zurückgestellt); der Rest passt zu keinem Keyword (QuellenLauf::getNichtPassend()).
+ * Die Zähler stehen nach jeder bearbeiteten Anzeige als Zwischenstand im Lauf und werden nach jeder Zuordnung
+ * gespeichert. Bricht eine Ausnahme den Lauf ab, behält abbrechen() diesen Zwischenstand; die Zähler passen dann zu den
+ * Anzeigen, die bis dahin gespeichert wurden. Die Anzeige, an der die Ausnahme auftrat, zählt nicht mit.
  */
 final readonly class ArbeitnowLauf
 {
@@ -114,16 +117,19 @@ final readonly class ArbeitnowLauf
                     $anzeige = $this->normalisierung->normalisieren($eintrag);
                 } catch (UnbrauchbareArbeitnowAnzeige $e) {
                     ++$uebersprungen;
+                    $lauf->zwischenstand($abgerufen, $neu, $aktualisiert, $uebersprungen + $zurueckgestellt);
                     $this->logger->info('Arbeitnow-Anzeige übersprungen: {grund}', ['grund' => $e->getMessage()]);
                     continue;
                 }
                 if (!$auswahl->passt($anzeige)) {
+                    $lauf->zwischenstand($abgerufen, $neu, $aktualisiert, $uebersprungen + $zurueckgestellt);
                     continue;
                 }
 
                 $geocodiert = ArbeitnowOrte::geocodiert($this->geocoder, $anzeige);
                 if (null === $geocodiert) {
                     ++$zurueckgestellt;
+                    $lauf->zwischenstand($abgerufen, $neu, $aktualisiert, $uebersprungen + $zurueckgestellt);
                     $this->logger->warning('Arbeitnow-Anzeige zurückgestellt, Geocoding technisch gescheitert: {slug}', ['slug' => $anzeige->externeId]);
                     continue;
                 }
@@ -137,6 +143,10 @@ final readonly class ArbeitnowLauf
                 } else {
                     ++$aktualisiert;
                 }
+                // Die Zuordnung hat die Anzeige schon gespeichert; der Zwischenstand folgt sofort, damit ein Abbruch
+                // danach (Ausnahme, Absturz des Workers) Zähler hinterlässt, die zu den gespeicherten Anzeigen passen.
+                $lauf->zwischenstand($abgerufen, $neu, $aktualisiert, $uebersprungen + $zurueckgestellt);
+                $this->entityManager->flush();
             }
 
             if (null !== $grenze && self::alleAelterAls($seite, $grenze)) {
@@ -157,8 +167,9 @@ final readonly class ArbeitnowLauf
     }
 
     /**
-     * Schließt einen noch offenen Lauf mit Fehler ab, wenn das Abrufen außerhalb des Workers gescheitert ist (im Worker
-     * übernimmt das QuellenLaufAbbrechen).
+     * Schließt einen noch offenen Lauf mit Fehler ab, wenn das Abrufen mit einer Ausnahme gescheitert ist: im Befehl
+     * (`--sofort`) direkt, im Worker über QuellenLaufAbbrechen. Die Zähler bleiben auf dem letzten Zwischenstand, passen
+     * also zu den Anzeigen, die bis dahin übernommen und gespeichert wurden.
      */
     public function abbrechen(int $quellenLaufId, string $fehler): void
     {
@@ -166,7 +177,7 @@ final readonly class ArbeitnowLauf
         if (!$lauf instanceof QuellenLauf || $lauf->istBeendet()) {
             return;
         }
-        $lauf->beenden($this->uhr->now(), 0, 0, 0, false, 'Abgebrochen: '.$fehler);
+        $lauf->abbrechen($this->uhr->now(), 'Abgebrochen: '.$fehler);
         $this->entityManager->flush();
     }
 

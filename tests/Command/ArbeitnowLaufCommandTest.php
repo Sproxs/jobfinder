@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Command;
 
+use App\Entity\Jobsuchender;
 use App\Entity\Suchprofil;
 use App\Message\ArbeitnowLaufStarten;
 use App\Repository\QuellenLaufRepository;
@@ -76,9 +77,32 @@ final class ArbeitnowLaufCommandTest extends KernelTestCase
         self::assertStringContainsString('Seite 1: HTTP 503', $befehl->getDisplay());
     }
 
-    private function befehl(ArbeitnowFeedAttrappe $feed): CommandTester
+    public function testSofortMeldetEinScheiterndesSichtenAlsFehler(): void
     {
+        $this->suchprofilAnlegen(['PHP']);
         $kernel = self::bootKernel();
+        self::getContainer()->set(SichtungRepository::class, new class(self::getContainer()->get('doctrine')) extends SichtungRepository {
+            public function vonJobsuchendemZuStellen(Jobsuchender $jobsuchender, array $stellenIds): array
+            {
+                throw new \RuntimeException('Sichten kaputt');
+            }
+        });
+        $befehl = $this->befehl(new ArbeitnowFeedAttrappe([[self::eintrag('php', 'PHP Developer', 'München')]]), $kernel);
+
+        self::assertSame(Command::FAILURE, $befehl->execute(['--sofort' => true]));
+
+        $ausgabe = $befehl->getDisplay();
+        self::assertStringContainsString('Sichten nach dem Arbeitnow-Lauf gescheitert: Sichten kaputt', $ausgabe);
+        self::assertStringNotContainsString('Arbeitnow-Lauf abgeschlossen', $ausgabe);
+        $laeufe = self::getContainer()->get(QuellenLaufRepository::class)->findAll();
+        self::assertCount(1, $laeufe);
+        self::assertTrue($laeufe[0]->istBeendet());
+        self::assertSame(1, $laeufe[0]->getNeu());
+    }
+
+    private function befehl(ArbeitnowFeedAttrappe $feed, ?\Symfony\Component\HttpKernel\KernelInterface $kernel = null): CommandTester
+    {
+        $kernel ??= self::bootKernel();
         self::getContainer()->set(ArbeitnowFeed::class, $feed);
         self::getContainer()->set(Geocoder::class, new GeocoderAttrappe(nachOrt: ['München' => Geocodierung::gefunden(48.137, 11.575)]));
 
