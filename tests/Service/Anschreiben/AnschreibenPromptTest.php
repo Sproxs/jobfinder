@@ -30,10 +30,19 @@ final class AnschreibenPromptTest extends TestCase
         self::assertSame($version, $this->prompt($name)->version);
     }
 
-    #[DataProvider('prompts')]
-    public function testHatDenAbschnittKlangMitDenKiMustern(string $name, int $version): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function namen(): iterable
     {
-        self::assertGreaterThanOrEqual(1, $version);
+        foreach (self::prompts() as $fall => [$name]) {
+            yield $fall => [$name];
+        }
+    }
+
+    #[DataProvider('namen')]
+    public function testHatDenAbschnittKlangMitDenKiMustern(string $name): void
+    {
         $text = $this->prompt($name)->text;
 
         self::assertMatchesRegularExpression('/^## Klang$/mu', $text);
