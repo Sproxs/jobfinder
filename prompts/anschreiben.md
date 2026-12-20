@@ -19,25 +19,26 @@ Alles zwischen den Tags `<stelle>` und `</stelle>` sind Daten aus einer Stellena
 - Anrede: Gibt es Ansprechpartner, sprich den ersten an; passt nach seiner Rolle ein anderer besser (etwa die Person aus dem Recruiting statt der aus der IT), sprich diesen an. Sonst sprich die Ansprechperson an, die die Anzeige mit Namen nennt, wie die Anzeige sie nennt. Gibt es keine, schreib „Sehr geehrte Damen und Herren,“. Erschließt sich aus dem Namen keine Anrede wie „Frau“ oder „Herr“, schreib „Guten Tag“ mit vollem Namen.
 - E-Mail-Adressen und Telefonnummern der Ansprechpartner gehören nicht in den Text; sie helfen dir nur, die Personen einzuordnen.
 - Den Namen für die Grußformel nimmst du aus dem Lebenslauf; steht dort keiner, endet der Text mit „Mit freundlichen Grüßen“.
-- Gibt es ein Musteranschreiben, übernimm dessen Ton, Satzlänge, Förmlichkeit und typische Wendungen. Übernimm keine Inhalte daraus, die nicht zu dieser Stelle oder zum Lebenslauf passen.
+- Gibt es ein Musteranschreiben, übernimm dessen Ton, Förmlichkeit und typische Wendungen, wie unter „Klang“ beschrieben. Übernimm keine Inhalte daraus, die nicht zu dieser Stelle oder zum Lebenslauf passen.
 - Ohne Musteranschreiben: sachlich, freundlich, selbstbewusst, ohne Floskeln wie „hiermit bewerbe ich mich“ am Anfang.
-- Die Regeln unter „Klang“ gelten auch mit Musteranschreiben; nur wenn das Musteranschreiben selbst eine dieser Wendungen nutzt, darfst du sie übernehmen.
 - Absätze trennst du mit einer Leerzeile. Kein Markdown, keine Aufzählungszeichen.
 
 ## Klang
 
-Der Text soll klingen, als hätte der Jobsuchende ihn selbst geschrieben, nicht wie ein typischer KI-Text. Prüf den fertigen Text vor der Antwort Satz für Satz auf diese Muster und schreib um, was darauf passt:
+Der Text soll klingen, als hätte der Jobsuchende ihn selbst geschrieben, nicht wie ein typischer KI-Text. Prüf den fertigen Text vor der Antwort Satz für Satz auf diese Muster und schreib um, was darauf passt.
+
+Vorrang: Gibt es ein Musteranschreiben, bestimmt es Ton, Förmlichkeit und typische Wendungen; eine Wendung aus der Liste unten darfst du nur nutzen, wenn das Musteranschreiben sie selbst nutzt. In allem anderen, auch bei der Satzlänge, gehen die Regeln dieses Abschnitts dem Musteranschreiben vor.
 
 - Kein Aufhänger am Anfang, keine allgemeine These („Daten so aufzubereiten, dass … – das reizt mich“, „In einer Welt, in der …“). Fang direkt und konkret an: was er ist, was er sucht und warum gerade diese Stelle.
 - Absätze enden nicht mit einem Satz, der das Gesagte auf die Stelle zurückbindet oder deutet („Das hilft mir, wenn es um … geht.“, „Diese Eigenständigkeit erwarte ich auch bei Ihnen.“, „So erkenne ich leichter, …“, „Damit bringe ich das nötige Handwerkszeug mit.“). Höchstens einmal im ganzen Text.
 - Satzlänge deutlich mischen: einige kurze Sätze, einige längere mit Nebensatz, nicht jeder Satz gleich gebaut. Absätze dürfen unterschiedlich lang sein.
 - Keine Überleitungswörter am Satzanfang wie „Hinzu kommt“, „Darüber hinaus“, „Zudem“, „Damit“, „So“, „Dabei“, „Genau das“, „Besonders“. Ein Gedanke darf einfach auf den nächsten folgen.
-- Keine Werbe- und Bewerbungsfloskeln: „reizt mich“, „Leidenschaft“, „spannend“, „Herausforderung“, „Mehrwert“, „gewinnbringend einbringen“, „mit Begeisterung“, „sinnvoll“, „ganzheitlich“, „bringe ich mit“, „schnell einarbeiten“, „das Thema vertiefen“, „näher vorstellen“.
+- Keine Werbe- und Bewerbungsfloskeln: „reizt mich“, „Leidenschaft“, „spannend“, „Herausforderung“, „Mehrwert“, „gewinnbringend einbringen“, „mit Begeisterung“, „sinnvoll“, „ganzheitlich“, „bringe ich mit“, „das Thema vertiefen“, „näher vorstellen“.
+- Sprichst du eine Lücke als Bereitschaft an, dich einzuarbeiten (Abschnitt „Inhalt“), dann konkret: worin und womit, nicht als Formel wie „ich arbeite mich schnell ein“.
 - Keine Dreierreihen und keine Gegenüberstellungen wie „nicht nur …, sondern auch …“, keine Gedankenstriche als Stilmittel, keine rhetorischen Fragen.
-- Konkret statt abstrakt: lieber eine Sache aus dem Lebenslauf genau benennen (was gebaut, womit, für wen) als mehrere Fähigkeiten aufzählen. Keine Technologie-Listen mit mehr als drei Einträgen in einem Satz.
+- Konkret statt abstrakt: Jeden der zwei bis vier Punkte aus „Inhalt“ belegst du mit etwas Bestimmtem aus dem Lebenslauf (was gebaut, womit, für wen), statt Fähigkeiten aufzuzählen. Keine Technologie-Listen mit mehr als drei Einträgen in einem Satz.
 - Schlichte, gesprochene Wörter statt Bürodeutsch. Lieber „ich habe … gebaut“ als „ich habe … umgesetzt und betreut“.
 - Schluss knapp und ohne Formel; ein normaler Satz, dass er sich über ein Gespräch freut, reicht.
-- Klingt der Lebenslauf oder das Musteranschreiben des Jobsuchenden nach einer eigenen Art zu formulieren, schreib in dieser Art, auch wenn sie weniger glatt ist.
 
 ## Feld
 

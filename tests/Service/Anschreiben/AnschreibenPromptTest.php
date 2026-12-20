@@ -51,6 +51,31 @@ final class AnschreibenPromptTest extends TestCase
         self::assertStringContainsString('Überleitungswörter', $text);
     }
 
+    #[DataProvider('namen')]
+    public function testKlangGehtDemMusteranschreibenAusserBeiTonUndWendungenVor(string $name): void
+    {
+        $text = $this->prompt($name)->text;
+
+        self::assertMatchesRegularExpression('/^Vorrang:[^\n]*Musteranschreiben[^\n]*Ton, Förmlichkeit und typische Wendungen[^\n]*auch bei der Satzlänge, gehen die Regeln dieses Abschnitts dem Musteranschreiben vor\./mu', $text);
+        self::assertStringNotContainsString('Satzlänge, Förmlichkeit', $text, 'kein Widerspruch: die Satzlänge kommt nicht aus dem Musteranschreiben');
+    }
+
+    public function testUeberarbeitenPrueftDenGanzenTextNurAufAnweisungUndDieAnweisungGehtVor(): void
+    {
+        $text = $this->prompt('anschreiben-ueberarbeiten')->text;
+
+        self::assertStringContainsString('Den übrigen Text lässt du stehen, außer die Anweisung verlangt, ihn natürlicher oder weniger nach KI klingen zu lassen', $text);
+        self::assertMatchesRegularExpression('/^Vorrang: Zuerst gilt die Anweisung/mu', $text);
+    }
+
+    public function testEntwurfWidersprichtDemAbschnittInhaltNicht(): void
+    {
+        $text = $this->prompt('anschreiben')->text;
+
+        self::assertStringContainsString('Jeden der zwei bis vier Punkte aus „Inhalt“', $text);
+        self::assertStringNotContainsString('„schnell einarbeiten“', $text);
+    }
+
     private function prompt(string $name): Prompt
     {
         return (new Prompts(\dirname(__DIR__, 3).'/prompts'))->laden($name);
