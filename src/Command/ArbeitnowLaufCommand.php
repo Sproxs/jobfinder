@@ -11,6 +11,7 @@ use App\Service\Arbeitnow\ArbeitnowLauf;
 use App\Service\Sichtung\Sichten;
 use App\Service\Sichtung\Sichtenbilanz;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -32,6 +33,7 @@ final class ArbeitnowLaufCommand extends Command
         private readonly QuellenLaufRepository $laeufe,
         private readonly EntityManagerInterface $entityManager,
         private readonly Sichten $sichten,
+        private readonly ManagerRegistry $doctrine,
     ) {
         parent::__construct();
     }
@@ -62,10 +64,10 @@ final class ArbeitnowLaufCommand extends Command
             }
         } catch (\Throwable $e) {
             $ausnahme = $e;
+            // Ein Datenbankfehler schließt den EntityManager; zum Abschließen des Laufs braucht es einen neuen
+            // (wie in QuellenLaufAbbrechen). Sonst stünde der Lauf dauerhaft als „läuft oder abgebrochen“.
             if (!$this->entityManager->isOpen()) {
-                $io->error('Die Datenbankverbindung ist nach einem Fehler geschlossen: '.$e->getMessage());
-
-                return Command::FAILURE;
+                $this->doctrine->resetManager();
             }
             // Tut nichts, wenn der Lauf schon beendet war (etwa wenn erst das Sichten scheitert).
             $this->arbeitnowLauf->abbrechen($auftrag->quellenLaufId, $e->getMessage());

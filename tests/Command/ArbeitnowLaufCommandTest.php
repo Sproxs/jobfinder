@@ -100,6 +100,36 @@ final class ArbeitnowLaufCommandTest extends KernelTestCase
         self::assertSame(1, $laeufe[0]->getNeu());
     }
 
+    public function testSofortSchliesstDenLaufAuchNachGeschlossenerDatenbankverbindungAb(): void
+    {
+        $kernel = self::bootKernel();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $feed = new class($em) implements ArbeitnowFeed {
+            public function __construct(private readonly EntityManagerInterface $em)
+            {
+            }
+
+            public function seite(int $nummer): array
+            {
+                $this->em->close();
+
+                throw new \RuntimeException('Datenbank weg');
+            }
+        };
+        self::getContainer()->set(ArbeitnowFeed::class, $feed);
+        $befehl = new CommandTester((new Application($kernel))->find('app:arbeitnow:lauf'));
+
+        self::assertSame(Command::FAILURE, $befehl->execute(['--sofort' => true]));
+
+        self::assertStringContainsString('Abgebrochen: Datenbank weg', $befehl->getDisplay());
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        $laeufe = self::getContainer()->get(QuellenLaufRepository::class)->findAll();
+        self::assertCount(1, $laeufe);
+        self::assertTrue($laeufe[0]->istBeendet());
+        self::assertSame('Abgebrochen: Datenbank weg', $laeufe[0]->getFehler());
+    }
+
     private function befehl(ArbeitnowFeedAttrappe $feed, ?\Symfony\Component\HttpKernel\KernelInterface $kernel = null): CommandTester
     {
         $kernel ??= self::bootKernel();
