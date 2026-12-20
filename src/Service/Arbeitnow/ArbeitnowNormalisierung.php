@@ -23,11 +23,16 @@ use App\Service\Zuordnung\NormalisierterOrt;
  *   nur Remote-Arbeit nennen („Remote“, „Homeoffice“, „Poste à distance“ …, PLATZHALTER), sind kein Ort und fallen weg.
  * - Gehalt, Branche und Vermittler-Flags gibt es nicht (unbekannt).
  *
- * Ohne Ort und nicht remote wird die Anzeige verworfen (ADR 0003), auch wenn `location` nur Platzhalter nennt.
+ * Ohne Ort und nicht remote wird die Anzeige verworfen (ADR 0003), auch wenn `location` nur Platzhalter nennt. Ebenso
+ * verworfen wird eine Anzeige, deren `slug` oder ein Teil von `location` länger als MAX_ZEICHEN ist: Beide kommen als
+ * Freitext von außen, und ein zu langer Wert würde beim Speichern den ganzen Lauf abbrechen.
  */
 final readonly class ArbeitnowNormalisierung
 {
     public const string QUELLE = Anzeige::QUELLE_ARBEITNOW;
+
+    /** Länge der Spalten `Anzeige.externeId` und `StellenOrt.label`, in Zeichen */
+    public const int MAX_ZEICHEN = 255;
 
     /**
      * Ein ganzer Teil von `location`, der nur Remote-Arbeit nennt statt eines Orts (in den echten Antworten „Remote“,
@@ -38,12 +43,16 @@ final readonly class ArbeitnowNormalisierung
     /**
      * @param array<mixed> $eintrag eine Anzeige aus `data` des Feeds
      *
-     * @throws UnbrauchbareArbeitnowAnzeige ohne `slug`, Firma oder Titel, oder ohne Ort und nicht remote
+     * @throws UnbrauchbareArbeitnowAnzeige ohne `slug`, Firma oder Titel, ohne Ort und nicht remote, oder mit `slug`
+     *                                     oder Ort über MAX_ZEICHEN
      */
     public function normalisieren(array $eintrag): NormalisierteAnzeige
     {
         $slug = self::text($eintrag['slug'] ?? null)
             ?? throw new UnbrauchbareArbeitnowAnzeige('Anzeige ohne slug');
+        if (mb_strlen($slug) > self::MAX_ZEICHEN) {
+            throw new UnbrauchbareArbeitnowAnzeige(\sprintf('slug länger als %d Zeichen: %s…', self::MAX_ZEICHEN, mb_substr($slug, 0, 80)));
+        }
         $firma = self::text($eintrag['company_name'] ?? null)
             ?? throw new UnbrauchbareArbeitnowAnzeige($slug.': ohne Firma');
         $titel = self::text($eintrag['title'] ?? null)
@@ -51,6 +60,11 @@ final readonly class ArbeitnowNormalisierung
 
         $remote = true === ($eintrag['remote'] ?? null);
         $orte = self::orte($eintrag['location'] ?? null);
+        foreach ($orte as $ort) {
+            if (mb_strlen($ort->label) > self::MAX_ZEICHEN) {
+                throw new UnbrauchbareArbeitnowAnzeige(\sprintf('%s: Ort länger als %d Zeichen', $slug, self::MAX_ZEICHEN));
+            }
+        }
         if ([] === $orte && !$remote) {
             throw new UnbrauchbareArbeitnowAnzeige($slug.': ohne Ort und nicht remote');
         }
