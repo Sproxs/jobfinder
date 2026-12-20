@@ -432,7 +432,7 @@ printf '  %s✓ compose.prod.yaml und deploy.sh aus diesem Projektordner kopiert
 pause "Weiter mit Enter."
 
 # ── 7 ─────────────────────────────────────────────────────────────────────
-stage "Optional: Heartbeat-Ping und Google Drive"
+stage "Optional: Heartbeat-Ping, Adzuna und Google Drive"
 say "Beides lässt sich später nachtragen: Wizard erneut ausführen, Stage 9 startet dann neu."
 printf '\n'
 say "Ping-URL von healthchecks.io (#73), z. B. https://hc-ping.com/<check-id>"
@@ -459,6 +459,34 @@ while true; do
   fi
 done
 unset ping_url
+printf '\n'
+say "Adzuna (#235): app_id und app_key aus https://developer.adzuna.com (Dashboard nach der Registrierung)."
+say "Nur für den Messbefehl app:adzuna:messen; die Datenschutzerklärung nennt Adzuna seit #235."
+if einrichten env-hat ADZUNA_APP_KEY >/dev/null 2>&1; then
+  note "Auf dem Server ist schon ein Adzuna-Key gesetzt; Enter behält ihn."
+fi
+# Bis beide Werte gültig sind oder Enter überspringt. Nur Buchstaben und Ziffern, damit ein verstümmeltes
+# Einfügen (Steuerzeichen, doppelt) nicht in .env.local landet (wie bei der Ping-URL, #84).
+while true; do
+  printf '  %sapp_id%s %s[Enter: überspringen]%s ' "$BOLD" "$RESET" "$DIM" "$RESET"
+  adzuna_app_id=""
+  read -r adzuna_app_id || true
+  [[ -n "$adzuna_app_id" ]] || break
+  printf '  %sapp_key%s (verdeckt) ' "$BOLD" "$RESET"
+  adzuna_app_key=""
+  read -rs adzuna_app_key || true
+  printf '\n'
+  if [[ ! "$adzuna_app_id" =~ ^[A-Za-z0-9]{4,64}$ || ! "$adzuna_app_key" =~ ^[A-Za-z0-9]{8,128}$ ]]; then
+    warn "app_id und app_key bestehen nur aus Buchstaben und Ziffern. Bitte noch einmal, jeweils genau einmal einfügen."
+    continue
+  fi
+  note "Erkannt: app_id $adzuna_app_id, app_key …${adzuna_app_key: -4} (${#adzuna_app_key} Zeichen)"
+  if confirm "Diese Adzuna-Werte auf dem Server eintragen?"; then
+    printf 'ADZUNA_APP_ID=%s\nADZUNA_APP_KEY=%s\n' "$adzuna_app_id" "$adzuna_app_key" | einrichten env-setzen
+    break
+  fi
+done
+unset adzuna_app_id adzuna_app_key
 printf '\n'
 say "Google Drive für Backups (#72): Die Werte erzeugt bin/wizard-drive.sh in var/wizard-drive.env."
 if einrichten env-hat BACKUP_DRIVE_TOKEN >/dev/null 2>&1; then
