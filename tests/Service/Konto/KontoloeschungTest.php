@@ -28,6 +28,8 @@ use App\Entity\StellenOrt;
 use App\Entity\Suchprofil;
 use App\Entity\Termin;
 use App\Entity\TerminArt;
+use App\Entity\Vorschlagsergebnis;
+use App\Entity\VorschlagZumTrennen;
 use App\Message\LoeschmailSenden;
 use App\Message\NeuesSichten;
 use App\Repository\AbfrageAnzeigeRepository;
@@ -451,6 +453,59 @@ final class KontoloeschungTest extends KernelTestCase
     }
 
     /**
+     * Vorschläge zum Trennen (#234, Konzept § 4.1, § 5): Die endgültige Löschung entfernt die offenen Vorschläge des
+     * Kontos; entschiedene bleiben ohne Bezug zum Jobsuchenden. Die Vorschläge eines anderen Kontos bleiben.
+     */
+    public function testDieEndgueltigeLoeschungEntferntOffeneVorschlaegeZumTrennenUndLoestDieEntschiedenen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        [$a, $b] = $this->zweiAnzeigen();
+        $this->em()->persist(new VorschlagZumTrennen($a, $anna, new \DateTimeImmutable(self::JETZT)));
+        $abgelehnt = new VorschlagZumTrennen($b, $anna, new \DateTimeImmutable(self::JETZT));
+        $abgelehnt->entscheiden(Vorschlagsergebnis::Abgelehnt);
+        $this->em()->persist($abgelehnt);
+        $this->em()->persist(new VorschlagZumTrennen($a, $bert, new \DateTimeImmutable(self::JETZT)));
+        $this->em()->flush();
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:00'));
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+        self::assertSame(3, $this->anzahl(VorschlagZumTrennen::class), 'in der Löschfrist bleiben die Vorschläge');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        $uebrig = $this->em()->getRepository(VorschlagZumTrennen::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame(
+            [[$b->getId(), null, Vorschlagsergebnis::Abgelehnt], [$a->getId(), $bert->getId(), null]],
+            array_map(static fn (VorschlagZumTrennen $v): array => [$v->getAnzeige()->getId(), $v->getJobsuchender()?->getId(), $v->getErgebnis()], $uebrig),
+        );
+    }
+
+    public function testWartendeLoeschenEntferntDieOffenenVorschlaegeZumTrennen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: false);
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        [$a, $b] = $this->zweiAnzeigen();
+        $this->em()->persist(new VorschlagZumTrennen($a, $anna, new \DateTimeImmutable(self::JETZT)));
+        $getrennt = new VorschlagZumTrennen($b, $anna, new \DateTimeImmutable(self::JETZT));
+        $getrennt->entscheiden(Vorschlagsergebnis::Getrennt);
+        $this->em()->persist($getrennt);
+        $this->em()->persist(new VorschlagZumTrennen($a, $bert, new \DateTimeImmutable(self::JETZT)));
+        $this->em()->flush();
+
+        self::assertSame([(int) $anna->getId()], $this->loeschung()->wartendeLoeschen([(int) $anna->getId()]));
+
+        $uebrig = $this->em()->getRepository(VorschlagZumTrennen::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame(
+            [[$b->getId(), null, Vorschlagsergebnis::Getrennt], [$a->getId(), $bert->getId(), null]],
+            array_map(static fn (VorschlagZumTrennen $v): array => [$v->getAnzeige()->getId(), $v->getJobsuchender()?->getId(), $v->getErgebnis()], $uebrig),
+        );
+    }
+
+    /**
      * Abgelehnte oder verfallene wartende Konten (#198) verlieren ihre Termine mit dem Konto (#212).
      */
     public function testWartendeLoeschenEntferntDieTermineDesKontos(): void
@@ -854,6 +909,24 @@ final class KontoloeschungTest extends KernelTestCase
         $angaben->email = 'kontakt@example.org';
 
         return (int) self::getContainer()->get(Ansprechpartnerverwaltung::class)->anlegen($sichtung, $angaben)->getId();
+    }
+
+    /**
+     * Zwei BA-Anzeigen an derselben Stelle.
+     *
+     * @return array{Anzeige, Anzeige}
+     */
+    private function zweiAnzeigen(): array
+    {
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $a = new Anzeige($stelle, 'ba', 'ba-vorschlag-1', new \DateTimeImmutable(self::JETZT));
+        $b = new Anzeige($stelle, 'ba', 'ba-vorschlag-2', new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($stelle);
+        $this->em()->persist($a);
+        $this->em()->persist($b);
+        $this->em()->flush();
+
+        return [$a, $b];
     }
 
     /**
