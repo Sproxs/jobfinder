@@ -44,7 +44,7 @@ final readonly class ArbeitnowNormalisierung
      * @param array<mixed> $eintrag eine Anzeige aus `data` des Feeds
      *
      * @throws UnbrauchbareArbeitnowAnzeige ohne `slug`, Firma oder Titel, ohne Ort und nicht remote, oder mit `slug`
-     *                                     oder Ort über MAX_ZEICHEN
+     *                                      oder Ort über MAX_ZEICHEN
      */
     public function normalisieren(array $eintrag): NormalisierteAnzeige
     {
