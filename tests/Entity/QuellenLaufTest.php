@@ -67,4 +67,30 @@ final class QuellenLaufTest extends TestCase
         self::assertSame('regulär', QuellenLaufArt::Regulaer->bezeichnung());
         self::assertSame('Voll-Abgleich', QuellenLaufArt::VollAbgleich->bezeichnung());
     }
+
+    public function testAbbrechenBehaeltDenLetztenZwischenstand(): void
+    {
+        $lauf = new QuellenLauf('arbeitnow', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-12-19 07:00:00'));
+        $lauf->zwischenstand(abgerufen: 12, neu: 3, aktualisiert: 2, uebersprungen: 1);
+
+        $lauf->abbrechen(new \DateTimeImmutable('2026-12-19 07:02:00'), 'Abgebrochen: kaputt');
+
+        self::assertTrue($lauf->istBeendet());
+        self::assertSame(12, $lauf->getAbgerufen());
+        self::assertSame(3, $lauf->getNeu());
+        self::assertSame(2, $lauf->getAktualisiert());
+        self::assertSame(1, $lauf->getUebersprungen());
+        self::assertSame(6, $lauf->getNichtPassend());
+        self::assertFalse($lauf->istVollstaendig());
+        self::assertSame('Abgebrochen: kaputt', $lauf->getFehler());
+    }
+
+    public function testEinBeendeterLaufHatKeinenZwischenstand(): void
+    {
+        $lauf = new QuellenLauf('arbeitnow', QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-12-19 07:00:00'));
+        $lauf->beenden(new \DateTimeImmutable('2026-12-19 07:02:00'), 1, 1, 0, true);
+
+        $this->expectException(\LogicException::class);
+        $lauf->zwischenstand(2, 1, 0, 0);
+    }
 }

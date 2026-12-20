@@ -38,6 +38,13 @@ class QuellenLauf
     #[ORM\Column(options: ['default' => 0])]
     private int $verschwunden = 0;
 
+    /**
+     * Verworfene Anzeigen (ab M5): bei Arbeitnow die ohne Ort und nicht remote, die ohne `slug`, Firma oder Titel und
+     * die wegen technisch gescheiterten Geocodings zurückgestellten (Konzept § 4.3); bei der BA immer 0.
+     */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $uebersprungen = 0;
+
     /** In wie viele Teilabfragen der Voll-Abgleich die Abfrage zerlegt hat (über 10.000 Treffer); 0 = nicht aufgeteilt */
     #[ORM\Column(options: ['default' => 0])]
     private int $teilabfragen = 0;
@@ -81,6 +88,7 @@ class QuellenLauf
         ?string $fehler = null,
         int $verschwunden = 0,
         int $teilabfragen = 0,
+        int $uebersprungen = 0,
     ): void {
         $this->beendet = $beendet;
         $this->abgerufen = $abgerufen;
@@ -88,8 +96,32 @@ class QuellenLauf
         $this->aktualisiert = $aktualisiert;
         $this->verschwunden = $verschwunden;
         $this->teilabfragen = $teilabfragen;
+        $this->uebersprungen = $uebersprungen;
         $this->vollstaendig = $vollstaendig && null === $fehler;
         $this->fehler = $fehler;
+    }
+
+    /**
+     * Schreibt die Zähler eines noch offenen Laufs fort, damit sie bei einem Abbruch mitten im Lauf zu den schon
+     * gespeicherten Anzeigen passen (siehe abbrechen()).
+     */
+    public function zwischenstand(int $abgerufen, int $neu, int $aktualisiert, int $uebersprungen): void
+    {
+        if ($this->istBeendet()) {
+            throw new \LogicException('Ein beendeter Quellenlauf hat keinen Zwischenstand.');
+        }
+        $this->abgerufen = $abgerufen;
+        $this->neu = $neu;
+        $this->aktualisiert = $aktualisiert;
+        $this->uebersprungen = $uebersprungen;
+    }
+
+    /**
+     * Schließt den Lauf mit Fehler ab und behält alle bisherigen Zähler (den letzten Zwischenstand).
+     */
+    public function abbrechen(\DateTimeImmutable $beendet, string $fehler): void
+    {
+        $this->beenden($beendet, $this->abgerufen, $this->neu, $this->aktualisiert, false, $fehler, $this->verschwunden, $this->teilabfragen, $this->uebersprungen);
     }
 
     public function getId(): ?int
@@ -150,6 +182,25 @@ class QuellenLauf
     public function getVerschwunden(): int
     {
         return $this->verschwunden;
+    }
+
+    public function getUebersprungen(): int
+    {
+        return $this->uebersprungen;
+    }
+
+    /**
+     * Bei Arbeitnow die abgerufenen Anzeigen, die zu keinem Keyword eines aktiven Suchprofils passen und deshalb nicht
+     * übernommen wurden (Konzept § 4.3): alle, die weder neu noch aktualisiert noch übersprungen sind. Nicht
+     * gespeichert, sondern daraus berechnet; null bei anderen Quellen.
+     */
+    public function getNichtPassend(): ?int
+    {
+        if (Anzeige::QUELLE_ARBEITNOW !== $this->quelle) {
+            return null;
+        }
+
+        return max(0, $this->abgerufen - $this->neu - $this->aktualisiert - $this->uebersprungen);
     }
 
     public function getTeilabfragen(): int

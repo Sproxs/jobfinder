@@ -48,6 +48,29 @@ final class NominatimGeocoderTest extends TestCase
     }
 
     /**
+     * Orte von Arbeitnow-Anzeigen sucht der Geocoder weltweit (Konzept § 4.3, #231): ohne `countrycodes`, sonst wie
+     * die Suche in Deutschland.
+     */
+    public function testWeltweitFragtOhneDeutschlandFilter(): void
+    {
+        $antwort = MockResponse::fromFile(self::FIXTURES.'penzberg.json');
+        $geocoder = $this->geocoder(new MockHttpClient($antwort));
+
+        $ergebnis = $geocoder->geocode('Penzberg', weltweit: true);
+
+        self::assertTrue($ergebnis->istBekannt());
+        $url = parse_url($antwort->getRequestUrl());
+        self::assertIsArray($url);
+        parse_str($url['query'] ?? '', $parameter);
+        self::assertSame('Penzberg', $parameter['q'] ?? null);
+        self::assertArrayNotHasKey('countrycodes', $parameter);
+        self::assertSame('1', $parameter['limit'] ?? null);
+        $header = $antwort->getRequestOptions()['headers'] ?? [];
+        self::assertIsArray($header);
+        self::assertContains('User-Agent: '.self::USER_AGENT, $header);
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
     public static function treffer(): iterable

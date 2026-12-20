@@ -114,6 +114,30 @@ class QuellenLaufRepository extends ServiceEntityRepository
     }
 
     /**
+     * Der zuletzt gestartete abgeschlossene Lauf ohne Fehler einer Quelle ohne Abfragen (Arbeitnow, Konzept § 4.3).
+     * Unvollständig (Seitenlimit) darf er sein; offene und abgebrochene Läufe zählen nicht.
+     */
+    public function letzterErfolgreicherOhneAbfrage(string $quelle, QuellenLaufArt $art): ?QuellenLauf
+    {
+        /** @var QuellenLauf|null $lauf */
+        $lauf = $this->createQueryBuilder('l')
+            ->where('l.quelle = :quelle')
+            ->andWhere('l.art = :art')
+            ->andWhere('l.abfrageSchluessel IS NULL')
+            ->andWhere('l.beendet IS NOT NULL')
+            ->andWhere('l.fehler IS NULL')
+            ->setParameter('quelle', $quelle)
+            ->setParameter('art', $art)
+            ->orderBy('l.gestartet', 'DESC')
+            ->addOrderBy('l.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $lauf;
+    }
+
+    /**
      * Der zuletzt gestartete ganze Lauf einer Quelle: Alle Abfragen eines Laufs tragen denselben Start
      * (BaLauf::starten()). Auch ein Lauf mit offenen Abfragen (läuft noch oder abgebrochen).
      */

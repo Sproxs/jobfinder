@@ -31,6 +31,9 @@ framework:
             App\Message\BaLaufStarten: async
             App\Message\BaAbfrageSuchen: async
             App\Message\BaAnzeigenZuordnen: async
+            # Arbeitnow-Lauf (#231): Starten, dann Abrufen und Zuordnen als eigene Message
+            App\Message\ArbeitnowLaufStarten: async
+            App\Message\ArbeitnowAnzeigenAbrufen: async
             # Sichten nach dem Zuordnen
             App\Message\StellenSichten: async
             # Sichten beider Stellen nach dem Trennen durch einen Admin (#233)

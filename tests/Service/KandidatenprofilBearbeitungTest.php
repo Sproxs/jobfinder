@@ -275,6 +275,16 @@ final class KandidatenprofilBearbeitungTest extends KernelTestCase
         self::assertTrue($gespeichert->istWohnortBekannt());
     }
 
+    public function testWohnortWirdNurInDeutschlandGesucht(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+
+        $this->bearbeitung->speichern($jobsuchender, '', '', 'Penzberg');
+
+        self::assertSame(['Penzberg'], $this->geocoder->anfragen);
+        self::assertSame([], $this->geocoder->weltweit, 'Der Wohnort sucht nicht weltweit (nur Arbeitnow, #231)');
+    }
+
     public function testNichtGefundenerWohnortBehaeltDieEingabeOhneKoordinaten(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');

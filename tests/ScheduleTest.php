@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Entity\QuellenLaufArt;
+use App\Message\ArbeitnowLaufStarten;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
@@ -264,6 +265,37 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(BaLaufStarten::class, $messages[0]->envelope);
+    }
+
+    /**
+     * Arbeitnow läuft 2× täglich in festem Takt (Konzept § 4.3, #231): 07:15 und 19:15 Uhr in der Zeitzone von PHP, mit
+     * Abstand zu den BA-Läufen (:30), zum Voll-Abgleich und zum Backup.
+     */
+    public function testArbeitnowLaeuftZweimalTaeglich(): void
+    {
+        foreach (['2026-12-11 09:47:13', '2026-12-11 20:00:00', '2026-11-30 17:05:00'] as $schedulerstart) {
+            $trigger = self::nachricht(ArbeitnowLaufStarten::class)->getTrigger();
+            self::assertInstanceOf(StatefulTriggerInterface::class, $trigger);
+            $trigger->continue(new \DateTimeImmutable($schedulerstart));
+
+            $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-11 10:00:00'));
+            self::assertEquals(new \DateTimeImmutable('2026-12-11 19:15:00'), $erster, $schedulerstart);
+            self::assertNotNull($erster);
+            self::assertEquals(new \DateTimeImmutable('2026-12-12 07:15:00'), $trigger->getNextRunDate($erster), $schedulerstart);
+        }
+    }
+
+    public function testSchedulerReichtDenArbeitnowLaufAnDenWorkerWeiter(): void
+    {
+        $lauf = self::nachricht(ArbeitnowLaufStarten::class);
+        $kontext = new MessageContext('default', $lauf->getId(), $lauf->getTrigger(), new \DateTimeImmutable());
+
+        $messages = [...$lauf->getMessages($kontext)];
+
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(ArbeitnowLaufStarten::class, $messages[0]->envelope);
     }
 
     public function testFehlendeBewertungenWerdenStuendlichNachgeholt(): void
