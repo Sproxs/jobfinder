@@ -27,6 +27,7 @@ use App\Service\Mappe\Bewerbungsmappe;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Sichtung\Entfernungsmessung;
 use App\Service\Termin\TerminAngaben;
+use App\Service\Zuordnung\VorschlaegeZumTrennen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -61,6 +62,7 @@ final class DetailansichtController extends AbstractController
         private readonly Dokumentenablage $ablage,
         private readonly Bewerbungsmappe $mappe,
         private readonly Anschreibenverwaltung $anschreiben,
+        private readonly VorschlaegeZumTrennen $vorschlaegeZumTrennen,
     ) {
     }
 
@@ -118,6 +120,8 @@ final class DetailansichtController extends AbstractController
             'mappen' => $this->mappe->festgehaltene($sichtung),
             // Anschreiben mit Knopf „Anschreiben entwerfen“ (AnschreibenController, #215)
             'anschreiben' => $this->anschreiben->stand($sichtung),
+            // „Ist eigene Stelle?“ und der Stand der eigenen Vorschläge zum Trennen (VorschlagZumTrennenController, #234)
+            'vorschlaege_zum_trennen' => $this->vorschlaegeZumTrennen->amTreffer($sichtung),
         ]);
     }
 

@@ -24,6 +24,56 @@
         <p><a href="#auslastung">Einzelheiten zur Auslastung</a></p>
     </section>
 
+    {# Konzept § 4.4 Punkt 3, § 4.7 Punkt 5 (#234): offene Vorschläge zum Trennen je Anzeige, der älteste zuerst #}
+    <section class="karte" id="vorschlaege-trennen">
+        <h2>Vorschläge zum Trennen</h2>
+        {% if vorschlaege_zum_trennen is empty %}
+            <p class="gedaempft">Keine offenen Vorschläge.</p>
+        {% else %}
+            <p class="gedaempft">Jobsuchende halten diese Anzeigen für eine eigene Stelle. „Trennen“ macht die Anzeige für alle zu einer eigenen Stelle, „Ablehnen“ lässt sie, wo sie ist.</p>
+            <div class="tabelle-rahmen">
+                <table class="tabelle schmal-gestapelt">
+                    <thead>
+                        <tr>
+                            <th>Stelle</th>
+                            <th>Anzeige</th>
+                            <th class="zahlspalte">Vorschläge</th>
+                            <th>Ältester</th>
+                            <th>Entscheidung</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for vorschlag in vorschlaege_zum_trennen %}
+                            {% set anzeige = vorschlag.anzeige %}
+                            <tr>
+                                <td class="vorschlag-stelle" data-spalte="Stelle">{{ anzeige.stelle.titel }} <span class="gedaempft">· {{ anzeige.stelle.firma }}</span></td>
+                                <td class="vorschlag-anzeige" data-spalte="Anzeige">
+                                    {%- if anzeige.url %}<a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{% else %}{{ anzeige.quelle|quelle }}{% endif %}
+                                    <span class="gedaempft">{{ anzeige.externeId }}</span>
+                                    {%- if anzeige.verschwundenSeit %} <span class="etikett warnung">verschwunden seit {{ anzeige.verschwundenSeit|date('d.m.Y') }}</span>{% endif -%}
+                                </td>
+                                <td class="zahlspalte vorschlag-anzahl" data-spalte="Vorschläge">{{ vorschlag.anzahl }}</td>
+                                <td class="zeit vorschlag-aeltester" data-spalte="Ältester">{{ vorschlag.aeltester|date('d.m.Y H:i') }}</td>
+                                <td data-spalte="Entscheidung">
+                                    <form method="post" action="{{ path('vorschlag_trennen', {anzeigeId: anzeige.id}) }}" class="zeile-aktion vorschlag-trennen"
+                                          data-turbo-confirm="Diese Anzeige ({{ anzeige.quelle|quelle }} {{ anzeige.externeId }}) für alle zu einer eigenen Stelle machen? Das lässt sich nicht rückgängig machen. Bestehende Treffer bleiben an der bisherigen Stelle.">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('vorschlag-trennen-' ~ anzeige.id) }}">
+                                        <button type="submit" class="link">Trennen</button>
+                                    </form>
+                                    <span class="gedaempft">·</span>
+                                    <form method="post" action="{{ path('vorschlag_ablehnen', {anzeigeId: anzeige.id}) }}" class="zeile-aktion vorschlag-ablehnen">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('vorschlag-ablehnen-' ~ anzeige.id) }}">
+                                        <button type="submit" class="link">Ablehnen</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+
     <section class="karte auslastung" id="auslastung">
         <h2>Auslastung</h2>
 

@@ -15,6 +15,7 @@ use App\Repository\JobsuchenderRepository;
 use App\Repository\KontoLinkRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\SuchprofilRepository;
+use App\Repository\VorschlagZumTrennenRepository;
 use App\Security\SessionsEinesKontos;
 use App\Service\Ba\BaAbfragen;
 use App\Service\Ba\BaNormalisierung;
@@ -56,6 +57,7 @@ final readonly class Kontoloeschung
         private UserPasswordHasherInterface $passwordHasher,
         private SessionsEinesKontos $sessions,
         private KiFreigaben $kiFreigaben,
+        private VorschlagZumTrennenRepository $vorschlaegeZumTrennen,
         private ClockInterface $clock,
     ) {
     }
@@ -231,6 +233,8 @@ final readonly class Kontoloeschung
      * einem verbleibenden Konto stammen, bleiben samt ihren Einträgen, ebenso Einträge, deren Abfrage von keinem
      * Konto bekannt ist.
      *
+     * Vorschläge zum Trennen (#234): Die offenen des Kontos verschwinden, die entschiedenen bleiben ohne Bezug zu ihm.
+     *
      * KI-Freigaben (ADR 0008): Die Freigabe des gelöschten Jobsuchenden verschwindet mit ihm. Die Freigaben eines
      * gelöschten Admins enden; ihre Jobsuchenden bekommen die Mail wie beim Ausschalten und können neu anfragen.
      *
@@ -289,6 +293,10 @@ final readonly class Kontoloeschung
             $faelligeIds = $faellige();
             $this->kiFreigaben->beiLoeschungDerAdmins($faelligeIds, $faelligeIds);
             $this->entityManager->flush();
+
+            // Offene Vorschläge zum Trennen verschwinden mit dem Konto; entschiedene bleiben ohne Bezug zum
+            // Jobsuchenden (ON DELETE SET NULL, Konzept § 4.1, #234). Danach ließen sie sich nicht mehr zuordnen.
+            $this->vorschlaegeZumTrennen->offeneLoeschenDer($faelligeIds);
 
             $geloeschteIds = $loeschen($faelligeIds);
             if ([] === $geloeschteIds) {
