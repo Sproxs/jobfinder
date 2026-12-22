@@ -31,7 +31,7 @@ Eine private Anzeige aus einem Job-Alert oder einer Empfehlungsmail eines Portal
 _Avoid_: Mail-Stelle, Alert-Stelle, manuelle Anzeige (für Anzeigen aus Mails)
 
 **Quelle**:
-Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt, entweder öffentlich für alle (Bundesagentur für Arbeit, Arbeitnow) oder aus den Mails, die ein Jobsuchender an seine eigene Jobfinder-Adresse weiterleitet (je Portal eine Quelle, siehe Anzeige aus einer Mail), oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
+Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt, entweder öffentlich für alle (Bundesagentur für Arbeit, Arbeitnow) oder aus den Mails, die ein Jobsuchender an seine eigene Jobfinder-Adresse weiterleitet (siehe Anzeige aus einer Mail), oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
 _Avoid_: Provider, Portal, Feed
 
 **Wiederveröffentlichung**:

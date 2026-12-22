@@ -138,7 +138,7 @@ Der Jobfinder ist eine **offene Beta** ([ADR 0007](adr/0007-offene-beta.md)): Je
 - **Links werden gekürzt** auf die reine Adresse der Stelle. Die Links in den Mails tragen persönliche Kennungen (Tracking, Konto beim Portal); die gehören weder in die Datenbank noch ins Log. Der Server ruft keinen Link aus einer Mail ab.
 - **Orte:** Wie die Orte aus Mails geocodiert werden (etwa nur in Deutschland, auch eine reine PLZ), legt #251 fest (offen, § 8).
 - **Nicht erkannte Mails** (keine Stelle erkannt, kein Parser für den Absender, auch Gmails Bestätigungsmail für die Weiterleitung) werden als `UnverarbeiteteMail` aufgehoben (§ 5). Sie gehören dem Jobsuchenden, an dessen Alert-Adresse sie gingen, und nur er sieht sie, in den Einstellungen (§ 4.1); niemand sonst, auch kein Admin. Nach **30 Tagen** werden sie gelöscht, mit dem Konto ebenso (§ 4.1).
-- **Privat** ([ADR 0007](adr/0007-offene-beta.md), E6, Nachtrag vom 22.12.2026): Eine Anzeige aus einer Mail gehört dem Empfänger der Mail und ist eine **private Anzeige** wie eine manuelle (§ 4.4): Nur er sieht sie, ihre Angaben gelten nur für ihn, und sie wird mit seinem Konto gelöscht. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige und sieht die des anderen nicht (wie das zur Eindeutigkeit von Quelle + externer ID passt, legt #251 fest). Gibt es dieselbe Stelle schon aus einer anderen Quelle (Firma + Titel, § 4.4), hängt die Anzeige dort an; andere sehen davon nichts.
+- **Privat** ([ADR 0007](adr/0007-offene-beta.md), E6, Nachtrag vom 22.12.2026): Eine Anzeige aus einer Mail gehört dem Empfänger der Mail und ist eine **private Anzeige** wie eine manuelle (§ 4.4): Nur er sieht sie, ihre Angaben gelten nur für ihn, und sie wird mit seinem Konto gelöscht. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige und sieht die des anderen nicht (ob die Mails je Portal eine eigene Quelle sind oder alle zusammen eine, und wie das zur Eindeutigkeit von Quelle + externer ID passt, legt #251 fest, offen, § 8). Gibt es dieselbe Stelle schon aus einer anderen Quelle (Firma + Titel, § 4.4), hängt die Anzeige dort an; andere sehen davon nichts.
 - **Laufzeit:** Eine Anzeige aus einer Mail gilt **30 Tage nach der letzten Mail, die sie nennt**, als verschwunden (einstellbar), geprüft von einem täglichen Job wie bei Arbeitnow (#254). Nennt eine neue Mail sie wieder, ist sie wieder aktiv. Hat die Stelle für den Empfänger danach keine aktive Anzeige mehr, die er sehen darf, ist sie für ihn nicht mehr ausgeschrieben (§ 4.4 Punkt 4). Anders als manuelle Anzeigen verschwinden Anzeigen aus Mails also von selbst.
 - Die **Tagesmail** (ebenfalls M6, § 4.8) gehört nicht zu diesen Entscheidungen und wird eigens geplant.
 
@@ -476,7 +476,9 @@ Anzeige          (id, stelle_id, quelle, externe_id, url, rohdaten JSON,
                                               -- die Anzeige gehört ihm und wird mit seinem Konto
                                               -- gelöscht (ADR 0007, E6 samt Nachtrag); dieselbe
                                               -- Stelle aus Mails an zwei Jobsuchende ergibt zwei
-                                              -- Anzeigen, wie das zu UNIQUE passt, legt #251 fest;
+                                              -- Anzeigen; welche Quelle Anzeigen aus Mails tragen
+                                              -- (je Portal eine oder eine für alle) und wie das
+                                              -- zu UNIQUE passt, legt #251 fest (offen, § 8);
                                               -- manuelle Anzeigen
                                               -- von vor der Beta: per Migration das erste
                                               -- Admin-Konto (§ 4.3, PO 11.12.2026);
@@ -731,6 +733,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
   - ob der Inhalt einer `UnverarbeiteteMail` verschlüsselt in der Datenbank liegt (#250)
   - ob und wie Größe je Mail und Zahl der Mails je Lauf begrenzt werden (#250)
   - ob der Jobsuchende nicht erkannte Mails einzeln löschen kann und was die Einstellungen zeigen, solange kein Postfach eingerichtet ist (#250)
+  - ob die Mails je Portal eine eigene Quelle sind (LinkedIn, StepStone, Indeed) oder alle zusammen eine Quelle, und wie zwei Anzeigen aus Mails an zwei Jobsuchende zur selben Stelle zu `UNIQUE(quelle, externe_id)` passen (#251). Die Entscheidungen des PO vom 22.12.2026 nennen nur einen Parser je Portal, nicht die Quelle
   - wie Orte aus Mails geocodiert werden, etwa nur in Deutschland und auch eine reine PLZ (#251)
   - was mit Links auf fremde Hosts geschieht (#251–#253)
   - ob für Stellen mit Keyword-Ausnahme (§ 4.5) auch Mindestgehalt und Vermittlerstelle weiter filtern; der PO hat am 22.12.2026 nur Ort, Ausschluss-Keywords und Ausschlusslisten genannt. Empfehlung: ja, wie bei jeder anderen Stelle, weil die Ausnahme nur das Keyword-Kriterium betrifft. Zu entscheiden spätestens mit der Freigabe des Tickets, das die Keyword-Ausnahme umsetzt
