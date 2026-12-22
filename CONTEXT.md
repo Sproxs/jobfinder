@@ -23,7 +23,7 @@ Eine Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugef�
 _Avoid_: private Stelle, manuelle Stelle
 
 **Quelle**:
-Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Adzuna, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
+Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Arbeitnow, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
 _Avoid_: Provider, Portal, Feed
 
 **Wiederveröffentlichung**:
