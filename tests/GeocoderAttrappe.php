@@ -22,7 +22,8 @@ final class GeocoderAttrappe implements Geocoder
     public Geocodierung $ergebnis;
 
     /**
-     * @param array<string, Geocodierung> $nachOrt Ergebnis je Anfrage; andere Anfragen bekommen $ergebnis
+     * @param array<int|string, Geocodierung> $nachOrt Ergebnis je Anfrage (eine PLZ wird als Schlüssel zur Zahl); andere
+     *                                                 Anfragen bekommen $ergebnis
      */
     public function __construct(?Geocodierung $ergebnis = null, public array $nachOrt = [])
     {

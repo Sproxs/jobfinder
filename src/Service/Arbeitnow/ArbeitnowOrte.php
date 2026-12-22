@@ -37,23 +37,6 @@ final class ArbeitnowOrte
             $orte[] = new NormalisierterOrt($ort->label, $ort->plz, $geocodierung->lat, $geocodierung->lon);
         }
 
-        return new NormalisierteAnzeige(
-            quelle: $anzeige->quelle,
-            externeId: $anzeige->externeId,
-            firma: $anzeige->firma,
-            titel: $anzeige->titel,
-            orte: $orte,
-            url: $anzeige->url,
-            rohdaten: $anzeige->rohdaten,
-            veroeffentlichtAm: $anzeige->veroeffentlichtAm,
-            beschreibung: $anzeige->beschreibung,
-            branche: $anzeige->branche,
-            arbeitsmodell: $anzeige->arbeitsmodell,
-            gehaltMin: $anzeige->gehaltMin,
-            gehaltMax: $anzeige->gehaltMax,
-            gehaltHochgerechnet: $anzeige->gehaltHochgerechnet,
-            istVermittlerstelle: $anzeige->istVermittlerstelle,
-            hinzugefuegtVon: $anzeige->hinzugefuegtVon,
-        );
+        return $anzeige->mitOrten($orte);
     }
 }

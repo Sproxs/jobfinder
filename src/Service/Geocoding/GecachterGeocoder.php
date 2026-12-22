@@ -33,7 +33,7 @@ final class GecachterGeocoder implements Geocoder
     public function geocode(string $anfrage, bool $weltweit = false): Geocodierung
     {
         $bereinigt = self::bereinigen($anfrage);
-        $schluessel = ($weltweit ? self::WELTWEIT : '').mb_strtolower($bereinigt);
+        $schluessel = self::schluessel($anfrage, $weltweit);
 
         $eintrag = $this->ortscache->find($schluessel);
         if (null !== $eintrag) {
@@ -46,6 +46,14 @@ final class GecachterGeocoder implements Geocoder
         }
 
         return $ergebnis;
+    }
+
+    /**
+     * Schlüssel der Anfrage im Ortscache: getrimmt, Leerraum zusammengefasst, kleingeschrieben, weltweit mit Präfix.
+     */
+    public static function schluessel(string $anfrage, bool $weltweit = false): string
+    {
+        return ($weltweit ? self::WELTWEIT : '').mb_strtolower(self::bereinigen($anfrage));
     }
 
     private static function bereinigen(string $anfrage): string

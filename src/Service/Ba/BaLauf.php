@@ -30,9 +30,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *    Löschung eines Kontos, Konzept § 4.1)
  * 2. suchen(): eine Abfrage durchblättern, regulär mit `veroeffentlichtseit`, im Voll-Abgleich ohne Datumsgrenze
  *    und bei mehr als 10.000 Treffern in Teilabfragen zerlegt (BaAufteilung)
- * 3. zuordnen(): Details holen, normalisieren, Stellen zuordnen, merken, welche Anzeigen zur Abfrage gehören,
- *    im Voll-Abgleich fehlende Anzeigen verschwinden lassen, QuellenLauf abschließen; die angelegten oder
- *    geänderten Stellen gehen zum Sichten weiter (StellenSichten, Konzept § 3)
+ * 3. zuordnen(): Details holen, normalisieren, Orte ohne Koordinaten in Deutschland geocodieren (BaOrte, #245),
+ *    Stellen zuordnen, merken, welche Anzeigen zur Abfrage gehören, im Voll-Abgleich fehlende Anzeigen
+ *    verschwinden lassen, QuellenLauf abschließen; die angelegten oder geänderten Stellen gehen zum Sichten weiter
+ *    (StellenSichten, Konzept § 3)
  *
  * `app:ba:lauf --sofort` und `app:ba:voll-abgleich --sofort` rufen dieselben Schritte direkt nacheinander auf.
  *
@@ -53,6 +54,7 @@ final readonly class BaLauf
         private BaSuche $suche,
         private BaAufteilung $aufteilung,
         private BaDetails $details,
+        private BaOrte $orte,
         private Zuordnung $zuordnung,
         private VerschwundeneAnzeigen $verschwundeneAnzeigen,
         private QuellenLaufRepository $laeufe,
@@ -153,7 +155,7 @@ final readonly class BaLauf
         $anzeigeIds = [];
         $geaenderteStellen = [];
         foreach ($detailergebnis->anzeigen as $anzeige) {
-            $ergebnis = $this->zuordnung->zuordnen($anzeige);
+            $ergebnis = $this->zuordnung->zuordnen($this->orte->geocodiert($anzeige));
             $anzeigeIds[] = (int) $ergebnis->anzeige->getId();
             if ($ergebnis->stelleGeaendert) {
                 $geaenderteStellen[(int) $ergebnis->stelle()->getId()] = true;

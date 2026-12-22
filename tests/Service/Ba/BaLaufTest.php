@@ -9,18 +9,23 @@ use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Entity\RemoteModus;
 use App\Entity\Stelle;
+use App\Entity\StellenOrt;
 use App\Entity\Suchprofil;
 use App\Message\BaAbfrageSuchen;
 use App\Message\BaAnzeigenZuordnen;
 use App\Message\StellenSichten;
+use App\Repository\AnzeigeRepository;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\StelleRepository;
 use App\Service\Ba\BaAbfrage;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Ba\BaLauf;
+use App\Service\Geocoding\Geocoder;
+use App\Service\Geocoding\Geocodierung;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\BaFixturesAttrappe;
 use App\Tests\BaJobsucheAttrappe;
+use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
@@ -35,14 +40,20 @@ final class BaLaufTest extends KernelTestCase
 
     private const string JETZT = '2026-11-25 10:00:00';
 
+    /** Anzeige aus `suche-v6-normal.json` mit gespeicherten Details und einem Ort, hier ohne Koordinaten */
+    private const string OHNE_KOORDINATEN = '19157-6sa2fhdmcq-S';
+
     private Jobsuchender $jobsuchender;
     private BaJobsucheAttrappe $jobsuche;
+    private GeocoderAttrappe $geocoder;
 
     protected function setUp(): void
     {
         self::bootKernel();
         self::mockTime(new \DateTimeImmutable(self::JETZT));
         $this->jobsuche = BaFixturesAttrappe::jobsuche();
+        // Die Fixtures liefern Koordinaten; angefragt wird nur, wenn ein Test sie entfernt.
+        $this->geocoder = new GeocoderAttrappe(Geocodierung::fehler());
         $this->jobsuchender = $this->jobsuchendenAnlegen('anna@example.org');
     }
 
@@ -245,6 +256,44 @@ final class BaLaufTest extends KernelTestCase
         self::assertSame([(int) $stelle->getId()], $sichten->stellenIds);
     }
 
+    /**
+     * Liefert die BA einen Ort ohne Koordinaten, wird er beim Abruf in Deutschland geocodiert (#245); Orte mit
+     * Koordinaten der BA werden nicht angefragt.
+     */
+    public function testOrteOhneKoordinatenWerdenBeimAbrufGeocodiert(): void
+    {
+        $this->geocoder = new GeocoderAttrappe(Geocodierung::keinTreffer(), ['80804 München' => Geocodierung::gefunden(48.17, 11.57)]);
+        $this->jobsuche = self::jobsucheOhneKoordinaten();
+        $abfrage = new BaAbfrage('PHP', 'München', 25, false);
+        $lauf = $this->offenerLauf($abfrage, self::JETZT);
+        $baLauf = $this->baLauf();
+
+        $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $lauf->getId(), $abfrage, 14)) ?? self::fail());
+
+        self::assertSame(['80804 München'], $this->geocoder->anfragen);
+        self::assertSame([], $this->geocoder->weltweit);
+        self::assertSame([[48.17, 11.57]], $this->koordinatenDerOrte(self::OHNE_KOORDINATEN));
+    }
+
+    /**
+     * Scheitert das Geocoding technisch, wird die Anzeige trotzdem übernommen, ihr Ort vorerst ohne Koordinaten; der
+     * Lauf endet deshalb nicht mit Fehler (#245, vom PO am 21.12.2026 entschieden).
+     */
+    public function testEinTechnischerFehlerDesGeocodingsLaesstDenLaufGelingen(): void
+    {
+        $this->geocoder = new GeocoderAttrappe(Geocodierung::fehler());
+        $this->jobsuche = self::jobsucheOhneKoordinaten();
+        $abfrage = new BaAbfrage('PHP', 'München', 25, false);
+        $lauf = $this->offenerLauf($abfrage, self::JETZT);
+        $baLauf = $this->baLauf();
+
+        $baLauf->zuordnen($baLauf->suchen(new BaAbfrageSuchen((int) $lauf->getId(), $abfrage, 14)) ?? self::fail());
+
+        $lauf = $this->lauf((int) $lauf->getId());
+        self::assertSame([1, 1, 0, true, null], [$lauf->getAbgerufen(), $lauf->getNeu(), $lauf->getAktualisiert(), $lauf->istVollstaendig(), $lauf->getFehler()]);
+        self::assertSame([[null, null]], $this->koordinatenDerOrte(self::OHNE_KOORDINATEN));
+    }
+
     public function testEinFehlerDerSucheStehtImQuellenLauf(): void
     {
         $this->jobsuche = BaFixturesAttrappe::jobsuche(['PHP' => [500, 'Interner Fehler', 'text/plain']]);
@@ -310,6 +359,9 @@ final class BaLaufTest extends KernelTestCase
         $container = self::getContainer();
         if (!$container->initialized(BaJobsuche::class)) {
             $container->set(BaJobsuche::class, $this->jobsuche);
+        }
+        if (!$container->initialized(Geocoder::class)) {
+            $container->set(Geocoder::class, $this->geocoder);
         }
 
         return $container->get(BaLauf::class);
@@ -379,5 +431,56 @@ final class BaLaufTest extends KernelTestCase
         self::getContainer()->get(EntityManagerInterface::class)->clear();
 
         return self::getContainer()->get(QuellenLaufRepository::class)->findBy([], ['id' => 'ASC']);
+    }
+
+    /**
+     * Jobsuche, deren Suche nur die Anzeige OHNE_KOORDINATEN liefert, in Suche und Details ohne Koordinaten.
+     */
+    private static function jobsucheOhneKoordinaten(): BaJobsucheAttrappe
+    {
+        $ohneKoordinaten = static function (string $json): string {
+            $daten = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+            \assert(\is_array($daten));
+            $entfernen = static function (array $anzeige): array {
+                if (\is_array($anzeige['stellenlokationen'] ?? null)) {
+                    foreach ($anzeige['stellenlokationen'] as $i => $lokation) {
+                        if (\is_array($lokation)) {
+                            unset($lokation['breite'], $lokation['laenge']);
+                            $anzeige['stellenlokationen'][$i] = $lokation;
+                        }
+                    }
+                }
+
+                return $anzeige;
+            };
+            if (\is_array($daten['ergebnisliste'] ?? null)) {
+                $daten['ergebnisliste'] = array_map(static fn (mixed $e): mixed => \is_array($e) ? $entfernen($e) : $e, $daten['ergebnisliste']);
+            } else {
+                $daten = $entfernen($daten);
+            }
+
+            return json_encode($daten, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
+        };
+        $antworten = BaFixturesAttrappe::antworten(['PHP' => BaFixturesAttrappe::sucheMit([self::OHNE_KOORDINATEN])]);
+
+        return new BaJobsucheAttrappe(static function (string $pfad) use ($antworten, $ohneKoordinaten): array {
+            [$status, $inhalt, $contentType] = $antworten($pfad);
+
+            return [$status, 200 === $status ? $ohneKoordinaten($inhalt) : $inhalt, $contentType];
+        });
+    }
+
+    /**
+     * Koordinaten der Orte der Stelle zur BA-Anzeige, frisch aus der Datenbank.
+     *
+     * @return list<array{?float, ?float}>
+     */
+    private function koordinatenDerOrte(string $referenznummer): array
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $anzeige = self::getContainer()->get(AnzeigeRepository::class)->findOneBy(['quelle' => 'ba', 'externeId' => $referenznummer]) ?? self::fail('Anzeige fehlt');
+
+        return array_map(static fn (StellenOrt $o): array => [$o->getLat(), $o->getLon()], $anzeige->getStelle()->getOrte());
     }
 }
