@@ -116,6 +116,20 @@ Umsetzung (#231):
 - Scheitert das Geocoding eines Orts technisch, wird eine Anzeige, die nicht remote ist, zurückgestellt (nicht übernommen, als übersprungen gezählt); der Lauf endet mit Fehler, damit der nächste sie erneut liest (Konzept § 4.3, vom PO am 19.12.2026 entschieden, PR #238).
 - Leser fürs Trennen: `ArbeitnowAnzeigeNeuLesen` normalisiert `rohdaten.eintrag` mit `ArbeitnowNormalisierung` und geocodiert die Orte weltweit wie der Lauf (`ArbeitnowOrte`, dieselben Einträge im Ortscache). Unbrauchbare Rohdaten oder technisch gescheitertes Geocoding einer Anzeige, die nicht remote ist, ergeben nichts; das Trennen lehnt dann mit Meldung ab.
 
+## Job-Alert-Mails: LinkedIn, StepStone, Indeed (nur über Mails)
+
+Die drei großen Portale bindet der Jobfinder **nur über die Mails** an, die ein Jobsuchender an seine Alert-Adresse weiterleitet: selbst angelegte Job-Alerts und Empfehlungsmails (Konzept § 4.3, Entscheidungen des PO vom 22.12.2026, #249). Eine andere Anbindung gibt es nicht, aus diesen Gründen (Stand 22.12.2026):
+- **Keine offene, kostenlose Schnittstelle zum Suchen.** LinkedIn bietet mit der [Job Posting API](https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview) nur das Veröffentlichen von Anzeigen, und nur für von LinkedIn zugelassene Partner („restricted to those developers approved by LinkedIn“); neue Partnerschaften nimmt LinkedIn dort derzeit nicht an. Die [Entwickler-Doku von Indeed](https://docs.indeed.com/support/faq) beschreibt nur Schnittstellen für Partner zum Veröffentlichen und Verwalten eigener Anzeigen, keine Jobsuche. Eine öffentliche Schnittstelle von StepStone haben wir nicht gefunden, nur kostenpflichtige Scraper-Dienste Dritter; die kommen nach „nur kostenlose Quellen“ (#236) nicht in Frage.
+- **Seiten abrufen geht nicht verlässlich und ist nicht gewollt.** Beim Ausprobieren von „Stelle per URL“ auf dem Server (#199, 15.12.2026) ließen sich Links von Indeed und StepStone nicht abrufen, Karriereseiten von Firmen schon (`PROGRESS.md`, „Stelle per URL“). Ein eigenes Auslesen der Portalseiten (Scraping) baut der Jobfinder nicht; ob die Nutzungsbedingungen der Portale es erlauben, haben wir nicht im Einzelnen geprüft. Auch Links aus den Mails ruft der Server nicht ab (Konzept § 4.3).
+- **Die Mails kosten nichts und kommen ohnehin.** Job-Alerts und Empfehlungen gibt es bei allen drei Portalen kostenlos für das eigene Konto des Jobsuchenden; der Jobfinder liest nur, was der Jobsuchende ihm selbst weiterleitet.
+
+Folgen:
+- **Dünne Daten:** Eine Mail nennt je Stelle meist nur Titel, Firma, Ort, einen Ausschnitt und einen Link. Gespeichert werden nur Titel, Firma, Ort und der Link; die Bewertung hat die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6).
+- **Links mit persönlichen Kennungen:** Die Links in den Mails tragen Tracking-Parameter und Kennungen des Kontos beim Portal. Gespeichert wird nur die reine Adresse der Stelle, Links auf fremde Hosts werden verworfen (#251–#253); Mailinhalte und Links stehen nicht im Log.
+- **Layouts ändern sich ohne Ankündigung:** je Portal ein Parser, getestet gegen anonymisierte echte Mails in `tests/Fixtures/<quelle>/`; was keiner erkennt, sieht der Empfänger als nicht erkannte Mail (Konzept § 4.3).
+- **Weiterleitung:** Gmail verlangt vor dem automatischen Weiterleiten eine Bestätigung, deren Mail an die Alert-Adresse geht; der Jobsuchende sieht sie unter den nicht erkannten Mails (#250). Welche Kopfzeile die Alert-Adresse nach einer Weiterleitung trägt, klärt #248.
+- Echte Mails liegen noch nicht vor (#248, siehe „Noch nicht verifiziert“).
+
 ## Geocoding: Nominatim (OpenStreetMap)
 
 Arbeitnow, Alert-Mails, manuelle Anzeigen, Suchorte und der Wohnort liefern nur Ortsnamen oder PLZ. Entschieden: Nominatim.
@@ -147,6 +161,6 @@ Der Jobsuchende gibt den Link zu einer Anzeige auf irgendeiner Seite an (Karrier
 
 ## Noch nicht verifiziert
 
-Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
+Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed; in M6 durch #248 beschafft, anonymisiert in #251–#253). Besonders zu prüfen:
 - BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes
 - Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst, echte Antworten vom 19.12.2026 liegen als Testdaten vor (siehe „Arbeitnow“, Umsetzung); ein Lauf auf dem Server steht noch aus

@@ -7,7 +7,7 @@ Werkzeug, das für einen Jobsuchenden laufend offene Stellen aus mehreren Quelle
 ### Arbeitsmarkt
 
 **Stelle**:
-Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis ein Admin eine Anzeige ausdrücklich abtrennt; sie bekommt dann eine eigene Stelle, für alle. Ein Jobsuchender trennt nicht selbst, er macht nur einen Vorschlag zum Trennen. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf, und nur mit deren Angaben. Sind alle ihre aktiven Anzeigen manuelle Anzeigen anderer (mindestens eine), ist sie für ihn nicht mehr ausgeschrieben wie jede andere und er bekommt für sie keine neue Sichtung. Seine bestehende Sichtung und sein Treffer bleiben; er sieht die Stelle dann weiter, aber nicht die manuellen Anzeigen anderer.
+Eine tatsächlich offene Position bei einer Firma. Kann an mehreren Orten ausgeschrieben sein und mehrere Anzeigen haben. Stellen mit gleicher Firma und gleichem Titel gelten als dieselbe Stelle, bis ein Admin eine Anzeige ausdrücklich abtrennt; sie bekommt dann eine eigene Stelle, für alle. Ein Jobsuchender trennt nicht selbst, er macht nur einen Vorschlag zum Trennen. Eine Stelle gehört niemandem; ein Jobsuchender sieht sie aber nur über Anzeigen, die er sehen darf, und nur mit deren Angaben. Sind alle ihre aktiven Anzeigen private Anzeigen anderer (mindestens eine), ist sie für ihn nicht mehr ausgeschrieben wie jede andere und er bekommt für sie keine neue Sichtung. Seine bestehende Sichtung und sein Treffer bleiben; er sieht die Stelle dann weiter, aber nicht die privaten Anzeigen anderer.
 _Avoid_: Job, Posting, Jobangebot
 
 **Vorschlag zum Trennen**:
@@ -15,15 +15,31 @@ Der Hinweis eines Jobsuchenden an den Admin, dass eine Anzeige zu einer anderen 
 _Avoid_: Trennen für sich, Trennantrag, Meldung
 
 **Anzeige**:
-Ein konkreter Eintrag zu einer Stelle in genau einer Quelle. Anzeigen der automatischen Quellen sehen alle Jobsuchenden; eine manuelle Anzeige sieht nur, wer sie hinzugefügt hat.
+Ein konkreter Eintrag zu einer Stelle in genau einer Quelle. Anzeigen der öffentlichen Quellen (BA, Arbeitnow) sehen alle Jobsuchenden; eine private Anzeige sieht nur ihr Jobsuchender.
 _Avoid_: Listing, Inserat, Ausschreibung
 
+**Private Anzeige**:
+Oberbegriff für eine Anzeige, die einem Jobsuchenden gehört und die nur er sieht: eine **manuelle Anzeige** (er hat sie hinzugefügt) oder eine **Anzeige aus einer Mail** (er hat die Mail bekommen). Ihre Angaben gelten nur für ihn, sie hängt wie jede Anzeige über Firma und Titel an einer Stelle, die auch andere sehen können, und sie wird mit seinem Konto gelöscht. Für andere zählt sie nicht: weder dafür, ob die Stelle ausgeschrieben ist, noch beim Sichten.
+_Avoid_: private Stelle
+
 **Manuelle Anzeige**:
-Eine Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugefügt hat (per Text oder URL). Sie gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht sie. Sie hängt wie jede Anzeige an einer Stelle, die auch andere sehen können, wenn die Stelle zusätzlich aktive Anzeigen anderer Quellen hat. Ihre Angaben (Orte, Beschreibung, Gehalt usw.) gelten nur für ihn, nicht für andere. Sie verschwindet nie von selbst und wird mit dem Konto ihres Jobsuchenden gelöscht. Manuelle Anzeigen von vor der offenen Beta gehören dem ersten Admin-Konto. Nicht zu verwechseln mit einer „eigenen Stelle“: So heißt die Stelle, die beim Trennen für eine Anzeige entsteht; eine manuelle Anzeige hängt dagegen wie jede Anzeige an einer Stelle.
+Eine private Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst hinzugefügt hat (per Text oder URL); die andere Art privater Anzeigen ist die Anzeige aus einer Mail. Sie gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht sie. Sie hängt wie jede Anzeige an einer Stelle, die auch andere sehen können, wenn die Stelle zusätzlich aktive Anzeigen anderer Quellen hat. Ihre Angaben (Orte, Beschreibung, Gehalt usw.) gelten nur für ihn, nicht für andere. Sie verschwindet nie von selbst und wird mit dem Konto ihres Jobsuchenden gelöscht. Manuelle Anzeigen von vor der offenen Beta gehören dem ersten Admin-Konto. Nicht zu verwechseln mit einer „eigenen Stelle“: So heißt die Stelle, die beim Trennen für eine Anzeige entsteht; eine manuelle Anzeige hängt dagegen wie jede Anzeige an einer Stelle.
 _Avoid_: private Stelle, manuelle Stelle
 
+**Anzeige aus einer Mail**:
+Eine private Anzeige aus einem Job-Alert oder einer Empfehlungsmail eines Portals (LinkedIn, StepStone, Indeed), die ein Jobsuchender an seine Alert-Adresse weitergeleitet hat. Sie gehört dem Empfänger der Mail, nur er sieht sie, und sie trägt nur Titel, Firma, Ort und den gekürzten Link. Anders als eine manuelle Anzeige hat er sie nicht selbst erfasst, sie verschwindet 30 Tage nach der letzten Mail, die sie nennt, und solange sie aktiv ist, braucht ihre Stelle für ihn keinen Keyword-Treffer. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige.
+_Avoid_: Mail-Stelle, Alert-Stelle, manuelle Anzeige (für Anzeigen aus Mails)
+
+**Alert-Adresse**:
+Die eigene, nicht erratbare Mailadresse eines Jobsuchenden beim Jobfinder, an die er Job-Alerts und Empfehlungsmails der Portale weiterleitet. Er sieht sie in den Einstellungen und kann eine neue erzeugen; die alte gilt dann nicht mehr. Alle Alert-Adressen landen in einem gemeinsamen Postfach, das der Jobfinder liest.
+_Avoid_: Postfach (für die Adresse eines Jobsuchenden), Weiterleitungsadresse
+
+**Nicht erkannte Mail**:
+Eine Mail an eine Alert-Adresse, aus der der Jobfinder keine Stelle auslesen konnte. Nur ihr Empfänger sieht sie, in den Einstellungen; nach 30 Tagen und mit seinem Konto wird sie gelöscht. Im Code `UnverarbeiteteMail`.
+_Avoid_: Fehlermail, unverarbeitete Mail (in der Oberfläche)
+
 **Quelle**:
-Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt (z. B. Bundesagentur für Arbeit, Arbeitnow, ein Postfach mit Job-Alerts) oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
+Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt, entweder öffentlich für alle (Bundesagentur für Arbeit, Arbeitnow) oder aus den Mails, die ein Jobsuchender an seine Alert-Adresse weiterleitet (je Portal eine Quelle, siehe Anzeige aus einer Mail), oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
 _Avoid_: Provider, Portal, Feed
 
 **Wiederveröffentlichung**:
@@ -31,7 +47,7 @@ Eine Stelle, die aus allen Quellen verschwunden war und innerhalb von 90 Tagen m
 _Avoid_: Repost, Duplikat
 
 **Nicht mehr ausgeschrieben**:
-Eine Stelle, zu der aktuell keine Quelle mehr eine Anzeige liefert, die der Jobsuchende sehen darf. Gilt deshalb je Jobsuchendem: Eine manuelle Anzeige hält die Stelle nur für den ausgeschrieben, der sie hinzugefügt hat; für andere zählen nur die Anzeigen anderer Quellen. Beendet nicht den Bewerbungsstand.
+Eine Stelle, zu der aktuell keine Quelle mehr eine Anzeige liefert, die der Jobsuchende sehen darf. Gilt deshalb je Jobsuchendem: Eine private Anzeige hält die Stelle nur für ihren Jobsuchenden ausgeschrieben; für andere zählen nur Anzeigen, die nicht privat sind. Beendet nicht den Bewerbungsstand.
 _Avoid_: inaktiv, gelöscht, abgelaufen
 
 **Vermittlerstelle**:
@@ -77,7 +93,7 @@ Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn er irgendwo in Tit
 _Avoid_: Suchbegriff, Tag, Stichwort
 
 **Sichtung**:
-Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; eine neue Sichtung bekommen nur Stellen, die er sehen darf, also nicht solche, deren aktive Anzeigen alle manuelle Anzeigen anderer sind (mindestens eine). Eine solche Stelle ist für ihn nicht mehr ausgeschrieben wie eine Stelle ganz ohne aktive Anzeige; für beide bleiben bestehende Sichtungen und Treffer bei „Neu“, Treffer ab „Interessant“ werden beim neuen Sichten neu berechnet. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle Stellen, die für ihn noch ausgeschrieben sind, und für alle Treffer ab „Interessant“ neu berechnet.
+Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; eine neue Sichtung bekommen nur Stellen, die er sehen darf, also nicht solche, deren aktive Anzeigen alle private Anzeigen anderer sind (mindestens eine). Eine solche Stelle ist für ihn nicht mehr ausgeschrieben wie eine Stelle ganz ohne aktive Anzeige; für beide bleiben bestehende Sichtungen und Treffer bei „Neu“, Treffer ab „Interessant“ werden beim neuen Sichten neu berechnet. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle Stellen, die für ihn noch ausgeschrieben sind, und für alle Treffer ab „Interessant“ neu berechnet.
 _Avoid_: Prüfung, Match, Filterergebnis
 
 **Treffer**:
