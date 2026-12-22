@@ -79,24 +79,6 @@ Live geprüft am 24.11.2026 mit `bin/console app:ba:probe`. Die Antworten liegen
 - **Kontingent:** Nach der Registrierung gibt es ohne hinterlegte Karte nur 25 Testabfragen insgesamt, danach nur mit Tarif (5.000 oder 20.000 Calls im Monat). Die Preise haben wir nicht nachgesehen.
 - **Lizenz:** Laut [Nutzungsbedingungen](https://developer.adzuna.com/docs/terms_of_service) braucht eine kommerzielle Lizenz, wer Anzeigen hinter einem Login zeigt oder Zahlen aus den Anzeigen veröffentlicht. Kostenlos sind die eigene Jobsuche und das Zeigen auf einer öffentlich zugänglichen Seite mit Kennzeichnung.
 
-Der Rest des Abschnitts beschreibt die API und den Messbefehl, der noch im Code ist, aber nicht ausgeführt wird.
-
-**Zugang:** `app_id` + `app_key` als Query-Parameter, kostenlose Registrierung. Deutschland ist mit dem Ländercode `de` abgedeckt. Doku: https://developer.adzuna.com/docs/search
-
-**Suchparameter:** `what`, `what_exclude`, `where`, `salary_min`, `full_time`, `permanent`, `results_per_page`, `sort_by` (weitere laut interaktiver Doku, z. B. Umkreis und Alter)
-
-**Ergebnisfelder:** `id`, `title`, `description` (**nur Ausschnitt**), `company.display_name`, `location.display_name`, `location.area[]`, `latitude`, `longitude`, `salary_min`, `salary_max`, **`salary_is_predicted`**, `contract_type`, `contract_time`, `category`, `created`, `redirect_url`
-
-**Folgen**
-- **Adzuna schätzt Gehälter.** Ist `salary_is_predicted = 1`, ist das laut Glossar *kein* Gehalt und wird verworfen.
-- Die Beschreibung ist nur ein Ausschnitt, deshalb bekommt die Bewertung `datengrundlage: duenn` (wie bei Alert-Mails).
-- Kein Remote-Feld und kein Vermittler-Flag, also nur Textmuster.
-- Adzuna aggregiert andere Börsen, es wird also viele Überschneidungen mit der BA geben.
-
-**Messung vor dem Einbau** (vom PO am 18.12.2026 entschieden, seit dem 22.12.2026 entfallen): Ein Messbefehl fragt Adzuna für alle aktiven Suchprofile ab, eine Abfrage je (Suchprofil, Keyword) mit `what`, `where` (Wohnort), `distance` (Umkreis), `max_days_old=30`, eine Seite mit `results_per_page=50`; identische Abfragen zusammengelegt, höchstens 25 Calls je Aufruf (einstellbar). Er zählt, was neu wäre, und speichert nichts. Danach entscheidet der PO über den Einbau. Vorher nennt die Datenschutzerklärung Adzuna, weil Keywords und Wohnorte aller Jobsuchenden dorthin gehen.
-
-**Messbefehl** `app:adzuna:messen` (#235): Abruf über `HttpAdzunaSuche` (Interface `AdzunaSuche`), `GET https://api.adzuna.com/v1/api/jobs/de/search/1` mit `app_id`, `app_key`, den Suchparametern oben und `content-type=application/json`. Die Abfragen sind die des BA-Laufs ohne Vermittlerausschluss (dafür hat Adzuna keinen Parameter); „nur remote“ und ein nicht gefundener Wohnort fragen ohne `where` und `distance` ab. Zugang aus `ADZUNA_APP_ID` und `ADZUNA_APP_KEY` (nur `.env.local`, auf dem Server per `bin/wizard-server.sh`); weil beide in der URL stehen, maskiert `AdzunaZugangMaskierenProcessor` sie in jedem Log-Eintrag (auch im Kanal `http_client`), und der Befehl zeigt Fehlermeldungen des HTTP-Clients, die die URL nennen, nur maskiert (`AdzunaZugangMaskierer`). Zwischen zwei Anfragen liegen mindestens 3 Sekunden (`ADZUNA_ABSTAND_SEKUNDEN`), weil die Limits je Minute noch nicht bestätigt sind. HTTP 401 oder 403 bricht die Messung ab (Zugang abgelehnt), andere Fehler zählen als verbrauchter Call einer gescheiterten Abfrage. Titel und Firma liest der Befehl ohne HTML (Adzuna hebt laut Doku das Suchwort mit `<strong>` hervor) und bildet daraus den Fingerprint (Konzept § 4.4 Punkt 2); `salary_is_predicted` kommt als Zeichenkette `"0"`/`"1"`. Diese Angaben stammen aus der Doku und sind nicht an echten Antworten geprüft (siehe „Noch nicht verifiziert“).
-
 ## Arbeitnow (offene API)
 
 **Zugang:** `GET https://www.arbeitnow.com/api/job-board-api`, kein Key, **keine dokumentierten Filterparameter**. Es ist ein kompletter Feed mit Seiten.
@@ -110,7 +92,7 @@ Der Rest des Abschnitts beschreibt die API und den Messbefehl, der noch im Code 
 - **Orte:** vor allem London, Berlin, Paris, Zürich, München. Etwa ein Viertel der Anzeigen ist deutschsprachig; 92 von 1.500 sind remote, 61 von 1.500 haben keinen Ort (keine davon remote), rund 240 von 1.500 nennen ein Gehalt im Text.
 - **Profil des PO** (Kleinstadt in Oberbayern, 40 km, PHP/JavaScript): im Umkreis 0 Anzeigen, rund 5 in der nächsten Großstadt (knapp außerhalb des Umkreises), rund 6 remote (meist Freelance, Drupal).
 - **Nutzungsbedingungen** laut API-Antwort: kostenlos, „please do not abuse“, ein Link zurück ist erwünscht, für kommerzielle Nutzung Kontakt aufnehmen.
-- **Erreichbarkeit:** `www.arbeitnow.com`, `arbeitnow.com` und `api.adzuna.com` sind seit 18.12.2026 in der Cloud-Umgebung „Default“ erlaubt; echte Testdaten lassen sich dort speichern. `rest.arbeitsagentur.de` ist dort nicht erlaubt.
+- **Erreichbarkeit:** `www.arbeitnow.com` und `arbeitnow.com` sind seit 18.12.2026 in der Cloud-Umgebung „Default“ erlaubt; echte Testdaten lassen sich dort speichern. `rest.arbeitsagentur.de` ist dort nicht erlaubt.
 
 **Folgen** (Regeln in Konzept § 4.3, vom PO am 18.12.2026 entschieden)
 - Suchprofile lassen sich nicht in eine Abfrage übersetzen. Wir holen die neuesten Seiten und filtern lokal: übernommen wird nur, was zu einem Keyword eines aktiven Suchprofils passt.
@@ -167,5 +149,4 @@ Der Jobsuchende gibt den Link zu einer Anzeige auf irgendeiner Seite an (Karrier
 
 Die BA ist live geprüft (siehe oben). Die Antworten der anderen Quellen werden in ihrem jeweiligen Meilenstein gespeichert, ebenso echte Alert-Mails (StepStone, LinkedIn, Indeed). Besonders zu prüfen:
 - BA: gültige Werte für den Parameter `homeoffice`, Bedeutung der `branche`-Codes
-- Parameter bei Adzuna für `de`; Antwortformat (`count`, `results`, `<strong>` in Titel und Beschreibung, `salary_is_predicted` als `"0"`/`"1"`, Fehler bei falschem Key). Die Testdaten in `tests/Fixtures/adzuna/` sind nach der Doku nachgebaut (#235); der PO hat das am 19.12.2026 akzeptiert. Weil Adzuna nicht eingebunden wird (#236), bleibt das ungeprüft
 - Arbeitnow: Seitenaufbau und Sortierung sind per Stichprobe vom 18.12.2026 erfasst, echte Antworten vom 19.12.2026 liegen als Testdaten vor (siehe „Arbeitnow“, Umsetzung); ein Lauf auf dem Server steht noch aus

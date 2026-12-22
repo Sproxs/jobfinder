@@ -18,7 +18,6 @@ final class StellenFilter
     private const array QUELLEN = [
         'ba' => 'BA',
         'arbeitnow' => 'Arbeitnow',
-        'adzuna' => 'Adzuna',
         'manuell' => 'manuell',
     ];
 
