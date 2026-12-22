@@ -60,7 +60,6 @@ final class StellenFilterTest extends TestCase
     {
         yield 'BA' => ['ba', 'BA'];
         yield 'Arbeitnow' => ['arbeitnow', 'Arbeitnow'];
-        yield 'Adzuna' => ['adzuna', 'Adzuna'];
         yield 'manuell' => ['manuell', 'manuell'];
         yield 'unbekannte Quelle bleibt' => ['alert-mail', 'alert-mail'];
     }

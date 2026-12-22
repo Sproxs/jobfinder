@@ -142,7 +142,7 @@ Der Jobfinder ist eine **offene Beta** ([ADR 0007](adr/0007-offene-beta.md)): Je
 
 **Nur kostenlose Quellen, kein Adzuna** (Entscheidung des PO vom 22.12.2026, #236)
 - Der Jobfinder bindet ausschließlich Quellen ein, die nichts kosten.
-- **Adzuna wird nicht eingebaut.** Ohne hinterlegte Karte und gewählten Tarif gibt es dort nur 25 Testabfragen, und laut den [Nutzungsbedingungen](https://developer.adzuna.com/docs/terms_of_service) braucht eine kommerzielle Lizenz, wer Anzeigen hinter einem Login zeigt, wie der Jobfinder es tut (Stand 22.12.2026). Die am 18.12.2026 geplante Messung (#230) entfällt. Der Messbefehl dafür (`app:adzuna:messen`, #235) ist noch im Code, wird aber nicht ausgeführt.
+- **Adzuna wird nicht eingebaut.** Ohne hinterlegte Karte und gewählten Tarif gibt es dort nur 25 Testabfragen, und laut den [Nutzungsbedingungen](https://developer.adzuna.com/docs/terms_of_service) braucht eine kommerzielle Lizenz, wer Anzeigen hinter einem Login zeigt, wie der Jobfinder es tut (Stand 22.12.2026). Die am 18.12.2026 geplante Messung (#230) entfällt.
 
 Jeder Lauf wird als `QuellenLauf` protokolliert.
 
