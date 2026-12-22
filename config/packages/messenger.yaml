@@ -36,6 +36,8 @@ framework:
             App\Message\ArbeitnowAnzeigenAbrufen: async
             # Tägliche Prüfung der Laufzeit von Arbeitnow-Anzeigen (#232)
             App\Message\ArbeitnowLaufzeitPruefen: async
+            # Tägliches Nachholen der Orte ohne Koordinaten (#245)
+            App\Message\OrteNachholen: async
             # Sichten nach dem Zuordnen
             App\Message\StellenSichten: async
             # Sichten beider Stellen nach dem Trennen durch einen Admin (#233)

@@ -85,6 +85,16 @@ class StellenOrt
         return $this->lon;
     }
 
+    /**
+     * Koordinaten nachträglich ergänzen (Nachholen, #245): Bekommt ein Ort einer Stelle Koordinaten, zählt das als
+     * Änderung der Stelle (Ort ergänzt, Konzept § 3), die Stelle wird neu gesichtet.
+     */
+    public function koordinatenErgaenzen(float $lat, float $lon): void
+    {
+        $this->lat = $lat;
+        $this->lon = $lon;
+    }
+
     public function hatKoordinaten(): bool
     {
         return null !== $this->lat && null !== $this->lon;

@@ -10,12 +10,14 @@ use App\Service\Zuordnung\NormalisierteAnzeige;
 
 /**
  * Liest eine gespeicherte BA-Anzeige aus ihren Rohdaten (Eintrag der Suche, dazu die Details, falls geholt) so, wie
- * BaNormalisierung sie beim Einsammeln liest.
+ * BaNormalisierung sie beim Einsammeln liest, samt Geocoding der Orte ohne Koordinaten (BaOrte).
  */
 final readonly class BaAnzeigeNeuLesen implements AnzeigeNeuLesen
 {
-    public function __construct(private BaNormalisierung $normalisierung)
-    {
+    public function __construct(
+        private BaNormalisierung $normalisierung,
+        private BaOrte $orte,
+    ) {
     }
 
     public function quelle(): string
@@ -33,9 +35,11 @@ final readonly class BaAnzeigeNeuLesen implements AnzeigeNeuLesen
         }
 
         try {
-            return $this->normalisierung->normalisieren($suche, $details);
+            $gelesen = $this->normalisierung->normalisieren($suche, $details);
         } catch (UnbrauchbareBaAnzeige) {
             return null;
         }
+
+        return $this->orte->geocodiert($gelesen);
     }
 }

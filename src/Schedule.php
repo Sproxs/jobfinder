@@ -12,6 +12,7 @@ use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
 use App\Message\FaelligeKontenLoeschen;
 use App\Message\Heartbeat;
+use App\Message\OrteNachholen;
 use App\Message\SessionsAufraeumen;
 use App\Message\UnbestaetigteKontenLoeschen;
 use App\Scheduler\Wochentermin;
@@ -62,6 +63,9 @@ final readonly class Schedule implements ScheduleProviderInterface
 
     /** Die Laufzeit der Arbeitnow-Anzeigen prüft der Scheduler einmal am Tag (Konzept § 4.3, #232) */
     public const string ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL = '1 day';
+
+    /** Orte ohne Koordinaten holt der Scheduler einmal am Tag nach (Konzept § 3, § 4.5, #245) */
+    public const string ORTE_NACHHOLEN_INTERVALL = '1 day';
 
     /** Standard für BA_VOLL_ABGLEICH_ZEITPLAN: wöchentlich (Konzept § 4.3), einen Tag vor dem Backup */
     public const string BA_VOLL_ABGLEICH_ZEITPLAN = 'saturday 03:00';
@@ -121,6 +125,7 @@ final readonly class Schedule implements ScheduleProviderInterface
                 new RedispatchMessage(new ArbeitnowLaufStarten(), self::WORKER),
             ))
             ->add(RecurringMessage::every(self::ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL, new RedispatchMessage(new ArbeitnowLaufzeitPruefen(), self::WORKER)))
+            ->add(RecurringMessage::every(self::ORTE_NACHHOLEN_INTERVALL, new RedispatchMessage(new OrteNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
             ->add(RecurringMessage::every(self::UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new UnbestaetigteKontenLoeschen(), self::WORKER)))

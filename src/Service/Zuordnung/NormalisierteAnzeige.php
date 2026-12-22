@@ -45,4 +45,31 @@ final readonly class NormalisierteAnzeige
         public ?Jobsuchender $hinzugefuegtVon = null,
     ) {
     }
+
+    /**
+     * Dieselbe Anzeige mit anderen Orten, etwa nach dem Geocoding.
+     *
+     * @param list<NormalisierterOrt> $orte
+     */
+    public function mitOrten(array $orte): self
+    {
+        return new self(
+            quelle: $this->quelle,
+            externeId: $this->externeId,
+            firma: $this->firma,
+            titel: $this->titel,
+            orte: $orte,
+            url: $this->url,
+            rohdaten: $this->rohdaten,
+            veroeffentlichtAm: $this->veroeffentlichtAm,
+            beschreibung: $this->beschreibung,
+            branche: $this->branche,
+            arbeitsmodell: $this->arbeitsmodell,
+            gehaltMin: $this->gehaltMin,
+            gehaltMax: $this->gehaltMax,
+            gehaltHochgerechnet: $this->gehaltHochgerechnet,
+            istVermittlerstelle: $this->istVermittlerstelle,
+            hinzugefuegtVon: $this->hinzugefuegtVon,
+        );
+    }
 }

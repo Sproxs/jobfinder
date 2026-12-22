@@ -24,7 +24,7 @@ final readonly class StellenSichtenMessageHandler
 
     public function __invoke(StellenSichten $nachricht): void
     {
-        $bilanz = $this->sichten->stellenSichten($nachricht->stellenIds);
+        $bilanz = $this->sichten->stellenSichten($nachricht->stellenIds, $nachricht->nurFuerJobsuchenden);
         $this->logger->info('{stellen} Stellen nach dem Zuordnen gesichtet: {sichtungen} Sichtungen, {neueTreffer} neue Treffer, {zurueckgefallen} zurückgefallen.', [
             'stellen' => \count($nachricht->stellenIds),
             'sichtungen' => $bilanz->sichtungen,

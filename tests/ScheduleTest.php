@@ -12,6 +12,7 @@ use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
 use App\Message\FaelligeKontenLoeschen;
 use App\Message\Heartbeat;
+use App\Message\OrteNachholen;
 use App\Message\SessionsAufraeumen;
 use App\Message\UnbestaetigteKontenLoeschen;
 use App\Repository\EinstellungRepository;
@@ -318,6 +319,27 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(ArbeitnowLaufzeitPruefen::class, $messages[0]->envelope);
+    }
+
+    /** Orte ohne Koordinaten holt ein täglicher Task im Worker nach (Konzept § 3, § 4.5, #245). */
+    public function testOrteOhneKoordinatenWerdenTaeglichNachgeholt(): void
+    {
+        $nachholen = self::nachricht(OrteNachholen::class);
+        $trigger = $nachholen->getTrigger();
+
+        self::assertSame('every 1 day', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-22 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(24 * 3600, $zweiter->getTimestamp() - $erster->getTimestamp());
+
+        $kontext = new MessageContext('default', $nachholen->getId(), $trigger, new \DateTimeImmutable());
+        $messages = [...$nachholen->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(OrteNachholen::class, $messages[0]->envelope);
     }
 
     public function testFehlendeBewertungenWerdenStuendlichNachgeholt(): void

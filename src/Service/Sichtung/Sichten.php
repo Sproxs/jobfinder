@@ -65,9 +65,12 @@ final class Sichten
      * aufgerufen ändert sich nichts mehr: Die Sichtung wird neu berechnet, nicht neu angelegt. Speichert
      * portionsweise und leert dabei den EntityManager.
      *
+     * Mit $nurFuerJobsuchenden nur für diesen Jobsuchenden, sofern er zu den genannten gehört (nachträgliche
+     * Koordinaten am Ort einer manuellen Anzeige, #245).
+     *
      * @param list<int> $stellenIds
      */
-    public function stellenSichten(array $stellenIds): Sichtenbilanz
+    public function stellenSichten(array $stellenIds, ?int $nurFuerJobsuchenden = null): Sichtenbilanz
     {
         $bilanz = new Sichtenbilanz();
         $stellenIds = array_values(array_unique($stellenIds));
@@ -77,6 +80,9 @@ final class Sichten
 
         $am = $this->clock->now();
         foreach ($this->suchprofilRepository->jobsuchendeMitAktivemSuchprofil() as $jobsuchenderId) {
+            if (null !== $nurFuerJobsuchenden && $nurFuerJobsuchenden !== $jobsuchenderId) {
+                continue;
+            }
             $this->portionsweiseSichten($jobsuchenderId, $stellenIds, $bilanz, $am, true);
         }
 
