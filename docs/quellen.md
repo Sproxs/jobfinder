@@ -125,7 +125,7 @@ Die drei großen Portale bindet der Jobfinder **nur über die Mails** an, die ei
 
 Folgen:
 - **Dünne Daten:** Eine Mail nennt je Stelle meist nur Titel, Firma, Ort, einen Ausschnitt und einen Link. Gespeichert werden nur Titel, Firma, Ort und der Link; die Bewertung hat die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6).
-- **Links mit persönlichen Kennungen:** Die Links in den Mails tragen Tracking-Parameter und Kennungen des Kontos beim Portal. Gespeichert wird nur die reine Adresse der Stelle, Links auf fremde Hosts werden verworfen (#251–#253); Mailinhalte und Links stehen nicht im Log.
+- **Links mit persönlichen Kennungen:** Die Links in den Mails tragen Tracking-Parameter und Kennungen des Kontos beim Portal. Gespeichert wird nur die reine Adresse der Stelle; was mit Links auf fremde Hosts geschieht, legen #251–#253 fest (offen); Mailinhalte und Links stehen nicht im Log.
 - **Layouts ändern sich ohne Ankündigung:** je Portal ein Parser, getestet gegen anonymisierte echte Mails in `tests/Fixtures/<quelle>/`; was keiner erkennt, sieht der Empfänger als nicht erkannte Mail (Konzept § 4.3).
 - **Weiterleitung:** Gmail verlangt vor dem automatischen Weiterleiten eine Bestätigung, deren Mail an die Alert-Adresse geht; der Jobsuchende sieht sie unter den nicht erkannten Mails (#250). Welche Kopfzeile die Alert-Adresse nach einer Weiterleitung trägt, klärt #248.
 - Echte Mails liegen noch nicht vor (#248, siehe „Noch nicht verifiziert“).
