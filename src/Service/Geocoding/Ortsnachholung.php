@@ -12,6 +12,7 @@ use App\Message\StellenSichten;
 use App\Repository\OrtscacheRepository;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Ba\UnbrauchbareBaAnzeige;
+use App\Service\Zuordnung\NormalisierterOrt;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -28,14 +29,13 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   beantwortet, wird übersprungen; ein technisch gescheiterter ist nicht gecacht und kommt beim nächsten Lauf wieder.
  * - Je Lauf werden höchstens GEOCODING_NACHHOLEN_LIMIT Orte angefragt (bei 1 Anfrage/s und Standard 500 etwa
  *   8 Minuten); der Rest kommt beim nächsten Lauf. Orte, die der Ortscache ganz beantwortet, zählen nicht mit.
+ *   Das Limit begrenzt nur die Anfragen an Nominatim; Anzeigen und BA-Rohdaten lädt der Lauf nur, wo er sie braucht
+ *   (siehe gruppen()).
  * - Bekommt ein Ort Koordinaten, zählt das als Änderung der Stelle (Ort ergänzt, § 3): Sie geht zum Sichten nach den
  *   Regeln beim neuen Sichten (StellenSichten), beim Ort einer manuellen Anzeige nur für deren Ersteller (E6).
  */
 final readonly class Ortsnachholung
 {
-    /** Standard für GEOCODING_NACHHOLEN_LIMIT */
-    public const int LIMIT = 500;
-
     public function __construct(
         private EntityManagerInterface $entityManager,
         private Ortssuche $ortssuche,
@@ -123,26 +123,45 @@ final readonly class Ortsnachholung
      * Alle Orte ohne Koordinaten, zusammengefasst nach Label (ohne Groß/klein und überzähligen Leerraum), PLZ und
      * Suche (Deutschland oder weltweit), in der Reihenfolge ihres ersten Orts.
      *
+     * Damit nicht jeder Lauf alle Anzeigen samt Rohdaten lädt: Welche Quellen eine Stelle hat, kommt aus einer
+     * einzigen Abfrage. Anzeigen und BA-Rohdaten liest er nur für Orte von Stellen mit Arbeitnow- und einer anderen
+     * Anzeige, und auch dort nicht, wenn der Ortscache die Suche in Deutschland und weltweit ganz mit „kein Treffer“
+     * beantwortet (dann ist es gleich, wo gesucht würde); jede BA-Anzeige wird je Lauf höchstens einmal gelesen.
+     *
      * @return list<array{label: string, plz: ?string, weltweit: bool, orte: non-empty-list<StellenOrt>}>
      */
     private function gruppen(): array
     {
         /** @var list<StellenOrt> $orte */
         $orte = $this->entityManager->createQueryBuilder()
-            ->select('o', 's', 'a', 'an')
+            ->select('o', 's', 'a')
             ->from(StellenOrt::class, 'o')
             ->join('o.stelle', 's')
             ->leftJoin('o.anzeige', 'a')
-            ->leftJoin('s.anzeigen', 'an')
             ->where('o.lat IS NULL OR o.lon IS NULL')
             ->orderBy('o.id')
             ->getQuery()
             ->getResult();
+        $quellen = $this->quellenDerStellen();
+        /** @var array<int, list<NormalisierterOrt>|null> $gelesen BA-Anzeige-ID → Orte aus den Rohdaten */
+        $gelesen = [];
 
         $gruppen = [];
         foreach ($orte as $ort) {
             $plz = null === $ort->getPlz() || '' === trim($ort->getPlz()) ? null : trim($ort->getPlz());
-            $weltweit = null === $ort->getAnzeige() && $this->nennenNurArbeitnowAnzeigen($ort);
+            $weltweit = false;
+            if (null === $ort->getAnzeige()) {
+                $vonStelle = $quellen[$ort->getStelle()->getId() ?? 0] ?? [];
+                if (\in_array(Anzeige::QUELLE_ARBEITNOW, $vonStelle, true)) {
+                    if (1 === \count($vonStelle)) {
+                        $weltweit = true;
+                    } elseif ($this->ohneTrefferInDeutschlandUndWeltweit($ort->getLabel(), $plz)) {
+                        continue;
+                    } else {
+                        $weltweit = $this->nennenNurArbeitnowAnzeigen($ort, $gelesen);
+                    }
+                }
+            }
             $schluessel = ($weltweit ? 'weltweit' : 'de')."\n".mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $ort->getLabel())))."\n".$plz;
             if (!isset($gruppen[$schluessel])) {
                 $gruppen[$schluessel] = ['label' => $ort->getLabel(), 'plz' => $plz, 'weltweit' => $weltweit, 'orte' => []];
@@ -154,12 +173,52 @@ final readonly class Ortsnachholung
     }
 
     /**
+     * Die Quellen der Anzeigen (außer „manuell“) je Stelle, nur für Stellen mit Orten ohne Koordinaten.
+     *
+     * @return array<int, list<string>> Stellen-ID → Quellen
+     */
+    private function quellenDerStellen(): array
+    {
+        /** @var list<array{stelle: int|string, quelle: string}> $zeilen */
+        $zeilen = $this->entityManager->createQueryBuilder()
+            ->select('IDENTITY(an.stelle) AS stelle', 'an.quelle AS quelle')
+            ->distinct()
+            ->from(Anzeige::class, 'an')
+            ->where('an.quelle <> :manuell')
+            ->andWhere(\sprintf('an.stelle IN (SELECT IDENTITY(o.stelle) FROM %s o WHERE o.lat IS NULL OR o.lon IS NULL)', StellenOrt::class))
+            ->setParameter('manuell', Anzeige::QUELLE_MANUELL)
+            ->getQuery()
+            ->getArrayResult();
+
+        $quellen = [];
+        foreach ($zeilen as $zeile) {
+            $quellen[(int) $zeile['stelle']][] = $zeile['quelle'];
+        }
+
+        return $quellen;
+    }
+
+    private function ohneTrefferInDeutschlandUndWeltweit(string $label, ?string $plz): bool
+    {
+        foreach ([false, true] as $weltweit) {
+            $ergebnis = $this->ausCache($label, $plz, $weltweit);
+            if (null === $ergebnis || $ergebnis->istBekannt()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Ob den Ort einer Stelle (für alle) nur Arbeitnow-Anzeigen nennen: Die Stelle hat eine Arbeitnow-Anzeige, und
      * keine Anzeige einer anderen Quelle außer „manuell“ nennt den Ort. Bei einer BA-Anzeige zählen die Orte aus ihren
      * Rohdaten (wie beim Einsammeln normalisiert); bei jeder anderen Quelle gilt der Ort als genannt, gesucht wird dann
      * in Deutschland.
+     *
+     * @param array<int, list<NormalisierterOrt>|null> $gelesen schon gelesene BA-Anzeigen dieses Laufs, nach ID
      */
-    private function nennenNurArbeitnowAnzeigen(StellenOrt $ort): bool
+    private function nennenNurArbeitnowAnzeigen(StellenOrt $ort, array &$gelesen): bool
     {
         $stelle = $ort->getStelle();
         $arbeitnow = false;
@@ -171,7 +230,14 @@ final readonly class Ortsnachholung
                 $arbeitnow = true;
                 continue;
             }
-            if ($this->nenntOrt($anzeige, $ort)) {
+            if (BaNormalisierung::QUELLE !== $anzeige->getQuelle()) {
+                return false;
+            }
+            $id = $anzeige->getId() ?? throw new \LogicException('Die Anzeige ist gespeichert.');
+            if (!\array_key_exists($id, $gelesen)) {
+                $gelesen[$id] = $this->baOrte($anzeige);
+            }
+            if (null === $gelesen[$id] || array_any($gelesen[$id], static fn (NormalisierterOrt $genannt): bool => $ort->istGleicherOrt($genannt->label, $genannt->plz))) {
                 return false;
             }
         }
@@ -179,30 +245,25 @@ final readonly class Ortsnachholung
         return $arbeitnow;
     }
 
-    private function nenntOrt(Anzeige $anzeige, StellenOrt $ort): bool
+    /**
+     * Die Orte einer BA-Anzeige aus ihren Rohdaten, wie beim Einsammeln normalisiert; null bei unbrauchbaren Rohdaten
+     * (der Ort gilt dann als genannt).
+     *
+     * @return list<NormalisierterOrt>|null
+     */
+    private function baOrte(Anzeige $anzeige): ?array
     {
-        if (BaNormalisierung::QUELLE !== $anzeige->getQuelle()) {
-            return true;
-        }
-
         $rohdaten = $anzeige->getRohdaten();
         $suche = $rohdaten['suche'] ?? null;
         $details = $rohdaten['details'] ?? null;
         if (!\is_array($suche) || (null !== $details && !\is_array($details))) {
-            return true;
+            return null;
         }
         try {
-            $gelesen = $this->baNormalisierung->normalisieren($suche, $details);
+            return $this->baNormalisierung->normalisieren($suche, $details)->orte;
         } catch (UnbrauchbareBaAnzeige) {
-            return true;
+            return null;
         }
-        foreach ($gelesen->orte as $genannt) {
-            if ($ort->istGleicherOrt($genannt->label, $genannt->plz)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

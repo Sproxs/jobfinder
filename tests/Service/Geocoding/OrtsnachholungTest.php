@@ -30,6 +30,7 @@ use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\PersistentCollection;
 use Psr\Clock\ClockInterface;
 use Psr\Log\AbstractLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -141,6 +142,50 @@ final class OrtsnachholungTest extends KernelTestCase
         self::assertSame(['99999 Nirgendwo', '99999', 'Nirgendwo'], $this->geocoder->anfragen);
         self::assertSame([[null, null]], $this->koordinaten($stelle));
         self::assertSame([], $this->asyncNachrichten(StellenSichten::class));
+    }
+
+    /**
+     * Damit die Last nicht mit jedem Ort ohne Treffer wächst, lädt der Lauf Anzeigen und BA-Rohdaten nur für Orte von
+     * Stellen, die eine Arbeitnow- und eine Anzeige einer anderen Quelle haben (nur dort ist zu prüfen, ob allein
+     * Arbeitnow den Ort nennt). Welche Quellen eine Stelle hat, kommt aus einer eigenen Abfrage.
+     */
+    public function testOrteVonStellenAusEinerQuelleLadenKeineAnzeigen(): void
+    {
+        $ba = $this->baStelle('1', 'Eins GmbH', [['Penzberg', null]]);
+        $arbeitnow = $this->arbeitnowStelle('london-dev', 'Fern Ltd', 'London');
+        $this->em()->clear();
+
+        $this->nachholung()->nachholen();
+
+        self::assertSame(['Penzberg', 'London'], $this->geocoder->anfragen);
+        self::assertSame(['London'], $this->geocoder->weltweit);
+        self::assertFalse($this->anzeigenGeladen($ba));
+        self::assertFalse($this->anzeigenGeladen($arbeitnow));
+    }
+
+    /**
+     * Beantwortet der Ortscache die Suche in Deutschland und weltweit ganz mit „kein Treffer“, liest der Lauf für einen
+     * Ort einer Stelle aus BA und Arbeitnow die Anzeigen nicht erneut: Wo gesucht würde, ist dann gleich.
+     */
+    public function testEinOrtOhneTrefferInDeutschlandUndWeltweitLiestDieAnzeigenNichtErneut(): void
+    {
+        $stelle = $this->baStelle('1', 'Beide GmbH', [['Nirgendwo', null]]);
+        self::assertSame($stelle, $this->arbeitnowStelle('beide-dev', 'Beide GmbH', 'Nirgendwo'));
+        // Der Arbeitnow-Abruf hat den Ort schon weltweit gesucht, ohne Treffer.
+        $ortscache = self::getContainer()->get(OrtscacheRepository::class);
+        (new GecachterGeocoder($this->geocoder, $ortscache, self::getContainer()->get(ClockInterface::class)))->geocode('Nirgendwo', true);
+        $this->em()->flush();
+        $erster = $this->nachholung()->nachholen();
+        $this->em()->clear();
+
+        $zweiter = $this->nachholung()->nachholen();
+
+        self::assertEquals(new Ortsnachholergebnis(versucht: 1, mitKoordinaten: 0, ohneTreffer: 1, gescheitert: 0, verschoben: 0), $erster);
+        self::assertEquals(new Ortsnachholergebnis(versucht: 0, mitKoordinaten: 0, ohneTreffer: 0, gescheitert: 0, verschoben: 0), $zweiter);
+        // Die BA nennt den Ort, gesucht wurde also in Deutschland.
+        self::assertSame(['Nirgendwo', 'Nirgendwo'], $this->geocoder->anfragen);
+        self::assertSame(['Nirgendwo'], $this->geocoder->weltweit);
+        self::assertFalse($this->anzeigenGeladen($stelle));
     }
 
     /** Ein technisch gescheiterter Ort wird beim nächsten Lauf erneut versucht. */
@@ -416,6 +461,19 @@ final class OrtsnachholungTest extends KernelTestCase
         $stelle = $this->em()->find(Stelle::class, $stelle->getId()) ?? self::fail();
 
         return array_map(static fn (StellenOrt $o): array => [$o->getLat(), $o->getLon()], $stelle->getOrte());
+    }
+
+    /**
+     * Ob der laufende EntityManager die Anzeigen der Stelle geladen hat (ohne sie dafür zu laden).
+     */
+    private function anzeigenGeladen(Stelle $stelle): bool
+    {
+        $geladen = $this->em()->getUnitOfWork()->tryGetById($stelle->getId(), Stelle::class);
+        self::assertInstanceOf(Stelle::class, $geladen, 'Der Lauf hat die Stelle geladen.');
+        $anzeigen = (new \ReflectionProperty(Stelle::class, 'anzeigen'))->getValue($geladen);
+        self::assertInstanceOf(PersistentCollection::class, $anzeigen);
+
+        return $anzeigen->isInitialized();
     }
 
     private function em(): EntityManagerInterface
