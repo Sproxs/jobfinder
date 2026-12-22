@@ -363,7 +363,7 @@ final class DatenschutzControllerTest extends WebTestCase
             'Die Bewertung über das Anthropic-Konto des Betreibers (KI-Freigabe) beruht auf deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO)',
             'indem du die Freigabe beendest',
             'Art. 6 Abs. 1 lit. f DSGVO',
-            'Protokolle, die Drosselung von Anmeldungen, Registrierungen und Mails, Backups, die Statusseite, die Kontenliste, die Zulassung neuer Konten beruhen auf dem berechtigten Interesse des Betreibers',
+            'Protokolle, die Drosselung von Anmeldungen, Registrierungen und Mails, Backups, die Statusseite, die Kontenliste und die Zulassung neuer Konten beruhen auf dem berechtigten Interesse des Betreibers',
             'Angaben Dritter in selbst hinzugefügten Anzeigen',
             'Session-Cookie und CSRF-Cookie sind für den Betrieb unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG)',
             'Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort',
