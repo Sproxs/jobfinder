@@ -27,11 +27,19 @@ Eine private Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst h
 _Avoid_: private Stelle, manuelle Stelle
 
 **Anzeige aus einer Mail**:
-Eine private Anzeige aus einem Job-Alert oder einer Empfehlungsmail eines Portals (LinkedIn, StepStone, Indeed), die ein Jobsuchender an seine eigene Jobfinder-Adresse weitergeleitet hat. Sie gehört dem Empfänger der Mail, nur er sieht sie, und sie trägt nur Titel, Firma, Ort und den gekürzten Link. Anders als eine manuelle Anzeige hat er sie nicht selbst erfasst, sie verschwindet 30 Tage nach der letzten Mail, die sie nennt, und solange sie aktiv ist, braucht ihre Stelle für ihn keinen Keyword-Treffer. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige.
+Eine private Anzeige aus einem Job-Alert oder einer Empfehlungsmail eines Portals (LinkedIn, StepStone, Indeed), die ein Jobsuchender an seine Alert-Adresse weitergeleitet hat. Sie gehört dem Empfänger der Mail, nur er sieht sie, und sie trägt nur Titel, Firma, Ort und den gekürzten Link. Anders als eine manuelle Anzeige hat er sie nicht selbst erfasst, sie verschwindet 30 Tage nach der letzten Mail, die sie nennt, und solange sie aktiv ist, braucht ihre Stelle für ihn keinen Keyword-Treffer. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige.
 _Avoid_: Mail-Stelle, Alert-Stelle, manuelle Anzeige (für Anzeigen aus Mails)
 
+**Alert-Adresse**:
+Die eigene Adresse eines Jobsuchenden im Jobfinder, an die er Job-Alerts und Empfehlungsmails der Portale weiterleitet. Sie hat einen zufälligen Teil, damit niemand sie errät, und steht in seinen Einstellungen. Er kann eine neue erzeugen; die alte gilt dann nicht mehr. Aus den Mails an sie entstehen seine Anzeigen aus Mails; Mails, aus denen keine Stelle erkannt wird, sind nicht erkannte Mails.
+_Avoid_: Jobfinder-Adresse, Weiterleitungsadresse, Postfach (für die Adresse)
+
+**Nicht erkannte Mail**:
+Eine Mail an eine Alert-Adresse, aus der der Jobfinder keine Stelle erkannt hat, etwa weil es für den Absender keinen Parser gibt oder das Layout sich geändert hat. Sie gehört dem Jobsuchenden dieser Alert-Adresse, nur er sieht sie, in seinen Einstellungen. Sie wird nach 30 Tagen gelöscht, mit seinem Konto ebenso. Im Datenmodell heißt sie `UnverarbeiteteMail`.
+_Avoid_: nicht auslesbare Mail, unverarbeitete Mail (im Text), fehlerhafte Mail
+
 **Quelle**:
-Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt, entweder öffentlich für alle (Bundesagentur für Arbeit, Arbeitnow) oder aus den Mails, die ein Jobsuchender an seine eigene Jobfinder-Adresse weiterleitet (siehe Anzeige aus einer Mail), oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
+Ein Kanal, aus dem Anzeigen kommen: automatisch eingesammelt, entweder öffentlich für alle (Bundesagentur für Arbeit, Arbeitnow) oder aus den Mails, die ein Jobsuchender an seine Alert-Adresse weiterleitet (siehe Anzeige aus einer Mail), oder vom Jobsuchenden selbst erfasst („manuell“, per Text oder URL, siehe Manuelle Anzeige).
 _Avoid_: Provider, Portal, Feed
 
 **Wiederveröffentlichung**:

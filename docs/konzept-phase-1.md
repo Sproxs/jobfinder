@@ -381,8 +381,8 @@ Jobsuchender     (id, email, passwort, ist_admin, wohnort_label, wohnort_lat, wo
                   funkstille_tage, letzte_tagesmail_am, registriert_am,
                   bestaetigt_am, loeschung_beantragt_am, zuletzt_aktiv, zugelassen_am,
                   zulassung_erinnert_am, tageslimit_anschreiben, alert_adresse)
-                                              -- alert_adresse (ab M6, § 4.3, #250; Name vorläufig,
-                                              -- Glossarbegriff offen, § 8): eigene Adresse
+                                              -- alert_adresse (ab M6, § 4.3, #250; Glossar
+                                              -- „Alert-Adresse“, PO 23.12.2026): eigene Adresse
                                               -- für weitergeleitete Job-Alerts, eindeutig, mit
                                               -- zufälligem Teil; neu erzeugt ersetzt sie die alte,
                                               -- die dann nicht mehr gilt; Speicherform legt #250 fest;
@@ -634,7 +634,7 @@ AbfrageHerkunft  (id, jobsuchender_id, quelle, abfrage_schluessel)
                                               -- Löschung entfernt (§ 4.1, PO 13.12.2026, #182)
 
 UnverarbeiteteMail (id, jobsuchender_id, absender, betreff, empfangen_am, rohinhalt, fehler)
-                                              -- Name vorläufig, Glossarbegriff offen (§ 8)
+                                              -- Glossar „Nicht erkannte Mail“ (PO 23.12.2026)
                                               -- ab M6 (§ 4.3, PO 22.12.2026, #249): eine Mail an
                                               -- eine Alert-Adresse, aus der keine Stelle erkannt
                                               -- wurde; gehört dem Jobsuchenden dieser Adresse
@@ -744,9 +744,12 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
   - was mit Links auf fremde Hosts geschieht (#251–#253)
   - ob für Stellen mit Keyword-Ausnahme (§ 4.5) auch Mindestgehalt und Vermittlerstelle weiter filtern; der PO hat am 22.12.2026 nur Ort, Ausschluss-Keywords und Ausschlusslisten genannt. Empfehlung: ja, wie bei jeder anderen Stelle, weil die Ausnahme nur das Keyword-Kriterium betrifft. Zu entscheiden spätestens mit der Freigabe des Tickets, das die Keyword-Ausnahme umsetzt
   - wann bei der Keyword-Ausnahme (§ 4.5) das Verschwinden der Anzeige aus einer Mail wirkt (Bezug B1, #254): Nach § 3 (B1) zählt das Verschwinden nicht als Änderung und löst kein Sichten aus, ein Treffer bei „Neu“, der nur durch die Ausnahme entstand, bliebe also bis zum nächsten neuen Sichten stehen. Optionen: (a) so lassen, wie B1 es für jedes Verschwinden festlegt; (b) beim Verschwinden einer Anzeige aus einer Mail die Stelle für den Empfänger neu sichten, sodass ein solcher Treffer bei „Neu“ wieder zur bloßen Sichtung wird. Ebenso offen: ob eine neue Mail, die die Anzeige wieder aktiv macht, die Stelle für den Empfänger neu sichtet. Empfehlung: (b) und beim Wiederauftauchen ebenfalls für den Empfänger neu sichten, weil die Ausnahme laut PO nur gilt, „solange seine Anzeige aus der Mail aktiv ist“; B1 soll verhindern, dass andere am Wegfall einer Sichtung eine fremde private Anzeige erkennen, beim Empfänger und seiner eigenen Anzeige verrät der Wegfall nichts. Zu entscheiden spätestens mit der Freigabe von #254 bzw. des Tickets, das die Keyword-Ausnahme umsetzt
-  - Glossarbegriffe für die eigene Jobfinder-Adresse (in Konzept und Tickets bisher „Alert-Adresse“) und für Mails, aus denen keine Stelle erkannt wurde (Text bisher „nicht erkannte Mail“, im Datenmodell `UnverarbeiteteMail`, der PO sprach von „nicht auslesbaren Mails“). Optionen: (A) beide Begriffe („Alert-Adresse“, „Nicht erkannte Mail“) ins Glossar, Felder `alert_adresse` und `UnverarbeiteteMail`; (B) andere Namen, die der PO nennt; (C) offen lassen bis #250, das Konzept nutzt bis dahin neutrale Beschreibungen ohne festen Feldnamen. Empfehlung: (A), weil beide Begriffe in Konzept, ADR 0007, `docs/quellen.md` und den Tickets #248–#255 schon durchgängig so stehen. Bis zur Antwort stehen beide nicht im Glossar, und die Namen im Datenmodell (§ 5) sind vorläufig (#249)
 
 Sonst nichts; die Entscheidungen stehen unten.
+
+Vom PO am 23.12.2026 für M6 entschieden, per Entscheidungskarte (#249, Option A der Frage in PR #258; Glossar, § 5):
+
+- **Glossarbegriffe:** „Alert-Adresse“ und „Nicht erkannte Mail“ kommen ins Glossar; die Felder heißen `Jobsuchender.alert_adresse` und `UnverarbeiteteMail`. „Nicht auslesbare Mail“ aus der Entscheidung vom 22.12.2026 meint die nicht erkannte Mail
 
 Vom PO am 22.12.2026 für M6 entschieden, per Entscheidungskarten (Grilling-Runde) und mit dem Entwurf freigegeben (#249; § 2, § 4.1, § 4.3, § 4.4, § 4.5, § 5, § 6, § 7, Glossar, [ADR 0007](adr/0007-offene-beta.md), Nachtrag, `docs/quellen.md`):
 
