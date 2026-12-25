@@ -480,8 +480,13 @@ button.link.gefaehrlich {
     font-weight: 700;
 }
 
-.zahl.fehler {
+.zahl.fehler,
+.angaben dd.fehler {
     color: var(--fehler);
+}
+
+.angaben dd.fehler {
+    font-weight: 700;
 }
 
 .tabelle-rahmen {
