@@ -156,6 +156,43 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertSame('2026-12-26 07:00:00', $this->geprueftAm($wartet));
     }
 
+    /** Beispiel aus Kriterium 3: Ein Treffer, der um 8:30 Uhr entsteht, kommt erst in die nächste Mail. */
+    public function testEinTrefferNachDemDurchlaufKommtErstInDieMailDesNaechstenTags(): void
+    {
+        // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
+        $mailserver = new MailTransportAttrappe($this->dispatcher());
+        self::getContainer()->set(Tagesmail::class, new Tagesmail($mailserver, 'jobfinder@example.org'));
+        $anna = $this->konto('anna@example.org');
+        $this->bewerten($this->treffer($anna, 'Von gestern', '2026-12-24 12:00:00'), 80);
+
+        // 7:00 Uhr: Durchlauf mit dem Treffer von gestern
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(1, $mailserver->angenommen);
+        self::assertSame(['Von gestern'], $this->titelInDerMail($mailserver->angenommen[0]));
+
+        // 8:30 Uhr: neuer Treffer, kurz darauf bewertet
+        self::mockTime(new \DateTimeImmutable('2026-12-25 08:30:00'));
+        $spaeter = $this->bewerten($this->treffer($anna, 'Um halb neun', '2026-12-25 08:30:00'), 85, '2026-12-25 08:35:00');
+
+        // Die stündlichen Prüfungen am selben Tag planen nichts mehr ein
+        foreach (['2026-12-25 09:00:00', '2026-12-25 12:00:00', '2026-12-25 23:00:00'] as $pruefung) {
+            self::mockTime(new \DateTimeImmutable($pruefung));
+            self::assertSame(0, $this->versand()->faelligeEinplanen(), $pruefung);
+        }
+        self::assertCount(1, $mailserver->angenommen, 'keine zweite Mail am selben Tag');
+        self::assertNull($this->geprueftAm($spaeter));
+
+        // Am nächsten Tag um 7:00 Uhr steht er in der Mail
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertCount(2, $mailserver->angenommen);
+        self::assertSame(['Um halb neun'], $this->titelInDerMail($mailserver->angenommen[1]));
+        self::assertSame('2026-12-26 07:00:00', $this->geprueftAm($spaeter));
+    }
+
     public function testOhneNeuesGehtKeineMailRausDerDurchlaufZaehltTrotzdem(): void
     {
         $anna = $this->konto('anna@example.org');

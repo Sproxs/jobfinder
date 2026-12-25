@@ -462,10 +462,6 @@ final class ScheduleTest extends KernelTestCase
     }
 
     /**
-     * Die eine wiederkehrende Nachricht mit einer Message dieser Klasse; bei BaLaufStarten die mit der
-     * angegebenen Art (Standard: regulär).
-     */
-    /**
      * Die Tagesmail prüft der Scheduler stündlich zur vollen Stunde in Europe/Berlin (Konzept § 4.8, #260), auch über
      * die Umstellung auf Sommer- und Winterzeit, gleich wann der Scheduler startet.
      */
@@ -514,6 +510,12 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(FaelligeTagesmailsEinplanen::class, $messages[0]->envelope);
     }
 
+    /**
+     * Die eine wiederkehrende Nachricht mit einer Message dieser Klasse; bei BaLaufStarten die mit der
+     * angegebenen Art (Standard: regulär).
+     *
+     * @param class-string $klasse
+     */
     private static function nachricht(string $klasse, ?Schedule $schedule = null, QuellenLaufArt $art = QuellenLaufArt::Regulaer): RecurringMessage
     {
         $nachrichten = ($schedule ?? new Schedule(new ArrayAdapter()))->getSchedule()->getRecurringMessages();
