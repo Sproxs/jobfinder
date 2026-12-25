@@ -13,9 +13,11 @@ use App\Service\AlertMail\AlertAdressen;
 use App\Service\AlertMail\AlertPostfach;
 use App\Service\AlertMail\AlertPostfachLauf;
 use App\Service\AlertMail\AlertPostfachZugang;
+use App\Service\AlertMail\NichtErkannteMailEintrag;
 use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Tests\AlertPostfachAttrappe;
+use App\Tests\Fixtures\AlertMailFixturesTest;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\DBAL\Connection;
@@ -81,6 +83,28 @@ final class AlertPostfachLaufTest extends KernelTestCase
         $verschluesselung = self::getContainer()->get(ApiKeyVerschluesselung::class);
         self::assertIsString($zeile['rohinhalt']);
         self::assertStringContainsString('123456789', $verschluesselung->entschluesseln($zeile['rohinhalt']));
+    }
+
+    public function testEchteMailsOhneStelleLandenAlsNichtErkannteMailsBeimEmpfaenger(): void
+    {
+        $uids = [];
+        foreach (['linkedin', 'stepstone', 'indeed'] as $portal) {
+            $roh = str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $this->adresse, AlertMailFixturesTest::roh($portal));
+            $uids[] = $this->postfach->einliefern($roh);
+        }
+
+        $this->lauf()->lesen();
+
+        self::assertSame($uids, $this->postfach->geloescht);
+        $mails = self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna));
+        $absender = array_map(static fn (NichtErkannteMailEintrag $mail): string => $mail->absender, $mails);
+        sort($absender);
+        self::assertSame(['info@email.stepstone.de', 'jobs-noreply@linkedin.com', 'no-reply@indeed.com'], $absender);
+        foreach ($mails as $mail) {
+            self::assertSame(AlertPostfachLauf::HINWEIS_KEIN_PARSER, $mail->fehler);
+            self::assertNotSame('', trim((string) $mail->text));
+            self::assertStringNotContainsString('<img', (string) $mail->text);
+        }
     }
 
     public function testJederLaufIstEinQuellenLauf(): void
