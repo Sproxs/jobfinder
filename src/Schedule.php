@@ -12,11 +12,13 @@ use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
 use App\Message\FaelligeKontenLoeschen;
+use App\Message\FaelligeTagesmailsEinplanen;
 use App\Message\Heartbeat;
 use App\Message\OrteNachholen;
 use App\Message\SessionsAufraeumen;
 use App\Message\UnbestaetigteKontenLoeschen;
 use App\Scheduler\Wochentermin;
+use App\Service\Tagesmail\Tagesmailtermin;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
@@ -89,6 +91,15 @@ final readonly class Schedule implements ScheduleProviderInterface
     /** Konten, deren Löschfrist abgelaufen ist, löscht der Scheduler einmal am Tag endgültig (Konzept § 4.1) */
     public const string FAELLIGE_KONTEN_LOESCHEN_INTERVALL = '1 day';
 
+    /**
+     * Fällige Tagesmails prüft der Scheduler stündlich zur vollen Stunde (Konzept § 4.8, #260), in Sekunden: So bleibt
+     * der Abstand auch bei der Umstellung auf Sommer- und Winterzeit genau eine Stunde.
+     */
+    public const int TAGESMAIL_INTERVALL = 3600;
+
+    /** Beginn des Takts der Tagesmail, eine volle Stunde in Europe/Berlin */
+    public const string TAGESMAIL_TAKTBEGINN = '2026-01-01 00:00';
+
     /** So viele Minuten liegen Voll-Abgleich und Backup mindestens auseinander */
     public const int MINUTEN_ZWISCHEN_VOLL_ABGLEICH_UND_BACKUP = 60;
 
@@ -138,6 +149,10 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
             ->add(RecurringMessage::every(self::UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new UnbestaetigteKontenLoeschen(), self::WORKER)))
             ->add(RecurringMessage::every(self::FAELLIGE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new FaelligeKontenLoeschen(), self::WORKER)))
+            ->add(RecurringMessage::trigger(
+                new PeriodicalTrigger(self::TAGESMAIL_INTERVALL, new \DateTimeImmutable(self::TAGESMAIL_TAKTBEGINN, new \DateTimeZone(Tagesmailtermin::ZEITZONE))),
+                new RedispatchMessage(new FaelligeTagesmailsEinplanen(), self::WORKER),
+            ))
         ;
     }
 

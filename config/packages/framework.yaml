@@ -57,6 +57,12 @@ framework:
             policy: fixed_window
             limit: 5
             interval: '1 hour'
+        # Probemail der Tagesmail aus den Einstellungen: 3 pro Stunde je Konto (#267); autowirebar als
+        # $tagesmailProbemailLimiter
+        tagesmail_probemail:
+            policy: fixed_window
+            limit: 3
+            interval: '1 hour'
         # Abrufe für „Stelle per URL“: 5 pro Minute je Jobsuchendem, damit der Server nicht als
         # ungedrosselter Abruf-Proxy taugt (#93, vom PO am 11.12.2026 entschieden); autowirebar
         # als $urlAbrufLimiter

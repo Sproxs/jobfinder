@@ -176,6 +176,25 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Versand der Tagesmails auf der Statusseite (#269): nur Zahlen, Probemails zählen nicht; am Konto steht, wann
+     * zuletzt eine Tagesmail gescheitert ist.
+     */
+    public function testNenntDieZahlenDerTagesmailAufDerStatusseite(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        self::assertStringContainsString(
+            'Zur Tagesmail zeigt sie nur Zahlen: wie viele Konten sie eingeschaltet haben und wie viele Tagesmails heute verschickt wurden und wie viele gescheitert sind, ohne Adressen, Namen und Inhalte; Probemails zählen nicht mit.',
+            $crawler->filter('#statusseite')->text(),
+        );
+        self::assertStringContainsString(
+            'wann die letzte Tagesmail rausging und wann zuletzt eine auch nach mehreren Versuchen nicht verschickt werden konnte',
+            $crawler->filter('#tagesmail')->text(),
+        );
+    }
+
+    /**
      * Kontenliste des Admins (#195): Die Admins sehen die Konten mit E-Mail, „zuletzt aktiv“ und Verbrauch.
      */
     public function testNenntDieKontenlisteDesBetreibers(): void
@@ -435,6 +454,7 @@ final class DatenschutzControllerTest extends WebTestCase
             'Zulassung (zugelassen, abgelehnt)', // konto_zugelassen, konto_abgelehnt
             'Hinweise auf wartende Konten', // konto_wartet
             'Erinnerungen an deren Löschtermin', // konten_verfallen_bald
+            'wenn du sie eingeschaltet oder eine Probemail angefordert hast, die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', // tagesmail (#260, #263, #264, #267)
             'Mailserver von netcup',
             'nicht in einem Ordner „Gesendet“',
         ] as $angabe) {
@@ -443,6 +463,54 @@ final class DatenschutzControllerTest extends WebTestCase
         $text = $this->seitentext();
         self::assertStringNotContainsString('Gmail', $text);
         self::assertStringNotContainsString('Kopien der verschickten Mails im', $text);
+    }
+
+    /**
+     * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand). Dazu der
+     * Link „Tagesmail abbestellen“ (#262), die Termine (#263), die Funkstille (#264) und das Ende nach 60 Tagen ohne
+     * Anmeldung (#266), die Probemail (#267).
+     */
+    public function testNenntDieTagesmail(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $tagesmail = $crawler->filter('#tagesmail')->text();
+        foreach ([
+            'Freiwillig',
+            'in den Einstellungen selbst ein und aus, Standard ist aus',
+            'Score, Titel, Firma, nächster Ort mit Entfernung oder Arbeitsmodell, Gehalt und einen Link in die App',
+            'ohne die Begründung der Bewertung',
+            // #263: Termine oben in der Mail, ohne Notiz, ohne verworfene Treffer und Absagen
+            'Oben stehen deine Termine von heute bis zum Tag der nächsten Tagesmail',
+            'Tag, Uhrzeit, Art, Titel und Firma der Stelle, Ort oder Link und ein Link zum Treffer, ohne deine Notiz zum Termin',
+            'Termine an Treffern, die du verworfen oder für die du eine Absage bekommen hast, nicht',
+            // #264: Funkstille einmal, wenn sie beginnt, und was dazu gespeichert wird
+            'Darunter steht einmal, wenn sie beginnt, jede Funkstille an deinen Bewerbungen',
+            'je Bewerbung Titel und Firma der Stelle, wann du dich beworben hast, und ein Link zum Treffer',
+            'Gibt es weder neue Treffer noch Termine noch Funkstille, kommt keine Mail, außer der letzten nach 60 Tagen ohne Nutzung und einer Probemail, die du selbst anforderst',
+            'wann er für die Tagesmail geprüft wurde und wann sie zuletzt eine Funkstille daran gemeldet hat',
+            'In den Backups bleiben sie, bis diese rotiert sind',
+            // #262: Abbestellen ohne Anmeldung
+            'ohne Anmeldung über den Link „Tagesmail abbestellen“ am Ende jeder Tagesmail',
+            // #266: Ende nach 60 Tagen ohne Anmeldung
+            'Hast du die App 60 Tage lang nicht angemeldet genutzt, gezählt ab dem Tag, an dem du zuletzt aktiv warst, oder ab dem Einschalten, je nachdem, was später war',
+            'kommt an deinem nächsten Tag der Tagesmail eine letzte Mail, die das sagt; danach ist die Tagesmail aus',
+            'Das Öffnen einer Mail zählt dabei nicht',
+            'An deinem Konto ändert sich dadurch sonst nichts; es wird nicht gelöscht.',
+            // #267: Probemail
+            'Mit dem Knopf „Probemail schicken“ in den Einstellungen schickst du dir selbst eine Probemail',
+            'Treffer der letzten 24 Stunden, höchstens 3 pro Stunde, nur an die E-Mail-Adresse deines Kontos, auch wenn die Tagesmail aus ist',
+            'Sie ändert nichts an der Tagesmail',
+        ] as $angabe) {
+            self::assertStringContainsString($angabe, $tagesmail);
+        }
+        $links = $crawler->filter('#mail-links')->text();
+        foreach (['„Tagesmail abbestellen“', 'interne Nummer deines Kontos', 'nicht deine E-Mail-Adresse', 'läuft nicht ab', 'kann nur die Tagesmail ausschalten, meldet nicht an und zeigt keine Daten deines Kontos'] as $angabe) {
+            self::assertStringContainsString($angabe, $links);
+        }
+        self::assertStringContainsString('die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', $crawler->filter('#mail')->text());
+        self::assertStringContainsString('Mailserver von netcup, der dafür deine E-Mail-Adresse und den Inhalt der Mail erhält', $crawler->filter('#mail')->text());
     }
 
     /**

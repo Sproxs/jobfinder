@@ -108,14 +108,14 @@ final readonly class NichtErkannteMails
         $id = $mail->getId();
         \assert(null !== $id);
         try {
-            $rohinhalt = $mail->getRohinhalt();
+            $text = $mail->getText();
 
             return new NichtErkannteMailEintrag(
                 $id,
                 $this->verschluesselung->entschluesseln($mail->getAbsender()),
                 $this->verschluesselung->entschluesseln($mail->getBetreff()),
                 $mail->getEmpfangenAm(),
-                null === $rohinhalt ? null : $this->verschluesselung->entschluesseln($rohinhalt),
+                null === $text ? null : $this->verschluesselung->entschluesseln($text),
                 $mail->getFehler(),
                 true,
             );

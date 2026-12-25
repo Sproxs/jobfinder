@@ -81,8 +81,8 @@ final class AlertPostfachLaufTest extends KernelTestCase
             self::assertStringNotContainsString($klartext, $roh);
         }
         $verschluesselung = self::getContainer()->get(ApiKeyVerschluesselung::class);
-        self::assertIsString($zeile['rohinhalt']);
-        self::assertStringContainsString('123456789', $verschluesselung->entschluesseln($zeile['rohinhalt']));
+        self::assertIsString($zeile['text']);
+        self::assertStringContainsString('123456789', $verschluesselung->entschluesseln($zeile['text']));
     }
 
     public function testEchteMailsOhneStelleLandenAlsNichtErkannteMailsBeimEmpfaenger(): void

@@ -245,6 +245,38 @@ final class StatusControllerTest extends WebTestCase
         self::assertCount(0, $crawler->filter('.inhalt [style]'), 'Keine Breiten oder Umbruchregeln am Element');
     }
 
+    /**
+     * Versand der Tagesmails (#269): nur Zahlen, keine Adressen; Probemails und andere Mails zählen nicht, das steht da.
+     * Das Zählen selbst prüfen TagesmailversandabfrageTest und TagesmailversandTest.
+     */
+    public function testZeigtDenVersandDerTagesmailsNurAlsZahlen(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna->tagesmailEinschalten(new \DateTimeImmutable('2026-11-20 10:00:00'));
+        $anna->tagesmailGeprueft($this->berlin('2026-11-25 07:00:00'), true);
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $bernd->tagesmailEinschalten(new \DateTimeImmutable('2026-11-20 10:00:00'));
+        $bernd->tagesmailGescheitert($this->berlin('2026-11-25 07:00:10'));
+        $this->jobsuchendenAnlegen('carla@example.org')->tagesmailEinschalten(new \DateTimeImmutable('2026-11-20 10:00:00'));
+        $em->flush();
+        $this->client->loginUser($this->jobsuchendenAnlegen('admin@example.org', istAdmin: true));
+
+        $crawler = $this->client->request('GET', '/status');
+
+        self::assertResponseIsSuccessful();
+        $abschnitt = $crawler->filter('#tagesmail');
+        self::assertSame('3', $abschnitt->filter('.mit-tagesmail')->text());
+        self::assertSame('1', $abschnitt->filter('.verschickt')->text());
+        self::assertSame('1', $abschnitt->filter('.gescheitert')->text());
+        self::assertCount(1, $abschnitt->filter('.gescheitert.fehler'));
+        self::assertStringContainsString('Probemails, Vorschauen und andere Mails zählen nicht mit', $abschnitt->text());
+        self::assertStringContainsString('auch wartende, unbestätigte und solche in der Löschfrist', $abschnitt->text());
+        foreach (['anna', 'bernd', 'carla', '@'] as $verboten) {
+            self::assertStringNotContainsString($verboten, $abschnitt->text());
+        }
+    }
+
     public function testZeigtDieZahlDerFehlgeschlagenenMessages(): void
     {
         /** @var TransportInterface $failed */
@@ -484,6 +516,14 @@ final class StatusControllerTest extends WebTestCase
             ['2', '9.000 / 1.100', '5', '14.060 / 1.815'],
             $crawler->filter('#llm tfoot td')->each(static fn ($zelle): string => trim($zelle->text())),
         );
+    }
+
+    /**
+     * Ein Zeitpunkt in Berliner Zeit in der Zeitzone von PHP, wie Doctrine ihn speichert.
+     */
+    private function berlin(string $zeit): \DateTimeImmutable
+    {
+        return (new \DateTimeImmutable($zeit, new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
 
     private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, bool $flush = true, string $modell = 'claude-haiku-5-5'): void

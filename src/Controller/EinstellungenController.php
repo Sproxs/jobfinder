@@ -6,6 +6,8 @@ namespace App\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
+use App\Entity\Suchprofil;
+use App\Repository\SuchprofilRepository;
 use App\Security\PasswortRegeln;
 use App\Service\AlertMail\AlertAdressen;
 use App\Service\AlertMail\NichtErkannteMails;
@@ -14,6 +16,7 @@ use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\KontouebersichtAbfrage;
+use App\Service\Konto\Mailversand;
 use App\Service\Konto\PasswortZuruecksetzung;
 use App\Service\Konto\Zulassung;
 use App\Service\Llm\ApiKeyHinterlegung;
@@ -21,12 +24,20 @@ use App\Service\Llm\ApiKeyNichtGespeichert;
 use App\Service\Llm\Llm;
 use App\Service\Registrierung;
 use App\Service\Status\LlmVerbrauchsabfrage;
+use App\Service\Tagesmail\Probemail;
+use App\Service\Tagesmail\Tagesmailauswahl;
+use App\Service\Tagesmail\TagesmailNichtVerschickt;
+use App\Service\Tagesmail\Tagesmailtermin;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -36,7 +47,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), das Tageslimit für Anschreiben (#215), die KI-Freigabe
  * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
- * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tage bis zur Funkstille (#214), die Alert-Adresse mit den nicht erkannten Mails (#250, Aktionen im AlertAdresseController), für Admins der Schalter „Registrierung offen/zu“. Tagesmail-Einstellungen folgen in M6.
+ * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tagesmail ein/aus mit „zuletzt geprüft“ und „letzte Tagesmail am“ (#260), mit Stunde, Wochentagen und Mindest-Score und dem Ausblenden ihres Hinweises in der Trefferliste (#261), die Probemail (#267), die Tage bis zur Funkstille (#214), die Alert-Adresse mit den nicht erkannten Mails (#250, Aktionen im AlertAdresseController), für Admins der Schalter „Registrierung offen/zu“.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
@@ -51,6 +62,9 @@ final class EinstellungenController extends AbstractController
      * Steht in LLM_MODELL ein anderes, sagt der Hinweis, dass es andere Kosten hat.
      */
     private const string KOSTEN_GEMESSEN_FUER_MODELL = 'claude-haiku-5-5';
+
+    /** Grenze der Drossel `tagesmail_probemail` (config/packages/framework.yaml), für die Texte */
+    private const int PROBEMAILS_PRO_STUNDE = 3;
 
     public function __construct(
         private readonly Registrierung $registrierung,
@@ -67,6 +81,12 @@ final class EinstellungenController extends AbstractController
         private readonly Llm $llm,
         private readonly AlertAdressen $alertAdressen,
         private readonly NichtErkannteMails $nichtErkannteMails,
+        private readonly Mailversand $mailversand,
+        private readonly ClockInterface $uhr,
+        private readonly Probemail $probemail,
+        private readonly RateLimiterFactoryInterface $tagesmailProbemailLimiter,
+        private readonly LoggerInterface $logger,
+        private readonly SuchprofilRepository $suchprofile,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -88,6 +108,21 @@ final class EinstellungenController extends AbstractController
             'standard_tageslimit_anschreiben' => $this->llm->standardTageslimitAnschreiben(),
             'funkstille_tage' => $jobsuchender->getFunkstilleTage(),
             'standard_funkstille_tage' => Funkstille::STANDARD_TAGE,
+            'tagesmail_eingeschaltet_am' => $jobsuchender->getTagesmailEingeschaltetAm(),
+            'tagesmail_zuletzt_geprueft_am' => $jobsuchender->getTagesmailZuletztGeprueftAm(),
+            'letzte_tagesmail_am' => $jobsuchender->getLetzteTagesmailAm(),
+            'tagesmail_stunde' => $jobsuchender->getTagesmailStunde(),
+            'tagesmail_wochentage' => $jobsuchender->getTagesmailWochentage(),
+            'tagesmail_mindest_score' => $jobsuchender->getTagesmailMindestScore(),
+            'tagesmail_alle_suchprofile_ausgenommen' => $this->alleAktivenSuchprofileAusgenommen($jobsuchender),
+            'wochentage' => Tagesmailtermin::WOCHENTAGE,
+            'standard_tagesmail_stunde' => Tagesmailtermin::STANDARD_STUNDE,
+            'standard_tagesmail_mindest_score' => Tagesmailauswahl::STANDARD_MINDEST_SCORE,
+            'mailversand_eingerichtet' => $this->mailversand->istEingerichtet(),
+            'konto_wartend' => $jobsuchender->istWartend(),
+            'konto_in_loeschfrist' => $jobsuchender->istInLoeschfrist(),
+            'probemail_stunden' => Probemail::STUNDEN,
+            'probemails_pro_stunde' => self::PROBEMAILS_PRO_STUNDE,
             'passwort_mindestlaenge' => PasswortRegeln::MINDESTLAENGE,
             'standard_tageslimit' => $this->standardTageslimit,
             'konto' => $this->kontouebersicht->abfragen($jobsuchender),
@@ -198,6 +233,145 @@ final class EinstellungenController extends AbstractController
     }
 
     /**
+     * Tagesmail ein- oder ausschalten (#260, Konzept § 4.8). Beim Einschalten zählt der Zeitpunkt: Die Tagesmail prüft
+     * nur Treffer ab dann; ist sie schon an, bleibt der frühere Zeitpunkt.
+     */
+    #[Route('/einstellungen/tagesmail', name: 'einstellungen_tagesmail', methods: ['POST'])]
+    public function tagesmailSchalten(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('tagesmail-schalten', $request);
+
+        if ('1' === $request->request->getString('eingeschaltet')) {
+            $jetzt = $this->uhr->now();
+            $war = $jobsuchender->istTagesmailEingeschaltet();
+            $jobsuchender->tagesmailEinschalten($jetzt);
+            $this->addFlash('erfolg', $war ? 'Die Tagesmail war schon eingeschaltet.' : \sprintf(
+                'Tagesmail eingeschaltet. Sie meldet Treffer, die ab jetzt entstehen; die erste kommt frühestens %s um %d Uhr, wenn es etwas zu melden gibt.',
+                self::tagBezeichnung(Tagesmailtermin::naechsterNach($jetzt, $jobsuchender->getTagesmailStunde(), $jobsuchender->getTagesmailWochentage()), $jetzt),
+                $jobsuchender->getTagesmailStunde(),
+            ));
+        } else {
+            $jobsuchender->tagesmailAusschalten();
+            $this->addFlash('erfolg', 'Tagesmail ausgeschaltet.');
+        }
+        $this->entityManager->flush();
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'tagesmail'], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Probemail der Tagesmail (#267, Konzept § 4.8): die Treffer der letzten 24 Stunden an die Adresse des Kontos, nie an
+     * eine andere; ändert nichts. Geht auch bei ausgeschalteter Tagesmail, nicht bei ruhenden Konten (wartend oder in
+     * der Löschfrist) und ohne eingerichteten Mailversand. Höchstens PROBEMAILS_PRO_STUNDE pro Stunde und Konto; danach
+     * sagt die Seite, ab wann es wieder geht.
+     */
+    #[Route('/einstellungen/tagesmail/probemail', name: 'einstellungen_tagesmail_probemail', methods: ['POST'])]
+    public function tagesmailProbemail(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('tagesmail-probemail', $request);
+        $zurueck = $this->redirectToRoute('einstellungen', ['_fragment' => 'tagesmail'], Response::HTTP_SEE_OTHER);
+
+        if ($jobsuchender->ruht() || !$this->mailversand->istEingerichtet()) {
+            $this->addFlash('fehler', 'Eine Probemail ist für dieses Konto gerade nicht möglich. Es wurde keine Mail verschickt.');
+
+            return $zurueck;
+        }
+
+        $limit = $this->tagesmailProbemailLimiter->create('jobsuchender-'.$jobsuchender->getId())->consume();
+        if (!$limit->isAccepted()) {
+            $this->addFlash('fehler', \sprintf(
+                'Höchstens %d Probemails pro Stunde. Die nächste geht ab %s Uhr.',
+                self::PROBEMAILS_PRO_STUNDE,
+                $limit->getRetryAfter()->setTimezone(new \DateTimeZone(Tagesmailtermin::ZEITZONE))->format('H:i'),
+            ));
+
+            return $zurueck;
+        }
+
+        try {
+            $inhalt = $this->probemail->senden($jobsuchender);
+        } catch (TransportExceptionInterface $fehler) {
+            $this->logger->error('Probemail nicht verschickt: {meldung}', ['meldung' => (new TagesmailNichtVerschickt((int) $jobsuchender->getId(), $fehler))->getMessage()]);
+            $this->addFlash('fehler', 'Der Mailserver hat die Probemail nicht angenommen. Bitte versuch es später noch einmal.');
+
+            return $zurueck;
+        }
+
+        $this->addFlash('erfolg', \sprintf(
+            'Probemail an %s verschickt, %s. Kein Treffer gilt dadurch als gemeldet.',
+            $jobsuchender->getEmail(),
+            match ($inhalt->anzahl()) {
+                0 => \sprintf('ohne neue Treffer der letzten %d Stunden', Probemail::STUNDEN),
+                1 => \sprintf('mit 1 neuen Treffer der letzten %d Stunden', Probemail::STUNDEN),
+                default => \sprintf('mit %d neuen Treffern der letzten %d Stunden', $inhalt->anzahl(), Probemail::STUNDEN),
+            },
+        ));
+
+        return $zurueck;
+    }
+
+    /**
+     * Stunde (0 bis 23), Wochentage (mindestens einer) und Mindest-Score (0 bis 100) der Tagesmail (#261, Konzept
+     * § 4.8). Ungültige Werte ändern nichts. Ob sie eingeschaltet ist, bleibt unverändert; ein heute schon gelaufener
+     * Durchlauf bleibt der heutige (Tagesmailtermin).
+     */
+    #[Route('/einstellungen/tagesmail/zeitplan', name: 'einstellungen_tagesmail_zeitplan', methods: ['POST'])]
+    public function tagesmailZeitplanSpeichern(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('tagesmail-zeitplan', $request);
+
+        $stunde = trim($request->request->getString('stunde'));
+        $tage = $request->request->all()['wochentage'] ?? [];
+        $mindestScore = trim($request->request->getString('mindest_score'));
+        $wochentage = [];
+        foreach (\is_array($tage) ? $tage : [null] as $tag) {
+            $wochentage[] = \is_string($tag) && 1 === preg_match('/^[1-7]$/', $tag) ? (int) $tag : 0;
+        }
+        $fehler = match (true) {
+            1 !== preg_match('/^\d{1,2}$/', $stunde) || (int) $stunde > 23 => 'Die Stunde ist eine ganze Zahl von 0 bis 23.',
+            [] === $wochentage => 'Bitte mindestens einen Wochentag wählen.',
+            \in_array(0, $wochentage, true) => 'Ungültiger Wochentag.',
+            1 !== preg_match('/^\d{1,3}$/', $mindestScore) || (int) $mindestScore > 100 => 'Der Mindest-Score ist eine ganze Zahl von 0 bis 100.',
+            default => null,
+        };
+        if (null !== $fehler) {
+            $this->addFlash('fehler', $fehler.' Nichts geändert.');
+
+            return $this->redirectToRoute('einstellungen', ['_fragment' => 'tagesmail'], Response::HTTP_SEE_OTHER);
+        }
+
+        $wochentage = array_values(array_unique($wochentage));
+        sort($wochentage);
+        $jobsuchender->tagesmailEinstellen((int) $stunde, $wochentage, (int) $mindestScore);
+        $this->entityManager->flush();
+        $this->addFlash('erfolg', \sprintf(
+            'Gespeichert: Tagesmail um %d Uhr an %s, Mindest-Score %d. Der Mindest-Score gilt für künftige Treffer.',
+            $jobsuchender->getTagesmailStunde(),
+            Tagesmailtermin::ALLE_WOCHENTAGE === $wochentage
+                ? 'allen Tagen'
+                : implode(', ', array_map(static fn (int $tag): string => mb_substr(Tagesmailtermin::WOCHENTAGE[$tag] ?? '', 0, 2), $wochentage)),
+            $jobsuchender->getTagesmailMindestScore(),
+        ));
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'tagesmail'], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Blendet den Hinweis zur Tagesmail in der Trefferliste dauerhaft aus (#261). Die Einstellungen bleiben unberührt.
+     */
+    #[Route('/einstellungen/tagesmail/hinweis-ausblenden', name: 'einstellungen_tagesmail_hinweis_ausblenden', methods: ['POST'])]
+    public function tagesmailHinweisAusblenden(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('tagesmail-hinweis-ausblenden', $request);
+
+        $jobsuchender->tagesmailHinweisAusblenden($this->uhr->now());
+        $this->entityManager->flush();
+        $this->addFlash('erfolg', 'Der Hinweis zur Tagesmail ist ausgeblendet. Einschalten kannst du sie jederzeit in den Einstellungen.');
+
+        return $this->redirectToRoute('startseite', status: Response::HTTP_SEE_OTHER);
+    }
+
+    /**
      * Tage bis zum Hinweis auf Funkstille (#214, Konzept § 4.11): ganze Zahl ab 1, leer = Standard 14.
      */
     #[Route('/einstellungen/funkstille', name: 'einstellungen_funkstille', methods: ['POST'])]
@@ -292,10 +466,37 @@ final class EinstellungenController extends AbstractController
         return $this->redirectToRoute('einstellungen', ['_fragment' => 'registrierung'], Response::HTTP_SEE_OTHER);
     }
 
+    /**
+     * „heute“, „morgen“ oder „am Montag, 28.12.2026,“ für einen Termin, aus Sicht von $jetzt in Europe/Berlin.
+     */
+    private static function tagBezeichnung(\DateTimeImmutable $termin, \DateTimeImmutable $jetzt): string
+    {
+        $zone = new \DateTimeZone(Tagesmailtermin::ZEITZONE);
+        $tag = $termin->setTimezone($zone)->format('Y-m-d');
+        $heute = $jetzt->setTimezone($zone);
+
+        return match ($tag) {
+            $heute->format('Y-m-d') => 'heute',
+            $heute->modify('+1 day')->format('Y-m-d') => 'morgen',
+            default => \sprintf('am %s, %s,', Tagesmailtermin::WOCHENTAGE[(int) $termin->setTimezone($zone)->format('N')], $termin->setTimezone($zone)->format('d.m.Y')),
+        };
+    }
+
     private function csrfPruefen(string $id, Request $request): void
     {
         if (!$this->isCsrfTokenValid($id, $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
         }
+    }
+
+    /**
+     * Ob der Jobsuchende aktive Suchprofile hat, die alle von der Tagesmail ausgenommen sind (#268): Dann kommen keine
+     * Treffer in die Tagesmail, nur Termine, Funkstille und Hinweise.
+     */
+    private function alleAktivenSuchprofileAusgenommen(Jobsuchender $jobsuchender): bool
+    {
+        $aktive = $this->suchprofile->aktiveVon($jobsuchender);
+
+        return [] !== $aktive && [] === array_filter($aktive, static fn (Suchprofil $suchprofil): bool => $suchprofil->istInTagesmail());
     }
 }

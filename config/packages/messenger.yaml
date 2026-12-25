@@ -67,6 +67,9 @@ framework:
             App\Message\LoeschmailSenden: async
             # Tägliches endgültiges Löschen der Konten nach Ablauf der Löschfrist (#139)
             App\Message\FaelligeKontenLoeschen: async
+            # Tagesmail (#260): stündlich die fälligen Konten einplanen, je Konto eine Message, die nur dessen ID trägt
+            App\Message\FaelligeTagesmailsEinplanen: async
+            App\Message\TagesmailSenden: async
 
 when@test:
     framework:

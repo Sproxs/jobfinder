@@ -44,7 +44,7 @@ class UnverarbeiteteMail
 
     /** Verschlüsselt: Text der Mail ohne HTML; null, wenn er nicht gelesen wurde (etwa zu groß) */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
-    private ?string $rohinhalt;
+    private ?string $text;
 
     /** Warum keine Stelle erkannt wurde, als Text für den Jobsuchenden (vom Jobfinder, nicht aus der Mail) */
     #[ORM\Column(type: Types::TEXT)]
@@ -53,13 +53,13 @@ class UnverarbeiteteMail
     /**
      * Absender, Betreff und Inhalt verschlüsselt.
      */
-    public function __construct(Jobsuchender $jobsuchender, string $absender, string $betreff, \DateTimeImmutable $empfangenAm, ?string $rohinhalt, string $fehler)
+    public function __construct(Jobsuchender $jobsuchender, string $absender, string $betreff, \DateTimeImmutable $empfangenAm, ?string $text, string $fehler)
     {
         $this->jobsuchender = $jobsuchender;
         $this->absender = $absender;
         $this->betreff = $betreff;
         $this->empfangenAm = $empfangenAm;
-        $this->rohinhalt = $rohinhalt;
+        $this->text = $text;
         $this->fehler = $fehler;
     }
 
@@ -88,9 +88,9 @@ class UnverarbeiteteMail
         return $this->empfangenAm;
     }
 
-    public function getRohinhalt(): ?string
+    public function getText(): ?string
     {
-        return $this->rohinhalt;
+        return $this->text;
     }
 
     public function getFehler(): string

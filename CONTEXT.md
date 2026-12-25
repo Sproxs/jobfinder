@@ -85,7 +85,7 @@ Lebenslauf und Prioritäten des Jobsuchenden. Maßstab für jede Bewertung. Dazu
 _Avoid_: Profil, CV, Nutzerprofil
 
 **Suchprofil**:
-Ein benanntes Bündel harter Kriterien, das festlegt, welche Stellen eingesammelt und durchgelassen werden. Hat keinen eigenen Ort, sondern einen Umkreis um den Wohnort; bei „nur remote“ gibt es keinen Umkreis. Ist ein Kriterium für eine Stelle unbekannt, schließt es sie nicht aus; einzige Ausnahme ist ein unbekanntes Arbeitsmodell außerhalb des Umkreises. Beeinflusst den Score nicht.
+Ein benanntes Bündel harter Kriterien, das festlegt, welche Stellen eingesammelt und durchgelassen werden. Hat keinen eigenen Ort, sondern einen Umkreis um den Wohnort; bei „nur remote“ gibt es keinen Umkreis. Ist ein Kriterium für eine Stelle unbekannt, schließt es sie nicht aus; einzige Ausnahme ist ein unbekanntes Arbeitsmodell außerhalb des Umkreises. Beeinflusst den Score nicht. Legt außerdem fest, ob seine Treffer in die Tagesmail kommen (#268).
 _Avoid_: Suche, Filter, Suchauftrag
 
 **Keyword**:
@@ -121,7 +121,7 @@ Ein Admin gibt einem Jobsuchenden seinen eigenen API-Key frei, mit einem Tagesli
 _Avoid_: Freischaltung, freigeschaltetes Konto (ist _Avoid_ für Bestätigtes Konto), Betreiber-Key, Sponsoring
 
 **Tagesmail**:
-Tägliche Zusammenfassung der Treffer, die seit der letzten Tagesmail neu zu Treffern geworden sind, unabhängig davon, wann die Anzeige veröffentlicht wurde. Jeder Treffer steht höchstens einmal in einer Tagesmail.
+Zusammenfassung der neuen Treffer an den Wochentagen, die der Jobsuchende gewählt hat, nachdem er sie selbst eingeschaltet hat; dazu seine Termine, der Beginn einer Funkstille und ein Hinweis, wenn die KI-Bewertung ausfällt. Neu heißt: seit dem Einschalten zum Treffer geworden und noch nicht für die Tagesmail geprüft, unabhängig davon, wann die Anzeige veröffentlicht wurde. Jeder Treffer wird genau einmal für die Tagesmail geprüft (nach seiner Bewertung, ohne KI nach seinem Entstehen) und steht deshalb höchstens einmal darin (vom PO am 25.12.2026 entschieden, Konzept § 4.8). Umgesetzt sind Einschalten in den Einstellungen und der Versand mit den Treffern (#260) zur gewählten Stunde an den gewählten Wochentagen ab dem gewählten Mindest-Score (#261), dazu das Abbestellen ohne Anmeldung über den Link am Ende jeder Tagesmail (#262), oben die Termine von heute bis zum Tag der nächsten Mail (#263), der Hinweis auf eine Funkstille, einmal, wenn sie beginnt (#264), und der Hinweis, wenn Treffer länger als 24 Stunden auf ihre KI-Bewertung warten, einmal je Ausfall mit dem Grund (#265). Nach 60 Kalendertagen ohne angemeldete Nutzung (ab „zuletzt aktiv“ oder dem Einschalten, je nachdem, was später war) kommt eine letzte Tagesmail, die das sagt, danach ist sie aus; am Konto ändert sich sonst nichts (#266). Eine **Probemail** schickt der Jobsuchende selbst per Knopf in den Einstellungen: die Tagesmail mit den Treffern der letzten 24 Stunden an die Adresse seines Kontos, höchstens 3 pro Stunde, auch bei ausgeschalteter Tagesmail; dadurch gilt nichts als geprüft oder gemeldet (#267). Treffer kommen nur hinein, wenn sie mindestens ein aktives Suchprofil mit Häkchen „Treffer in die Tagesmail“ erfüllen (Standard an); Termine und Funkstille hängen nicht davon ab; der Hinweis auf eine ausgefallene KI-Bewertung zählt nur Treffer, die in die Mail kämen, also nur solche mit einem Suchprofil mit Häkchen (#268).
 _Avoid_: Digest, Newsletter, Benachrichtigung
 
 ### Bewerbungsstand
@@ -137,7 +137,7 @@ Die Firma will den Jobsuchenden nicht.
 _Avoid_: Abgelehnt, Rejection
 
 **Funkstille**:
-Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Ein Termin mit Datum ab heute unterdrückt den Hinweis; nach einem vergangenen Termin läuft die Frist ab dessen Datum neu (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen und in der Detailansicht, ab M6 auch in der Tagesmail; „Nachfassen“ legt einen Termin an.
+Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Ein Termin mit Datum ab heute unterdrückt den Hinweis; nach einem vergangenen Termin läuft die Frist ab dessen Datum neu (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen und in der Detailansicht; „Nachfassen“ legt einen Termin an. Die Tagesmail meldet ihn einmal, wenn er beginnt, mit Link zur Detailansicht (#264); endet die Funkstille und beginnt neu, wieder.
 _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben

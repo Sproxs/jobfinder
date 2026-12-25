@@ -122,6 +122,89 @@
         </form>
     </section>
 
+    <section class="karte" id="tagesmail">
+        <h2>Tagesmail</h2>
+        {% if not mailversand_eingerichtet %}
+            <p class="hinweis warnung tagesmail-ohne-mailversand">Der Mailversand ist auf diesem Jobfinder nicht eingerichtet. Bis der Admin ihn einrichtet, kommt keine Tagesmail, und kein Treffer gilt als gemeldet.</p>
+        {% endif %}
+        <p>
+            Die Tagesmail meldet dir an den Tagen und zur Uhrzeit deiner Wahl die neuen Treffer, die seit dem Einschalten entstanden sind, jeden Treffer einmal.
+            Gibt es nichts Neues, kommt keine Mail.
+        </p>
+        {% if tagesmail_alle_suchprofile_ausgenommen %}
+            <p class="hinweis warnung tagesmail-keine-suchprofile">Alle deine aktiven Suchprofile sind von der Tagesmail ausgenommen. Es kommen deshalb keine Treffer in die Tagesmail, auch kein Hinweis, wenn Treffer auf ihre KI-Bewertung warten. Termine und der Beginn einer Funkstille kommen weiter. Das Häkchen „Treffer in die Tagesmail“ setzt du bei den <a href="{{ path('suchprofile') }}">Suchprofilen</a>.</p>
+        {% endif %}
+        {% if tagesmail_eingeschaltet_am %}
+            <p class="hinweis erfolg tagesmail-an">Tagesmail <strong>eingeschaltet</strong> seit {{ tagesmail_eingeschaltet_am|date('d.m.Y, H:i') }} Uhr</p>
+        {% else %}
+            <p class="tagesmail-aus">Tagesmail <strong>aus</strong></p>
+        {% endif %}
+        <dl class="angaben">
+            <dt>Zuletzt geprüft</dt>
+            <dd class="tagesmail-zuletzt-geprueft">{{ tagesmail_zuletzt_geprueft_am ? tagesmail_zuletzt_geprueft_am|date('d.m.Y, H:i') ~ ' Uhr' : 'noch nie' }}</dd>
+            <dt>Letzte Tagesmail am</dt>
+            <dd class="letzte-tagesmail">{{ letzte_tagesmail_am ? letzte_tagesmail_am|date('d.m.Y, H:i') ~ ' Uhr' : 'noch keine' }}</dd>
+        </dl>
+        <form method="post" action="{{ path('einstellungen_tagesmail_zeitplan') }}" class="formular tagesmail-zeitplan" id="tagesmail-zeitplan">
+            <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-zeitplan') }}">
+            <div>
+                <label for="tagesmail_stunde">Uhrzeit</label>
+                <select id="tagesmail_stunde" name="stunde">
+                    {% for stunde in 0..23 %}
+                        <option value="{{ stunde }}"{{ stunde == tagesmail_stunde ? ' selected' }}>{{ stunde }} Uhr{% if stunde == standard_tagesmail_stunde %} (Standard){% endif %}</option>
+                    {% endfor %}
+                </select>
+                <p class="help-text">Deutsche Zeit. Lief der Jobfinder zur Uhrzeit nicht, kommt die Mail am selben Tag nach.</p>
+            </div>
+            <fieldset>
+                <legend>Tage</legend>
+                {% for nummer, name in wochentage %}
+                    <div class="ankreuzen">
+                        <input type="checkbox" id="tagesmail_wochentag_{{ nummer }}" name="wochentage[]" value="{{ nummer }}"{{ nummer in tagesmail_wochentage ? ' checked' }}>
+                        <label for="tagesmail_wochentag_{{ nummer }}">{{ name }}</label>
+                    </div>
+                {% endfor %}
+                <p class="help-text">Mindestens ein Tag. An den anderen Tagen kommt keine Mail; ihre Treffer stehen in der nächsten.</p>
+            </fieldset>
+            <div>
+                <label for="tagesmail_mindest_score">Mindest-Score</label>
+                <input type="number" id="tagesmail_mindest_score" name="mindest_score" min="0" max="100" step="1" inputmode="numeric" required value="{{ tagesmail_mindest_score }}" aria-describedby="tagesmail_mindest_score_hilfe">
+                <p class="help-text tagesmail-mindest-score-hinweis" id="tagesmail_mindest_score_hilfe">
+                    Ganze Zahl von 0 bis 100, Standard {{ standard_tagesmail_mindest_score }}. Er gilt für künftige Treffer: Jeder Treffer wird einmal für die Tagesmail geprüft, ein gesenkter Mindest-Score holt schon geprüfte nicht nach.
+                    Ohne KI (kein eigener API-Key und keine KI-Freigabe, oder Tageslimit 0) kommen Treffer ohne Score unabhängig vom Mindest-Score; mit KI wartet ein Treffer, bis er bewertet ist.
+                </p>
+            </div>
+            <button type="submit" class="zweitrangig">Uhrzeit, Tage und Mindest-Score speichern</button>
+        </form>
+        <form method="post" action="{{ path('einstellungen_tagesmail') }}" class="formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-schalten') }}">
+            {% if tagesmail_eingeschaltet_am %}
+                <input type="hidden" name="eingeschaltet" value="0">
+                <button type="submit" class="zweitrangig">Tagesmail ausschalten</button>
+            {% else %}
+                <input type="hidden" name="eingeschaltet" value="1">
+                <button type="submit">Tagesmail einschalten</button>
+            {% endif %}
+        </form>
+        <h3>Probemail</h3>
+        {% if not mailversand_eingerichtet %}
+            <p class="tagesmail-probemail-fehlt">Keine Probemail möglich: Der Mailversand ist nicht eingerichtet.</p>
+        {% elseif konto_wartend %}
+            <p class="tagesmail-probemail-fehlt">Keine Probemail möglich: Dein Konto wartet auf die Zulassung durch den Admin.</p>
+        {% elseif konto_in_loeschfrist %}
+            <p class="tagesmail-probemail-fehlt">Keine Probemail möglich, solange dein Konto zur Löschung vorgemerkt ist.</p>
+        {% else %}
+            <form method="post" action="{{ path('einstellungen_tagesmail_probemail') }}" class="formular tagesmail-probemail">
+                <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-probemail') }}">
+                <p class="help-text">
+                    Schickt dir jetzt eine Tagesmail mit den Treffern der letzten {{ probemail_stunden }} Stunden an deine Adresse, auch wenn die Tagesmail aus ist.
+                    Kein Treffer gilt dadurch als gemeldet; die nächste Tagesmail bleibt gleich. Höchstens {{ probemails_pro_stunde }} pro Stunde.
+                </p>
+                <button type="submit" class="zweitrangig">Probemail schicken</button>
+            </form>
+        {% endif %}
+    </section>
+
     <section class="karte" id="funkstille">
         <h2>Funkstille</h2>
         <p>

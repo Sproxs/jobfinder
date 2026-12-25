@@ -99,11 +99,37 @@ final class SuchprofilControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame('checked', $crawler->filter('input[name="suchprofil[aktiv]"]')->attr('checked'));
         self::assertNull($crawler->filter('input[name="suchprofil[vermittlerAusschliessen]"]')->attr('checked'));
+        self::assertSame('checked', $crawler->filter('input[name="suchprofil[inTagesmail]"]')->attr('checked'), 'Treffer in die Tagesmail, Standard an (#268)');
+        self::assertSelectorTextContains('label[for="suchprofil_inTagesmail"]', 'Treffer in die Tagesmail');
         self::assertSame('egal', $crawler->filter('input[name="suchprofil[remoteModus]"][checked]')->attr('value'));
         self::assertSame(
             ['egal', 'nur_remote', 'remote_oder_hybrid'],
             $crawler->filter('input[name="suchprofil[remoteModus]"]')->each(static fn ($eingabe): string => (string) $eingabe->attr('value')),
         );
+    }
+
+    /**
+     * #268: Das Häkchen „Treffer in die Tagesmail“ lässt sich abwählen und wieder setzen; die Liste zeigt es.
+     */
+    public function testHaekchenTrefferInDieTagesmail(): void
+    {
+        $this->anmelden('nutzer@example.org');
+        $this->absenden('/suchprofile/neu', self::gueltig());
+        self::assertTrue($this->einziges()->istInTagesmail(), 'neue Suchprofile sind an');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#suchprofil-1 .tagesmail', 'Treffer kommen in die Tagesmail');
+
+        $this->absenden('/suchprofile/1/bearbeiten', ['inTagesmail' => false]);
+
+        self::assertResponseRedirects('/suchprofile', 303);
+        self::assertFalse($this->einziges()->istInTagesmail());
+        self::assertTrue($this->einziges()->istAktiv(), 'aktiv bleibt');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#suchprofil-1 .tagesmail', 'von der Tagesmail ausgenommen');
+        self::assertNull($this->client->request('GET', '/suchprofile/1/bearbeiten')->filter('input[name="suchprofil[inTagesmail]"]')->attr('checked'));
+
+        $this->absenden('/suchprofile/1/bearbeiten', ['inTagesmail' => true]);
+        self::assertTrue($this->einziges()->istInTagesmail());
     }
 
     public function testFormularHatKeinOrtsfeld(): void

@@ -271,6 +271,26 @@ final class BewerbungenControllerTest extends WebTestCase
         self::assertStringContainsString('15.12.2026, ganztägig', $crawler->filter('#termine .termin-zeit')->text());
     }
 
+    /**
+     * #264: Die Tagesmail verlinkt bei Funkstille nur die Detailansicht. Ein Abruf dieses Links ändert nichts: kein
+     * Termin, keine Meldung, die Funkstille besteht weiter; „Nachfassen“ ist dort ein Formular (POST).
+     */
+    public function testDerLinkAusDerTagesmailAendertNichts(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $bewerbung = $this->bewerbung($anna, 'PHP-Entwickler', [Bewerbungsstand::Beworben], '2026-11-20 09:00');
+
+        $this->client->request('GET', '/treffer/'.$bewerbung->getId());
+        $crawler = $this->client->request('GET', '/treffer/'.$bewerbung->getId());
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('.hinweis.funkstille'));
+        self::assertSame('post', strtolower((string) $crawler->filter('.hinweis.funkstille form.nachfassen')->attr('method')));
+        self::assertSame([], self::getContainer()->get(TerminRepository::class)->vonSichtung($bewerbung));
+        self::assertNull($this->em()->getConnection()->fetchOne('SELECT funkstille_gemeldet_am FROM sichtung WHERE id = ?', [$bewerbung->getId()]));
+        self::assertSame(Bewerbungsstand::Beworben->value, $this->em()->getConnection()->fetchOne('SELECT bewerbungsstand FROM sichtung WHERE id = ?', [$bewerbung->getId()]));
+    }
+
     public function testStandwechselBeendetDieFunkstille(): void
     {
         $anna = $this->anmelden('anna@example.org');

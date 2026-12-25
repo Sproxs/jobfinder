@@ -1,0 +1,78 @@
+{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263, Funkstille #264, Ausfall der KI-Bewertung #265, letzte Tagesmail #266, Probemail #267); derselbe Inhalt wie tagesmail.html.twig -#}
+Hallo,
+
+{% if inhalt.probe %}
+Das ist eine Probemail: Du hast sie in den Einstellungen angefordert. So sieht deine Tagesmail aus, hier mit den Treffern der letzten 24 Stunden. Dadurch gilt kein Treffer als gemeldet; deine nächste Tagesmail bleibt, wie sie ohne diese Probemail wäre.
+{% if inhalt.anzahl() == 0 %}
+In den letzten 24 Stunden gibt es keine neuen Treffer, die in die Tagesmail kämen.
+{% endif %}
+
+
+{% endif %}
+{% if inhalt.termine is not empty %}
+{% if inhalt.termine|length == 1 %}hier ist dein Termin bis zur nächsten Tagesmail:{% else %}hier sind deine Termine bis zur nächsten Tagesmail:{% endif %}
+
+
+{% for termin in inhalt.termine %}
+{{ termin.wann() }} · {{ termin.art }}
+{{ termin.titel }}
+{{ termin.firma }}
+{% if termin.link is not null %}{{ termin.link }}
+{% elseif termin.ort is not null %}{{ termin.ort }}
+{% endif %}
+Zum Treffer: {{ termin.trefferLink }}
+
+{% endfor %}
+{% endif %}
+{% if inhalt.funkstille is not empty %}
+{% if inhalt.funkstille|length == 1 %}Funkstille bei einer Bewerbung{% else %}Funkstille bei {{ inhalt.funkstille|length }} Bewerbungen{% endif %}: seit mindestens {{ funkstille_tage }} {{ funkstille_tage == 1 ? 'Tag' : 'Tagen' }} kein Standwechsel und kein Termin. In der Detailansicht kannst du nachfassen.
+
+
+{% for bewerbung in inhalt.funkstille %}
+{{ bewerbung.titel }}
+{{ bewerbung.firma }}
+beworben am {{ bewerbung.beworbenAm }}
+Zur Detailansicht: {{ bewerbung.link }}
+
+{% endfor %}
+{% endif %}
+{% if inhalt.bewertungsausfall is not null %}
+{% set ausfall = inhalt.bewertungsausfall %}
+KI-Bewertung fällt aus: {% if ausfall.anzahl == 1 %}1 Treffer wartet seit mehr als 24 Stunden auf seine Bewertung. Danach wird er wie gewohnt für die Tagesmail geprüft.{% else %}{{ ausfall.anzahl }} Treffer warten seit mehr als 24 Stunden auf ihre Bewertung. Danach werden sie wie gewohnt für die Tagesmail geprüft.{% endif %}
+Grund: {{ ausfall.grund.text() }}
+Einstellungen: {{ ausfall.einstellungenLink }}
+
+
+{% endif %}
+{% if inhalt.anzahl() > 0 %}
+{% if inhalt.termine is not empty or inhalt.funkstille is not empty or inhalt.bewertungsausfall is not null %}Außerdem gibt es im Jobfinder {% if inhalt.anzahl() == 1 %}einen neuen Treffer{% else %}{{ inhalt.anzahl() }} neue Treffer{% endif %} für dich.{% elseif inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}
+
+
+{% for treffer in inhalt.einzeln %}
+{% if treffer.score is not null %}[Score {{ treffer.score }}] {% endif %}{{ treffer.titel }}
+{{ treffer.firma }}
+{{ treffer.ortZeile() }}
+Gehalt: {{ treffer.gehalt ?? '–' }}
+{{ treffer.link }}
+
+{% endfor %}
+{% if inhalt.weitere > 0 %}
+{% if inhalt.weitere == 1 %}und 1 weiterer neuer Treffer{% else %}und {{ inhalt.weitere }} weitere neue Treffer{% endif %} in der Trefferliste:
+{% else %}
+Alle neuen Treffer in der Trefferliste:
+{% endif %}
+{{ inhalt.trefferlisteLink }}
+
+{% endif %}
+{% if inhalt.letzte %}
+Das ist deine letzte Tagesmail: Du hast den Jobfinder seit mindestens {{ frist_tage }} Tagen nicht mehr angemeldet geöffnet. Deshalb ist die Tagesmail jetzt ausgeschaltet. An deinem Konto ändert sich sonst nichts.
+Möchtest du sie weiter bekommen, schalte sie in den Einstellungen wieder ein:
+{{ einstellungen_link }}
+
+
+{% endif %}
+Jobfinder
+
+--
+Tagesmail abbestellen: {{ abbestell_link }}
+Einstellungen: {{ einstellungen_link }}

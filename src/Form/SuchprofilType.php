@@ -37,6 +37,12 @@ final class SuchprofilType extends AbstractType
                 'row_attr' => ['class' => 'ankreuzen'],
                 'help' => 'Nur aktive Suchprofile werden beim Einsammeln und Sichten berücksichtigt.',
             ])
+            ->add('inTagesmail', CheckboxType::class, [
+                'label' => 'Treffer in die Tagesmail',
+                'required' => false,
+                'row_attr' => ['class' => 'ankreuzen'],
+                'help' => 'Ohne Häkchen kommen Treffer, die nur dieses Suchprofil erfüllen, nicht in die Tagesmail. In der Trefferliste stehen sie trotzdem. Gilt für künftige Treffer: Schon geprüfte kommen nicht nach.',
+            ])
             ->add('keywords', TextareaType::class, [
                 'label' => 'Keywords',
                 'help' => 'Ein Keyword pro Zeile. Trifft, wenn ein Wort in Titel oder Text damit beginnt, ohne Rücksicht auf Groß/klein. Mehrere Wörter gelten als Phrase. Synonyme gibt es nicht.',

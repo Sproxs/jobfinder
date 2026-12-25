@@ -305,14 +305,14 @@ jobs:
         # app (php-fpm) protokolliert nur /index.php. Der Status der Antworten spielt keine Rolle.
         run: |
           token="CiGeheimToken_$(date +%s%N)"
-          for route in registrieren/bestaetigen passwort-zuruecksetzen konto-loeschung-abbrechen; do
+          for route in registrieren/bestaetigen passwort-zuruecksetzen konto-loeschung-abbrechen tagesmail-abbestellen; do
             url="http://localhost:8080/$route/$token"
             curl -s -o /dev/null -w "GET /$route: %{http_code}\n" -H "Referer: $url?von=mail" "$url"
             curl -s -o /dev/null -w "POST /$route: %{http_code}\n" -X POST -d 'leer=1' -H "Referer: $url" "$url"
           done
           sleep 1
-          docker compose logs --no-log-prefix web | grep -E '/(registrieren/bestaetigen|passwort-zuruecksetzen|konto-loeschung-abbrechen)/' | tee web-token.log
-          for route in registrieren/bestaetigen passwort-zuruecksetzen konto-loeschung-abbrechen; do
+          docker compose logs --no-log-prefix web | grep -E '/(registrieren/bestaetigen|passwort-zuruecksetzen|konto-loeschung-abbrechen|tagesmail-abbestellen)/' | tee web-token.log
+          for route in registrieren/bestaetigen passwort-zuruecksetzen konto-loeschung-abbrechen tagesmail-abbestellen; do
             for methode in GET POST; do
               grep -qF "\"$methode /$route/{token} HTTP/1.1\"" web-token.log
             done
