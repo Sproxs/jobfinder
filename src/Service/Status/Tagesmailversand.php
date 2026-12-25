@@ -11,7 +11,7 @@ namespace App\Service\Status;
 final readonly class Tagesmailversand
 {
     public function __construct(
-        /** Konten, an die die Tagesmail geht: eingeschaltet, bestätigt, zugelassen, nicht in der Löschfrist */
+        /** Alle Konten mit eingeschalteter Tagesmail, auch unbestätigte, wartende und solche in der Löschfrist */
         public int $mitTagesmail = 0,
         /** Konten, deren Tagesmail der Mailserver heute (Europe/Berlin) angenommen hat */
         public int $heuteVerschickt = 0,
