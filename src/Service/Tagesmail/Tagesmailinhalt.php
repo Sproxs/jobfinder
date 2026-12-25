@@ -6,8 +6,9 @@ namespace App\Service\Tagesmail;
 
 /**
  * Was in einer Tagesmail steht (Konzept § 4.8, #259): oben die Termine von heute bis zum Tag der nächsten Mail (#263),
- * dann die Bewerbungen, an denen Funkstille besteht und noch zu melden ist (#264), dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur als Zahl mit Link zur
- * Trefferliste.
+ * dann die Bewerbungen, an denen Funkstille besteht und noch zu melden ist (#264), dann der Hinweis auf eine
+ * ausgefallene KI-Bewertung (#265), dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur
+ * als Zahl mit Link zur Trefferliste.
  */
 final readonly class Tagesmailinhalt
 {
@@ -24,6 +25,8 @@ final readonly class Tagesmailinhalt
         public string $trefferlisteLink,
         public array $termine = [],
         public array $funkstille = [],
+        /** Hinweis auf eine ausgefallene KI-Bewertung (#265); null = keiner */
+        public ?Tagesmailbewertungsausfall $bewertungsausfall = null,
     ) {
     }
 
@@ -36,11 +39,12 @@ final readonly class Tagesmailinhalt
     }
 
     /**
-     * Ob es nichts zu melden gibt: keine neuen Treffer, keine Termine und keine Funkstille. Dann geht keine Mail raus.
+     * Ob es nichts zu melden gibt: keine neuen Treffer, keine Termine, keine Funkstille und kein Hinweis auf eine
+     * ausgefallene KI-Bewertung. Dann geht keine Mail raus.
      */
     public function istLeer(): bool
     {
-        return 0 === $this->anzahl() && [] === $this->termine && [] === $this->funkstille;
+        return 0 === $this->anzahl() && [] === $this->termine && [] === $this->funkstille && null === $this->bewertungsausfall;
     }
 
     /**

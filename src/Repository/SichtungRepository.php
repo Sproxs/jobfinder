@@ -248,6 +248,35 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Zahl der Treffer, die für die Tagesmail auf ihre Bewertung warten und schon vor $vor Treffer wurden (Konzept
+     * § 4.8, #265): seit $seit Treffer, noch nicht geprüft, kämen sonst in die Mail (Stand Neu, noch ausgeschrieben,
+     * nicht selbst aufgenommen), ohne Bewertung, und Treffer ohne Bewertung gelten für sie nicht ($ohneBewertungBis wie
+     * in fuerTagesmail(); bei Konten ohne KI wartet keiner).
+     */
+    public function anzahlWartendFuerTagesmail(
+        Jobsuchender $jobsuchender,
+        \DateTimeImmutable $seit,
+        ?\DateTimeImmutable $ohneBewertungBis,
+        \DateTimeImmutable $vor,
+    ): int {
+        [$bedingungen, $parameter] = $this->tagesmailBasis($jobsuchender, $seit);
+        $bedingungen[] = 'si.tagesmail_geprueft_am IS NULL';
+        $bedingungen[] = 'si.treffer_seit < :vor';
+        $parameter['vor'] = $vor->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+        $bedingungen[] = self::TAGESMAIL_KAEME_IN_FRAGE;
+        $bedingungen[] = 'NOT EXISTS (SELECT 1 FROM bewertung wb WHERE wb.sichtung_id = si.id)';
+        $bedingungen[] = 'NOT '.$this->tagesmailOhneBewertung($ohneBewertungBis, false, $parameter);
+
+        $anzahl = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM sichtung si JOIN stelle st ON st.id = si.stelle_id WHERE '.implode(' AND ', $bedingungen),
+            $parameter,
+        );
+        \assert(\is_int($anzahl) || \is_string($anzahl));
+
+        return (int) $anzahl;
+    }
+
+    /**
      * Vermerkt die Sichtungen als für die Tagesmail geprüft (#260). Ein schon gesetzter Zeitpunkt bleibt stehen.
      *
      * @param list<int> $sichtungen

@@ -77,7 +77,7 @@ final class TagesmailVorschauCommand extends Command
 
         $inhalt = $this->auswahl->auswaehlen($jobsuchender, $seit, $jobsuchender->getTagesmailMindestScore());
         if ($inhalt->istLeer()) {
-            $io->success(\sprintf('Keine neuen Treffer, keine Termine und keine Funkstille für %s seit %s. Es wurde keine Mail verschickt.', $jobsuchender->getEmail(), $seit->format('d.m.Y H:i')));
+            $io->success(\sprintf('Keine neuen Treffer und nichts sonst zu melden für %s seit %s. Es wurde keine Mail verschickt.', $jobsuchender->getEmail(), $seit->format('d.m.Y H:i')));
 
             return Command::SUCCESS;
         }
@@ -88,7 +88,8 @@ final class TagesmailVorschauCommand extends Command
             \count($inhalt->termine),
             $inhalt->anzahl(),
             \count($inhalt->einzeln),
-            [] === $inhalt->funkstille ? '' : \sprintf(', dazu %d mit Funkstille,', \count($inhalt->funkstille)),
+            ([] === $inhalt->funkstille ? '' : \sprintf(', dazu %d mit Funkstille,', \count($inhalt->funkstille)))
+                .(null === $inhalt->bewertungsausfall ? '' : \sprintf(' mit Hinweis auf %d Treffer, die auf ihre Bewertung warten,', $inhalt->bewertungsausfall->anzahl)),
             $jobsuchender->getEmail(),
             $seit->format('d.m.Y H:i'),
         ));

@@ -21,7 +21,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Durchlauf (durchlaufen()) wählt mit dem Mindest-Score des Kontos die Treffer seit dem letzten Einschalten, die noch
  * nicht geprüft sind, schickt die
  * Mail, wenn es etwas zu melden gibt, und vermerkt erst danach die Treffer als geprüft und die gemeldete Funkstille
- * (#264). Scheitert der Versand, bleibt alles unvermerkt; Treffer und Funkstille stehen in der nächsten Mail. Bricht der Worker genau zwischen Versand und Vermerk ab,
+ * (#264) und den gemeldeten Ausfall der KI-Bewertung (#265). Scheitert der Versand, bleibt alles unvermerkt; Treffer,
+ * Funkstille und der Hinweis auf den Ausfall stehen in der nächsten Mail. Bricht der Worker genau zwischen Versand und Vermerk ab,
  * kann ein Treffer deshalb ausnahmsweise doppelt kommen.
  *
  * Keine Mail an unbestätigte und wartende Konten und an Konten in der Löschfrist; ohne eingerichteten Mailversand wird
@@ -100,6 +101,13 @@ final readonly class Tagesmailversand
             $this->sichtungen->alsFuerTagesmailGeprueftVermerken($durchlauf->zuPruefen, $jetzt);
             $this->sichtungen->funkstilleAlsGemeldetVermerken($durchlauf->inhalt->funkstilleSichtungen(), $jetzt);
             $jobsuchender->tagesmailGeprueft($jetzt, $mitMail);
+            // Hinweis auf eine ausgefallene KI-Bewertung (#265): einmal je Ausfall; wartet kein Treffer mehr so lange,
+            // ist er vorbei, und ein neuer Ausfall kann wieder einen Hinweis auslösen.
+            if (null !== $durchlauf->inhalt->bewertungsausfall) {
+                $jobsuchender->bewertungsausfallGemeldet($jetzt);
+            } elseif (!$durchlauf->bewertungsausfallBesteht) {
+                $jobsuchender->bewertungsausfallVorbei();
+            }
             $this->entityManager->flush();
         });
     }

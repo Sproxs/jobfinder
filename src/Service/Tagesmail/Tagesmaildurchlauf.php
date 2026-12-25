@@ -17,6 +17,11 @@ final readonly class Tagesmaildurchlauf
     public function __construct(
         public Tagesmailinhalt $inhalt,
         public array $zuPruefen,
+        /**
+         * Ob ein Treffer länger als Tagesmailauswahl::AUSFALL_NACH_STUNDEN auf seine Bewertung wartet (#265), gleich ob
+         * die Mail den Ausfall meldet oder er schon gemeldet ist. Ohne solchen Treffer ist ein gemeldeter Ausfall vorbei.
+         */
+        public bool $bewertungsausfallBesteht = false,
     ) {
     }
 }

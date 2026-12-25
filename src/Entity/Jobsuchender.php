@@ -178,6 +178,14 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $tagesmailHinweisAusgeblendetAm = null;
 
+    /**
+     * Wann die Tagesmail den laufenden Ausfall der KI-Bewertung gemeldet hat (Konzept § 4.8, #265); null = keiner
+     * gemeldet oder der gemeldete ist vorbei. Je Ausfall kommt der Hinweis einmal; vorbei ist er, sobald ein Durchlauf
+     * keinen Treffer mehr findet, der länger als 24 Stunden auf seine Bewertung wartet.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $bewertungsausfallGemeldetAm = null;
+
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
         $this->email = self::normalisiereEmail($email);
@@ -579,6 +587,27 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function tagesmailHinweisAusblenden(\DateTimeImmutable $am): void
     {
         $this->tagesmailHinweisAusgeblendetAm ??= $am;
+    }
+
+    public function getBewertungsausfallGemeldetAm(): ?\DateTimeImmutable
+    {
+        return $this->bewertungsausfallGemeldetAm;
+    }
+
+    /**
+     * Vermerkt, dass die Tagesmail den Ausfall der KI-Bewertung gemeldet hat (#265).
+     */
+    public function bewertungsausfallGemeldet(\DateTimeImmutable $am): void
+    {
+        $this->bewertungsausfallGemeldetAm = $am;
+    }
+
+    /**
+     * Der gemeldete Ausfall ist vorbei: Ein neuer kann wieder einen Hinweis auslösen (#265).
+     */
+    public function bewertungsausfallVorbei(): void
+    {
+        $this->bewertungsausfallGemeldetAm = null;
     }
 
     /**

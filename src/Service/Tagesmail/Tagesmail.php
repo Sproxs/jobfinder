@@ -14,7 +14,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 /**
  * Die Tagesmail an die Adresse des Kontos (Konzept § 4.8, #259): HTML und Textfassung mit demselben Inhalt, ohne
  * Bilder, nachgeladene Inhalte und Tracking. Der Betreff nennt nur die Zahl der Termine (#263), der Bewerbungen mit
- * Funkstille (#264) und der neuen Treffer, soweit vorhanden, keine Firmen oder Titel.
+ * Funkstille (#264), der neuen Treffer und der Treffer, die wegen einer ausgefallenen KI-Bewertung warten (#265), soweit
+ * vorhanden, keine Firmen oder Titel.
  *
  * Sie endet mit den Links „Tagesmail abbestellen“ (ohne Anmeldung, TagesmailAbbestellung) und „Einstellungen“ und
  * trägt `List-Unsubscribe` und `List-Unsubscribe-Post` (RFC 8058), damit Mailprogramme „Abbestellen“ anbieten (#262).
@@ -67,7 +68,7 @@ final readonly class Tagesmail
 
     /**
      * Z. B. „Jobfinder: 2 Termine, 1 neuer Treffer“, „Jobfinder: 1 Termin“, „Jobfinder: 1 Bewerbung mit Funkstille“
-     * oder „Jobfinder: 3 neue Treffer“.
+     * oder „Jobfinder: 3 neue Treffer“; fällt die KI-Bewertung aus (#265), am Ende etwa „2 Treffer warten auf Bewertung“.
      */
     public static function betreff(Tagesmailinhalt $inhalt): string
     {
@@ -81,8 +82,12 @@ final readonly class Tagesmail
             $teile[] = 1 === $funkstille ? '1 Bewerbung mit Funkstille' : \sprintf('%d Bewerbungen mit Funkstille', $funkstille);
         }
         $treffer = $inhalt->anzahl();
-        if ($treffer > 0 || [] === $teile) {
+        $ausfall = $inhalt->bewertungsausfall;
+        if ($treffer > 0 || ([] === $teile && null === $ausfall)) {
             $teile[] = 1 === $treffer ? '1 neuer Treffer' : \sprintf('%d neue Treffer', $treffer);
+        }
+        if (null !== $ausfall) {
+            $teile[] = 1 === $ausfall->anzahl ? '1 Treffer wartet auf Bewertung' : \sprintf('%d Treffer warten auf Bewertung', $ausfall->anzahl);
         }
 
         return 'Jobfinder: '.implode(', ', $teile);
