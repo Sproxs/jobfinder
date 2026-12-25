@@ -18,8 +18,10 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Schickt einem Jobsuchenden die Tagesmail mit seinen neuen Treffern als Vorschau (Konzept § 4.8, #259), so wie sie
  * später regelmäßig kommt: an die Adresse seines Kontos, standardmäßig mit den Treffern der letzten 24 Stunden, mit
- * `--seit=JJJJ-MM-TT` ab 00:00 dieses Tages (Zeitzone von PHP), mit dem Mindest-Score des Kontos (#261). Ändert nichts in der Datenbank; kein Treffer gilt
- * danach als geprüft. Gibt es nichts Neues, sagt der Befehl das und schickt nichts.
+ * `--seit=JJJJ-MM-TT` ab 00:00 dieses Tages (Zeitzone von PHP), mit dem Mindest-Score des Kontos (#261). Oben stehen
+ * wie in der regelmäßigen Mail die Termine von heute bis zum Tag der nächsten Mail (#263), unabhängig von `--seit`.
+ * Ändert nichts in der Datenbank; kein Treffer gilt danach als geprüft. Gibt es weder neue Treffer noch Termine, sagt
+ * der Befehl das und schickt nichts.
  */
 #[AsCommand(name: 'app:tagesmail:vorschau', description: 'Schickt einem Jobsuchenden die Tagesmail mit seinen neuen Treffern als Vorschau')]
 final class TagesmailVorschauCommand extends Command
@@ -74,14 +76,15 @@ final class TagesmailVorschauCommand extends Command
 
         $inhalt = $this->auswahl->auswaehlen($jobsuchender, $seit, $jobsuchender->getTagesmailMindestScore());
         if ($inhalt->istLeer()) {
-            $io->success(\sprintf('Keine neuen Treffer für %s seit %s. Es wurde keine Mail verschickt.', $jobsuchender->getEmail(), $seit->format('d.m.Y H:i')));
+            $io->success(\sprintf('Keine neuen Treffer und keine Termine für %s seit %s. Es wurde keine Mail verschickt.', $jobsuchender->getEmail(), $seit->format('d.m.Y H:i')));
 
             return Command::SUCCESS;
         }
 
         $this->tagesmail->senden($jobsuchender, $inhalt);
         $io->success(\sprintf(
-            'Tagesmail mit %d neuen Treffern (%d einzeln) an %s verschickt, Treffer seit %s.',
+            'Tagesmail mit %d Terminen und %d neuen Treffern (%d einzeln) an %s verschickt, Treffer seit %s.',
+            \count($inhalt->termine),
             $inhalt->anzahl(),
             \count($inhalt->einzeln),
             $jobsuchender->getEmail(),

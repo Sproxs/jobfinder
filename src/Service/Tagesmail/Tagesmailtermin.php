@@ -68,6 +68,26 @@ final readonly class Tagesmailtermin
     }
 
     /**
+     * Der Tag der nächsten Mail nach heute (00:00 in Europe/Berlin), gleich zu welcher Stunde: der nächste gewählte
+     * Wochentag nach dem heutigen, bei nur einem gewählten Wochentag derselbe Tag in einer Woche. Bis zu diesem Tag
+     * stehen die Termine in der heutigen Mail (#263).
+     *
+     * @param list<int> $wochentage ISO-Wochentage, mindestens einer
+     */
+    public static function naechsterMailtag(\DateTimeImmutable $jetzt, array $wochentage): \DateTimeImmutable
+    {
+        $heute = self::fuer($jetzt)->tagesbeginn;
+        for ($i = 1; $i <= 7; ++$i) {
+            $tag = $heute->modify(\sprintf('+%d days', $i));
+            if (\in_array((int) $tag->format('N'), $wochentage, true)) {
+                return $tag;
+            }
+        }
+
+        throw new \InvalidArgumentException('Die Tagesmail braucht mindestens einen Wochentag.');
+    }
+
+    /**
      * Ob heute ein gewählter Wochentag ist und die Stunde erreicht ist.
      */
     public function istErreicht(\DateTimeImmutable $jetzt): bool

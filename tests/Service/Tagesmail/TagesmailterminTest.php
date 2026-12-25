@@ -211,4 +211,32 @@ final class TagesmailterminTest extends TestCase
     {
         self::assertEquals(self::berlin($erwartet), Tagesmailtermin::naechsterNach(self::berlin($zeitpunkt), $stunde, $wochentage));
     }
+
+    /**
+     * #263: Tag der nächsten Mail nach heute, für die Termine der Tagesmail (von heute bis zu diesem Tag).
+     *
+     * @return iterable<string, array{string, list<int>, string}>
+     */
+    public static function naechsteMailtage(): iterable
+    {
+        yield 'täglich: morgen' => ['2026-12-25 07:00:00', [1, 2, 3, 4, 5, 6, 7], '2026-12-26'];
+        yield 'täglich, kurz vor Mitternacht: morgen' => ['2026-12-25 23:59:59', [1, 2, 3, 4, 5, 6, 7], '2026-12-26'];
+        yield 'Mo–Fr am Freitag: Montag' => ['2026-12-25 07:00:00', [1, 2, 3, 4, 5], '2026-12-28'];
+        yield 'Mo–Fr am Donnerstag: Freitag' => ['2026-12-24 07:00:00', [1, 2, 3, 4, 5], '2026-12-25'];
+        yield 'nur Freitag am Freitag: in einer Woche' => ['2026-12-25 07:00:00', [5], '2027-01-01'];
+        yield 'nur Montag am Freitag: Montag' => ['2026-12-25 07:00:00', [1], '2026-12-28'];
+        yield 'UTC-Uhr am späten Abend zählt in Berlin schon morgen' => ['2026-12-25 23:30:00 UTC', [6], '2027-01-02'];
+    }
+
+    /**
+     * @param list<int> $wochentage
+     */
+    #[DataProvider('naechsteMailtage')]
+    public function testNaechsterMailtagNachHeute(string $jetzt, array $wochentage, string $erwartet): void
+    {
+        $tag = Tagesmailtermin::naechsterMailtag(str_ends_with($jetzt, 'UTC') ? new \DateTimeImmutable($jetzt) : self::berlin($jetzt), $wochentage);
+
+        self::assertEquals(self::berlin($erwartet.' 00:00:00'), $tag);
+        self::assertSame(Tagesmailtermin::ZEITZONE, $tag->getTimezone()->getName());
+    }
 }

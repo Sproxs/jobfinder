@@ -1,7 +1,23 @@
-{#- Textfassung der Tagesmail (Konzept § 4.8, #259); derselbe Inhalt wie tagesmail.html.twig -#}
+{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263); derselbe Inhalt wie tagesmail.html.twig -#}
 Hallo,
 
-{% if inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}
+{% if inhalt.termine is not empty %}
+{% if inhalt.termine|length == 1 %}hier ist dein Termin bis zur nächsten Tagesmail:{% else %}hier sind deine Termine bis zur nächsten Tagesmail:{% endif %}
+
+
+{% for termin in inhalt.termine %}
+{{ termin.wann() }} · {{ termin.art }}
+{{ termin.titel }}
+{{ termin.firma }}
+{% if termin.link is not null %}{{ termin.link }}
+{% elseif termin.ort is not null %}{{ termin.ort }}
+{% endif %}
+Zum Treffer: {{ termin.trefferLink }}
+
+{% endfor %}
+{% endif %}
+{% if inhalt.anzahl() > 0 %}
+{% if inhalt.termine is not empty %}Außerdem gibt es im Jobfinder {% if inhalt.anzahl() == 1 %}einen neuen Treffer{% else %}{{ inhalt.anzahl() }} neue Treffer{% endif %} für dich.{% elseif inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}
 
 
 {% for treffer in inhalt.einzeln %}
@@ -19,6 +35,7 @@ Alle neuen Treffer in der Trefferliste:
 {% endif %}
 {{ inhalt.trefferlisteLink }}
 
+{% endif %}
 Jobfinder
 
 --
