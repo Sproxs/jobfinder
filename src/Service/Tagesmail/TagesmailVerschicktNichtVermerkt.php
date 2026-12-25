@@ -11,7 +11,10 @@ namespace App\Service\Tagesmail;
  */
 final class TagesmailVerschicktNichtVermerkt extends \RuntimeException
 {
-    public function __construct(int $jobsuchenderId, \Throwable $grund)
+    /**
+     * @param \DateTimeImmutable $angenommenAm wann der Mailserver die Mail angenommen hat
+     */
+    public function __construct(int $jobsuchenderId, public readonly \DateTimeImmutable $angenommenAm, \Throwable $grund)
     {
         parent::__construct(\sprintf('Die Tagesmail für Konto %d wurde verschickt, aber nicht vermerkt.', $jobsuchenderId), previous: $grund);
     }

@@ -271,6 +271,7 @@ final class StatusControllerTest extends WebTestCase
         self::assertSame('1', $abschnitt->filter('.gescheitert')->text());
         self::assertCount(1, $abschnitt->filter('.gescheitert.fehler'));
         self::assertStringContainsString('Probemails, Vorschauen und andere Mails zählen nicht mit', $abschnitt->text());
+        self::assertStringContainsString('auch wartende, unbestätigte und solche in der Löschfrist', $abschnitt->text());
         foreach (['anna', 'bernd', 'carla', '@'] as $verboten) {
             self::assertStringNotContainsString($verboten, $abschnitt->text());
         }

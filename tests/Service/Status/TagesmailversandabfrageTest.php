@@ -47,7 +47,7 @@ final class TagesmailversandabfrageTest extends KernelTestCase
     }
 
     #[DataProvider('zeitzonen')]
-    public function testZaehltKontenMitTagesmailAnDieSieGehtNichtUnbestaetigteWartendeAusgeschalteteUndInDerLoeschfrist(string $zeitzone): void
+    public function testZaehltAlleKontenMitEingeschalteterTagesmailAuchUnbestaetigteWartendeUndInDerLoeschfristNurAusgeschalteteNicht(string $zeitzone): void
     {
         $this->jetzt($zeitzone, '2026-12-25 10:00:00');
         $this->konto('anna@example.org');
@@ -63,7 +63,7 @@ final class TagesmailversandabfrageTest extends KernelTestCase
 
         $zahlen = $this->abfrage()->abfragen();
 
-        self::assertSame(2, $zahlen->mitTagesmail);
+        self::assertSame(5, $zahlen->mitTagesmail, 'Anna, Bernd, wartend, Löschfrist, unbestätigt');
         self::assertSame(0, $zahlen->heuteVerschickt);
         self::assertSame(0, $zahlen->heuteGescheitert);
     }

@@ -12,7 +12,10 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Termin;
 use App\Entity\TerminArt;
+use App\EventSubscriber\TagesmailScheitern;
+use App\Message\TagesmailAngenommenStamp;
 use App\Message\TagesmailSenden;
+use App\Repository\JobsuchenderRepository;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Konto\Mailversand;
 use App\Service\Llm\Llm;
@@ -31,7 +34,9 @@ use App\Tests\MailversandAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -661,6 +666,103 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertNull($annaNeu->getTagesmailZuletztGeprueftAm(), 'vermerkt ist nur der Versand, nicht der Durchlauf');
         self::assertNull($this->geprueftAm($treffer), 'der Treffer steht in der nächsten Mail');
         self::assertSame([1, 1, 0], $this->zahlen());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function spaetereVersuche(): iterable
+    {
+        yield 'Mailserver lehnt ab' => ['abgelehnt'];
+        yield 'anderer Fehler vor dem Versand' => ['anderer Fehler'];
+    }
+
+    /**
+     * Mit dem echten Worker (#269): Im ersten Versuch nimmt der Mailserver Annas Mail an, danach scheitert das Vermerken
+     * (der EntityManager ist geschlossen). Die Wiederholungen scheitern an etwas anderem. Die Mail ging trotzdem raus,
+     * also zählt Anna als verschickt, mit dem Zeitpunkt der Annahme, und nicht als gescheitert.
+     */
+    #[DataProvider('spaetereVersuche')]
+    public function testWurdeDieMailInEinemFrueherenVersuchAngenommenZaehltSieAlsVerschicktAuchWennDerLetzteAndersScheitert(string $spaeter): void
+    {
+        $kernel = self::bootKernel();
+        $mailserver = new MailTransportAttrappe($this->dispatcher());
+        $versuche = 0;
+        $mailserver->beimSenden = function () use (&$versuche, $mailserver, $spaeter): void {
+            if (1 === ++$versuche) {
+                $this->em()->close();
+
+                return;
+            }
+            if ('abgelehnt' === $spaeter) {
+                $mailserver->ablehnen = ['anna@example.org'];
+
+                return;
+            }
+
+            throw new \RuntimeException('Störung');
+        };
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org');
+        $treffer = $this->bewerten($this->treffer($anna, 'Annas Treffer', '2026-12-24 12:00:00'), 90);
+
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 4);
+
+        self::assertSame(4, $versuche, 'ein Versuch und drei Wiederholungen');
+        self::assertCount(1, $mailserver->angenommen, 'nur der erste Versuch');
+        $gescheitert = $this->gescheiterteMessages();
+        self::assertCount(1, $gescheitert, 'der Durchlauf ist endgültig gescheitert');
+        self::assertSame(self::JETZT, $gescheitert[0]->last(TagesmailAngenommenStamp::class)?->am->format('Y-m-d H:i:s'), 'die Annahme reist mit in den Failure-Transport');
+        self::getContainer()->get('doctrine')->resetManager();
+        $annaNeu = $this->neuGeladen($anna);
+        self::assertNull($annaNeu->getTagesmailZuletztGescheitertAm());
+        self::assertSame(self::JETZT, $annaNeu->getLetzteTagesmailAm()?->format('Y-m-d H:i:s'), 'Zeitpunkt der Annahme');
+        self::assertNull($this->geprueftAm($treffer), 'der Treffer steht in der nächsten Mail');
+        self::assertSame([1, 1, 0], $this->zahlen());
+    }
+
+    /**
+     * Mit dem echten Worker (#269): Scheitert das Vermerken im Listener selbst (hier wirft das Repository), wird das
+     * geloggt. Die Message landet trotzdem im Failure-Transport, und der Worker arbeitet die nächste Message ab.
+     */
+    public function testScheitertDasVermerkenImListenerLandetDieMessageTrotzdemImFailureTransport(): void
+    {
+        $kernel = self::bootKernel();
+        $container = self::getContainer();
+        $mailserver = new MailTransportAttrappe($this->dispatcher(), ['anna@example.org']);
+        $container->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $doctrine = $container->get('doctrine');
+        $repository = new class($doctrine) extends JobsuchenderRepository {
+            public function tagesmailGescheitertVermerken(int $jobsuchenderId, \DateTimeImmutable $am): void
+            {
+                throw new \RuntimeException('Datenbank nicht erreichbar');
+            }
+        };
+        $container->set(TagesmailScheitern::class, new TagesmailScheitern($repository, $doctrine, $container->get(ClockInterface::class), $container->get(LoggerInterface::class)));
+        $anna = $this->konto('anna@example.org');
+        $bernd = $this->konto('bernd@example.org');
+        $this->bewerten($this->treffer($anna, 'Annas Treffer', '2026-12-24 12:00:00'), 90);
+        $this->bewerten($this->treffer($bernd, 'Bernds Treffer', '2026-12-24 12:00:00'), 90);
+        $log = $this->logDatei();
+        $logVorher = is_file($log) ? (int) filesize($log) : 0;
+
+        self::assertSame(2, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 5);
+
+        self::assertSame(4, $mailserver->abgelehnt);
+        self::assertCount(1, $mailserver->angenommen, 'Bernds Mail geht raus');
+        $gescheitert = $this->gescheiterteMessages();
+        self::assertCount(1, $gescheitert);
+        $message = $gescheitert[0]->getMessage();
+        self::assertInstanceOf(TagesmailSenden::class, $message);
+        self::assertSame((int) $anna->getId(), $message->jobsuchenderId);
+        self::assertNull($this->neuGeladen($anna)->getTagesmailZuletztGescheitertAm());
+        clearstatcache();
+        self::assertStringContainsString(
+            \sprintf('Das Ergebnis der Tagesmail für Konto %d ließ sich nicht vermerken', $anna->getId()),
+            (string) file_get_contents($log, offset: $logVorher),
+        );
     }
 
     /**

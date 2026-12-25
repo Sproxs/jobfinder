@@ -77,7 +77,11 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     public function mitTagesmail(): array
     {
         /** @var list<Jobsuchender> $konten */
-        $konten = $this->abfrageMitTagesmail()
+        $konten = $this->createQueryBuilder('j')
+            ->where('j.tagesmailEingeschaltetAm IS NOT NULL')
+            ->andWhere('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->orderBy('j.id', 'ASC')
             ->getQuery()
             ->getResult();
@@ -86,11 +90,16 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
-     * Zahl der Konten aus mitTagesmail() für die Statusseite (#269).
+     * Zahl der Konten mit eingeschalteter Tagesmail für die Statusseite (#269), wie im Ticket: auch wartende,
+     * unbestätigte und Konten in der Löschfrist, an die der Durchlauf (mitTagesmail()) keine Mail schickt.
      */
     public function zahlMitTagesmail(): int
     {
-        return (int) $this->abfrageMitTagesmail()->select('COUNT(j.id)')->getQuery()->getSingleScalarResult();
+        return (int) $this->createQueryBuilder('j')
+            ->select('COUNT(j.id)')
+            ->where('j.tagesmailEingeschaltetAm IS NOT NULL')
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     /**
@@ -137,25 +146,17 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     /**
      * Vermerkt eine Tagesmail, die der Mailserver angenommen hat, deren Durchlauf sich aber auch nach allen
      * Wiederholungen nicht vermerken ließ (#269), direkt in der Datenbank als letzte Mail. Nur `letzte_tagesmail_am`,
-     * die Treffer gelten weiter als ungeprüft. Ein gelöschtes Konto ändert nichts.
+     * die Treffer gelten weiter als ungeprüft. Eine später verschickte Mail bleibt die letzte (etwa wenn die Message
+     * erst Tage danach mit messenger:failed:retry erneut scheitert). Ein gelöschtes Konto ändert nichts.
      */
     public function tagesmailVerschicktVermerken(int $jobsuchenderId, \DateTimeImmutable $am): void
     {
         $this->getEntityManager()->createQuery(
-            'UPDATE '.Jobsuchender::class.' j SET j.letzteTagesmailAm = :am WHERE j.id = :id',
+            'UPDATE '.Jobsuchender::class.' j SET j.letzteTagesmailAm = :am WHERE j.id = :id AND (j.letzteTagesmailAm IS NULL OR j.letzteTagesmailAm < :am)',
         )
             ->setParameter('am', $am, Types::DATETIME_IMMUTABLE)
             ->setParameter('id', $jobsuchenderId)
             ->execute();
-    }
-
-    private function abfrageMitTagesmail(): QueryBuilder
-    {
-        return $this->createQueryBuilder('j')
-            ->where('j.tagesmailEingeschaltetAm IS NOT NULL')
-            ->andWhere('j.bestaetigtAm IS NOT NULL')
-            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
-            ->andWhere('j.loeschungBeantragtAm IS NULL');
     }
 
     /**

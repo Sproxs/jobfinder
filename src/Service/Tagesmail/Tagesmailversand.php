@@ -98,18 +98,20 @@ final readonly class Tagesmailversand
         $letzte = Tagesmailende::istErreicht($jobsuchender->getZuletztAktiv(), $eingeschaltetAm, $this->uhr->now());
         $inhalt = $letzte ? $durchlauf->inhalt->alsLetzte() : $durchlauf->inhalt;
         $mitMail = !$inhalt->istLeer();
+        $angenommenAm = null;
         if ($mitMail) {
             try {
                 $this->tagesmail->senden($jobsuchender, $inhalt);
             } catch (TransportExceptionInterface $fehler) {
                 throw new TagesmailNichtVerschickt($jobsuchenderId, $fehler);
             }
+            $angenommenAm = $this->uhr->now();
         }
 
         try {
             $this->vermerken($jobsuchender, $durchlauf, $mitMail, $letzte);
         } catch (\Throwable $fehler) {
-            throw $mitMail ? new TagesmailVerschicktNichtVermerkt($jobsuchenderId, $fehler) : new TagesmailOhneMailNichtVermerkt($jobsuchenderId, $fehler);
+            throw null !== $angenommenAm ? new TagesmailVerschicktNichtVermerkt($jobsuchenderId, $angenommenAm, $fehler) : new TagesmailOhneMailNichtVermerkt($jobsuchenderId, $fehler);
         }
     }
 
