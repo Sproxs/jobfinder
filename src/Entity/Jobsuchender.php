@@ -497,6 +497,17 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
         $this->tagesmailEingeschaltetAm = null;
     }
 
+    /**
+     * Beendet die Tagesmail eines ungenutzten Kontos nach der letzten Mail (Konzept § 4.8, #266): Sie ist aus, und die
+     * Trefferliste zeigt den Hinweis zum Einschalten wieder, auch wenn er ausgeblendet war. Sonst ändert sich am Konto
+     * nichts.
+     */
+    public function tagesmailWegenNichtnutzungBeenden(): void
+    {
+        $this->tagesmailEingeschaltetAm = null;
+        $this->tagesmailHinweisAusgeblendetAm = null;
+    }
+
     public function getTagesmailEingeplantAm(): ?\DateTimeImmutable
     {
         return $this->tagesmailEingeplantAm;

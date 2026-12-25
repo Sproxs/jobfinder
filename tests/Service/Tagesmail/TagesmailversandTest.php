@@ -29,6 +29,7 @@ use App\Tests\MailTransportAttrappe;
 use App\Tests\MailversandAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -590,6 +591,134 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertSame('anna@example.org', $mailserver->angenommen[1]->getTo()[0]->getAddress());
         self::assertSame(['Geheimer Titel bei Annas Firma'], $this->titelInDerMail($mailserver->angenommen[1]));
         self::assertSame('2026-12-26 07:00:00', $this->geprueftAm($annas));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function tageOhneAnmeldung(): iterable
+    {
+        // zuletzt aktiv, ist die heutige Mail (25.12.2026) die letzte?
+        yield 'Tag 59' => ['2026-10-27 18:00:00', false];
+        yield 'Tag 60' => ['2026-10-26 18:00:00', true];
+        yield 'Tag 61' => ['2026-10-25 18:00:00', true];
+    }
+
+    /**
+     * Ungenutzte Konten (#266): Nach 60 Kalendertagen seit „zuletzt aktiv“ (hier später als das Einschalten) kommt am
+     * nächsten Mail-Tag eine letzte Mail, auch ohne neue Treffer; danach ist die Tagesmail aus, und die Trefferliste
+     * zeigt den Hinweis wieder. Am Konto ändert sich sonst nichts.
+     */
+    #[DataProvider('tageOhneAnmeldung')]
+    public function testNachSechzigTagenOhneAnmeldungKommtEineLetzteMailAuchOhneTrefferDanachIstSieAus(string $zuletztAktiv, bool $letzte): void
+    {
+        $anna = $this->konto('anna@example.org', eingeschaltet: '2026-09-01 10:00:00');
+        $anna->alsAktivVermerken(new \DateTimeImmutable($zuletztAktiv));
+        $anna->tagesmailHinweisAusblenden(new \DateTimeImmutable('2026-09-01 10:00:00'));
+        $this->em()->flush();
+        $vorher = $this->em()->getConnection()->fetchAssociative('SELECT * FROM jobsuchender WHERE id = ?', [$anna->getId()]);
+        self::assertIsArray($vorher);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        $anna = $this->neuGeladen($anna);
+        if (!$letzte) {
+            self::assertEmailCount(0);
+            self::assertTrue($anna->istTagesmailEingeschaltet());
+            self::assertFalse($anna->zeigtTagesmailHinweis());
+
+            return;
+        }
+
+        self::assertEmailCount(1);
+        $mail = $this->letzteMail();
+        self::assertSame('Jobfinder: letzte Tagesmail', $mail->getSubject());
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString('Das ist deine letzte Tagesmail: Du hast den Jobfinder seit mindestens 60 Tagen nicht mehr angemeldet geöffnet.', $text);
+        self::assertStringContainsString("schalte sie in den Einstellungen wieder ein:\nhttp://localhost:8080/einstellungen#tagesmail", $text);
+        $html = (string) $mail->getHtmlBody();
+        self::assertStringContainsString('Das ist deine letzte Tagesmail', $html);
+        self::assertStringContainsString('<a href="http://localhost:8080/einstellungen#tagesmail" style="color:#0a58ca; text-decoration:underline;">Tagesmail wieder einschalten</a>', $html);
+        self::assertStringNotContainsString('neue Treffer', $text);
+        self::assertStringNotContainsString('<img', $html, 'ohne Bilder, das Öffnen der Mail bleibt unbemerkt');
+
+        self::assertFalse($anna->istTagesmailEingeschaltet());
+        self::assertTrue($anna->zeigtTagesmailHinweis(), 'der Hinweis zum Einschalten ist wieder da, auch wenn er ausgeblendet war');
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $anna->getLetzteTagesmailAm());
+
+        // Am Konto selbst ändert sich nichts außer der Tagesmail
+        $nachher = $this->em()->getConnection()->fetchAssociative('SELECT * FROM jobsuchender WHERE id = ?', [$anna->getId()]);
+        self::assertIsArray($nachher);
+        $tagesmailSpalten = ['tagesmail_eingeschaltet_am', 'tagesmail_hinweis_ausgeblendet_am', 'tagesmail_zuletzt_geprueft_am', 'letzte_tagesmail_am'];
+        self::assertSame(array_diff_key($vorher, array_flip($tagesmailSpalten)), array_diff_key($nachher, array_flip($tagesmailSpalten)));
+
+        // Danach kommt keine Tagesmail mehr
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        self::assertSame(0, $this->versand()->faelligeEinplanen());
+    }
+
+    public function testDieLetzteMailEnthaeltAuchDieNeuenTrefferUndVermerktSie(): void
+    {
+        $anna = $this->konto('anna@example.org', eingeschaltet: '2026-10-26 10:00:00');
+        $treffer = $this->bewerten($this->treffer($anna, 'Letzter Treffer', '2026-12-24 12:00:00'), 80);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        $mail = $this->letzteMail();
+        self::assertSame('Jobfinder: letzte Tagesmail, 1 neuer Treffer', $mail->getSubject());
+        self::assertSame(['Letzter Treffer'], $this->titelInDerMail($mail));
+        self::assertStringContainsString('Das ist deine letzte Tagesmail', (string) $mail->getTextBody());
+        self::assertSame(self::JETZT, $this->geprueftAm($treffer));
+        self::assertFalse($this->neuGeladen($anna)->istTagesmailEingeschaltet());
+    }
+
+    /**
+     * Wer vor Ablauf der Frist angemeldet aktiv war, bekommt die normale Mail, auch wenn das Einschalten länger
+     * zurückliegt.
+     */
+    public function testEinTagAktivVorDerFristVerschiebtDasEnde(): void
+    {
+        $anna = $this->konto('anna@example.org', eingeschaltet: '2026-10-01 10:00:00');
+        $anna->alsAktivVermerken(new \DateTimeImmutable('2026-12-24 10:00:00'));
+        $this->em()->flush();
+        $this->bewerten($this->treffer($anna, 'Normaler Treffer', '2026-12-24 12:00:00'), 80);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertSame('Jobfinder: 1 neuer Treffer', $this->letzteMail()->getSubject());
+        self::assertStringNotContainsString('letzte Tagesmail', (string) $this->letzteMail()->getTextBody());
+        self::assertTrue($this->neuGeladen($anna)->istTagesmailEingeschaltet());
+    }
+
+    /**
+     * Scheitert der Versand der letzten Mail (#266), bleibt die Tagesmail an, und am nächsten Mail-Tag kommt der
+     * nächste Versuch.
+     */
+    public function testScheitertDieLetzteMailBleibtDieTagesmailAnUndDerNaechsteMailTagVersuchtEsErneut(): void
+    {
+        $mailserver = new MailTransportAttrappe($this->dispatcher(), ['anna@example.org']);
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org', eingeschaltet: '2026-10-01 10:00:00');
+        $anna->tagesmailEinstellen(7, [5, 6], 70); // Freitag und Samstag; der 25.12.2026 ist ein Freitag
+        $this->em()->flush();
+
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        try {
+            $this->versand()->durchlaufen((int) $anna->getId());
+            self::fail('Der Versand hätte scheitern sollen.');
+        } catch (TagesmailNichtVerschickt) {
+        }
+        self::assertTrue($this->neuGeladen($anna)->istTagesmailEingeschaltet());
+
+        // Nächster Mail-Tag: Samstag, 26.12.2026
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        $mailserver->ablehnen = [];
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertCount(1, $mailserver->angenommen);
+        self::assertSame('Jobfinder: letzte Tagesmail', $mailserver->angenommen[0]->getSubject());
+        self::assertFalse($this->neuGeladen($anna)->istTagesmailEingeschaltet());
     }
 
     public function testDieMeldungDesMailserversVerliertIhreAdressen(): void

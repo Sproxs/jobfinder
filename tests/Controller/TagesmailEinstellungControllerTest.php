@@ -6,6 +6,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Service\Konto\Mailversand;
+use App\Service\Tagesmail\Tagesmailversand;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\MailversandAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
@@ -14,11 +15,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Mime\Email;
 
 /**
  * Tagesmail in den Einstellungen (Konzept § 4.8, #260, #261): ein/aus, Standard aus, Stunde, Wochentage und
  * Mindest-Score wählen, „zuletzt geprüft“ und „letzte Tagesmail am“, Hinweis ohne eingerichteten Mailversand; der
- * Hinweis in der Trefferliste, solange sie aus ist.
+ * Hinweis in der Trefferliste, solange sie aus ist, und wieder nach dem Ende bei ungenutzten Konten (#266).
  */
 final class TagesmailEinstellungControllerTest extends WebTestCase
 {
@@ -317,6 +319,51 @@ final class TagesmailEinstellungControllerTest extends WebTestCase
         // Die Einstellungen sind davon unberührt
         $this->client->request('GET', '/einstellungen');
         self::assertSelectorExists('#tagesmail button:contains("Tagesmail einschalten")');
+    }
+
+    /**
+     * Ungenutzte Konten (#266): Nach der letzten Tagesmail zählt erst eine angemeldete Anfrage als aktiv, auch über den
+     * Link aus der Mail; der Abbestell-Link ohne Anmeldung nicht. Wer wiederkommt, sieht den Hinweis zum Einschalten
+     * wieder, auch wenn er ihn früher ausgeblendet hatte.
+     */
+    public function testNachDerLetztenTagesmailZaehltNurDieAngemeldeteAnfrageAlsAktivUndDerHinweisIstWiederDa(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $anna->tagesmailEinschalten(new \DateTimeImmutable('2026-09-01 10:00:00'));
+        $anna->alsAktivVermerken(new \DateTimeImmutable('2026-10-20 10:00:00'));
+        $anna->tagesmailHinweisAusblenden(new \DateTimeImmutable('2026-09-01 10:00:00'));
+        $this->em()->flush();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-25 07:00:00'));
+        self::getContainer()->get(Tagesmailversand::class)->durchlaufen((int) $anna->getId());
+        $mails = self::getMailerMessages();
+        self::assertCount(1, $mails);
+        $mail = $mails[0];
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertSame('Jobfinder: letzte Tagesmail', $mail->getSubject());
+        preg_match('~^Tagesmail abbestellen: http://localhost:8080(\S+)$~m', (string) $mail->getTextBody(), $treffer);
+        $abbestellen = $treffer[1] ?? self::fail('Abbestell-Link fehlt');
+        preg_match('~wieder ein:\Rhttp://localhost:8080(/einstellungen)#tagesmail$~m', (string) $mail->getTextBody(), $treffer);
+        $einstellungen = $treffer[1] ?? self::fail('Link zum Wiedereinschalten fehlt');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-25 09:30:00'));
+        $this->client->request('GET', $abbestellen);
+        self::assertResponseIsSuccessful();
+        self::assertEquals(new \DateTimeImmutable('2026-10-20'), $this->neuGeladen($anna)->getZuletztAktiv(), 'der Abbestell-Link meldet nicht an');
+
+        $this->client->request('GET', $einstellungen);
+        self::assertResponseRedirects('/anmelden', message: 'ohne Anmeldung zählt auch der Link zu den Einstellungen nicht');
+        self::assertEquals(new \DateTimeImmutable('2026-10-20'), $this->neuGeladen($anna)->getZuletztAktiv());
+
+        $anna = $this->neuGeladen($anna);
+        $this->client->loginUser($anna);
+        $this->client->request('GET', $einstellungen);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#tagesmail button:contains("Tagesmail einschalten")');
+        self::assertEquals(new \DateTimeImmutable('2026-12-25'), $this->neuGeladen($anna)->getZuletztAktiv());
+
+        $this->client->request('GET', '/');
+        self::assertSelectorExists('#tagesmail-hinweis a[href="/einstellungen#tagesmail"]');
     }
 
     public function testHinweisAusblendenOhneGueltigesTokenGeht403(): void
