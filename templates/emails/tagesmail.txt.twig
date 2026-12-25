@@ -1,6 +1,14 @@
-{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263, Funkstille #264, Ausfall der KI-Bewertung #265, letzte Tagesmail #266); derselbe Inhalt wie tagesmail.html.twig -#}
+{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263, Funkstille #264, Ausfall der KI-Bewertung #265, letzte Tagesmail #266, Probemail #267); derselbe Inhalt wie tagesmail.html.twig -#}
 Hallo,
 
+{% if inhalt.probe %}
+Das ist eine Probemail: Du hast sie in den Einstellungen angefordert. So sieht deine Tagesmail aus, hier mit den Treffern der letzten 24 Stunden. Dadurch gilt kein Treffer als gemeldet; deine nächste Tagesmail bleibt, wie sie ohne diese Probemail wäre.
+{% if inhalt.anzahl() == 0 %}
+In den letzten 24 Stunden gibt es keine neuen Treffer, die in die Tagesmail kämen.
+{% endif %}
+
+
+{% endif %}
 {% if inhalt.termine is not empty %}
 {% if inhalt.termine|length == 1 %}hier ist dein Termin bis zur nächsten Tagesmail:{% else %}hier sind deine Termine bis zur nächsten Tagesmail:{% endif %}
 

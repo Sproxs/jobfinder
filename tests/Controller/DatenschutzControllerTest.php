@@ -435,7 +435,7 @@ final class DatenschutzControllerTest extends WebTestCase
             'Zulassung (zugelassen, abgelehnt)', // konto_zugelassen, konto_abgelehnt
             'Hinweise auf wartende Konten', // konto_wartet
             'Erinnerungen an deren Löschtermin', // konten_verfallen_bald
-            'wenn du sie eingeschaltet hast, die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', // tagesmail (#260, #263, #264)
+            'wenn du sie eingeschaltet oder eine Probemail angefordert hast, die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', // tagesmail (#260, #263, #264, #267)
             'Mailserver von netcup',
             'nicht in einem Ordner „Gesendet“',
         ] as $angabe) {
@@ -449,7 +449,7 @@ final class DatenschutzControllerTest extends WebTestCase
     /**
      * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand). Dazu der
      * Link „Tagesmail abbestellen“ (#262), die Termine (#263), die Funkstille (#264) und das Ende nach 60 Tagen ohne
-     * Anmeldung (#266).
+     * Anmeldung (#266), die Probemail (#267).
      */
     public function testNenntDieTagesmail(): void
     {
@@ -479,6 +479,10 @@ final class DatenschutzControllerTest extends WebTestCase
             'kommt an deinem nächsten Tag der Tagesmail eine letzte Mail, die das sagt; danach ist die Tagesmail aus',
             'Das Öffnen einer Mail zählt dabei nicht',
             'An deinem Konto ändert sich dadurch sonst nichts; es wird nicht gelöscht.',
+            // #267: Probemail
+            'Mit dem Knopf „Probemail schicken“ in den Einstellungen schickst du dir selbst eine Probemail',
+            'Treffer der letzten 24 Stunden, höchstens 3 pro Stunde, nur an die E-Mail-Adresse deines Kontos, auch wenn die Tagesmail aus ist',
+            'Sie ändert nichts an der Tagesmail',
         ] as $angabe) {
             self::assertStringContainsString($angabe, $tagesmail);
         }
