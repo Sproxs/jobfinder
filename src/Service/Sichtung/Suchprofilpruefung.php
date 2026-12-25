@@ -14,8 +14,10 @@ use App\Entity\Suchprofil;
  * Vermittlerstellen (nur wenn das Suchprofil sie ausschließt) sowie ausgeschlossene Firmen und Branchen.
  * Die Filtergründe stehen in dieser Reihenfolge, wie in der Tabelle in § 4.5.
  *
- * Geprüft wird die Stelle, wie der Jobsuchende des Suchprofils sie sieht (Stelle::fuer()): Angaben aus manuellen
- * Anzeigen anderer zählen für ihn nicht, die aus seinen eigenen schon (§ 4.5, ADR 0007).
+ * Geprüft wird die Stelle, wie der Jobsuchende des Suchprofils sie sieht (Stelle::fuer()): Angaben aus privaten
+ * Anzeigen anderer zählen für ihn nicht, die aus seinen eigenen schon (§ 4.5, ADR 0007). Hat er an der Stelle eine
+ * aktive Anzeige aus einer Mail, gilt das Keyword-Kriterium als erfüllt; alle anderen Kriterien wirken weiter
+ * (Keyword-Ausnahme, § 4.5; Mindestgehalt und Vermittlerstelle vom PO am 25.12.2026 entschieden, #251).
  */
 final class Suchprofilpruefung
 {
@@ -95,7 +97,8 @@ final class Suchprofilpruefung
         $stelle = $stelle->fuer($suchprofil->getJobsuchender());
         $gruende = [[Kriterium::Ort, $this->ortsregel->grund($suchprofil->getRemoteModus(), $suchprofil->getUmkreisKm(), $stelle->getArbeitsmodell(), $lage)]];
 
-        if (null === $this->keywordregel->erstesTreffendes($suchprofil->getKeywords(), $stelle->getTitel(), $stelle->getBeschreibung())) {
+        // Keyword-Ausnahme: Eine eigene aktive Anzeige aus einer Mail ersetzt den Keyword-Treffer (§ 4.5).
+        if (!$stelle->hatKeywordAusnahme() && null === $this->keywordregel->erstesTreffendes($suchprofil->getKeywords(), $stelle->getTitel(), $stelle->getBeschreibung())) {
             $gruende[] = [Kriterium::Keywords, 'Kein Keyword in Titel oder Beschreibung'];
         }
 

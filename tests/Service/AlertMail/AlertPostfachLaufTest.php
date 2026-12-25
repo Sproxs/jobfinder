@@ -13,6 +13,7 @@ use App\Service\AlertMail\AlertAdressen;
 use App\Service\AlertMail\AlertPostfach;
 use App\Service\AlertMail\AlertPostfachLauf;
 use App\Service\AlertMail\AlertPostfachZugang;
+use App\Service\AlertMail\AnzeigenAusMail;
 use App\Service\AlertMail\NichtErkannteMailEintrag;
 use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -101,7 +102,8 @@ final class AlertPostfachLaufTest extends KernelTestCase
         sort($absender);
         self::assertSame(['info@email.stepstone.de', 'jobs-noreply@linkedin.com', 'no-reply@indeed.com'], $absender);
         foreach ($mails as $mail) {
-            self::assertSame(AlertPostfachLauf::HINWEIS_KEIN_PARSER, $mail->fehler);
+            // Für LinkedIn gibt es einen Parser (#251), er findet in dieser Mail nur keine Stelle.
+            self::assertSame('jobs-noreply@linkedin.com' === $mail->absender ? AlertPostfachLauf::HINWEIS_KEINE_STELLE : AlertPostfachLauf::HINWEIS_KEIN_PARSER, $mail->fehler);
             self::assertNotSame('', trim((string) $mail->text));
             self::assertStringNotContainsString('<img', (string) $mail->text);
         }
@@ -368,6 +370,7 @@ final class AlertPostfachLaufTest extends KernelTestCase
             $zugang,
             $container->get(AlertAdressen::class),
             $nichtErkannteMails,
+            $container->get(AnzeigenAusMail::class),
             $container->get(EntityManagerInterface::class),
             $container->get(ManagerRegistry::class),
             $container->get(ClockInterface::class),

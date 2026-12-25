@@ -28,20 +28,21 @@ class SichtungRepository extends ServiceEntityRepository
 {
     /**
      * Was einen Treffer für die Tagesmail in Frage kommen lässt, außer Bewertung und Mindest-Score: Stand Neu, nicht
-     * manuell aufgenommen, die Stelle mit einer aktiven Anzeige einer anderen Quelle als „manuell“ und damit auch für
+     * manuell aufgenommen, die Stelle mit einer aktiven Anzeige, die nicht privat ist, und damit auch für
      * den Jobsuchenden noch ausgeschrieben, und unter den bestandenen Suchprofilen mindestens ein aktives eigenes mit
-     * Häkchen „Treffer in die Tagesmail“ (#268). Braucht die Parameter `jobsuchender`, `neu` und `manuell` aus
+     * Häkchen „Treffer in die Tagesmail“ (#268). Die privaten Quellen stehen hier einzeln (Anzeige::istPrivateQuelle()). Braucht die Parameter `jobsuchender` und `neu` aus
      * tagesmailBasis().
      */
     private const string TAGESMAIL_KAEME_IN_FRAGE = '(si.manuell_aufgenommen = false AND si.bewerbungsstand = :neu'
         .' AND st.nicht_mehr_ausgeschrieben_seit IS NULL'
-        .' AND EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id AND ta.quelle <> :manuell AND ta.verschwunden_seit IS NULL)'
+        .' AND EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id'
+        ." AND ta.quelle NOT IN ('".Anzeige::QUELLE_MANUELL."', '".Anzeige::QUELLE_LINKEDIN."') AND ta.verschwunden_seit IS NULL)"
         .' AND EXISTS (SELECT 1 FROM suchprofil tsp WHERE tsp.jobsuchender_id = :jobsuchender AND tsp.aktiv = true AND tsp.in_tagesmail = true'
         .' AND CAST(si.bestandene_suchprofile AS jsonb) @> to_jsonb(tsp.id)))';
 
     /**
      * SQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `st` (Konzept § 4.4
-     * Punkt 4, B2): eine aktive Anzeige einer anderen Quelle oder eine eigene aktive manuelle Anzeige. Wie
+     * Punkt 4, B2): eine aktive Anzeige, die nicht privat ist, oder eine eigene aktive private Anzeige. Wie
      * Stellenansicht::istAusgeschrieben().
      */
     private const string NOCH_AUSGESCHRIEBEN = '(st.nicht_mehr_ausgeschrieben_seit IS NULL OR EXISTS ('
@@ -335,7 +336,6 @@ class SichtungRepository extends ServiceEntityRepository
                 'neu' => Bewerbungsstand::Neu->value,
                 // Die Spalten speichern Zeitpunkte ohne Zeitzone in der Zeitzone von PHP.
                 'seit' => $seit->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'),
-                'manuell' => Anzeige::QUELLE_MANUELL,
             ],
         ];
     }

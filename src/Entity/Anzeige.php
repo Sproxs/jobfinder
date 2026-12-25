@@ -12,9 +12,14 @@ use Doctrine\ORM\Mapping as ORM;
  * Ein konkreter Eintrag zu einer Stelle in genau einer Quelle (Konzept § 5). Quelle und
  * externe ID sind zusammen eindeutig; damit wird eine bekannte Anzeige wiedererkannt (§ 4.4 Punkt 1).
  *
- * Eine manuelle Anzeige (Quelle „manuell“) gehört dem Jobsuchenden, der sie hinzugefügt hat, und nur er sieht
- * sie (ADR 0007, E6). Ihre Angaben (Firma, Titel, Beschreibung, Orte über StellenOrt) stehen an der Anzeige statt
- * an der Stelle, weil sie nur für ihn gelten (§ 4.4); was er davon sieht, berechnet Stelle::fuer().
+ * Privat sind manuelle Anzeigen (Quelle „manuell“) und Anzeigen aus Mails (Quelle je Portal, z. B. „linkedin“;
+ * Konzept § 4.4 „Private Anzeigen“, ADR 0007, E6). Eine private Anzeige gehört ihrem Jobsuchenden („hinzugefügt von“:
+ * bei einer manuellen Anzeige der Ersteller, bei einer Anzeige aus einer Mail der Empfänger), und nur er sieht sie.
+ * Ihre Angaben (Firma, Titel, Beschreibung, Orte über StellenOrt) stehen an der Anzeige statt an der Stelle, weil sie
+ * nur für ihn gelten (§ 4.4); was er davon sieht, berechnet Stelle::fuer().
+ *
+ * Die externe ID einer Anzeige aus einer Mail ist `<ID des Empfängers>:<ID der Stelle beim Portal>`, damit zwei
+ * Jobsuchende mit derselben Stelle je eine eigene Anzeige haben (vom PO am 25.12.2026 entschieden, #251).
  */
 #[ORM\Entity(repositoryClass: AnzeigeRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_anzeige_quelle_externe_id', columns: ['quelle', 'externe_id'])]
@@ -25,6 +30,12 @@ class Anzeige
 
     /** Quelle der Anzeigen aus dem Arbeitnow-Feed (Konzept § 4.3) */
     public const string QUELLE_ARBEITNOW = 'arbeitnow';
+
+    /** Quelle der Anzeigen aus LinkedIn-Mails (Job-Alerts und Empfehlungen, Konzept § 4.3, #251) */
+    public const string QUELLE_LINKEDIN = 'linkedin';
+
+    /** Quellen der Anzeigen aus Mails, je Portal eine (Konzept § 4.3); alle privat */
+    public const array QUELLEN_AUS_MAILS = [self::QUELLE_LINKEDIN];
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -74,22 +85,24 @@ class Anzeige
     private ?\DateTimeImmutable $wiederAktivSeit = null;
 
     /**
-     * „Hinzugefügt von“: der Jobsuchende, dem die manuelle Anzeige gehört; bei allen anderen Quellen null. Wird mit
-     * seinem Konto gelöscht. Eine manuelle Anzeige ohne ihn (Altdaten ohne Admin-Konto) sieht niemand.
+     * „Hinzugefügt von“: der Jobsuchende, dem die private Anzeige gehört, bei einer manuellen Anzeige ihr Ersteller,
+     * bei einer Anzeige aus einer Mail ihr Empfänger (vom PO am 25.12.2026 entschieden, #251); bei allen anderen
+     * Quellen null. Wird mit seinem Konto gelöscht. Eine manuelle Anzeige ohne ihn (Altdaten ohne Admin-Konto) sieht
+     * niemand.
      */
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?Jobsuchender $hinzugefuegtVon = null;
 
-    /** Firma laut manueller Anzeige; gilt nur für den, der sie hinzugefügt hat. Sonst null (steht an der Stelle). */
+    /** Firma laut privater Anzeige; gilt nur für ihren Jobsuchenden. Sonst null (steht an der Stelle). */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $firma = null;
 
-    /** Titel laut manueller Anzeige, wie die Firma */
+    /** Titel laut privater Anzeige, wie die Firma */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $titel = null;
 
-    /** Beschreibung laut manueller Anzeige, wie die Firma; null = keine */
+    /** Beschreibung laut privater Anzeige, wie die Firma; null = keine (immer bei einer Anzeige aus einer Mail) */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $beschreibung = null;
 
@@ -105,8 +118,8 @@ class Anzeige
         private \DateTimeImmutable $abgerufenAm,
         ?Jobsuchender $hinzugefuegtVon = null,
     ) {
-        if ((self::QUELLE_MANUELL === $quelle) !== (null !== $hinzugefuegtVon)) {
-            throw new \InvalidArgumentException('Genau eine manuelle Anzeige hat einen Jobsuchenden, der sie hinzugefügt hat.');
+        if (self::istPrivateQuelle($quelle) !== (null !== $hinzugefuegtVon)) {
+            throw new \InvalidArgumentException('Genau eine private Anzeige (manuell oder aus einer Mail) hat einen Jobsuchenden.');
         }
 
         $this->hinzugefuegtVon = $hinzugefuegtVon;
@@ -135,13 +148,34 @@ class Anzeige
         return self::QUELLE_MANUELL === $this->quelle;
     }
 
+    /**
+     * Ob die Anzeige aus einer Mail an die Alert-Adresse ihres Jobsuchenden stammt (Konzept § 4.3).
+     */
+    public function istAusMail(): bool
+    {
+        return \in_array($this->quelle, self::QUELLEN_AUS_MAILS, true);
+    }
+
+    /**
+     * Privat sind manuelle Anzeigen und Anzeigen aus Mails (Konzept § 4.4 „Private Anzeigen“).
+     */
+    public function istPrivat(): bool
+    {
+        return self::istPrivateQuelle($this->quelle);
+    }
+
+    public static function istPrivateQuelle(string $quelle): bool
+    {
+        return self::QUELLE_MANUELL === $quelle || \in_array($quelle, self::QUELLEN_AUS_MAILS, true);
+    }
+
     public function getHinzugefuegtVon(): ?Jobsuchender
     {
         return $this->hinzugefuegtVon;
     }
 
     /**
-     * Ob dieser Jobsuchende die (manuelle) Anzeige hinzugefügt hat.
+     * Ob die (private) Anzeige diesem Jobsuchenden gehört.
      */
     public function gehoert(Jobsuchender $jobsuchender): bool
     {
@@ -154,20 +188,20 @@ class Anzeige
     }
 
     /**
-     * Anzeigen der automatischen Quellen sehen alle, eine manuelle nur, wer sie hinzugefügt hat (Glossar „Anzeige“).
+     * Anzeigen, die nicht privat sind, sehen alle, eine private nur ihr Jobsuchender (Glossar „Anzeige“).
      */
     public function darfSehen(Jobsuchender $jobsuchender): bool
     {
-        return !$this->istManuell() || $this->gehoert($jobsuchender);
+        return !$this->istPrivat() || $this->gehoert($jobsuchender);
     }
 
     /**
-     * Die Angaben einer manuellen Anzeige; sie gelten nur für den, der sie hinzugefügt hat (Konzept § 4.4).
+     * Die Angaben einer privaten Anzeige; sie gelten nur für ihren Jobsuchenden (Konzept § 4.4).
      */
     public function eigeneAngabenSetzen(string $firma, string $titel, ?string $beschreibung): void
     {
-        if (!$this->istManuell()) {
-            throw new \LogicException('Nur eine manuelle Anzeige trägt eigene Angaben.');
+        if (!$this->istPrivat()) {
+            throw new \LogicException('Nur eine private Anzeige trägt eigene Angaben.');
         }
 
         $this->firma = $firma;

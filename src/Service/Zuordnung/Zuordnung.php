@@ -16,7 +16,7 @@ use Psr\Clock\ClockInterface;
  * Punkte 1, 2 und 4). Unabhängig von der Quelle. Speichert sofort, damit die nächste Anzeige
  * derselben Stelle im selben Lauf die Stelle schon findet.
  *
- * Eine manuelle Anzeige (NormalisierteAnzeige::$hinzugefuegtVon) wird genauso über den Fingerprint zugeordnet, ist
+ * Eine private Anzeige (manuell oder aus einer Mail, NormalisierteAnzeige::$hinzugefuegtVon) wird genauso über den Fingerprint zugeordnet, ist
  * aber privat (ADR 0007, E6): Ihre Angaben bleiben an der Anzeige und ihre Orte hängen an ihr, statt die Stelle für
  * alle zu füllen, und sie macht die Stelle für andere nicht (wieder) ausgeschrieben (§ 4.4 Punkt 4, B2).
  */
@@ -41,8 +41,8 @@ final readonly class Zuordnung
         $anzeige = $this->anzeigen->findOneBy(['quelle' => $neu->quelle, 'externeId' => $neu->externeId]);
         if ($anzeige instanceof Anzeige) {
             $this->anzeigeAktualisieren($anzeige, $neu, $jetzt);
-            $stelleGeaendert = $anzeige->istManuell()
-                ? $this->manuelleAnzeigeUebernehmen($anzeige, $neu)
+            $stelleGeaendert = $anzeige->istPrivat()
+                ? $this->privateAnzeigeUebernehmen($anzeige, $neu)
                 : $this->stelleAktualisieren($anzeige->getStelle(), $neu, $jetzt);
             $this->entityManager->flush();
 
@@ -59,17 +59,17 @@ final readonly class Zuordnung
             $neu->hinzugefuegtVon,
         );
         $art = ZuordnungsArt::StelleZugeordnet;
-        $manuell = null !== $neu->hinzugefuegtVon;
+        $privat = null !== $neu->hinzugefuegtVon;
         if (!$stelle instanceof Stelle) {
             $stelle = new Stelle($neu->firma, $neu->titel, $jetzt);
-            if ($manuell) {
-                // Nur eine manuelle Anzeige: Für alle anderen ist die Stelle nicht ausgeschrieben (B2, B4).
+            if ($privat) {
+                // Nur eine private Anzeige: Für alle anderen ist die Stelle nicht ausgeschrieben (B2, B4).
                 $stelle->alsNichtMehrAusgeschriebenMarkieren($jetzt);
             }
             $this->entityManager->persist($stelle);
             $art = ZuordnungsArt::NeueStelle;
-        } elseif (!$manuell && !$stelle->hatAnzeigeAndererQuelle()) {
-            // Bisher nur manuelle Anzeigen: Firma und Titel kommen für alle von der ersten Anzeige einer anderen
+        } elseif (!$privat && !$stelle->hatAnzeigeAndererQuelle()) {
+            // Bisher nur private Anzeigen: Firma und Titel kommen für alle von der ersten Anzeige einer anderen
             // Quelle. Der Fingerprint bleibt derselbe, über ihn wurde die Stelle gefunden.
             $stelle->firmaUndTitelSetzen($neu->firma, $neu->titel);
         }
@@ -77,8 +77,8 @@ final readonly class Zuordnung
         $anzeige = new Anzeige($stelle, $neu->quelle, $neu->externeId, $jetzt, $neu->hinzugefuegtVon);
         $this->anzeigeAktualisieren($anzeige, $neu, $jetzt);
         $this->entityManager->persist($anzeige);
-        if ($manuell) {
-            $this->manuelleAnzeigeUebernehmen($anzeige, $neu);
+        if ($privat) {
+            $this->privateAnzeigeUebernehmen($anzeige, $neu);
         } else {
             $this->stelleAktualisieren($stelle, $neu, $jetzt);
         }
@@ -98,14 +98,14 @@ final readonly class Zuordnung
     }
 
     /**
-     * Die Angaben einer manuellen Anzeige gelten nur für den, der sie hinzugefügt hat (§ 4.4): Firma, Titel und
+     * Die Angaben einer privaten Anzeige (manuell oder aus einer Mail) gelten nur für ihren Jobsuchenden (§ 4.4): Firma, Titel und
      * Beschreibung stehen an der Anzeige, ihre Orte hängen an ihr. An der Stelle ändert sich für alle anderen nichts,
      * weder „nicht mehr ausgeschrieben“ noch `zuletzt_gesehen`: Sonst hielte eine private Anzeige die Stelle im
      * 90-Tage-Fenster der Zuordnung für alle frisch (Punkt 2).
      *
      * @return bool ob sich für ihren Jobsuchenden etwas geändert hat, das fürs Sichten zählt
      */
-    private function manuelleAnzeigeUebernehmen(Anzeige $anzeige, NormalisierteAnzeige $neu): bool
+    private function privateAnzeigeUebernehmen(Anzeige $anzeige, NormalisierteAnzeige $neu): bool
     {
         $stelle = $anzeige->getStelle();
         $geaendert = [$anzeige->getFirma(), $anzeige->getTitel(), $anzeige->getBeschreibung()] !== [$neu->firma, $neu->titel, $neu->beschreibung];

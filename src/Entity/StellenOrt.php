@@ -10,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
  * Ein Ort, an dem eine Stelle ausgeschrieben ist (Konzept § 5). Ohne Koordinaten ist die
  * Entfernung zu diesem Ort unbekannt. Entsteht über Stelle::ortHinzufuegen().
  *
- * Ein Ort aus einer manuellen Anzeige gilt nur für den Jobsuchenden, der sie hinzugefügt hat (Konzept § 4.4,
+ * Ein Ort aus einer privaten Anzeige (manuell oder aus einer Mail) gilt nur für ihren Jobsuchenden (Konzept § 4.4,
  * ADR 0007); er hängt deshalb an dieser Anzeige. Welche Orte ein Jobsuchender sieht, berechnet Stelle::fuer().
  */
 #[ORM\Entity]

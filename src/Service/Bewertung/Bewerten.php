@@ -6,6 +6,7 @@ namespace App\Service\Bewertung;
 
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
+use App\Entity\Datengrundlage;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Repository\KandidatenprofilRepository;
@@ -86,6 +87,11 @@ final readonly class Bewerten
             ]);
 
             return Bewertungsergebnis::fehler('ungültige Antwort: '.$fehler->getMessage(), $antwort->verbrauch);
+        }
+
+        // Von einer Stelle aus Mails sind nur Titel, Firma und Ort bekannt (Konzept § 4.3, #251).
+        if ($sichtung->getStelle()->fuer($jobsuchender)->hatNurAngabenAusMails()) {
+            $geprueft = $geprueft->mitDatengrundlage(Datengrundlage::Duenn);
         }
 
         $bewertung = new Bewertung($sichtung, $geprueft, $antwort->verbrauch->modell, $prompt->version, $this->uhr->now());

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Bewertung;
 
+use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
+use App\Entity\Datengrundlage;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
 use App\Entity\LlmVerbrauch;
@@ -76,6 +78,28 @@ final class BewertenTest extends KernelTestCase
         self::assertSame('claude-haiku-5-5', $bewertung->getModell());
         self::assertSame(self::getContainer()->get(Prompts::class)->laden('bewertung')->version, $bewertung->getPromptVersion());
         self::assertEquals(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')), $bewertung->getErstelltAm());
+    }
+
+    /**
+     * Von einer Stelle aus einer Mail sind nur Titel, Firma und Ort bekannt: Die Bewertung nennt die Datengrundlage
+     * „dünn“, auch wenn das LLM etwas anderes meldet (Konzept § 4.3, #251). Hat die Stelle eine Beschreibung aus einer
+     * anderen Quelle, bleibt es bei der Angabe des LLM.
+     */
+    public function testStelleNurAusEinerMailHatDieDatengrundlageDuenn(): void
+    {
+        $jobsuchender = $this->mitKey('a@example.org');
+        $this->profilAnlegen($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid');
+        $ausMail = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler', ausMail: true, beschreibung: null);
+        $mitBeschreibung = $this->trefferAnlegen($jobsuchender, 'Symfony-Entwickler', ausMail: true);
+
+        $this->bewerten()->bewerten($ausMail);
+        $this->bewerten()->bewerten($mitBeschreibung);
+
+        $this->em()->clear();
+        $bewertungen = self::getContainer()->get(BewertungRepository::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame(Datengrundlage::Duenn, $bewertungen[0]->getDatengrundlage());
+        self::assertSame(Datengrundlage::Gut, $bewertungen[1]->getDatengrundlage());
+        self::assertStringContainsString('<quellen>LinkedIn', $this->anbieter->anfragen[0]->eingabe);
     }
 
     public function testSchicktPromptEingabeUndSchemaAlsBewertungDesJobsuchenden(): void
@@ -319,11 +343,16 @@ final class BewertenTest extends KernelTestCase
         return $profil;
     }
 
-    private function trefferAnlegen(Jobsuchender $jobsuchender, string $titel, Bewerbungsstand $stand = Bewerbungsstand::Neu): Sichtung
+    private function trefferAnlegen(Jobsuchender $jobsuchender, string $titel, Bewerbungsstand $stand = Bewerbungsstand::Neu, bool $ausMail = false, ?string $beschreibung = 'Wir suchen Verstärkung für Symfony.'): Sichtung
     {
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');
         $stelle = new Stelle('Muster GmbH', $titel, $am);
-        $stelle->setBeschreibung('Wir suchen Verstärkung für Symfony.');
+        $stelle->setBeschreibung($beschreibung);
+        if ($ausMail) {
+            $anzeige = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, $jobsuchender->getId().':'.random_int(1, 999_999), $am, $jobsuchender);
+            $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, null);
+            $this->em()->persist($anzeige);
+        }
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
         if (Bewerbungsstand::Neu !== $stand) {

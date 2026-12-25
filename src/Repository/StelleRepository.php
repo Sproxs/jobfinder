@@ -20,7 +20,7 @@ class StelleRepository extends ServiceEntityRepository
 {
     /**
      * DQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `s` (Konzept § 4.4
-     * Punkt 4, B2): eine aktive Anzeige einer anderen Quelle oder eine eigene aktive manuelle Anzeige.
+     * Punkt 4, B2): eine aktive Anzeige, die nicht privat ist, oder eine eigene aktive private Anzeige.
      */
     private const string NOCH_AUSGESCHRIEBEN = '(s.nichtMehrAusgeschriebenSeit IS NULL OR EXISTS ('
         .'SELECT ea.id FROM '.Anzeige::class.' ea WHERE ea.stelle = s AND ea.hinzugefuegtVon = :jobsuchender AND ea.verschwundenSeit IS NULL))';

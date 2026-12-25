@@ -10,6 +10,7 @@ use App\Entity\Stelle;
 use App\Entity\StellenOrt;
 use App\Message\StellenSichten;
 use App\Repository\OrtscacheRepository;
+use App\Service\AlertMail\OrtAusMail;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Ba\UnbrauchbareBaAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
@@ -22,9 +23,10 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Nachholen: geocodiert gespeicherte Orte ohne Koordinaten (#245, Konzept § 3, § 4.5; ADR 0003; vom PO am 21.12.2026
  * entschieden). Läuft täglich im Worker (OrteNachholen) und sofort per `app:orte:nachholen`.
  *
- * - Orte von Stellen und Orte manueller Anzeigen werden in Deutschland nach der Reihenfolge aus Ortssuche gesucht
- *   („PLZ Ort“, PLZ, Ortsname). Orte, die nur Arbeitnow-Anzeigen nennen, werden wie beim Arbeitnow-Abruf weltweit
- *   gesucht (Konzept § 4.3).
+ * - Orte von Stellen und Orte privater Anzeigen (manuell oder aus Mails) werden in Deutschland nach der Reihenfolge
+ *   aus Ortssuche gesucht („PLZ Ort“, PLZ, Ortsname). Orte, die nur Arbeitnow-Anzeigen nennen, werden wie beim
+ *   Arbeitnow-Abruf weltweit gesucht (Konzept § 4.3). Nennt eine Mail als Ort nur „Deutschland“, ist er unbekannt
+ *   und wird nie angefragt (OrtAusMail, #251).
  * - Alle Anfragen gehen über Ortscache und Drossel. Ein Ort, dessen Anfragen der Ortscache alle mit „kein Treffer“
  *   beantwortet, wird übersprungen; ein technisch gescheiterter ist nicht gecacht und kommt beim nächsten Lauf wieder.
  * - Je Lauf werden höchstens GEOCODING_NACHHOLEN_LIMIT Orte angefragt (bei 1 Anfrage/s und Standard 500 etwa
@@ -32,7 +34,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   Das Limit begrenzt nur die Anfragen an Nominatim; Anzeigen und BA-Rohdaten lädt der Lauf nur, wo er sie braucht
  *   (siehe gruppen()).
  * - Bekommt ein Ort Koordinaten, zählt das als Änderung der Stelle (Ort ergänzt, § 3): Sie geht zum Sichten nach den
- *   Regeln beim neuen Sichten (StellenSichten), beim Ort einer manuellen Anzeige nur für deren Ersteller (E6).
+ *   Regeln beim neuen Sichten (StellenSichten), beim Ort einer privaten Anzeige nur für deren Jobsuchenden (E6).
  */
 final readonly class Ortsnachholung
 {
@@ -148,6 +150,9 @@ final readonly class Ortsnachholung
 
         $gruppen = [];
         foreach ($orte as $ort) {
+            if (true === $ort->getAnzeige()?->istAusMail() && OrtAusMail::istUnbekannt($ort->getLabel())) {
+                continue;
+            }
             $plz = null === $ort->getPlz() || '' === trim($ort->getPlz()) ? null : trim($ort->getPlz());
             $weltweit = false;
             if (null === $ort->getAnzeige()) {
@@ -173,7 +178,7 @@ final readonly class Ortsnachholung
     }
 
     /**
-     * Die Quellen der Anzeigen (außer „manuell“) je Stelle, nur für Stellen mit Orten ohne Koordinaten.
+     * Die Quellen der Anzeigen, die nicht privat sind, je Stelle, nur für Stellen mit Orten ohne Koordinaten.
      *
      * @return array<int, list<string>> Stellen-ID → Quellen
      */
@@ -184,9 +189,9 @@ final readonly class Ortsnachholung
             ->select('IDENTITY(an.stelle) AS stelle', 'an.quelle AS quelle')
             ->distinct()
             ->from(Anzeige::class, 'an')
-            ->where('an.quelle <> :manuell')
+            ->where('an.quelle NOT IN (:privat)')
             ->andWhere(\sprintf('an.stelle IN (SELECT IDENTITY(o.stelle) FROM %s o WHERE o.lat IS NULL OR o.lon IS NULL)', StellenOrt::class))
-            ->setParameter('manuell', Anzeige::QUELLE_MANUELL)
+            ->setParameter('privat', [Anzeige::QUELLE_MANUELL, ...Anzeige::QUELLEN_AUS_MAILS])
             ->getQuery()
             ->getArrayResult();
 
@@ -212,7 +217,7 @@ final readonly class Ortsnachholung
 
     /**
      * Ob den Ort einer Stelle (für alle) nur Arbeitnow-Anzeigen nennen: Die Stelle hat eine Arbeitnow-Anzeige, und
-     * keine Anzeige einer anderen Quelle außer „manuell“ nennt den Ort. Bei einer BA-Anzeige zählen die Orte aus ihren
+     * keine andere Anzeige, die nicht privat ist, nennt den Ort. Bei einer BA-Anzeige zählen die Orte aus ihren
      * Rohdaten (wie beim Einsammeln normalisiert); bei jeder anderen Quelle gilt der Ort als genannt, gesucht wird dann
      * in Deutschland.
      *
@@ -223,7 +228,7 @@ final readonly class Ortsnachholung
         $stelle = $ort->getStelle();
         $arbeitnow = false;
         foreach ($stelle->getAnzeigen() as $anzeige) {
-            if ($anzeige->istManuell()) {
+            if ($anzeige->istPrivat()) {
                 continue;
             }
             if (Anzeige::QUELLE_ARBEITNOW === $anzeige->getQuelle()) {

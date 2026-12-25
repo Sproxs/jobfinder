@@ -19,6 +19,7 @@ final class StellenFilter
         'ba' => 'BA',
         'arbeitnow' => 'Arbeitnow',
         'manuell' => 'manuell',
+        'linkedin' => 'LinkedIn',
     ];
 
     /**
