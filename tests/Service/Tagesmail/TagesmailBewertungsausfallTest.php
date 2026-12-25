@@ -332,6 +332,35 @@ final class TagesmailBewertungsausfallTest extends KernelTestCase
         self::assertCount(0, $this->mailserver->angenommen);
     }
 
+    /**
+     * #268: Ein Treffer, der nur von der Tagesmail ausgenommene Suchprofile besteht, wartet nicht auf seine Bewertung,
+     * käme ja nie in die Mail. Er zählt für den Hinweis nicht mit, auch wenn er länger als 24 Stunden unbewertet ist;
+     * sind alle Suchprofile ausgenommen, kommt also kein Hinweis. Der Durchlauf vermerkt ihn als geprüft.
+     */
+    public function testEinTrefferNurAusAusgenommenenSuchprofilenLoestKeinenHinweisAus(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable('2026-12-24 13:00:00'));
+        $ausgenommen = $this->treffer($anna, 'Nur ausgenommen', self::ALT);
+        $this->nurAusgenommenesSuchprofil($ausgenommen);
+
+        self::assertNull(self::getContainer()->get(Tagesmailauswahl::class)->auswaehlen($anna, new \DateTimeImmutable(self::EINGESCHALTET))->bewertungsausfall);
+        $this->durchlaufen($anna);
+
+        self::assertCount(0, $this->mailserver->angenommen, 'kein Hinweis, keine Mail');
+        $anna = $this->neuGeladen($anna);
+        self::assertNotNull($this->em()->find(Sichtung::class, $ausgenommen->getId())?->getTagesmailGeprueftAm());
+
+        // Gemischt: Nur der Treffer mit Häkchen zählt mit
+        $this->treffer($anna, 'Mit Häkchen', '2026-12-25 05:00:00');
+        $this->nurAusgenommenesSuchprofil($this->treffer($anna, 'Auch nur ausgenommen', '2026-12-25 05:00:00'));
+        self::mockTime(new \DateTimeImmutable('2026-12-27 07:00:00'));
+        $this->durchlaufen($anna);
+
+        self::assertCount(1, $this->mailserver->angenommen);
+        self::assertSame('Jobfinder: 1 Treffer wartet auf Bewertung', $this->mailserver->angenommen[0]->getSubject());
+    }
+
     public function testDieVorschauZeigtDenHinweisUndVermerktNichts(): void
     {
         $anna = $this->konto('anna@example.org');

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\MessageHandler;
 
 use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
@@ -13,9 +14,11 @@ use App\Message\NeuesSichten;
 use App\Message\TrefferBewerten;
 use App\MessageHandler\NeuesSichtenMessageHandler;
 use App\Repository\SichtungRepository;
+use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichten;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Service\Suchprofil\SuchprofilBearbeitung;
+use App\Service\Trefferliste\Trefferfilter;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
@@ -173,6 +176,37 @@ final class NeuesSichtenMessageHandlerTest extends KernelTestCase
         self::assertTrue($this->sichtungVon($anna, $java)->istTreffer());
     }
 
+    /**
+     * #268, Kriterium 4: Das Häkchen „Treffer in die Tagesmail“ ändert weder Sichten noch Trefferliste noch Bewertung.
+     * Speichern stößt zwar ein neues Sichten an, dessen Ergebnis bleibt aber gleich, und kein Treffer wird neu bewertet.
+     */
+    public function testDasHaekchenTrefferInDieTagesmailAendertTrefferlisteUndBewertungNicht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $profil = $this->bearbeitung()->anlegen($anna, self::angaben(['PHP']));
+        $php = $this->stelleAnlegen('PHP-Entwickler');
+        $this->stelleAnlegen('Java-Entwickler');
+        $this->handler()(new NeuesSichten((int) $anna->getId()));
+        $antwort = Bewertungsantwort::pruefen(['score' => 80, 'begruendung' => 'Passt.', 'pro' => ['PHP'], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => []]);
+        $this->em()->persist(new Bewertung($this->sichtungVon($anna, $php), $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable()));
+        $this->em()->flush();
+        $vorher = $this->trefferUndBewertungen($anna);
+        self::assertSame([[(int) $php->getId(), [(int) $profil->getId()], [80]]], $vorher);
+        $bewertenVorher = \count($this->asyncNachrichten(TrefferBewerten::class));
+
+        foreach ([false, true] as $inTagesmail) {
+            $angaben = self::angaben(['PHP']);
+            $angaben->inTagesmail = $inTagesmail;
+            $this->bearbeitung()->aendern($this->suchprofil($profil), $angaben);
+            self::assertSame($inTagesmail, $this->suchprofil($profil)->istInTagesmail());
+            $this->handler()(new NeuesSichten((int) $anna->getId()));
+            $this->em()->clear();
+
+            self::assertSame($vorher, $this->trefferUndBewertungen($anna), 'Häkchen '.($inTagesmail ? 'an' : 'aus'));
+        }
+        self::assertCount($bewertenVorher, $this->asyncNachrichten(TrefferBewerten::class), 'nichts wird neu bewertet');
+    }
+
     public function testDieMessageLaeuftUeberDenWorker(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
@@ -202,6 +236,24 @@ final class NeuesSichtenMessageHandlerTest extends KernelTestCase
 
         self::assertSame(0, $async->getMessageCount());
         self::assertTrue($this->sichtungVon($anna, $stelle)->istTreffer());
+    }
+
+    /**
+     * Die Trefferliste des Jobsuchenden (alle Stände) als Stelle, bestandene Suchprofile und Scores aller Bewertungen.
+     *
+     * @return list<array{int, list<int>, list<int>}>
+     */
+    private function trefferUndBewertungen(Jobsuchender $jobsuchender): array
+    {
+        $jobsuchender = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertInstanceOf(Jobsuchender::class, $jobsuchender);
+        [$treffer] = self::getContainer()->get(SichtungRepository::class)->trefferliste($jobsuchender, new Trefferfilter(stand: null), 50, 0);
+
+        return array_map(fn (Sichtung $sichtung): array => [
+            (int) $sichtung->getStelle()->getId(),
+            $sichtung->getBestandeneSuchprofile(),
+            array_map(static fn (Bewertung $bewertung): int => $bewertung->getScore(), $this->em()->getRepository(Bewertung::class)->findBy(['sichtung' => $sichtung->getId()])),
+        ], $treffer);
     }
 
     private function handler(): NeuesSichtenMessageHandler

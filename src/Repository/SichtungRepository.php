@@ -256,7 +256,8 @@ class SichtungRepository extends ServiceEntityRepository
     /**
      * Zahl der Treffer, die für die Tagesmail auf ihre Bewertung warten und schon vor $vor Treffer wurden (Konzept
      * § 4.8, #265): seit $seit Treffer, noch nicht geprüft, kämen sonst in die Mail (Stand Neu, noch ausgeschrieben,
-     * nicht selbst aufgenommen), ohne Bewertung, und Treffer ohne Bewertung gelten für sie nicht ($ohneBewertungBis wie
+     * nicht selbst aufgenommen, mindestens ein bestandenes aktives Suchprofil mit Häkchen „Treffer in die Tagesmail“,
+     * #268; Treffer nur aus ausgenommenen Suchprofilen warten nicht und zählen nicht), ohne Bewertung, und Treffer ohne Bewertung gelten für sie nicht ($ohneBewertungBis wie
      * in fuerTagesmail(); bei Konten ohne KI wartet keiner).
      */
     public function anzahlWartendFuerTagesmail(
