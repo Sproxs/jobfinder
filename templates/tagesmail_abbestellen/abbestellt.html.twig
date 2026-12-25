@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Tagesmail abbestellt – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Tagesmail abbestellen</h2>
+
+        <p class="hinweis erfolg" role="status">Die Tagesmail ist abbestellt. Es kommen keine weiteren.</p>
+        <p>Einschalten kannst du sie jederzeit wieder in den <a href="{{ path('einstellungen', {_fragment: 'tagesmail'}) }}">Einstellungen</a>; dafür meldest du dich an.</p>
+    </section>
+{% endblock %}

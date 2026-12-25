@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Link ungültig – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Dieser Link gilt nicht</h2>
+
+        <p class="hinweis fehler" role="alert">Der Link „Tagesmail abbestellen“ ist ungültig. Prüfe, ob er vollständig aus der Mail übernommen ist.</p>
+        <p>Angemeldet kannst du die Tagesmail auch in den <a href="{{ path('einstellungen', {_fragment: 'tagesmail'}) }}">Einstellungen</a> ausschalten.</p>
+    </section>
+{% endblock %}

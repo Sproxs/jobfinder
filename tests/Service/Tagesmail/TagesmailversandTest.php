@@ -16,6 +16,7 @@ use App\Service\Konto\Mailversand;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Tagesmail\Tagesmail;
+use App\Service\Tagesmail\TagesmailAbbestellung;
 use App\Service\Tagesmail\TagesmailNichtVerschickt;
 use App\Service\Tagesmail\Tagesmailversand;
 use App\Tests\JobsuchendeAnlegen;
@@ -31,9 +32,11 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * Regelmäßiger Versand der Tagesmail (Konzept § 4.8, #260): fällige Konten einplanen, je Konto ein Durchlauf, jeder
@@ -113,7 +116,7 @@ final class TagesmailversandTest extends KernelTestCase
     {
         // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
         $mailserver = new MailTransportAttrappe($this->dispatcher());
-        self::getContainer()->set(Tagesmail::class, new Tagesmail($mailserver, 'jobfinder@example.org'));
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
         $anna = $this->konto('anna@example.org');
         $gemeldet = $this->bewerten($this->treffer($anna, 'Gemeldet', '2026-12-24 12:00:00'), 80);
         $zuNiedrig = $this->bewerten($this->treffer($anna, 'Zu niedrig', '2026-12-24 12:00:00'), 60);
@@ -161,7 +164,7 @@ final class TagesmailversandTest extends KernelTestCase
     {
         // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
         $mailserver = new MailTransportAttrappe($this->dispatcher());
-        self::getContainer()->set(Tagesmail::class, new Tagesmail($mailserver, 'jobfinder@example.org'));
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
         $anna = $this->konto('anna@example.org');
         $this->bewerten($this->treffer($anna, 'Von gestern', '2026-12-24 12:00:00'), 80);
 
@@ -377,7 +380,7 @@ final class TagesmailversandTest extends KernelTestCase
     {
         // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
         $transport = new MailTransportAttrappe($this->dispatcher());
-        self::getContainer()->set(Tagesmail::class, new Tagesmail($transport, 'jobfinder@example.org'));
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($transport));
         $anna = $this->konto('anna@example.org');
         $this->bewerten($this->treffer($anna, 'Früh', '2026-12-24 12:00:00'), 90);
         self::assertSame(1, $this->versand()->faelligeEinplanen());
@@ -423,7 +426,7 @@ final class TagesmailversandTest extends KernelTestCase
     {
         // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
         $transport = new MailTransportAttrappe($this->dispatcher());
-        self::getContainer()->set(Tagesmail::class, new Tagesmail($transport, 'jobfinder@example.org'));
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($transport));
         $anna = $this->konto('anna@example.org');
         $sechzig = $this->bewerten($this->treffer($anna, 'Sechzig', '2026-12-24 12:00:00'), 60);
         $this->versand()->durchlaufen((int) $anna->getId());
@@ -478,7 +481,7 @@ final class TagesmailversandTest extends KernelTestCase
     {
         $kernel = self::bootKernel();
         $mailserver = new MailTransportAttrappe($this->dispatcher(), ['anna@example.org']);
-        self::getContainer()->set(Tagesmail::class, new Tagesmail($mailserver, 'jobfinder@example.org'));
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
         $anna = $this->konto('anna@example.org');
         $bernd = $this->konto('bernd@example.org');
         $annas = $this->bewerten($this->treffer($anna, 'Geheimer Titel bei Annas Firma', '2026-12-24 12:00:00'), 90);
@@ -675,6 +678,16 @@ final class TagesmailversandTest extends KernelTestCase
     private function versand(): Tagesmailversand
     {
         return self::getContainer()->get(Tagesmailversand::class);
+    }
+
+    /**
+     * Die Tagesmail mit einem eigenen Mail-Transport, sonst wie im Container.
+     */
+    private function tagesmail(TransportInterface $transport): Tagesmail
+    {
+        $container = self::getContainer();
+
+        return new Tagesmail($transport, 'jobfinder@example.org', $container->get(TagesmailAbbestellung::class), $container->get(UrlGeneratorInterface::class), 'http://localhost:8080');
     }
 
     private function em(): EntityManagerInterface
