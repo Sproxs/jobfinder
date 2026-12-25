@@ -450,6 +450,69 @@ final class TrennenTest extends KernelTestCase
         self::assertSame(Bewerbungsstand::Beworben, $alterTreffer->getBewerbungsstand());
     }
 
+    /**
+     * Mängelliste zu `245153b`, Mangel 1: Eine Anzeige aus einer Mail ist privat wie eine manuelle (#251). Trennt der
+     * Admin seine eigene, bekommt sie eine Stelle nur mit ihren Angaben, für andere ändert sich nichts, und sie wird für
+     * ihn gesichtet wie beim Einlesen, ohne dauerhafte Aufnahme.
+     */
+    public function testEigeneAnzeigeAusEinerMailBekommtEineStelleNurMitIhrenAngaben(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $bob = $this->jobsuchendenAnlegen('bob@example.org');
+        $this->baZuordnen('A-1', ort: ['München', '81673', 48.13, 11.61], details: ['stellenangebotsBeschreibung' => 'BA-Text']);
+        $externeId = $admin->getId().':4000000001';
+        $ausMail = $this->zuordnen(new NormalisierteAnzeige(
+            quelle: Anzeige::QUELLE_LINKEDIN,
+            externeId: $externeId,
+            firma: self::FIRMA,
+            titel: self::TITEL,
+            orte: [new NormalisierterOrt('Ulm', null, 48.4, 9.99)],
+            url: 'https://www.linkedin.com/jobs/view/4000000001/',
+            rohdaten: ['titel' => self::TITEL, 'firma' => self::FIRMA, 'ort' => 'Ulm', 'link' => 'https://www.linkedin.com/jobs/view/4000000001/'],
+            hinzugefuegtVon: $admin,
+        ))->anzeige;
+        $alt = $ausMail->getStelle();
+        $alteId = $alt->getId();
+        $vorher = [$alt->getBeschreibung(), self::orte($alt), $alt->getZuletztGesehen(), $alt->getNichtMehrAusgeschriebenSeit()];
+        $adminSichtung = $this->sichtungAnlegen($admin, $alt);
+        $bobsTreffer = $this->trefferAnlegen($bob, $alt, Bewerbungsstand::Interessant);
+        self::mockTime(new \DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $neu = $this->trennen($ausMail, $admin);
+        $this->em->clear();
+
+        $neu = $this->stelle($neu->getId());
+        $alt = $this->stelle($alteId);
+        $admin = $this->em->find(Jobsuchender::class, $admin->getId());
+        self::assertInstanceOf(Jobsuchender::class, $admin);
+
+        // Wie eine Stelle aus einer privaten Anzeige: Firma und Titel der Anzeige, für alle anderen nicht ausgeschrieben
+        self::assertSame([$externeId], self::externeIdsAlle($neu));
+        self::assertSame([], self::externeIds($neu));
+        self::assertSame([], self::orte($neu));
+        self::assertSame(['Ulm'], self::alleOrte($neu));
+        self::assertNull($neu->getBeschreibung());
+        self::assertNotNull($neu->getNichtMehrAusgeschriebenSeit());
+        self::assertTrue($neu->fuer($admin)->istAusgeschrieben());
+
+        // Für alle anderen ändert sich an der alten Stelle nichts, auch nicht der Hinweis auf eine veraltete Bewertung
+        self::assertEquals($vorher, [$alt->getBeschreibung(), self::orte($alt), $alt->getZuletztGesehen(), $alt->getNichtMehrAusgeschriebenSeit()]);
+        self::assertSame(['München'], self::alleOrte($alt));
+        self::assertSame(['A-1'], self::externeIdsAlle($alt));
+        self::assertNull($this->sichtung($bobsTreffer->getId())->getStelleGetrenntAm());
+        self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $this->sichtung($adminSichtung->getId())->getStelleGetrenntAm());
+
+        // Gesichtet wie beim Einlesen, ohne „trotzdem aufnehmen“: ohne Suchprofil kein Treffer
+        $sichtungen = $this->em->getRepository(Sichtung::class)->findBy(['stelle' => $neu->getId()]);
+        self::assertCount(1, $sichtungen);
+        [$sichtung] = $sichtungen;
+        self::assertSame($admin->getId(), $sichtung->getJobsuchender()->getId());
+        self::assertFalse($sichtung->istManuellAufgenommen());
+        self::assertFalse($sichtung->istTreffer());
+        self::assertEquals(new \DateTimeImmutable('2026-12-06 10:00:00'), $sichtung->getGesichtetAm());
+        self::assertCount(1, $this->asyncNachrichten(NachTrennenSichten::class));
+    }
+
     public function testNurEinAdminTrennt(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');

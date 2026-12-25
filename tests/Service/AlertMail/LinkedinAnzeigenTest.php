@@ -9,6 +9,7 @@ use App\Entity\Jobsuchender;
 use App\Entity\QuellenLauf;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Suchprofil;
 use App\Repository\AnzeigeRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\UnverarbeiteteMailRepository;
@@ -158,6 +159,40 @@ final class LinkedinAnzeigenTest extends KernelTestCase
         $anzeigen = $this->anzeigen();
         self::assertCount(3, $anzeigen);
         self::assertEquals(new \DateTimeImmutable('2026-12-26 08:00:00'), $anzeigen[0]->getZuletztGesehen());
+    }
+
+    /**
+     * Mängelliste zu `245153b`, Mangel 2: Jede Mail sichtet ihre Stellen für den Empfänger neu, auch schon bekannte
+     * (vom PO am 25.12.2026 entschieden). Hat er sein Suchprofil seitdem geändert, gilt bei der nächsten Mail das neue.
+     */
+    public function testEineZweiteMailMitDerselbenStelleSichtetSieNeu(): void
+    {
+        $this->wohnortSetzen($this->anna, 'Augsburg', ...self::AUGSBURG);
+        $this->suchprofil($this->anna, ['Python'], 60);
+        $this->einliefern($this->anna, 'empfehlung-eine-firma');
+        $this->lesen();
+        $titel = '(Staff) Software Engineer – Rental Software (m/f/d)';
+        $stelle = $this->anzeigeMitTitel($titel)->getStelle();
+        $sichtung = $this->sichtung($this->anna, $stelle);
+        self::assertTrue($sichtung->istTreffer());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $sichtung->getGesichtetAm());
+
+        // Suchprofil ändern, ohne neu zu sichten; erst die nächste Mail mit derselben Stelle sichtet sie neu
+        $suchprofil = $this->em()->getRepository(Suchprofil::class)->findOneBy(['jobsuchender' => $this->anna->getId()]) ?? self::fail();
+        $angaben = SuchprofilAngaben::aus($suchprofil);
+        $angaben->ausschlussKeywords = ['Rental'];
+        $suchprofil->aendern($angaben, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        self::assertTrue($this->sichtung($this->anna, $stelle)->istTreffer());
+        self::mockTime(new \DateTimeImmutable('2026-12-26 08:00:00'));
+        $this->einliefern($this->anna, 'empfehlung-eine-firma');
+
+        $lauf = $this->lesen();
+
+        self::assertSame(0, $lauf->getNeu());
+        $sichtung = $this->sichtung($this->anna, $this->anzeigeMitTitel($titel)->getStelle());
+        self::assertEquals(new \DateTimeImmutable('2026-12-26 08:00:00'), $sichtung->getGesichtetAm());
+        self::assertFalse($sichtung->istTreffer());
     }
 
     public function testOrteWerdenInDeutschlandGeocodiertAuchEineReinePlz(): void
