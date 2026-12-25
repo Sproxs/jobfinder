@@ -128,7 +128,7 @@
             <p class="hinweis warnung tagesmail-ohne-mailversand">Der Mailversand ist auf diesem Jobfinder nicht eingerichtet. Bis der Admin ihn einrichtet, kommt keine Tagesmail, und kein Treffer gilt als gemeldet.</p>
         {% endif %}
         <p>
-            Die Tagesmail meldet dir morgens die neuen Treffer, die seit dem Einschalten entstanden sind, jeden Treffer einmal.
+            Die Tagesmail meldet dir an den Tagen und zur Uhrzeit deiner Wahl die neuen Treffer, die seit dem Einschalten entstanden sind, jeden Treffer einmal.
             Gibt es nichts Neues, kommt keine Mail.
         </p>
         {% if tagesmail_eingeschaltet_am %}
@@ -137,18 +137,42 @@
             <p class="tagesmail-aus">Tagesmail <strong>aus</strong></p>
         {% endif %}
         <dl class="angaben">
-            <dt>Uhrzeit</dt>
-            <dd>{{ tagesmail_stunde }} Uhr</dd>
-            <dt>Tage</dt>
-            <dd>alle</dd>
-            <dt>Mindest-Score</dt>
-            <dd>{{ tagesmail_mindest_score }}</dd>
             <dt>Zuletzt geprüft</dt>
             <dd class="tagesmail-zuletzt-geprueft">{{ tagesmail_zuletzt_geprueft_am ? tagesmail_zuletzt_geprueft_am|date('d.m.Y, H:i') ~ ' Uhr' : 'noch nie' }}</dd>
             <dt>Letzte Tagesmail am</dt>
             <dd class="letzte-tagesmail">{{ letzte_tagesmail_am ? letzte_tagesmail_am|date('d.m.Y, H:i') ~ ' Uhr' : 'noch keine' }}</dd>
         </dl>
-        <p class="help-text">Uhrzeit, Tage und Mindest-Score sind noch fest. Treffer ohne Bewertung kommen nur, wenn für dein Konto keine KI bewertet.</p>
+        <form method="post" action="{{ path('einstellungen_tagesmail_zeitplan') }}" class="formular tagesmail-zeitplan" id="tagesmail-zeitplan">
+            <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-zeitplan') }}">
+            <div>
+                <label for="tagesmail_stunde">Uhrzeit</label>
+                <select id="tagesmail_stunde" name="stunde">
+                    {% for stunde in 0..23 %}
+                        <option value="{{ stunde }}"{{ stunde == tagesmail_stunde ? ' selected' }}>{{ stunde }} Uhr{% if stunde == standard_tagesmail_stunde %} (Standard){% endif %}</option>
+                    {% endfor %}
+                </select>
+                <p class="help-text">Deutsche Zeit. Lief der Jobfinder zur Uhrzeit nicht, kommt die Mail am selben Tag nach.</p>
+            </div>
+            <fieldset>
+                <legend>Tage</legend>
+                {% for nummer, name in wochentage %}
+                    <div class="ankreuzen">
+                        <input type="checkbox" id="tagesmail_wochentag_{{ nummer }}" name="wochentage[]" value="{{ nummer }}"{{ nummer in tagesmail_wochentage ? ' checked' }}>
+                        <label for="tagesmail_wochentag_{{ nummer }}">{{ name }}</label>
+                    </div>
+                {% endfor %}
+                <p class="help-text">Mindestens ein Tag. An den anderen Tagen kommt keine Mail; ihre Treffer stehen in der nächsten.</p>
+            </fieldset>
+            <div>
+                <label for="tagesmail_mindest_score">Mindest-Score</label>
+                <input type="number" id="tagesmail_mindest_score" name="mindest_score" min="0" max="100" step="1" inputmode="numeric" required value="{{ tagesmail_mindest_score }}" aria-describedby="tagesmail_mindest_score_hilfe">
+                <p class="help-text tagesmail-mindest-score-hinweis" id="tagesmail_mindest_score_hilfe">
+                    Ganze Zahl von 0 bis 100, Standard {{ standard_tagesmail_mindest_score }}. Er gilt für künftige Treffer: Jeder Treffer wird einmal für die Tagesmail geprüft, ein gesenkter Mindest-Score holt schon geprüfte nicht nach.
+                    Ohne KI (kein eigener API-Key und keine KI-Freigabe) kommen Treffer ohne Score unabhängig vom Mindest-Score; mit KI wartet ein Treffer, bis er bewertet ist.
+                </p>
+            </div>
+            <button type="submit" class="zweitrangig">Uhrzeit, Tage und Mindest-Score speichern</button>
+        </form>
         <form method="post" action="{{ path('einstellungen_tagesmail') }}" class="formular">
             <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-schalten') }}">
             {% if tagesmail_eingeschaltet_am %}

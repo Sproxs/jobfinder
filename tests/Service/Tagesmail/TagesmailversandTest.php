@@ -329,6 +329,138 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertSame(4, $this->versand()->faelligeEinplanen());
     }
 
+    /**
+     * Der 25.12.2026 ist ein Freitag. Anna wählt Montag bis Donnerstag: Freitag bis Sonntag kommt keine Mail, ihre
+     * Treffer stehen in der Mail am Montag.
+     */
+    public function testAnAbgewaehltenTagenKommtKeineMailIhreTrefferStehenInDerNaechsten(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $anna->tagesmailEinstellen(7, [1, 2, 3, 4], 70);
+        $this->em()->flush();
+        $donnerstag = $this->bewerten($this->treffer($anna, 'Donnerstag', '2026-12-24 12:00:00'), 90);
+
+        foreach (['2026-12-25 07:00:00', '2026-12-26 07:00:00', '2026-12-27 23:00:00'] as $abgewaehlt) {
+            self::mockTime(new \DateTimeImmutable($abgewaehlt));
+            self::assertSame(0, $this->versand()->faelligeEinplanen(), $abgewaehlt);
+        }
+        self::mockTime(new \DateTimeImmutable('2026-12-26 12:00:00'));
+        $samstag = $this->bewerten($this->treffer($anna, 'Samstag', '2026-12-26 12:00:00'), 80, '2026-12-26 12:30:00');
+        self::assertSame([], $this->eingeplant());
+        self::assertNull($this->neuGeladen($anna)->getTagesmailEingeplantAm());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-28 07:00:00'));
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertSame(['Donnerstag', 'Samstag'], $this->titelInDerMail($this->letzteMail()));
+        self::assertSame('2026-12-28 07:00:00', $this->geprueftAm($donnerstag));
+        self::assertSame('2026-12-28 07:00:00', $this->geprueftAm($samstag));
+    }
+
+    public function testDieGewaehlteStundeBestimmtWannEingeplantWird(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $anna->tagesmailEinstellen(18, [1, 2, 3, 4, 5, 6, 7], 70);
+        $this->em()->flush();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-25 17:00:00'));
+        self::assertSame(0, $this->versand()->faelligeEinplanen());
+        self::mockTime(new \DateTimeImmutable('2026-12-25 18:00:00'));
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+    }
+
+    /**
+     * Anna bekommt ihre Mail um 7 Uhr und stellt danach auf 15 Uhr um: heute keine zweite Mail, morgen um 15 Uhr.
+     */
+    public function testWerDieStundeNachDemHeutigenVersandAendertBekommtHeuteKeineZweiteMail(): void
+    {
+        // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
+        $transport = new MailTransportAttrappe($this->dispatcher());
+        self::getContainer()->set(Tagesmail::class, new Tagesmail($transport, 'jobfinder@example.org'));
+        $anna = $this->konto('anna@example.org');
+        $this->bewerten($this->treffer($anna, 'Früh', '2026-12-24 12:00:00'), 90);
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(1, $transport->angenommen);
+
+        self::mockTime(new \DateTimeImmutable('2026-12-25 09:00:00'));
+        $anna = $this->neuGeladen($anna);
+        $anna->tagesmailEinstellen(15, [1, 2, 3, 4, 5, 6, 7], 70);
+        $this->em()->flush();
+        $this->bewerten($this->treffer($anna, 'Später', '2026-12-25 09:00:00'), 90, '2026-12-25 09:10:00');
+
+        foreach (['2026-12-25 15:00:00', '2026-12-25 23:00:00', '2026-12-26 07:00:00', '2026-12-26 14:00:00'] as $zeitpunkt) {
+            self::mockTime(new \DateTimeImmutable($zeitpunkt));
+            self::assertSame(0, $this->versand()->faelligeEinplanen(), $zeitpunkt);
+        }
+        self::assertCount(1, $transport->angenommen);
+
+        self::mockTime(new \DateTimeImmutable('2026-12-26 15:00:00'));
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(2, $transport->angenommen);
+    }
+
+    public function testDerDurchlaufNutztDenMindestScoreDesKontos(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $anna->tagesmailEinstellen(7, [1, 2, 3, 4, 5, 6, 7], 85);
+        $this->em()->flush();
+        $this->bewerten($this->treffer($anna, 'Achtzig', '2026-12-24 12:00:00'), 80);
+        $this->bewerten($this->treffer($anna, 'Neunzig', '2026-12-24 12:00:00'), 90);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertSame(['Neunzig'], $this->titelInDerMail($this->letzteMail()));
+    }
+
+    /**
+     * Ein Treffer unter dem Mindest-Score gilt nach dem Durchlauf als geprüft; senkt Anna danach den Mindest-Score,
+     * kommt er nicht nach. Er wirkt nur auf künftige Treffer.
+     */
+    public function testEinGesenkterMindestScoreHoltKeineSchonGeprueftenTrefferNach(): void
+    {
+        // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
+        $transport = new MailTransportAttrappe($this->dispatcher());
+        self::getContainer()->set(Tagesmail::class, new Tagesmail($transport, 'jobfinder@example.org'));
+        $anna = $this->konto('anna@example.org');
+        $sechzig = $this->bewerten($this->treffer($anna, 'Sechzig', '2026-12-24 12:00:00'), 60);
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(0, $transport->angenommen);
+        self::assertSame(self::JETZT, $this->geprueftAm($sechzig));
+
+        $anna = $this->neuGeladen($anna);
+        $anna->tagesmailEinstellen(7, [1, 2, 3, 4, 5, 6, 7], 50);
+        $this->em()->flush();
+        $this->bewerten($this->treffer($anna, 'Fünfundfünfzig', '2026-12-25 12:00:00'), 55, '2026-12-25 12:10:00');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertCount(1, $transport->angenommen);
+        self::assertSame(['Fünfundfünfzig'], $this->titelInDerMail($transport->angenommen[0]));
+        self::assertSame(self::JETZT, $this->geprueftAm($sechzig));
+    }
+
+    /**
+     * Ohne KI kommen Treffer ohne Score unabhängig vom Mindest-Score; einer mit Score (etwa von Hand bewertet, bevor
+     * der Key gelöscht wurde) muss ihn erreichen.
+     */
+    public function testOhneKiWirktDerMindestScoreNichtAufTrefferOhneScore(): void
+    {
+        $anna = $this->konto('anna@example.org', mitKey: false);
+        $anna->tagesmailEinstellen(7, [1, 2, 3, 4, 5, 6, 7], 100);
+        $this->em()->flush();
+        $this->treffer($anna, 'Ohne Score', '2026-12-24 12:00:00');
+        $mitScore = $this->bewerten($this->treffer($anna, 'Mit Score', '2026-12-24 12:00:00'), 99);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertSame(['Ohne Score'], $this->titelInDerMail($this->letzteMail()));
+        self::assertSame(self::JETZT, $this->geprueftAm($mitScore));
+    }
+
     public function testVorDerUhrzeitWirdNichtsEingeplant(): void
     {
         self::mockTime(new \DateTimeImmutable('2026-12-25 06:59:59'));

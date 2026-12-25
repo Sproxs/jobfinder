@@ -195,6 +195,21 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
         self::assertStringContainsString('und 1 weiterer neuer Treffer', $this->text($this->einzigeMail()));
     }
 
+    public function testNutztDenMindestScoreDesKontos(): void
+    {
+        $anna = $this->annaInBerlin();
+        $anna->tagesmailEinstellen(7, [1, 2, 3, 4, 5, 6, 7], 50);
+        $this->em()->flush();
+        $this->bewerten($this->treffer($anna, 'Fünfundfünfzig', 'Muster GmbH', '2026-12-24 20:00:00'), 55);
+        $this->bewerten($this->treffer($anna, 'Vierzig', 'Muster GmbH', '2026-12-24 20:00:00'), 40);
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        $text = $this->text($this->einzigeMail());
+        self::assertStringContainsString('Fünfundfünfzig', $text);
+        self::assertStringNotContainsString('Vierzig', $text);
+    }
+
     public function testOhneNeueTrefferSchicktDerBefehlNichts(): void
     {
         $anna = $this->annaInBerlin();

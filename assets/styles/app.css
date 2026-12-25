@@ -1177,7 +1177,8 @@ a.zurueck {
 }
 
 .detail-seite select,
-.termin-formular select {
+.termin-formular select,
+.tagesmail-zeitplan select {
     font: inherit;
     padding: 0.4rem 0.5rem;
     border: 1px solid var(--rand);

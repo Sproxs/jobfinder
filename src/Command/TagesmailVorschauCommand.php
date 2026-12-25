@@ -18,7 +18,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Schickt einem Jobsuchenden die Tagesmail mit seinen neuen Treffern als Vorschau (Konzept § 4.8, #259), so wie sie
  * später regelmäßig kommt: an die Adresse seines Kontos, standardmäßig mit den Treffern der letzten 24 Stunden, mit
- * `--seit=JJJJ-MM-TT` ab 00:00 dieses Tages (Zeitzone von PHP). Ändert nichts in der Datenbank; kein Treffer gilt
+ * `--seit=JJJJ-MM-TT` ab 00:00 dieses Tages (Zeitzone von PHP), mit dem Mindest-Score des Kontos (#261). Ändert nichts in der Datenbank; kein Treffer gilt
  * danach als geprüft. Gibt es nichts Neues, sagt der Befehl das und schickt nichts.
  */
 #[AsCommand(name: 'app:tagesmail:vorschau', description: 'Schickt einem Jobsuchenden die Tagesmail mit seinen neuen Treffern als Vorschau')]
@@ -72,7 +72,7 @@ final class TagesmailVorschauCommand extends Command
             }
         }
 
-        $inhalt = $this->auswahl->auswaehlen($jobsuchender, $seit);
+        $inhalt = $this->auswahl->auswaehlen($jobsuchender, $seit, $jobsuchender->getTagesmailMindestScore());
         if ($inhalt->istLeer()) {
             $io->success(\sprintf('Keine neuen Treffer für %s seit %s. Es wurde keine Mail verschickt.', $jobsuchender->getEmail(), $seit->format('d.m.Y H:i')));
 
