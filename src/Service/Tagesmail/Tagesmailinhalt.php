@@ -6,15 +6,16 @@ namespace App\Service\Tagesmail;
 
 /**
  * Was in einer Tagesmail steht (Konzept § 4.8, #259): oben die Termine von heute bis zum Tag der nächsten Mail (#263),
- * dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur als Zahl mit Link zur
+ * dann die Bewerbungen, an denen Funkstille besteht und noch zu melden ist (#264), dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur als Zahl mit Link zur
  * Trefferliste.
  */
 final readonly class Tagesmailinhalt
 {
     /**
-     * @param list<Tagesmailtreffer>       $einzeln Score absteigend, dann ohne Score, jeweils neueste zuerst
-     * @param int                          $weitere Zahl der übrigen Treffer („und X weitere“)
-     * @param list<Tagesmailtermineintrag> $termine nach Datum und Uhrzeit, ganztägige zuerst
+     * @param list<Tagesmailtreffer>       $einzeln    Score absteigend, dann ohne Score, jeweils neueste zuerst
+     * @param int                          $weitere    Zahl der übrigen Treffer („und X weitere“)
+     * @param list<Tagesmailtermineintrag> $termine    nach Datum und Uhrzeit, ganztägige zuerst
+     * @param list<Tagesmailfunkstille>    $funkstille längste Funkstille zuerst
      */
     public function __construct(
         public array $einzeln,
@@ -22,6 +23,7 @@ final readonly class Tagesmailinhalt
         /** Link zur Trefferliste mit dem Stand Neu, beginnt mit `DEFAULT_URI` */
         public string $trefferlisteLink,
         public array $termine = [],
+        public array $funkstille = [],
     ) {
     }
 
@@ -34,10 +36,20 @@ final readonly class Tagesmailinhalt
     }
 
     /**
-     * Ob es nichts zu melden gibt: keine neuen Treffer und keine Termine. Dann geht keine Mail raus.
+     * Ob es nichts zu melden gibt: keine neuen Treffer, keine Termine und keine Funkstille. Dann geht keine Mail raus.
      */
     public function istLeer(): bool
     {
-        return 0 === $this->anzahl() && [] === $this->termine;
+        return 0 === $this->anzahl() && [] === $this->termine && [] === $this->funkstille;
+    }
+
+    /**
+     * IDs der Sichtungen, deren Funkstille diese Mail meldet (#264).
+     *
+     * @return list<int>
+     */
+    public function funkstilleSichtungen(): array
+    {
+        return array_map(static fn (Tagesmailfunkstille $eintrag): int => $eintrag->sichtungId, $this->funkstille);
     }
 }

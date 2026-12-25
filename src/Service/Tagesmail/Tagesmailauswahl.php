@@ -11,6 +11,8 @@ use App\Entity\Termin;
 use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\TerminRepository;
+use App\Service\Bewerbung\Funkstille;
+use App\Service\Llm\Kalendertag;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Entfernungsmessung;
 use App\Twig\StellenFilter;
@@ -36,6 +38,9 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * außer Terminen von heute, deren Uhrzeit vorbei ist. Sie hängen nicht vom Zeitpunkt der Treffer und nicht von der
  * Prüfung ab und können deshalb in mehreren Mails stehen.
  *
+ * Dazu die Funkstille (#264): an Treffern im Stand Beworben (Funkstille, § 4.11), wenn sie nie gemeldet wurde oder nach der
+ * letzten Meldung geendet und neu begonnen hat (Funkstille::zuMelden()). Wie die Termine unabhängig von den Treffern der Mail.
+ *
  * Ändert nichts in der Datenbank.
  */
 final readonly class Tagesmailauswahl
@@ -48,6 +53,7 @@ final readonly class Tagesmailauswahl
         private SichtungRepository $sichtungen,
         private BewertungRepository $bewertungen,
         private TerminRepository $termine,
+        private Funkstille $funkstilleRegel,
         private ClockInterface $uhr,
         private Entfernungsmessung $entfernungsmessung,
         private Llm $llm,
@@ -123,7 +129,59 @@ final readonly class Tagesmailauswahl
             );
         }
 
-        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']), $this->termine($jobsuchender));
+        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']), $this->termine($jobsuchender), $this->funkstille($jobsuchender));
+    }
+
+    /**
+     * Die Bewerbungen im Stand Beworben, an denen Funkstille besteht und noch zu melden ist (#264):
+     * nie gemeldet, auch wenn sie schon beim Einschalten oder während einer Pause begann, oder nach der letzten Meldung
+     * beendet (Nachfassen, Termin, Standwechsel) und neu begonnen. Längste Funkstille zuerst.
+     *
+     * @return list<Tagesmailfunkstille>
+     */
+    private function funkstille(Jobsuchender $jobsuchender): array
+    {
+        $beworben = array_values(array_filter(
+            $this->sichtungen->bewerbungen($jobsuchender, false),
+            static fn (Sichtung $sichtung): bool => Bewerbungsstand::Beworben === $sichtung->getBewerbungsstand(),
+        ));
+        $termine = $this->termine->vonSichtungen($beworben);
+        $jetzt = $this->uhr->now();
+        $zone = new \DateTimeZone(Kalendertag::ZEITZONE);
+
+        $gefunden = [];
+        foreach ($beworben as $sichtung) {
+            $seit = $sichtung->getStandGeaendertAm();
+            if (null === $seit) {
+                continue;
+            }
+            $beginn = $this->funkstilleRegel->beginn(
+                Bewerbungsstand::Beworben,
+                $seit,
+                array_map(static fn (Termin $termin): \DateTimeImmutable => $termin->getDatum(), $termine[(int) $sichtung->getId()] ?? []),
+                $jetzt,
+                $jobsuchender->getFunkstilleTage(),
+            );
+            if (null === $beginn || !Funkstille::zuMelden($beginn, $sichtung->getFunkstilleGemeldetAm(), $jobsuchender->getFunkstilleTage())) {
+                continue;
+            }
+            $gefunden[] = [$beginn, $sichtung];
+        }
+
+        usort($gefunden, static fn (array $a, array $b): int => [$a[0], $a[1]->getId()] <=> [$b[0], $b[1]->getId()]);
+
+        return array_map(function (array $eintrag) use ($zone): Tagesmailfunkstille {
+            $sichtung = $eintrag[1];
+            $ansicht = $sichtung->getStellenansicht();
+
+            return new Tagesmailfunkstille(
+                (int) $sichtung->getId(),
+                $ansicht->getTitel(),
+                $ansicht->getFirma(),
+                ($sichtung->getStandGeaendertAm() ?? $eintrag[0])->setTimezone($zone)->format('d.m.Y'),
+                $this->link('treffer_detail', ['id' => $sichtung->getId()]),
+            );
+        }, $gefunden);
     }
 
     /**

@@ -20,8 +20,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Wochentagen des Kontos, #261) und stellt dafür eine eigene Message ein; mit dem Einplanen gilt der Tag als bearbeitet, auch wenn der Versand später scheitert. Der
  * Durchlauf (durchlaufen()) wählt mit dem Mindest-Score des Kontos die Treffer seit dem letzten Einschalten, die noch
  * nicht geprüft sind, schickt die
- * Mail, wenn es etwas zu melden gibt, und vermerkt erst danach die Treffer als geprüft. Scheitert der Versand, bleibt
- * alles unvermerkt; die Treffer stehen in der nächsten Mail. Bricht der Worker genau zwischen Versand und Vermerk ab,
+ * Mail, wenn es etwas zu melden gibt, und vermerkt erst danach die Treffer als geprüft und die gemeldete Funkstille
+ * (#264). Scheitert der Versand, bleibt alles unvermerkt; Treffer und Funkstille stehen in der nächsten Mail. Bricht der Worker genau zwischen Versand und Vermerk ab,
  * kann ein Treffer deshalb ausnahmsweise doppelt kommen.
  *
  * Keine Mail an unbestätigte und wartende Konten und an Konten in der Löschfrist; ohne eingerichteten Mailversand wird
@@ -98,6 +98,7 @@ final readonly class Tagesmailversand
         $jetzt = $this->uhr->now();
         $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $durchlauf, $mitMail, $jetzt): void {
             $this->sichtungen->alsFuerTagesmailGeprueftVermerken($durchlauf->zuPruefen, $jetzt);
+            $this->sichtungen->funkstilleAlsGemeldetVermerken($durchlauf->inhalt->funkstilleSichtungen(), $jetzt);
             $jobsuchender->tagesmailGeprueft($jetzt, $mitMail);
             $this->entityManager->flush();
         });

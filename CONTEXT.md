@@ -121,7 +121,7 @@ Ein Admin gibt einem Jobsuchenden seinen eigenen API-Key frei, mit einem Tagesli
 _Avoid_: Freischaltung, freigeschaltetes Konto (ist _Avoid_ für Bestätigtes Konto), Betreiber-Key, Sponsoring
 
 **Tagesmail**:
-Zusammenfassung der neuen Treffer an den Wochentagen, die der Jobsuchende gewählt hat, nachdem er sie selbst eingeschaltet hat; dazu seine Termine und der Beginn einer Funkstille. Neu heißt: seit dem Einschalten zum Treffer geworden und noch nicht für die Tagesmail geprüft, unabhängig davon, wann die Anzeige veröffentlicht wurde. Jeder Treffer wird genau einmal für die Tagesmail geprüft (nach seiner Bewertung, ohne KI nach seinem Entstehen) und steht deshalb höchstens einmal darin (vom PO am 25.12.2026 entschieden, Konzept § 4.8). Umgesetzt sind Einschalten in den Einstellungen und der Versand mit den Treffern (#260) zur gewählten Stunde an den gewählten Wochentagen ab dem gewählten Mindest-Score (#261), dazu das Abbestellen ohne Anmeldung über den Link am Ende jeder Tagesmail (#262) und oben die Termine von heute bis zum Tag der nächsten Mail (#263); die Funkstille folgt.
+Zusammenfassung der neuen Treffer an den Wochentagen, die der Jobsuchende gewählt hat, nachdem er sie selbst eingeschaltet hat; dazu seine Termine und der Beginn einer Funkstille. Neu heißt: seit dem Einschalten zum Treffer geworden und noch nicht für die Tagesmail geprüft, unabhängig davon, wann die Anzeige veröffentlicht wurde. Jeder Treffer wird genau einmal für die Tagesmail geprüft (nach seiner Bewertung, ohne KI nach seinem Entstehen) und steht deshalb höchstens einmal darin (vom PO am 25.12.2026 entschieden, Konzept § 4.8). Umgesetzt sind Einschalten in den Einstellungen und der Versand mit den Treffern (#260) zur gewählten Stunde an den gewählten Wochentagen ab dem gewählten Mindest-Score (#261), dazu das Abbestellen ohne Anmeldung über den Link am Ende jeder Tagesmail (#262), oben die Termine von heute bis zum Tag der nächsten Mail (#263) und der Hinweis auf eine Funkstille, einmal, wenn sie beginnt (#264).
 _Avoid_: Digest, Newsletter, Benachrichtigung
 
 ### Bewerbungsstand
@@ -137,7 +137,7 @@ Die Firma will den Jobsuchenden nicht.
 _Avoid_: Abgelehnt, Rejection
 
 **Funkstille**:
-Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Ein Termin mit Datum ab heute unterdrückt den Hinweis; nach einem vergangenen Termin läuft die Frist ab dessen Datum neu (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen und in der Detailansicht, ab M6 auch in der Tagesmail; „Nachfassen“ legt einen Termin an.
+Hinweis an einem Treffer im Stand Beworben, wenn seit dem Wechsel auf „Beworben“ eine einstellbare Zahl von Tagen (Standard 14) vergangen ist, ohne Wechsel des Bewerbungsstands und ohne Termin. Ein Termin mit Datum ab heute unterdrückt den Hinweis; nach einem vergangenen Termin läuft die Frist ab dessen Datum neu (Konzept § 4.11). Kein eigener Bewerbungsstand. Er steht in der Übersicht der laufenden Bewerbungen und in der Detailansicht; „Nachfassen“ legt einen Termin an. Die Tagesmail meldet ihn einmal, wenn er beginnt, mit Link zur Detailansicht (#264); endet die Funkstille und beginnt neu, wieder.
 _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben
