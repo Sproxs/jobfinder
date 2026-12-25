@@ -469,7 +469,7 @@ final class DatenschutzControllerTest extends WebTestCase
             // #264: Funkstille einmal, wenn sie beginnt, und was dazu gespeichert wird
             'Darunter steht einmal, wenn sie beginnt, jede Funkstille an deinen Bewerbungen',
             'je Bewerbung Titel und Firma der Stelle, wann du dich beworben hast, und ein Link zum Treffer',
-            'Gibt es weder neue Treffer noch Termine noch Funkstille, kommt keine Mail',
+            'Gibt es weder neue Treffer noch Termine noch Funkstille, kommt keine Mail, außer der letzten nach 60 Tagen ohne Nutzung',
             'wann er für die Tagesmail geprüft wurde und wann sie zuletzt eine Funkstille daran gemeldet hat',
             'In den Backups bleiben sie, bis diese rotiert sind',
             // #262: Abbestellen ohne Anmeldung
