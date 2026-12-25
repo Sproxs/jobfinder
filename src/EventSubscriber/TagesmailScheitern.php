@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\EventSubscriber;
 
-use App\Message\TagesmailAngenommenStamp;
 use App\Message\TagesmailSenden;
 use App\Repository\JobsuchenderRepository;
 use App\Service\Tagesmail\TagesmailOhneMailNichtVermerkt;
@@ -14,8 +13,10 @@ use Doctrine\Persistence\ManagerRegistry;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Exception\WrappedExceptionsInterface;
+use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
 
 /**
  * Scheitert ein Durchlauf der Tagesmail endgültig (nach allen Wiederholungen, die Message geht in den
@@ -23,10 +24,13 @@ use Symfony\Component\Messenger\Exception\WrappedExceptionsInterface;
  * wird, zählt nicht.
  *
  * - Hat der Mailserver die Mail in irgendeinem Versuch angenommen und scheiterte erst das Vermerken
- *   (TagesmailVerschicktNichtVermerkt), ging die Mail raus. annahmeFesthalten() stempelt das an die Message
- *   (TagesmailAngenommenStamp), bevor Symfony sie zur Wiederholung neu einstellt; so gilt das auch, wenn ein späterer
- *   Versuch an etwas anderem scheitert (abgelehnte Mail, Datenbankstörung). Das Konto vermerkt dann den Zeitpunkt der
- *   Annahme als letzte Tagesmail (`letzte_tagesmail_am`) und zählt als verschickt.
+ *   (TagesmailVerschicktNichtVermerkt), ging die Mail raus. Frühere Versuche stehen in den ErrorDetailsStamps, die
+ *   Symfony (AddErrorDetailsStampListener, Priorität 200) bei jedem Fehlschlag anhängt und die mit den Wiederholungen
+ *   und in den Failure-Transport reisen; der Code der Ausnahme trägt den Zeitpunkt der Annahme. So gilt das auch, wenn
+ *   ein späterer Versuch an etwas anderem scheitert (abgelehnte Mail, Datenbankstörung), und die gespeicherte Message
+ *   enthält keine eigene Klasse, die eine ältere Version nach einem Rollback nicht lesen könnte (Konzept § 4.10). Das
+ *   Konto vermerkt dann den Zeitpunkt der ersten Annahme als letzte Tagesmail (`letzte_tagesmail_am`) und zählt als
+ *   verschickt.
  * - Hatte der Durchlauf nichts zu melden und scheiterte nur das Vermerken (TagesmailOhneMailNichtVermerkt), war keine
  *   Mail fällig: Das Konto zählt weder als verschickt noch als gescheitert.
  * - Sonst ging die Mail nicht raus, meist weil der Mailserver sie nicht annahm (TagesmailNichtVerschickt), aber auch
@@ -47,25 +51,9 @@ final readonly class TagesmailScheitern
     }
 
     /**
-     * Vor SendFailedMessageForRetryListener (Priorität 100), damit der Stempel mit der Wiederholung und in den
-     * Failure-Transport reist. Ohne Datenbank, kann also nicht an ihr scheitern.
-     */
-    #[AsEventListener(priority: 200)]
-    public function annahmeFesthalten(WorkerMessageFailedEvent $event): void
-    {
-        $envelope = $event->getEnvelope();
-        if (!$envelope->getMessage() instanceof TagesmailSenden || null !== $envelope->last(TagesmailAngenommenStamp::class)) {
-            return;
-        }
-        $angenommen = self::finden($event->getThrowable(), TagesmailVerschicktNichtVermerkt::class);
-        if (null !== $angenommen) {
-            $event->addStamps(new TagesmailAngenommenStamp($angenommen->angenommenAm));
-        }
-    }
-
-    /**
      * Nach SendFailedMessageForRetryListener (dort entscheidet sich willRetry()) und vor
-     * SendFailedMessageToFailureTransportListener (Priorität -100).
+     * SendFailedMessageToFailureTransportListener (Priorität -100), also auch nach AddErrorDetailsStampListener
+     * (Priorität 200).
      */
     #[AsEventListener(priority: 0)]
     public function scheiternVermerken(WorkerMessageFailedEvent $event): void
@@ -76,7 +64,7 @@ final readonly class TagesmailScheitern
         }
 
         try {
-            $this->vermerken($nachricht->jobsuchenderId, $event->getEnvelope()->last(TagesmailAngenommenStamp::class), $event->getThrowable());
+            $this->vermerken($nachricht->jobsuchenderId, $this->angenommenAm($event->getEnvelope(), $event->getThrowable()), $event->getThrowable());
         } catch (\Throwable $fehler) {
             $this->logger->error('Das Ergebnis der Tagesmail für Konto {konto} ließ sich nicht vermerken; die Statusseite zählt es nicht.', [
                 'konto' => $nachricht->jobsuchenderId,
@@ -85,7 +73,7 @@ final readonly class TagesmailScheitern
         }
     }
 
-    private function vermerken(int $jobsuchenderId, ?TagesmailAngenommenStamp $angenommen, \Throwable $fehler): void
+    private function vermerken(int $jobsuchenderId, ?\DateTimeImmutable $angenommen, \Throwable $fehler): void
     {
         if (null === $angenommen && null !== self::finden($fehler, TagesmailOhneMailNichtVermerkt::class)) {
             return;
@@ -99,11 +87,35 @@ final readonly class TagesmailScheitern
         }
 
         if (null !== $angenommen) {
-            $this->jobsuchende->tagesmailVerschicktVermerken($jobsuchenderId, $angenommen->am);
+            $this->jobsuchende->tagesmailVerschicktVermerken($jobsuchenderId, $angenommen);
 
             return;
         }
         $this->jobsuchende->tagesmailGescheitertVermerken($jobsuchenderId, $this->uhr->now());
+    }
+
+    /**
+     * Wann der Mailserver die Mail im ersten Versuch angenommen hat, der danach am Vermerken scheiterte, oder null, wenn
+     * er sie in keinem Versuch angenommen hat. Der laufende Versuch steht im Fehler, die früheren in den
+     * ErrorDetailsStamps (dort nur als Klassenname und Code, auf die Sekunde genau).
+     */
+    private function angenommenAm(Envelope $envelope, \Throwable $fehler): ?\DateTimeImmutable
+    {
+        $zeitpunkte = [];
+        $aktuell = self::finden($fehler, TagesmailVerschicktNichtVermerkt::class);
+        if (null !== $aktuell) {
+            $zeitpunkte[] = $aktuell->angenommenAm;
+        }
+        $zeitzone = $this->uhr->now()->getTimezone();
+        foreach ($envelope->all(ErrorDetailsStamp::class) as $details) {
+            for ($ausnahme = $details->getFlattenException(); null !== $ausnahme; $ausnahme = $ausnahme->getPrevious()) {
+                if (TagesmailVerschicktNichtVermerkt::class === $ausnahme->getClass() && is_numeric($ausnahme->getCode())) {
+                    $zeitpunkte[] = (new \DateTimeImmutable('@'.(int) $ausnahme->getCode()))->setTimezone($zeitzone);
+                }
+            }
+        }
+
+        return [] === $zeitpunkte ? null : min($zeitpunkte);
     }
 
     /**

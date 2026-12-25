@@ -13,7 +13,6 @@ use App\Entity\Stelle;
 use App\Entity\Termin;
 use App\Entity\TerminArt;
 use App\EventSubscriber\TagesmailScheitern;
-use App\Message\TagesmailAngenommenStamp;
 use App\Message\TagesmailSenden;
 use App\Repository\JobsuchenderRepository;
 use App\Service\Bewertung\Bewertungsantwort;
@@ -659,6 +658,7 @@ final class TagesmailversandTest extends KernelTestCase
 
         self::assertCount(4, $mailserver->angenommen, 'ein Versuch und drei Wiederholungen, jede Mail angenommen');
         self::assertCount(1, $this->gescheiterteMessages(), 'der Durchlauf ist endgültig gescheitert');
+        self::assertSame([TagesmailSenden::class], $this->eigeneKlassenImFailureTransport(), 'ohne eigene Klasse außer der Message, ein Rollback kann sie noch lesen');
         self::getContainer()->get('doctrine')->resetManager();
         $annaNeu = $this->neuGeladen($anna);
         self::assertNull($annaNeu->getTagesmailZuletztGescheitertAm());
@@ -713,7 +713,7 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertCount(1, $mailserver->angenommen, 'nur der erste Versuch');
         $gescheitert = $this->gescheiterteMessages();
         self::assertCount(1, $gescheitert, 'der Durchlauf ist endgültig gescheitert');
-        self::assertSame(self::JETZT, $gescheitert[0]->last(TagesmailAngenommenStamp::class)?->am->format('Y-m-d H:i:s'), 'die Annahme reist mit in den Failure-Transport');
+        self::assertSame([TagesmailSenden::class], $this->eigeneKlassenImFailureTransport(), 'die Annahme reist ohne eigene Klasse mit, ein Rollback kann die Message noch lesen');
         self::getContainer()->get('doctrine')->resetManager();
         $annaNeu = $this->neuGeladen($anna);
         self::assertNull($annaNeu->getTagesmailZuletztGescheitertAm());
@@ -1119,6 +1119,29 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertInstanceOf(ListableReceiverInterface::class, $failed);
 
         return array_values([...$failed->all()]);
+    }
+
+    /**
+     * Klassen aus `App\` in den gespeicherten Messages des Failure-Transports, wie sie in der Tabelle stehen. Eine Klasse,
+     * die ältere Versionen nicht kennen, machte die Message nach einem Rollback unlesbar (Konzept § 4.10); der Messenger
+     * löschte sie dann.
+     *
+     * @return list<string>
+     */
+    private function eigeneKlassenImFailureTransport(): array
+    {
+        /** @var list<string> $bodies */
+        $bodies = $this->em()->getConnection()->fetchFirstColumn("SELECT body FROM messenger_messages WHERE queue_name = 'failed'");
+        self::assertNotSame([], $bodies);
+        $klassen = [];
+        foreach ($bodies as $body) {
+            preg_match_all('/[OC]:\d+:"(App\\\\[^"]+)"/', stripslashes($body), $treffer);
+            $klassen = [...$klassen, ...$treffer[1]];
+        }
+        $klassen = array_values(array_unique($klassen));
+        sort($klassen);
+
+        return $klassen;
     }
 
     /**
