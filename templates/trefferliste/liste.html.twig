@@ -16,6 +16,19 @@
     {{ include('ki_freigabe/_hinweis.html.twig', {wartet: ki_freigabe_wartet, beendet: ki_freigabe_beendet, tageslimit: ki_freigabe_tageslimit, ziel: 'trefferliste'}, with_context = false) }}
     {{ include('ki_freigabe/_anfrage.html.twig', {anfrage: ki_freigabe_anfrage, ziel: 'trefferliste', titel: true}, with_context = false) }}
 
+    {% if tagesmail_hinweis %}
+        <div class="karte hinweis tagesmail-hinweis" id="tagesmail-hinweis">
+            <p>
+                Neue Treffer per Mail: Die <strong>Tagesmail</strong> meldet dir an den Tagen und zur Uhrzeit deiner Wahl die neuen Treffer.
+                <a href="{{ path('einstellungen') }}#tagesmail">Tagesmail in den Einstellungen einschalten</a>
+            </p>
+            <form method="post" action="{{ path('einstellungen_tagesmail_hinweis_ausblenden') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-hinweis-ausblenden') }}">
+                <button type="submit" class="zweitrangig">Hinweis zur Tagesmail ausblenden</button>
+            </form>
+        </div>
+    {% endif %}
+
     {% if erste_schritte %}
         {# Noch kein einziger Treffer: statt Filtern und leerer Liste, was der Reihe nach einzurichten ist #}
         {{ include('trefferliste/_erste_schritte.html.twig', {schritte: erste_schritte, jobsuchender: jobsuchender}, with_context = false) }}

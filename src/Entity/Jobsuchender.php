@@ -7,6 +7,8 @@ namespace App\Entity;
 use App\Repository\JobsuchenderRepository;
 use App\Service\Bewerbung\Funkstille;
 use App\Service\Llm\Kalendertag;
+use App\Service\Tagesmail\Tagesmailauswahl;
+use App\Service\Tagesmail\Tagesmailtermin;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -14,12 +16,14 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * Ein angemeldeter Nutzer des Jobfinders, mit eigenem API-Key und Tageslimit für die Bewertung (ADR 0006).
- * Weitere Felder aus dem Datenmodell (Uhrzeit und Mindest-Score der Tagesmail) kommen mit den Tickets, die sie brauchen.
  */
 #[ORM\Entity(repositoryClass: JobsuchenderRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_jobsuchender_email', columns: ['email'])]
 class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    /** Alle sieben Wochentage als Bitmaske für tagesmailWochentage */
+    private const int ALLE_WOCHENTAGE_BITS = 0b1111111;
+
     /** Löschfrist: so viele Tage liegen zwischen dem Löschantrag und der endgültigen Löschung (ADR 0007, E5). */
     public const int LOESCHFRIST_TAGE = 7;
 
@@ -151,6 +155,28 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     /** Wann der Mailserver die letzte Tagesmail angenommen hat (#260); null = noch keine */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $letzteTagesmailAm = null;
+
+    /** Stunde der Tagesmail in Europe/Berlin (#261), 0 bis 23 */
+    #[ORM\Column(options: ['default' => Tagesmailtermin::STANDARD_STUNDE])]
+    private int $tagesmailStunde = Tagesmailtermin::STANDARD_STUNDE;
+
+    /**
+     * Wochentage der Tagesmail (#261) als Bitmaske: Bit 0 = Montag bis Bit 6 = Sonntag, 127 = alle (Standard);
+     * mindestens ein Tag.
+     */
+    #[ORM\Column(options: ['default' => self::ALLE_WOCHENTAGE_BITS])]
+    private int $tagesmailWochentage = self::ALLE_WOCHENTAGE_BITS;
+
+    /**
+     * Mindest-Score der Tagesmail (#261), 0 bis 100. Gilt für Treffer, die noch nicht geprüft sind; ohne KI nicht für
+     * Treffer ohne Score.
+     */
+    #[ORM\Column(options: ['default' => Tagesmailauswahl::STANDARD_MINDEST_SCORE])]
+    private int $tagesmailMindestScore = Tagesmailauswahl::STANDARD_MINDEST_SCORE;
+
+    /** Wann der Jobsuchende den Hinweis zur Tagesmail in der Trefferliste ausgeblendet hat (#261); null = nie */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $tagesmailHinweisAusgeblendetAm = null;
 
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
@@ -494,6 +520,73 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
         if ($mitMail) {
             $this->letzteTagesmailAm = $am;
         }
+    }
+
+    public function getTagesmailStunde(): int
+    {
+        return $this->tagesmailStunde;
+    }
+
+    /**
+     * @return list<int> ISO-Wochentage (1 = Montag bis 7 = Sonntag), aufsteigend
+     */
+    public function getTagesmailWochentage(): array
+    {
+        return array_values(array_filter(Tagesmailtermin::ALLE_WOCHENTAGE, fn (int $tag): bool => 0 !== ($this->tagesmailWochentage & (1 << ($tag - 1)))));
+    }
+
+    public function getTagesmailMindestScore(): int
+    {
+        return $this->tagesmailMindestScore;
+    }
+
+    /**
+     * Stunde, Wochentage und Mindest-Score der Tagesmail (#261). Ändert nichts daran, ob sie eingeschaltet ist.
+     *
+     * @param int       $stunde       0 bis 23
+     * @param list<int> $wochentage   ISO-Wochentage, mindestens einer
+     * @param int       $mindestScore 0 bis 100
+     */
+    public function tagesmailEinstellen(int $stunde, array $wochentage, int $mindestScore): void
+    {
+        if ($stunde < 0 || $stunde > 23) {
+            throw new \InvalidArgumentException('Die Stunde der Tagesmail liegt zwischen 0 und 23.');
+        }
+        if ($mindestScore < 0 || $mindestScore > 100) {
+            throw new \InvalidArgumentException('Der Mindest-Score der Tagesmail liegt zwischen 0 und 100.');
+        }
+        $bits = 0;
+        foreach ($wochentage as $tag) {
+            if (!\in_array($tag, Tagesmailtermin::ALLE_WOCHENTAGE, true)) {
+                throw new \InvalidArgumentException('Ein Wochentag der Tagesmail liegt zwischen 1 und 7.');
+            }
+            $bits |= 1 << ($tag - 1);
+        }
+        if (0 === $bits) {
+            throw new \InvalidArgumentException('Die Tagesmail braucht mindestens einen Wochentag.');
+        }
+
+        $this->tagesmailStunde = $stunde;
+        $this->tagesmailWochentage = $bits;
+        $this->tagesmailMindestScore = $mindestScore;
+    }
+
+    public function getTagesmailHinweisAusgeblendetAm(): ?\DateTimeImmutable
+    {
+        return $this->tagesmailHinweisAusgeblendetAm;
+    }
+
+    public function tagesmailHinweisAusblenden(\DateTimeImmutable $am): void
+    {
+        $this->tagesmailHinweisAusgeblendetAm ??= $am;
+    }
+
+    /**
+     * Ob die Trefferliste auf die Tagesmail hinweist (#261): solange sie aus ist und der Hinweis nicht ausgeblendet.
+     */
+    public function zeigtTagesmailHinweis(): bool
+    {
+        return !$this->istTagesmailEingeschaltet() && null === $this->tagesmailHinweisAusgeblendetAm;
     }
 
     public function getZuletztAktiv(): ?\DateTimeImmutable

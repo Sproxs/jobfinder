@@ -87,6 +87,8 @@ final class TrefferlisteController extends AbstractController
             'ki_freigabe_beendet' => $this->kiFreigaben->beendeteVon($jobsuchender),
             // Anfrage der KI-Freigabe (#197) zum Hinweis „Bewertung aus“; null mit gültigem eigenem Key oder Freigabe
             'ki_freigabe_anfrage' => null === $bewertungAus ? null : $this->kiFreigabeAnfragen->stand($jobsuchender),
+            // Hinweis zur Tagesmail, solange sie aus ist und er nicht ausgeblendet ist (#261)
+            'tagesmail_hinweis' => $jobsuchender->zeigtTagesmailHinweis(),
         ]);
     }
 

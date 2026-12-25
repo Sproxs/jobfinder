@@ -16,9 +16,10 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /**
  * Der regelmäßige Versand der Tagesmail (Konzept § 4.8, #260).
  *
- * Stündlich plant faelligeEinplanen() je fälligem Konto einen Durchlauf ein (Tagesmailtermin) und stellt dafür eine
- * eigene Message ein; mit dem Einplanen gilt der Tag als bearbeitet, auch wenn der Versand später scheitert. Der
- * Durchlauf (durchlaufen()) wählt die Treffer seit dem letzten Einschalten, die noch nicht geprüft sind, schickt die
+ * Stündlich plant faelligeEinplanen() je fälligem Konto einen Durchlauf ein (Tagesmailtermin mit der Stunde und den
+ * Wochentagen des Kontos, #261) und stellt dafür eine eigene Message ein; mit dem Einplanen gilt der Tag als bearbeitet, auch wenn der Versand später scheitert. Der
+ * Durchlauf (durchlaufen()) wählt mit dem Mindest-Score des Kontos die Treffer seit dem letzten Einschalten, die noch
+ * nicht geprüft sind, schickt die
  * Mail, wenn es etwas zu melden gibt, und vermerkt erst danach die Treffer als geprüft. Scheitert der Versand, bleibt
  * alles unvermerkt; die Treffer stehen in der nächsten Mail. Bricht der Worker genau zwischen Versand und Vermerk ab,
  * kann ein Treffer deshalb ausnahmsweise doppelt kommen.
@@ -52,14 +53,11 @@ final readonly class Tagesmailversand
         }
 
         $jetzt = $this->uhr->now();
-        $termin = Tagesmailtermin::fuer($jetzt);
-        if (!$termin->istErreicht($jetzt)) {
-            return 0;
-        }
 
-        return $this->entityManager->wrapInTransaction(function () use ($jetzt, $termin): int {
+        return $this->entityManager->wrapInTransaction(function () use ($jetzt): int {
             $eingeplant = 0;
             foreach ($this->jobsuchende->mitTagesmail() as $jobsuchender) {
+                $termin = Tagesmailtermin::fuer($jetzt, $jobsuchender->getTagesmailStunde(), $jobsuchender->getTagesmailWochentage());
                 if (!$termin->istFaellig($jobsuchender->getTagesmailEingeschaltetAm(), $jobsuchender->getTagesmailEingeplantAm(), $jetzt)) {
                     continue;
                 }
@@ -87,7 +85,7 @@ final readonly class Tagesmailversand
             return;
         }
 
-        $durchlauf = $this->auswahl->fuerDurchlauf($jobsuchender, $eingeschaltetAm);
+        $durchlauf = $this->auswahl->fuerDurchlauf($jobsuchender, $eingeschaltetAm, $jobsuchender->getTagesmailMindestScore());
         $mitMail = !$durchlauf->inhalt->istLeer();
         if ($mitMail) {
             try {
