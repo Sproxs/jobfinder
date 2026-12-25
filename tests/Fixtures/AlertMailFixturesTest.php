@@ -13,7 +13,8 @@ use PHPUnit\Framework\TestCase;
  * Prüft die echten, anonymisierten Mails ohne Stelle aus tests/Fixtures/{linkedin,stepstone,indeed}/ (#250): Sie
  * gehören unter „nicht erkannte Mails“. `X-Original-To`, `X-Forwarded-To` und `Delivered-To` sind nach dem Aufbau aus
  * dem Weiterleitungstest in #248 nachgebaut, die übrigen Transportkopfzeilen fehlen (siehe docs/quellen.md). Die
- * Indeed-Mail hat nur einen HTML-Teil.
+ * Indeed-Mail hat nur einen HTML-Teil. Die Prüfung auf Anonymisierung gilt für alle Mails in diesen Ordnern, auch die
+ * mit Stellen (#251).
  */
 final class AlertMailFixturesTest extends TestCase
 {
@@ -24,12 +25,17 @@ final class AlertMailFixturesTest extends TestCase
      * Alle Mailadressen, die in den Fixtures stehen dürfen: Beispieladressen und die Absender der Portale.
      */
     private const array ERLAUBTE_ADRESSEN = [
+        'aehnliche-jobs@example.org',
         'alert-beispiel@example.org',
         'alex@example.org',
         'anonym@bounce.linkedin.com',
         'indeed-ohne-stelle@example.org',
         'info@email.stepstone.de',
         'jobs-noreply@linkedin.com',
+        'empfehlung-eine-firma@example.org',
+        'empfehlung-mit-gruppen@example.org',
+        'empfehlung-passend-zum-profil@example.org',
+        'gespeicherter-job@example.org',
         'no-reply@indeed.com',
         'ohne-stelle@example.org',
         'sammelpostfach@example.org',
@@ -56,9 +62,22 @@ final class AlertMailFixturesTest extends TestCase
         }
     }
 
-    public static function roh(string $portal): string
+    /**
+     * Alle Fixtures aus Mails, auch die mit Stellen (#251).
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function alleFixtures(): iterable
     {
-        $roh = file_get_contents(__DIR__.'/'.$portal.'/ohne-stelle.eml');
+        foreach (glob(__DIR__.'/{linkedin,stepstone,indeed}/*.eml', \GLOB_BRACE) ?: [] as $datei) {
+            $name = basename(\dirname($datei)).'/'.basename($datei, '.eml');
+            yield $name => [$name];
+        }
+    }
+
+    public static function roh(string $portal, string $datei = 'ohne-stelle'): string
+    {
+        $roh = file_get_contents(__DIR__.'/'.$portal.'/'.$datei.'.eml');
         self::assertIsString($roh);
 
         return $roh;
@@ -93,10 +112,11 @@ final class AlertMailFixturesTest extends TestCase
         self::assertNull($inhalt->text, $satz);
     }
 
-    #[DataProvider('portale')]
-    public function testIstAnonymisiert(string $portal): void
+    #[DataProvider('alleFixtures')]
+    public function testIstAnonymisiert(string $fixture): void
     {
-        $roh = self::roh($portal);
+        [$portal, $datei] = explode('/', $fixture);
+        $roh = self::roh($portal, $datei);
         $text = quoted_printable_decode((string) preg_replace('/=\r?\n/', '', $roh));
 
         preg_match_all('/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/u', $text, $treffer);
