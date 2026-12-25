@@ -168,7 +168,7 @@
                 <input type="number" id="tagesmail_mindest_score" name="mindest_score" min="0" max="100" step="1" inputmode="numeric" required value="{{ tagesmail_mindest_score }}" aria-describedby="tagesmail_mindest_score_hilfe">
                 <p class="help-text tagesmail-mindest-score-hinweis" id="tagesmail_mindest_score_hilfe">
                     Ganze Zahl von 0 bis 100, Standard {{ standard_tagesmail_mindest_score }}. Er gilt für künftige Treffer: Jeder Treffer wird einmal für die Tagesmail geprüft, ein gesenkter Mindest-Score holt schon geprüfte nicht nach.
-                    Ohne KI (kein eigener API-Key und keine KI-Freigabe) kommen Treffer ohne Score unabhängig vom Mindest-Score; mit KI wartet ein Treffer, bis er bewertet ist.
+                    Ohne KI (kein eigener API-Key und keine KI-Freigabe, oder Tageslimit 0) kommen Treffer ohne Score unabhängig vom Mindest-Score; mit KI wartet ein Treffer, bis er bewertet ist.
                 </p>
             </div>
             <button type="submit" class="zweitrangig">Uhrzeit, Tage und Mindest-Score speichern</button>
