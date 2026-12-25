@@ -61,6 +61,7 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
         self::assertSame('anna@example.org', $mail->getTo()[0]->getAddress());
         self::assertSame('Jobfinder: 1 neuer Treffer', $mail->getSubject());
         $link = self::BASIS.'/treffer/'.$sichtung->getId();
+        self::assertStringContainsString("einen neuen Treffer für dich.\n\n[Score 85] PHP-Entwickler (m/w/d)\nMuster GmbH\n", $this->text($mail), 'Absätze in der Textfassung');
         foreach ([$this->html($mail), $this->text($mail)] as $fassung) {
             self::assertStringContainsString('Score 85', $fassung);
             self::assertStringContainsString('PHP-Entwickler (m/w/d)', $fassung);

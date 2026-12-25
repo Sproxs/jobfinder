@@ -3,6 +3,7 @@ Hallo,
 
 {% if inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}
 
+
 {% for treffer in inhalt.einzeln %}
 {% if treffer.score is not null %}[Score {{ treffer.score }}] {% endif %}{{ treffer.titel }}
 {{ treffer.firma }}
