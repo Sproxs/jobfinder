@@ -122,6 +122,45 @@
         </form>
     </section>
 
+    <section class="karte" id="tagesmail">
+        <h2>Tagesmail</h2>
+        {% if not mailversand_eingerichtet %}
+            <p class="hinweis warnung tagesmail-ohne-mailversand">Der Mailversand ist auf diesem Jobfinder nicht eingerichtet. Bis der Admin ihn einrichtet, kommt keine Tagesmail, und kein Treffer gilt als gemeldet.</p>
+        {% endif %}
+        <p>
+            Die Tagesmail meldet dir morgens die neuen Treffer, die seit dem Einschalten entstanden sind, jeden Treffer einmal.
+            Gibt es nichts Neues, kommt keine Mail.
+        </p>
+        {% if tagesmail_eingeschaltet_am %}
+            <p class="hinweis erfolg tagesmail-an">Tagesmail <strong>eingeschaltet</strong> seit {{ tagesmail_eingeschaltet_am|date('d.m.Y, H:i') }} Uhr</p>
+        {% else %}
+            <p class="tagesmail-aus">Tagesmail <strong>aus</strong></p>
+        {% endif %}
+        <dl class="angaben">
+            <dt>Uhrzeit</dt>
+            <dd>{{ tagesmail_stunde }} Uhr</dd>
+            <dt>Tage</dt>
+            <dd>alle</dd>
+            <dt>Mindest-Score</dt>
+            <dd>{{ tagesmail_mindest_score }}</dd>
+            <dt>Zuletzt geprüft</dt>
+            <dd class="tagesmail-zuletzt-geprueft">{{ tagesmail_zuletzt_geprueft_am ? tagesmail_zuletzt_geprueft_am|date('d.m.Y, H:i') ~ ' Uhr' : 'noch nie' }}</dd>
+            <dt>Letzte Tagesmail am</dt>
+            <dd class="letzte-tagesmail">{{ letzte_tagesmail_am ? letzte_tagesmail_am|date('d.m.Y, H:i') ~ ' Uhr' : 'noch keine' }}</dd>
+        </dl>
+        <p class="help-text">Uhrzeit, Tage und Mindest-Score sind noch fest. Treffer ohne Bewertung kommen nur, wenn für dein Konto keine KI bewertet.</p>
+        <form method="post" action="{{ path('einstellungen_tagesmail') }}" class="formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-schalten') }}">
+            {% if tagesmail_eingeschaltet_am %}
+                <input type="hidden" name="eingeschaltet" value="0">
+                <button type="submit" class="zweitrangig">Tagesmail ausschalten</button>
+            {% else %}
+                <input type="hidden" name="eingeschaltet" value="1">
+                <button type="submit">Tagesmail einschalten</button>
+            {% endif %}
+        </form>
+    </section>
+
     <section class="karte" id="funkstille">
         <h2>Funkstille</h2>
         <p>

@@ -13,7 +13,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Thema | Entscheidung |
 |---|---|
 | Nutzer | Offene Beta für alle, die den Link finden ([ADR 0007](adr/0007-offene-beta.md)): Registrierung mit Bestätigungsmail, pro IP gedrosselt, per Admin-Schalter offen/zu; die erste Registrierung verlangt ein Setup-Token aus der Server-Konfiguration; Passwort vergessen per Mail-Link; Konto löschen mit 7 Tagen Löschfrist; neue Konten muss vorerst ein Admin zulassen, bevor für sie gesucht, gesichtet und bewertet wird (Admin-Schalter, Standard an; [ADR 0009](adr/0009-zulassung-neuer-konten.md)); keine Obergrenzen pro Konto und keine Höchstzahl an Konten; Datenmodell mehrbenutzerfähig |
-| Mailversand | SMTP über ein Postfach im netcup-Webhosting (AVV mit netcup), über den Worker: Bestätigung, Passwort zurücksetzen, Löschung (aus M6 vorgezogen, ADR 0007); später die Tagesmail (ihre Vorschau per Befehl geht ohne Worker, § 3, § 4.8) |
+| Mailversand | SMTP über ein Postfach im netcup-Webhosting (AVV mit netcup), über den Worker: Bestätigung, Passwort zurücksetzen, Löschung (aus M6 vorgezogen, ADR 0007); die Tagesmail (je Konto eine Message, #260; ihre Vorschau per Befehl geht ohne Worker, § 3, § 4.8) |
 | Stack | Symfony 7.4 (LTS), PostgreSQL, Docker Compose; UI mit Twig + Symfony UX/Turbo |
 | Hosting | Eigener VPS (netcup VPS Lite 1: x86, 4 GB RAM, Debian 13), öffentlich per HTTPS unter einer eigenen Domain des PO bei netcup (statt einer deSEC-Subdomain, #71; bis 15.12.2026 `jobfinder-mk.de`, die seitdem dauerhaft umleitet). Die aktuelle Domain steht nur in `.env.local`, weil sie den Namen des PO enthält und das Repo öffentlich ist. Lokal das Dev-Setup (`compose.yaml`), auf dem VPS ein Produktions-Image (`compose.prod.yaml`) mit Caddy für Let's Encrypt. Nach jedem Merge auf `main` geht der neue Stand automatisch online ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)) |
 | Quellen | BA, Arbeitnow (nur Anzeigen passend zu Keywords aktiver Suchprofile, § 4.3), Job-Alert-Mails (IMAP; eigene Alert-Adresse je Jobsuchendem, ein Postfach für alle, Alerts und Empfehlungsmails von LinkedIn, StepStone und Indeed, § 4.3), manuell. Nur kostenlose Quellen, deshalb kein Adzuna (§ 4.3). Private Anzeigen sind manuelle Anzeigen und Anzeigen aus Mails (§ 4.4, ADR 0007) |
@@ -68,7 +68,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort (Label oder Koordinaten): für alle Stellen, die für den Jobsuchenden noch ausgeschrieben sind (§ 4.4 Punkt 4), plus alle Treffer ab „Interessant“, als eigene Message pro Änderung. Stellen, deren aktive Anzeigen für ihn alle private Anzeigen anderer sind (§ 4.4 „Private Anzeigen“), sind für ihn nicht mehr ausgeschrieben; sie bekommen keine neue Sichtung, und ihre bestehenden Sichtungen bleiben bis auf die Treffer ab „Interessant“ unberührt (§ 4.5, B4). Die Message trägt nur den Jobsuchenden; gesichtet wird mit dem Stand bei der Verarbeitung, deshalb ergeben mehrere Änderungen kurz hintereinander in jeder Reihenfolge denselben Endstand. Neue Treffer werden danach bewertet.
 
-**Container:** `app` (PHP-FPM), `web` (Nginx, gleiches Image), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups; in Produktion zusätzlich `caddy` (HTTPS, § 4.10). Die Mails (Bestätigung, Passwort zurücksetzen, Löschung und die übrigen aus § 4.1) gehen per SMTP über das netcup-Postfach und werden über den Worker angestoßen: Bestätigung, Passwort zurücksetzen und Löschung als eigene Message, die nur die ID des Links trägt und deren Handler die Mail im Worker direkt über den SMTP-Transport schickt. Ausnahme ist die Vorschau der Tagesmail (`app:tagesmail:vorschau`, #259): Der Befehl schickt sie sofort selbst über den SMTP-Transport, ohne Worker (§ 4.8). Den regelmäßigen Versand der Tagesmail, je Konto eine eigene Message, baut #260.
+**Container:** `app` (PHP-FPM), `web` (Nginx, gleiches Image), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups; in Produktion zusätzlich `caddy` (HTTPS, § 4.10). Die Mails (Bestätigung, Passwort zurücksetzen, Löschung und die übrigen aus § 4.1) gehen per SMTP über das netcup-Postfach und werden über den Worker angestoßen: Bestätigung, Passwort zurücksetzen und Löschung als eigene Message, die nur die ID des Links trägt und deren Handler die Mail im Worker direkt über den SMTP-Transport schickt. Ausnahme ist die Vorschau der Tagesmail (`app:tagesmail:vorschau`, #259): Der Befehl schickt sie sofort selbst über den SMTP-Transport, ohne Worker (§ 4.8). Die regelmäßige Tagesmail geht je Konto als eigene Message, die nur die ID des Kontos trägt; ihr Handler schickt die Mail ebenso direkt über den SMTP-Transport (#260).
 
 **Konten in der Löschfrist** (§ 4.1) und **wartende Konten** (§ 4.1, ADR 0009) ruhen: Für sie entstehen keine BA-Abfragen und keine LLM-Calls (E5), auch nicht beim Nachholen, und kein Sichten (laut #139 und #198); ausgenommen ist die Prüfung des eigenen API-Keys eines wartenden Kontos.
 
@@ -291,12 +291,13 @@ Output (JSON):
 
 ### 4.8 Tagesmail
 
-Vom PO am 25.12.2026 entschieden (Planung von M6, #259 bis #269; ersetzt die Fassung „morgens zur eingestellten Uhrzeit, Treffer ohne `gemeldet_am`“). Umgesetzt ist bisher nur die **Auswahl der Treffer und die Mail selbst**, verschickt von Hand als Vorschau mit `app:tagesmail:vorschau` (#259). Alles, was mit *(noch nicht umgesetzt, #…)* markiert ist, bauen die genannten Tickets.
+Vom PO am 25.12.2026 entschieden (Planung von M6, #259 bis #269; ersetzt die Fassung „morgens zur eingestellten Uhrzeit, Treffer ohne `gemeldet_am`“). Umgesetzt sind die **Auswahl der Treffer und die Mail selbst** (#259, auch als Vorschau von Hand mit `app:tagesmail:vorschau`) und das **Einschalten in den Einstellungen mit dem täglichen Versand** (#260). Alles, was mit *(noch nicht umgesetzt, #…)* markiert ist, bauen die genannten Tickets.
 
 **Wer sie bekommt und wann**
-- Niemand automatisch. Jeder schaltet sie in den Einstellungen selbst ein; ein Hinweis in der Trefferliste führt dorthin *(noch nicht umgesetzt, #260)*.
-- An den **Wochentagen und zur Stunde**, die jeder selbst wählt, Standard alle sieben Tage um 7 Uhr; mindestens ein Tag muss angehakt sein *(noch nicht umgesetzt, #261)*. Lief der Server zur gewählten Stunde nicht, kommt die Mail am selben Tag nach; wer nach der gewählten Stunde einschaltet, bekommt die erste Mail am nächsten gewählten Tag *(noch nicht umgesetzt, #260)*.
-- Die erste Mail enthält nur Treffer, die ab dem Einschalten entstehen, auch nach einer Pause *(noch nicht umgesetzt, #260)*.
+- Niemand automatisch. Jeder schaltet sie in den Einstellungen selbst ein (#260; Standard aus, auch für Konten von vor #260); ein Hinweis in der Trefferliste führt dorthin *(noch nicht umgesetzt, #261)*.
+- An den **Wochentagen und zur Stunde**, die jeder selbst wählt, Standard alle sieben Tage um 7 Uhr; mindestens ein Tag muss angehakt sein *(noch nicht umgesetzt, #261; bis dahin fest jeden Tag um 7 Uhr in Europe/Berlin, die Einstellungen nennen das)*. Lief der Server zur gewählten Stunde nicht, kommt die Mail am selben Tag nach; wer nach der gewählten Stunde einschaltet, bekommt die erste Mail am nächsten gewählten Tag (#260). Umgesetzt (#260, `Tagesmailtermin`): Der Scheduler prüft stündlich zur vollen Stunde, wer fällig ist: die Uhrzeit heute erreicht, heute (ab 00:00 in Europe/Berlin) noch kein Durchlauf, eingeschaltet vor dem heutigen Termin. Für jedes fällige Konto stellt er eine eigene Message ein, die nur die ID des Kontos trägt; damit gilt der Tag als bearbeitet, auch wenn es nichts zu melden gibt oder der Versand scheitert. Ein Treffer, der nach dem Durchlauf entsteht (etwa um 8:30 Uhr), kommt erst in die nächste Mail.
+- Die erste Mail enthält nur Treffer, die ab dem Einschalten entstehen, auch nach einer Pause (#260): Geprüft werden nur Treffer ab dem letzten Einschalten (`tagesmail_eingeschaltet_am`); erneutes Einschalten, während sie an ist, verschiebt den Zeitpunkt nicht.
+- Keine Mail an unbestätigte und wartende Konten und an Konten in der Löschfrist (#260). Ohne eingerichteten Mailversand (`MAILER_DSN` leer oder `null://`) sagen die Einstellungen das, der Scheduler plant nichts ein, und nichts gilt als geprüft.
 - Je Suchprofil ein Schalter „in die Tagesmail“, überall an, auch bei neuen Suchprofilen; ein Treffer kommt hinein, wenn er mindestens ein Suchprofil mit Schalter „an“ erfüllt. Termine und Funkstille kommen unabhängig davon *(noch nicht umgesetzt)*.
 - Nach 60 Tagen ohne Nutzung (ab der letzten Nutzung oder dem Einschalten, je nachdem, was später war) kündigt eine letzte Mail das Ende an, danach ist die Tagesmail aus; wer wiederkommt, sieht den Hinweis zum Einschalten erneut *(noch nicht umgesetzt)*.
 - Abbestellen per Link in der Mail, ohne Anmeldung *(noch nicht umgesetzt, #262)*.
@@ -306,7 +307,7 @@ Vom PO am 25.12.2026 entschieden (Planung von M6, #259 bis #269; ersetzt die Fas
 - **Nicht dabei** sind selbst aufgenommene Stellen: manuell aufgenommene Treffer („trotzdem aufnehmen“ und „Stelle hinzufügen“, beide setzen `manuell_aufgenommen`) und Stellen, die der Jobsuchende nur über eine eigene manuelle Anzeige hat. Umgesetzt heißt das: Die Stelle braucht eine aktive Anzeige einer anderen Quelle als „manuell“. Stellen aus Alert-Mails (#251 bis #253) sollen hinein; wie sie dafür zählen, legen diese Tickets fest.
 - **Treffer ohne Bewertung** kommen nur bei **Konten ohne KI**: kein eigener API-Key hinterlegt und keine zugestimmte, nicht beendete KI-Freigabe, oder Tageslimit 0 auf dem Weg, über den bewertet würde. Dazu kommen ohne Score Treffer, die nicht nach dem Hinterlegen des aktuellen Keys bzw. der Zustimmung zur KI-Freigabe entstanden sind, weil sie nicht automatisch bewertet werden (§ 4.6, K7). Alle anderen warten auf ihre Bewertung, auch bei ungültigem oder nicht entschlüsselbarem Key, leerem Guthaben oder ruhender Freigabe (ein Ausfall).
 - **Reihenfolge:** Score absteigend, dann die Treffer ohne Score, jeweils neueste zuerst. Höchstens **15 einzeln**, darunter „und X weitere“ mit Link zur Trefferliste im Stand Neu. Auch der Rest gilt als gemeldet.
-- **Jeder Treffer wird einmal geprüft:** beim ersten Durchlauf nach seiner Bewertung, ohne KI nach seinem Entstehen. Die Sichtung merkt sich das in `tagesmail_geprueft_am` (§ 5); ersetzt das früher geplante `gemeldet_am`. Mindest-Score senken oder neu bewerten wirkt deshalb nur auf künftige Treffer. Scheitert der Versand, gelten die Treffer nicht als geprüft und kommen in die nächste Mail; bricht der Server genau zwischen Versand und Vermerk ab, kann ein Treffer ausnahmsweise doppelt kommen *(noch nicht umgesetzt, #260)*.
+- **Jeder Treffer wird einmal geprüft:** beim ersten Durchlauf nach seiner Bewertung, ohne KI nach seinem Entstehen. Die Sichtung merkt sich das in `tagesmail_geprueft_am` (§ 5); ersetzt das früher geplante `gemeldet_am`. Mindest-Score senken oder neu bewerten wirkt deshalb nur auf künftige Treffer. Scheitert der Versand, gelten die Treffer nicht als geprüft und kommen in die nächste Mail; bricht der Server genau zwischen Versand und Vermerk ab, kann ein Treffer ausnahmsweise doppelt kommen. Umgesetzt mit #260 (`Tagesmailversand`): Ein Durchlauf ermittelt zuerst die Treffer seit dem letzten Einschalten, die noch nicht geprüft sind, außer denen, die noch auf ihre Bewertung warten. Ein Treffer wartet, wenn er sonst in die Mail käme (Stand Neu, noch ausgeschrieben, nicht selbst aufgenommen), keine Bewertung hat und Treffer ohne Bewertung für das Konto nicht gelten. Aus diesen Treffern entsteht die Mail; nachdem der Mailserver sie angenommen hat, bekommen alle diese Treffer `tagesmail_geprueft_am`: die der Mail, auch die unter „und X weitere“, und alle, die an Mindest-Score, Stand, „nicht mehr ausgeschrieben“ oder als selbst aufgenommene Stelle scheitern. Gibt es nichts zu melden, werden sie ohne Mail vermerkt. Der Versand wird wie jede Message dreimal wiederholt; scheitert er auch dann, bleibt alles unvermerkt, die Message landet im Failure-Transport, und ein Fehler bei einem Konto hält die anderen nicht auf. Die Meldung des Mailservers kommt ohne E-Mail-Adressen ins Log; Adressen und Inhalte der Mail stehen nicht im Log.
 
 **Inhalt und Form** (umgesetzt mit #259)
 - Je Treffer: Score (falls vorhanden), Titel, Firma, nächster Ort mit Entfernung und Arbeitsmodell, Gehalt (der Quelle, sonst „aus Text“ wie in der Trefferliste), Link zur Detailansicht. Keine Begründung, kein Pro und Contra. Alle Links beginnen mit `DEFAULT_URI`.
@@ -317,10 +318,10 @@ Vom PO am 25.12.2026 entschieden (Planung von M6, #259 bis #269; ersetzt die Fas
 - **Funkstille** (§ 4.11) steht einmal in der Mail, wenn sie beginnt, auch ohne neue Treffer; nach „Nachfassen“ und erneuter Funkstille wieder. Was beim Einschalten schon besteht, steht einmal in der ersten Mail *(noch nicht umgesetzt, #264)*.
 - **KI-Bewertung fällt aus:** Nach einem Tag ohne Bewertung kommt einmal ein Hinweis mit dem Grund per Mail; die Treffer warten weiter *(noch nicht umgesetzt)*.
 
-**Einstellungen, Probemail und Statusseite** *(noch nicht umgesetzt)*
-- Die Einstellungen zeigen, wann zuletzt geprüft wurde und wann die letzte Mail rausging; so wirkt ein zu hoher Mindest-Score nicht wie ein Fehler.
-- **Probemail:** Knopf in den Einstellungen, Treffer der letzten 24 Stunden an die eigene Adresse, höchstens 3 pro Stunde, nichts gilt als geprüft (#267). Bis dahin verschickt ein Admin die Vorschau mit `app:tagesmail:vorschau --email=… [--seit=JJJJ-MM-TT]` (#259): an die Adresse dieses Kontos, Standard die Treffer der letzten 24 Stunden, mit `--seit` ab 00:00 des Tages; sie geht sofort über `MAILER_DSN`, ändert nichts in der Datenbank, und gibt es nichts Neues, sagt der Befehl das und schickt nichts. Der Mindest-Score ist dabei der Standard 70.
-- Die Statusseite zeigt nur Zahlen: Konten mit Tagesmail, heute verschickt, heute gescheitert.
+**Einstellungen, Probemail und Statusseite**
+- Die Einstellungen zeigen den Schalter ein/aus, die (noch festen) Werte Uhrzeit 7 Uhr, Tage alle und Mindest-Score 70, und wann zuletzt geprüft wurde und wann die letzte Mail rausging; so wirkt ein zu hoher Mindest-Score nicht wie ein Fehler (umgesetzt, #260).
+- **Probemail:** Knopf in den Einstellungen, Treffer der letzten 24 Stunden an die eigene Adresse, höchstens 3 pro Stunde, nichts gilt als geprüft *(noch nicht umgesetzt, #267)*. Bis dahin verschickt ein Admin die Vorschau mit `app:tagesmail:vorschau --email=… [--seit=JJJJ-MM-TT]` (#259): an die Adresse dieses Kontos, Standard die Treffer der letzten 24 Stunden, mit `--seit` ab 00:00 des Tages; sie geht sofort über `MAILER_DSN`, ändert nichts in der Datenbank, und gibt es nichts Neues, sagt der Befehl das und schickt nichts. Der Mindest-Score ist dabei der Standard 70.
+- Die Statusseite zeigt nur Zahlen: Konten mit Tagesmail, heute verschickt, heute gescheitert *(noch nicht umgesetzt, #269)*.
 
 ### 4.9 Backups
 
@@ -406,16 +407,26 @@ Seit dem 15.12.2026 gehört zum Jobfinder, Bewerbungen zu verwalten und die Unte
 ```
 Jobsuchender     (id, email, passwort, ist_admin, wohnort_label, wohnort_lat, wohnort_lon,
                   api_key_verschluesselt, api_key_hinterlegt_am, api_key_ungueltig_seit, tageslimit,
-                  tagesmail_aktiv, tagesmail_uhrzeit, tagesmail_min_score,
-                  funkstille_tage, letzte_tagesmail_am, registriert_am,
+                  tagesmail_eingeschaltet_am, tagesmail_eingeplant_am,
+                  tagesmail_zuletzt_geprueft_am, letzte_tagesmail_am,
+                  tagesmail_uhrzeit, tagesmail_min_score,
+                  funkstille_tage, registriert_am,
                   bestaetigt_am, loeschung_beantragt_am, zuletzt_aktiv, zugelassen_am,
                   zulassung_erinnert_am, tageslimit_anschreiben, alert_adresse)
-                                              -- tagesmail_* (M6, § 4.8, PO 25.12.2026): Die Tagesmail
-                                              -- kommt an gewählten Wochentagen statt täglich; ein
-                                              -- Feld für die Wochentage (Standard alle, mindestens
-                                              -- einer) kommt mit #261 dazu, das auch Form und Namen
-                                              -- der Felder für Stunde und Mindest-Score festlegt;
-                                              -- noch nicht umgesetzt (#260, #261);
+                                              -- tagesmail_* (M6, § 4.8, PO 25.12.2026; #260):
+                                              -- tagesmail_eingeschaltet_am null = aus (Standard, auch
+                                              -- für Konten von vor #260), sonst seit wann an; geprüft
+                                              -- werden nur Treffer ab dann; tagesmail_eingeplant_am:
+                                              -- letzter Durchlauf (höchstens einer pro Tag, auch bei
+                                              -- gescheitertem Versand); tagesmail_zuletzt_geprueft_am:
+                                              -- letzter abgeschlossener Durchlauf, mit oder ohne Mail;
+                                              -- letzte_tagesmail_am: wann der Mailserver die letzte
+                                              -- angenommen hat. Die Tagesmail kommt an gewählten
+                                              -- Wochentagen statt täglich; ein Feld für die Wochentage
+                                              -- (Standard alle, mindestens einer) kommt mit #261 dazu,
+                                              -- das auch Form und Namen der Felder für Stunde und
+                                              -- Mindest-Score festlegt (bis dahin fest 7 Uhr, alle
+                                              -- Tage, 70; noch nicht umgesetzt, #261);
                                               -- alert_adresse (ab M6, § 4.3, #250; Glossar
                                               -- „Alert-Adresse“, PO 23.12.2026): eigene Adresse
                                               -- für weitergeleitete Job-Alerts, eindeutig, mit
@@ -569,7 +580,7 @@ Sichtung         (id, jobsuchender_id, stelle_id, ist_treffer, manuell_aufgenomm
                                               -- = IDs, filtergruende = pro gescheitertem Suchprofil
                                               -- ID, Name und Gründe; treffer_seit = seit wann (zuletzt)
                                               -- Treffer, null ohne Treffer;
-                                              -- tagesmail_geprueft_am (geplant, #260; ersetzt
+                                              -- tagesmail_geprueft_am (#260; ersetzt
                                               -- gemeldet_am, § 4.8): wann der Treffer für die
                                               -- Tagesmail geprüft wurde, null = noch nicht;
                                               -- stelle_getrennt_am (#233, § 4.4 Punkt 3): wann zuletzt
@@ -819,7 +830,7 @@ Vom PO am 25.12.2026 entschieden (Planung der Tagesmail, #259 bis #269; § 4.8, 
 - **Funkstille:** einmal, wenn sie beginnt, auch ohne neue Treffer; nach „Nachfassen“ und erneuter Funkstille wieder; was beim Einschalten besteht, einmal in der ersten Mail
 - **Ungenutzte Konten:** nach 60 Tagen ohne Nutzung eine letzte Mail, danach ist die Tagesmail aus
 - **Abbestellen** per Link ohne Anmeldung; **Probemail** per Knopf in den Einstellungen (höchstens 3 pro Stunde, nichts gilt als geprüft); **Schalter je Suchprofil** „in die Tagesmail“; **Statusseite** nur mit Zahlen
-- **Umgesetzt** ist mit #259 nur die Auswahl und die Mail selbst, als Vorschau per `app:tagesmail:vorschau`; der Rest folgt mit #260 bis #269 (§ 4.8)
+- **Umgesetzt** sind mit #259 die Auswahl und die Mail selbst (auch als Vorschau per `app:tagesmail:vorschau`), mit #260 Einschalten und der tägliche Versand um 7 Uhr; der Rest folgt mit #261 bis #269 (§ 4.8)
 
 Vom PO am 22.12.2026 entschieden (#236; § 2, § 4.3, § 6, `docs/quellen.md`):
 

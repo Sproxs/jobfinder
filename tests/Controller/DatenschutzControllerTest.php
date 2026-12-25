@@ -435,6 +435,7 @@ final class DatenschutzControllerTest extends WebTestCase
             'Zulassung (zugelassen, abgelehnt)', // konto_zugelassen, konto_abgelehnt
             'Hinweise auf wartende Konten', // konto_wartet
             'Erinnerungen an deren Löschtermin', // konten_verfallen_bald
+            'wenn du sie eingeschaltet hast, die Tagesmail mit deinen neuen Treffern', // tagesmail (#260)
             'Mailserver von netcup',
             'nicht in einem Ordner „Gesendet“',
         ] as $angabe) {
@@ -443,6 +444,30 @@ final class DatenschutzControllerTest extends WebTestCase
         $text = $this->seitentext();
         self::assertStringNotContainsString('Gmail', $text);
         self::assertStringNotContainsString('Kopien der verschickten Mails im', $text);
+    }
+
+    /**
+     * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand).
+     */
+    public function testNenntDieTagesmail(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $tagesmail = $crawler->filter('#tagesmail')->text();
+        foreach ([
+            'Freiwillig',
+            'in den Einstellungen selbst ein und aus, Standard ist aus',
+            'Score, Titel, Firma, nächster Ort mit Entfernung oder Arbeitsmodell, Gehalt und einen Link in die App',
+            'ohne die Begründung der Bewertung',
+            'Gibt es nichts Neues, kommt keine Mail',
+            'wann er für die Tagesmail geprüft wurde',
+            'In den Backups bleiben sie, bis diese rotiert sind',
+        ] as $angabe) {
+            self::assertStringContainsString($angabe, $tagesmail);
+        }
+        self::assertStringContainsString('die Tagesmail mit deinen neuen Treffern', $crawler->filter('#mail')->text());
+        self::assertStringContainsString('Mailserver von netcup, der dafür deine E-Mail-Adresse und den Inhalt der Mail erhält', $crawler->filter('#mail')->text());
     }
 
     /**

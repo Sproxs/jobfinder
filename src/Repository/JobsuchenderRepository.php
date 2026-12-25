@@ -69,6 +69,27 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
+     * Konten mit eingeschalteter Tagesmail, die eine bekommen dürfen (Konzept § 4.8, #260): bestätigt, zugelassen und
+     * außerhalb der Löschfrist, nach ID. Wer davon heute fällig ist, entscheidet Tagesmailtermin.
+     *
+     * @return list<Jobsuchender>
+     */
+    public function mitTagesmail(): array
+    {
+        /** @var list<Jobsuchender> $konten */
+        $konten = $this->createQueryBuilder('j')
+            ->where('j.tagesmailEingeschaltetAm IS NOT NULL')
+            ->andWhere('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
+            ->andWhere('j.loeschungBeantragtAm IS NULL')
+            ->orderBy('j.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $konten;
+    }
+
+    /**
      * Wartende Konten außerhalb der Löschfrist (bestätigt, nicht zugelassen; #198), die am längsten wartenden zuerst.
      *
      * @return list<Jobsuchender>

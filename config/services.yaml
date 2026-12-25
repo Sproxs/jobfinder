@@ -65,6 +65,10 @@ when@test:
         App\Service\Llm\ApiKeyVerschluesselung:
             autowire: true
             public: true
+        # Austauschbar in tests/Service/Tagesmail/TagesmailversandTest.php (Mailserver lehnt einzelne Adressen ab)
+        App\Service\Tagesmail\Tagesmail:
+            autowire: true
+            public: true
         # Austauschbar in tests/Controller/MappeControllerTest.php (qpdf fehlt, Zeitüberschreitung, scheitert)
         App\Service\Mappe\Qpdf:
             autowire: true

@@ -14,7 +14,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * Ein angemeldeter Nutzer des Jobfinders, mit eigenem API-Key und Tageslimit für die Bewertung (ADR 0006).
- * Weitere Felder aus dem Datenmodell (Tagesmail, Funkstille) kommen mit den Tickets, die sie brauchen.
+ * Weitere Felder aus dem Datenmodell (Uhrzeit und Mindest-Score der Tagesmail) kommen mit den Tickets, die sie brauchen.
  */
 #[ORM\Entity(repositoryClass: JobsuchenderRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_jobsuchender_email', columns: ['email'])]
@@ -129,6 +129,28 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
      */
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $zuletztAktiv = null;
+
+    /**
+     * Seit wann die Tagesmail eingeschaltet ist (Konzept § 4.8, #260); null = aus, auch für Konten von vor #260. Die
+     * Tagesmail prüft nur Treffer ab diesem Zeitpunkt, nach einer Pause also ab dem letzten Einschalten.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $tagesmailEingeschaltetAm = null;
+
+    /**
+     * Wann der Scheduler zuletzt einen Durchlauf der Tagesmail für dieses Konto eingeplant hat (#260); null = nie.
+     * Höchstens ein Durchlauf pro Tag, auch wenn der Versand scheitert.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $tagesmailEingeplantAm = null;
+
+    /** Wann die Tagesmail zuletzt geprüft hat, ob es etwas zu melden gibt, mit oder ohne Mail (#260); null = nie */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $tagesmailZuletztGeprueftAm = null;
+
+    /** Wann der Mailserver die letzte Tagesmail angenommen hat (#260); null = noch keine */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $letzteTagesmailAm = null;
 
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
@@ -416,6 +438,62 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
             throw new \InvalidArgumentException('Die Tage bis zur Funkstille sind eine ganze Zahl ab 1.');
         }
         $this->funkstilleTage = $tage;
+    }
+
+    public function getTagesmailEingeschaltetAm(): ?\DateTimeImmutable
+    {
+        return $this->tagesmailEingeschaltetAm;
+    }
+
+    public function istTagesmailEingeschaltet(): bool
+    {
+        return null !== $this->tagesmailEingeschaltetAm;
+    }
+
+    /**
+     * Schaltet die Tagesmail ein. Ist sie schon an, bleibt der frühere Zeitpunkt stehen.
+     */
+    public function tagesmailEinschalten(\DateTimeImmutable $am): void
+    {
+        $this->tagesmailEingeschaltetAm ??= $am;
+    }
+
+    public function tagesmailAusschalten(): void
+    {
+        $this->tagesmailEingeschaltetAm = null;
+    }
+
+    public function getTagesmailEingeplantAm(): ?\DateTimeImmutable
+    {
+        return $this->tagesmailEingeplantAm;
+    }
+
+    public function tagesmailEinplanen(\DateTimeImmutable $am): void
+    {
+        $this->tagesmailEingeplantAm = $am;
+    }
+
+    public function getTagesmailZuletztGeprueftAm(): ?\DateTimeImmutable
+    {
+        return $this->tagesmailZuletztGeprueftAm;
+    }
+
+    public function getLetzteTagesmailAm(): ?\DateTimeImmutable
+    {
+        return $this->letzteTagesmailAm;
+    }
+
+    /**
+     * Vermerkt einen abgeschlossenen Durchlauf der Tagesmail.
+     *
+     * @param bool $mitMail ob eine Mail verschickt (vom Mailserver angenommen) wurde
+     */
+    public function tagesmailGeprueft(\DateTimeImmutable $am, bool $mitMail): void
+    {
+        $this->tagesmailZuletztGeprueftAm = $am;
+        if ($mitMail) {
+            $this->letzteTagesmailAm = $am;
+        }
     }
 
     public function getZuletztAktiv(): ?\DateTimeImmutable

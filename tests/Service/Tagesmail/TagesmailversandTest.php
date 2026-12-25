@@ -1,0 +1,502 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Tagesmail;
+
+use App\Entity\Anzeige;
+use App\Entity\Bewerbungsstand;
+use App\Entity\Bewertung;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Message\TagesmailSenden;
+use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Konto\Mailversand;
+use App\Service\Llm\Llm;
+use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Tagesmail\Tagesmail;
+use App\Service\Tagesmail\TagesmailNichtVerschickt;
+use App\Service\Tagesmail\Tagesmailversand;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
+use App\Tests\MailTransportAttrappe;
+use App\Tests\MailversandAttrappe;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\EventDispatcher\EventDispatcherInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
+use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
+use Symfony\Component\Mime\Email;
+
+/**
+ * Regelmäßiger Versand der Tagesmail (Konzept § 4.8, #260): fällige Konten einplanen, je Konto ein Durchlauf, jeder
+ * Treffer wird einmal geprüft, vermerkt wird erst nach angenommenem Versand.
+ */
+final class TagesmailversandTest extends KernelTestCase
+{
+    use LlmBauen;
+    use JobsuchendeAnlegen;
+    use TestzustandZuruecksetzen;
+    use ClockSensitiveTrait;
+
+    private const string JETZT = '2026-12-25 07:00:00';
+    private const string EINGESCHALTET = '2026-12-24 10:00:00';
+    private const string KEY_AM = '2026-12-01 00:00:00';
+
+    protected function setUp(): void
+    {
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        self::getContainer()->set(Llm::class, $this->llmBauen(new LlmAnbieterAttrappe(daten: [])));
+    }
+
+    public function testVermerktDieTrefferDerMailAuchDieWeiterenUndDieGescheitertenAberNichtDieWartenden(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $inDerMail = [];
+        for ($i = 1; $i <= 16; ++$i) {
+            $inDerMail[] = $this->bewerten($this->treffer($anna, 'Treffer '.$i, '2026-12-24 12:00:00'), 80);
+        }
+        $gescheitert = [
+            $this->bewerten($this->treffer($anna, 'Score 50', '2026-12-24 12:00:00'), 50),
+            $this->bewerten($this->treffer($anna, 'Interessant', '2026-12-24 12:00:00', Bewerbungsstand::Interessant), 95),
+            $this->treffer($anna, 'Verworfen ohne Bewertung', '2026-12-24 12:00:00', Bewerbungsstand::Verworfen),
+            $this->bewerten($this->treffer($anna, 'Nicht mehr ausgeschrieben', '2026-12-24 12:00:00', anzeigeVerschwunden: true), 95),
+            $this->treffer($anna, 'Nicht mehr ausgeschrieben ohne Bewertung', '2026-12-24 12:00:00', anzeigeVerschwunden: true),
+            $this->bewerten($this->treffer($anna, 'Manuell aufgenommen', '2026-12-24 12:00:00', manuellAufgenommen: true), 95),
+        ];
+        $wartet = $this->treffer($anna, 'Wartet auf Bewertung', '2026-12-24 12:00:00');
+        $vorDemEinschalten = $this->bewerten($this->treffer($anna, 'Vor dem Einschalten', '2026-12-24 09:59:59'), 95);
+        $keinTreffer = $this->bewerten($this->treffer($anna, 'Kein Treffer', '2026-12-24 12:00:00', treffer: false), 95);
+        $bernds = $this->bewerten($this->treffer($this->konto('bernd@example.org'), 'Bernds Treffer', '2026-12-24 12:00:00'), 95);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertEmailCount(1);
+        $mail = $this->letzteMail();
+        self::assertSame('anna@example.org', $mail->getTo()[0]->getAddress());
+        self::assertSame('Jobfinder: 16 neue Treffer', $mail->getSubject());
+        self::assertStringContainsString('und 1 weiterer', (string) $mail->getTextBody());
+
+        foreach ([...$inDerMail, ...$gescheitert] as $sichtung) {
+            self::assertSame(self::JETZT, $this->geprueftAm($sichtung), $sichtung->getStelle()->getTitel());
+        }
+        foreach ([$wartet, $vorDemEinschalten, $keinTreffer, $bernds] as $sichtung) {
+            self::assertNull($this->geprueftAm($sichtung), $sichtung->getStelle()->getTitel());
+        }
+
+        $anna = $this->neuGeladen($anna);
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $anna->getTagesmailZuletztGeprueftAm());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $anna->getLetzteTagesmailAm());
+    }
+
+    public function testEinGepruefterTrefferKommtNieWiederAuchNachNeuerBewertungOderWennErWiederTrefferWird(): void
+    {
+        // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
+        $mailserver = new MailTransportAttrappe($this->dispatcher());
+        self::getContainer()->set(Tagesmail::class, new Tagesmail($mailserver, 'jobfinder@example.org'));
+        $anna = $this->konto('anna@example.org');
+        $gemeldet = $this->bewerten($this->treffer($anna, 'Gemeldet', '2026-12-24 12:00:00'), 80);
+        $zuNiedrig = $this->bewerten($this->treffer($anna, 'Zu niedrig', '2026-12-24 12:00:00'), 60);
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(1, $mailserver->angenommen);
+        self::assertSame(['Gemeldet'], $this->titelInDerMail($mailserver->angenommen[0]));
+
+        // Am nächsten Tag: beide neu bewertet, der gemeldete fällt zurück und wird wieder Treffer
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        $this->bewerten($gemeldet, 99, '2026-12-25 20:00:00');
+        $this->bewerten($zuNiedrig, 90, '2026-12-25 20:00:00');
+        $gemeldet->ergebnisUebernehmen(new Sichtungsergebnis([], []), new \DateTimeImmutable('2026-12-25 21:00:00'));
+        $this->em()->flush();
+        self::assertFalse($gemeldet->istTreffer());
+        $gemeldet->ergebnisUebernehmen(new Sichtungsergebnis([1], []), new \DateTimeImmutable('2026-12-25 22:00:00'));
+        $this->em()->flush();
+        self::assertTrue($gemeldet->istTreffer());
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertCount(1, $mailserver->angenommen, 'keine zweite Mail');
+        self::assertSame(self::JETZT, $this->geprueftAm($gemeldet), 'bleibt beim ersten Vermerk');
+        self::assertSame(self::JETZT, $this->geprueftAm($zuNiedrig));
+    }
+
+    public function testEinWartenderTrefferKommtNachSeinerBewertungInDieNaechsteMail(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $wartet = $this->treffer($anna, 'Wartet', '2026-12-24 12:00:00');
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertEmailCount(0);
+        self::assertNull($this->geprueftAm($wartet));
+
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        $this->bewerten($wartet, 75, '2026-12-25 12:00:00');
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertEmailCount(1);
+        self::assertSame(['Wartet'], $this->titelInDerMail($this->letzteMail()));
+        self::assertSame('2026-12-26 07:00:00', $this->geprueftAm($wartet));
+    }
+
+    public function testOhneNeuesGehtKeineMailRausDerDurchlaufZaehltTrotzdem(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $zuNiedrig = $this->bewerten($this->treffer($anna, 'Zu niedrig', '2026-12-24 12:00:00'), 69);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertEmailCount(0);
+        self::assertSame(self::JETZT, $this->geprueftAm($zuNiedrig));
+        $anna = $this->neuGeladen($anna);
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $anna->getTagesmailZuletztGeprueftAm());
+        self::assertNull($anna->getLetzteTagesmailAm());
+    }
+
+    public function testOhneKiKommenTrefferOhneBewertungUndGeltenDanachAlsGeprueft(): void
+    {
+        $anna = $this->konto('anna@example.org', mitKey: false);
+        $ohneBewertung = $this->treffer($anna, 'Ohne Bewertung', '2026-12-24 12:00:00');
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertSame(['Ohne Bewertung'], $this->titelInDerMail($this->letzteMail()));
+        self::assertSame(self::JETZT, $this->geprueftAm($ohneBewertung));
+    }
+
+    /**
+     * Nach einer Pause zählen nur Treffer ab dem erneuten Einschalten; die aus der Pause werden nie geprüft.
+     */
+    public function testNurTrefferAbDemLetztenEinschalten(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $anna->tagesmailAusschalten();
+        $anna->tagesmailEinschalten(new \DateTimeImmutable('2026-12-24 18:00:00'));
+        $this->em()->flush();
+        $inDerPause = $this->bewerten($this->treffer($anna, 'In der Pause', '2026-12-24 17:59:59'), 90);
+        $danach = $this->bewerten($this->treffer($anna, 'Danach', '2026-12-24 18:00:00'), 90);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertSame(['Danach'], $this->titelInDerMail($this->letzteMail()));
+        self::assertNull($this->geprueftAm($inDerPause));
+        self::assertSame(self::JETZT, $this->geprueftAm($danach));
+    }
+
+    public function testKeineMailAnUnbestaetigteWartendeUndKontenInDerLoeschfrist(): void
+    {
+        $wartend = $this->konto('wartend@example.org', zugelassen: false);
+        $loeschfrist = $this->konto('loeschfrist@example.org');
+        $loeschfrist->loeschungBeantragen(new \DateTimeImmutable('2026-12-24 20:00:00'));
+        $unbestaetigt = new Jobsuchender('unbestaetigt@example.org', new \DateTimeImmutable('2026-12-20 10:00:00'));
+        $unbestaetigt->tagesmailEinschalten(new \DateTimeImmutable(self::EINGESCHALTET));
+        $this->em()->persist($unbestaetigt);
+        $this->em()->flush();
+
+        $treffer = [];
+        foreach ([$wartend, $loeschfrist, $unbestaetigt] as $konto) {
+            $treffer[] = $this->bewerten($this->treffer($konto, 'Treffer von '.$konto->getEmail(), '2026-12-24 12:00:00'), 90);
+        }
+
+        self::assertSame(0, $this->versand()->faelligeEinplanen());
+        foreach ([$wartend, $loeschfrist, $unbestaetigt] as $konto) {
+            $this->versand()->durchlaufen((int) $konto->getId());
+            self::assertNull($this->neuGeladen($konto)->getTagesmailEingeplantAm());
+            self::assertNull($this->neuGeladen($konto)->getTagesmailZuletztGeprueftAm());
+        }
+
+        self::assertEmailCount(0);
+        foreach ($treffer as $sichtung) {
+            self::assertNull($this->geprueftAm($sichtung));
+        }
+    }
+
+    public function testOhneEingerichtetenMailversandWirdNichtsEingeplantUndNichtsVermerkt(): void
+    {
+        self::getContainer()->set(Mailversand::class, new MailversandAttrappe(false));
+        $anna = $this->konto('anna@example.org');
+        $sichtung = $this->bewerten($this->treffer($anna, 'Treffer', '2026-12-24 12:00:00'), 90);
+
+        self::assertSame(0, $this->versand()->faelligeEinplanen());
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertEmailCount(0);
+        self::assertNull($this->geprueftAm($sichtung));
+        $anna = $this->neuGeladen($anna);
+        self::assertNull($anna->getTagesmailEingeplantAm());
+        self::assertNull($anna->getTagesmailZuletztGeprueftAm());
+    }
+
+    public function testIstDieTagesmailBeimDurchlaufAusGeschiehtNichts(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $sichtung = $this->bewerten($this->treffer($anna, 'Treffer', '2026-12-24 12:00:00'), 90);
+        $anna->tagesmailAusschalten();
+        $this->em()->flush();
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+        $this->versand()->durchlaufen(999999);
+
+        self::assertEmailCount(0);
+        self::assertNull($this->geprueftAm($sichtung));
+    }
+
+    public function testPlantJedesFaelligeKontoEinmalEinMitEinerMessageDieNurDieIdTraegt(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-25 08:00:00'));
+        $anna = $this->konto('anna@example.org');
+        $bernd = $this->konto('bernd@example.org');
+        $bernd->tagesmailEinplanen(new \DateTimeImmutable('2026-12-24 07:00:00'));
+        $nachDemTermin = $this->konto('nach-dem-termin@example.org', eingeschaltet: '2026-12-25 07:30:00');
+        $heuteSchon = $this->konto('heute-schon@example.org');
+        $heuteSchon->tagesmailEinplanen(new \DateTimeImmutable('2026-12-25 07:00:00'));
+        $aus = $this->konto('aus@example.org');
+        $aus->tagesmailAusschalten();
+        $this->em()->flush();
+
+        self::assertSame(2, $this->versand()->faelligeEinplanen());
+
+        self::assertSame([(int) $anna->getId(), (int) $bernd->getId()], array_map(static fn (TagesmailSenden $m): int => $m->jobsuchenderId, $this->eingeplant()));
+        $tabelle = (string) json_encode($this->em()->getConnection()->fetchAllAssociative('SELECT * FROM messenger_messages'));
+        self::assertStringNotContainsString('@example.org', $tabelle);
+        foreach ([$anna, $bernd] as $konto) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-25 08:00:00'), $this->neuGeladen($konto)->getTagesmailEingeplantAm());
+        }
+        self::assertNull($this->neuGeladen($nachDemTermin)->getTagesmailEingeplantAm());
+        self::assertNull($this->neuGeladen($aus)->getTagesmailEingeplantAm());
+
+        // Eine Stunde später: heute schon bearbeitet
+        self::mockTime(new \DateTimeImmutable('2026-12-25 09:00:00'));
+        self::assertSame(0, $this->versand()->faelligeEinplanen());
+        self::assertCount(2, $this->eingeplant());
+
+        // Am nächsten Tag ist auch das Konto dabei, das nach dem Termin eingeschaltet hat
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        self::assertSame(4, $this->versand()->faelligeEinplanen());
+    }
+
+    public function testVorDerUhrzeitWirdNichtsEingeplant(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-25 06:59:59'));
+        $this->konto('anna@example.org');
+
+        self::assertSame(0, $this->versand()->faelligeEinplanen());
+        self::assertSame([], $this->eingeplant());
+    }
+
+    /**
+     * Mit dem echten Worker: Annas Mail lehnt der Mailserver ab, auch nach den drei Wiederholungen; Bernds geht durch.
+     * Annas Treffer bleiben ungeprüft und stehen in der nächsten Mail. Ihre Adresse und Inhalte stehen nicht im Log.
+     */
+    public function testScheitertDerVersandAuchNachDenWiederholungenBleibtAllesUnvermerktUndDieAnderenBekommenIhreMail(): void
+    {
+        $kernel = self::bootKernel();
+        $mailserver = new MailTransportAttrappe($this->dispatcher(), ['anna@example.org']);
+        self::getContainer()->set(Tagesmail::class, new Tagesmail($mailserver, 'jobfinder@example.org'));
+        $anna = $this->konto('anna@example.org');
+        $bernd = $this->konto('bernd@example.org');
+        $annas = $this->bewerten($this->treffer($anna, 'Geheimer Titel bei Annas Firma', '2026-12-24 12:00:00'), 90);
+        $bernds = $this->bewerten($this->treffer($bernd, 'Bernds Treffer', '2026-12-24 12:00:00'), 90);
+        $log = $this->logDatei();
+        $logVorher = is_file($log) ? (int) filesize($log) : 0;
+
+        self::assertSame(2, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 5);
+
+        self::assertSame(4, $mailserver->abgelehnt, 'ein Versuch und drei Wiederholungen');
+        self::assertCount(1, $mailserver->angenommen);
+        self::assertSame('bernd@example.org', $mailserver->angenommen[0]->getTo()[0]->getAddress());
+        self::assertSame(self::JETZT, $this->geprueftAm($bernds));
+        self::assertNull($this->geprueftAm($annas));
+        $annaNeu = $this->neuGeladen($anna);
+        self::assertNull($annaNeu->getTagesmailZuletztGeprueftAm());
+        self::assertNull($annaNeu->getLetzteTagesmailAm());
+        self::assertNotNull($annaNeu->getTagesmailEingeplantAm(), 'der Tag gilt als bearbeitet');
+
+        $failed = self::getContainer()->get('messenger.transport.failed');
+        self::assertInstanceOf(ListableReceiverInterface::class, $failed);
+        $gescheitert = [...$failed->all()];
+        self::assertCount(1, $gescheitert);
+        $message = $gescheitert[0]->getMessage();
+        self::assertInstanceOf(TagesmailSenden::class, $message);
+        self::assertSame((int) $anna->getId(), $message->jobsuchenderId);
+        $tabelle = (string) json_encode($this->em()->getConnection()->fetchAllAssociative('SELECT * FROM messenger_messages'));
+        self::assertStringNotContainsString('anna@example.org', $tabelle);
+        self::assertStringNotContainsString('Geheimer Titel', $tabelle);
+
+        clearstatcache();
+        // Ab dem Worker: Davor stehen im Puffer von fingers_crossed die SQL-Befehle, mit denen der Test die Konten anlegt
+        // (Doctrine protokolliert SQL samt Parametern nur mit APP_DEBUG, also nicht in Produktion).
+        $neuImLog = (string) file_get_contents($log, offset: $logVorher);
+        $ab = strpos($neuImLog, 'Received message App\\Message\\TagesmailSenden');
+        self::assertNotFalse($ab);
+        $neuImLog = substr($neuImLog, $ab);
+        self::assertStringContainsString(\sprintf('Die Tagesmail für Konto %d wurde nicht verschickt', $anna->getId()), $neuImLog);
+        self::assertStringContainsString('[Adresse]', $neuImLog);
+        self::assertStringNotContainsString('anna@example.org', $neuImLog);
+        self::assertStringNotContainsString('bernd@example.org', $neuImLog);
+        self::assertStringNotContainsString('Geheimer Titel', $neuImLog);
+        self::assertStringNotContainsString('Bernds Treffer', $neuImLog);
+
+        // Am nächsten Tag nimmt der Mailserver an: Annas Treffer stehen in der Mail
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        $mailserver->ablehnen = [];
+        self::assertSame(2, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 2);
+
+        self::assertCount(2, $mailserver->angenommen, 'Bernd hat nichts Neues');
+        self::assertSame('anna@example.org', $mailserver->angenommen[1]->getTo()[0]->getAddress());
+        self::assertSame(['Geheimer Titel bei Annas Firma'], $this->titelInDerMail($mailserver->angenommen[1]));
+        self::assertSame('2026-12-26 07:00:00', $this->geprueftAm($annas));
+    }
+
+    public function testDieMeldungDesMailserversVerliertIhreAdressen(): void
+    {
+        $fehler = new TagesmailNichtVerschickt(7, new \RuntimeException('550 5.1.1 <anna.m-b+x@sub.example.org>: rejected; an "bernd@example.org"'));
+
+        self::assertSame('Die Tagesmail für Konto 7 wurde nicht verschickt (RuntimeException): 550 5.1.1 <[Adresse]>: rejected; an "[Adresse]"', $fehler->getMessage());
+        self::assertNull($fehler->getPrevious());
+    }
+
+    private function konto(string $email, bool $mitKey = true, bool $zugelassen = true, ?string $eingeschaltet = self::EINGESCHALTET): Jobsuchender
+    {
+        $konto = $this->jobsuchendenAnlegen($email, zugelassen: $zugelassen);
+        if ($mitKey) {
+            $this->apiKeyHinterlegen($konto, am: self::KEY_AM);
+        }
+        if (null !== $eingeschaltet) {
+            $konto->tagesmailEinschalten(new \DateTimeImmutable($eingeschaltet));
+            $this->em()->flush();
+        }
+
+        return $konto;
+    }
+
+    private function treffer(
+        Jobsuchender $jobsuchender,
+        string $titel,
+        string $trefferSeit,
+        Bewerbungsstand $stand = Bewerbungsstand::Neu,
+        bool $treffer = true,
+        bool $manuellAufgenommen = false,
+        bool $anzeigeVerschwunden = false,
+    ): Sichtung {
+        $am = new \DateTimeImmutable($trefferSeit);
+        $stelle = new Stelle('Muster GmbH', $titel, $am);
+        $anzeige = new Anzeige($stelle, 'ba', 'ref-'.bin2hex(random_bytes(6)), $am);
+        if ($anzeigeVerschwunden) {
+            $anzeige->alsVerschwundenMarkieren($am);
+            $stelle->alsNichtMehrAusgeschriebenMarkieren($am);
+        }
+        $sichtung = new Sichtung($jobsuchender, $stelle, $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis($treffer ? [1] : [], []), $am);
+        if ($manuellAufgenommen) {
+            $sichtung->manuellAufnehmen($am);
+        }
+        if (Bewerbungsstand::Neu !== $stand) {
+            $sichtung->standWechseln($stand, $am);
+        }
+        $this->em()->persist($stelle);
+        $this->em()->persist($anzeige);
+        $this->em()->persist($sichtung);
+        $this->em()->flush();
+
+        return $sichtung;
+    }
+
+    private function bewerten(Sichtung $sichtung, int $score, string $am = '2026-12-24 20:00:00'): Sichtung
+    {
+        $antwort = Bewertungsantwort::pruefen(['score' => $score, 'begruendung' => 'Passt.', 'pro' => ['Symfony'], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => []]);
+        $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable($am)));
+        $this->em()->flush();
+
+        return $sichtung;
+    }
+
+    private function geprueftAm(Sichtung $sichtung): ?string
+    {
+        $wert = $this->em()->getConnection()->fetchOne('SELECT tagesmail_geprueft_am FROM sichtung WHERE id = ?', [$sichtung->getId()]);
+        \assert(null === $wert || \is_string($wert));
+
+        return $wert;
+    }
+
+    private function neuGeladen(Jobsuchender $jobsuchender): Jobsuchender
+    {
+        $this->em()->clear();
+        $neu = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($neu);
+
+        return $neu;
+    }
+
+    /**
+     * @return list<TagesmailSenden>
+     */
+    private function eingeplant(): array
+    {
+        $async = self::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(ListableReceiverInterface::class, $async);
+        self::assertInstanceOf(MessageCountAwareInterface::class, $async);
+        $messages = [];
+        foreach ($async->all() as $envelope) {
+            $message = $envelope->getMessage();
+            if ($message instanceof TagesmailSenden) {
+                $messages[] = $message;
+            }
+        }
+        usort($messages, static fn (TagesmailSenden $a, TagesmailSenden $b): int => $a->jobsuchenderId <=> $b->jobsuchenderId);
+
+        return $messages;
+    }
+
+    private function letzteMail(): Email
+    {
+        $mails = self::getMailerMessages();
+        $mail = end($mails);
+        self::assertInstanceOf(Email::class, $mail);
+
+        return $mail;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function titelInDerMail(Email $mail): array
+    {
+        // In der Textfassung steht unter dem Titel die Firma, in diesen Tests immer „Muster GmbH“.
+        preg_match_all('/^(?:\[Score \d+\] )?(.+)\R+Muster GmbH$/mu', (string) $mail->getTextBody(), $treffer);
+
+        return $treffer[1];
+    }
+
+    private function worker(KernelInterface $kernel, int $messages): void
+    {
+        $worker = new CommandTester((new Application($kernel))->find('messenger:consume'));
+        $worker->execute(['receivers' => ['async'], '--limit' => $messages, '--time-limit' => 20, '--sleep' => 0.05, '--no-reset' => true]);
+    }
+
+    private function logDatei(): string
+    {
+        return self::getContainer()->getParameter('kernel.logs_dir').'/test.log';
+    }
+
+    private function dispatcher(): EventDispatcherInterface
+    {
+        return self::getContainer()->get(EventDispatcherInterface::class);
+    }
+
+    private function versand(): Tagesmailversand
+    {
+        return self::getContainer()->get(Tagesmailversand::class);
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}

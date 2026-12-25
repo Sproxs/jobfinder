@@ -27,6 +27,15 @@ use Doctrine\Persistence\ManagerRegistry;
 class SichtungRepository extends ServiceEntityRepository
 {
     /**
+     * Was einen Treffer für die Tagesmail in Frage kommen lässt, außer Bewertung und Mindest-Score: Stand Neu, nicht
+     * manuell aufgenommen, die Stelle mit einer aktiven Anzeige einer anderen Quelle als „manuell“ und damit auch für
+     * den Jobsuchenden noch ausgeschrieben. Braucht die Parameter `neu` und `manuell` aus tagesmailBasis().
+     */
+    private const string TAGESMAIL_KAEME_IN_FRAGE = '(si.manuell_aufgenommen = false AND si.bewerbungsstand = :neu'
+        .' AND st.nicht_mehr_ausgeschrieben_seit IS NULL'
+        .' AND EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id AND ta.quelle <> :manuell AND ta.verschwunden_seit IS NULL))';
+
+    /**
      * SQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `st` (Konzept § 4.4
      * Punkt 4, B2): eine aktive Anzeige einer anderen Quelle oder eine eigene aktive manuelle Anzeige. Wie
      * Stellenansicht::istAusgeschrieben().
@@ -173,6 +182,8 @@ class SichtungRepository extends ServiceEntityRepository
      * mit $alleOhneBewertung oder bis einschließlich $ohneBewertungBis. Score absteigend, dann ohne Score, jeweils
      * neueste zuerst (wie die Trefferliste).
      *
+     * @param list<int>|null $nurSichtungen nur unter diesen Sichtungen (#260: die zu prüfenden); null = alle
+     *
      * @return array{list<Sichtung>, int} die ersten $anzahl Treffer samt Stelle, Orten und Anzeigen, und Zahl aller
      */
     public function fuerTagesmail(
@@ -182,40 +193,116 @@ class SichtungRepository extends ServiceEntityRepository
         ?\DateTimeImmutable $ohneBewertungBis,
         bool $alleOhneBewertung,
         int $anzahl,
+        ?array $nurSichtungen = null,
     ): array {
-        // Die Spalten speichern Zeitpunkte ohne Zeitzone in der Zeitzone von PHP.
-        $zeitzone = new \DateTimeZone(date_default_timezone_get());
-        $bedingungen = [
-            'si.jobsuchender_id = :jobsuchender',
-            'si.ist_treffer = true',
-            'si.manuell_aufgenommen = false',
-            'si.bewerbungsstand = :neu',
-            'si.treffer_seit >= :seit',
-            'st.nicht_mehr_ausgeschrieben_seit IS NULL',
-            'EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id AND ta.quelle <> :manuell AND ta.verschwunden_seit IS NULL)',
-        ];
-        $parameter = [
-            'jobsuchender' => $jobsuchender->getId(),
-            'neu' => Bewerbungsstand::Neu->value,
-            'seit' => $seit->setTimezone($zeitzone)->format('Y-m-d H:i:s'),
-            'manuell' => Anzeige::QUELLE_MANUELL,
-            'mindestScore' => $mindestScore,
-        ];
-
-        if ($alleOhneBewertung) {
-            $ohneBewertung = 'true';
-        } elseif (null !== $ohneBewertungBis) {
-            $ohneBewertung = 'si.treffer_seit <= :ohneBewertungBis';
-            $parameter['ohneBewertungBis'] = $ohneBewertungBis->setTimezone($zeitzone)->format('Y-m-d H:i:s');
-        } else {
-            $ohneBewertung = 'false';
+        if ([] === $nurSichtungen) {
+            return [[], 0];
         }
-        $bedingungen[] = '(ab.score >= :mindestScore OR (ab.score IS NULL AND '.$ohneBewertung.'))';
+
+        [$bedingungen, $parameter] = $this->tagesmailBasis($jobsuchender, $seit);
+        $bedingungen[] = self::TAGESMAIL_KAEME_IN_FRAGE;
+        $typen = [];
+        $bedingungen[] = '(ab.score >= :mindestScore OR (ab.score IS NULL AND '.$this->tagesmailOhneBewertung($ohneBewertungBis, $alleOhneBewertung, $parameter).'))';
+        $parameter['mindestScore'] = $mindestScore;
+        if (null !== $nurSichtungen) {
+            $bedingungen[] = 'si.id IN (:nurSichtungen)';
+            $parameter['nurSichtungen'] = $nurSichtungen;
+            $typen['nurSichtungen'] = ArrayParameterType::INTEGER;
+        }
 
         // Score der aktuellen Bewertung wie in trefferliste()
         $aktuelleBewertung = 'LEFT JOIN LATERAL (SELECT b.score FROM bewertung b WHERE b.sichtung_id = si.id ORDER BY b.erstellt_am DESC, b.id DESC LIMIT 1) ab ON true';
 
-        return $this->seiteLaden($bedingungen, $parameter, [], 'ab.score DESC NULLS LAST, si.treffer_seit DESC, si.id DESC', $anzahl, 0, $aktuelleBewertung);
+        return $this->seiteLaden($bedingungen, $parameter, $typen, 'ab.score DESC NULLS LAST, si.treffer_seit DESC, si.id DESC', $anzahl, 0, $aktuelleBewertung);
+    }
+
+    /**
+     * Die Treffer, die ein Durchlauf der Tagesmail als geprüft vermerkt (Konzept § 4.8, #260): Treffer seit $seit (dem
+     * letzten Einschalten), noch nicht geprüft, außer denen, die noch auf ihre Bewertung warten. Ein Treffer wartet,
+     * wenn er sonst in die Mail käme (Stand Neu, noch ausgeschrieben, nicht selbst aufgenommen), keine Bewertung hat
+     * und Treffer ohne Bewertung für ihn nicht gelten ($alleOhneBewertung, $ohneBewertungBis wie in fuerTagesmail()).
+     * Dazu gehören also die Treffer der Mail und alle, die an Mindest-Score, Stand, „nicht mehr ausgeschrieben“ oder
+     * als selbst aufgenommene Stelle scheitern.
+     *
+     * @return list<int> IDs der Sichtungen
+     */
+    public function zuPruefenFuerTagesmail(
+        Jobsuchender $jobsuchender,
+        \DateTimeImmutable $seit,
+        ?\DateTimeImmutable $ohneBewertungBis,
+        bool $alleOhneBewertung,
+    ): array {
+        [$bedingungen, $parameter] = $this->tagesmailBasis($jobsuchender, $seit);
+        $bedingungen[] = 'si.tagesmail_geprueft_am IS NULL';
+        $bedingungen[] = 'NOT ('.self::TAGESMAIL_KAEME_IN_FRAGE
+            .' AND NOT EXISTS (SELECT 1 FROM bewertung wb WHERE wb.sichtung_id = si.id)'
+            .' AND NOT '.$this->tagesmailOhneBewertung($ohneBewertungBis, $alleOhneBewertung, $parameter).')';
+
+        /** @var list<int|string> $ids */
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT si.id FROM sichtung si JOIN stelle st ON st.id = si.stelle_id WHERE '.implode(' AND ', $bedingungen).' ORDER BY si.id',
+            $parameter,
+        );
+
+        return array_map(static fn (int|string $id): int => (int) $id, $ids);
+    }
+
+    /**
+     * Vermerkt die Sichtungen als für die Tagesmail geprüft (#260). Ein schon gesetzter Zeitpunkt bleibt stehen.
+     *
+     * @param list<int> $sichtungen
+     */
+    public function alsFuerTagesmailGeprueftVermerken(array $sichtungen, \DateTimeImmutable $am): void
+    {
+        if ([] === $sichtungen) {
+            return;
+        }
+
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE sichtung SET tagesmail_geprueft_am = :am WHERE id IN (:ids) AND tagesmail_geprueft_am IS NULL',
+            ['am' => $am->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'), 'ids' => $sichtungen],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+    }
+
+    /**
+     * @return array{list<string>, array<string, mixed>}
+     */
+    private function tagesmailBasis(Jobsuchender $jobsuchender, \DateTimeImmutable $seit): array
+    {
+        return [
+            [
+                'si.jobsuchender_id = :jobsuchender',
+                'si.ist_treffer = true',
+                'si.treffer_seit >= :seit',
+            ],
+            [
+                'jobsuchender' => $jobsuchender->getId(),
+                'neu' => Bewerbungsstand::Neu->value,
+                // Die Spalten speichern Zeitpunkte ohne Zeitzone in der Zeitzone von PHP.
+                'seit' => $seit->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'),
+                'manuell' => Anzeige::QUELLE_MANUELL,
+            ],
+        ];
+    }
+
+    /**
+     * Bedingung, unter der ein Treffer ohne Bewertung in die Tagesmail darf (Tagesmailauswahl::bewertungAbWann()).
+     *
+     * @param array<string, mixed> $parameter ergänzt um `ohneBewertungBis`, falls gebraucht
+     */
+    private function tagesmailOhneBewertung(?\DateTimeImmutable $ohneBewertungBis, bool $alleOhneBewertung, array &$parameter): string
+    {
+        if ($alleOhneBewertung) {
+            return 'true';
+        }
+        if (null !== $ohneBewertungBis) {
+            $parameter['ohneBewertungBis'] = $ohneBewertungBis->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+
+            return '(si.treffer_seit <= :ohneBewertungBis)';
+        }
+
+        return 'false';
     }
 
     /**

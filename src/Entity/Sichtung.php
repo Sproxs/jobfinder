@@ -63,6 +63,14 @@ class Sichtung
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $trefferSeit = null;
 
+    /**
+     * Wann der Treffer für die Tagesmail geprüft wurde (Konzept § 4.8, #260); null = noch nicht. Jeder Treffer wird
+     * einmal geprüft und kommt danach nie wieder in die Mail, auch nicht nach einer neuen Bewertung oder wenn er
+     * zurückfällt und wieder Treffer wird. Gesetzt wird es per SQL (SichtungRepository::alsFuerTagesmailGeprueftVermerken).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $tagesmailGeprueftAm = null;
+
     /** Null, solange die Sichtung nie Treffer war. Bleibt stehen, wenn ein Treffer zurückfällt. */
     #[ORM\Column(length: 20, nullable: true, enumType: Bewerbungsstand::class)]
     private ?Bewerbungsstand $bewerbungsstand = null;
@@ -292,6 +300,11 @@ class Sichtung
     public function getTrefferSeit(): ?\DateTimeImmutable
     {
         return $this->trefferSeit;
+    }
+
+    public function getTagesmailGeprueftAm(): ?\DateTimeImmutable
+    {
+        return $this->tagesmailGeprueftAm;
     }
 
     public function getBewerbungsstand(): ?Bewerbungsstand
