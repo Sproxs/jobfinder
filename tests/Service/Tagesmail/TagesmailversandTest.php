@@ -36,9 +36,11 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface as SymfonyEventDispatcher;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 use Symfony\Component\Mime\Email;
@@ -635,17 +637,17 @@ final class TagesmailversandTest extends KernelTestCase
 
     /**
      * Mit dem echten Worker (#269): Der Mailserver nimmt Annas Mail bei jedem Versuch an, danach scheitert das Vermerken
-     * (der EntityManager ist geschlossen), auch nach den Wiederholungen. Die Mail ging raus, also zählt Anna nicht als
-     * gescheitert.
+     * (der EntityManager ist geschlossen), auch nach den Wiederholungen. Die Mail ging raus, also zählt Anna als heute
+     * verschickt, nicht als gescheitert; die Einstellungen zeigen die letzte Mail.
      */
-    public function testScheitertNurDasVermerkenNachAngenommenerMailZaehltDasKontoNichtAlsGescheitert(): void
+    public function testScheitertNurDasVermerkenNachAngenommenerMailZaehltDasKontoAlsVerschickt(): void
     {
         $kernel = self::bootKernel();
         $mailserver = new MailTransportAttrappe($this->dispatcher());
         $mailserver->beimSenden = fn () => $this->em()->close();
         self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
         $anna = $this->konto('anna@example.org');
-        $this->bewerten($this->treffer($anna, 'Annas Treffer', '2026-12-24 12:00:00'), 90);
+        $treffer = $this->bewerten($this->treffer($anna, 'Annas Treffer', '2026-12-24 12:00:00'), 90);
 
         self::assertSame(1, $this->versand()->faelligeEinplanen());
         $this->worker($kernel, 4);
@@ -653,7 +655,44 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertCount(4, $mailserver->angenommen, 'ein Versuch und drei Wiederholungen, jede Mail angenommen');
         self::assertCount(1, $this->gescheiterteMessages(), 'der Durchlauf ist endgültig gescheitert');
         self::getContainer()->get('doctrine')->resetManager();
-        self::assertNull($this->neuGeladen($anna)->getTagesmailZuletztGescheitertAm());
+        $annaNeu = $this->neuGeladen($anna);
+        self::assertNull($annaNeu->getTagesmailZuletztGescheitertAm());
+        self::assertSame(self::JETZT, $annaNeu->getLetzteTagesmailAm()?->format('Y-m-d H:i:s'));
+        self::assertNull($annaNeu->getTagesmailZuletztGeprueftAm(), 'vermerkt ist nur der Versand, nicht der Durchlauf');
+        self::assertNull($this->geprueftAm($treffer), 'der Treffer steht in der nächsten Mail');
+        self::assertSame([1, 1, 0], $this->zahlen());
+    }
+
+    /**
+     * Mit dem echten Worker (#269): Der Durchlauf hat nichts zu melden, es geht also keine Mail raus, und das Vermerken
+     * scheitert auch nach den Wiederholungen (der EntityManager ist bei jedem Versuch geschlossen). Es war keine Mail
+     * fällig, also zählt Anna weder als verschickt noch als gescheitert.
+     */
+    public function testScheitertDasVermerkenEinesDurchlaufsOhneMailZaehltDasKontoNichtAlsGescheitert(): void
+    {
+        $kernel = self::bootKernel();
+        $mailserver = new MailTransportAttrappe($this->dispatcher());
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org');
+        $this->bewerten($this->treffer($anna, 'Zu niedrig', '2026-12-24 12:00:00'), 69);
+        $versuche = 0;
+        $dispatcher = self::getContainer()->get('event_dispatcher');
+        self::assertInstanceOf(SymfonyEventDispatcher::class, $dispatcher);
+        $dispatcher->addListener(WorkerMessageReceivedEvent::class, function () use (&$versuche): void {
+            ++$versuche;
+            $this->em()->close();
+        });
+
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 4);
+
+        self::assertSame(4, $versuche, 'ein Versuch und drei Wiederholungen');
+        self::assertCount(0, $mailserver->angenommen, 'es war keine Mail fällig');
+        self::assertCount(1, $this->gescheiterteMessages(), 'der Durchlauf ist endgültig gescheitert');
+        self::getContainer()->get('doctrine')->resetManager();
+        $annaNeu = $this->neuGeladen($anna);
+        self::assertNull($annaNeu->getTagesmailZuletztGescheitertAm());
+        self::assertNull($annaNeu->getLetzteTagesmailAm());
         self::assertSame([1, 0, 0], $this->zahlen());
     }
 

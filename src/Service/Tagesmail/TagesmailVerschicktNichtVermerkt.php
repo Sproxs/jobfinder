@@ -6,8 +6,8 @@ namespace App\Service\Tagesmail;
 
 /**
  * Der Mailserver hat die Tagesmail angenommen, danach scheiterte das Vermerken (#269). Der Worker wiederholt die
- * Message wie bei jedem Fehler; scheitert sie endgültig, zählt das Konto trotzdem nicht als gescheitert, denn die Mail
- * ging raus (TagesmailScheitern).
+ * Message wie bei jedem Fehler; scheitert sie endgültig, zählt das Konto nicht als gescheitert, sondern als
+ * verschickt, denn die Mail ging raus (TagesmailScheitern vermerkt dann `letzte_tagesmail_am`).
  */
 final class TagesmailVerschicktNichtVermerkt extends \RuntimeException
 {

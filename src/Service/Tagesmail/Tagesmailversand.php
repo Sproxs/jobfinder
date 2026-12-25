@@ -84,6 +84,7 @@ final readonly class Tagesmailversand
      *
      * @throws TagesmailNichtVerschickt         wenn der Mailserver die Mail nicht annimmt; nichts ist vermerkt
      * @throws TagesmailVerschicktNichtVermerkt wenn nach angenommener Mail das Vermerken scheitert
+     * @throws TagesmailOhneMailNichtVermerkt   wenn ohne fällige Mail das Vermerken scheitert
      */
     public function durchlaufen(int $jobsuchenderId): void
     {
@@ -108,7 +109,7 @@ final readonly class Tagesmailversand
         try {
             $this->vermerken($jobsuchender, $durchlauf, $mitMail, $letzte);
         } catch (\Throwable $fehler) {
-            throw $mitMail ? new TagesmailVerschicktNichtVermerkt($jobsuchenderId, $fehler) : $fehler;
+            throw $mitMail ? new TagesmailVerschicktNichtVermerkt($jobsuchenderId, $fehler) : new TagesmailOhneMailNichtVermerkt($jobsuchenderId, $fehler);
         }
     }
 
