@@ -13,7 +13,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Thema | Entscheidung |
 |---|---|
 | Nutzer | Offene Beta für alle, die den Link finden ([ADR 0007](adr/0007-offene-beta.md)): Registrierung mit Bestätigungsmail, pro IP gedrosselt, per Admin-Schalter offen/zu; die erste Registrierung verlangt ein Setup-Token aus der Server-Konfiguration; Passwort vergessen per Mail-Link; Konto löschen mit 7 Tagen Löschfrist; neue Konten muss vorerst ein Admin zulassen, bevor für sie gesucht, gesichtet und bewertet wird (Admin-Schalter, Standard an; [ADR 0009](adr/0009-zulassung-neuer-konten.md)); keine Obergrenzen pro Konto und keine Höchstzahl an Konten; Datenmodell mehrbenutzerfähig |
-| Mailversand | SMTP über ein Postfach im netcup-Webhosting (AVV mit netcup), über den Worker: Bestätigung, Passwort zurücksetzen, Löschung (aus M6 vorgezogen, ADR 0007); später die Tagesmail |
+| Mailversand | SMTP über ein Postfach im netcup-Webhosting (AVV mit netcup), über den Worker: Bestätigung, Passwort zurücksetzen, Löschung (aus M6 vorgezogen, ADR 0007); später die Tagesmail (ihre Vorschau per Befehl geht ohne Worker, § 3, § 4.8) |
 | Stack | Symfony 7.4 (LTS), PostgreSQL, Docker Compose; UI mit Twig + Symfony UX/Turbo |
 | Hosting | Eigener VPS (netcup VPS Lite 1: x86, 4 GB RAM, Debian 13), öffentlich per HTTPS unter einer eigenen Domain des PO bei netcup (statt einer deSEC-Subdomain, #71; bis 15.12.2026 `jobfinder-mk.de`, die seitdem dauerhaft umleitet). Die aktuelle Domain steht nur in `.env.local`, weil sie den Namen des PO enthält und das Repo öffentlich ist. Lokal das Dev-Setup (`compose.yaml`), auf dem VPS ein Produktions-Image (`compose.prod.yaml`) mit Caddy für Let's Encrypt. Nach jedem Merge auf `main` geht der neue Stand automatisch online ([ADR 0004](adr/0004-automatisches-deployment-nach-merge.md)) |
 | Quellen | BA, Arbeitnow (nur Anzeigen passend zu Keywords aktiver Suchprofile, § 4.3), Job-Alert-Mails (IMAP; eigene Alert-Adresse je Jobsuchendem, ein Postfach für alle, Alerts und Empfehlungsmails von LinkedIn, StepStone und Indeed, § 4.3), manuell. Nur kostenlose Quellen, deshalb kein Adzuna (§ 4.3). Private Anzeigen sind manuelle Anzeigen und Anzeigen aus Mails (§ 4.4, ADR 0007) |
@@ -30,7 +30,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
 | Bewerben | Bewerbungen verwalten und Unterlagen vorbereiten, abschicken macht der Jobsuchende selbst (§ 4.11, [ADR 0010](adr/0010-bewerbungsunterlagen-im-jobfinder.md)): Dokumente verschlüsselt in der Datenbank (PDF, JPG, PNG; 10 MB je Datei, 50 MB je Konto), Termine mit Kalenderdatei, Ansprechpartner, Übersicht der laufenden Bewerbungen mit Funkstille-Hinweis, KI-Entwurf des Anschreibens mit eigenem Modell (`LLM_MODELL_ANSCHREIBEN`, Standard Claude Sonnet 5.5) und eigenem Tageslimit (Standard 20) nur mit eigenem API-Key, Bewerbungsmappe als PDF und ZIP |
 | Neue Bewertung | Jeder neue Treffer wird automatisch einmal bewertet, fehlende Bewertungen holt der Scheduler stündlich nach. Neu bewertet wird nur manuell per Button, auch nach einer Änderung am Kandidatenprofil |
 | Stelle hinzufügen | Per Text oder URL, das LLM füllt vor; Abruf der URL abgesichert gegen Anfragen ins interne Netz. Die Stelle läuft durch die normale Zuordnung. Die manuelle Anzeige gehört dem Jobsuchenden, der sie hinzugefügt hat; andere sichten die Stelle nur über Anzeigen, die nicht privat sind (ADR 0007, § 4.4 „Private Anzeigen“) |
-| Tagesmail | Neue Treffer seit der letzten Mail; jeder Treffer höchstens einmal |
+| Tagesmail | Jeder schaltet sie selbst ein, an selbst gewählten Wochentagen; jeder Treffer wird einmal für sie geprüft; dazu Termine und Funkstille (vom PO am 25.12.2026 entschieden, § 4.8) |
 | Backups | Wöchentlicher `pg_dump`, die letzten 4 werden behalten; zusätzlich verschlüsselt (rclone crypt) in Google Drive |
 | Überwachung | Statusseite nur für Admins, mit Auslastung (ADR 0007); jeder Jobsuchende sieht seine eigenen LLM-Calls und Quellenläufe in den Einstellungen; zusätzlich pingt der Heartbeat healthchecks.io, das bei Ausfall eine Mail schickt |
 | Code-Namen | Domänenbegriffe aus `CONTEXT.md` als Klassen- und Tabellennamen (Regeln in `CLAUDE.md`) |
@@ -57,7 +57,7 @@ Ein Webtool, das laufend Anzeigen aus mehreren Quellen einsammelt, sie zu Stelle
     │                Angaben aus dem Text (Gehalt, Arbeitsmodell, Tech-Stack, Seniority);
     │                stündlich Nachholen fehlender Bewertungen
     ▼
- 6. Tagesmail       Treffer, die noch in keiner Tagesmail waren, sortiert nach Score
+ 6. Tagesmail       Treffer, die noch nicht für die Tagesmail geprüft sind, sortiert nach Score
 ```
 
 Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message mit automatischen Wiederholungen (3×, danach Failure-Transport). Der Scheduler führt nichts selbst aus, sondern reicht fällige Aufgaben an den Worker weiter; ein Heartbeat alle 5 Minuten zeigt auf der Statusseite, dass beide laufen.
@@ -68,7 +68,7 @@ Alle Schritte laufen asynchron über Symfony Messenger, jeder als eigene Message
 
 **Neues Sichten** bei Änderungen an Suchprofilen (anlegen, ändern, (de)aktivieren, löschen) und am Wohnort (Label oder Koordinaten): für alle Stellen, die für den Jobsuchenden noch ausgeschrieben sind (§ 4.4 Punkt 4), plus alle Treffer ab „Interessant“, als eigene Message pro Änderung. Stellen, deren aktive Anzeigen für ihn alle private Anzeigen anderer sind (§ 4.4 „Private Anzeigen“), sind für ihn nicht mehr ausgeschrieben; sie bekommen keine neue Sichtung, und ihre bestehenden Sichtungen bleiben bis auf die Treffer ab „Interessant“ unberührt (§ 4.5, B4). Die Message trägt nur den Jobsuchenden; gesichtet wird mit dem Stand bei der Verarbeitung, deshalb ergeben mehrere Änderungen kurz hintereinander in jeder Reihenfolge denselben Endstand. Neue Treffer werden danach bewertet.
 
-**Container:** `app` (PHP-FPM), `web` (Nginx, gleiches Image), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups; in Produktion zusätzlich `caddy` (HTTPS, § 4.10). Alle Mails (Bestätigung, Passwort zurücksetzen, Löschung, später die Tagesmail) gehen als Message über den Worker per SMTP über das netcup-Postfach.
+**Container:** `app` (PHP-FPM), `web` (Nginx, gleiches Image), `worker` (Messenger-Consumer), `scheduler`, `db` (PostgreSQL), Volume für Backups; in Produktion zusätzlich `caddy` (HTTPS, § 4.10). Die Mails (Bestätigung, Passwort zurücksetzen, Löschung und die übrigen aus § 4.1) gehen per SMTP über das netcup-Postfach und werden über den Worker angestoßen: Bestätigung, Passwort zurücksetzen und Löschung als eigene Message, die nur die ID des Links trägt und deren Handler die Mail im Worker direkt über den SMTP-Transport schickt. Ausnahme ist die Vorschau der Tagesmail (`app:tagesmail:vorschau`, #259): Der Befehl schickt sie sofort selbst über den SMTP-Transport, ohne Worker (§ 4.8). Den regelmäßigen Versand der Tagesmail, je Konto eine eigene Message, baut #260.
 
 **Konten in der Löschfrist** (§ 4.1) und **wartende Konten** (§ 4.1, ADR 0009) ruhen: Für sie entstehen keine BA-Abfragen und keine LLM-Calls (E5), auch nicht beim Nachholen, und kein Sichten (laut #139 und #198); ausgenommen ist die Prüfung des eigenen API-Keys eines wartenden Kontos.
 
@@ -140,7 +140,7 @@ Der Jobfinder ist eine **offene Beta** ([ADR 0007](adr/0007-offene-beta.md)): Je
 - **Nicht erkannte Mails** (keine Stelle erkannt, kein Parser für den Absender, auch Gmails Bestätigungsmail für die Weiterleitung) werden als `UnverarbeiteteMail` aufgehoben (§ 5). Sie gehören dem Jobsuchenden, an dessen Alert-Adresse sie gingen, und nur er sieht sie, in den Einstellungen (§ 4.1); niemand sonst, auch kein Admin. Nach **30 Tagen** werden sie gelöscht, mit dem Konto ebenso (§ 4.1).
 - **Privat** ([ADR 0007](adr/0007-offene-beta.md), E6, Nachtrag vom 22.12.2026): Eine Anzeige aus einer Mail gehört dem Empfänger der Mail und ist eine **private Anzeige** wie eine manuelle (§ 4.4): Nur er sieht sie, ihre Angaben gelten nur für ihn, und sie wird mit seinem Konto gelöscht. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige und sieht die des anderen nicht (ob die Mails je Portal eine eigene Quelle sind oder alle zusammen eine, und wie das zur Eindeutigkeit von Quelle + externer ID passt, legt #251 fest, offen, § 8). Gibt es dieselbe Stelle schon (Firma + Titel, § 4.4), gleich aus welchen Anzeigen, hängt die Anzeige dort an; andere sehen davon nichts.
 - **Laufzeit:** Eine Anzeige aus einer Mail gilt **30 Tage nach der letzten Mail, die sie nennt**, als verschwunden (einstellbar), geprüft von einem täglichen Job wie bei Arbeitnow (#254). Nennt eine neue Mail sie wieder, ist sie wieder aktiv. Hat die Stelle für den Empfänger danach keine aktive Anzeige mehr, die er sehen darf, ist sie für ihn nicht mehr ausgeschrieben (§ 4.4 Punkt 4). Anders als manuelle Anzeigen verschwinden Anzeigen aus Mails also von selbst.
-- Die **Tagesmail** (ebenfalls M6, § 4.8) gehört nicht zu diesen Entscheidungen und wird eigens geplant.
+- Die **Tagesmail** (ebenfalls M6) gehört nicht zu diesen Entscheidungen; sie ist vom PO am 25.12.2026 eigens geplant (§ 4.8, § 8).
 
 **Manuell** (Seite „Stelle hinzufügen“)
 - **Text:** Der Jobsuchende fügt den Text einer Anzeige ein. Das LLM füllt Firma, Titel, Orte und Beschreibung vor (eigener Prompt, Zweck „vorausfüllen“, zählt ins Tageslimit), der Jobsuchende bestätigt oder korrigiert; Firma und Titel sind Pflicht, ein Link zur Anzeige ist optional. Ist das Tageslimit erreicht oder scheitert der Call, kommt das Formular leer, mit dem Text als Beschreibung. Ohne gültigen eigenen API-Key und ohne aktive KI-Freigabe (§ 4.6) ist „Vorausfüllen“ aus, mit Hinweis und Link zu den Einstellungen; das Formular lässt sich immer von Hand ausfüllen. Orte stehen je einer pro Zeile als „PLZ Ort“ oder nur der Ort (höchstens 10), der Link nur mit `http`/`https`; der eingefügte Text darf höchstens 50.000 Zeichen lang sein. Umgesetzt in `Vorausfuellen` (Prompt `prompts/vorausfuellen.md`) und `StelleHinzufuegen` (#92). (Ausnahme in ADR 0002 vermerkt.)
@@ -291,7 +291,36 @@ Output (JSON):
 
 ### 4.8 Tagesmail
 
-Morgens zur eingestellten Uhrzeit. Enthält Treffer ohne `gemeldet_am`, die den Mindest-Score erreichen, max. ~15, sortiert nach Score. Danach wird `gemeldet_am` gesetzt, damit kein Treffer ein zweites Mal kommt. Gibt es nichts Neues, geht keine Mail raus. Den Hinweis auf Funkstille (§ 4.11), der in der App ab M7 steht, bringt ab M6 auch die Tagesmail; wie er dort erscheint, legt das Ticket dazu in M6 fest.
+Vom PO am 25.12.2026 entschieden (Planung von M6, #259 bis #269; ersetzt die Fassung „morgens zur eingestellten Uhrzeit, Treffer ohne `gemeldet_am`“). Umgesetzt ist bisher nur die **Auswahl der Treffer und die Mail selbst**, verschickt von Hand als Vorschau mit `app:tagesmail:vorschau` (#259). Alles, was mit *(noch nicht umgesetzt, #…)* markiert ist, bauen die genannten Tickets.
+
+**Wer sie bekommt und wann**
+- Niemand automatisch. Jeder schaltet sie in den Einstellungen selbst ein; ein Hinweis in der Trefferliste führt dorthin *(noch nicht umgesetzt, #260)*.
+- An den **Wochentagen und zur Stunde**, die jeder selbst wählt, Standard alle sieben Tage um 7 Uhr; mindestens ein Tag muss angehakt sein *(noch nicht umgesetzt, #261)*. Lief der Server zur gewählten Stunde nicht, kommt die Mail am selben Tag nach; wer nach der gewählten Stunde einschaltet, bekommt die erste Mail am nächsten gewählten Tag *(noch nicht umgesetzt, #260)*.
+- Die erste Mail enthält nur Treffer, die ab dem Einschalten entstehen, auch nach einer Pause *(noch nicht umgesetzt, #260)*.
+- Je Suchprofil ein Schalter „in die Tagesmail“, überall an, auch bei neuen Suchprofilen; ein Treffer kommt hinein, wenn er mindestens ein Suchprofil mit Schalter „an“ erfüllt. Termine und Funkstille kommen unabhängig davon *(noch nicht umgesetzt)*.
+- Nach 60 Tagen ohne Nutzung (ab der letzten Nutzung oder dem Einschalten, je nachdem, was später war) kündigt eine letzte Mail das Ende an, danach ist die Tagesmail aus; wer wiederkommt, sieht den Hinweis zum Einschalten erneut *(noch nicht umgesetzt)*.
+- Abbestellen per Link in der Mail, ohne Anmeldung *(noch nicht umgesetzt, #262)*.
+
+**Welche Treffer** (umgesetzt mit #259 in `Tagesmailauswahl`)
+- Treffer im Stand **Neu**, die für den Jobsuchenden noch ausgeschrieben sind (§ 4.4 Punkt 4), seit einem Zeitpunkt Treffer (`treffer_seit`), mit aktueller Bewertung ab dem **Mindest-Score** (Standard 70; einstellbar *noch nicht umgesetzt, #261*).
+- **Nicht dabei** sind selbst aufgenommene Stellen: manuell aufgenommene Treffer („trotzdem aufnehmen“ und „Stelle hinzufügen“, beide setzen `manuell_aufgenommen`) und Stellen, die der Jobsuchende nur über eine eigene manuelle Anzeige hat. Umgesetzt heißt das: Die Stelle braucht eine aktive Anzeige einer anderen Quelle als „manuell“. Stellen aus Alert-Mails (#251 bis #253) sollen hinein; wie sie dafür zählen, legen diese Tickets fest.
+- **Treffer ohne Bewertung** kommen nur bei **Konten ohne KI**: kein eigener API-Key hinterlegt und keine zugestimmte, nicht beendete KI-Freigabe, oder Tageslimit 0 auf dem Weg, über den bewertet würde. Dazu kommen ohne Score Treffer, die nicht nach dem Hinterlegen des aktuellen Keys bzw. der Zustimmung zur KI-Freigabe entstanden sind, weil sie nicht automatisch bewertet werden (§ 4.6, K7). Alle anderen warten auf ihre Bewertung, auch bei ungültigem oder nicht entschlüsselbarem Key, leerem Guthaben oder ruhender Freigabe (ein Ausfall).
+- **Reihenfolge:** Score absteigend, dann die Treffer ohne Score, jeweils neueste zuerst. Höchstens **15 einzeln**, darunter „und X weitere“ mit Link zur Trefferliste im Stand Neu. Auch der Rest gilt als gemeldet.
+- **Jeder Treffer wird einmal geprüft:** beim ersten Durchlauf nach seiner Bewertung, ohne KI nach seinem Entstehen. Die Sichtung merkt sich das in `tagesmail_geprueft_am` (§ 5); ersetzt das früher geplante `gemeldet_am`. Mindest-Score senken oder neu bewerten wirkt deshalb nur auf künftige Treffer. Scheitert der Versand, gelten die Treffer nicht als geprüft und kommen in die nächste Mail; bricht der Server genau zwischen Versand und Vermerk ab, kann ein Treffer ausnahmsweise doppelt kommen *(noch nicht umgesetzt, #260)*.
+
+**Inhalt und Form** (umgesetzt mit #259)
+- Je Treffer: Score (falls vorhanden), Titel, Firma, nächster Ort mit Entfernung und Arbeitsmodell, Gehalt (der Quelle, sonst „aus Text“ wie in der Trefferliste), Link zur Detailansicht. Keine Begründung, kein Pro und Contra. Alle Links beginnen mit `DEFAULT_URI`.
+- Nur Angaben, die der Jobsuchende sehen darf (`Stellenansicht`); Angaben aus privaten Anzeigen anderer stehen nie in der Mail (§ 4.4 „Private Anzeigen“, ADR 0007, E6).
+- Schlichte HTML-Mail mit Textfassung desselben Inhalts, ohne Bilder, nachgeladene Inhalte und Tracking, an die Adresse des Kontos. Fremde Texte aus Anzeigen sind im HTML maskiert. Der Betreff nennt nur die Zahl der neuen Treffer, keine Firmen oder Titel.
+- Gibt es nichts zu melden (keine Treffer, keine Termine, keine Funkstille), geht keine Mail raus.
+- **Termine** stehen oben und lösen auch allein eine Mail aus: von heute bis zum Tag der nächsten Mail (bei täglicher Mail heute und morgen); abgewählte Tage bleiben mailfrei. Je Termin Art, Datum, Uhrzeit, Titel, Firma und Ort oder Link, ohne Notiz. Ein Termin von morgen steht am nächsten Tag noch einmal als „heute“ darin; ein Termin, dessen Uhrzeit beim Versand vorbei ist, fehlt. Termine an Stellen im Stand Verworfen oder Absage kommen nicht hinein *(noch nicht umgesetzt, #263)*.
+- **Funkstille** (§ 4.11) steht einmal in der Mail, wenn sie beginnt, auch ohne neue Treffer; nach „Nachfassen“ und erneuter Funkstille wieder. Was beim Einschalten schon besteht, steht einmal in der ersten Mail *(noch nicht umgesetzt, #264)*.
+- **KI-Bewertung fällt aus:** Nach einem Tag ohne Bewertung kommt einmal ein Hinweis mit dem Grund per Mail; die Treffer warten weiter *(noch nicht umgesetzt)*.
+
+**Einstellungen, Probemail und Statusseite** *(noch nicht umgesetzt)*
+- Die Einstellungen zeigen, wann zuletzt geprüft wurde und wann die letzte Mail rausging; so wirkt ein zu hoher Mindest-Score nicht wie ein Fehler.
+- **Probemail:** Knopf in den Einstellungen, Treffer der letzten 24 Stunden an die eigene Adresse, höchstens 3 pro Stunde, nichts gilt als geprüft (#267). Bis dahin verschickt ein Admin die Vorschau mit `app:tagesmail:vorschau --email=… [--seit=JJJJ-MM-TT]` (#259): an die Adresse dieses Kontos, Standard die Treffer der letzten 24 Stunden, mit `--seit` ab 00:00 des Tages; sie geht sofort über `MAILER_DSN`, ändert nichts in der Datenbank, und gibt es nichts Neues, sagt der Befehl das und schickt nichts. Der Mindest-Score ist dabei der Standard 70.
+- Die Statusseite zeigt nur Zahlen: Konten mit Tagesmail, heute verschickt, heute gescheitert.
 
 ### 4.9 Backups
 
@@ -342,7 +371,7 @@ Seit dem 15.12.2026 gehört zum Jobfinder, Bewerbungen zu verwalten und die Unte
 **Funkstille**
 - Hinweis an einer laufenden Bewerbung im Stand **Beworben**, wenn seit dem Wechsel auf „Beworben“ X Tage kein Standwechsel und kein Termin war (vom PO am 15.12.2026 entschieden, § 8). X ist `funkstille_tage` aus den Einstellungen (ganze Zahl ab 1, Standard 14, § 8).
 - **Welche Termine zählen** (vom PO am 15.12.2026 entschieden, Option A, #214): Ein Termin mit Datum ab heute unterdrückt den Hinweis. Sonst läuft die Frist ab dem späteren von zwei Tagen: dem Wechsel auf „Beworben“ und dem Datum des letzten vergangenen Termins (Datum ≤ heute); ein Termin vor dem Wechsel verschiebt sie also nicht. Funkstille besteht, wenn dieser Bezugstag mindestens X Tage her ist (Bezugstag + X ≤ heute), gezählt in Kalendertagen in Europe/Berlin; die Uhrzeit spielt keine Rolle. Beispiel mit X = 14: beworben am 1.3., Hinweis ab dem 15.3.; „Nachfassen“ am 16.3., Hinweis wieder ab dem 30.3.; ein Gespräch in drei Wochen unterdrückt ihn bis dahin, danach läuft die Frist ab dem Gesprächstag.
-- Funkstille ist ein Hinweis, kein Bewerbungsstand. Sie steht nur in der App: in der Übersicht der laufenden Bewerbungen an der Zeile und in der Detailansicht des Treffers, jeweils mit dem Knopf **„Nachfassen“**. Er legt ohne weiteres Formular einen ganztägigen Termin der Art Nachfassen für heute an (#214); damit verschwindet der Hinweis bis X Tage danach. Per Mail kommt die Funkstille erst mit der Tagesmail (M6, § 4.8).
+- Funkstille ist ein Hinweis, kein Bewerbungsstand. Sie steht nur in der App: in der Übersicht der laufenden Bewerbungen an der Zeile und in der Detailansicht des Treffers, jeweils mit dem Knopf **„Nachfassen“**. Er legt ohne weiteres Formular einen ganztägigen Termin der Art Nachfassen für heute an (#214); damit verschwindet der Hinweis bis X Tage danach. Per Mail kommt die Funkstille erst mit der Tagesmail (M6, § 4.8): einmal, wenn sie beginnt (vom PO am 25.12.2026 entschieden; noch nicht umgesetzt, #264).
 
 **Anschreiben**
 - Je Treffer höchstens ein **Anschreiben**: Text, den der Jobsuchende frei bearbeitet und mit dem Knopf **„Kopieren“** in die Zwischenablage übernimmt. Der Jobfinder setzt es nicht als Brief: Kein PDF-Layout, keine Briefvorlage. Das fertige Anschreiben (etwa aus der eigenen Word-Vorlage) lädt der Jobsuchende als PDF-Dokument der Art Anschreiben an der Bewerbung hoch; es kommt vorne in die Mappe.
@@ -381,6 +410,12 @@ Jobsuchender     (id, email, passwort, ist_admin, wohnort_label, wohnort_lat, wo
                   funkstille_tage, letzte_tagesmail_am, registriert_am,
                   bestaetigt_am, loeschung_beantragt_am, zuletzt_aktiv, zugelassen_am,
                   zulassung_erinnert_am, tageslimit_anschreiben, alert_adresse)
+                                              -- tagesmail_* (M6, § 4.8, PO 25.12.2026): Die Tagesmail
+                                              -- kommt an gewählten Wochentagen statt täglich; ein
+                                              -- Feld für die Wochentage (Standard alle, mindestens
+                                              -- einer) kommt mit #261 dazu, das auch Form und Namen
+                                              -- der Felder für Stunde und Mindest-Score festlegt;
+                                              -- noch nicht umgesetzt (#260, #261);
                                               -- alert_adresse (ab M6, § 4.3, #250; Glossar
                                               -- „Alert-Adresse“, PO 23.12.2026): eigene Adresse
                                               -- für weitergeleitete Job-Alerts, eindeutig, mit
@@ -527,13 +562,16 @@ Drosselstand     (name, naechste_freigabe)   -- gemeinsamer Stand der Nominatim-
 
 Sichtung         (id, jobsuchender_id, stelle_id, ist_treffer, manuell_aufgenommen,
                   bestandene_suchprofile[], filtergruende JSON, entfernung_km,
-                  gesichtet_am, treffer_seit, gemeldet_am,
+                  gesichtet_am, treffer_seit, tagesmail_geprueft_am,
                   bewerbungsstand, stand_geaendert_am, verwerfgrund, notizen,
                   stelle_getrennt_am)
                                               -- UNIQUE(jobsuchender_id, stelle_id); bestandene_suchprofile
                                               -- = IDs, filtergruende = pro gescheitertem Suchprofil
                                               -- ID, Name und Gründe; treffer_seit = seit wann (zuletzt)
                                               -- Treffer, null ohne Treffer;
+                                              -- tagesmail_geprueft_am (geplant, #260; ersetzt
+                                              -- gemeldet_am, § 4.8): wann der Treffer für die
+                                              -- Tagesmail geprüft wurde, null = noch nicht;
                                               -- stelle_getrennt_am (#233, § 4.4 Punkt 3): wann zuletzt
                                               -- eine Anzeige von der Stelle abgetrennt wurde, die der
                                               -- Jobsuchende sieht; eine ältere Bewertung gilt als
@@ -688,7 +726,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | **M4 – Bewerten** | LLM-Anbindung (Anthropic, Claude Haiku 5.5) mit Tageslimit + Verbrauch, LLM-Bewertung mit Versionierung, automatisches Bewerten und stündliches Nachholen, Score in Trefferliste (Sortierung, Mindest-Score) und Detail, „Neu bewerten“, manuelle Anzeigen per Text, danach per URL (Vorausfüllen); Aufgaben des Betreibers als `po`-Ticket | Sortierung nach Score mit Begründung |
 | **M7 – Bewerben** | Kommt direkt nach der Beta (M3d) und vor M5 und M6 (vom PO am 15.12.2026 entschieden, #210; [ADR 0010](adr/0010-bewerbungsunterlagen-im-jobfinder.md)): Dokumentenablage (verschlüsselt in der Datenbank), Termine mit Kalenderdatei, Ansprechpartner, Übersicht der laufenden Bewerbungen mit Funkstille-Hinweis und „Nachfassen“, Musteranschreiben im Kandidatenprofil, KI-Entwurf und Überarbeiten des Anschreibens mit eigenem Modell und Tageslimit, Bewerbungsmappe als PDF und ZIP, Absatz in der Datenschutzerklärung (§ 4.11). Die Entwicklungstickets von M3e (Admin, § 4.1) und M4 sind umgesetzt, offen ist dort nur noch das PO-Ticket #94 (Anthropic-API-Key); M7 steht deshalb in der Tabelle nach M4 | Bewerbungen im Jobfinder verwalten und vorbereiten |
 | **M5 – Mehr Quellen** | Planung vom PO am 18.12.2026 (#230): Arbeitnow (nur Anzeigen passend zu Keywords aktiver Suchprofile, weltweite Ortssuche, verschwunden nach 30 Tagen, § 4.3); Trennen nur durch einen Admin, Jobsuchende schlagen vor (Vorschläge auf der Statusseite, § 4.4 Punkt 3), parallel zu Arbeitnow; Adzuna wird nicht eingebaut, weil es Geld kostet (§ 4.3, #236) | Breitere Abdeckung |
-| **M6 – Mails** | Planung vom PO am 22.12.2026 (#249): eigene Alert-Adresse je Jobsuchendem und ein Postfach für alle (#248, #250), nicht erkannte Mails beim Empfänger (#250), Stellen aus Alerts und Empfehlungsmails von LinkedIn, StepStone und Indeed als private Anzeigen mit Keyword-Ausnahme (#251–#253, echte Mails anonymisiert als Testdaten), Ablauf nach 30 Tagen (#254), Einschalten auf dem Server (#255); § 4.3, § 4.5. Die Tagesmail samt Hinweis auf Funkstille per Mail (der Hinweis in der App kommt mit M7, § 4.11) wird eigens geplant | Phase 1 komplett |
+| **M6 – Mails** | Planung vom PO am 22.12.2026 (#249): eigene Alert-Adresse je Jobsuchendem und ein Postfach für alle (#248, #250), nicht erkannte Mails beim Empfänger (#250), Stellen aus Alerts und Empfehlungsmails von LinkedIn, StepStone und Indeed als private Anzeigen mit Keyword-Ausnahme (#251–#253, echte Mails anonymisiert als Testdaten), Ablauf nach 30 Tagen (#254), Einschalten auf dem Server (#255); § 4.3, § 4.5. Die Tagesmail samt Terminen und Hinweis auf Funkstille per Mail (der Hinweis in der App kommt mit M7, § 4.11) ist vom PO am 25.12.2026 geplant (#259–#269, § 4.8); umgesetzt ist die Vorschau per Befehl (#259) | Phase 1 komplett |
 
 ## 7. Risiken
 
@@ -718,7 +756,7 @@ Entitäten entstehen jeweils mit dem ersten Ticket, das sie braucht.
 | Offene Registrierung bei öffentlichem Hosting (offene Beta, ADR 0007) | Setup-Token für die erste Registrierung; schließt sich nach dem ersten Nutzer automatisch, bis der Admin sie öffnet; Bestätigungsmail, ohne die kein Konto aktiv wird; Registrierungen, „Mail erneut senden“ und „Passwort vergessen“ gedrosselt; Admin-Schalter |
 | Jemand registriert fremde Adressen, die dann Mails vom Jobfinder bekommen | Drosselung pro IP und beim erneuten Senden; ohne Klick wird das Konto nie aktiv, und der Abruf des Links allein (etwa durch den Link-Scanner eines Postfachs) ist kein Klick: Erst der Knopf auf der Seite des Links bestätigt (§ 4.1, vom PO am 12.12.2026 entschieden, § 8). Wer eine fremde Adresse vor ihrem Inhaber registriert, übernimmt das Konto nicht ohne Weiteres: Es gilt das Passwort der Registrierung, deren Link geklickt wird, jede neue Registrierung und „Mail erneut senden“ machen ältere Links ungültig, und der Hinweis auf ein unbestätigtes Konto erscheint nur nach richtigem Passwort, dem des neuesten gültigen Links, den auch „Mail erneut senden“ mit demselben Passwort ersetzt (§ 4.1, vom PO am 11.12.2026 entschieden, § 8). Klickt der Inhaber den Link aus der fremden Registrierung, hilft „Passwort vergessen“; dieses Restrisiko ist akzeptiert (§ 4.1, vom PO am 11.12.2026 entschieden, § 8, B3) |
 | Last ohne Obergrenzen: viele Konten, Suchprofile und Keywords verlängern die BA-Läufe, Messages stauen sich im einzigen Worker | Auslastung mit Ampel auf der Statusseite; Admin-Schalter schließt die Registrierung; Obergrenzen erst, wenn die Messung sie begründet |
-| Der Mailanbieter begrenzt den Versand (Limits des netcup-Webhostings) | Mails nur für Bestätigung, Passwort und Löschung; bei vielen Registrierungen auf einmal Registrierung schließen; vor der Tagesmail (M6) neu prüfen |
+| Der Mailanbieter begrenzt den Versand (Limits des netcup-Webhostings) | Mails für Bestätigung, Passwort und Löschung; bei vielen Registrierungen auf einmal Registrierung schließen. Vor der Tagesmail geprüft (#259): Eine offizielle Angabe von netcup gibt es nicht; [maildienste.de](https://maildienste.de/netcup-webmail/) nennt 250 Mails je Stunde und 750 je Tag und Postfach, ältere Beiträge im [netcup-Forum](https://forum.netcup.de/thread/15310-e-mail-limit-erreicht/) 100 je Stunde, und Massen- und Newslettermails sind laut einem Forenbeitrag in den AGB ausgeschlossen. Der geltende Wert steht im Webhosting Control Panel unter „Outgoing Mail Control“. Bei höchstens einer Tagesmail je Konto und Tag, nur für Konten, die sie selbst einschalten (§ 4.8), reicht das für die Beta |
 | Ein fremder Klick in einer offenen Sitzung löscht das Konto | Löschen nur mit Passwort und Rückfrage; 7 Tage Löschfrist mit Link „Löschung abbrechen“ |
 | Dateien und Daten Dritter im Jobfinder (Dokumente wie Zeugnisse, Ansprechpartner mit Name, Mail und Telefon; § 4.11) | Nur verschlüsselt in der Datenbank (Server-Schlüssel `LLM_KEY_SCHLUESSEL`), nur PDF, JPG und PNG, Grenzen je Datei und Konto, Ansprechpartner gehen nur beim Entwurf eines Anschreibens über das eigene Anthropic-Konto des Jobsuchenden an das LLM (vom PO am 15.12.2026 entschieden, #215), Löschen durch den Jobsuchenden und mit dem Konto; in Backups bis zu deren Rotation. Absatz in der Datenschutzerklärung vor dem Start von M7; den Rechtstext prüft der PO |
 | Kosten des größeren Modells für Anschreiben (Claude Sonnet 5.5 statt Haiku, § 4.11) | Nur auf Knopfdruck, nie automatisch; nur mit eigenem API-Key (jeder trägt seine Kosten, nicht über die KI-Freigabe); eigenes Tageslimit nur für Anschreiben (Standard 20); Verbrauch getrennt sichtbar; Ausgabenlimit in der eigenen Anthropic-Console |
@@ -766,7 +804,22 @@ Vom PO am 22.12.2026 für M6 entschieden, per Entscheidungskarten (Grilling-Rund
 - **Die Keyword-Ausnahme gilt nur für den Empfänger der Mail** und nur, solange seine Anzeige aus der Mail aktiv ist. Mindestens ein aktives Suchprofil bleibt nötig (für Umkreis und Ausschlüsse)
 - **KI-Bewertung** läuft wie bei jedem Treffer automatisch, mit Datengrundlage „dünn“ und im Tageslimit. Wer eine genauere Bewertung will, fügt den Anzeigentext über „Stelle hinzufügen“ ein
 - **Neue Bibliothek** zum Lesen des Postfachs: `directorytree/imapengine` (MIT, letzte Version vom 18.12.2026), mit weiteren Paketen, u. a. `nesbot/carbon`, `illuminate/collections` und `zbateson/mail-mime-parser`
-- **Tagesmail** (ebenfalls M6) gehört nicht dazu und wird eigens geplant
+- **Tagesmail** (ebenfalls M6) gehört nicht dazu und wird eigens geplant (geplant am 25.12.2026, unten)
+
+Vom PO am 25.12.2026 entschieden (Planung der Tagesmail, #259 bis #269; § 4.8, § 5, § 7):
+
+- **Wer sie bekommt:** niemand automatisch; jeder schaltet sie selbst ein, ein Hinweis in der Trefferliste führt dorthin. Die erste Mail enthält nur Treffer ab dem Einschalten, auch nach einer Pause
+- **Tage und Uhrzeit:** Wochentage und Stunde wählt jeder selbst, Standard alle sieben Tage um 7 Uhr, mindestens ein Tag; eine verpasste Stunde wird am selben Tag nachgeholt
+- **Treffer:** nur im Stand Neu und noch ausgeschrieben; Mindest-Score Standard 70, einstellbar; ohne Score nur bei Konten ohne KI (kein eigener Key und keine KI-Freigabe, oder Tageslimit 0) und für Treffer von vor dem aktuellen Key bzw. der Zustimmung; ein Ausfall der KI (ungültiger Key, leeres Guthaben, ruhende Freigabe) lässt die Treffer warten, nach einem Tag mit einem einmaligen Hinweis per Mail
+- **Selbst aufgenommene Stellen** („Stelle hinzufügen“, „trotzdem aufnehmen“) kommen nicht hinein, Stellen aus Alert-Mails (#251 bis #253) schon
+- **Mehr als 15 Treffer:** die 15 besten einzeln, der Rest als Zahl mit Link zur Trefferliste; auch der Rest gilt als gemeldet
+- **Inhalt je Treffer:** Score, Titel, Firma, Ort mit Entfernung oder Arbeitsmodell, Gehalt, Link in den Jobfinder; keine KI-Begründung
+- **Jeder Treffer wird einmal geprüft** (`tagesmail_geprueft_am` an der Sichtung statt `gemeldet_am`); Mindest-Score senken oder neu bewerten wirkt nur auf künftige Treffer. Ein gescheiterter Versand vermerkt nichts
+- **Termine** stehen oben und lösen auch allein eine Mail aus (heute bis zum Tag der nächsten Mail), ohne Termine verworfener Stellen und abgesagter Bewerbungen
+- **Funkstille:** einmal, wenn sie beginnt, auch ohne neue Treffer; nach „Nachfassen“ und erneuter Funkstille wieder; was beim Einschalten besteht, einmal in der ersten Mail
+- **Ungenutzte Konten:** nach 60 Tagen ohne Nutzung eine letzte Mail, danach ist die Tagesmail aus
+- **Abbestellen** per Link ohne Anmeldung; **Probemail** per Knopf in den Einstellungen (höchstens 3 pro Stunde, nichts gilt als geprüft); **Schalter je Suchprofil** „in die Tagesmail“; **Statusseite** nur mit Zahlen
+- **Umgesetzt** ist mit #259 nur die Auswahl und die Mail selbst, als Vorschau per `app:tagesmail:vorschau`; der Rest folgt mit #260 bis #269 (§ 4.8)
 
 Vom PO am 22.12.2026 entschieden (#236; § 2, § 4.3, § 6, `docs/quellen.md`):
 

@@ -1,0 +1,374 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Command;
+
+use App\Entity\Anzeige;
+use App\Entity\Arbeitsmodell;
+use App\Entity\Bewertung;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Llm\Llm;
+use App\Service\Sichtung\Sichtungsergebnis;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Mime\Email;
+
+/**
+ * `app:tagesmail:vorschau` (Konzept § 4.8, #259): schickt die Tagesmail an die Adresse des Kontos, ändert nichts in
+ * der Datenbank und schickt nichts, wenn es nichts Neues gibt. Dazu Inhalt und Form der Mail.
+ */
+final class TagesmailVorschauCommandTest extends KernelTestCase
+{
+    use LlmBauen;
+    use JobsuchendeAnlegen;
+    use TestzustandZuruecksetzen;
+    use ClockSensitiveTrait;
+
+    private const string JETZT = '2026-12-25 07:00:00';
+
+    /** DEFAULT_URI der Testumgebung (.env) */
+    private const string BASIS = 'http://localhost:8080';
+
+    protected function setUp(): void
+    {
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        self::getContainer()->set(Llm::class, $this->llmBauen(new LlmAnbieterAttrappe(daten: [])));
+    }
+
+    public function testSchicktDieMailMitDenAngabenJeTrefferAnDieAdresseDesKontos(): void
+    {
+        $anna = $this->annaInBerlin();
+        $sichtung = $this->treffer($anna, 'PHP-Entwickler (m/w/d)', 'Muster GmbH', '2026-12-24 20:00:00', ort: ['Potsdam', 52.39, 13.06], entfernungKm: 27, arbeitsmodell: Arbeitsmodell::Hybrid, gehalt: [50000, 60000]);
+        $this->bewerten($sichtung, 85);
+
+        $tester = $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('anna@example.org', $tester->getDisplay());
+        $mail = $this->einzigeMail();
+        self::assertSame('anna@example.org', $mail->getTo()[0]->getAddress());
+        self::assertSame('Jobfinder: 1 neuer Treffer', $mail->getSubject());
+        $link = self::BASIS.'/treffer/'.$sichtung->getId();
+        self::assertStringContainsString("einen neuen Treffer für dich.\n\n[Score 85] PHP-Entwickler (m/w/d)\nMuster GmbH\n", $this->text($mail), 'Absätze in der Textfassung');
+        foreach ([$this->html($mail), $this->text($mail)] as $fassung) {
+            self::assertStringContainsString('Score 85', $fassung);
+            self::assertStringContainsString('PHP-Entwickler (m/w/d)', $fassung);
+            self::assertStringContainsString('Muster GmbH', $fassung);
+            self::assertStringContainsString('Potsdam · 27 km · hybrid', $fassung);
+            self::assertStringContainsString('Gehalt: 50.000–60.000 €', $fassung);
+            self::assertStringContainsString($link, $fassung);
+            self::assertStringContainsString(self::BASIS.'/?stand=neu', $fassung, 'Link zur Trefferliste mit dem Stand Neu');
+            self::assertStringNotContainsString('Begründung, die nicht in die Mail gehört', $fassung);
+            self::assertStringNotContainsString('Pro, das nicht in die Mail gehört', $fassung);
+            self::assertStringNotContainsString('Contra, das nicht in die Mail gehört', $fassung);
+        }
+    }
+
+    public function testTrefferOhneScoreOrtUndGehaltZeigtDasArbeitsmodellUndStriche(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->treffer($anna, 'Remote-Stelle', 'Muster GmbH', '2026-12-24 20:00:00', arbeitsmodell: Arbeitsmodell::Remote);
+        $this->treffer($anna, 'Stelle ohne alles', 'Muster GmbH', '2026-12-24 19:00:00');
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        $mail = $this->einzigeMail();
+        self::assertSame('Jobfinder: 2 neue Treffer', $mail->getSubject());
+        foreach ([$this->html($mail), $this->text($mail)] as $fassung) {
+            self::assertStringNotContainsString('Score', $fassung);
+            self::assertStringContainsString('remote', $fassung);
+            self::assertStringContainsString('Ort: –', $fassung);
+            self::assertStringContainsString('Gehalt: –', $fassung);
+        }
+    }
+
+    public function testGehaltAusDemTextDerBewertungWennDieQuelleKeinsNennt(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->bewerten($this->treffer($anna, 'Stelle', 'Muster GmbH', '2026-12-24 20:00:00'), 80, ['gehalt_min' => 55000, 'gehalt_max' => 65000]);
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertStringContainsString('Gehalt: 55.000–65.000 € (aus Text)', $this->text($this->einzigeMail()));
+    }
+
+    public function testHtmlOhneBilderNachgeladeneInhalteUndTrackingMitMaskiertenFremdenTexten(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->treffer($anna, '<script>alert(1)</script> Entwickler', 'Müller & <b>Söhne</b>', '2026-12-24 20:00:00', ort: ['<img src="https://tracker.example/x.gif">', null, null]);
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        $mail = $this->einzigeMail();
+        $html = $this->html($mail);
+        self::assertStringNotContainsString('<img', $html);
+        self::assertStringNotContainsString('<script', $html);
+        self::assertStringNotContainsString('<b>', $html);
+        self::assertStringNotContainsString('<link', $html);
+        self::assertStringNotContainsString('<style', $html);
+        self::assertStringNotContainsString('url(', $html);
+        self::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt; Entwickler', $html);
+        self::assertStringContainsString('Müller &amp; &lt;b&gt;Söhne&lt;/b&gt;', $html);
+        self::assertStringContainsString('&lt;img src=&quot;https://tracker.example/x.gif&quot;&gt;', $html);
+        preg_match_all('/href="([^"]*)"/', $html, $treffer);
+        self::assertNotEmpty($treffer[1]);
+        foreach ($treffer[1] as $href) {
+            self::assertStringStartsWith(self::BASIS.'/', $href, 'nur Links in den Jobfinder, ohne Tracking');
+        }
+        self::assertSame([], $mail->getAttachments(), 'keine eingebetteten Bilder');
+        $text = $this->text($mail);
+        self::assertStringContainsString('<script>alert(1)</script> Entwickler', $text, 'die Textfassung bleibt Text');
+        self::assertStringContainsString('Müller & <b>Söhne</b>', $text);
+        self::assertSame('Jobfinder: 1 neuer Treffer', $mail->getSubject(), 'der Betreff nennt keine Firmen oder Titel');
+    }
+
+    public function testAngabenAusPrivatenAnzeigenAndererStehenNieInDerMail(): void
+    {
+        $anna = $this->annaInBerlin();
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $sichtung = $this->treffer($anna, 'PHP-Entwickler', 'Muster GmbH', '2026-12-24 20:00:00', ort: ['Potsdam', 52.39, 13.06], entfernungKm: 27);
+        $stelle = $sichtung->getStelle();
+        $privat = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'bernd-1', new \DateTimeImmutable('2026-12-24 20:00:00'), $bernd);
+        $privat->eigeneAngabenSetzen('Geheim AG', 'Geheimer Titel', 'Geheime Beschreibung');
+        $privat->setUrl('https://geheim.example/stelle');
+        $this->em()->persist($privat);
+        $this->em()->persist($stelle->ortHinzufuegen('Geheimstadt', '10115', 52.52, 13.405, $privat));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        $mail = $this->einzigeMail();
+        self::assertStringContainsString('PHP-Entwickler', $this->html($mail));
+        self::assertStringContainsString('PHP-Entwickler', $this->text($mail));
+        foreach ([$this->html($mail), $this->text($mail), (string) $mail->getSubject()] as $fassung) {
+            foreach (['Geheim AG', 'Geheimer Titel', 'Geheime Beschreibung', 'Geheimstadt', 'geheim.example'] as $geheim) {
+                self::assertStringNotContainsString($geheim, $fassung);
+            }
+        }
+        self::assertStringContainsString('Potsdam · 27 km', $this->text($mail));
+    }
+
+    public function testAbSechzehnTrefferStehtDerRestAlsZahlMitLinkZurTrefferliste(): void
+    {
+        $anna = $this->annaInBerlin();
+        for ($i = 1; $i <= 17; ++$i) {
+            $this->treffer($anna, 'Treffer '.$i, 'Muster GmbH', \sprintf('2026-12-24 08:%02d:00', $i));
+        }
+
+        $tester = $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertStringContainsString('17 neuen Treffern (15 einzeln)', $tester->getDisplay());
+        $mail = $this->einzigeMail();
+        self::assertSame('Jobfinder: 17 neue Treffer', $mail->getSubject());
+        foreach ([$this->html($mail), $this->text($mail)] as $fassung) {
+            self::assertStringContainsString('17 neue Treffer für dich', $fassung);
+            self::assertStringContainsString('und 2 weitere neue Treffer', $fassung);
+            self::assertStringContainsString(self::BASIS.'/?stand=neu', $fassung);
+            self::assertStringContainsString('Treffer 17', $fassung);
+        }
+        self::assertStringNotContainsString('Treffer 1'."\n", $this->text($mail), 'die ältesten fallen in den Rest');
+        self::assertSame(15, substr_count($this->text($mail), self::BASIS.'/treffer/'));
+    }
+
+    public function testEinWeitererTrefferImSingular(): void
+    {
+        $anna = $this->annaInBerlin();
+        for ($i = 1; $i <= 16; ++$i) {
+            $this->treffer($anna, 'Treffer '.$i, 'Muster GmbH', \sprintf('2026-12-24 08:%02d:00', $i));
+        }
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertStringContainsString('und 1 weiterer neuer Treffer', $this->text($this->einzigeMail()));
+    }
+
+    public function testOhneNeueTrefferSchicktDerBefehlNichts(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->treffer($anna, 'Vor 25 Stunden', 'Muster GmbH', '2026-12-24 06:00:00');
+
+        $tester = $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('Keine neuen Treffer', $tester->getDisplay());
+        self::assertStringContainsString('keine Mail verschickt', $tester->getDisplay());
+        self::assertEmailCount(0);
+    }
+
+    public function testMitSeitAbDiesemTag(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->treffer($anna, 'Am 20.12.', 'Muster GmbH', '2026-12-20 00:00:00');
+        $this->treffer($anna, 'Am 19.12.', 'Muster GmbH', '2026-12-19 23:59:59');
+
+        $this->ausfuehren(['--email' => 'anna@example.org', '--seit' => '2026-12-20']);
+
+        $text = $this->text($this->einzigeMail());
+        self::assertStringContainsString('Am 20.12.', $text);
+        self::assertStringNotContainsString('Am 19.12.', $text);
+    }
+
+    public function testAendertNichtsInDerDatenbank(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->bewerten($this->treffer($anna, 'Stelle', 'Muster GmbH', '2026-12-24 20:00:00'), 90);
+        $vorher = $this->datenbankstand();
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertCount(1, self::getMailerMessages());
+        self::assertSame($vorher, $this->datenbankstand());
+    }
+
+    public function testUngueltigeAngaben(): void
+    {
+        $this->annaInBerlin();
+
+        $ohneEmail = $this->ausfuehren([]);
+        self::assertSame(Command::FAILURE, $ohneEmail->getStatusCode());
+        self::assertStringContainsString('--email', $ohneEmail->getDisplay());
+
+        $unbekannt = $this->ausfuehren(['--email' => 'niemand@example.org']);
+        self::assertSame(Command::FAILURE, $unbekannt->getStatusCode());
+        self::assertStringContainsString('niemand@example.org', $unbekannt->getDisplay());
+
+        foreach (['24.12.2026', '2026-02-30', 'gestern'] as $seit) {
+            $falsch = $this->ausfuehren(['--email' => 'anna@example.org', '--seit' => $seit]);
+            self::assertSame(Command::FAILURE, $falsch->getStatusCode(), $seit);
+            self::assertStringContainsString('JJJJ-MM-TT', $falsch->getDisplay());
+        }
+        self::assertEmailCount(0);
+    }
+
+    /**
+     * @param array<string, string> $eingabe
+     */
+    private function ausfuehren(array $eingabe): CommandTester
+    {
+        $tester = new CommandTester((new Application(self::$kernel ?? self::bootKernel()))->find('app:tagesmail:vorschau'));
+        $tester->execute($eingabe);
+
+        return $tester;
+    }
+
+    private function einzigeMail(): Email
+    {
+        $mails = self::getMailerMessages();
+        self::assertCount(1, $mails);
+        self::assertInstanceOf(Email::class, $mails[0]);
+
+        return $mails[0];
+    }
+
+    private function html(Email $mail): string
+    {
+        $html = $mail->getHtmlBody();
+        self::assertIsString($html);
+
+        return $html;
+    }
+
+    private function text(Email $mail): string
+    {
+        $text = $mail->getTextBody();
+        self::assertIsString($text);
+
+        return $text;
+    }
+
+    /**
+     * Alle Zeilen der Tabellen, die eine Tagesmail ändern könnte, samt Messages im Transport.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function datenbankstand(): array
+    {
+        $verbindung = $this->em()->getConnection();
+        $stand = [];
+        foreach (['jobsuchender', 'sichtung', 'stand_verlauf', 'bewertung', 'stelle', 'anzeige', 'messenger_messages', 'llm_verbrauch'] as $tabelle) {
+            /** @var list<array<string, mixed>> $zeilen */
+            $zeilen = $verbindung->fetchAllAssociative('SELECT * FROM '.$tabelle.' ORDER BY 1');
+            $stand[$tabelle] = $zeilen;
+        }
+
+        return $stand;
+    }
+
+    private function annaInBerlin(): Jobsuchender
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->wohnortSetzen($anna, 'Berlin', 52.52, 13.405);
+
+        return $anna;
+    }
+
+    /**
+     * @param array{string, float|null, float|null}|null $ort
+     * @param array{int|null, int|null}|null             $gehalt
+     */
+    private function treffer(
+        Jobsuchender $jobsuchender,
+        string $titel,
+        string $firma,
+        string $trefferSeit,
+        ?array $ort = null,
+        ?int $entfernungKm = null,
+        Arbeitsmodell $arbeitsmodell = Arbeitsmodell::Unbekannt,
+        ?array $gehalt = null,
+    ): Sichtung {
+        $am = new \DateTimeImmutable($trefferSeit);
+        $stelle = new Stelle($firma, $titel, $am);
+        $stelle->setArbeitsmodell($arbeitsmodell);
+        if (null !== $gehalt) {
+            $stelle->setGehalt($gehalt[0], $gehalt[1]);
+        }
+        if (null !== $ort) {
+            $stelle->ortHinzufuegen($ort[0], null, $ort[1], $ort[2]);
+        }
+        $anzeige = new Anzeige($stelle, 'ba', 'ref-'.bin2hex(random_bytes(6)), $am);
+        $anzeige->setUrl('https://www.arbeitsagentur.de/jobsuche/jobdetail/ref');
+        $sichtung = new Sichtung($jobsuchender, $stelle, $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], [], $entfernungKm), $am);
+        $this->em()->persist($stelle);
+        $this->em()->persist($anzeige);
+        $this->em()->persist($sichtung);
+        $this->em()->flush();
+
+        return $sichtung;
+    }
+
+    /**
+     * @param array<string, mixed> $ausText
+     */
+    private function bewerten(Sichtung $sichtung, int $score, array $ausText = []): void
+    {
+        $antwort = Bewertungsantwort::pruefen([
+            'score' => $score,
+            'begruendung' => 'Begründung, die nicht in die Mail gehört.',
+            'pro' => ['Pro, das nicht in die Mail gehört'],
+            'contra' => ['Contra, das nicht in die Mail gehört'],
+            'datengrundlage' => 'gut',
+            'aus_text' => $ausText,
+        ]);
+        $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable('2026-12-24 21:00:00')));
+        $this->em()->flush();
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}

@@ -1,0 +1,22 @@
+{#- Textfassung der Tagesmail (Konzept § 4.8, #259); derselbe Inhalt wie tagesmail.html.twig -#}
+Hallo,
+
+{% if inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}
+
+
+{% for treffer in inhalt.einzeln %}
+{% if treffer.score is not null %}[Score {{ treffer.score }}] {% endif %}{{ treffer.titel }}
+{{ treffer.firma }}
+{{ treffer.ortZeile() }}
+Gehalt: {{ treffer.gehalt ?? '–' }}
+{{ treffer.link }}
+
+{% endfor %}
+{% if inhalt.weitere > 0 %}
+{% if inhalt.weitere == 1 %}und 1 weiterer neuer Treffer{% else %}und {{ inhalt.weitere }} weitere neue Treffer{% endif %} in der Trefferliste:
+{% else %}
+Alle neuen Treffer in der Trefferliste:
+{% endif %}
+{{ inhalt.trefferlisteLink }}
+
+Jobfinder

@@ -176,6 +176,13 @@ docker compose exec -u www-data app bin/console app:bewerten --email=du@example.
 
 Automatisch geht jeder neue Treffer ohne Bewertung (nach dem Sichten, beim neuen Sichten, nach „trotzdem aufnehmen“) als eigene Message an den Worker, und der Scheduler holt stündlich Treffer ohne Bewertung nach, älteste zuerst, solange das Tageslimit des Jobsuchenden reicht; jeder Treffer ist dabei ein eigener Schritt, ein Treffer ohne Bewertung hält die übrigen nicht auf. Automatisch bewertet und nachgeholt werden nur Treffer von Jobsuchenden mit gültigem API-Key, die nach dem Hinterlegen des Keys entstanden sind. Die Messages tragen nur IDs, nie den Key. Ohne gültigen Key, bei erreichtem Tageslimit oder aufgebrauchtem Guthaben bleiben Treffer ohne Fehler unbewertet. Ein vorübergehender Fehler des Anbieters (keine Verbindung, Ratenlimit, Serverfehler) wird wiederholt (3×, danach Failure-Transport), eine ungültige Antwort nicht; beides holt spätestens der nächste stündliche Lauf nach.
 
+Tagesmail als Vorschau (#259, Konzept § 4.8): schickt dem Jobsuchenden aus `--email` (Pflicht) die Tagesmail mit seinen neuen Treffern an die Adresse seines Kontos, so wie sie später regelmäßig kommt: Treffer im Stand Neu, noch ausgeschrieben, ab Score 70 (ohne Score nur, wenn sie nicht auf eine Bewertung warten), höchstens 15 einzeln und der Rest als Zahl. Standard sind die Treffer der letzten 24 Stunden, `--seit` nimmt sie ab 00:00 eines Tages. Die Mail geht sofort über `MAILER_DSN` (lokal in den Mail-Catcher), der Befehl ändert nichts in der Datenbank. Gibt es nichts Neues, sagt er das und schickt nichts:
+
+```bash
+docker compose exec -u www-data app bin/console app:tagesmail:vorschau --email=du@example.org
+docker compose exec -u www-data app bin/console app:tagesmail:vorschau --email=du@example.org --seit=2026-12-20
+```
+
 ### Front-End-Abhängigkeiten
 
 Turbo und Stimulus kommen über die Importmap (`importmap.php`). Die heruntergeladenen Dateien liegen eingecheckt unter `assets/vendor/` (samt `installed.php`), damit CI, Docker-Build und Container-Start nicht von `cdn.jsdelivr.net` abhängen (#183); `importmap:install` in den auto-scripts von Composer findet sie dort und lädt nichts. Die CI sperrt `cdn.jsdelivr.net` und fällt damit auf, wenn doch etwas fehlt. Aktualisieren oder hinzufügen (braucht Netz zu jsDelivr), dann `importmap.php` und `assets/vendor/` zusammen committen:
