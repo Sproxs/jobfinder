@@ -42,6 +42,7 @@ final readonly class Statusabfrage
         private LlmVerbrauchsabfrage $llmVerbrauch,
         private Llm $llm,
         private Auslastungsabfrage $auslastung,
+        private Tagesmailversandabfrage $tagesmailversand,
         #[Autowire(env: 'BACKUP_ZEITPLAN')]
         private string $backupZeitplan,
     ) {
@@ -73,6 +74,7 @@ final readonly class Statusabfrage
             $this->llm->modell(),
             $this->llmVerbrauch->allerJobsuchenden(),
             $this->auslastung->abfragen($heartbeatUeberfaellig),
+            $this->tagesmailversand->abfragen(),
             ...$this->llmVerbrauch->ueberAdmins(),
         );
     }

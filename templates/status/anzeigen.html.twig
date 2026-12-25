@@ -201,6 +201,20 @@
             <p class="gedaempft">Nach drei Wiederholungen im Failure-Transport. Ansehen mit <code>messenger:failed:show</code>, erneut ausführen mit <code>messenger:failed:retry</code> (siehe README).</p>
         </section>
 
+        <section class="karte" id="tagesmail">
+            <h2>Tagesmail</h2>
+            {% set tagesmail = status.tagesmailversand %}
+            <dl class="angaben">
+                <dt>Konten mit Tagesmail</dt>
+                <dd class="mit-tagesmail">{{ tagesmail.mitTagesmail }}</dd>
+                <dt>Heute verschickt</dt>
+                <dd class="verschickt">{{ tagesmail.heuteVerschickt }}</dd>
+                <dt>Heute gescheitert</dt>
+                <dd class="gescheitert{{ tagesmail.heuteGescheitert > 0 ? ' fehler' : '' }}">{{ tagesmail.heuteGescheitert }}</dd>
+            </dl>
+            <p class="gedaempft">Heute heißt ab 00:00 Uhr (Europe/Berlin). Gescheitert ist eine Tagesmail erst nach drei Wiederholungen; geht sie danach am selben Tag doch raus, zählt sie als verschickt. Probemails, Vorschauen und andere Mails zählen nicht mit.</p>
+        </section>
+
         <section class="karte" id="backup">
             <h2>Backup</h2>
             {% set backup = status.letztesBackup %}

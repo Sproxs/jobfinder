@@ -17,6 +17,7 @@ use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Konto\Mailversand;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Status\Tagesmailversandabfrage;
 use App\Service\Tagesmail\Tagesmail;
 use App\Service\Tagesmail\TagesmailAbbestellung;
 use App\Service\Tagesmail\TagesmailNichtVerschickt;
@@ -555,6 +556,10 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertNull($annaNeu->getTagesmailZuletztGeprueftAm());
         self::assertNull($annaNeu->getLetzteTagesmailAm());
         self::assertNotNull($annaNeu->getTagesmailEingeplantAm(), 'der Tag gilt als bearbeitet');
+        self::assertSame(self::JETZT, $annaNeu->getTagesmailZuletztGescheitertAm()?->format('Y-m-d H:i:s'), 'erst nach den Wiederholungen gescheitert (#269)');
+        self::assertNull($this->neuGeladen($bernd)->getTagesmailZuletztGescheitertAm());
+        $zahlen = self::getContainer()->get(Tagesmailversandabfrage::class)->abfragen();
+        self::assertSame([2, 1, 1], [$zahlen->mitTagesmail, $zahlen->heuteVerschickt, $zahlen->heuteGescheitert]);
 
         $failed = self::getContainer()->get('messenger.transport.failed');
         self::assertInstanceOf(ListableReceiverInterface::class, $failed);
@@ -591,6 +596,40 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertSame('anna@example.org', $mailserver->angenommen[1]->getTo()[0]->getAddress());
         self::assertSame(['Geheimer Titel bei Annas Firma'], $this->titelInDerMail($mailserver->angenommen[1]));
         self::assertSame('2026-12-26 07:00:00', $this->geprueftAm($annas));
+    }
+
+    /**
+     * Mit dem echten Worker (#269): Annas Mail scheitert auch nach den Wiederholungen; vorher zählt sie nicht als
+     * gescheitert. Geht sie später am selben Tag doch raus (etwa mit messenger:failed:retry), zählt sie als verschickt.
+     */
+    public function testEineGescheiterteMailDieAmSelbenTagDochRausgehtZaehltAlsVerschickt(): void
+    {
+        $kernel = self::bootKernel();
+        $mailserver = new MailTransportAttrappe($this->dispatcher(), ['anna@example.org']);
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org');
+        $this->bewerten($this->treffer($anna, 'Annas Treffer', '2026-12-24 12:00:00'), 90);
+
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 3);
+
+        self::assertSame(3, $mailserver->abgelehnt);
+        self::assertNull($this->neuGeladen($anna)->getTagesmailZuletztGescheitertAm(), 'eine Wiederholung steht noch aus');
+        self::assertSame([1, 0, 0], $this->zahlen());
+
+        $this->worker($kernel, 1);
+
+        self::assertSame(4, $mailserver->abgelehnt);
+        self::assertSame([1, 0, 1], $this->zahlen());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-25 09:30:00'));
+        $mailserver->ablehnen = [];
+        $retry = new CommandTester((new Application($kernel))->find('messenger:failed:retry'));
+        $retry->execute(['--force' => true]);
+        $retry->assertCommandIsSuccessful();
+
+        self::assertCount(1, $mailserver->angenommen);
+        self::assertSame([1, 1, 0], $this->zahlen());
     }
 
     /**
@@ -879,6 +918,17 @@ final class TagesmailversandTest extends KernelTestCase
         $container = self::getContainer();
 
         return new Tagesmail($transport, 'jobfinder@example.org', $container->get(TagesmailAbbestellung::class), $container->get(UrlGeneratorInterface::class), 'http://localhost:8080');
+    }
+
+    /**
+     * @return array{int, int, int} Konten mit Tagesmail, heute verschickt, heute gescheitert
+     */
+    private function zahlen(): array
+    {
+        $this->em()->clear();
+        $zahlen = self::getContainer()->get(Tagesmailversandabfrage::class)->abfragen();
+
+        return [$zahlen->mitTagesmail, $zahlen->heuteVerschickt, $zahlen->heuteGescheitert];
     }
 
     private function em(): EntityManagerInterface

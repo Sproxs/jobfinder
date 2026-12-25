@@ -77,16 +77,70 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     public function mitTagesmail(): array
     {
         /** @var list<Jobsuchender> $konten */
-        $konten = $this->createQueryBuilder('j')
-            ->where('j.tagesmailEingeschaltetAm IS NOT NULL')
-            ->andWhere('j.bestaetigtAm IS NOT NULL')
-            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
-            ->andWhere('j.loeschungBeantragtAm IS NULL')
+        $konten = $this->abfrageMitTagesmail()
             ->orderBy('j.id', 'ASC')
             ->getQuery()
             ->getResult();
 
         return $konten;
+    }
+
+    /**
+     * Zahl der Konten aus mitTagesmail() für die Statusseite (#269).
+     */
+    public function zahlMitTagesmail(): int
+    {
+        return (int) $this->abfrageMitTagesmail()->select('COUNT(j.id)')->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Zahl der Konten, deren Tagesmail der Mailserver ab $beginn angenommen hat (#269), gleich ob sie noch an ist.
+     */
+    public function zahlTagesmailVerschicktSeit(\DateTimeImmutable $beginn): int
+    {
+        return (int) $this->createQueryBuilder('j')
+            ->select('COUNT(j.id)')
+            ->where('j.letzteTagesmailAm >= :beginn')
+            ->setParameter('beginn', $beginn, Types::DATETIME_IMMUTABLE)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Zahl der Konten, deren Tagesmail ab $beginn endgültig gescheitert ist und danach nicht mehr rausging (#269).
+     */
+    public function zahlTagesmailGescheitertSeit(\DateTimeImmutable $beginn): int
+    {
+        return (int) $this->createQueryBuilder('j')
+            ->select('COUNT(j.id)')
+            ->where('j.tagesmailZuletztGescheitertAm >= :beginn')
+            ->andWhere('(j.letzteTagesmailAm IS NULL OR j.letzteTagesmailAm < j.tagesmailZuletztGescheitertAm)')
+            ->setParameter('beginn', $beginn, Types::DATETIME_IMMUTABLE)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Vermerkt einen Durchlauf der Tagesmail, der auch nach allen Wiederholungen gescheitert ist (#269), direkt in der
+     * Datenbank: Das Konto muss dafür nicht geladen sein. Ein gelöschtes Konto ändert nichts.
+     */
+    public function tagesmailGescheitertVermerken(int $jobsuchenderId, \DateTimeImmutable $am): void
+    {
+        $this->getEntityManager()->createQuery(
+            'UPDATE '.Jobsuchender::class.' j SET j.tagesmailZuletztGescheitertAm = :am WHERE j.id = :id',
+        )
+            ->setParameter('am', $am, Types::DATETIME_IMMUTABLE)
+            ->setParameter('id', $jobsuchenderId)
+            ->execute();
+    }
+
+    private function abfrageMitTagesmail(): QueryBuilder
+    {
+        return $this->createQueryBuilder('j')
+            ->where('j.tagesmailEingeschaltetAm IS NOT NULL')
+            ->andWhere('j.bestaetigtAm IS NOT NULL')
+            ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
+            ->andWhere('j.loeschungBeantragtAm IS NULL');
     }
 
     /**

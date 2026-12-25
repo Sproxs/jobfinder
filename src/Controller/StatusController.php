@@ -15,7 +15,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * Statusseite (Konzept § 4.7 Punkt 5), nur für Admins (ADR 0007, E4): Quellenläufe aller Abfragen, fehlgeschlagene
  * Messages, Scheduler, Backup, Version, LLM-Verbrauch aller Jobsuchenden als Summen, die Auslastung mit Ampel
- * (E7, #136) und die offenen Vorschläge zum Trennen (#234). Unverarbeitete Mails kommen mit M6 dazu. Was ein Jobsuchender zu seinem eigenen Konto sieht, steht in
+ * (E7, #136), die offenen Vorschläge zum Trennen (#234) und den Versand der Tagesmails als Zahlen (#269). Unverarbeitete Mails kommen mit M6 dazu. Was ein Jobsuchender zu seinem eigenen Konto sieht, steht in
  * den Einstellungen.
  */
 #[IsGranted('ROLE_ADMIN')]

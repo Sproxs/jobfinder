@@ -156,6 +156,13 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $letzteTagesmailAm = null;
 
+    /**
+     * Wann ein Durchlauf der Tagesmail zuletzt auch nach allen Wiederholungen gescheitert ist (#269); null = nie. Die
+     * Statusseite zählt damit die heute gescheiterten Tagesmails, solange danach keine rausging (letzteTagesmailAm).
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $tagesmailZuletztGescheitertAm = null;
+
     /** Stunde der Tagesmail in Europe/Berlin (#261), 0 bis 23 */
     #[ORM\Column(options: ['default' => Tagesmailtermin::STANDARD_STUNDE])]
     private int $tagesmailStunde = Tagesmailtermin::STANDARD_STUNDE;
@@ -539,6 +546,19 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
         if ($mitMail) {
             $this->letzteTagesmailAm = $am;
         }
+    }
+
+    public function getTagesmailZuletztGescheitertAm(): ?\DateTimeImmutable
+    {
+        return $this->tagesmailZuletztGescheitertAm;
+    }
+
+    /**
+     * Vermerkt einen Durchlauf, der auch nach allen Wiederholungen gescheitert ist (#269).
+     */
+    public function tagesmailGescheitert(\DateTimeImmutable $am): void
+    {
+        $this->tagesmailZuletztGescheitertAm = $am;
     }
 
     public function getTagesmailStunde(): int
