@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Tagesmail;
 
+use App\Entity\Jobsuchender;
 use App\Message\TagesmailSenden;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\SichtungRepository;
@@ -81,7 +82,9 @@ final readonly class Tagesmailversand
      * Ein Durchlauf für ein Konto. Ist die Tagesmail inzwischen aus, das Konto gelöscht, wartend oder in der
      * Löschfrist, oder fehlt der Mailversand, geschieht nichts.
      *
-     * @throws TagesmailNichtVerschickt wenn der Mailserver die Mail nicht annimmt; nichts ist vermerkt
+     * @throws TagesmailNichtVerschickt         wenn der Mailserver die Mail nicht annimmt; nichts ist vermerkt
+     * @throws TagesmailVerschicktNichtVermerkt wenn nach angenommener Mail das Vermerken scheitert
+     * @throws TagesmailOhneMailNichtVermerkt   wenn ohne fällige Mail das Vermerken scheitert
      */
     public function durchlaufen(int $jobsuchenderId): void
     {
@@ -95,14 +98,25 @@ final readonly class Tagesmailversand
         $letzte = Tagesmailende::istErreicht($jobsuchender->getZuletztAktiv(), $eingeschaltetAm, $this->uhr->now());
         $inhalt = $letzte ? $durchlauf->inhalt->alsLetzte() : $durchlauf->inhalt;
         $mitMail = !$inhalt->istLeer();
+        $angenommenAm = null;
         if ($mitMail) {
             try {
                 $this->tagesmail->senden($jobsuchender, $inhalt);
             } catch (TransportExceptionInterface $fehler) {
                 throw new TagesmailNichtVerschickt($jobsuchenderId, $fehler);
             }
+            $angenommenAm = $this->uhr->now();
         }
 
+        try {
+            $this->vermerken($jobsuchender, $durchlauf, $mitMail, $letzte);
+        } catch (\Throwable $fehler) {
+            throw null !== $angenommenAm ? new TagesmailVerschicktNichtVermerkt($jobsuchenderId, $angenommenAm, $fehler) : new TagesmailOhneMailNichtVermerkt($jobsuchenderId, $fehler);
+        }
+    }
+
+    private function vermerken(Jobsuchender $jobsuchender, Tagesmaildurchlauf $durchlauf, bool $mitMail, bool $letzte): void
+    {
         $jetzt = $this->uhr->now();
         $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $durchlauf, $mitMail, $letzte, $jetzt): void {
             $this->sichtungen->alsFuerTagesmailGeprueftVermerken($durchlauf->zuPruefen, $jetzt);

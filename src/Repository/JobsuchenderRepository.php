@@ -90,6 +90,76 @@ class JobsuchenderRepository extends ServiceEntityRepository implements UserLoad
     }
 
     /**
+     * Zahl der Konten mit eingeschalteter Tagesmail für die Statusseite (#269), wie im Ticket: auch wartende,
+     * unbestätigte und Konten in der Löschfrist, an die der Durchlauf (mitTagesmail()) keine Mail schickt.
+     */
+    public function zahlMitTagesmail(): int
+    {
+        return (int) $this->createQueryBuilder('j')
+            ->select('COUNT(j.id)')
+            ->where('j.tagesmailEingeschaltetAm IS NOT NULL')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Zahl der Konten, deren Tagesmail der Mailserver ab $beginn angenommen hat (#269), gleich ob sie noch an ist.
+     */
+    public function zahlTagesmailVerschicktSeit(\DateTimeImmutable $beginn): int
+    {
+        return (int) $this->createQueryBuilder('j')
+            ->select('COUNT(j.id)')
+            ->where('j.letzteTagesmailAm >= :beginn')
+            ->setParameter('beginn', $beginn, Types::DATETIME_IMMUTABLE)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Zahl der Konten, deren Tagesmail ab $beginn endgültig gescheitert ist und danach nicht mehr rausging (#269).
+     */
+    public function zahlTagesmailGescheitertSeit(\DateTimeImmutable $beginn): int
+    {
+        return (int) $this->createQueryBuilder('j')
+            ->select('COUNT(j.id)')
+            ->where('j.tagesmailZuletztGescheitertAm >= :beginn')
+            ->andWhere('(j.letzteTagesmailAm IS NULL OR j.letzteTagesmailAm < j.tagesmailZuletztGescheitertAm)')
+            ->setParameter('beginn', $beginn, Types::DATETIME_IMMUTABLE)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Vermerkt einen Durchlauf der Tagesmail, der auch nach allen Wiederholungen gescheitert ist (#269), direkt in der
+     * Datenbank: Das Konto muss dafür nicht geladen sein. Ein gelöschtes Konto ändert nichts.
+     */
+    public function tagesmailGescheitertVermerken(int $jobsuchenderId, \DateTimeImmutable $am): void
+    {
+        $this->getEntityManager()->createQuery(
+            'UPDATE '.Jobsuchender::class.' j SET j.tagesmailZuletztGescheitertAm = :am WHERE j.id = :id',
+        )
+            ->setParameter('am', $am, Types::DATETIME_IMMUTABLE)
+            ->setParameter('id', $jobsuchenderId)
+            ->execute();
+    }
+
+    /**
+     * Vermerkt eine Tagesmail, die der Mailserver angenommen hat, deren Durchlauf sich aber auch nach allen
+     * Wiederholungen nicht vermerken ließ (#269), direkt in der Datenbank als letzte Mail. Nur `letzte_tagesmail_am`,
+     * die Treffer gelten weiter als ungeprüft. Eine später verschickte Mail bleibt die letzte (etwa wenn die Message
+     * erst Tage danach mit messenger:failed:retry erneut scheitert). Ein gelöschtes Konto ändert nichts.
+     */
+    public function tagesmailVerschicktVermerken(int $jobsuchenderId, \DateTimeImmutable $am): void
+    {
+        $this->getEntityManager()->createQuery(
+            'UPDATE '.Jobsuchender::class.' j SET j.letzteTagesmailAm = :am WHERE j.id = :id AND (j.letzteTagesmailAm IS NULL OR j.letzteTagesmailAm < :am)',
+        )
+            ->setParameter('am', $am, Types::DATETIME_IMMUTABLE)
+            ->setParameter('id', $jobsuchenderId)
+            ->execute();
+    }
+
+    /**
      * Wartende Konten außerhalb der Löschfrist (bestätigt, nicht zugelassen; #198), die am längsten wartenden zuerst.
      *
      * @return list<Jobsuchender>

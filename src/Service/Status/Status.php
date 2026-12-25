@@ -45,6 +45,8 @@ final readonly class Status
         public LlmVerbrauchstabelle $llmVerbrauch,
         /** Warteschlange, BA-Läufe, Umfang, Speicherplatz und die Ampel dazu (ADR 0007, E7) */
         public Auslastung $auslastung,
+        /** Konten mit Tagesmail, heute verschickt, heute gescheitert, nur Zahlen (#269) */
+        public Tagesmailversand $tagesmailversand,
         /** Calls und Tokens über die Keys von Admins (KI-Freigabe, ADR 0008) heute, Summe aller Jobsuchenden */
         public LlmSumme $llmUeberAdminsHeute = new LlmSumme(),
         /** dasselbe heute und an den 29 Kalendertagen davor */

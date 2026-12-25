@@ -176,6 +176,25 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Versand der Tagesmails auf der Statusseite (#269): nur Zahlen, Probemails zählen nicht; am Konto steht, wann
+     * zuletzt eine Tagesmail gescheitert ist.
+     */
+    public function testNenntDieZahlenDerTagesmailAufDerStatusseite(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        self::assertStringContainsString(
+            'Zur Tagesmail zeigt sie nur Zahlen: wie viele Konten sie eingeschaltet haben und wie viele Tagesmails heute verschickt wurden und wie viele gescheitert sind, ohne Adressen, Namen und Inhalte; Probemails zählen nicht mit.',
+            $crawler->filter('#statusseite')->text(),
+        );
+        self::assertStringContainsString(
+            'wann die letzte Tagesmail rausging und wann zuletzt eine auch nach mehreren Versuchen nicht verschickt werden konnte',
+            $crawler->filter('#tagesmail')->text(),
+        );
+    }
+
+    /**
      * Kontenliste des Admins (#195): Die Admins sehen die Konten mit E-Mail, „zuletzt aktiv“ und Verbrauch.
      */
     public function testNenntDieKontenlisteDesBetreibers(): void
