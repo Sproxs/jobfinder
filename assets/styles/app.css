@@ -1526,3 +1526,46 @@ a.knopf.zweitrangig {
 .mappe-pruefsumme {
     font-size: 0.8rem;
 }
+
+/* Alert-Adresse und nicht erkannte Mails in den Einstellungen (#250) */
+.alert-adresse,
+.alert-filtertext {
+    width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.alert-anleitung ol {
+    padding-left: 1.4rem;
+}
+
+.alert-anleitung li {
+    margin-bottom: 0.5rem;
+}
+
+.nicht-erkannte-mails {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.nicht-erkannte-mail {
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--rand);
+}
+
+.nicht-erkannte-mail summary {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.nicht-erkannte-mail-text {
+    max-height: 30rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.85rem;
+}
+
+.alert-adresse-neu {
+    margin-bottom: 1rem;
+}

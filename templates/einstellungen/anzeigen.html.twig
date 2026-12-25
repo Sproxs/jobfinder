@@ -223,6 +223,10 @@
         </form>
     </section>
 
+    {% if alert_adresse %}
+        {{ include('einstellungen/_alert_adresse.html.twig') }}
+    {% endif %}
+
     {% if ki_freigabe or ki_freigabe_beendet or ki_freigabe_anfrage %}
         <section class="karte" id="ki-freigabe">
             <h2>KI über den Betreiber</h2>

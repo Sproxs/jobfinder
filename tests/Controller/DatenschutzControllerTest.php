@@ -650,6 +650,27 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Alert-Adresse und weitergeleitete Mails (#250): Adresse, Postfach bei netcup, nicht erkannte Mails, Aufbewahrung.
+     */
+    public function testNenntAlertAdresseWeitergeleiteteMailsAufbewahrungUndNetcup(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $mails = $crawler->filter('#alert-mails')->text();
+        foreach (['Alert-Adresse', 'zufälligen Teil', 'weiterleiten', 'Postfach des Betreibers bei netcup', 'alle 30 Minuten', 'ungelesen', 'nicht erkannte Mails', 'verschlüsselt', 'nur du siehst sie', 'einzeln löschen', 'keine Adressen und keine Inhalte'] as $angabe) {
+            self::assertStringContainsString($angabe, $mails);
+        }
+        self::assertStringContainsString('die du an deine Alert-Adresse weiterleitest', $crawler->filter('#netcup')->text());
+        self::assertStringContainsString('Alert-Adresse', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        $dauer = $crawler->filter('#speicherdauer-alert-mails')->text();
+        foreach (['höchstens 30 Minuten', '30 Tage nach ihrem Eingang', 'mit dem Konto', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $dauer);
+        }
+        self::assertStringContainsString('nicht erkannte Mails sehen auch die Admins nicht', $crawler->filter('#statusseite')->text());
+    }
+
+    /**
      * Vorschläge zum Trennen (#234, Entscheidung 11 des PO vom 19.12.2026, Option A): welche Anzeige ein Jobsuchender
      * wann vorgeschlagen hat, wer sie sieht, wie lange sie gespeichert bleiben und was nach der Kontolöschung bleibt.
      */

@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Fixtures;
+
+use App\Service\AlertMail\Empfaenger;
+use App\Service\AlertMail\Mailinhalt;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Prüft die echten, anonymisierten Mails ohne Stelle aus tests/Fixtures/{linkedin,stepstone,indeed}/ (#250): Sie
+ * gehören unter „nicht erkannte Mails“. `X-Original-To`, `X-Forwarded-To` und `Delivered-To` sind nach dem Aufbau aus
+ * dem Weiterleitungstest in #248 nachgebaut, die übrigen Transportkopfzeilen fehlen (siehe docs/quellen.md). Die
+ * Indeed-Mail hat nur einen HTML-Teil.
+ */
+final class AlertMailFixturesTest extends TestCase
+{
+    /** Die Alert-Adresse in den Fixtures */
+    public const string ALERT_ADRESSE = 'alert-beispiel@example.org';
+
+    /**
+     * Alle Mailadressen, die in den Fixtures stehen dürfen: Beispieladressen und die Absender der Portale.
+     */
+    private const array ERLAUBTE_ADRESSEN = [
+        'alert-beispiel@example.org',
+        'alex@example.org',
+        'anonym@bounce.linkedin.com',
+        'indeed-ohne-stelle@example.org',
+        'info@email.stepstone.de',
+        'jobs-noreply@linkedin.com',
+        'no-reply@indeed.com',
+        'ohne-stelle@example.org',
+        'sammelpostfach@example.org',
+        'stepstone-ohne-stelle@example.org',
+    ];
+
+    /**
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function mails(): iterable
+    {
+        yield 'linkedin' => ['linkedin', 'jobs-noreply@linkedin.com', 'Alex Beispiel, auf Jobsuche?', 'Lassen Sie sich finden, statt selbst zu suchen'];
+        yield 'stepstone' => ['stepstone', 'info@email.stepstone.de', 'Spare Zeit bei der Jobsuche!', 'Glückwunsch, den ersten Schritt zum neuen Job hast du geschafft!'];
+        yield 'indeed' => ['indeed', 'no-reply@indeed.com', 'Heißer Tipp: Nicht lange warten, “jetzt bewerben”', 'Dein nächster Job ist schon in Reichweite'];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function portale(): iterable
+    {
+        foreach (self::mails() as $name => [$portal]) {
+            yield $name => [$portal];
+        }
+    }
+
+    public static function roh(string $portal): string
+    {
+        $roh = file_get_contents(__DIR__.'/'.$portal.'/ohne-stelle.eml');
+        self::assertIsString($roh);
+
+        return $roh;
+    }
+
+    #[DataProvider('portale')]
+    public function testDieAlertAdresseKommtAusXOriginalTo(string $portal): void
+    {
+        self::assertSame([self::ALERT_ADRESSE], Empfaenger::ausKopf(self::kopf(self::roh($portal))));
+    }
+
+    #[DataProvider('mails')]
+    public function testAbsenderBetreffUndTextOhneHtml(string $portal, string $absender, string $betreff, string $satz): void
+    {
+        $inhalt = Mailinhalt::ausRoh(self::roh($portal));
+
+        self::assertSame($absender, $inhalt->absender);
+        self::assertSame($betreff, $inhalt->betreff);
+        self::assertNotNull($inhalt->text);
+        self::assertStringContainsString($satz, $inhalt->text);
+        self::assertDoesNotMatchRegularExpression('/<\s*(img|a|table|div|style|html)\b/i', $inhalt->text);
+        self::assertStringNotContainsString('src=', $inhalt->text);
+    }
+
+    #[DataProvider('mails')]
+    public function testNurAbsenderUndBetreffAusDemKopf(string $portal, string $absender, string $betreff, string $satz): void
+    {
+        $inhalt = Mailinhalt::ausKopf(self::kopf(self::roh($portal)));
+
+        self::assertSame($absender, $inhalt->absender);
+        self::assertSame($betreff, $inhalt->betreff);
+        self::assertNull($inhalt->text, $satz);
+    }
+
+    #[DataProvider('portale')]
+    public function testIstAnonymisiert(string $portal): void
+    {
+        $roh = self::roh($portal);
+        $text = quoted_printable_decode((string) preg_replace('/=\r?\n/', '', $roh));
+
+        preg_match_all('/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/u', $text, $treffer);
+        self::assertSame([], array_values(array_diff(array_unique($treffer[0]), self::ERLAUBTE_ADRESSEN)), 'Nur Beispieladressen und Absender der Portale.');
+
+        // Persönliche Kennungen in Links und Zählpixeln heißen „anonym“
+        foreach (['midToken', 'midSig', 'trkEmail', 'eid', 'otpToken', 'urlhash', 'loid'] as $parameter) {
+            preg_match_all('/[?&;]'.$parameter.'=([^&"\s]*)/', html_entity_decode($text), $werte);
+            foreach ($werte[1] as $wert) {
+                self::assertSame('anonym', $wert, $parameter);
+            }
+        }
+        preg_match_all('~https://(?:click\.stepstone\.de|engage\.indeed\.com)/[^"\s]*~', $text, $links);
+        foreach ($links[0] as $link) {
+            self::assertMatchesRegularExpression('#/(?:f/a|q)/anonym-ohne-stelle-[\w-]+~~/\w+~/anonym(?:~~)?$#', $link);
+        }
+        self::assertStringNotContainsStringIgnoringCase('received:', $text, 'Transportkopfzeilen fehlen.');
+        self::assertStringNotContainsStringIgnoringCase('dkim-signature', $text);
+    }
+
+    private static function kopf(string $roh): string
+    {
+        $ende = strpos($roh, "\r\n\r\n");
+        self::assertIsInt($ende);
+
+        return substr($roh, 0, $ende);
+    }
+}

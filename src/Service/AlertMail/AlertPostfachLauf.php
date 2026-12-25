@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\AlertMail;
+
+use App\Entity\QuellenLauf;
+use App\Entity\QuellenLaufArt;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Ein Lauf über das Alert-Postfach (Konzept § 4.3, #250), alle 30 Minuten im Scheduler oder per
+ * `app:alert-postfach:lesen`. Jeder Lauf ist ein QuellenLauf der Quelle `alert-postfach`.
+ *
+ * Je Lauf höchstens 100 Mails, die ältesten zuerst; der Rest bleibt für den nächsten Lauf (der Lauf ist dann nicht
+ * vollständig). Jede Mail wird über `X-Original-To` ihrem Jobsuchenden zugeordnet (Empfaenger, AlertAdressen):
+ * - Mails an unbekannte Adressen und an Konten, die keine Mails bekommen (wartend, in der Löschfrist), werden gelöscht,
+ *   ohne etwas zu speichern (Zähler „übersprungen“).
+ * - Sonst wird sie, solange es keine Parser gibt (#251–#253), als nicht erkannte Mail aufgehoben. Eine Mail über 2 MB
+ *   wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem Hinweis.
+ *
+ * Eine Mail verlässt das Postfach erst, wenn sie verarbeitet (gespeichert oder verworfen) ist. Scheitert eine Mail,
+ * bleibt sie im Postfach, der Lauf macht mit der nächsten weiter und endet mit Fehler. Ins Log kommen nur Zähler, die
+ * Kennung der Mail im Postfach und der Name der Ausnahme, keine Adressen und keine Inhalte.
+ *
+ * Zwei Läufe zugleich (Scheduler und Befehl) gibt es nicht: Ein Advisory Lock in PostgreSQL lässt den zweiten sofort
+ * enden, sonst könnte eine Mail doppelt aufgehoben werden.
+ */
+final readonly class AlertPostfachLauf
+{
+    public const string QUELLE = 'alert-postfach';
+
+    /** Höchstzahl der Mails je Lauf */
+    public const int MAX_MAILS = 100;
+
+    /** Höchstgröße einer Mail, deren Inhalt gelesen wird: 2 MB */
+    public const int MAX_GROESSE = 2 * 1024 * 1024;
+
+    public const string HINWEIS_KEIN_PARSER = 'Aus Mails dieses Absenders kann der Jobfinder noch keine Stellen auslesen.';
+    public const string HINWEIS_ZU_GROSS = 'Die Mail ist größer als 2 MB, ihr Inhalt wurde nicht gelesen.';
+    public const string HINWEIS_NICHT_LESBAR = 'Die Mail ließ sich nicht lesen.';
+
+    /** Schlüssel des Advisory Locks (beliebige feste Zahl) */
+    private const int SPERRE = 250_001;
+
+    public function __construct(
+        private AlertPostfach $postfach,
+        private AlertPostfachZugang $zugang,
+        private AlertAdressen $adressen,
+        private NichtErkannteMails $nichtErkannteMails,
+        private EntityManagerInterface $entityManager,
+        private ManagerRegistry $doctrine,
+        private ClockInterface $clock,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * Liest das Postfach einmal.
+     *
+     * @return QuellenLauf|null der beendete Lauf; null, wenn das Postfach nicht eingerichtet ist oder schon ein Lauf
+     *                          läuft
+     */
+    public function lesen(): ?QuellenLauf
+    {
+        if (!$this->zugang->istEingerichtet()) {
+            return null;
+        }
+        $verbindung = $this->entityManager->getConnection();
+        if (true !== $verbindung->fetchOne('SELECT pg_try_advisory_lock(?)', [self::SPERRE])) {
+            $this->logger->info('Alert-Postfach: Es läuft schon ein Lauf, dieser endet sofort.');
+
+            return null;
+        }
+
+        try {
+            return $this->durchlaufen();
+        } finally {
+            $this->postfach->schliessen();
+            // Dieselbe Verbindung wie beim Sperren, auch wenn der EntityManager inzwischen neu ist
+            $verbindung->executeQuery('SELECT pg_advisory_unlock(?)', [self::SPERRE]);
+        }
+    }
+
+    private function durchlaufen(): QuellenLauf
+    {
+        $lauf = new QuellenLauf(self::QUELLE, QuellenLaufArt::Regulaer, null, $this->clock->now());
+        $this->entityManager->persist($lauf);
+        $this->entityManager->flush();
+        $laufId = $lauf->getId();
+        \assert(null !== $laufId);
+
+        try {
+            $eingaenge = $this->postfach->eingaenge(self::MAX_MAILS + 1);
+        } catch (PostfachNichtErreichbar $e) {
+            $this->logger->warning('Alert-Postfach nicht erreichbar: {meldung}', ['meldung' => $e->getMessage()]);
+            $lauf->abbrechen($this->clock->now(), 'Postfach nicht erreichbar: '.$e->getMessage());
+            $this->entityManager->flush();
+
+            return $lauf;
+        }
+        $mehr = \count($eingaenge) > self::MAX_MAILS;
+        $eingaenge = \array_slice($eingaenge, 0, self::MAX_MAILS);
+
+        $abgerufen = 0;
+        $uebersprungen = 0;
+        $gescheitert = 0;
+        foreach ($eingaenge as $eingang) {
+            ++$abgerufen;
+            try {
+                if (!$this->verarbeiten($eingang)) {
+                    ++$uebersprungen;
+                }
+            } catch (\Throwable $e) {
+                ++$gescheitert;
+                $this->logger->error('Alert-Mail {uid} nicht verarbeitet ({ausnahme}), sie bleibt im Postfach.', [
+                    'uid' => $eingang->uid,
+                    'ausnahme' => (new \ReflectionClass($e))->getShortName(),
+                ]);
+                if (!$this->entityManager->isOpen()) {
+                    // Ohne EntityManager geht keine weitere Mail; den Lauf schließt ein frischer ab.
+                    $this->doctrine->resetManager();
+                    $frisch = $this->doctrine->getManager();
+                    $offen = $frisch->find(QuellenLauf::class, $laufId);
+                    \assert($offen instanceof QuellenLauf);
+                    $offen->beenden($this->clock->now(), $abgerufen, 0, 0, false, 'Datenbankfehler, Lauf abgebrochen; die übrigen Mails bleiben im Postfach.', uebersprungen: $uebersprungen);
+                    $frisch->flush();
+
+                    return $offen;
+                }
+            }
+        }
+
+        $fehler = $gescheitert > 0
+            ? \sprintf('%d von %d Mails nicht verarbeitet, sie bleiben im Postfach.', $gescheitert, $abgerufen)
+            : null;
+        $lauf->beenden($this->clock->now(), $abgerufen, 0, 0, !$mehr, $fehler, uebersprungen: $uebersprungen);
+        $this->entityManager->flush();
+        $this->logger->info('Alert-Postfach gelesen: {abgerufen} Mails, {uebersprungen} verworfen, {gescheitert} gescheitert.', [
+            'abgerufen' => $abgerufen,
+            'uebersprungen' => $uebersprungen,
+            'gescheitert' => $gescheitert,
+        ]);
+
+        return $lauf;
+    }
+
+    /**
+     * @return bool false, wenn die Mail ohne Jobsuchenden verworfen wurde
+     */
+    private function verarbeiten(PostfachEingang $eingang): bool
+    {
+        $jobsuchender = $this->adressen->zuordnen(Empfaenger::ausKopf($eingang->kopf));
+        if (null === $jobsuchender) {
+            $this->postfach->loeschen($eingang->uid);
+
+            return false;
+        }
+
+        $inhalt = null;
+        if ($eingang->groesse <= self::MAX_GROESSE) {
+            $roh = $this->postfach->inhalt($eingang->uid);
+            if (\strlen($roh) <= self::MAX_GROESSE) {
+                $inhalt = Mailinhalt::ausRoh($roh);
+            }
+        }
+        if (null === $inhalt) {
+            $inhalt = Mailinhalt::ausKopf($eingang->kopf);
+            $hinweis = self::HINWEIS_ZU_GROSS;
+        } else {
+            $hinweis = null === $inhalt->text ? self::HINWEIS_NICHT_LESBAR : self::HINWEIS_KEIN_PARSER;
+        }
+
+        $jetzt = $this->clock->now();
+        $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt);
+        // Erst nach dem Aufheben: Scheitert es (etwa ohne LLM_KEY_SCHLUESSEL), gilt die Mail nicht als angekommen.
+        $jobsuchender->alertMailEmpfangen($jetzt);
+        $this->entityManager->flush();
+        $this->postfach->loeschen($eingang->uid);
+
+        return true;
+    }
+}

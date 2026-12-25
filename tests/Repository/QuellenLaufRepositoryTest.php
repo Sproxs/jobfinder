@@ -41,6 +41,35 @@ final class QuellenLaufRepositoryTest extends KernelTestCase
         $this->em->flush();
     }
 
+    /**
+     * Die Statusseite zeigt Läufe über das Alert-Postfach nur mit abgerufenen Mails oder Fehler (#250). Abgerufen zählt
+     * jede Mail des Laufs, auch die ungelesen gelöschten (übersprungen); ein Lauf nur mit solchen Mails steht also dort.
+     */
+    public function testLetzteOhneLeereLaeufeUeberDasAlertPostfach(): void
+    {
+        $laeufe = [];
+        foreach ([
+            ['ba', 1, 0, null, true],
+            ['alert-postfach', 0, 0, null, true],
+            ['alert-postfach', 2, 0, null, true],
+            ['alert-postfach', 0, 0, 'Postfach nicht erreichbar', true],
+            ['alert-postfach', 0, 0, null, false],
+            ['alert-postfach', 3, 3, null, true],
+        ] as $i => [$quelle, $abgerufen, $uebersprungen, $fehler, $beendet]) {
+            $lauf = new QuellenLauf($quelle, QuellenLaufArt::Regulaer, null, new \DateTimeImmutable('2026-12-25 10:0'.$i));
+            if ($beendet) {
+                $lauf->beenden(new \DateTimeImmutable('2026-12-25 10:0'.$i.':30'), $abgerufen, 0, 0, true, $fehler, uebersprungen: $uebersprungen);
+            }
+            $this->em->persist($lauf);
+            $laeufe[] = $lauf;
+        }
+        $this->em->flush();
+
+        $ids = array_map(static fn (QuellenLauf $lauf): ?int => $lauf->getId(), $this->repository()->letzte(10));
+
+        self::assertSame([$laeufe[5]->getId(), $laeufe[4]->getId(), $laeufe[3]->getId(), $laeufe[2]->getId(), $laeufe[0]->getId()], $ids);
+    }
+
     public function testOhneLaeufeGibtEsKeinenLauf(): void
     {
         self::assertNull($this->repository()->letzterLauf('ba', QuellenLaufArt::Regulaer));

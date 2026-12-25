@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Entity\QuellenLaufArt;
+use App\Message\AlertPostfachLesen;
 use App\Message\ArbeitnowLaufStarten;
 use App\Message\ArbeitnowLaufzeitPruefen;
 use App\Message\BackupErstellen;
@@ -62,6 +63,12 @@ final readonly class Schedule implements ScheduleProviderInterface
      * (:30), zum Voll-Abgleich und zum Backup.
      */
     public const string ARBEITNOW_LAUF_TAKTBEGINN = '2026-01-01 07:15';
+
+    /**
+     * Das Alert-Postfach liest der Scheduler alle 30 Minuten (Konzept § 4.3, #250); dabei löscht er auch abgelaufene
+     * nicht erkannte Mails. Ohne eingerichtetes Postfach liest der Lauf nichts.
+     */
+    public const string ALERT_POSTFACH_INTERVALL = '30 minutes';
 
     /** Die Laufzeit der Arbeitnow-Anzeigen prüft der Scheduler einmal am Tag (Konzept § 4.3, #232) */
     public const string ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL = '1 day';
@@ -135,6 +142,7 @@ final readonly class Schedule implements ScheduleProviderInterface
                 new PeriodicalTrigger(self::ARBEITNOW_LAUF_INTERVALL, new \DateTimeImmutable(self::ARBEITNOW_LAUF_TAKTBEGINN)),
                 new RedispatchMessage(new ArbeitnowLaufStarten(), self::WORKER),
             ))
+            ->add(RecurringMessage::every(self::ALERT_POSTFACH_INTERVALL, new RedispatchMessage(new AlertPostfachLesen(), self::WORKER)))
             ->add(RecurringMessage::every(self::ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL, new RedispatchMessage(new ArbeitnowLaufzeitPruefen(), self::WORKER)))
             ->add(RecurringMessage::every(self::ORTE_NACHHOLEN_INTERVALL, new RedispatchMessage(new OrteNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))

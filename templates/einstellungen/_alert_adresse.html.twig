@@ -1,0 +1,117 @@
+{# Alert-Adresse und nicht erkannte Mails (Konzept § 4.1, § 4.3, #250); nur mit eingerichtetem Alert-Postfach #}
+<section class="karte" id="alert-adresse">
+    <h2>Alert-Adresse</h2>
+    <p>
+        Leite Job-Alerts und Empfehlungsmails von LinkedIn, StepStone und Indeed an diese Adresse weiter.
+        Nur du siehst, was daraus wird.
+    </p>
+    <div class="formular" data-controller="kopieren">
+        <div>
+            <label for="alert_adresse_feld">Deine Alert-Adresse</label>
+            <input type="text" id="alert_adresse_feld" class="alert-adresse" value="{{ alert_adresse }}" readonly data-kopieren-target="quelle">
+        </div>
+        <p>
+            <button type="button" class="zweitrangig alert-adresse-kopieren" data-action="kopieren#kopieren" data-kopieren-target="knopf" hidden>Kopieren</button>
+            <span class="gedaempft" data-kopieren-target="meldung" role="status"></span>
+        </p>
+    </div>
+    {% if not alert_bekommt_mails %}
+        <p class="hinweis" id="alert-adresse-ruht">
+            {% if konto_in_loeschfrist %}
+                Dein Konto ist zur Löschung vorgemerkt. Bis dahin liest der Jobfinder keine Mails an diese Adresse; sie werden ungelesen gelöscht.
+            {% elseif konto_wartend %}
+                Solange dein Konto auf die Zulassung wartet, liest der Jobfinder keine Mails an diese Adresse; sie werden ungelesen gelöscht.
+            {% else %}
+                Solange dein Konto nicht bestätigt ist, liest der Jobfinder keine Mails an diese Adresse; sie werden ungelesen gelöscht.
+            {% endif %}
+        </p>
+    {% endif %}
+    <p id="alert-mail-stand">
+        {% if alert_mail_zuletzt_am %}
+            Letzte Mail angekommen am {{ alert_mail_zuletzt_am|date('d.m.Y') }} um {{ alert_mail_zuletzt_am|date('H:i') }} Uhr.
+        {% else %}
+            An diese Adresse ist noch keine Mail angekommen.
+        {% endif %}
+        <span class="gedaempft">Das Postfach wird alle 30 Minuten gelesen.</span>
+    </p>
+    <form method="post" action="{{ path('alert_adresse_neu') }}" class="alert-adresse-neu"
+          data-turbo-confirm="Neue Alert-Adresse erzeugen? Die bisherige gilt dann nicht mehr, Mails an sie werden ungelesen gelöscht. Du musst die neue Adresse überall eintragen, wo du weiterleitest.">
+        <input type="hidden" name="_token" value="{{ csrf_token('alert_adresse_neu') }}">
+        <button type="submit" class="zweitrangig">Neue Adresse erzeugen</button>
+    </form>
+
+    <details class="alert-anleitung" id="alert-anleitung">
+        <summary>Anleitung: Weiterleiten aus Gmail</summary>
+        <ol>
+            <li>
+                <strong>Weiterleitungsadresse eintragen:</strong> In Gmail oben rechts auf das Zahnrad, dann „Alle Einstellungen aufrufen“,
+                Tab „Weiterleitung und POP/IMAP“, „Weiterleitungsadresse hinzufügen“. Deine Alert-Adresse einfügen und „Weiter“ klicken.
+            </li>
+            <li>
+                <strong>Google fragt zweimal nach einer Bestätigung:</strong> Zuerst in Gmail selbst, in einem neuen Fenster („Fortfahren“, eventuell
+                meldest du dich dabei noch einmal an). Danach schickt Google eine Bestätigungsmail an deine Alert-Adresse.
+            </li>
+            <li>
+                <strong>Bestätigungsmail öffnen:</strong> Sie erscheint nach spätestens 30 Minuten unten unter „Nicht erkannte Mails“.
+                Kopiere den Link daraus in die Adresszeile deines Browsers und bestätige dort, oder trag den Bestätigungscode aus der Mail in Gmail ein.
+                Eine allgemeine Weiterleitung aller Mails brauchst du nicht einzuschalten.
+            </li>
+            <li>
+                <strong>Filter anlegen:</strong> Den Filtertext unten in das Suchfeld von Gmail einfügen, rechts im Suchfeld die Suchoptionen öffnen,
+                „Filter erstellen“, „Weiterleiten an“ anhaken, deine Alert-Adresse wählen und „Filter erstellen“ klicken.
+                Ab dann gehen neue Alerts der drei Portale automatisch an den Jobfinder.
+            </li>
+        </ol>
+        <div class="formular" data-controller="kopieren">
+            <div>
+                <label for="alert_filtertext_feld">Filtertext für LinkedIn, StepStone und Indeed</label>
+                <input type="text" id="alert_filtertext_feld" class="alert-filtertext" value="{{ alert_filtertext }}" readonly data-kopieren-target="quelle">
+            </div>
+            <p>
+                <button type="button" class="zweitrangig" data-action="kopieren#kopieren" data-kopieren-target="knopf" hidden>Kopieren</button>
+                <span class="gedaempft" data-kopieren-target="meldung" role="status"></span>
+            </p>
+        </div>
+        <p class="gedaempft" id="alert-anleitung-andere">
+            Andere Mailanbieter: Richte dort eine automatische Weiterleitung an deine Alert-Adresse ein, am besten nur für die Mails der Portale
+            (meist über eine Regel oder einen Filter nach dem Absender). Verlangt der Anbieter eine Bestätigung per Mail, findest du sie unten unter „Nicht erkannte Mails“.
+        </p>
+    </details>
+</section>
+
+<section class="karte" id="nicht-erkannte-mails">
+    <h2>Nicht erkannte Mails</h2>
+    <p class="gedaempft">
+        Mails an deine Alert-Adresse, aus denen der Jobfinder keine Stellen auslesen konnte, etwa die Bestätigungsmail von Gmail.
+        Nur du siehst sie. Sie werden nach {{ aufbewahrung_tage }} Tagen automatisch gelöscht.
+        Angezeigt wird nur der Text, ohne HTML und ohne Bilder; Links öffnen sich nicht von selbst.
+    </p>
+    {% if nicht_erkannte_mails is empty %}
+        <p class="gedaempft" id="nicht-erkannte-mails-leer">Keine nicht erkannten Mails.</p>
+    {% else %}
+        <ul class="nicht-erkannte-mails">
+            {% for mail in nicht_erkannte_mails %}
+                <li class="nicht-erkannte-mail" id="nicht-erkannte-mail-{{ mail.id }}">
+                    <details>
+                        <summary>
+                            <span class="nicht-erkannte-mail-betreff">{{ mail.entschluesselt ? (mail.betreff ?: '(ohne Betreff)') : '(nicht lesbar)' }}</span>
+                            <span class="gedaempft">
+                                · <span class="nicht-erkannte-mail-absender">{{ mail.absender ?: 'unbekannter Absender' }}</span>
+                                · {{ mail.empfangenAm|date('d.m.Y H:i') }}
+                            </span>
+                        </summary>
+                        <p class="gedaempft nicht-erkannte-mail-grund">{{ mail.entschluesselt ? mail.fehler : 'Die Mail lässt sich nicht entschlüsseln; du kannst sie nur löschen.' }}</p>
+                        {% if mail.text is not null %}
+                            <pre class="nicht-erkannte-mail-text">{{ mail.text }}</pre>
+                        {% endif %}
+                    </details>
+                    <form method="post" action="{{ path('nicht_erkannte_mail_loeschen', {id: mail.id}) }}" class="zeile-aktion nicht-erkannte-mail-loeschen"
+                          data-turbo-confirm="Diese Mail löschen?">
+                        <input type="hidden" name="_token" value="{{ csrf_token('nicht_erkannte_mail_loeschen_' ~ mail.id) }}">
+                        <button type="submit" class="link gefaehrlich">Löschen</button>
+                    </form>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>

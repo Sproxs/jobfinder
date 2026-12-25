@@ -432,7 +432,7 @@ printf '  %s✓ compose.prod.yaml und deploy.sh aus diesem Projektordner kopiert
 pause "Weiter mit Enter."
 
 # ── 7 ─────────────────────────────────────────────────────────────────────
-stage "Optional: Heartbeat-Ping und Google Drive"
+stage "Optional: Heartbeat-Ping, Google Drive und Alert-Postfach"
 say "Beides lässt sich später nachtragen: Wizard erneut ausführen, Stage 9 startet dann neu."
 printf '\n'
 say "Ping-URL von healthchecks.io (#73), z. B. https://hc-ping.com/<check-id>"
@@ -473,6 +473,36 @@ if [[ -f var/wizard-drive.env ]] && grep -q '^BACKUP_DRIVE_' var/wizard-drive.en
   fi
 else
   note "var/wizard-drive.env gibt es (noch) nicht; übersprungen."
+fi
+printf '\n'
+say "Postfach für die Alert-Adressen (#250): IMAP-Zugang zum Sammelpostfach im netcup-Webhosting (#248)"
+say "und die Domain, für die es per Catch-all alle Mails annimmt. Ohne diese Werte bleibt die Funktion aus."
+if einrichten env-hat ALERT_POSTFACH_PASSWORT >/dev/null 2>&1; then
+  note "Auf dem Server ist schon ein Alert-Postfach eingetragen."
+fi
+if confirm "Alert-Postfach jetzt eintragen oder ändern?"; then
+  printf '  %sIMAP-Server%s (z. B. mxf9a3.netcup.net) ' "$BOLD" "$RESET"
+  read -r alert_host || true
+  printf '  %sBenutzername%s (die Adresse des Postfachs) ' "$BOLD" "$RESET"
+  read -r alert_benutzer || true
+  printf '  %sDomain der Alert-Adressen%s (Teil nach dem @) ' "$BOLD" "$RESET"
+  read -r alert_domain || true
+  printf '  %sPasswort des Postfachs%s ' "$BOLD" "$RESET"
+  read -rs alert_passwort || true
+  printf '\n'
+  alert_domain="${alert_domain#@}"
+  if [[ -z "$alert_host" || -z "$alert_benutzer" || -z "$alert_passwort" ]] || ! [[ "$alert_domain" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+    warn "Unvollständig oder keine gültige Domain; nichts eingetragen."
+  elif [[ "$alert_passwort" == *"'"* || "$alert_host$alert_benutzer" =~ [[:space:]\'\"\$\#] ]]; then
+    # Das Passwort steht in einfachen Anführungszeichen in .env.local (Docker Compose und Symfony lesen dann
+    # $, # und Leerzeichen wörtlich); ein ' darin ginge so nicht.
+    warn "Das Passwort darf kein ' enthalten, Server und Benutzer keine Leer- oder Sonderzeichen; nichts eingetragen."
+  else
+    printf "ALERT_POSTFACH_HOST=%s\nALERT_POSTFACH_PORT=993\nALERT_POSTFACH_BENUTZER=%s\nALERT_POSTFACH_PASSWORT='%s'\nALERT_DOMAIN=%s\n" \
+      "$alert_host" "$alert_benutzer" "$alert_passwort" "$alert_domain" | einrichten env-setzen
+    note "Ausprobieren nach dem Start: docker compose exec worker bin/console app:alert-postfach:lesen"
+  fi
+  unset alert_host alert_benutzer alert_passwort alert_domain
 fi
 pause "Weiter mit Enter."
 
