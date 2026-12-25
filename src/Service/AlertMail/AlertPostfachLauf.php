@@ -175,8 +175,10 @@ final readonly class AlertPostfachLauf
         }
 
         $jetzt = $this->clock->now();
-        $jobsuchender->alertMailEmpfangen($jetzt);
         $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt);
+        // Erst nach dem Aufheben: Scheitert es (etwa ohne LLM_KEY_SCHLUESSEL), gilt die Mail nicht als angekommen.
+        $jobsuchender->alertMailEmpfangen($jetzt);
+        $this->entityManager->flush();
         $this->postfach->loeschen($eingang->uid);
 
         return true;

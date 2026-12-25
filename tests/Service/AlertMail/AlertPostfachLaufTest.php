@@ -249,6 +249,27 @@ final class AlertPostfachLaufTest extends KernelTestCase
         self::assertFalse($lauf->istVollstaendig());
     }
 
+    public function testOhneServerSchluesselBleibtDieMailImPostfachUndGiltNichtAlsAngekommen(): void
+    {
+        $uid = $this->postfach->einliefern(self::mail($this->adresse));
+        $container = self::getContainer();
+        $ohneSchluessel = new NichtErkannteMails(
+            $container->get(UnverarbeiteteMailRepository::class),
+            new ApiKeyVerschluesselung(''),
+            $container->get(EntityManagerInterface::class),
+            $container->get(ClockInterface::class),
+        );
+
+        $lauf = $this->lauf(nichtErkannteMails: $ohneSchluessel)->lesen();
+
+        self::assertInstanceOf(QuellenLauf::class, $lauf);
+        self::assertSame([], $this->postfach->geloescht);
+        self::assertArrayHasKey($uid, $this->postfach->mails);
+        self::assertSame('1 von 1 Mails nicht verarbeitet, sie bleiben im Postfach.', $lauf->getFehler());
+        self::assertSame(0, $this->anzahlNichtErkannte());
+        self::assertNull($this->frisch($this->anna)->getAlertMailZuletztAm());
+    }
+
     public function testEineUnlesbareMailWirdMitHinweisAufgehoben(): void
     {
         $this->postfach->einliefern("X-Original-To: {$this->adresse}\r\nContent-Type: multipart/mixed; boundary=\"x\"\r\n\r\n\xff\xfe--x\r\nkaputt");
@@ -336,16 +357,17 @@ final class AlertPostfachLaufTest extends KernelTestCase
         self::assertSame([], $this->postfach->geloescht);
     }
 
-    private function lauf(?AlertPostfachZugang $zugang = null): AlertPostfachLauf
+    private function lauf(?AlertPostfachZugang $zugang = null, ?NichtErkannteMails $nichtErkannteMails = null): AlertPostfachLauf
     {
         $container = self::getContainer();
         $zugang ??= $container->get(AlertPostfachZugang::class);
+        $nichtErkannteMails ??= $container->get(NichtErkannteMails::class);
 
         return new AlertPostfachLauf(
             $this->postfach,
             $zugang,
             $container->get(AlertAdressen::class),
-            $container->get(NichtErkannteMails::class),
+            $nichtErkannteMails,
             $container->get(EntityManagerInterface::class),
             $container->get(ManagerRegistry::class),
             $container->get(ClockInterface::class),

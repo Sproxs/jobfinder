@@ -212,6 +212,29 @@ final class AlertAdresseControllerTest extends WebTestCase
         self::assertStringContainsString('Solange dein Konto auf die Zulassung wartet', $crawler->filter('#alert-adresse-ruht')->text());
     }
 
+    public function testKontoInDerLoeschfristSiehtDassMailsNichtGelesenWerden(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $anna->loeschungBeantragen(new \DateTimeImmutable());
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        $hinweis = $crawler->filter('#alert-adresse-ruht')->text();
+        self::assertStringContainsString('Dein Konto ist zur Löschung vorgemerkt', $hinweis);
+        self::assertStringNotContainsString('Zulassung', $hinweis);
+    }
+
+    public function testZugelassenesKontoSiehtKeinenHinweisAufRuhendeMails(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        self::assertCount(1, $crawler->filter('#alert-adresse'));
+        self::assertCount(0, $crawler->filter('#alert-adresse-ruht'));
+    }
+
     public function testOhneZugangsdatenZeigenDieEinstellungenKeineAlertAdresse(): void
     {
         self::getContainer()->set(AlertPostfachZugang::class, new AlertPostfachZugang('', 993, '', '', ''));

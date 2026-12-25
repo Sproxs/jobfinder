@@ -17,7 +17,13 @@
     </div>
     {% if not alert_bekommt_mails %}
         <p class="hinweis" id="alert-adresse-ruht">
-            Solange dein Konto auf die Zulassung wartet, liest der Jobfinder keine Mails an diese Adresse; sie werden ungelesen gelöscht.
+            {% if konto_in_loeschfrist %}
+                Dein Konto ist zur Löschung vorgemerkt. Bis dahin liest der Jobfinder keine Mails an diese Adresse; sie werden ungelesen gelöscht.
+            {% elseif konto_wartend %}
+                Solange dein Konto auf die Zulassung wartet, liest der Jobfinder keine Mails an diese Adresse; sie werden ungelesen gelöscht.
+            {% else %}
+                Solange dein Konto nicht bestätigt ist, liest der Jobfinder keine Mails an diese Adresse; sie werden ungelesen gelöscht.
+            {% endif %}
         </p>
     {% endif %}
     <p id="alert-mail-stand">
