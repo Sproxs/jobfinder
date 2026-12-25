@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
@@ -163,6 +164,58 @@ class SichtungRepository extends ServiceEntityRepository
         $aktuelleBewertung = 'LEFT JOIN LATERAL (SELECT b.score FROM bewertung b WHERE b.sichtung_id = si.id ORDER BY b.erstellt_am DESC, b.id DESC LIMIT 1) ab ON true';
 
         return $this->seiteLaden($bedingungen, $parameter, $typen, $reihenfolge, $anzahl, $ab, $aktuelleBewertung);
+    }
+
+    /**
+     * Die Treffer für die Tagesmail (Konzept § 4.8, #259; Regeln in Tagesmailauswahl): Stand Neu, Treffer seit $seit,
+     * nicht manuell aufgenommen, die Stelle mit einer aktiven Anzeige einer anderen Quelle als „manuell“ und damit
+     * auch für den Jobsuchenden noch ausgeschrieben. Mit aktueller Bewertung ab $mindestScore; ohne Bewertung nur
+     * mit $alleOhneBewertung oder bis einschließlich $ohneBewertungBis. Score absteigend, dann ohne Score, jeweils
+     * neueste zuerst (wie die Trefferliste).
+     *
+     * @return array{list<Sichtung>, int} die ersten $anzahl Treffer samt Stelle, Orten und Anzeigen, und Zahl aller
+     */
+    public function fuerTagesmail(
+        Jobsuchender $jobsuchender,
+        \DateTimeImmutable $seit,
+        int $mindestScore,
+        ?\DateTimeImmutable $ohneBewertungBis,
+        bool $alleOhneBewertung,
+        int $anzahl,
+    ): array {
+        // Die Spalten speichern Zeitpunkte ohne Zeitzone in der Zeitzone von PHP.
+        $zeitzone = new \DateTimeZone(date_default_timezone_get());
+        $bedingungen = [
+            'si.jobsuchender_id = :jobsuchender',
+            'si.ist_treffer = true',
+            'si.manuell_aufgenommen = false',
+            'si.bewerbungsstand = :neu',
+            'si.treffer_seit >= :seit',
+            'st.nicht_mehr_ausgeschrieben_seit IS NULL',
+            'EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id AND ta.quelle <> :manuell AND ta.verschwunden_seit IS NULL)',
+        ];
+        $parameter = [
+            'jobsuchender' => $jobsuchender->getId(),
+            'neu' => Bewerbungsstand::Neu->value,
+            'seit' => $seit->setTimezone($zeitzone)->format('Y-m-d H:i:s'),
+            'manuell' => Anzeige::QUELLE_MANUELL,
+            'mindestScore' => $mindestScore,
+        ];
+
+        if ($alleOhneBewertung) {
+            $ohneBewertung = 'true';
+        } elseif (null !== $ohneBewertungBis) {
+            $ohneBewertung = 'si.treffer_seit <= :ohneBewertungBis';
+            $parameter['ohneBewertungBis'] = $ohneBewertungBis->setTimezone($zeitzone)->format('Y-m-d H:i:s');
+        } else {
+            $ohneBewertung = 'false';
+        }
+        $bedingungen[] = '(ab.score >= :mindestScore OR (ab.score IS NULL AND '.$ohneBewertung.'))';
+
+        // Score der aktuellen Bewertung wie in trefferliste()
+        $aktuelleBewertung = 'LEFT JOIN LATERAL (SELECT b.score FROM bewertung b WHERE b.sichtung_id = si.id ORDER BY b.erstellt_am DESC, b.id DESC LIMIT 1) ab ON true';
+
+        return $this->seiteLaden($bedingungen, $parameter, [], 'ab.score DESC NULLS LAST, si.treffer_seit DESC, si.id DESC', $anzahl, 0, $aktuelleBewertung);
     }
 
     /**
