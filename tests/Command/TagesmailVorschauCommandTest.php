@@ -298,6 +298,27 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
         }
     }
 
+    /**
+     * #264: Die Vorschau zeigt die Funkstille, die die nächste Tagesmail melden würde, und vermerkt sie nicht.
+     */
+    public function testZeigtDieFunkstilleUndVermerktSieNicht(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-25 07:00:00', new \DateTimeZone('Europe/Berlin')));
+        $anna = $this->annaInBerlin();
+        $beworben = $this->treffer($anna, 'Stille Stelle', 'Muster GmbH', '2026-11-01 10:00:00');
+        $beworben->standWechseln(Bewerbungsstand::Beworben, new \DateTimeImmutable('2026-12-01 10:00:00', new \DateTimeZone('Europe/Berlin')));
+        $this->em()->flush();
+
+        $tester = $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertMatchesRegularExpression('/dazu 1 mit\s+Funkstille/', $tester->getDisplay());
+        $mail = $this->einzigeMail();
+        self::assertSame('Jobfinder: 1 Bewerbung mit Funkstille', $mail->getSubject());
+        self::assertStringContainsString("Stille Stelle\nMuster GmbH\nbeworben am 01.12.2026\nZur Detailansicht: ".self::BASIS.'/treffer/'.$beworben->getId(), $this->text($mail));
+        self::assertNull($this->em()->getConnection()->fetchOne('SELECT funkstille_gemeldet_am FROM sichtung WHERE id = ?', [$beworben->getId()]));
+    }
+
     public function testOhneNeueTrefferSchicktDerBefehlNichts(): void
     {
         $anna = $this->annaInBerlin();

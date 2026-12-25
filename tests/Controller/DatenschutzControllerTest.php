@@ -435,7 +435,7 @@ final class DatenschutzControllerTest extends WebTestCase
             'Zulassung (zugelassen, abgelehnt)', // konto_zugelassen, konto_abgelehnt
             'Hinweise auf wartende Konten', // konto_wartet
             'Erinnerungen an deren Löschtermin', // konten_verfallen_bald
-            'wenn du sie eingeschaltet hast, die Tagesmail mit deinen neuen Treffern und Terminen', // tagesmail (#260, #263)
+            'wenn du sie eingeschaltet hast, die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', // tagesmail (#260, #263, #264)
             'Mailserver von netcup',
             'nicht in einem Ordner „Gesendet“',
         ] as $angabe) {
@@ -448,7 +448,7 @@ final class DatenschutzControllerTest extends WebTestCase
 
     /**
      * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand). Dazu der
-     * Link „Tagesmail abbestellen“ (#262) und die Termine (#263).
+     * Link „Tagesmail abbestellen“ (#262), die Termine (#263) und die Funkstille (#264).
      */
     public function testNenntDieTagesmail(): void
     {
@@ -465,8 +465,11 @@ final class DatenschutzControllerTest extends WebTestCase
             'Oben stehen deine Termine von heute bis zum Tag der nächsten Tagesmail',
             'Tag, Uhrzeit, Art, Titel und Firma der Stelle, Ort oder Link und ein Link zum Treffer, ohne deine Notiz zum Termin',
             'Termine an Treffern, die du verworfen oder für die du eine Absage bekommen hast, nicht',
-            'Gibt es weder neue Treffer noch Termine, kommt keine Mail',
-            'wann er für die Tagesmail geprüft wurde',
+            // #264: Funkstille einmal, wenn sie beginnt, und was dazu gespeichert wird
+            'Darunter steht einmal, wenn sie beginnt, jede Funkstille an deinen Bewerbungen',
+            'je Bewerbung Titel und Firma der Stelle, wann du dich beworben hast, und ein Link zum Treffer',
+            'Gibt es weder neue Treffer noch Termine noch Funkstille, kommt keine Mail',
+            'wann er für die Tagesmail geprüft wurde und wann sie zuletzt eine Funkstille daran gemeldet hat',
             'In den Backups bleiben sie, bis diese rotiert sind',
             // #262: Abbestellen ohne Anmeldung
             'ohne Anmeldung über den Link „Tagesmail abbestellen“ am Ende jeder Tagesmail',
@@ -477,7 +480,7 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['„Tagesmail abbestellen“', 'interne Nummer deines Kontos', 'nicht deine E-Mail-Adresse', 'läuft nicht ab', 'kann nur die Tagesmail ausschalten, meldet nicht an und zeigt keine Daten deines Kontos'] as $angabe) {
             self::assertStringContainsString($angabe, $links);
         }
-        self::assertStringContainsString('die Tagesmail mit deinen neuen Treffern und Terminen', $crawler->filter('#mail')->text());
+        self::assertStringContainsString('die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', $crawler->filter('#mail')->text());
         self::assertStringContainsString('Mailserver von netcup, der dafür deine E-Mail-Adresse und den Inhalt der Mail erhält', $crawler->filter('#mail')->text());
     }
 

@@ -118,6 +118,100 @@ final class FunkstilleTest extends TestCase
     }
 
     /**
+     * Der Beginn ist der Tag, an dem die Funkstille eingesetzt hat: Bezugstag + X, 00:00 in Europe/Berlin.
+     */
+    public function testBeginnIstBezugstagPlusXTage(): void
+    {
+        self::assertNull($this->beginn(self::BEWORBEN_AM, [], '2026-03-14 23:59:59'));
+        self::assertSame('2026-03-15 00:00:00 Europe/Berlin', $this->tag($this->beginn(self::BEWORBEN_AM, [], '2026-03-15 00:00:00')));
+        self::assertSame('2026-03-15 00:00:00 Europe/Berlin', $this->tag($this->beginn(self::BEWORBEN_AM, [], '2026-04-20 12:00:00')), 'derselbe Beginn, solange sie andauert');
+        self::assertSame('2026-03-30 00:00:00 Europe/Berlin', $this->tag($this->beginn(self::BEWORBEN_AM, ['2026-03-16'], '2026-03-30 08:00:00')), 'nach „Nachfassen“');
+        self::assertNull($this->beginn(self::BEWORBEN_AM, ['2026-04-06'], '2026-03-20 12:00:00'), 'künftiger Termin');
+        self::assertNull((new Funkstille())->beginn(Bewerbungsstand::Gespraech, self::berlin(self::BEWORBEN_AM), [], self::berlin('2026-06-01 12:00:00'), 14));
+    }
+
+    /**
+     * #264: Die Tagesmail meldet eine Funkstille einmal, wenn sie beginnt. Endet sie (Nachfassen, Termin oder
+     * Standwechsel) und beginnt später neu, liegt ihr neuer Beginn nach der letzten Meldung: Sie wird wieder gemeldet.
+     *
+     * @return iterable<string, array{string, list<string>, string, ?string, bool}>
+     */
+    public static function meldungen(): iterable
+    {
+        // Beworben am 1.3., X = 14: Funkstille ab dem 15.3.
+        yield 'noch keine Funkstille' => [self::BEWORBEN_AM, [], '2026-03-14 07:00:00', null, false];
+        yield 'nie gemeldet' => [self::BEWORBEN_AM, [], '2026-03-15 07:00:00', null, true];
+        yield 'beim Einschalten schon lange bestehend, nie gemeldet' => [self::BEWORBEN_AM, [], '2026-06-01 07:00:00', null, true];
+        yield 'am Tag des Beginns gemeldet, am nächsten Tag' => [self::BEWORBEN_AM, [], '2026-03-16 07:00:00', '2026-03-15 07:00:00', false];
+        yield 'später gemeldet, dauert noch an' => [self::BEWORBEN_AM, [], '2026-05-01 07:00:00', '2026-04-01 07:00:00', false];
+        yield 'am selben Tag noch einmal' => [self::BEWORBEN_AM, [], '2026-03-15 18:00:00', '2026-03-15 07:00:00', false];
+        // Nachfassen am 16.3.: neue Funkstille ab dem 30.3.
+        yield 'nach Nachfassen, vor der neuen Funkstille' => [self::BEWORBEN_AM, ['2026-03-16'], '2026-03-29 07:00:00', '2026-03-15 07:00:00', false];
+        yield 'nach Nachfassen, neue Funkstille' => [self::BEWORBEN_AM, ['2026-03-16'], '2026-03-30 07:00:00', '2026-03-15 07:00:00', true];
+        yield 'neue Funkstille nach Nachfassen schon gemeldet' => [self::BEWORBEN_AM, ['2026-03-16'], '2026-03-31 07:00:00', '2026-03-30 07:00:00', false];
+        // Ein Gespräch am 6.4. beendet sie bis dahin, danach läuft die Frist ab dem Gesprächstag
+        yield 'nach Gespräch, neue Funkstille' => [self::BEWORBEN_AM, ['2026-04-06'], '2026-04-20 07:00:00', '2026-03-15 07:00:00', true];
+        // Standwechsel: am 18.3. wieder auf „Beworben“ (etwa nach „Gespräch“), Funkstille ab dem 1.4.
+        yield 'nach Standwechsel, neue Funkstille' => ['2026-03-18 09:00:00', [], '2026-04-01 07:00:00', '2026-03-15 07:00:00', true];
+        yield 'nach Standwechsel, noch keine' => ['2026-03-18 09:00:00', [], '2026-03-31 07:00:00', '2026-03-15 07:00:00', false];
+        // Ein nachgetragener Termin vor der Meldung, nach dem die Funkstille weiter besteht, beendet sie nicht
+        yield 'nachgetragener Termin, Funkstille dauert an' => [self::BEWORBEN_AM, ['2026-03-05'], '2026-03-20 07:00:00', '2026-03-19 07:00:00', false];
+    }
+
+    /**
+     * @param list<string> $termine
+     */
+    #[DataProvider('meldungen')]
+    public function testZuMelden(string $beworbenAm, array $termine, string $jetzt, ?string $gemeldetAm, bool $erwartet): void
+    {
+        $beginn = $this->beginn($beworbenAm, $termine, $jetzt);
+
+        self::assertSame($erwartet, Funkstille::zuMelden($beginn, null === $gemeldetAm ? null : self::berlin($gemeldetAm)));
+    }
+
+    public function testKeineFunkstilleIstNieZuMelden(): void
+    {
+        self::assertFalse(Funkstille::zuMelden(null, null));
+        self::assertFalse(Funkstille::zuMelden(null, self::berlin('2026-03-15 07:00:00')));
+    }
+
+    public function testDieMeldungZaehltNachIhremKalendertagInEuropeBerlin(): void
+    {
+        $beginn = $this->beginn(self::BEWORBEN_AM, [], '2026-03-15 07:00:00');
+
+        // 14.3. 23:30 UTC ist in Berlin schon der 15.3.: gemeldet am Tag des Beginns
+        self::assertFalse(Funkstille::zuMelden($beginn, new \DateTimeImmutable('2026-03-14 23:30:00', new \DateTimeZone('UTC'))));
+        // 14.3. 22:30 UTC ist in Berlin noch der 14.3.: vor dem Beginn
+        self::assertTrue(Funkstille::zuMelden($beginn, new \DateTimeImmutable('2026-03-14 22:30:00', new \DateTimeZone('UTC'))));
+    }
+
+    /**
+     * @param list<string> $termine Daten der Termine (Y-m-d)
+     */
+    private function beginn(string $beworbenAm, array $termine, string $jetzt): ?\DateTimeImmutable
+    {
+        return (new Funkstille())->beginn(
+            Bewerbungsstand::Beworben,
+            self::berlin($beworbenAm),
+            array_map(static fn (string $datum): \DateTimeImmutable => new \DateTimeImmutable($datum), $termine),
+            self::berlin($jetzt),
+            14,
+        );
+    }
+
+    private function tag(?\DateTimeImmutable $tag): string
+    {
+        self::assertNotNull($tag);
+
+        return $tag->format('Y-m-d H:i:s e');
+    }
+
+    private static function berlin(string $zeit): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($zeit, new \DateTimeZone('Europe/Berlin'));
+    }
+
+    /**
      * @param list<string> $termine Daten der Termine (Y-m-d)
      */
     private function besteht(Bewerbungsstand $stand, string $standGeaendertAm, array $termine, string $jetzt, int $tage): bool

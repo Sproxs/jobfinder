@@ -266,6 +266,24 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Vermerkt an den Sichtungen, dass die Tagesmail ihre Funkstille gemeldet hat (#264). Ersetzt eine frühere Meldung.
+     *
+     * @param list<int> $sichtungen
+     */
+    public function funkstilleAlsGemeldetVermerken(array $sichtungen, \DateTimeImmutable $am): void
+    {
+        if ([] === $sichtungen) {
+            return;
+        }
+
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE sichtung SET funkstille_gemeldet_am = :am WHERE id IN (:ids)',
+            ['am' => $am->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'), 'ids' => $sichtungen],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+    }
+
+    /**
      * @return array{list<string>, array<string, mixed>}
      */
     private function tagesmailBasis(Jobsuchender $jobsuchender, \DateTimeImmutable $seit): array
