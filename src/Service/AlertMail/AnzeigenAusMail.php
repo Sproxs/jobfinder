@@ -18,7 +18,8 @@ use App\Service\Zuordnung\Zuordnung;
  * - **Quelle** je Portal (z. B. „linkedin“), **externe ID** `<ID des Empfängers>:<ID der Stelle beim Portal>`: So hat
  *   jeder Jobsuchende seine eigene Anzeige, und dieselbe Stelle in einer späteren Mail an ihn aktualisiert die
  *   bestehende (§ 4.4 Punkt 1; vom PO am 25.12.2026 entschieden). Der Empfänger steht in „hinzugefügt von“.
- * - **Gespeichert** werden nur Titel, Firma, Ort und der gekürzte Link, auch in den Rohdaten.
+ * - **Gespeichert** werden nur Titel, Firma, Ort und der gekürzte Link, auch in den Rohdaten. Der Ort ist höchstens
+ *   so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des Portals (LinkedinMail::MAX_ORT_ZEICHEN).
  * - **Ort:** in Deutschland geocodiert (Ortssuche, auch eine reine PLZ); nennt die Mail nur „Deutschland“, bleibt er
  *   ohne Koordinaten und gilt als im Umkreis (OrtAusMail). Scheitert das Geocoding technisch, bleibt der Ort vorerst
  *   ohne Koordinaten; der tägliche Nachhol-Job versucht ihn erneut.

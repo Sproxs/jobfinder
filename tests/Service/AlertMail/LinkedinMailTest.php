@@ -165,6 +165,16 @@ final class LinkedinMailTest extends TestCase
         self::assertSame([], LinkedinMail::stellen($text));
     }
 
+    public function testEinOrtUeber255ZeichenVerwirftDenBlock(): void
+    {
+        $text = "Zu langer Ort\nFirma A\n".str_repeat('ü', LinkedinMail::MAX_ORT_ZEICHEN + 1)."\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/1/\n\n"
+            ."Gerade noch\nFirma B\n".str_repeat('ü', LinkedinMail::MAX_ORT_ZEICHEN)."\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/2/\n";
+
+        $stellen = LinkedinMail::stellen($text);
+
+        self::assertSame(['2'], array_map(static fn (AngabenAusMail $a): string => $a->externeId, $stellen));
+    }
+
     public function testDieselbeStelleZweimalInDerMailZaehltEinmal(): void
     {
         $block = "Titel\nFirma\nOrt\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/5/?a=1\n\n";

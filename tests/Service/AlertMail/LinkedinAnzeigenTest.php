@@ -255,6 +255,46 @@ final class LinkedinAnzeigenTest extends KernelTestCase
         self::assertSame(1, \count(self::getContainer()->get(UnverarbeiteteMailRepository::class)->findAll()));
     }
 
+    /**
+     * Ein Ort über 255 Zeichen passt nicht in `StellenOrt.label`. Der Block fällt weg, statt das Speichern scheitern zu
+     * lassen; sonst bliebe die Mail im Postfach und scheiterte alle 30 Minuten erneut.
+     */
+    public function testEinZuLangerOrtVerwirftNurDieseStelleUndBlockiertDenLaufNicht(): void
+    {
+        $langerOrt = str_repeat('Lang', 64).'stadt';
+        $uid = $this->postfach->einliefern($this->linkedinMail(
+            "PHP-Entwickler\r\nBeispiel GmbH\r\nMünchen\r\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/11/\r\n\r\n"
+            ."Java-Entwickler\r\nMuster AG\r\n".$langerOrt."\r\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/12/\r\n",
+        ));
+
+        $lauf = $this->lesen();
+
+        self::assertSame([$uid], $this->postfach->geloescht);
+        self::assertSame(1, $lauf->getNeu());
+        self::assertSame([$this->anna->getId().':11'], array_map(static fn (Anzeige $a): string => $a->getExterneId(), $this->anzeigen()));
+        self::assertSame([], self::getContainer()->get(UnverarbeiteteMailRepository::class)->findAll());
+    }
+
+    public function testNurStellenMitZuLangemOrtLandenUnterNichtErkannt(): void
+    {
+        $uid = $this->postfach->einliefern($this->linkedinMail(
+            "Java-Entwickler\r\nMuster AG\r\n".str_repeat('Lang', 64)."stadt\r\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/12/\r\n",
+        ));
+
+        $this->lesen();
+
+        self::assertSame([$uid], $this->postfach->geloescht);
+        self::assertSame([], $this->anzeigen());
+        $mails = self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna));
+        self::assertCount(1, $mails);
+        self::assertSame(AlertPostfachLauf::HINWEIS_KEINE_STELLE, $mails[0]->fehler);
+    }
+
+    private function linkedinMail(string $text): string
+    {
+        return 'X-Original-To: '.$this->adresse($this->anna)."\r\nFrom: LinkedIn <jobs-noreply@linkedin.com>\r\nSubject: Neue Jobs\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n".$text;
+    }
+
     private function einliefern(Jobsuchender $empfaenger, string $datei): int
     {
         $roh = str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $this->adresse($empfaenger), AlertMailFixturesTest::roh('linkedin', $datei));

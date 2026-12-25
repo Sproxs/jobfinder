@@ -12,9 +12,16 @@ namespace App\Service\AlertMail;
  * Der Link wird auf die reine Adresse der Stelle gekürzt (`https://www.linkedin.com/jobs/view/<ID>/`); alles andere
  * (Tracking, Kennungen des Kontos beim Portal) fällt weg. Ein Link auf einen anderen Host als LinkedIn oder ohne ID
  * einer Stelle verwirft den Block. Der Server ruft keinen Link ab.
+ *
+ * Ein Block zählt nur mit genau drei Zeilen (Titel, Firma, Ort) und einem Ort bis MAX_ORT_ZEICHEN; ein anderer fällt
+ * weg. Ein längerer Ort passt nicht in `StellenOrt.label` und würde beim Speichern die ganze Mail scheitern lassen, die
+ * dann alle 30 Minuten erneut scheiterte. Erkennt die Mail sonst keine Stelle, landet sie unter „nicht erkannt“.
  */
 final class LinkedinMail
 {
+    /** Länge der Spalte `StellenOrt.label`, in Zeichen */
+    public const int MAX_ORT_ZEICHEN = 255;
+
     private const string LINK_ZEILE = '/^Jobangebot ansehen:\s*(\S+)\s*$/u';
 
     /** Zeilen in einem Block, die nicht zu Titel, Firma oder Ort gehören */
@@ -48,6 +55,9 @@ final class LinkedinMail
                 continue;
             }
             [$titel, $firma, $ort] = $block;
+            if (mb_strlen($ort) > self::MAX_ORT_ZEICHEN) {
+                continue;
+            }
             $stellen[$externeId] = new AngabenAusMail($titel, $firma, $ort, 'https://www.linkedin.com/jobs/view/'.$externeId.'/', $externeId);
         }
 
