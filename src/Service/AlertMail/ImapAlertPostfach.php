@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
+use DirectoryTree\ImapEngine\Connection\ImapConnection;
+use DirectoryTree\ImapEngine\Connection\Streams\ImapStream;
+use DirectoryTree\ImapEngine\Connection\Streams\StreamInterface;
 use DirectoryTree\ImapEngine\FolderInterface;
 use DirectoryTree\ImapEngine\Mailbox;
 use DirectoryTree\ImapEngine\Message;
@@ -16,6 +19,9 @@ use DirectoryTree\ImapEngine\MessageInterface;
  *
  * Fehler der Bibliothek kommen als PostfachNichtErreichbar mit nur dem Namen der Ausnahme heraus: Ihre Meldungen
  * können Antworten des Servers mit dem Benutzernamen (einer Mailadresse) enthalten.
+ *
+ * Die Verbindung läuft über einen Datenstrom der Bibliothek (StreamInterface). Im Betrieb ist das ein TLS-Socket
+ * (ImapStream); Tests geben einen FakeStream mit vorgegebenen Antworten des Servers hinein und kommen so ohne Netz aus.
  */
 final class ImapAlertPostfach implements AlertPostfach
 {
@@ -24,8 +30,14 @@ final class ImapAlertPostfach implements AlertPostfach
 
     private ?Mailbox $mailbox = null;
 
-    public function __construct(private readonly AlertPostfachZugang $zugang)
-    {
+    /**
+     * @param (\Closure(): StreamInterface)|null $neuerStrom liefert den Datenstrom für jede neue Verbindung; ohne ihn
+     *                                                       ein TLS-Socket (nur für Tests anders)
+     */
+    public function __construct(
+        private readonly AlertPostfachZugang $zugang,
+        private readonly ?\Closure $neuerStrom = null,
+    ) {
     }
 
     public function eingaenge(int $hoechstens): array
@@ -76,7 +88,14 @@ final class ImapAlertPostfach implements AlertPostfach
 
     private function posteingang(): FolderInterface
     {
-        $this->mailbox ??= new Mailbox([
+        $this->mailbox ??= $this->verbinden();
+
+        return $this->mailbox->inbox();
+    }
+
+    private function verbinden(): Mailbox
+    {
+        $mailbox = new Mailbox([
             'host' => $this->zugang->host,
             'port' => $this->zugang->port,
             'username' => $this->zugang->benutzer,
@@ -85,8 +104,10 @@ final class ImapAlertPostfach implements AlertPostfach
             'validate_cert' => true,
             'timeout' => self::ZEITLIMIT,
         ]);
+        $strom = null === $this->neuerStrom ? new ImapStream() : ($this->neuerStrom)();
+        $mailbox->connect(new ImapConnection($strom));
 
-        return $this->mailbox->inbox();
+        return $mailbox;
     }
 
     /**
