@@ -27,20 +27,6 @@ use Doctrine\Persistence\ManagerRegistry;
 class SichtungRepository extends ServiceEntityRepository
 {
     /**
-     * Was einen Treffer für die Tagesmail in Frage kommen lässt, außer Bewertung und Mindest-Score: Stand Neu, nicht
-     * manuell aufgenommen, die Stelle mit einer aktiven Anzeige, die nicht privat ist, und damit auch für
-     * den Jobsuchenden noch ausgeschrieben, und unter den bestandenen Suchprofilen mindestens ein aktives eigenes mit
-     * Häkchen „Treffer in die Tagesmail“ (#268). Die privaten Quellen stehen hier einzeln (Anzeige::istPrivateQuelle()). Braucht die Parameter `jobsuchender` und `neu` aus
-     * tagesmailBasis().
-     */
-    private const string TAGESMAIL_KAEME_IN_FRAGE = '(si.manuell_aufgenommen = false AND si.bewerbungsstand = :neu'
-        .' AND st.nicht_mehr_ausgeschrieben_seit IS NULL'
-        .' AND EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id'
-        ." AND ta.quelle NOT IN ('".Anzeige::QUELLE_MANUELL."', '".Anzeige::QUELLE_LINKEDIN."') AND ta.verschwunden_seit IS NULL)"
-        .' AND EXISTS (SELECT 1 FROM suchprofil tsp WHERE tsp.jobsuchender_id = :jobsuchender AND tsp.aktiv = true AND tsp.in_tagesmail = true'
-        .' AND CAST(si.bestandene_suchprofile AS jsonb) @> to_jsonb(tsp.id)))';
-
-    /**
      * SQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `st` (Konzept § 4.4
      * Punkt 4, B2): eine aktive Anzeige, die nicht privat ist, oder eine eigene aktive private Anzeige. Wie
      * Stellenansicht::istAusgeschrieben().
@@ -182,8 +168,8 @@ class SichtungRepository extends ServiceEntityRepository
 
     /**
      * Die Treffer für die Tagesmail (Konzept § 4.8, #259; Regeln in Tagesmailauswahl): Stand Neu, Treffer seit $seit,
-     * nicht manuell aufgenommen, die Stelle mit einer aktiven Anzeige einer anderen Quelle als „manuell“ und damit
-     * auch für den Jobsuchenden noch ausgeschrieben, mindestens ein bestandenes aktives Suchprofil mit Häkchen „Treffer
+     * nicht manuell aufgenommen, die Stelle mit einer aktiven Anzeige, die nicht privat ist, oder einer eigenen aktiven
+     * Anzeige aus einer Mail (#251) und damit auch für den Jobsuchenden noch ausgeschrieben, mindestens ein bestandenes aktives Suchprofil mit Häkchen „Treffer
      * in die Tagesmail“ (#268). Mit aktueller Bewertung ab $mindestScore; ohne Bewertung nur
      * mit $alleOhneBewertung oder bis einschließlich $ohneBewertungBis. Score absteigend, dann ohne Score, jeweils
      * neueste zuerst (wie die Trefferliste).
@@ -206,7 +192,7 @@ class SichtungRepository extends ServiceEntityRepository
         }
 
         [$bedingungen, $parameter] = $this->tagesmailBasis($jobsuchender, $seit);
-        $bedingungen[] = self::TAGESMAIL_KAEME_IN_FRAGE;
+        $bedingungen[] = self::tagesmailKaemeInFrage();
         $typen = [];
         $bedingungen[] = '(ab.score >= :mindestScore OR (ab.score IS NULL AND '.$this->tagesmailOhneBewertung($ohneBewertungBis, $alleOhneBewertung, $parameter).'))';
         $parameter['mindestScore'] = $mindestScore;
@@ -241,7 +227,7 @@ class SichtungRepository extends ServiceEntityRepository
     ): array {
         [$bedingungen, $parameter] = $this->tagesmailBasis($jobsuchender, $seit);
         $bedingungen[] = 'si.tagesmail_geprueft_am IS NULL';
-        $bedingungen[] = 'NOT ('.self::TAGESMAIL_KAEME_IN_FRAGE
+        $bedingungen[] = 'NOT ('.self::tagesmailKaemeInFrage()
             .' AND NOT EXISTS (SELECT 1 FROM bewertung wb WHERE wb.sichtung_id = si.id)'
             .' AND NOT '.$this->tagesmailOhneBewertung($ohneBewertungBis, $alleOhneBewertung, $parameter).')';
 
@@ -271,7 +257,7 @@ class SichtungRepository extends ServiceEntityRepository
         $bedingungen[] = 'si.tagesmail_geprueft_am IS NULL';
         $bedingungen[] = 'si.treffer_seit < :vor';
         $parameter['vor'] = $vor->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
-        $bedingungen[] = self::TAGESMAIL_KAEME_IN_FRAGE;
+        $bedingungen[] = self::tagesmailKaemeInFrage();
         $bedingungen[] = 'NOT EXISTS (SELECT 1 FROM bewertung wb WHERE wb.sichtung_id = si.id)';
         $bedingungen[] = 'NOT '.$this->tagesmailOhneBewertung($ohneBewertungBis, false, $parameter);
 
@@ -318,6 +304,30 @@ class SichtungRepository extends ServiceEntityRepository
             ['am' => $am->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'), 'ids' => $sichtungen],
             ['ids' => ArrayParameterType::INTEGER],
         );
+    }
+
+    /**
+     * Was einen Treffer für die Tagesmail in Frage kommen lässt, außer Bewertung und Mindest-Score (Konzept § 4.8):
+     * Stand Neu, nicht manuell aufgenommen, unter den bestandenen Suchprofilen mindestens ein aktives eigenes mit
+     * Häkchen „Treffer in die Tagesmail“ (#268), und die Stelle ist für den Jobsuchenden noch ausgeschrieben, aber
+     * nicht nur über eine eigene manuelle Anzeige: Sie hat eine aktive Anzeige, die nicht privat ist, oder eine eigene
+     * aktive Anzeige aus einer Mail (#251). Fremde private Anzeigen zählen nie. Die Quellen kommen aus
+     * Anzeige::QUELLEN_AUS_MAILS, damit jede weitere Mail-Quelle (#252, #253) hier ohne Änderung mitzählt. Braucht die
+     * Parameter `jobsuchender` und `neu` aus tagesmailBasis().
+     */
+    private static function tagesmailKaemeInFrage(): string
+    {
+        $ausMails = "'".implode("', '", Anzeige::QUELLEN_AUS_MAILS)."'";
+        $privat = "'".Anzeige::QUELLE_MANUELL."', ".$ausMails;
+
+        return '(si.manuell_aufgenommen = false AND si.bewerbungsstand = :neu'
+            .' AND ((st.nicht_mehr_ausgeschrieben_seit IS NULL'
+            .' AND EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id'
+            .' AND ta.quelle NOT IN ('.$privat.') AND ta.verschwunden_seit IS NULL))'
+            .' OR EXISTS (SELECT 1 FROM anzeige tm WHERE tm.stelle_id = st.id AND tm.quelle IN ('.$ausMails.')'
+            .' AND tm.hinzugefuegt_von_id = :jobsuchender AND tm.verschwunden_seit IS NULL))'
+            .' AND EXISTS (SELECT 1 FROM suchprofil tsp WHERE tsp.jobsuchender_id = :jobsuchender AND tsp.aktiv = true AND tsp.in_tagesmail = true'
+            .' AND CAST(si.bestandene_suchprofile AS jsonb) @> to_jsonb(tsp.id)))';
     }
 
     /**

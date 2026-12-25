@@ -91,6 +91,25 @@ final class TagesmailauswahlTest extends KernelTestCase
         self::assertSame(['BA und manuell'], $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln));
     }
 
+    public function testStellenAusEigenenAlertMailsKommenHinein(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $this->bewerten($this->treffer($anna, 'Nur eigene Anzeige aus einer Mail', '2026-12-24 08:00:00', quelle: Anzeige::QUELLE_LINKEDIN), 95);
+        $this->bewerten($this->treffer($anna, 'Eigene Anzeige aus einer Mail verschwunden', '2026-12-24 08:00:00', anzeigeVerschwunden: true, quelle: Anzeige::QUELLE_LINKEDIN), 95);
+
+        $nurFremd = $this->bewerten($this->treffer($anna, 'Nur fremde Anzeige aus einer Mail', '2026-12-24 08:00:00', anzeigeVerschwunden: true), 95);
+        $this->anzeigeAusMail($nurFremd->getStelle(), $bernd, 'Nur fremde Anzeige aus einer Mail');
+
+        $beides = $this->bewerten($this->treffer($anna, 'BA und eigene Anzeige aus einer Mail', '2026-12-24 08:00:00'), 80);
+        $this->anzeigeAusMail($beides->getStelle(), $anna, 'BA und eigene Anzeige aus einer Mail');
+
+        self::assertSame(
+            ['Nur eigene Anzeige aus einer Mail', 'BA und eigene Anzeige aus einer Mail'],
+            $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln),
+        );
+    }
+
     public function testTrefferNurAusgenommenerSuchprofileKommenNicht(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
@@ -365,8 +384,8 @@ final class TagesmailauswahlTest extends KernelTestCase
     ): Sichtung {
         $am = new \DateTimeImmutable($trefferSeit);
         $stelle = new Stelle('Muster GmbH', $titel, $am);
-        $anzeige = new Anzeige($stelle, $quelle, 'ref-'.bin2hex(random_bytes(6)), $am, Anzeige::QUELLE_MANUELL === $quelle ? $jobsuchender : null);
-        if (Anzeige::QUELLE_MANUELL === $quelle) {
+        $anzeige = new Anzeige($stelle, $quelle, 'ref-'.bin2hex(random_bytes(6)), $am, Anzeige::istPrivateQuelle($quelle) ? $jobsuchender : null);
+        if (Anzeige::istPrivateQuelle($quelle)) {
             $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, null);
             $stelle->alsNichtMehrAusgeschriebenMarkieren($am);
         }
@@ -388,6 +407,18 @@ final class TagesmailauswahlTest extends KernelTestCase
         $this->em()->flush();
 
         return $sichtung;
+    }
+
+    /**
+     * Eine aktive Anzeige aus einer LinkedIn-Mail an $jobsuchenden (privat, § 4.4 „Private Anzeigen“) an der Stelle.
+     */
+    private function anzeigeAusMail(Stelle $stelle, Jobsuchender $jobsuchender, string $titel): void
+    {
+        $am = new \DateTimeImmutable('2026-12-24 08:00:00');
+        $anzeige = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, $jobsuchender->getId().':'.random_int(1, 999999), $am, $jobsuchender);
+        $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, null);
+        $this->em()->persist($anzeige);
+        $this->em()->flush();
     }
 
     private function bewerten(Sichtung $sichtung, int $score, string $am = '2026-12-24 20:00:00'): Sichtung
