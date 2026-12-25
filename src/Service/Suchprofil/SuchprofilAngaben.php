@@ -21,6 +21,9 @@ final class SuchprofilAngaben
 
     public bool $aktiv = true;
 
+    /** Treffer dieses Suchprofils kommen in die Tagesmail (#268) */
+    public bool $inTagesmail = true;
+
     /** @var list<string> */
     #[Assert\Count(min: 1, minMessage: 'Gib mindestens ein Keyword an.')]
     #[Assert\All([new Assert\Length(max: 255)])]
@@ -54,6 +57,7 @@ final class SuchprofilAngaben
         $angaben = new self();
         $angaben->name = $suchprofil->getName();
         $angaben->aktiv = $suchprofil->istAktiv();
+        $angaben->inTagesmail = $suchprofil->istInTagesmail();
         $angaben->keywords = $suchprofil->getKeywords();
         $angaben->ausschlussKeywords = $suchprofil->getAusschlussKeywords();
         $angaben->umkreisKm = $suchprofil->getUmkreisKm();

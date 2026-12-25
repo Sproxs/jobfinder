@@ -91,6 +91,50 @@ final class TagesmailauswahlTest extends KernelTestCase
         self::assertSame(['BA und manuell'], $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln));
     }
 
+    public function testTrefferNurAusgenommenerSuchprofileKommenNicht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $ausgenommen = (int) $this->suchprofilDirektAnlegen($anna, 'Ausgenommen', inTagesmail: false)->getId();
+        $auchAusgenommen = (int) $this->suchprofilDirektAnlegen($anna, 'Auch ausgenommen', inTagesmail: false)->getId();
+        $this->treffer($anna, 'Nur ausgenommen', '2026-12-24 08:00:00', suchprofile: [$ausgenommen, $auchAusgenommen]);
+
+        self::assertSame([], $this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln);
+    }
+
+    public function testGemischtGenuegtEinSuchprofilMitHaekchen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $ausgenommen = (int) $this->suchprofilDirektAnlegen($anna, 'Ausgenommen', inTagesmail: false)->getId();
+        $mitHaekchen = (int) $this->suchprofilDirektAnlegen($anna, 'Mit Häkchen')->getId();
+        $this->treffer($anna, 'Gemischt', '2026-12-24 08:00:00', suchprofile: [$ausgenommen, $mitHaekchen]);
+        $this->treffer($anna, 'Nur ausgenommen', '2026-12-24 08:00:00', suchprofile: [$ausgenommen]);
+
+        self::assertSame(['Gemischt'], $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln));
+    }
+
+    public function testAlleSuchprofileMitHaekchen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $erstes = (int) $this->suchprofilDirektAnlegen($anna, 'Erstes')->getId();
+        $zweites = (int) $this->suchprofilDirektAnlegen($anna, 'Zweites')->getId();
+        $this->treffer($anna, 'Beide', '2026-12-24 09:00:00', suchprofile: [$erstes, $zweites]);
+        $this->treffer($anna, 'Nur das zweite', '2026-12-24 08:00:00', suchprofile: [$zweites]);
+
+        self::assertSame(['Beide', 'Nur das zweite'], $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln));
+    }
+
+    public function testZaehltNurEinAktivesSuchprofilMitHaekchen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $inaktiv = (int) $this->suchprofilDirektAnlegen($anna, 'Inaktiv', aktiv: false)->getId();
+        $bernds = (int) $this->suchprofilDirektAnlegen($this->jobsuchendenAnlegen('bernd@example.org'), 'Bernds')->getId();
+        $this->treffer($anna, 'Nur inaktives', '2026-12-24 08:00:00', suchprofile: [$inaktiv]);
+        $this->treffer($anna, 'Fremdes Suchprofil', '2026-12-24 08:00:00', suchprofile: [$bernds]);
+        $this->treffer($anna, 'Gelöschtes Suchprofil', '2026-12-24 08:00:00', suchprofile: [999999]);
+
+        self::assertSame([], $this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln);
+    }
+
     public function testMindestScoreIstEinstellbar(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
@@ -305,6 +349,9 @@ final class TagesmailauswahlTest extends KernelTestCase
         return array_map(static fn (Tagesmailtreffer $t): string => $t->titel, $treffer);
     }
 
+    /**
+     * @param list<int>|null $suchprofile bestandene Suchprofile; null = das Suchprofil „Standard“
+     */
     private function treffer(
         Jobsuchender $jobsuchender,
         string $titel,
@@ -314,6 +361,7 @@ final class TagesmailauswahlTest extends KernelTestCase
         bool $manuellAufgenommen = false,
         bool $anzeigeVerschwunden = false,
         string $quelle = 'ba',
+        ?array $suchprofile = null,
     ): Sichtung {
         $am = new \DateTimeImmutable($trefferSeit);
         $stelle = new Stelle('Muster GmbH', $titel, $am);
@@ -327,7 +375,7 @@ final class TagesmailauswahlTest extends KernelTestCase
             $stelle->alsNichtMehrAusgeschriebenMarkieren($am);
         }
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);
-        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis($treffer ? [1] : [], []), $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis($treffer ? ($suchprofile ?? [$this->standardSuchprofilId($jobsuchender)]) : [], []), $am);
         if ($manuellAufgenommen) {
             $sichtung->manuellAufnehmen($am);
         }

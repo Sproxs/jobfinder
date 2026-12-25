@@ -364,7 +364,7 @@ final class TagesmailBewertungsausfallTest extends KernelTestCase
         $stelle = new Stelle('Muster GmbH', $titel, $am);
         $anzeige = new Anzeige($stelle, 'ba', 'ref-'.bin2hex(random_bytes(6)), $am);
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);
-        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([$this->standardSuchprofilId($jobsuchender)], []), $am);
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
         $this->em()->persist($sichtung);

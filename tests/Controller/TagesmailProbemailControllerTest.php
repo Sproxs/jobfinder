@@ -98,6 +98,27 @@ final class TagesmailProbemailControllerTest extends WebTestCase
     }
 
     /**
+     * #268: Treffer, die nur von der Tagesmail ausgenommene Suchprofile bestehen, stehen auch in der Probemail nicht.
+     */
+    public function testBeachtetDasHaekchenDerSuchprofile(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->bewerten($this->treffer($anna, 'Mit Häkchen', 'Muster GmbH', '2026-12-24 20:00:00'), 85);
+        $ausgenommen = $this->treffer($anna, 'Nur ausgenommen', 'Muster GmbH', '2026-12-24 20:00:00');
+        $this->bewerten($ausgenommen, 95);
+        $this->nurAusgenommenesSuchprofil($ausgenommen);
+        $this->client->loginUser($anna);
+        $this->client->request('GET', '/einstellungen');
+
+        $this->client->submitForm('Probemail schicken');
+
+        $mail = $this->einzigeMail();
+        self::assertSame('Jobfinder: Probemail, 1 neuer Treffer', $mail->getSubject());
+        self::assertStringContainsString('Mit Häkchen', $this->text($mail));
+        self::assertStringNotContainsString('Nur ausgenommen', $this->text($mail));
+    }
+
+    /**
      * Die Adresse kommt nur aus dem Konto; ein mitgeschicktes Feld ändert sie nicht.
      */
     public function testGehtNieAnEineAndereAdresse(): void
@@ -447,7 +468,7 @@ final class TagesmailProbemailControllerTest extends WebTestCase
         $anzeige = new Anzeige($stelle, 'ba', 'ref-'.bin2hex(random_bytes(6)), $am);
         $anzeige->setUrl('https://www.arbeitsagentur.de/jobsuche/jobdetail/ref');
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);
-        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], [], null), $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([$this->standardSuchprofilId($jobsuchender)], [], null), $am);
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
         $this->em()->persist($sichtung);

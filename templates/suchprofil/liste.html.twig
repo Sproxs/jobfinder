@@ -68,6 +68,9 @@
                     <dt>Ausgeschlossene Branchen</dt>
                     <dd>{{ suchprofil.ausgeschlosseneBranchen|join(', ') }}</dd>
                 {% endif %}
+
+                <dt>Tagesmail</dt>
+                <dd class="tagesmail">{{ suchprofil.istInTagesmail() ? 'Treffer kommen in die Tagesmail' : 'von der Tagesmail ausgenommen' }}</dd>
             </dl>
 
             <div class="aktionen">

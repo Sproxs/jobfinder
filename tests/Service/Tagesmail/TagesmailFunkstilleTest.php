@@ -332,7 +332,7 @@ final class TagesmailFunkstilleTest extends KernelTestCase
         $stelle = new Stelle($firma, $titel, $seit);
         $anzeige = new Anzeige($stelle, 'ba', 'ref-'.bin2hex(random_bytes(6)), $seit);
         $sichtung = new Sichtung($jobsuchender, $stelle, $seit);
-        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $seit);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([$this->standardSuchprofilId($jobsuchender)], []), $seit);
         if (Bewerbungsstand::Neu !== $stand) {
             $sichtung->standWechseln(Bewerbungsstand::Beworben, $am);
         }

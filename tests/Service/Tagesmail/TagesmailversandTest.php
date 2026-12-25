@@ -17,6 +17,7 @@ use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Konto\Mailversand;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Service\Tagesmail\Tagesmail;
 use App\Service\Tagesmail\TagesmailAbbestellung;
 use App\Service\Tagesmail\TagesmailNichtVerschickt;
@@ -135,7 +136,7 @@ final class TagesmailversandTest extends KernelTestCase
         $gemeldet->ergebnisUebernehmen(new Sichtungsergebnis([], []), new \DateTimeImmutable('2026-12-25 21:00:00'));
         $this->em()->flush();
         self::assertFalse($gemeldet->istTreffer());
-        $gemeldet->ergebnisUebernehmen(new Sichtungsergebnis([1], []), new \DateTimeImmutable('2026-12-25 22:00:00'));
+        $gemeldet->ergebnisUebernehmen(new Sichtungsergebnis([$this->standardSuchprofilId($anna)], []), new \DateTimeImmutable('2026-12-25 22:00:00'));
         $this->em()->flush();
         self::assertTrue($gemeldet->istTreffer());
 
@@ -248,6 +249,56 @@ final class TagesmailversandTest extends KernelTestCase
         $this->versand()->durchlaufen((int) $anna->getId());
 
         self::assertEmailCount(0);
+    }
+
+    public function testTrefferNurAusgenommenerSuchprofileGeltenAlsGeprueftUndKommenNichtNachWennDasHaekchenSpaeterKommt(): void
+    {
+        // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
+        $mailserver = new MailTransportAttrappe($this->dispatcher());
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org');
+        $ausgenommen = $this->suchprofilDirektAnlegen($anna, 'Ausgenommen', inTagesmail: false);
+        $nurAusgenommen = $this->bewerten($this->treffer($anna, 'Nur ausgenommen', '2026-12-24 12:00:00', suchprofile: [(int) $ausgenommen->getId()]), 90);
+        $wartetAusgenommen = $this->treffer($anna, 'Ausgenommen ohne Bewertung', '2026-12-24 12:00:00', suchprofile: [(int) $ausgenommen->getId()]);
+        $mitHaekchen = $this->bewerten($this->treffer($anna, 'Mit Häkchen', '2026-12-24 12:00:00'), 80);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertCount(1, $mailserver->angenommen);
+        self::assertSame(['Mit Häkchen'], $this->titelInDerMail($mailserver->angenommen[0]));
+        self::assertSame(self::JETZT, $this->geprueftAm($mitHaekchen));
+        self::assertSame(self::JETZT, $this->geprueftAm($nurAusgenommen), 'gilt als geprüft');
+        self::assertSame(self::JETZT, $this->geprueftAm($wartetAusgenommen), 'wartet nicht auf eine Bewertung, die nie in die Mail käme');
+
+        // Am nächsten Tag: Häkchen gesetzt, der Treffer kommt nicht nach
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        $angaben = SuchprofilAngaben::aus($ausgenommen);
+        $angaben->inTagesmail = true;
+        $ausgenommen->aendern($angaben, new \DateTimeImmutable('2026-12-25 20:00:00'));
+        $this->bewerten($wartetAusgenommen, 95, '2026-12-25 20:00:00');
+        $this->em()->flush();
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertCount(1, $mailserver->angenommen, 'keine zweite Mail');
+        self::assertSame(self::JETZT, $this->geprueftAm($nurAusgenommen));
+    }
+
+    public function testTermineUndFunkstilleKommenUnabhaengigVomHaekchen(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $ausgenommen = (int) $this->suchprofilDirektAnlegen($anna, 'Ausgenommen', inTagesmail: false)->getId();
+        $mitTermin = $this->treffer($anna, 'Mit Termin', '2026-12-20 12:00:00', Bewerbungsstand::Interessant, suchprofile: [$ausgenommen]);
+        $this->termin($mitTermin, '2026-12-26', '10:00');
+        $this->treffer($anna, 'Still', '2026-12-01 12:00:00', Bewerbungsstand::Beworben, suchprofile: [$ausgenommen]);
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertEmailCount(1);
+        $mail = $this->letzteMail();
+        self::assertSame('Jobfinder: 1 Termin, 1 Bewerbung mit Funkstille', $mail->getSubject());
+        self::assertStringContainsString('Mit Termin', (string) $mail->getTextBody());
+        self::assertStringContainsString('Still', (string) $mail->getTextBody());
     }
 
     public function testOhneNeuesGehtKeineMailRausDerDurchlaufZaehltTrotzdem(): void
@@ -743,6 +794,9 @@ final class TagesmailversandTest extends KernelTestCase
         return $konto;
     }
 
+    /**
+     * @param list<int>|null $suchprofile bestandene Suchprofile; null = das Suchprofil „Standard“
+     */
     private function treffer(
         Jobsuchender $jobsuchender,
         string $titel,
@@ -751,6 +805,7 @@ final class TagesmailversandTest extends KernelTestCase
         bool $treffer = true,
         bool $manuellAufgenommen = false,
         bool $anzeigeVerschwunden = false,
+        ?array $suchprofile = null,
     ): Sichtung {
         $am = new \DateTimeImmutable($trefferSeit);
         $stelle = new Stelle('Muster GmbH', $titel, $am);
@@ -760,7 +815,7 @@ final class TagesmailversandTest extends KernelTestCase
             $stelle->alsNichtMehrAusgeschriebenMarkieren($am);
         }
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);
-        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis($treffer ? [1] : [], []), $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis($treffer ? ($suchprofile ?? [$this->standardSuchprofilId($jobsuchender)]) : [], []), $am);
         if ($manuellAufgenommen) {
             $sichtung->manuellAufnehmen($am);
         }

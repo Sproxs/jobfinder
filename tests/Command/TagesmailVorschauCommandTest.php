@@ -223,6 +223,25 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
         self::assertStringContainsString('und 1 weiterer neuer Treffer', $this->text($this->einzigeMail()));
     }
 
+    /**
+     * #268: Treffer, die nur von der Tagesmail ausgenommene Suchprofile bestehen, stehen auch in der Vorschau nicht.
+     */
+    public function testBeachtetDasHaekchenDerSuchprofile(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->bewerten($this->treffer($anna, 'Mit Häkchen', 'Muster GmbH', '2026-12-24 20:00:00'), 85);
+        $ausgenommen = $this->treffer($anna, 'Nur ausgenommen', 'Muster GmbH', '2026-12-24 20:00:00');
+        $this->bewerten($ausgenommen, 95);
+        $this->nurAusgenommenesSuchprofil($ausgenommen);
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        $mail = $this->einzigeMail();
+        self::assertSame('Jobfinder: 1 neuer Treffer', $mail->getSubject());
+        self::assertStringContainsString('Mit Häkchen', $this->text($mail));
+        self::assertStringNotContainsString('Nur ausgenommen', $this->text($mail));
+    }
+
     public function testNutztDenMindestScoreDesKontos(): void
     {
         $anna = $this->annaInBerlin();
@@ -465,7 +484,7 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
         $anzeige = new Anzeige($stelle, 'ba', 'ref-'.bin2hex(random_bytes(6)), $am);
         $anzeige->setUrl('https://www.arbeitsagentur.de/jobsuche/jobdetail/ref');
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);
-        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], [], $entfernungKm), $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([$this->standardSuchprofilId($jobsuchender)], [], $entfernungKm), $am);
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
         $this->em()->persist($sichtung);

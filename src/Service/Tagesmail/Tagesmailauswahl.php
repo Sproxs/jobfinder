@@ -28,6 +28,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * - Treffer im Stand Neu, seit dem übergebenen Zeitpunkt Treffer, für ihn noch ausgeschrieben;
  * - nicht manuell aufgenommen („trotzdem aufnehmen“, „Stelle hinzufügen“) und nicht nur über eine eigene manuelle
  *   Anzeige: Die Stelle braucht eine aktive Anzeige einer anderen Quelle als „manuell“;
+ * - mindestens ein bestandenes Suchprofil ist aktiv und hat das Häkchen „Treffer in die Tagesmail“ (#268); Treffer,
+ *   die nur ausgenommene Suchprofile bestehen, gelten beim Durchlauf trotzdem als geprüft und kommen nicht nach;
  * - aktuelle Bewertung mindestens Mindest-Score (Standard 70);
  * - Treffer ohne Bewertung nur, wenn sie nicht auf eine warten (bewertungAbWann()): bei Konten ohne KI alle, sonst
  *   nur die, die nicht nach dem aktuellen Key bzw. der Zustimmung zur KI-Freigabe Treffer wurden.
