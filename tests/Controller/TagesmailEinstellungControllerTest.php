@@ -26,11 +26,24 @@ final class TagesmailEinstellungControllerTest extends WebTestCase
 
     private KernelBrowser $client;
 
+    /** Zeitzone von PHP vor dem Test; die CI läuft in UTC, Container und Server in Europe/Berlin (docker/php/php.ini) */
+    private string $zeitzoneVorher;
+
     protected function setUp(): void
     {
+        // Die Tagesmail rechnet in Europe/Berlin, die Zeitpunkte in der Datenbank stehen in der Zeitzone von PHP: wie
+        // in Produktion beides Europe/Berlin, damit die Uhrzeiten der Tests eindeutig sind.
+        $this->zeitzoneVorher = date_default_timezone_get();
+        date_default_timezone_set('Europe/Berlin');
         $this->client = static::createClient();
         $this->client->disableReboot();
         self::mockTime(new \DateTimeImmutable('2026-12-25 09:30:00'));
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+        date_default_timezone_set($this->zeitzoneVorher);
     }
 
     public function testStandardIstAusMitFestenWertenUndOhnePruefung(): void
