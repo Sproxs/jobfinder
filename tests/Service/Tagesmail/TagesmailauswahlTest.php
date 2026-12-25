@@ -8,10 +8,15 @@ use App\Entity\Anzeige;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
+use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Llm\GuthabenAufgebraucht;
 use App\Service\Llm\Llm;
+use App\Service\Llm\LlmAnfrage;
+use App\Service\Llm\LlmFehler;
+use App\Service\Llm\LlmFehlergrund;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Tagesmail\Tagesmailauswahl;
 use App\Service\Tagesmail\Tagesmailtreffer;
@@ -39,10 +44,13 @@ final class TagesmailauswahlTest extends KernelTestCase
     private const string SEIT = '2026-12-24 07:00:00';
     private const string KEY_AM = '2026-12-24 12:00:00';
 
+    private LlmAnbieterAttrappe $anbieter;
+
     protected function setUp(): void
     {
         self::mockTime(new \DateTimeImmutable(self::JETZT));
-        self::getContainer()->set(Llm::class, $this->llmBauen(new LlmAnbieterAttrappe(daten: [])));
+        $this->anbieter = new LlmAnbieterAttrappe(daten: []);
+        self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter));
     }
 
     public function testNimmtNeueTrefferImStandNeuSeitDemZeitpunktMitMindestScore(): void
@@ -142,6 +150,24 @@ final class TagesmailauswahlTest extends KernelTestCase
         self::assertSame([], $this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln);
     }
 
+    public function testBeiAufgebrauchtemGuthabenWartenNeueTrefferWeiter(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->apiKeyHinterlegen($anna, am: self::KEY_AM);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+        $llm = self::getContainer()->get(Llm::class);
+        try {
+            $llm->anfragen(new LlmAnfrage('Du bewertest Stellen.', 'Stelle: …', ['type' => 'object'], LlmZweck::Bewerten, $anna));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        self::assertTrue($llm->eigenesGuthabenAufgebraucht($anna), 'Anthropic hat heute aufgebrauchtes Guthaben gemeldet');
+        $this->treffer($anna, 'Vor dem Key', '2026-12-24 11:00:00');
+        $this->treffer($anna, 'Nach dem Key', '2026-12-24 14:00:00');
+
+        self::assertSame(['Vor dem Key'], $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln));
+    }
+
     public function testMitTageslimitNullGiltDasKontoAlsOhneKi(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
@@ -195,6 +221,19 @@ final class TagesmailauswahlTest extends KernelTestCase
         $this->treffer($anna, 'Ohne Bewertung', '2026-12-24 14:00:00');
 
         self::assertSame(['Ohne Bewertung'], $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln));
+    }
+
+    public function testBeendeteKiFreigabeGiltAlsOhneKi(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($admin, am: '2026-12-01 00:00:00');
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $freigabe = $this->kiFreigabeAnlegen($anna, $admin, zugestimmtAm: self::KEY_AM);
+        $freigabe->beenden(new \DateTimeImmutable('2026-12-24 13:00:00'));
+        $this->em()->flush();
+        $this->treffer($anna, 'Nach dem Ende', '2026-12-24 14:00:00');
+
+        self::assertSame(['Nach dem Ende'], $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln));
     }
 
     public function testReihenfolgeScoreAbsteigendDannOhneScoreNeuesteZuerst(): void
