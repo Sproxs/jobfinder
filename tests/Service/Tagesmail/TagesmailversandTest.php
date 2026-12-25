@@ -10,6 +10,8 @@ use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Termin;
+use App\Entity\TerminArt;
 use App\Message\TagesmailSenden;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Konto\Mailversand;
@@ -19,6 +21,7 @@ use App\Service\Tagesmail\Tagesmail;
 use App\Service\Tagesmail\TagesmailAbbestellung;
 use App\Service\Tagesmail\TagesmailNichtVerschickt;
 use App\Service\Tagesmail\Tagesmailversand;
+use App\Service\Termin\TerminAngaben;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
@@ -194,6 +197,56 @@ final class TagesmailversandTest extends KernelTestCase
         self::assertCount(2, $mailserver->angenommen);
         self::assertSame(['Um halb neun'], $this->titelInDerMail($mailserver->angenommen[1]));
         self::assertSame('2026-12-26 07:00:00', $this->geprueftAm($spaeter));
+    }
+
+    /**
+     * #263: Ein Termin allein löst eine Mail aus und darf in mehreren Mails stehen (morgen, dann heute); an „jeder
+     * Treffer höchstens einmal“ ändert das nichts. Ist seine Uhrzeit beim Versand vorbei, fehlt er.
+     */
+    public function testEinTerminLoestAlleinEineMailAusUndStehtAuchInDerNaechstenDerTrefferNurEinmal(): void
+    {
+        // Gezählt über einen eigenen Transport: mockTime() setzt die vom Mailer der Testumgebung gezählten Mails zurück.
+        $mailserver = new MailTransportAttrappe($this->dispatcher());
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org');
+        $sichtung = $this->bewerten($this->treffer($anna, 'Mit Termin', '2026-12-24 12:00:00'), 80);
+        $this->termin($sichtung, '2026-12-26', '10:00');
+        $this->termin($sichtung, '2026-12-27', '07:30');
+
+        // Freitag: der Treffer und der Termin von morgen
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(1, $mailserver->angenommen);
+        self::assertSame('Jobfinder: 1 Termin, 1 neuer Treffer', $mailserver->angenommen[0]->getSubject());
+        self::assertStringContainsString('morgen, 10:00 Uhr · Gespräch', (string) $mailserver->angenommen[0]->getTextBody());
+        self::assertStringNotContainsString('07:30', (string) $mailserver->angenommen[0]->getTextBody(), 'übermorgen gehört in die nächste Mail');
+
+        // Samstag: nur noch die Termine, der Treffer ist schon geprüft
+        self::mockTime(new \DateTimeImmutable('2026-12-26 07:00:00'));
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(2, $mailserver->angenommen, 'ein Termin allein löst eine Mail aus');
+        $samstag = $mailserver->angenommen[1];
+        self::assertSame('Jobfinder: 2 Termine', $samstag->getSubject());
+        self::assertStringContainsString('heute, 10:00 Uhr · Gespräch', (string) $samstag->getTextBody());
+        self::assertStringContainsString('morgen, 07:30 Uhr · Gespräch', (string) $samstag->getTextBody());
+        self::assertStringNotContainsString('neue', (string) $samstag->getTextBody());
+        self::assertSame(self::JETZT, $this->geprueftAm($sichtung), 'der Treffer bleibt beim ersten Vermerk');
+        self::assertEquals(new \DateTimeImmutable('2026-12-26 07:00:00'), $this->neuGeladen($anna)->getLetzteTagesmailAm());
+
+        // Sonntag, verspäteter Durchlauf um 8 Uhr: der Termin um 7:30 Uhr ist vorbei, es gibt nichts zu melden
+        self::mockTime(new \DateTimeImmutable('2026-12-27 08:00:00'));
+        $this->versand()->durchlaufen((int) $anna->getId());
+        self::assertCount(2, $mailserver->angenommen);
+    }
+
+    public function testTermineAnTrefferImStandVerworfenOderAbsageLoesenKeineMailAus(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $this->termin($this->treffer($anna, 'Verworfen', '2026-11-01 12:00:00', Bewerbungsstand::Verworfen), '2026-12-25', null);
+        $this->termin($this->treffer($anna, 'Absage', '2026-11-01 12:00:00', Bewerbungsstand::Absage), '2026-12-26', '10:00');
+
+        $this->versand()->durchlaufen((int) $anna->getId());
+
+        self::assertEmailCount(0);
     }
 
     public function testOhneNeuesGehtKeineMailRausDerDurchlaufZaehltTrotzdem(): void
@@ -600,6 +653,15 @@ final class TagesmailversandTest extends KernelTestCase
         $this->em()->flush();
 
         return $sichtung;
+    }
+
+    private function termin(Sichtung $sichtung, string $datum, ?string $uhrzeit, TerminArt $art = TerminArt::Gespraech): void
+    {
+        $angaben = TerminAngaben::neu($art);
+        $angaben->datum = new \DateTimeImmutable($datum);
+        $angaben->uhrzeit = null === $uhrzeit ? null : new \DateTimeImmutable('1970-01-01 '.$uhrzeit);
+        $this->em()->persist(new Termin($sichtung, $angaben, new \DateTimeImmutable('2026-12-20 10:00:00')));
+        $this->em()->flush();
     }
 
     private function geprueftAm(Sichtung $sichtung): ?string

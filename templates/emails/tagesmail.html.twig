@@ -1,6 +1,7 @@
 {#-
     HTML-Fassung der Tagesmail (Konzept § 4.8, #259): schlicht, nur Inline-Styles, ohne Bilder, nachgeladene Inhalte
-    und Tracking. Derselbe Inhalt wie tagesmail.txt.twig; fremde Texte aus Anzeigen maskiert Twig.
+    und Tracking. Derselbe Inhalt wie tagesmail.txt.twig; fremde Texte aus Anzeigen maskiert Twig. Oben die Termine
+    (#263), ohne Notiz; ein Link als Ort ist immer http oder https (Termin::getLink()).
 -#}
 <!DOCTYPE html>
 <html lang="de">
@@ -13,7 +14,21 @@
 <body style="margin:0; padding:0; background:#f4f5f7; color:#1f2328; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:16px; line-height:1.5;">
 <div style="max-width:600px; margin:0 auto; padding:16px;">
 <p style="margin:0 0 16px;">Hallo,</p>
-<p style="margin:0 0 16px;">{% if inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}</p>
+{% if inhalt.termine is not empty %}
+<p style="margin:0 0 16px;">{% if inhalt.termine|length == 1 %}hier ist dein Termin bis zur nächsten Tagesmail:{% else %}hier sind deine Termine bis zur nächsten Tagesmail:{% endif %}</p>
+{% for termin in inhalt.termine %}
+<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #0a58ca; border-radius:6px; padding:12px 16px; margin:0 0 12px;">
+<div style="font-weight:600; margin:0;">{{ termin.wann() }} · {{ termin.art }}</div>
+<div style="margin:0;"><a href="{{ termin.trefferLink }}" style="color:#0a58ca; text-decoration:underline;">{{ termin.titel }}</a></div>
+<div style="margin:0;">{{ termin.firma }}</div>
+{% if termin.link is not null %}<div style="margin:0; color:#57606a;"><a href="{{ termin.link }}" style="color:#0a58ca; text-decoration:underline;">{{ termin.link }}</a></div>
+{% elseif termin.ort is not null %}<div style="margin:0; color:#57606a;">{{ termin.ort }}</div>
+{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+{% if inhalt.anzahl() > 0 %}
+<p style="margin:{{ inhalt.termine is empty ? '0' : '24px' }} 0 16px;">{% if inhalt.termine is not empty %}Außerdem gibt es im Jobfinder {% if inhalt.anzahl() == 1 %}einen neuen Treffer{% else %}{{ inhalt.anzahl() }} neue Treffer{% endif %} für dich.{% elseif inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}</p>
 {% for treffer in inhalt.einzeln %}
 <div style="background:#ffffff; border:1px solid #d0d7de; border-radius:6px; padding:12px 16px; margin:0 0 12px;">
 {% if treffer.score is not null %}<div style="display:inline-block; background:#dafbe1; color:#116329; border-radius:4px; padding:0 6px; font-size:14px; font-weight:600; margin:0 0 4px;">Score {{ treffer.score }}</div>{% endif %}
@@ -26,6 +41,7 @@
 <p style="margin:16px 0;">
 {% if inhalt.weitere > 0 %}{% if inhalt.weitere == 1 %}und 1 weiterer neuer Treffer{% else %}und {{ inhalt.weitere }} weitere neue Treffer{% endif %} in der <a href="{{ inhalt.trefferlisteLink }}" style="color:#0a58ca; text-decoration:underline;">Trefferliste</a>{% else %}Alle neuen Treffer in der <a href="{{ inhalt.trefferlisteLink }}" style="color:#0a58ca; text-decoration:underline;">Trefferliste</a>{% endif %}
 </p>
+{% endif %}
 <p style="margin:16px 0 0; color:#57606a;">Jobfinder</p>
 <p style="margin:24px 0 0; padding:12px 0 0; border-top:1px solid #d0d7de; color:#57606a; font-size:14px;"><a href="{{ abbestell_link }}" style="color:#57606a; text-decoration:underline;">Tagesmail abbestellen</a> · <a href="{{ einstellungen_link }}" style="color:#57606a; text-decoration:underline;">Einstellungen</a></p>
 </div>

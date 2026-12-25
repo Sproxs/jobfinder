@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Service\Tagesmail;
 
+use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
+use App\Entity\Termin;
 use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
+use App\Repository\TerminRepository;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Entfernungsmessung;
 use App\Twig\StellenFilter;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
@@ -25,7 +29,14 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  *   nur die, die nicht nach dem aktuellen Key bzw. der Zustimmung zur KI-Freigabe Treffer wurden.
  *
  * Reihenfolge: Score absteigend, dann Treffer ohne Score, jeweils neueste zuerst. Höchstens HOECHSTENS_EINZELN
- * einzeln, der Rest als Zahl. Ändert nichts in der Datenbank.
+ * einzeln, der Rest als Zahl.
+ *
+ * Dazu die Termine (#263): an allen Treffern des Jobsuchenden mit Datum von heute bis zum Tag der nächsten Mail
+ * (Tagesmailtermin::naechsterMailtag()), beide eingeschlossen, außer an Treffern im Stand Verworfen oder Absage und
+ * außer Terminen von heute, deren Uhrzeit vorbei ist. Sie hängen nicht vom Zeitpunkt der Treffer und nicht von der
+ * Prüfung ab und können deshalb in mehreren Mails stehen.
+ *
+ * Ändert nichts in der Datenbank.
  */
 final readonly class Tagesmailauswahl
 {
@@ -36,6 +47,8 @@ final readonly class Tagesmailauswahl
     public function __construct(
         private SichtungRepository $sichtungen,
         private BewertungRepository $bewertungen,
+        private TerminRepository $termine,
+        private ClockInterface $uhr,
         private Entfernungsmessung $entfernungsmessung,
         private Llm $llm,
         private StellenFilter $stellenFilter,
@@ -110,7 +123,58 @@ final readonly class Tagesmailauswahl
             );
         }
 
-        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']));
+        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']), $this->termine($jobsuchender));
+    }
+
+    /**
+     * @return list<Tagesmailtermineintrag>
+     */
+    private function termine(Jobsuchender $jobsuchender): array
+    {
+        $jetzt = $this->uhr->now();
+        $heute = Tagesmailtermin::fuer($jetzt)->tagesbeginn;
+        $morgen = $heute->modify('+1 day')->format('Y-m-d');
+        $bis = Tagesmailtermin::naechsterMailtag($jetzt, $jobsuchender->getTagesmailWochentage());
+
+        $eintraege = [];
+        foreach ($this->termine->vonJobsuchendemZwischen($jobsuchender, $heute, $bis) as $termin) {
+            $stand = $termin->getSichtung()->getBewerbungsstand();
+            if (Bewerbungsstand::Verworfen === $stand || Bewerbungsstand::Absage === $stand) {
+                continue;
+            }
+            if (!$termin->istGanztaegig() && $termin->getBeginn() < $jetzt) {
+                continue;
+            }
+
+            $ansicht = $termin->getSichtung()->getStellenansicht();
+            $link = $termin->getLink();
+            $eintraege[] = new Tagesmailtermineintrag(
+                self::tag($termin, $heute->format('Y-m-d'), $morgen),
+                $termin->getUhrzeit()?->format('H:i'),
+                $termin->getArt()->bezeichnung(),
+                $ansicht->getTitel(),
+                $ansicht->getFirma(),
+                null === $link ? $termin->getOrt() : null,
+                $link,
+                $this->link('treffer_detail', ['id' => $termin->getSichtung()->getId()]),
+            );
+        }
+
+        return $eintraege;
+    }
+
+    /**
+     * „heute“, „morgen“ oder Wochentag mit Datum, z. B. „Montag, 28.12.“.
+     */
+    private static function tag(Termin $termin, string $heute, string $morgen): string
+    {
+        $datum = $termin->getDatum();
+
+        return match ($datum->format('Y-m-d')) {
+            $heute => 'heute',
+            $morgen => 'morgen',
+            default => Tagesmailtermin::WOCHENTAGE[(int) $datum->format('N')].', '.$datum->format('d.m.'),
+        };
     }
 
     /**

@@ -13,8 +13,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * Die Tagesmail an die Adresse des Kontos (Konzept § 4.8, #259): HTML und Textfassung mit demselben Inhalt, ohne
- * Bilder, nachgeladene Inhalte und Tracking. Der Betreff nennt nur die Zahl der neuen Treffer, keine Firmen oder
- * Titel.
+ * Bilder, nachgeladene Inhalte und Tracking. Der Betreff nennt nur die Zahl der Termine (#263) und der neuen Treffer,
+ * soweit vorhanden, keine Firmen oder Titel.
  *
  * Sie endet mit den Links „Tagesmail abbestellen“ (ohne Anmeldung, TagesmailAbbestellung) und „Einstellungen“ und
  * trägt `List-Unsubscribe` und `List-Unsubscribe-Post` (RFC 8058), damit Mailprogramme „Abbestellen“ anbieten (#262).
@@ -42,7 +42,7 @@ final readonly class Tagesmail
 
     public function email(Jobsuchender $jobsuchender, Tagesmailinhalt $inhalt): TemplatedEmail
     {
-        $betreff = self::betreff($inhalt->anzahl());
+        $betreff = self::betreff($inhalt);
         $abbestellLink = $this->abbestellung->link($jobsuchender);
 
         $email = (new TemplatedEmail())
@@ -64,8 +64,21 @@ final readonly class Tagesmail
         return $email;
     }
 
-    public static function betreff(int $anzahl): string
+    /**
+     * Z. B. „Jobfinder: 2 Termine, 1 neuer Treffer“, „Jobfinder: 1 Termin“ oder „Jobfinder: 3 neue Treffer“.
+     */
+    public static function betreff(Tagesmailinhalt $inhalt): string
     {
-        return 1 === $anzahl ? 'Jobfinder: 1 neuer Treffer' : \sprintf('Jobfinder: %d neue Treffer', $anzahl);
+        $teile = [];
+        $termine = \count($inhalt->termine);
+        if ($termine > 0) {
+            $teile[] = 1 === $termine ? '1 Termin' : \sprintf('%d Termine', $termine);
+        }
+        $treffer = $inhalt->anzahl();
+        if ($treffer > 0 || 0 === $termine) {
+            $teile[] = 1 === $treffer ? '1 neuer Treffer' : \sprintf('%d neue Treffer', $treffer);
+        }
+
+        return 'Jobfinder: '.implode(', ', $teile);
     }
 }

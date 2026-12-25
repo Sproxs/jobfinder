@@ -6,14 +6,18 @@ namespace App\Tests\Command;
 
 use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
+use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Termin;
+use App\Entity\TerminArt;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Tagesmail\TagesmailAbbestellung;
+use App\Service\Termin\TerminAngaben;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
@@ -234,6 +238,66 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
         self::assertStringNotContainsString('Vierzig', $text);
     }
 
+    /**
+     * #263: Oben die Termine von heute bis zum Tag der nächsten Mail mit Tag, Uhrzeit, Art, Titel, Firma, Ort oder Link
+     * und Link zum Treffer, ohne Notiz; der Betreff nennt Termine und neue Treffer.
+     */
+    public function testZeigtObenDieTermineOhneNotizUndNenntSieImBetreff(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-25 07:00:00', new \DateTimeZone('Europe/Berlin')));
+        $anna = $this->annaInBerlin();
+        $neu = $this->treffer($anna, 'Neue Stelle', 'Muster GmbH', '2026-12-24 20:00:00');
+        $this->bewerten($neu, 85);
+        $beworben = $this->treffer($anna, 'Backend-Entwickler <PHP>', 'Beispiel & Co. KG', '2026-11-01 10:00:00');
+        $beworben->standWechseln(Bewerbungsstand::Beworben, new \DateTimeImmutable('2026-11-02 10:00:00'));
+        $this->termin($beworben, '2026-12-25', '14:30', TerminArt::Gespraech, 'Hauptstraße 1, Berlin', 'Geheime Notiz zum Gespräch');
+        $this->termin($beworben, '2026-12-26', null, TerminArt::Frist, 'https://meet.example.org/abc?x=1&y=2', 'Noch eine geheime Notiz');
+
+        $tester = $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertStringContainsString('2 Terminen und 1 neuen Treffern', $tester->getDisplay());
+        $mail = $this->einzigeMail();
+        self::assertSame('Jobfinder: 2 Termine, 1 neuer Treffer', $mail->getSubject());
+        $trefferLink = self::BASIS.'/treffer/'.$beworben->getId();
+        self::assertStringContainsString(
+            "Hallo,\n\nhier sind deine Termine bis zur nächsten Tagesmail:\n\n"
+            ."heute, 14:30 Uhr · Gespräch\nBackend-Entwickler <PHP>\nBeispiel & Co. KG\nHauptstraße 1, Berlin\nZum Treffer: {$trefferLink}\n\n"
+            ."morgen · Frist\nBackend-Entwickler <PHP>\nBeispiel & Co. KG\nhttps://meet.example.org/abc?x=1&y=2\nZum Treffer: {$trefferLink}\n\n"
+            ."Außerdem gibt es im Jobfinder einen neuen Treffer für dich.\n\n[Score 85] Neue Stelle\n",
+            $this->text($mail),
+        );
+        $html = $this->html($mail);
+        self::assertStringContainsString('heute, 14:30 Uhr · Gespräch', $html);
+        self::assertStringContainsString('<a href="'.$trefferLink.'" style="color:#0a58ca; text-decoration:underline;">Backend-Entwickler &lt;PHP&gt;</a>', $html);
+        self::assertStringContainsString('Beispiel &amp; Co. KG', $html);
+        self::assertStringContainsString('Hauptstraße 1, Berlin', $html);
+        self::assertStringContainsString('<a href="https://meet.example.org/abc?x=1&amp;y=2"', $html);
+        self::assertLessThan(strpos($html, 'Neue Stelle'), strpos($html, 'Backend-Entwickler'), 'Termine stehen oben');
+        foreach ([$html, $this->text($mail)] as $fassung) {
+            self::assertStringNotContainsString('Notiz', $fassung);
+        }
+    }
+
+    public function testEinTerminAlleinGenuegtFuerDieMail(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-25 07:00:00', new \DateTimeZone('Europe/Berlin')));
+        $anna = $this->annaInBerlin();
+        $this->termin($this->treffer($anna, 'Alte Stelle', 'Muster GmbH', '2026-11-01 10:00:00'), '2026-12-26', '09:00', TerminArt::Nachfassen, null);
+
+        $tester = $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $mail = $this->einzigeMail();
+        self::assertSame('Jobfinder: 1 Termin', $mail->getSubject());
+        $text = $this->text($mail);
+        self::assertStringContainsString("hier ist dein Termin bis zur nächsten Tagesmail:\n\nmorgen, 09:00 Uhr · Nachfassen\nAlte Stelle\nMuster GmbH\nZum Treffer: ", $text);
+        foreach ([$this->html($mail), $text] as $fassung) {
+            self::assertStringNotContainsString('neue Treffer', $fassung);
+            self::assertStringNotContainsString('neuen Treffer', $fassung);
+            self::assertStringNotContainsString('Trefferliste', $fassung);
+        }
+    }
+
     public function testOhneNeueTrefferSchicktDerBefehlNichts(): void
     {
         $anna = $this->annaInBerlin();
@@ -403,6 +467,17 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
             'aus_text' => $ausText,
         ]);
         $this->em()->persist(new Bewertung($sichtung, $antwort, 'claude-haiku-5-5', 1, new \DateTimeImmutable('2026-12-24 21:00:00')));
+        $this->em()->flush();
+    }
+
+    private function termin(Sichtung $sichtung, string $datum, ?string $uhrzeit, TerminArt $art, ?string $ort, ?string $notiz = null): void
+    {
+        $angaben = TerminAngaben::neu($art);
+        $angaben->datum = new \DateTimeImmutable($datum);
+        $angaben->uhrzeit = null === $uhrzeit ? null : new \DateTimeImmutable('1970-01-01 '.$uhrzeit);
+        $angaben->ort = $ort;
+        $angaben->notiz = $notiz;
+        $this->em()->persist(new Termin($sichtung, $angaben, new \DateTimeImmutable('2026-12-20 10:00:00')));
         $this->em()->flush();
     }
 
