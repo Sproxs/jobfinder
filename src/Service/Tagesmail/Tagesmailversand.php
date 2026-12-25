@@ -25,6 +25,11 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Funkstille und der Hinweis auf den Ausfall stehen in der nächsten Mail. Bricht der Worker genau zwischen Versand und Vermerk ab,
  * kann ein Treffer deshalb ausnahmsweise doppelt kommen.
  *
+ * Sind seit dem späteren von „zuletzt aktiv“ und dem Einschalten Tagesmailende::FRIST_TAGE Kalendertage vergangen
+ * (#266), ist die Mail des Durchlaufs die letzte: Sie geht auch ohne Neues raus und sagt, warum sie die letzte ist;
+ * erst nachdem der Mailserver sie angenommen hat, ist die Tagesmail aus. Scheitert der Versand, bleibt sie an, und der
+ * nächste Durchlauf versucht es erneut.
+ *
  * Keine Mail an unbestätigte und wartende Konten und an Konten in der Löschfrist; ohne eingerichteten Mailversand wird
  * nichts eingeplant und nichts als geprüft vermerkt. Adressen und Inhalte der Mail kommen nicht ins Log.
  */
@@ -87,17 +92,19 @@ final readonly class Tagesmailversand
         }
 
         $durchlauf = $this->auswahl->fuerDurchlauf($jobsuchender, $eingeschaltetAm, $jobsuchender->getTagesmailMindestScore());
-        $mitMail = !$durchlauf->inhalt->istLeer();
+        $letzte = Tagesmailende::istErreicht($jobsuchender->getZuletztAktiv(), $eingeschaltetAm, $this->uhr->now());
+        $inhalt = $letzte ? $durchlauf->inhalt->alsLetzte() : $durchlauf->inhalt;
+        $mitMail = !$inhalt->istLeer();
         if ($mitMail) {
             try {
-                $this->tagesmail->senden($jobsuchender, $durchlauf->inhalt);
+                $this->tagesmail->senden($jobsuchender, $inhalt);
             } catch (TransportExceptionInterface $fehler) {
                 throw new TagesmailNichtVerschickt($jobsuchenderId, $fehler);
             }
         }
 
         $jetzt = $this->uhr->now();
-        $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $durchlauf, $mitMail, $jetzt): void {
+        $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $durchlauf, $mitMail, $letzte, $jetzt): void {
             $this->sichtungen->alsFuerTagesmailGeprueftVermerken($durchlauf->zuPruefen, $jetzt);
             $this->sichtungen->funkstilleAlsGemeldetVermerken($durchlauf->inhalt->funkstilleSichtungen(), $jetzt);
             $jobsuchender->tagesmailGeprueft($jetzt, $mitMail);
@@ -107,6 +114,9 @@ final readonly class Tagesmailversand
                 $jobsuchender->bewertungsausfallGemeldet($jetzt);
             } elseif (!$durchlauf->bewertungsausfallBesteht) {
                 $jobsuchender->bewertungsausfallVorbei();
+            }
+            if ($letzte) {
+                $jobsuchender->tagesmailWegenNichtnutzungBeenden();
             }
             $this->entityManager->flush();
         });

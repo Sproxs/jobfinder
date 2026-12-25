@@ -1,4 +1,4 @@
-{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263, Funkstille #264, Ausfall der KI-Bewertung #265); derselbe Inhalt wie tagesmail.html.twig -#}
+{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263, Funkstille #264, Ausfall der KI-Bewertung #265, letzte Tagesmail #266); derselbe Inhalt wie tagesmail.html.twig -#}
 Hallo,
 
 {% if inhalt.termine is not empty %}
@@ -54,6 +54,13 @@ Gehalt: {{ treffer.gehalt ?? '–' }}
 Alle neuen Treffer in der Trefferliste:
 {% endif %}
 {{ inhalt.trefferlisteLink }}
+
+{% endif %}
+{% if inhalt.letzte %}
+Das ist deine letzte Tagesmail: Du hast den Jobfinder seit mindestens {{ frist_tage }} Tagen nicht mehr angemeldet geöffnet. Deshalb ist die Tagesmail jetzt ausgeschaltet. An deinem Konto ändert sich sonst nichts.
+Möchtest du sie weiter bekommen, schalte sie in den Einstellungen wieder ein:
+{{ einstellungen_link }}
+
 
 {% endif %}
 Jobfinder

@@ -448,7 +448,8 @@ final class DatenschutzControllerTest extends WebTestCase
 
     /**
      * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand). Dazu der
-     * Link „Tagesmail abbestellen“ (#262), die Termine (#263) und die Funkstille (#264).
+     * Link „Tagesmail abbestellen“ (#262), die Termine (#263), die Funkstille (#264) und das Ende nach 60 Tagen ohne
+     * Anmeldung (#266).
      */
     public function testNenntDieTagesmail(): void
     {
@@ -468,11 +469,16 @@ final class DatenschutzControllerTest extends WebTestCase
             // #264: Funkstille einmal, wenn sie beginnt, und was dazu gespeichert wird
             'Darunter steht einmal, wenn sie beginnt, jede Funkstille an deinen Bewerbungen',
             'je Bewerbung Titel und Firma der Stelle, wann du dich beworben hast, und ein Link zum Treffer',
-            'Gibt es weder neue Treffer noch Termine noch Funkstille, kommt keine Mail',
+            'Gibt es weder neue Treffer noch Termine noch Funkstille, kommt keine Mail, außer der letzten nach 60 Tagen ohne Nutzung',
             'wann er für die Tagesmail geprüft wurde und wann sie zuletzt eine Funkstille daran gemeldet hat',
             'In den Backups bleiben sie, bis diese rotiert sind',
             // #262: Abbestellen ohne Anmeldung
             'ohne Anmeldung über den Link „Tagesmail abbestellen“ am Ende jeder Tagesmail',
+            // #266: Ende nach 60 Tagen ohne Anmeldung
+            'Hast du die App 60 Tage lang nicht angemeldet genutzt, gezählt ab dem Tag, an dem du zuletzt aktiv warst, oder ab dem Einschalten, je nachdem, was später war',
+            'kommt an deinem nächsten Tag der Tagesmail eine letzte Mail, die das sagt; danach ist die Tagesmail aus',
+            'Das Öffnen einer Mail zählt dabei nicht',
+            'An deinem Konto ändert sich dadurch sonst nichts; es wird nicht gelöscht.',
         ] as $angabe) {
             self::assertStringContainsString($angabe, $tagesmail);
         }

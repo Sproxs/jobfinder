@@ -3,7 +3,8 @@
     und Tracking. Derselbe Inhalt wie tagesmail.txt.twig; fremde Texte aus Anzeigen maskiert Twig. Oben die Termine
     (#263), ohne Notiz; ein Link als Ort ist immer http oder https (Termin::getLink()). Danach die Funkstille (#264), nur
     mit Link zur Detailansicht, ohne Knopf „Nachfassen“. Danach der Hinweis auf eine ausgefallene KI-Bewertung (#265),
-    ohne den Key oder Teile davon.
+    ohne den Key oder Teile davon. Die letzte Tagesmail eines ungenutzten Kontos (#266) sagt am Ende, warum sie die letzte
+    ist, und verlinkt die Einstellungen zum Wiedereinschalten.
 -#}
 <!DOCTYPE html>
 <html lang="de">
@@ -63,6 +64,14 @@
 <p style="margin:16px 0;">
 {% if inhalt.weitere > 0 %}{% if inhalt.weitere == 1 %}und 1 weiterer neuer Treffer{% else %}und {{ inhalt.weitere }} weitere neue Treffer{% endif %} in der <a href="{{ inhalt.trefferlisteLink }}" style="color:#0a58ca; text-decoration:underline;">Trefferliste</a>{% else %}Alle neuen Treffer in der <a href="{{ inhalt.trefferlisteLink }}" style="color:#0a58ca; text-decoration:underline;">Trefferliste</a>{% endif %}
 </p>
+{% endif %}
+{% if inhalt.letzte %}
+<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #57606a; border-radius:6px; padding:12px 16px; margin:{{ inhalt.termine is empty and inhalt.funkstille is empty and inhalt.bewertungsausfall is null and inhalt.anzahl() == 0 ? '0' : '24px' }} 0 12px;">
+<div style="font-weight:600; margin:0;">Das ist deine letzte Tagesmail</div>
+<div style="margin:0;">Du hast den Jobfinder seit mindestens {{ frist_tage }} Tagen nicht mehr angemeldet geöffnet. Deshalb ist die Tagesmail jetzt ausgeschaltet. An deinem Konto ändert sich sonst nichts.</div>
+<div style="margin:0;">Möchtest du sie weiter bekommen, schalte sie in den Einstellungen wieder ein.</div>
+<div style="margin:0;"><a href="{{ einstellungen_link }}" style="color:#0a58ca; text-decoration:underline;">Tagesmail wieder einschalten</a></div>
+</div>
 {% endif %}
 <p style="margin:16px 0 0; color:#57606a;">Jobfinder</p>
 <p style="margin:24px 0 0; padding:12px 0 0; border-top:1px solid #d0d7de; color:#57606a; font-size:14px;"><a href="{{ abbestell_link }}" style="color:#57606a; text-decoration:underline;">Tagesmail abbestellen</a> · <a href="{{ einstellungen_link }}" style="color:#57606a; text-decoration:underline;">Einstellungen</a></p>

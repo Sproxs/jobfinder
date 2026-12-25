@@ -8,7 +8,8 @@ namespace App\Service\Tagesmail;
  * Was in einer Tagesmail steht (Konzept § 4.8, #259): oben die Termine von heute bis zum Tag der nächsten Mail (#263),
  * dann die Bewerbungen, an denen Funkstille besteht und noch zu melden ist (#264), dann der Hinweis auf eine
  * ausgefallene KI-Bewertung (#265), dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur
- * als Zahl mit Link zur Trefferliste.
+ * als Zahl mit Link zur Trefferliste. Ist es die letzte Tagesmail eines ungenutzten Kontos (#266, Tagesmailende), steht
+ * am Ende, warum sie die letzte ist.
  */
 final readonly class Tagesmailinhalt
 {
@@ -27,7 +28,17 @@ final readonly class Tagesmailinhalt
         public array $funkstille = [],
         /** Hinweis auf eine ausgefallene KI-Bewertung (#265); null = keiner */
         public ?Tagesmailbewertungsausfall $bewertungsausfall = null,
+        /** Ob es die letzte Tagesmail ist, weil das Konto Tagesmailende::FRIST_TAGE Tage ungenutzt war (#266) */
+        public bool $letzte = false,
     ) {
+    }
+
+    /**
+     * Derselbe Inhalt als letzte Tagesmail eines ungenutzten Kontos (#266).
+     */
+    public function alsLetzte(): self
+    {
+        return new self($this->einzeln, $this->weitere, $this->trefferlisteLink, $this->termine, $this->funkstille, $this->bewertungsausfall, true);
     }
 
     /**
@@ -39,12 +50,12 @@ final readonly class Tagesmailinhalt
     }
 
     /**
-     * Ob es nichts zu melden gibt: keine neuen Treffer, keine Termine, keine Funkstille und kein Hinweis auf eine
-     * ausgefallene KI-Bewertung. Dann geht keine Mail raus.
+     * Ob es nichts zu melden gibt: keine neuen Treffer, keine Termine, keine Funkstille, kein Hinweis auf eine
+     * ausgefallene KI-Bewertung und nicht die letzte Tagesmail (#266). Dann geht keine Mail raus.
      */
     public function istLeer(): bool
     {
-        return 0 === $this->anzahl() && [] === $this->termine && [] === $this->funkstille && null === $this->bewertungsausfall;
+        return !$this->letzte && 0 === $this->anzahl() && [] === $this->termine && [] === $this->funkstille && null === $this->bewertungsausfall;
     }
 
     /**

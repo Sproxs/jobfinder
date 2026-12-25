@@ -15,7 +15,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * Die Tagesmail an die Adresse des Kontos (Konzept § 4.8, #259): HTML und Textfassung mit demselben Inhalt, ohne
  * Bilder, nachgeladene Inhalte und Tracking. Der Betreff nennt nur die Zahl der Termine (#263), der Bewerbungen mit
  * Funkstille (#264), der neuen Treffer und der Treffer, die wegen einer ausgefallenen KI-Bewertung warten (#265), soweit
- * vorhanden, keine Firmen oder Titel.
+ * vorhanden, keine Firmen oder Titel. Die letzte Tagesmail eines ungenutzten Kontos (#266) beginnt im Betreff mit
+ * „letzte Tagesmail“.
  *
  * Sie endet mit den Links „Tagesmail abbestellen“ (ohne Anmeldung, TagesmailAbbestellung) und „Einstellungen“ und
  * trägt `List-Unsubscribe` und `List-Unsubscribe-Post` (RFC 8058), damit Mailprogramme „Abbestellen“ anbieten (#262).
@@ -56,6 +57,7 @@ final readonly class Tagesmail
                 'betreff' => $betreff,
                 'inhalt' => $inhalt,
                 'funkstille_tage' => $jobsuchender->getFunkstilleTage(),
+                'frist_tage' => Tagesmailende::FRIST_TAGE,
                 'abbestell_link' => $abbestellLink,
                 'einstellungen_link' => rtrim($this->basisAdresse, '/').$this->urlGenerator->generate('einstellungen', ['_fragment' => 'tagesmail']),
             ]);
@@ -69,10 +71,12 @@ final readonly class Tagesmail
     /**
      * Z. B. „Jobfinder: 2 Termine, 1 neuer Treffer“, „Jobfinder: 1 Termin“, „Jobfinder: 1 Bewerbung mit Funkstille“
      * oder „Jobfinder: 3 neue Treffer“; fällt die KI-Bewertung aus (#265), am Ende etwa „2 Treffer warten auf Bewertung“.
+     * Die letzte Tagesmail (#266) heißt „Jobfinder: letzte Tagesmail“, mit Inhalt etwa „Jobfinder: letzte Tagesmail,
+     * 1 neuer Treffer“.
      */
     public static function betreff(Tagesmailinhalt $inhalt): string
     {
-        $teile = [];
+        $teile = $inhalt->letzte ? ['letzte Tagesmail'] : [];
         $termine = \count($inhalt->termine);
         if ($termine > 0) {
             $teile[] = 1 === $termine ? '1 Termin' : \sprintf('%d Termine', $termine);
