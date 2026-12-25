@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
+use App\Service\AlertMail\AlertPostfachLauf;
 use App\Service\Status\Laufzeit;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -22,7 +23,8 @@ class QuellenLaufRepository extends ServiceEntityRepository
     }
 
     /**
-     * Die zuletzt gestarteten Läufe, neueste zuerst.
+     * Die zuletzt gestarteten Läufe, neueste zuerst, ohne die beendeten Läufe über das Alert-Postfach, die keine Mail
+     * fanden und keinen Fehler hatten (#250): Sie kommen alle 30 Minuten und verdrängten sonst die übrigen Quellen.
      *
      * @return list<QuellenLauf>
      */
@@ -30,6 +32,8 @@ class QuellenLaufRepository extends ServiceEntityRepository
     {
         /** @var list<QuellenLauf> $laeufe */
         $laeufe = $this->createQueryBuilder('l')
+            ->andWhere('NOT (l.quelle = :postfach AND l.abgerufen = 0 AND l.fehler IS NULL AND l.beendet IS NOT NULL)')
+            ->setParameter('postfach', AlertPostfachLauf::QUELLE)
             ->orderBy('l.gestartet', 'DESC')
             ->addOrderBy('l.id', 'DESC')
             ->setMaxResults($anzahl)

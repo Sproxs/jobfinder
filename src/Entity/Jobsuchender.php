@@ -18,6 +18,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
  */
 #[ORM\Entity(repositoryClass: JobsuchenderRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_jobsuchender_email', columns: ['email'])]
+#[ORM\UniqueConstraint(name: 'uniq_jobsuchender_alert_adresse', columns: ['alert_adresse'])]
 class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 {
     /** Löschfrist: so viele Tage liegen zwischen dem Löschantrag und der endgültigen Löschung (ADR 0007, E5). */
@@ -129,6 +130,18 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
      */
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $zuletztAktiv = null;
+
+    /**
+     * Alert-Adresse (Glossar, Konzept § 4.3, #250): ganze Adresse klein geschrieben, mit zufälligem Teil vor dem @;
+     * null = noch keine erzeugt. Eine neue ersetzt die alte, Mails an die alte gelten dann als Mails an eine unbekannte
+     * Adresse.
+     */
+    #[ORM\Column(length: 254, nullable: true)]
+    private ?string $alertAdresse = null;
+
+    /** Wann zuletzt eine Mail an die aktuelle Alert-Adresse ankam (#250); null = noch keine */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $alertMailZuletztAm = null;
 
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
@@ -416,6 +429,31 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
             throw new \InvalidArgumentException('Die Tage bis zur Funkstille sind eine ganze Zahl ab 1.');
         }
         $this->funkstilleTage = $tage;
+    }
+
+    public function getAlertAdresse(): ?string
+    {
+        return $this->alertAdresse;
+    }
+
+    /**
+     * Setzt eine neue Alert-Adresse; die alte gilt danach nicht mehr. Ob schon eine Mail ankam, zählt ab dann für die
+     * neue Adresse.
+     */
+    public function alertAdresseSetzen(string $adresse): void
+    {
+        $this->alertAdresse = self::normalisiereEmail($adresse);
+        $this->alertMailZuletztAm = null;
+    }
+
+    public function getAlertMailZuletztAm(): ?\DateTimeImmutable
+    {
+        return $this->alertMailZuletztAm;
+    }
+
+    public function alertMailEmpfangen(\DateTimeImmutable $am): void
+    {
+        $this->alertMailZuletztAm = $am;
     }
 
     public function getZuletztAktiv(): ?\DateTimeImmutable

@@ -61,6 +61,13 @@ when@test:
         # Mailer der Testumgebung ab); austauschbar mit getContainer()->set() (#139)
         App\Service\Konto\Mailversand:
             class: App\Tests\MailversandAttrappe
+        # Alert-Postfach ohne Netz (#250); austauschbar mit getContainer()->set(), ebenso der Zugang (ohne Zugangsdaten)
+        App\Service\AlertMail\AlertPostfach:
+            class: App\Tests\AlertPostfachAttrappe
+            public: true
+        App\Service\AlertMail\AlertPostfachZugang:
+            autowire: true
+            public: true
         # Austauschbar in tests/Controller/EinstellungenControllerTest.php (ohne LLM_KEY_SCHLUESSEL)
         App\Service\Llm\ApiKeyVerschluesselung:
             autowire: true

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Entity\QuellenLaufArt;
+use App\Message\AlertPostfachLesen;
 use App\Message\ArbeitnowLaufStarten;
 use App\Message\ArbeitnowLaufzeitPruefen;
 use App\Message\BackupErstellen;
@@ -319,6 +320,27 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(ArbeitnowLaufzeitPruefen::class, $messages[0]->envelope);
+    }
+
+    /** Das Alert-Postfach liest der Worker alle 30 Minuten (Konzept § 4.3, #250). */
+    public function testDasAlertPostfachWirdAlle30MinutenGelesen(): void
+    {
+        $lesen = self::nachricht(AlertPostfachLesen::class);
+        $trigger = $lesen->getTrigger();
+
+        self::assertSame('every 30 minutes', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-25 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(30 * 60, $zweiter->getTimestamp() - $erster->getTimestamp());
+
+        $kontext = new MessageContext('default', $lesen->getId(), $trigger, new \DateTimeImmutable());
+        $messages = [...$lesen->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(AlertPostfachLesen::class, $messages[0]->envelope);
     }
 
     /** Orte ohne Koordinaten holt ein täglicher Task im Worker nach (Konzept § 3, § 4.5, #245). */

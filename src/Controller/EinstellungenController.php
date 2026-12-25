@@ -7,6 +7,8 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
 use App\Security\PasswortRegeln;
+use App\Service\AlertMail\AlertAdressen;
+use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\Bewerbung\Funkstille;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
@@ -34,7 +36,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), das Tageslimit für Anschreiben (#215), die KI-Freigabe
  * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
- * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tage bis zur Funkstille (#214), für Admins der Schalter „Registrierung offen/zu“. Tagesmail-Einstellungen folgen in M6.
+ * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tage bis zur Funkstille (#214), die Alert-Adresse mit den nicht erkannten Mails (#250, Aktionen im AlertAdresseController), für Admins der Schalter „Registrierung offen/zu“. Tagesmail-Einstellungen folgen in M6.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
@@ -63,6 +65,8 @@ final class EinstellungenController extends AbstractController
         private readonly KiFreigaben $kiFreigaben,
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
         private readonly Llm $llm,
+        private readonly AlertAdressen $alertAdressen,
+        private readonly NichtErkannteMails $nichtErkannteMails,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -95,6 +99,13 @@ final class EinstellungenController extends AbstractController
             'ki_freigabe_stand' => $this->kiFreigaben->stand($kiFreigabe),
             'ki_freigabe_beendet' => $this->kiFreigaben->beendeteVon($jobsuchender),
             'ki_freigabe_anfrage' => $this->kiFreigabeAnfragen->stand($jobsuchender),
+            // Alert-Adresse und nicht erkannte Mails (#250) nur mit eingerichtetem Postfach
+            'alert_adresse' => $alertAn = $this->alertAdressen->istEingerichtet() ? $this->alertAdressen->adresseVon($jobsuchender) : null,
+            'alert_mail_zuletzt_am' => $jobsuchender->getAlertMailZuletztAm(),
+            'alert_bekommt_mails' => AlertAdressen::bekommtMails($jobsuchender),
+            'nicht_erkannte_mails' => null === $alertAn ? [] : $this->nichtErkannteMails->von($jobsuchender),
+            'aufbewahrung_tage' => NichtErkannteMails::AUFBEWAHRUNG_TAGE,
+            'alert_filtertext' => AlertAdresseController::GMAIL_FILTERTEXT,
         ]);
     }
 

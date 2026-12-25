@@ -268,7 +268,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 22. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 25. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -582,6 +582,27 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Alert-Adresse und weitergeleitete Mails (#250): Adresse, Postfach bei netcup, nicht erkannte Mails, Aufbewahrung.
+     */
+    public function testNenntAlertAdresseWeitergeleiteteMailsAufbewahrungUndNetcup(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $mails = $crawler->filter('#alert-mails')->text();
+        foreach (['Alert-Adresse', 'zufälligen Teil', 'weiterleiten', 'Postfach des Betreibers bei netcup', 'alle 30 Minuten', 'ungelesen', 'nicht erkannte Mails', 'verschlüsselt', 'nur du siehst sie', 'einzeln löschen', 'keine Adressen und keine Inhalte'] as $angabe) {
+            self::assertStringContainsString($angabe, $mails);
+        }
+        self::assertStringContainsString('die du an deine Alert-Adresse weiterleitest', $crawler->filter('#netcup')->text());
+        self::assertStringContainsString('Alert-Adresse', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        $dauer = $crawler->filter('#speicherdauer-alert-mails')->text();
+        foreach (['höchstens 30 Minuten', '30 Tage nach ihrem Eingang', 'mit dem Konto', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $dauer);
+        }
+        self::assertStringContainsString('nicht erkannte Mails sehen auch die Admins nicht', $crawler->filter('#statusseite')->text());
+    }
+
+    /**
      * Vorschläge zum Trennen (#234, Entscheidung 11 des PO vom 19.12.2026, Option A): welche Anzeige ein Jobsuchender
      * wann vorgeschlagen hat, wer sie sieht, wie lange sie gespeichert bleiben und was nach der Kontolöschung bleibt.
      */
@@ -598,7 +619,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 22. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 25. Dezember 2026', $this->seitentext());
     }
 
     /**
