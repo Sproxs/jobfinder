@@ -73,7 +73,8 @@ class Sichtung
 
     /**
      * Wann die Tagesmail zuletzt eine Funkstille an diesem Treffer gemeldet hat (Konzept § 4.8, #264); null = nie. Eine
-     * Funkstille, die seit dieser Meldung begonnen hat, meldet die nächste Tagesmail (Funkstille::zuMelden()). Gesetzt
+     * Funkstille, die nach dieser Meldung geendet und neu begonnen hat, meldet die nächste Tagesmail
+     * (Funkstille::zuMelden()). Gesetzt
      * wird es per SQL (SichtungRepository::funkstilleAlsGemeldetVermerken).
      */
     #[ORM\Column(nullable: true)]

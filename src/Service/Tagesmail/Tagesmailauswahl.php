@@ -38,8 +38,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * außer Terminen von heute, deren Uhrzeit vorbei ist. Sie hängen nicht vom Zeitpunkt der Treffer und nicht von der
  * Prüfung ab und können deshalb in mehreren Mails stehen.
  *
- * Dazu die Funkstille (#264): an Treffern im Stand Beworben (Funkstille, § 4.11), wenn sie seit der letzten Meldung
- * begonnen hat (Funkstille::zuMelden()). Wie die Termine unabhängig von den Treffern der Mail.
+ * Dazu die Funkstille (#264): an Treffern im Stand Beworben (Funkstille, § 4.11), wenn sie nie gemeldet wurde oder nach der
+ * letzten Meldung geendet und neu begonnen hat (Funkstille::zuMelden()). Wie die Termine unabhängig von den Treffern der Mail.
  *
  * Ändert nichts in der Datenbank.
  */
@@ -133,7 +133,7 @@ final readonly class Tagesmailauswahl
     }
 
     /**
-     * Die Bewerbungen im Stand Beworben, an denen Funkstille besteht und seit der letzten Meldung begonnen hat (#264):
+     * Die Bewerbungen im Stand Beworben, an denen Funkstille besteht und noch zu melden ist (#264):
      * nie gemeldet, auch wenn sie schon beim Einschalten oder während einer Pause begann, oder nach der letzten Meldung
      * beendet (Nachfassen, Termin, Standwechsel) und neu begonnen. Längste Funkstille zuerst.
      *
@@ -162,7 +162,7 @@ final readonly class Tagesmailauswahl
                 $jetzt,
                 $jobsuchender->getFunkstilleTage(),
             );
-            if (null === $beginn || !Funkstille::zuMelden($beginn, $sichtung->getFunkstilleGemeldetAm())) {
+            if (null === $beginn || !Funkstille::zuMelden($beginn, $sichtung->getFunkstilleGemeldetAm(), $jobsuchender->getFunkstilleTage())) {
                 continue;
             }
             $gefunden[] = [$beginn, $sichtung];

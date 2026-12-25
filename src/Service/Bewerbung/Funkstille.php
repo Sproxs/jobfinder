@@ -78,13 +78,18 @@ final class Funkstille
 
     /**
      * Ob die Tagesmail die Funkstille mit diesem Beginn noch melden muss (#264, Konzept § 4.8): Sie besteht und wurde
-     * seit ihrem Beginn nicht gemeldet. Gezählt wird der Kalendertag der letzten Meldung in Europe/Berlin; eine Meldung
-     * am Tag des Beginns oder danach gilt für diese Funkstille.
+     * nie gemeldet, oder sie hat nach der letzten Meldung geendet und neu begonnen.
+     *
+     * Geendet hat sie, wenn ihr Bezugstag (Beginn − X: Wechsel auf „Beworben“ oder letzter vergangener Termin) auf den
+     * Kalendertag der letzten Meldung in Europe/Berlin oder später fällt. Ein Termin oder Standwechsel an diesem Tag lag
+     * nach der Meldung, sonst hätte er sie verhindert. Liegt der Bezugstag davor, ist es dieselbe Funkstille, auch wenn
+     * ihr Beginn rechnerisch hinter die Meldung gerückt ist (nachgetragener vergangener Termin, X erhöht).
      *
      * @param \DateTimeImmutable|null $beginn     aus beginn(); null = keine Funkstille
      * @param \DateTimeImmutable|null $gemeldetAm letzte Meldung per Tagesmail; null = nie
+     * @param int                     $tage       X, mit dem $beginn berechnet wurde
      */
-    public static function zuMelden(?\DateTimeImmutable $beginn, ?\DateTimeImmutable $gemeldetAm): bool
+    public static function zuMelden(?\DateTimeImmutable $beginn, ?\DateTimeImmutable $gemeldetAm, int $tage): bool
     {
         if (null === $beginn) {
             return false;
@@ -94,8 +99,9 @@ final class Funkstille
         }
 
         $zone = new \DateTimeZone(Kalendertag::ZEITZONE);
+        $bezugstag = $beginn->setTimezone($zone)->modify(\sprintf('-%d days', $tage))->format('Y-m-d');
 
-        return $gemeldetAm->setTimezone($zone)->format('Y-m-d') < $beginn->setTimezone($zone)->format('Y-m-d');
+        return $bezugstag >= $gemeldetAm->setTimezone($zone)->format('Y-m-d');
     }
 
     private static function tageZwischen(string $von, string $bis): int

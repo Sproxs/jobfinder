@@ -6,7 +6,7 @@ namespace App\Service\Tagesmail;
 
 /**
  * Was in einer Tagesmail steht (Konzept § 4.8, #259): oben die Termine von heute bis zum Tag der nächsten Mail (#263),
- * dann die Bewerbungen, an denen seit der letzten Meldung Funkstille begonnen hat (#264), dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur als Zahl mit Link zur
+ * dann die Bewerbungen, an denen Funkstille besteht und noch zu melden ist (#264), dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur als Zahl mit Link zur
  * Trefferliste.
  */
 final readonly class Tagesmailinhalt
