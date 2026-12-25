@@ -29,11 +29,15 @@ class SichtungRepository extends ServiceEntityRepository
     /**
      * Was einen Treffer für die Tagesmail in Frage kommen lässt, außer Bewertung und Mindest-Score: Stand Neu, nicht
      * manuell aufgenommen, die Stelle mit einer aktiven Anzeige einer anderen Quelle als „manuell“ und damit auch für
-     * den Jobsuchenden noch ausgeschrieben. Braucht die Parameter `neu` und `manuell` aus tagesmailBasis().
+     * den Jobsuchenden noch ausgeschrieben, und unter den bestandenen Suchprofilen mindestens ein aktives eigenes mit
+     * Häkchen „Treffer in die Tagesmail“ (#268). Braucht die Parameter `jobsuchender`, `neu` und `manuell` aus
+     * tagesmailBasis().
      */
     private const string TAGESMAIL_KAEME_IN_FRAGE = '(si.manuell_aufgenommen = false AND si.bewerbungsstand = :neu'
         .' AND st.nicht_mehr_ausgeschrieben_seit IS NULL'
-        .' AND EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id AND ta.quelle <> :manuell AND ta.verschwunden_seit IS NULL))';
+        .' AND EXISTS (SELECT 1 FROM anzeige ta WHERE ta.stelle_id = st.id AND ta.quelle <> :manuell AND ta.verschwunden_seit IS NULL)'
+        .' AND EXISTS (SELECT 1 FROM suchprofil tsp WHERE tsp.jobsuchender_id = :jobsuchender AND tsp.aktiv = true AND tsp.in_tagesmail = true'
+        .' AND CAST(si.bestandene_suchprofile AS jsonb) @> to_jsonb(tsp.id)))';
 
     /**
      * SQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `st` (Konzept § 4.4
@@ -178,7 +182,8 @@ class SichtungRepository extends ServiceEntityRepository
     /**
      * Die Treffer für die Tagesmail (Konzept § 4.8, #259; Regeln in Tagesmailauswahl): Stand Neu, Treffer seit $seit,
      * nicht manuell aufgenommen, die Stelle mit einer aktiven Anzeige einer anderen Quelle als „manuell“ und damit
-     * auch für den Jobsuchenden noch ausgeschrieben. Mit aktueller Bewertung ab $mindestScore; ohne Bewertung nur
+     * auch für den Jobsuchenden noch ausgeschrieben, mindestens ein bestandenes aktives Suchprofil mit Häkchen „Treffer
+     * in die Tagesmail“ (#268). Mit aktueller Bewertung ab $mindestScore; ohne Bewertung nur
      * mit $alleOhneBewertung oder bis einschließlich $ohneBewertungBis. Score absteigend, dann ohne Score, jeweils
      * neueste zuerst (wie die Trefferliste).
      *
@@ -221,8 +226,9 @@ class SichtungRepository extends ServiceEntityRepository
      * letzten Einschalten), noch nicht geprüft, außer denen, die noch auf ihre Bewertung warten. Ein Treffer wartet,
      * wenn er sonst in die Mail käme (Stand Neu, noch ausgeschrieben, nicht selbst aufgenommen), keine Bewertung hat
      * und Treffer ohne Bewertung für ihn nicht gelten ($alleOhneBewertung, $ohneBewertungBis wie in fuerTagesmail()).
-     * Dazu gehören also die Treffer der Mail und alle, die an Mindest-Score, Stand, „nicht mehr ausgeschrieben“ oder
-     * als selbst aufgenommene Stelle scheitern.
+     * Dazu gehören also die Treffer der Mail und alle, die an Mindest-Score, Stand, „nicht mehr ausgeschrieben“, als
+     * selbst aufgenommene Stelle oder daran scheitern, dass sie nur von der Tagesmail ausgenommene Suchprofile
+     * bestehen (#268).
      *
      * @return list<int> IDs der Sichtungen
      */
@@ -250,7 +256,8 @@ class SichtungRepository extends ServiceEntityRepository
     /**
      * Zahl der Treffer, die für die Tagesmail auf ihre Bewertung warten und schon vor $vor Treffer wurden (Konzept
      * § 4.8, #265): seit $seit Treffer, noch nicht geprüft, kämen sonst in die Mail (Stand Neu, noch ausgeschrieben,
-     * nicht selbst aufgenommen), ohne Bewertung, und Treffer ohne Bewertung gelten für sie nicht ($ohneBewertungBis wie
+     * nicht selbst aufgenommen, mindestens ein bestandenes aktives Suchprofil mit Häkchen „Treffer in die Tagesmail“,
+     * #268; Treffer nur aus ausgenommenen Suchprofilen warten nicht und zählen nicht), ohne Bewertung, und Treffer ohne Bewertung gelten für sie nicht ($ohneBewertungBis wie
      * in fuerTagesmail(); bei Konten ohne KI wartet keiner).
      */
     public function anzahlWartendFuerTagesmail(

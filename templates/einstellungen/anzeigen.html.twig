@@ -131,6 +131,9 @@
             Die Tagesmail meldet dir an den Tagen und zur Uhrzeit deiner Wahl die neuen Treffer, die seit dem Einschalten entstanden sind, jeden Treffer einmal.
             Gibt es nichts Neues, kommt keine Mail.
         </p>
+        {% if tagesmail_alle_suchprofile_ausgenommen %}
+            <p class="hinweis warnung tagesmail-keine-suchprofile">Alle deine aktiven Suchprofile sind von der Tagesmail ausgenommen. Es kommen deshalb keine Treffer in die Tagesmail, auch kein Hinweis, wenn Treffer auf ihre KI-Bewertung warten. Termine und der Beginn einer Funkstille kommen weiter. Das Häkchen „Treffer in die Tagesmail“ setzt du bei den <a href="{{ path('suchprofile') }}">Suchprofilen</a>.</p>
+        {% endif %}
         {% if tagesmail_eingeschaltet_am %}
             <p class="hinweis erfolg tagesmail-an">Tagesmail <strong>eingeschaltet</strong> seit {{ tagesmail_eingeschaltet_am|date('d.m.Y, H:i') }} Uhr</p>
         {% else %}

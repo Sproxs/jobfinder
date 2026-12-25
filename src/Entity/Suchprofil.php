@@ -32,6 +32,13 @@ class Suchprofil
     #[ORM\Column]
     private bool $aktiv = true;
 
+    /**
+     * Ob Treffer dieses Suchprofils in die Tagesmail kommen (Konzept § 4.8, #268). Ein Treffer kommt hinein, wenn er
+     * mindestens ein aktives Suchprofil mit Häkchen besteht. Sichten, Trefferliste und Bewertung hängen nicht davon ab.
+     */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $inTagesmail = true;
+
     /** @var list<string> */
     #[ORM\Column(type: Types::JSON)]
     private array $keywords = [];
@@ -89,6 +96,11 @@ class Suchprofil
     public function istAktiv(): bool
     {
         return $this->aktiv;
+    }
+
+    public function istInTagesmail(): bool
+    {
+        return $this->inTagesmail;
     }
 
     /**
@@ -155,6 +167,7 @@ class Suchprofil
     {
         $this->name = trim((string) $angaben->name);
         $this->aktiv = $angaben->aktiv;
+        $this->inTagesmail = $angaben->inTagesmail;
         $this->keywords = $angaben->keywords;
         $this->ausschlussKeywords = $angaben->ausschlussKeywords;
         $this->umkreisKm = $angaben->umkreisZumSpeichern();

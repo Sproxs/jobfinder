@@ -163,6 +163,32 @@ final class TagesmailEinstellungControllerTest extends WebTestCase
     }
 
     /**
+     * #268: Sind alle aktiven Suchprofile von der Tagesmail ausgenommen, sagen die Einstellungen, dass keine Treffer
+     * kommen; inaktive Suchprofile zählen nicht, ohne aktives Suchprofil gibt es den Hinweis nicht.
+     */
+    public function testSindAlleAktivenSuchprofileAusgenommenSagenDieEinstellungenDass(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->client->loginUser($anna);
+
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorNotExists('#tagesmail .tagesmail-keine-suchprofile', 'ohne Suchprofil kein Hinweis');
+
+        $this->suchprofilDirektAnlegen($anna, 'Ausgenommen', inTagesmail: false);
+        $this->suchprofilDirektAnlegen($anna, 'Inaktiv mit Häkchen', aktiv: false);
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#tagesmail .tagesmail-keine-suchprofile', 'Alle deine aktiven Suchprofile sind von der Tagesmail ausgenommen');
+        self::assertSelectorTextContains('#tagesmail .tagesmail-keine-suchprofile', 'keine Treffer');
+        self::assertSelectorTextContains('#tagesmail .tagesmail-keine-suchprofile', 'auch kein Hinweis, wenn Treffer auf ihre KI-Bewertung warten');
+        self::assertSelectorTextContains('#tagesmail .tagesmail-keine-suchprofile', 'Termine und der Beginn einer Funkstille kommen weiter');
+        self::assertSelectorExists('#tagesmail .tagesmail-keine-suchprofile a[href="/suchprofile"]');
+
+        $this->suchprofilDirektAnlegen($anna, 'Mit Häkchen');
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorNotExists('#tagesmail .tagesmail-keine-suchprofile');
+    }
+
+    /**
      * Wer die Tagesmail schon nutzt, behält 7 Uhr, alle Tage und 70; das Speichern ändert nur die drei Werte.
      */
     public function testStundeWochentageUndMindestScoreSpeichern(): void

@@ -6,6 +6,8 @@ namespace App\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
+use App\Entity\Suchprofil;
+use App\Repository\SuchprofilRepository;
 use App\Security\PasswortRegeln;
 use App\Service\Bewerbung\Funkstille;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
@@ -80,6 +82,7 @@ final class EinstellungenController extends AbstractController
         private readonly Probemail $probemail,
         private readonly RateLimiterFactoryInterface $tagesmailProbemailLimiter,
         private readonly LoggerInterface $logger,
+        private readonly SuchprofilRepository $suchprofile,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -107,6 +110,7 @@ final class EinstellungenController extends AbstractController
             'tagesmail_stunde' => $jobsuchender->getTagesmailStunde(),
             'tagesmail_wochentage' => $jobsuchender->getTagesmailWochentage(),
             'tagesmail_mindest_score' => $jobsuchender->getTagesmailMindestScore(),
+            'tagesmail_alle_suchprofile_ausgenommen' => $this->alleAktivenSuchprofileAusgenommen($jobsuchender),
             'wochentage' => Tagesmailtermin::WOCHENTAGE,
             'standard_tagesmail_stunde' => Tagesmailtermin::STANDARD_STUNDE,
             'standard_tagesmail_mindest_score' => Tagesmailauswahl::STANDARD_MINDEST_SCORE,
@@ -472,5 +476,16 @@ final class EinstellungenController extends AbstractController
         if (!$this->isCsrfTokenValid($id, $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
         }
+    }
+
+    /**
+     * Ob der Jobsuchende aktive Suchprofile hat, die alle von der Tagesmail ausgenommen sind (#268): Dann kommen keine
+     * Treffer in die Tagesmail, nur Termine, Funkstille und Hinweise.
+     */
+    private function alleAktivenSuchprofileAusgenommen(Jobsuchender $jobsuchender): bool
+    {
+        $aktive = $this->suchprofile->aktiveVon($jobsuchender);
+
+        return [] !== $aktive && [] === array_filter($aktive, static fn (Suchprofil $suchprofil): bool => $suchprofil->istInTagesmail());
     }
 }

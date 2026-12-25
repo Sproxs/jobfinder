@@ -193,7 +193,7 @@ final class TagesmailTermineTest extends KernelTestCase
         $stelle = new Stelle($firma, $titel, $am);
         $anzeige = new Anzeige($stelle, 'ba', 'ref-'.bin2hex(random_bytes(6)), $am);
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);
-        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([$this->standardSuchprofilId($jobsuchender)], []), $am);
         if (Bewerbungsstand::Neu !== $stand) {
             $sichtung->standWechseln($stand, $am);
         }
