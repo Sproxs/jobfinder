@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Tagesmail abbestellen – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte">
+        <h1>Jobfinder</h1>
+        <h2>Tagesmail abbestellen</h2>
+
+        <p>Mit dem Knopf schaltest du die Tagesmail für dein Konto aus. Alles andere bleibt, wie es ist; einschalten kannst du sie jederzeit wieder in den Einstellungen.</p>
+
+        {# Ohne Turbo: Die Antwort ist eine Seite, keine Weiterleitung (der POST kommt auch von Mailprogrammen, RFC 8058). #}
+        <form method="post" action="{{ path('tagesmail_abbestellen_ausfuehren', {token: token}) }}" class="formular" data-turbo="false">
+            <button type="submit">Tagesmail abbestellen</button>
+        </form>
+
+        <p class="gedaempft">Willst du sie weiter bekommen, musst du nichts tun.</p>
+    </section>
+{% endblock %}

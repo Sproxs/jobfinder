@@ -9,11 +9,15 @@ use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * Die Tagesmail an die Adresse des Kontos (Konzept § 4.8, #259): HTML und Textfassung mit demselben Inhalt, ohne
  * Bilder, nachgeladene Inhalte und Tracking. Der Betreff nennt nur die Zahl der neuen Treffer, keine Firmen oder
  * Titel.
+ *
+ * Sie endet mit den Links „Tagesmail abbestellen“ (ohne Anmeldung, TagesmailAbbestellung) und „Einstellungen“ und
+ * trägt `List-Unsubscribe` und `List-Unsubscribe-Post` (RFC 8058), damit Mailprogramme „Abbestellen“ anbieten (#262).
  *
  * Verschickt wird sofort über den Mail-Transport (`MAILER_DSN`) statt über den Mailer: Der legte die Mail als
  * `SendEmailMessage` in den Transport `async` und damit in die Datenbank (wie Bestaetigungsmail).
@@ -24,6 +28,10 @@ final readonly class Tagesmail
         private TransportInterface $versand,
         #[Autowire(env: 'MAILER_ABSENDER')]
         private string $absender,
+        private TagesmailAbbestellung $abbestellung,
+        private UrlGeneratorInterface $urlGenerator,
+        #[Autowire(env: 'DEFAULT_URI')]
+        private string $basisAdresse,
     ) {
     }
 
@@ -35,8 +43,9 @@ final readonly class Tagesmail
     public function email(Jobsuchender $jobsuchender, Tagesmailinhalt $inhalt): TemplatedEmail
     {
         $betreff = self::betreff($inhalt->anzahl());
+        $abbestellLink = $this->abbestellung->link($jobsuchender);
 
-        return (new TemplatedEmail())
+        $email = (new TemplatedEmail())
             ->from(Address::create($this->absender))
             ->to($jobsuchender->getEmail())
             ->subject($betreff)
@@ -45,7 +54,14 @@ final readonly class Tagesmail
             ->context([
                 'betreff' => $betreff,
                 'inhalt' => $inhalt,
+                'abbestell_link' => $abbestellLink,
+                'einstellungen_link' => rtrim($this->basisAdresse, '/').$this->urlGenerator->generate('einstellungen', ['_fragment' => 'tagesmail']),
             ]);
+        $email->getHeaders()
+            ->addTextHeader('List-Unsubscribe', '<'.$abbestellLink.'>')
+            ->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
+
+        return $email;
     }
 
     public static function betreff(int $anzahl): string

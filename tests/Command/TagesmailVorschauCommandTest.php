@@ -13,6 +13,7 @@ use App\Entity\Stelle;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Tagesmail\TagesmailAbbestellung;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
@@ -74,6 +75,29 @@ final class TagesmailVorschauCommandTest extends KernelTestCase
             self::assertStringNotContainsString('Pro, das nicht in die Mail gehört', $fassung);
             self::assertStringNotContainsString('Contra, das nicht in die Mail gehört', $fassung);
         }
+    }
+
+    /**
+     * #262: Jede Tagesmail endet mit „Tagesmail abbestellen“ und „Einstellungen“ und trägt List-Unsubscribe und
+     * List-Unsubscribe-Post (RFC 8058) mit demselben signierten Link.
+     */
+    public function testEndetMitAbbestellenUndEinstellungenUndTraegtListUnsubscribe(): void
+    {
+        $anna = $this->annaInBerlin();
+        $this->bewerten($this->treffer($anna, 'Stelle', 'Muster GmbH', '2026-12-24 20:00:00'), 85);
+
+        $this->ausfuehren(['--email' => 'anna@example.org']);
+
+        $mail = $this->einzigeMail();
+        $abbestellen = self::getContainer()->get(TagesmailAbbestellung::class)->link($anna);
+        self::assertMatchesRegularExpression('~^'.preg_quote(self::BASIS, '~').'/tagesmail-abbestellen/\d+\.[A-Za-z0-9_-]{43}$~', $abbestellen);
+        $einstellungen = self::BASIS.'/einstellungen#tagesmail';
+
+        self::assertSame('<'.$abbestellen.'>', $mail->getHeaders()->get('List-Unsubscribe')?->getBodyAsString());
+        self::assertSame('List-Unsubscribe=One-Click', $mail->getHeaders()->get('List-Unsubscribe-Post')?->getBodyAsString());
+
+        self::assertMatchesRegularExpression('~<a href="'.preg_quote($abbestellen, '~').'"[^>]*>Tagesmail abbestellen</a>.*<a href="'.preg_quote($einstellungen, '~').'"[^>]*>Einstellungen</a>\s*</p>\s*</div>\s*</body>~s', $this->html($mail));
+        self::assertMatchesRegularExpression('~Tagesmail abbestellen: '.preg_quote($abbestellen, '~').'\nEinstellungen: '.preg_quote($einstellungen, '~').'\s*$~', $this->text($mail));
     }
 
     public function testTrefferOhneScoreOrtUndGehaltZeigtDasArbeitsmodellUndStriche(): void

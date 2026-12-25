@@ -268,7 +268,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 22. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 25. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -447,7 +447,8 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
-     * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand).
+     * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand). Dazu der
+     * Link „Tagesmail abbestellen“ (#262).
      */
     public function testNenntDieTagesmail(): void
     {
@@ -463,8 +464,14 @@ final class DatenschutzControllerTest extends WebTestCase
             'Gibt es nichts Neues, kommt keine Mail',
             'wann er für die Tagesmail geprüft wurde',
             'In den Backups bleiben sie, bis diese rotiert sind',
+            // #262: Abbestellen ohne Anmeldung
+            'ohne Anmeldung über den Link „Tagesmail abbestellen“ am Ende jeder Tagesmail',
         ] as $angabe) {
             self::assertStringContainsString($angabe, $tagesmail);
+        }
+        $links = $crawler->filter('#mail-links')->text();
+        foreach (['„Tagesmail abbestellen“', 'interne Nummer deines Kontos', 'nicht deine E-Mail-Adresse', 'läuft nicht ab', 'kann nur die Tagesmail ausschalten, meldet nicht an und zeigt keine Daten deines Kontos'] as $angabe) {
+            self::assertStringContainsString($angabe, $links);
         }
         self::assertStringContainsString('die Tagesmail mit deinen neuen Treffern', $crawler->filter('#mail')->text());
         self::assertStringContainsString('Mailserver von netcup, der dafür deine E-Mail-Adresse und den Inhalt der Mail erhält', $crawler->filter('#mail')->text());
@@ -623,7 +630,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 22. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 25. Dezember 2026', $this->seitentext());
     }
 
     /**
