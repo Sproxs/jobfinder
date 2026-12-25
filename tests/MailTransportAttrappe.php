@@ -22,6 +22,9 @@ final class MailTransportAttrappe extends AbstractTransport
 
     public int $abgelehnt = 0;
 
+    /** Läuft bei jedem Versuch vor dem Annehmen oder Ablehnen, etwa um im Test einen Fehler danach auszulösen */
+    public ?\Closure $beimSenden = null;
+
     /**
      * @param list<string> $ablehnen Empfänger, deren Mails scheitern; im Test änderbar
      */
@@ -32,6 +35,9 @@ final class MailTransportAttrappe extends AbstractTransport
 
     protected function doSend(SentMessage $message): void
     {
+        if (null !== $this->beimSenden) {
+            ($this->beimSenden)();
+        }
         foreach ($message->getEnvelope()->getRecipients() as $empfaenger) {
             if (\in_array($empfaenger->getAddress(), $this->ablehnen, true)) {
                 ++$this->abgelehnt;

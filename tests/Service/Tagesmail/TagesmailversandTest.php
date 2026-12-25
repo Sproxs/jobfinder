@@ -38,6 +38,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 use Symfony\Component\Mime\Email;
@@ -633,6 +634,54 @@ final class TagesmailversandTest extends KernelTestCase
     }
 
     /**
+     * Mit dem echten Worker (#269): Der Mailserver nimmt Annas Mail bei jedem Versuch an, danach scheitert das Vermerken
+     * (der EntityManager ist geschlossen), auch nach den Wiederholungen. Die Mail ging raus, also zählt Anna nicht als
+     * gescheitert.
+     */
+    public function testScheitertNurDasVermerkenNachAngenommenerMailZaehltDasKontoNichtAlsGescheitert(): void
+    {
+        $kernel = self::bootKernel();
+        $mailserver = new MailTransportAttrappe($this->dispatcher());
+        $mailserver->beimSenden = fn () => $this->em()->close();
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org');
+        $this->bewerten($this->treffer($anna, 'Annas Treffer', '2026-12-24 12:00:00'), 90);
+
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 4);
+
+        self::assertCount(4, $mailserver->angenommen, 'ein Versuch und drei Wiederholungen, jede Mail angenommen');
+        self::assertCount(1, $this->gescheiterteMessages(), 'der Durchlauf ist endgültig gescheitert');
+        self::getContainer()->get('doctrine')->resetManager();
+        self::assertNull($this->neuGeladen($anna)->getTagesmailZuletztGescheitertAm());
+        self::assertSame([1, 0, 0], $this->zahlen());
+    }
+
+    /**
+     * Mit dem echten Worker (#269): Der Mailserver lehnt Annas Mail ab, und der EntityManager ist dabei geschlossen,
+     * wie nach einem Datenbankfehler im Handler. Nach den Wiederholungen ist das Scheitern trotzdem vermerkt, und der
+     * EntityManager ist für die nächsten Messages des Workers wieder offen.
+     */
+    public function testScheitertDerDurchlaufMitGeschlossenemEntityManagerWirdDasScheiternTrotzdemVermerkt(): void
+    {
+        $kernel = self::bootKernel();
+        $mailserver = new MailTransportAttrappe($this->dispatcher(), ['anna@example.org']);
+        $mailserver->beimSenden = fn () => $this->em()->close();
+        self::getContainer()->set(Tagesmail::class, $this->tagesmail($mailserver));
+        $anna = $this->konto('anna@example.org');
+        $this->bewerten($this->treffer($anna, 'Annas Treffer', '2026-12-24 12:00:00'), 90);
+
+        self::assertSame(1, $this->versand()->faelligeEinplanen());
+        $this->worker($kernel, 4);
+
+        self::assertSame(4, $mailserver->abgelehnt);
+        self::assertCount(1, $this->gescheiterteMessages());
+        self::assertTrue($this->em()->isOpen(), 'der Listener hat den geschlossenen EntityManager ersetzt');
+        self::assertSame(self::JETZT, $this->neuGeladen($anna)->getTagesmailZuletztGescheitertAm()?->format('Y-m-d H:i:s'));
+        self::assertSame([1, 0, 1], $this->zahlen());
+    }
+
+    /**
      * @return iterable<string, array{string, bool}>
      */
     public static function tageOhneAnmeldung(): iterable
@@ -918,6 +967,17 @@ final class TagesmailversandTest extends KernelTestCase
         $container = self::getContainer();
 
         return new Tagesmail($transport, 'jobfinder@example.org', $container->get(TagesmailAbbestellung::class), $container->get(UrlGeneratorInterface::class), 'http://localhost:8080');
+    }
+
+    /**
+     * @return list<Envelope>
+     */
+    private function gescheiterteMessages(): array
+    {
+        $failed = self::getContainer()->get('messenger.transport.failed');
+        self::assertInstanceOf(ListableReceiverInterface::class, $failed);
+
+        return array_values([...$failed->all()]);
     }
 
     /**

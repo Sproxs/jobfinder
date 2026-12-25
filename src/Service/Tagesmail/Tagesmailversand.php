@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Tagesmail;
 
+use App\Entity\Jobsuchender;
 use App\Message\TagesmailSenden;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\SichtungRepository;
@@ -81,7 +82,8 @@ final readonly class Tagesmailversand
      * Ein Durchlauf für ein Konto. Ist die Tagesmail inzwischen aus, das Konto gelöscht, wartend oder in der
      * Löschfrist, oder fehlt der Mailversand, geschieht nichts.
      *
-     * @throws TagesmailNichtVerschickt wenn der Mailserver die Mail nicht annimmt; nichts ist vermerkt
+     * @throws TagesmailNichtVerschickt         wenn der Mailserver die Mail nicht annimmt; nichts ist vermerkt
+     * @throws TagesmailVerschicktNichtVermerkt wenn nach angenommener Mail das Vermerken scheitert
      */
     public function durchlaufen(int $jobsuchenderId): void
     {
@@ -103,6 +105,15 @@ final readonly class Tagesmailversand
             }
         }
 
+        try {
+            $this->vermerken($jobsuchender, $durchlauf, $mitMail, $letzte);
+        } catch (\Throwable $fehler) {
+            throw $mitMail ? new TagesmailVerschicktNichtVermerkt($jobsuchenderId, $fehler) : $fehler;
+        }
+    }
+
+    private function vermerken(Jobsuchender $jobsuchender, Tagesmaildurchlauf $durchlauf, bool $mitMail, bool $letzte): void
+    {
         $jetzt = $this->uhr->now();
         $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $durchlauf, $mitMail, $letzte, $jetzt): void {
             $this->sichtungen->alsFuerTagesmailGeprueftVermerken($durchlauf->zuPruefen, $jetzt);
