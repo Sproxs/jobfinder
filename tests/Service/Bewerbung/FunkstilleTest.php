@@ -156,6 +156,13 @@ final class FunkstilleTest extends TestCase
         yield 'nach Standwechsel, noch keine' => ['2026-03-18 09:00:00', [], '2026-03-31 07:00:00', '2026-03-15 07:00:00', false];
         // Ein nachgetragener Termin vor der Meldung, nach dem die Funkstille weiter besteht, beendet sie nicht
         yield 'nachgetragener Termin, Funkstille dauert an' => [self::BEWORBEN_AM, ['2026-03-05'], '2026-03-20 07:00:00', '2026-03-19 07:00:00', false];
+        // Gemeldet am 15.3.; am 20.3. kommt ein Termin vom 3.3. dazu. Der Beginn rückt rechnerisch auf den 17.3., hinter die
+        // Meldung, aber für den Jobsuchenden hat die Funkstille nie geendet: kein zweiter Hinweis (Mängelliste zu f177cd1)
+        yield 'nachgetragener Termin vor der Meldung, Beginn rückt hinter die Meldung' => [self::BEWORBEN_AM, ['2026-03-03'], '2026-03-20 07:00:00', '2026-03-15 07:00:00', false];
+        // Ein nachgetragener Termin vom Tag der Meldung oder später lag nach ihr (sonst hätte er die Meldung verhindert):
+        // Die Funkstille hat nach der Meldung geendet, die neue kommt wieder
+        yield 'nachgetragener Termin am Tag der Meldung, neue Funkstille' => [self::BEWORBEN_AM, ['2026-03-15'], '2026-03-29 07:00:00', '2026-03-15 07:00:00', true];
+        yield 'nachgetragener Termin nach der Meldung, neue Funkstille' => [self::BEWORBEN_AM, ['2026-03-18'], '2026-04-01 07:00:00', '2026-03-15 07:00:00', true];
     }
 
     /**
@@ -166,23 +173,37 @@ final class FunkstilleTest extends TestCase
     {
         $beginn = $this->beginn($beworbenAm, $termine, $jetzt);
 
-        self::assertSame($erwartet, Funkstille::zuMelden($beginn, null === $gemeldetAm ? null : self::berlin($gemeldetAm)));
+        self::assertSame($erwartet, Funkstille::zuMelden($beginn, null === $gemeldetAm ? null : self::berlin($gemeldetAm), 14));
     }
 
     public function testKeineFunkstilleIstNieZuMelden(): void
     {
-        self::assertFalse(Funkstille::zuMelden(null, null));
-        self::assertFalse(Funkstille::zuMelden(null, self::berlin('2026-03-15 07:00:00')));
+        self::assertFalse(Funkstille::zuMelden(null, null, 14));
+        self::assertFalse(Funkstille::zuMelden(null, self::berlin('2026-03-15 07:00:00'), 14));
     }
 
     public function testDieMeldungZaehltNachIhremKalendertagInEuropeBerlin(): void
     {
-        $beginn = $this->beginn(self::BEWORBEN_AM, [], '2026-03-15 07:00:00');
+        // Nachfassen am 15.3., neue Funkstille ab dem 29.3.
+        $beginn = $this->beginn(self::BEWORBEN_AM, ['2026-03-15'], '2026-03-29 07:00:00');
 
-        // 14.3. 23:30 UTC ist in Berlin schon der 15.3.: gemeldet am Tag des Beginns
-        self::assertFalse(Funkstille::zuMelden($beginn, new \DateTimeImmutable('2026-03-14 23:30:00', new \DateTimeZone('UTC'))));
-        // 14.3. 22:30 UTC ist in Berlin noch der 14.3.: vor dem Beginn
-        self::assertTrue(Funkstille::zuMelden($beginn, new \DateTimeImmutable('2026-03-14 22:30:00', new \DateTimeZone('UTC'))));
+        // 15.3. 22:30 UTC ist in Berlin noch der 15.3.: Die Meldung lag nicht nach dem Nachfassen, die neue Funkstille kommt
+        self::assertTrue(Funkstille::zuMelden($beginn, new \DateTimeImmutable('2026-03-15 22:30:00', new \DateTimeZone('UTC')), 14));
+        // 15.3. 23:30 UTC ist in Berlin schon der 16.3.: Die Meldung galt schon dieser Funkstille
+        self::assertFalse(Funkstille::zuMelden($beginn, new \DateTimeImmutable('2026-03-15 23:30:00', new \DateTimeZone('UTC')), 14));
+    }
+
+    /**
+     * Gemeldet am 15.3. mit X = 14. Erhöht der Jobsuchende danach X auf 20, endet die Funkstille rechnerisch bis zum
+     * 21.3., ohne Nachfassen, Termin oder Standwechsel. Sie beginnt nicht neu: kein zweiter Hinweis. Senken ebenso nicht.
+     */
+    public function testAndereTageNachDerMeldungLoesenKeinenNeuenHinweisAus(): void
+    {
+        $gemeldetAm = self::berlin('2026-03-15 07:00:00');
+        $mitTagen = fn (int $tage): ?\DateTimeImmutable => (new Funkstille())->beginn(Bewerbungsstand::Beworben, self::berlin(self::BEWORBEN_AM), [], self::berlin('2026-03-21 07:00:00'), $tage);
+
+        self::assertFalse(Funkstille::zuMelden($mitTagen(20), $gemeldetAm, 20));
+        self::assertFalse(Funkstille::zuMelden($mitTagen(10), $gemeldetAm, 10));
     }
 
     /**

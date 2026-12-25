@@ -182,6 +182,27 @@ final class TagesmailFunkstilleTest extends KernelTestCase
     }
 
     /**
+     * Gemeldet am 25.12. (beworben am 1.12., Funkstille seit dem 15.12.). Am 28.12. trägt der Jobsuchende einen Termin vom
+     * 15.12. nach: Der Beginn rückt rechnerisch auf den 29.12., hinter die Meldung. Die Funkstille hat für ihn aber nie
+     * geendet, sie kommt nicht noch einmal.
+     */
+    public function testEinNachgetragenerTerminVorDerMeldungLoestKeinenNeuenHinweisAus(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $bewerbung = $this->bewerbung($anna, 'PHP-Entwickler', '2026-12-01 09:00:00');
+        $this->durchlaufen($anna);
+        self::assertCount(1, $this->mailserver->angenommen);
+
+        self::mockTime(new \DateTimeImmutable('2026-12-28 10:00:00'));
+        $this->termin($bewerbung, '2026-12-15', TerminArt::Nachfassen);
+
+        self::mockTime(new \DateTimeImmutable('2026-12-29 07:00:00'));
+        $this->durchlaufen($anna);
+        self::assertCount(1, $this->mailserver->angenommen);
+        self::assertSame(self::JETZT, $this->gemeldetAm($bewerbung));
+    }
+
+    /**
      * Pause vom 26.12. bis 31.12.: Was während der Pause begann und noch besteht, steht in der ersten Mail danach; was
      * in der Pause begann und wieder endete, nicht. Eine vor der Pause gemeldete Funkstille, die andauert, kommt nicht
      * noch einmal.
