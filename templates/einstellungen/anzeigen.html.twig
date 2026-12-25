@@ -183,6 +183,23 @@
                 <button type="submit">Tagesmail einschalten</button>
             {% endif %}
         </form>
+        <h3>Probemail</h3>
+        {% if not mailversand_eingerichtet %}
+            <p class="tagesmail-probemail-fehlt">Keine Probemail möglich: Der Mailversand ist nicht eingerichtet.</p>
+        {% elseif konto_wartend %}
+            <p class="tagesmail-probemail-fehlt">Keine Probemail möglich: Dein Konto wartet auf die Zulassung durch den Admin.</p>
+        {% elseif konto_in_loeschfrist %}
+            <p class="tagesmail-probemail-fehlt">Keine Probemail möglich, solange dein Konto zur Löschung vorgemerkt ist.</p>
+        {% else %}
+            <form method="post" action="{{ path('einstellungen_tagesmail_probemail') }}" class="formular tagesmail-probemail">
+                <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-probemail') }}">
+                <p class="help-text">
+                    Schickt dir jetzt eine Tagesmail mit den Treffern der letzten {{ probemail_stunden }} Stunden an deine Adresse, auch wenn die Tagesmail aus ist.
+                    Kein Treffer gilt dadurch als gemeldet; die nächste Tagesmail bleibt gleich. Höchstens {{ probemails_pro_stunde }} pro Stunde.
+                </p>
+                <button type="submit" class="zweitrangig">Probemail schicken</button>
+            </form>
+        {% endif %}
     </section>
 
     <section class="karte" id="funkstille">

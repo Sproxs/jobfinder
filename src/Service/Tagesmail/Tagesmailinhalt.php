@@ -9,7 +9,8 @@ namespace App\Service\Tagesmail;
  * dann die Bewerbungen, an denen Funkstille besteht und noch zu melden ist (#264), dann der Hinweis auf eine
  * ausgefallene KI-Bewertung (#265), dann höchstens Tagesmailauswahl::HOECHSTENS_EINZELN Treffer einzeln, der Rest nur
  * als Zahl mit Link zur Trefferliste. Ist es die letzte Tagesmail eines ungenutzten Kontos (#266, Tagesmailende), steht
- * am Ende, warum sie die letzte ist.
+ * am Ende, warum sie die letzte ist. Eine Probemail (#267, Probemail) sagt oben, dass sie eine ist, und kommt auch ohne
+ * Treffer.
  */
 final readonly class Tagesmailinhalt
 {
@@ -30,6 +31,8 @@ final readonly class Tagesmailinhalt
         public ?Tagesmailbewertungsausfall $bewertungsausfall = null,
         /** Ob es die letzte Tagesmail ist, weil das Konto Tagesmailende::FRIST_TAGE Tage ungenutzt war (#266) */
         public bool $letzte = false,
+        /** Ob es eine Probemail aus den Einstellungen ist (#267) */
+        public bool $probe = false,
     ) {
     }
 
@@ -38,7 +41,15 @@ final readonly class Tagesmailinhalt
      */
     public function alsLetzte(): self
     {
-        return new self($this->einzeln, $this->weitere, $this->trefferlisteLink, $this->termine, $this->funkstille, $this->bewertungsausfall, true);
+        return new self($this->einzeln, $this->weitere, $this->trefferlisteLink, $this->termine, $this->funkstille, $this->bewertungsausfall, true, $this->probe);
+    }
+
+    /**
+     * Derselbe Inhalt als Probemail aus den Einstellungen (#267).
+     */
+    public function alsProbe(): self
+    {
+        return new self($this->einzeln, $this->weitere, $this->trefferlisteLink, $this->termine, $this->funkstille, $this->bewertungsausfall, $this->letzte, true);
     }
 
     /**
@@ -51,11 +62,12 @@ final readonly class Tagesmailinhalt
 
     /**
      * Ob es nichts zu melden gibt: keine neuen Treffer, keine Termine, keine Funkstille, kein Hinweis auf eine
-     * ausgefallene KI-Bewertung und nicht die letzte Tagesmail (#266). Dann geht keine Mail raus.
+     * ausgefallene KI-Bewertung, nicht die letzte Tagesmail (#266) und keine Probemail (#267). Dann geht keine Mail
+     * raus.
      */
     public function istLeer(): bool
     {
-        return !$this->letzte && 0 === $this->anzahl() && [] === $this->termine && [] === $this->funkstille && null === $this->bewertungsausfall;
+        return !$this->letzte && !$this->probe && 0 === $this->anzahl() && [] === $this->termine && [] === $this->funkstille && null === $this->bewertungsausfall;
     }
 
     /**
