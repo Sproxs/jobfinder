@@ -849,7 +849,7 @@ Vom PO am 25.12.2026 entschieden (Planung der Tagesmail, #259 bis #269; § 4.8, 
 - **Funkstille:** einmal, wenn sie beginnt, auch ohne neue Treffer; nach „Nachfassen“ und erneuter Funkstille wieder; was beim Einschalten besteht, einmal in der ersten Mail
 - **Ungenutzte Konten:** nach 60 Tagen ohne Nutzung eine letzte Mail, danach ist die Tagesmail aus
 - **Abbestellen** per Link ohne Anmeldung; **Probemail** per Knopf in den Einstellungen (höchstens 3 pro Stunde, nichts gilt als geprüft); **Schalter je Suchprofil** „in die Tagesmail“; **Statusseite** nur mit Zahlen
-- **Umgesetzt** sind mit #259 die Auswahl und die Mail selbst (auch als Vorschau per `app:tagesmail:vorschau`), mit #260 Einschalten und der tägliche Versand, mit #261 Stunde, Wochentage und Mindest-Score samt Hinweis in der Trefferliste, mit #262 bis #266 Abbestellen, Termine, Funkstille, Ausfall der KI-Bewertung und Ende bei ungenutzten Konten, mit #267 die Probemail, mit #269 die Zahlen auf der Statusseite; der Rest folgt mit #268 (§ 4.8)
+- **Umgesetzt** sind mit #259 die Auswahl und die Mail selbst (auch als Vorschau per `app:tagesmail:vorschau`), mit #260 Einschalten und der tägliche Versand, mit #261 Stunde, Wochentage und Mindest-Score samt Hinweis in der Trefferliste, mit #262 bis #266 Abbestellen, Termine, Funkstille, Ausfall der KI-Bewertung und Ende bei ungenutzten Konten, mit #267 die Probemail, mit #269 die Zahlen auf der Statusseite und mit #268 der Schalter je Suchprofil (§ 4.8)
 
 Vom PO am 22.12.2026 entschieden (#236; § 2, § 4.3, § 6, `docs/quellen.md`):
 
