@@ -12,15 +12,24 @@ use App\Entity\Stelle;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Konto\Mailversand;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Tagesmail\Tagesmail;
+use App\Service\Tagesmail\TagesmailAbbestellung;
 use App\Service\Tagesmail\Tagesmailversand;
 use App\Tests\JobsuchendeAnlegen;
+use App\Tests\MailTransportAttrappe;
 use App\Tests\MailversandAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * Probemail aus den Einstellungen (Konzept § 4.8, #267): Treffer der letzten 24 Stunden an die Adresse des Kontos,
@@ -144,13 +153,41 @@ final class TagesmailProbemailControllerTest extends WebTestCase
         self::assertCount(0, self::getMailerMessages());
         $this->client->followRedirect();
         self::assertSelectorTextContains('.hinweis.fehler', 'Höchstens 3 Probemails pro Stunde');
-        self::assertMatchesRegularExpression('~Die nächste geht ab \d{2}:\d{2} Uhr\.~', $this->client->getCrawler()->filter('.hinweis.fehler')->text());
 
         // Ein anderes Konto hat seine eigenen 3.
         $this->client->loginUser($this->jobsuchendenAnlegen('bernd@example.org'));
         $this->client->request('GET', '/einstellungen');
         $this->client->submitForm('Probemail schicken');
         self::assertCount(1, self::getMailerMessages());
+    }
+
+    /**
+     * Die Drossel rechnet mit der echten Zeit (microtime), nicht mit der gemockten Uhr: Die nächste geht eine Stunde
+     * nach der ersten Probemail, angezeigt in Europe/Berlin, auch wenn PHP selbst in UTC läuft wie in der CI.
+     */
+    public function testWannEsWiederGehtIstEineStundeNachDerErstenInEuropeBerlin(): void
+    {
+        date_default_timezone_set('UTC');
+        $this->client->loginUser($this->jobsuchendenAnlegen('anna@example.org'));
+        $this->client->request('GET', '/einstellungen');
+        $vorher = time();
+
+        for ($nummer = 1; $nummer <= 4; ++$nummer) {
+            $this->client->request('GET', '/einstellungen');
+            $this->client->submitForm('Probemail schicken');
+        }
+        $nachher = time();
+
+        $this->client->followRedirect();
+        $hinweis = $this->client->getCrawler()->filter('.hinweis.fehler')->text();
+        $berlin = new \DateTimeZone('Europe/Berlin');
+        $erlaubt = [];
+        for ($sekunde = $vorher + 3600; $sekunde <= $nachher + 3601; ++$sekunde) {
+            $erlaubt[] = 'Die nächste geht ab '.(new \DateTimeImmutable('@'.$sekunde))->setTimezone($berlin)->format('H:i').' Uhr.';
+        }
+        $erlaubt = array_values(array_unique($erlaubt));
+        self::assertSame(1, preg_match('~Die nächste geht ab \d{2}:\d{2} Uhr\.~', $hinweis, $treffer), $hinweis);
+        self::assertContains($treffer[0] ?? '', $erlaubt);
     }
 
     /**
@@ -227,6 +264,82 @@ final class TagesmailProbemailControllerTest extends WebTestCase
         self::assertCount(0, self::getMailerMessages());
         $this->client->followRedirect();
         self::assertSelectorTextContains('.hinweis.fehler', 'Es wurde keine Mail verschickt');
+    }
+
+    public function testKontoInDerLoeschfristSiehtKeinenKnopfMitGrund(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        // Direkt an der Entität: Das Passwort bleibt, die Sitzung aus loginUser() also gültig
+        $anna->loeschungBeantragen(new \DateTimeImmutable('2026-12-25 09:00:00'));
+        $this->em()->flush();
+        $this->client->loginUser($anna);
+        $this->client->request('GET', '/einstellungen');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('form.tagesmail-probemail');
+        self::assertSelectorTextContains('#tagesmail .tagesmail-probemail-fehlt', 'Keine Probemail möglich, solange dein Konto zur Löschung vorgemerkt ist.');
+    }
+
+    /**
+     * Auch ohne Knopf schickt ein POST nichts, etwa aus einem Tab von vor dem Antrag auf Löschung.
+     */
+    public function testKontoInDerLoeschfristKannPerPostNichtsSchicken(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->client->loginUser($anna);
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $token = $crawler->filter('form.tagesmail-probemail input[name="_token"]')->attr('value');
+        $this->em()->getConnection()->executeStatement('UPDATE jobsuchender SET loeschung_beantragt_am = ? WHERE id = ?', ['2026-12-25 09:00:00', $anna->getId()]);
+
+        $this->client->request('POST', '/einstellungen/tagesmail/probemail', ['_token' => $token]);
+
+        self::assertResponseRedirects('/einstellungen#tagesmail', 303);
+        self::assertCount(0, self::getMailerMessages());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'Es wurde keine Mail verschickt');
+    }
+
+    /**
+     * Nimmt der Mailserver die Probemail nicht an, meldet die Seite das, das Log hält die Meldung ohne Adresse fest,
+     * und der Versuch zählt für die Drossel mit (Konzept § 4.8).
+     */
+    public function testAbgelehnteMailMeldetDieSeiteLogOhneAdresseUndDerVersuchZaehltMit(): void
+    {
+        $mailserver = new MailTransportAttrappe(self::getContainer()->get(EventDispatcherInterface::class), ['anna@example.org']);
+        $container = self::getContainer();
+        $container->set(Tagesmail::class, new Tagesmail($mailserver, 'jobfinder@example.org', $container->get(TagesmailAbbestellung::class), $container->get(UrlGeneratorInterface::class), self::BASIS));
+        $logger = $container->get('logger');
+        self::assertInstanceOf(Logger::class, $logger);
+        $log = new TestHandler();
+        $logger->pushHandler($log);
+        $this->client->loginUser($this->jobsuchendenAnlegen('anna@example.org'));
+        $this->client->request('GET', '/einstellungen');
+
+        $this->client->submitForm('Probemail schicken');
+
+        self::assertResponseRedirects('/einstellungen#tagesmail', 303);
+        self::assertSame(1, $mailserver->abgelehnt);
+        self::assertSame([], $mailserver->angenommen);
+        $fehler = array_values(array_filter($log->getRecords(), static fn (LogRecord $eintrag): bool => str_starts_with($eintrag->message, 'Probemail nicht verschickt')));
+        self::assertCount(1, $fehler);
+        self::assertSame(Level::Error, $fehler[0]->level);
+        $meldung = $fehler[0]->message.' '.json_encode($fehler[0]->context, \JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('Recipient address rejected', $meldung);
+        self::assertStringContainsString('[Adresse]', $meldung);
+        self::assertStringNotContainsString('anna@example.org', $meldung);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'Der Mailserver hat die Probemail nicht angenommen.');
+        self::assertSelectorNotExists('.hinweis.erfolg');
+
+        // Der abgelehnte Versuch zählt mit: Nach zwei weiteren ist die Grenze erreicht.
+        $mailserver->ablehnen = [];
+        for ($nummer = 2; $nummer <= 4; ++$nummer) {
+            $this->client->request('GET', '/einstellungen');
+            $this->client->submitForm('Probemail schicken');
+        }
+        self::assertCount(2, $mailserver->angenommen);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'Höchstens 3 Probemails pro Stunde');
     }
 
     public function testOhneMailversandFehltDerKnopfMitGrund(): void
