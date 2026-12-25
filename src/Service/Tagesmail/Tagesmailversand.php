@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Tagesmail;
+
+use App\Message\TagesmailSenden;
+use App\Repository\JobsuchenderRepository;
+use App\Repository\SichtungRepository;
+use App\Service\Konto\Mailversand;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * Der regelmäßige Versand der Tagesmail (Konzept § 4.8, #260).
+ *
+ * Stündlich plant faelligeEinplanen() je fälligem Konto einen Durchlauf ein (Tagesmailtermin) und stellt dafür eine
+ * eigene Message ein; mit dem Einplanen gilt der Tag als bearbeitet, auch wenn der Versand später scheitert. Der
+ * Durchlauf (durchlaufen()) wählt die Treffer seit dem letzten Einschalten, die noch nicht geprüft sind, schickt die
+ * Mail, wenn es etwas zu melden gibt, und vermerkt erst danach die Treffer als geprüft. Scheitert der Versand, bleibt
+ * alles unvermerkt; die Treffer stehen in der nächsten Mail. Bricht der Worker genau zwischen Versand und Vermerk ab,
+ * kann ein Treffer deshalb ausnahmsweise doppelt kommen.
+ *
+ * Keine Mail an unbestätigte und wartende Konten und an Konten in der Löschfrist; ohne eingerichteten Mailversand wird
+ * nichts eingeplant und nichts als geprüft vermerkt. Adressen und Inhalte der Mail kommen nicht ins Log.
+ */
+final readonly class Tagesmailversand
+{
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private JobsuchenderRepository $jobsuchende,
+        private SichtungRepository $sichtungen,
+        private Tagesmailauswahl $auswahl,
+        private Tagesmail $tagesmail,
+        private Mailversand $mailversand,
+        private MessageBusInterface $bus,
+        private ClockInterface $uhr,
+    ) {
+    }
+
+    /**
+     * Plant für jedes heute fällige Konto einen Durchlauf ein. Einplanen und Messages gehören zu einer Transaktion.
+     *
+     * @return int Zahl der eingeplanten Konten
+     */
+    public function faelligeEinplanen(): int
+    {
+        if (!$this->mailversand->istEingerichtet()) {
+            return 0;
+        }
+
+        $jetzt = $this->uhr->now();
+        $termin = Tagesmailtermin::fuer($jetzt);
+        if (!$termin->istErreicht($jetzt)) {
+            return 0;
+        }
+
+        return $this->entityManager->wrapInTransaction(function () use ($jetzt, $termin): int {
+            $eingeplant = 0;
+            foreach ($this->jobsuchende->mitTagesmail() as $jobsuchender) {
+                if (!$termin->istFaellig($jobsuchender->getTagesmailEingeschaltetAm(), $jobsuchender->getTagesmailEingeplantAm(), $jetzt)) {
+                    continue;
+                }
+                $jobsuchender->tagesmailEinplanen($jetzt);
+                $this->entityManager->flush();
+                $this->bus->dispatch(new TagesmailSenden((int) $jobsuchender->getId()));
+                ++$eingeplant;
+            }
+
+            return $eingeplant;
+        });
+    }
+
+    /**
+     * Ein Durchlauf für ein Konto. Ist die Tagesmail inzwischen aus, das Konto gelöscht, wartend oder in der
+     * Löschfrist, oder fehlt der Mailversand, geschieht nichts.
+     *
+     * @throws TagesmailNichtVerschickt wenn der Mailserver die Mail nicht annimmt; nichts ist vermerkt
+     */
+    public function durchlaufen(int $jobsuchenderId): void
+    {
+        $jobsuchender = $this->jobsuchende->find($jobsuchenderId);
+        $eingeschaltetAm = $jobsuchender?->getTagesmailEingeschaltetAm();
+        if (null === $jobsuchender || null === $eingeschaltetAm || !$jobsuchender->istBestaetigt() || $jobsuchender->ruht() || !$this->mailversand->istEingerichtet()) {
+            return;
+        }
+
+        $durchlauf = $this->auswahl->fuerDurchlauf($jobsuchender, $eingeschaltetAm);
+        $mitMail = !$durchlauf->inhalt->istLeer();
+        if ($mitMail) {
+            try {
+                $this->tagesmail->senden($jobsuchender, $durchlauf->inhalt);
+            } catch (TransportExceptionInterface $fehler) {
+                throw new TagesmailNichtVerschickt($jobsuchenderId, $fehler);
+            }
+        }
+
+        $jetzt = $this->uhr->now();
+        $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $durchlauf, $mitMail, $jetzt): void {
+            $this->sichtungen->alsFuerTagesmailGeprueftVermerken($durchlauf->zuPruefen, $jetzt);
+            $jobsuchender->tagesmailGeprueft($jetzt, $mitMail);
+            $this->entityManager->flush();
+        });
+    }
+}

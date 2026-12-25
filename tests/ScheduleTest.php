@@ -11,6 +11,7 @@ use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
 use App\Message\FaelligeKontenLoeschen;
+use App\Message\FaelligeTagesmailsEinplanen;
 use App\Message\Heartbeat;
 use App\Message\OrteNachholen;
 use App\Message\SessionsAufraeumen;
@@ -458,6 +459,55 @@ final class ScheduleTest extends KernelTestCase
     private static function heartbeat(): RecurringMessage
     {
         return self::nachricht(Heartbeat::class);
+    }
+
+    /**
+     * Die Tagesmail prüft der Scheduler stündlich zur vollen Stunde in Europe/Berlin (Konzept § 4.8, #260), auch über
+     * die Umstellung auf Sommer- und Winterzeit, gleich wann der Scheduler startet.
+     */
+    public function testTagesmailWirdStuendlichZurVollenStundeGeprueft(): void
+    {
+        $berlin = new \DateTimeZone('Europe/Berlin');
+        foreach (['2026-12-25 06:47:13', '2027-03-27 12:00:01', '2027-10-30 23:59:59'] as $schedulerstart) {
+            $trigger = self::nachricht(FaelligeTagesmailsEinplanen::class)->getTrigger();
+            self::assertInstanceOf(StatefulTriggerInterface::class, $trigger);
+            $trigger->continue(new \DateTimeImmutable($schedulerstart, $berlin));
+
+            $lauf = $trigger->getNextRunDate(new \DateTimeImmutable($schedulerstart, $berlin));
+            self::assertNotNull($lauf);
+            self::assertSame('00:00', $lauf->setTimezone($berlin)->format('i:s'), $schedulerstart);
+            self::assertSame(3600 - ((new \DateTimeImmutable($schedulerstart, $berlin))->getTimestamp() % 3600), $lauf->getTimestamp() - (new \DateTimeImmutable($schedulerstart, $berlin))->getTimestamp(), $schedulerstart);
+        }
+
+        // Über beide Umstellungen hinweg: jede Stunde genau eine Prüfung, immer zur vollen Stunde in Berlin
+        foreach (['2027-03-28 00:00:00' => ['01:00', '03:00', '04:00', '05:00', '06:00', '07:00'], '2027-10-31 00:00:00' => ['01:00', '02:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00']] as $start => $erwartet) {
+            $trigger = self::nachricht(FaelligeTagesmailsEinplanen::class)->getTrigger();
+            self::assertInstanceOf(StatefulTriggerInterface::class, $trigger);
+            $lauf = new \DateTimeImmutable($start, $berlin);
+            $trigger->continue($lauf);
+            $uhrzeiten = [];
+            foreach ($erwartet as $_) {
+                $naechster = $trigger->getNextRunDate($lauf);
+                self::assertNotNull($naechster);
+                self::assertSame(3600, $naechster->getTimestamp() - $lauf->getTimestamp());
+                $uhrzeiten[] = $naechster->setTimezone($berlin)->format('H:i');
+                $lauf = $naechster;
+            }
+            self::assertSame($erwartet, $uhrzeiten, $start);
+        }
+    }
+
+    public function testSchedulerReichtDiePruefungDerTagesmailAnDenWorkerWeiter(): void
+    {
+        $pruefen = self::nachricht(FaelligeTagesmailsEinplanen::class);
+        $kontext = new MessageContext('default', $pruefen->getId(), $pruefen->getTrigger(), new \DateTimeImmutable());
+
+        $messages = [...$pruefen->getMessages($kontext)];
+
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(FaelligeTagesmailsEinplanen::class, $messages[0]->envelope);
     }
 
     /**

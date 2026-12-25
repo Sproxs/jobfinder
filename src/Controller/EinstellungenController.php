@@ -12,6 +12,7 @@ use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
 use App\Service\Konto\KontouebersichtAbfrage;
+use App\Service\Konto\Mailversand;
 use App\Service\Konto\PasswortZuruecksetzung;
 use App\Service\Konto\Zulassung;
 use App\Service\Llm\ApiKeyHinterlegung;
@@ -19,7 +20,10 @@ use App\Service\Llm\ApiKeyNichtGespeichert;
 use App\Service\Llm\Llm;
 use App\Service\Registrierung;
 use App\Service\Status\LlmVerbrauchsabfrage;
+use App\Service\Tagesmail\Tagesmailauswahl;
+use App\Service\Tagesmail\Tagesmailtermin;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,7 +38,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), das Tageslimit für Anschreiben (#215), die KI-Freigabe
  * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
- * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tage bis zur Funkstille (#214), für Admins der Schalter „Registrierung offen/zu“. Tagesmail-Einstellungen folgen in M6.
+ * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tagesmail ein/aus mit „zuletzt geprüft“ und „letzte Tagesmail am“ (#260), die Tage bis zur Funkstille (#214), für Admins der Schalter „Registrierung offen/zu“.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
@@ -63,6 +67,8 @@ final class EinstellungenController extends AbstractController
         private readonly KiFreigaben $kiFreigaben,
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
         private readonly Llm $llm,
+        private readonly Mailversand $mailversand,
+        private readonly ClockInterface $uhr,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -84,6 +90,12 @@ final class EinstellungenController extends AbstractController
             'standard_tageslimit_anschreiben' => $this->llm->standardTageslimitAnschreiben(),
             'funkstille_tage' => $jobsuchender->getFunkstilleTage(),
             'standard_funkstille_tage' => Funkstille::STANDARD_TAGE,
+            'tagesmail_eingeschaltet_am' => $jobsuchender->getTagesmailEingeschaltetAm(),
+            'tagesmail_zuletzt_geprueft_am' => $jobsuchender->getTagesmailZuletztGeprueftAm(),
+            'letzte_tagesmail_am' => $jobsuchender->getLetzteTagesmailAm(),
+            'tagesmail_stunde' => Tagesmailtermin::STUNDE,
+            'tagesmail_mindest_score' => Tagesmailauswahl::STANDARD_MINDEST_SCORE,
+            'mailversand_eingerichtet' => $this->mailversand->istEingerichtet(),
             'passwort_mindestlaenge' => PasswortRegeln::MINDESTLAENGE,
             'standard_tageslimit' => $this->standardTageslimit,
             'konto' => $this->kontouebersicht->abfragen($jobsuchender),
@@ -184,6 +196,33 @@ final class EinstellungenController extends AbstractController
             : \sprintf('Das Tageslimit für Anschreiben ist gespeichert: %d Calls für Entwürfe und Überarbeitungen pro Tag.', $tageslimit));
 
         return $this->redirectToRoute('einstellungen', ['_fragment' => 'tageslimit-anschreiben'], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Tagesmail ein- oder ausschalten (#260, Konzept § 4.8). Beim Einschalten zählt der Zeitpunkt: Die Tagesmail prüft
+     * nur Treffer ab dann; ist sie schon an, bleibt der frühere Zeitpunkt.
+     */
+    #[Route('/einstellungen/tagesmail', name: 'einstellungen_tagesmail', methods: ['POST'])]
+    public function tagesmailSchalten(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('tagesmail-schalten', $request);
+
+        if ('1' === $request->request->getString('eingeschaltet')) {
+            $jetzt = $this->uhr->now();
+            $war = $jobsuchender->istTagesmailEingeschaltet();
+            $jobsuchender->tagesmailEinschalten($jetzt);
+            $this->addFlash('erfolg', $war ? 'Die Tagesmail war schon eingeschaltet.' : \sprintf(
+                'Tagesmail eingeschaltet. Sie meldet Treffer, die ab jetzt entstehen; die erste kommt frühestens %s um %d Uhr, wenn es etwas zu melden gibt.',
+                Tagesmailtermin::fuer($jetzt)->istErreicht($jetzt) ? 'morgen' : 'heute',
+                Tagesmailtermin::STUNDE,
+            ));
+        } else {
+            $jobsuchender->tagesmailAusschalten();
+            $this->addFlash('erfolg', 'Tagesmail ausgeschaltet.');
+        }
+        $this->entityManager->flush();
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'tagesmail'], Response::HTTP_SEE_OTHER);
     }
 
     /**

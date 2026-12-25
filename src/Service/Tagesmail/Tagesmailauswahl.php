@@ -45,9 +45,38 @@ final readonly class Tagesmailauswahl
     ) {
     }
 
+    /**
+     * Die Treffer seit $seit, gleich ob schon für die Tagesmail geprüft (Vorschau, #259).
+     */
     public function auswaehlen(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore = self::STANDARD_MINDEST_SCORE): Tagesmailinhalt
     {
+        return $this->inhalt($jobsuchender, $seit, $mindestScore, $this->bewertungAbWann($jobsuchender), null);
+    }
+
+    /**
+     * Ein Durchlauf der Tagesmail (#260): zuerst die Treffer seit $seit (dem letzten Einschalten), die noch nicht
+     * geprüft sind und nicht auf ihre Bewertung warten, dann daraus der Inhalt der Mail. So steht in der Mail nur, was
+     * danach als geprüft vermerkt wird, auch wenn zwischendurch eine Bewertung fertig wird. Ändert nichts in der
+     * Datenbank.
+     */
+    public function fuerDurchlauf(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore = self::STANDARD_MINDEST_SCORE): Tagesmaildurchlauf
+    {
         $bewertungAb = $this->bewertungAbWann($jobsuchender);
+        $zuPruefen = $this->sichtungen->zuPruefenFuerTagesmail(
+            $jobsuchender,
+            $seit,
+            false === $bewertungAb ? null : $bewertungAb,
+            false === $bewertungAb,
+        );
+
+        return new Tagesmaildurchlauf($this->inhalt($jobsuchender, $seit, $mindestScore, $bewertungAb, $zuPruefen), $zuPruefen);
+    }
+
+    /**
+     * @param list<int>|null $nurSichtungen
+     */
+    private function inhalt(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore, \DateTimeImmutable|false $bewertungAb, ?array $nurSichtungen): Tagesmailinhalt
+    {
         [$treffer, $gesamt] = $this->sichtungen->fuerTagesmail(
             $jobsuchender,
             $seit,
@@ -55,6 +84,7 @@ final readonly class Tagesmailauswahl
             false === $bewertungAb ? null : $bewertungAb,
             false === $bewertungAb,
             self::HOECHSTENS_EINZELN,
+            $nurSichtungen,
         );
 
         $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $treffer));
