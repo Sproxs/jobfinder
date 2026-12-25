@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Sichtung;
 
+use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
 use App\Entity\Jobsuchender;
 use App\Entity\RemoteModus;
@@ -182,6 +183,89 @@ final class SuchprofilpruefungTest extends TestCase
         });
 
         self::assertSame([], self::pruefung()->gruende($suchprofil, self::stelleInMuenchen(Arbeitsmodell::Unbekannt)));
+    }
+
+    public function testAnzeigeAusMailBrauchtFuerIhrenEmpfaengerKeinKeyword(): void
+    {
+        $suchprofil = self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+            $angaben->keywords = ['Python'];
+        });
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        self::anzeigeAusMail($stelle, $suchprofil->getJobsuchender());
+
+        self::assertSame([], self::pruefung()->gruende($suchprofil, $stelle));
+    }
+
+    public function testFuerAndereGiltDasKeywordTrotzFremderAnzeigeAusMail(): void
+    {
+        $suchprofil = self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+            $angaben->keywords = ['Python'];
+        });
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        self::anzeigeAusMail($stelle, new Jobsuchender('b@example.org', new \DateTimeImmutable('2026-11-28 10:00:00')));
+
+        self::assertSame(['Kein Keyword in Titel oder Beschreibung'], self::pruefung()->gruende($suchprofil, $stelle));
+    }
+
+    public function testVerschwundeneAnzeigeAusMailBringtKeineKeywordAusnahme(): void
+    {
+        $suchprofil = self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+            $angaben->keywords = ['Python'];
+        });
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        self::anzeigeAusMail($stelle, $suchprofil->getJobsuchender())->alsVerschwundenMarkieren(new \DateTimeImmutable('2026-11-29 10:00:00'));
+
+        self::assertSame(['Kein Keyword in Titel oder Beschreibung'], self::pruefung()->gruende($suchprofil, $stelle));
+    }
+
+    public function testManuelleAnzeigeBringtKeineKeywordAusnahme(): void
+    {
+        $suchprofil = self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+            $angaben->keywords = ['Python'];
+        });
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        $anzeige = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'zufall', new \DateTimeImmutable('2026-11-28 10:00:00'), $suchprofil->getJobsuchender());
+        $anzeige->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', null);
+
+        self::assertSame(['Kein Keyword in Titel oder Beschreibung'], self::pruefung()->gruende($suchprofil, $stelle));
+    }
+
+    public function testMitAnzeigeAusMailWirkenAlleAnderenKriterienWeiter(): void
+    {
+        $suchprofil = self::suchprofil(static function (SuchprofilAngaben $angaben): void {
+            $angaben->umkreisKm = 30;
+            $angaben->keywords = ['Python'];
+            $angaben->ausschlussKeywords = ['Entwickler'];
+            $angaben->mindestgehalt = 60_000;
+            $angaben->vermittlerAusschliessen = true;
+            $angaben->ausgeschlosseneFirmen = ['Beispiel AG'];
+            $angaben->ausgeschlosseneBranchen = ['IT'];
+        });
+        $stelle = self::stelleInMuenchen(Arbeitsmodell::Unbekannt);
+        $stelle->setGehalt(40_000, 55_000);
+        $stelle->setIstVermittlerstelle(true);
+        $stelle->setBranche('it');
+        self::anzeigeAusMail($stelle, $suchprofil->getJobsuchender());
+
+        self::assertSame(
+            [
+                '59 km entfernt (Umkreis 30 km), Arbeitsmodell unbekannt',
+                'Ausschluss-Keyword „Entwickler“ im Titel',
+                'Gehalt 40.000–55.000 € unter Minimum 60.000 €',
+                'Vermittlerstelle (laut Quelle)',
+                'Firma „Beispiel AG“ ausgeschlossen',
+                'Branche „IT“ ausgeschlossen',
+            ],
+            self::pruefung()->gruende($suchprofil, $stelle),
+        );
+    }
+
+    private static function anzeigeAusMail(Stelle $stelle, Jobsuchender $empfaenger): Anzeige
+    {
+        $anzeige = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, '1:4000000001', new \DateTimeImmutable('2026-11-28 10:00:00'), $empfaenger);
+        $anzeige->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', null);
+
+        return $anzeige;
     }
 
     private static function pruefung(): Suchprofilpruefung

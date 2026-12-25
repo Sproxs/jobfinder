@@ -129,6 +129,32 @@ final class OrtsnachholungTest extends KernelTestCase
         self::assertEqualsCanonicalizing(['London', 'Paris', 'Penzberg'], $this->geocoder->anfragen);
     }
 
+    /**
+     * Orte aus Mails sucht der Job in Deutschland nach; nennt die Mail nur „Deutschland“, ist der Ort unbekannt und
+     * wird nie angefragt (#251). Eine Anzeige aus einer Mail macht den Ort einer Arbeitnow-Stelle nicht zu einem Ort
+     * in Deutschland, denn sie ist privat.
+     */
+    public function testOrteAusMailsInDeutschlandAberNieNurDeutschland(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->geocoder->ergebnis = Geocodierung::gefunden(48.14, 11.58);
+        $this->stelleAusMail($anna, '1', 'Deutschland', 'Erste GmbH');
+        $stelle = $this->stelleAusMail($anna, '2', '80339', 'Zweite GmbH');
+        $this->arbeitnowStelle('london-dev', 'Fern Ltd', 'London');
+        $this->stelleAusMail($anna, '3', 'Paris', 'Fern Ltd');
+
+        $ergebnis = $this->nachholung()->nachholen();
+
+        self::assertEqualsCanonicalizing(['80339', 'London', 'Paris'], $this->geocoder->anfragen);
+        self::assertSame(['London'], $this->geocoder->weltweit);
+        self::assertSame(3, $ergebnis->mitKoordinaten);
+        $nachrichten = $this->asyncNachrichten(StellenSichten::class);
+        $nurAnna = array_values(array_filter($nachrichten, static fn (StellenSichten $n): bool => null !== $n->nurFuerJobsuchenden));
+        self::assertCount(1, $nurAnna);
+        self::assertSame($anna->getId(), $nurAnna[0]->nurFuerJobsuchenden);
+        self::assertContains((int) $stelle->getId(), $nurAnna[0]->stellenIds);
+    }
+
     /** Findet Nominatim nichts (gecacht), wird der Ort beim nächsten Lauf nicht erneut angefragt. */
     public function testEinOrtOhneTrefferWirdBeimNaechstenLaufNichtErneutAngefragt(): void
     {
@@ -400,6 +426,19 @@ final class OrtsnachholungTest extends KernelTestCase
             rohdaten: ['firma' => $firma, 'titel' => 'PHP-Entwickler', 'orte' => [$ort]],
             beschreibung: 'PHP und Symfony',
             hinzugefuegtVon: $jobsuchender,
+        ));
+    }
+
+    private function stelleAusMail(Jobsuchender $empfaenger, string $id, string $ort, string $firma): Stelle
+    {
+        return $this->zuordnen(new NormalisierteAnzeige(
+            quelle: 'linkedin',
+            externeId: $empfaenger->getId().':'.$id,
+            firma: $firma,
+            titel: 'PHP-Entwickler',
+            orte: [new NormalisierterOrt($ort)],
+            rohdaten: ['titel' => 'PHP-Entwickler', 'firma' => $firma, 'ort' => $ort],
+            hinzugefuegtVon: $empfaenger,
         ));
     }
 

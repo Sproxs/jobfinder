@@ -23,6 +23,7 @@ final readonly class Stellenansicht
         private array $orte,
         private array $anzeigen,
         private ?\DateTimeImmutable $nichtMehrAusgeschriebenSeit,
+        private bool $keywordAusnahme = false,
     ) {
     }
 
@@ -140,5 +141,32 @@ final readonly class Stellenansicht
     public function istAusgeschrieben(): bool
     {
         return null === $this->nichtMehrAusgeschriebenSeit;
+    }
+
+    /**
+     * Ob die Stelle für diesen Jobsuchenden keinen Keyword-Treffer braucht: Er hat an ihr eine aktive Anzeige aus
+     * einer Mail (Konzept § 4.5, „Keyword-Ausnahme für Anzeigen aus Mails“). Für alle anderen gilt das Keyword weiter.
+     */
+    public function hatKeywordAusnahme(): bool
+    {
+        return $this->keywordAusnahme;
+    }
+
+    /**
+     * Ob über die Stelle nur bekannt ist, was Mails nennen (Titel, Firma, Ort): keine Beschreibung und mindestens
+     * eine Anzeige aus einer Mail. Die Bewertung hat dann die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6).
+     */
+    public function hatNurAngabenAusMails(): bool
+    {
+        if (null !== $this->beschreibung && '' !== trim($this->beschreibung)) {
+            return false;
+        }
+        foreach ($this->anzeigen as $anzeige) {
+            if ($anzeige->istAusMail()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

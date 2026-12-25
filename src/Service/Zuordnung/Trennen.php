@@ -87,8 +87,8 @@ final readonly class Trennen
         $jetzt = $this->uhr->now();
 
         // Erst alles lesen, dann ändern: Lässt sich eine Anzeige nicht lesen, bleibt alles, wie es ist. Die
-        // verbliebenen Anzeigen braucht nur die Neuberechnung der alten Stelle, also nicht bei einer manuellen Anzeige.
-        $gelesen = $anzeige->istManuell() ? null : $this->lesen($anzeige);
+        // verbliebenen Anzeigen braucht nur die Neuberechnung der alten Stelle, also nicht bei einer privaten Anzeige.
+        $gelesen = $anzeige->istPrivat() ? null : $this->lesen($anzeige);
         $verbliebene = [];
         if (null !== $gelesen) {
             foreach ($alt->getAnzeigen() as $andere) {
@@ -106,7 +106,7 @@ final readonly class Trennen
         $anzeige->abtrennen($neu);
 
         if (null === $gelesen) {
-            // Eine manuelle Anzeige trägt nichts zu den Angaben bei, die für alle gelten; nur ihre Orte gehen mit.
+            // Eine private Anzeige trägt nichts zu den Angaben bei, die für alle gelten; nur ihre Orte gehen mit.
             $alt->orteDerAnzeigeAbgeben($anzeige, $neu);
         } else {
             AngabenNachTrennen::neuBerechnen($alt, $verbliebene, $jetzt);
@@ -123,10 +123,14 @@ final readonly class Trennen
 
         $this->entityManager->flush();
         if (null === $gelesen) {
-            // Die manuelle Anzeige macht die Sichtung ihres Erstellers an ihrer neuen Stelle dauerhaft zum Treffer bei
-            // „Neu“, wie beim Hinzufügen (§ 4.3); sein Treffer an der alten Stelle bleibt dort.
-            $ersteller = $anzeige->getHinzugefuegtVon() ?? throw new \LogicException('Eine manuelle Anzeige hat einen Ersteller.');
-            $this->manuellAufnehmen->aufnehmen($this->sichten->stelleSichtenFuer($ersteller, $neu));
+            // Eine manuelle Anzeige macht die Sichtung ihres Erstellers an ihrer neuen Stelle dauerhaft zum Treffer bei
+            // „Neu“, wie beim Hinzufügen (§ 4.3); sein Treffer an der alten Stelle bleibt dort. Eine Anzeige aus einer
+            // Mail wird für ihren Empfänger gesichtet wie beim Einlesen.
+            $eigentuemer = $anzeige->getHinzugefuegtVon() ?? throw new \LogicException('Eine private Anzeige hat einen Jobsuchenden.');
+            $sichtung = $this->sichten->stelleSichtenFuer($eigentuemer, $neu);
+            if ($anzeige->istManuell()) {
+                $this->manuellAufnehmen->aufnehmen($sichtung);
+            }
         }
         $this->bus->dispatch(new NachTrennenSichten(
             $alt->getId() ?? throw new \LogicException('Die alte Stelle ist gespeichert.'),
@@ -153,7 +157,7 @@ final readonly class Trennen
     }
 
     /**
-     * Wie beim Zuordnen einer manuellen Anzeige zu einer neuen Stelle: Firma und Titel der Anzeige stehen an der
+     * Wie beim Zuordnen einer privaten Anzeige zu einer neuen Stelle: Firma und Titel der Anzeige stehen an der
      * Stelle (Fingerprint), für alle anderen ist sie von Anfang an nicht ausgeschrieben (§ 4.4 Punkt 4, B2).
      */
     private function stelleAusManuellerAnzeige(Anzeige $anzeige): Stelle
@@ -180,14 +184,14 @@ final readonly class Trennen
 
     /**
      * Wessen Stelle sich geändert hat: Bei einer Anzeige anderer Quelle alle mit einer Sichtung der alten Stelle, bei
-     * einer manuellen Anzeige nur ihr Ersteller; für alle anderen ändert sich dann nichts (E6).
+     * einer privaten Anzeige nur ihr Jobsuchender; für alle anderen ändert sich dann nichts (E6).
      *
      * @return list<Sichtung>
      */
     private function betroffeneSichtungen(Stelle $alt, Anzeige $anzeige): array
     {
         $kriterien = ['stelle' => $alt];
-        if ($anzeige->istManuell()) {
+        if ($anzeige->istPrivat()) {
             $kriterien['jobsuchender'] = $anzeige->getHinzugefuegtVon();
         }
 

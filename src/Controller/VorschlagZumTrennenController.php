@@ -97,13 +97,13 @@ final class VorschlagZumTrennenController extends AbstractController
     }
 
     /**
-     * Manuelle Anzeigen anderer gibt es für den Admin nicht (ADR 0007, E6); Vorschläge zu ihnen lassen sich ohnehin
+     * Private Anzeigen anderer (manuell oder aus Mails) gibt es für den Admin nicht (ADR 0007, E6); Vorschläge zu ihnen lassen sich ohnehin
      * nicht stellen.
      */
     private function anzeigeMitToken(int $anzeigeId, string $tokenPraefix, Request $request): Anzeige
     {
         $anzeige = $this->anzeigen->find($anzeigeId);
-        if (null === $anzeige || $anzeige->istManuell()) {
+        if (null === $anzeige || $anzeige->istPrivat()) {
             throw $this->createNotFoundException();
         }
         if (!$this->isCsrfTokenValid($tokenPraefix.$anzeigeId, $request->request->getString('_token'))) {

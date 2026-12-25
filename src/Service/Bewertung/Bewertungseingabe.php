@@ -24,6 +24,7 @@ final readonly class Bewertungseingabe
     private const array QUELLEN = [
         'ba' => 'Bundesagentur für Arbeit',
         Anzeige::QUELLE_MANUELL => 'manuell erfasst',
+        Anzeige::QUELLE_LINKEDIN => 'LinkedIn (aus einer Mail, nur Titel, Firma und Ort)',
     ];
 
     public function fuer(Kandidatenprofil $profil, Stelle $stelle): string

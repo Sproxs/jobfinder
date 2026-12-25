@@ -14,6 +14,7 @@ use App\Repository\AnzeigeRepository;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\Zuordnung\NormalisierteAnzeige;
+use App\Service\Zuordnung\VorschlaegeZumTrennen;
 use App\Service\Zuordnung\Zuordnung;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
@@ -139,6 +140,65 @@ final class VorschlagZumTrennenControllerTest extends WebTestCase
         $this->client->request('POST', '/treffer/'.$treffer->getId().'/anzeige/999999/vorschlagen', ['_token' => 'egal']);
         self::assertResponseStatusCodeSame(404);
         self::assertSame([], $this->vorschlaege());
+    }
+
+    /**
+     * Mängelliste zu `245153b`, Mangel 1: Eine Anzeige aus einer Mail ist privat wie eine manuelle (ADR 0007, E6). Ihr
+     * Empfänger bekommt an ihr kein „Ist eigene Stelle?“, sonst stünde sie als Vorschlag beim Admin.
+     */
+    public function testAnDerEigenenAnzeigeAusEinerMailGibtEsKeinenVorschlag(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $a = $this->baZuordnen('A-1');
+        $b = $this->baZuordnen('A-2');
+        $ausMail = $this->ausMailZuordnen($anna, '4000000001');
+        self::assertSame($a->getStelle()->getId(), $ausMail->getStelle()->getId());
+        $treffer = $this->trefferAnlegen($anna, $a);
+
+        self::assertFalse(self::getContainer()->get(VorschlaegeZumTrennen::class)->darfVorschlagen($ausMail, $this->geladen($anna)));
+        self::assertTrue(self::getContainer()->get(VorschlaegeZumTrennen::class)->darfVorschlagen($b, $this->geladen($anna)));
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertCount(3, $crawler->filter('.detail-anzeigen > li'));
+        self::assertCount(2, $crawler->filter('form.anzeige-vorschlagen'));
+        self::assertCount(0, $crawler->filter('form.anzeige-vorschlagen[action$="/anzeige/'.$ausMail->getId().'/vorschlagen"]'));
+
+        // Am Knopf vorbei: kein Vorschlag
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/anzeige/'.$ausMail->getId().'/vorschlagen', ['_token' => $this->token($ausMail)]);
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#anzeigen');
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('lässt sich nicht vorschlagen', $crawler->filter('.hinweis.fehler')->text());
+        self::assertSame([], $this->vorschlaege());
+    }
+
+    /**
+     * Mängelliste zu `245153b`, Mangel 1: Private Anzeigen anderer gibt es für den Admin nicht, auch nicht über die
+     * Adressen der Statusseite und mit gültigem Token; er bekommt 404 statt eines Hinweises.
+     */
+    public function testPrivateAnzeigenGibtEsAufDerStatusseiteNicht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bob = $this->jobsuchendenAnlegen('bob@example.org');
+        $this->baZuordnen('A-1');
+        $this->baZuordnen('A-2');
+        $ausMail = $this->ausMailZuordnen($anna, '4000000001');
+        $manuell = $this->zuordnen(new NormalisierteAnzeige(Anzeige::QUELLE_MANUELL, 'm-bob', 'Muster GmbH', 'PHP-Entwickler (m/w/d)', hinzugefuegtVon: $bob));
+        // Am Vorschlagen vorbei angelegt, damit nur die Prüfung im Controller greift
+        $this->vorschlagen($anna, $ausMail, '2026-12-02 10:15:00');
+        $this->anmelden('admin@example.org', istAdmin: true);
+        $this->client->request('GET', '/status');
+
+        foreach ([$ausMail, $manuell] as $anzeige) {
+            foreach (['trennen', 'ablehnen'] as $aktion) {
+                $this->client->request('POST', '/status/vorschlaege/'.$anzeige->getId().'/'.$aktion, ['_token' => $this->token($anzeige, 'vorschlag-'.$aktion.'-')]);
+                self::assertResponseStatusCodeSame(404, $anzeige->getQuelle().' '.$aktion);
+            }
+        }
+
+        self::assertFalse($this->neuGeladen($ausMail)->istGetrennt());
+        self::assertFalse($this->neuGeladen($manuell)->istGetrennt());
+        self::assertNull($this->vorschlaege()[0]->getErgebnis());
+        self::assertSame([], $this->asyncNachrichten(NachTrennenSichten::class));
     }
 
     public function testUngueltigesTokenWirdAbgelehnt(): void
@@ -356,6 +416,21 @@ final class VorschlagZumTrennenControllerTest extends WebTestCase
         return $this->zuordnen($normalisiert);
     }
 
+    /**
+     * Eine Stelle aus einer LinkedIn-Mail an den Jobsuchenden, wie AnzeigenAusMail sie anlegt (#251).
+     */
+    private function ausMailZuordnen(Jobsuchender $empfaenger, string $linkedinId): Anzeige
+    {
+        return $this->zuordnen(new NormalisierteAnzeige(
+            quelle: Anzeige::QUELLE_LINKEDIN,
+            externeId: $empfaenger->getId().':'.$linkedinId,
+            firma: 'Muster GmbH',
+            titel: 'PHP-Entwickler (m/w/d)',
+            url: 'https://www.linkedin.com/jobs/view/'.$linkedinId.'/',
+            hinzugefuegtVon: $empfaenger,
+        ));
+    }
+
     private function zuordnen(NormalisierteAnzeige $anzeige): Anzeige
     {
         return self::getContainer()->get(Zuordnung::class)->zuordnen($anzeige)->anzeige;
@@ -374,11 +449,11 @@ final class VorschlagZumTrennenControllerTest extends WebTestCase
     /**
      * Ein gültiges Token für das Formular einer Anzeige, auch wenn die Seite es nicht zeigt.
      */
-    private function token(Anzeige $anzeige): string
+    private function token(Anzeige $anzeige, string $praefix = 'anzeige-vorschlagen-'): string
     {
         $session = $this->client->getRequest()->getSession();
         $token = bin2hex(random_bytes(16));
-        $session->set('_csrf/anzeige-vorschlagen-'.$anzeige->getId(), $token);
+        $session->set('_csrf/'.$praefix.$anzeige->getId(), $token);
         $session->save();
 
         return $token;

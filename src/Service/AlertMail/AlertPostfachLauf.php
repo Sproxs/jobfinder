@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
+use App\Entity\Anzeige;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use Doctrine\ORM\EntityManagerInterface;
@@ -19,8 +20,12 @@ use Psr\Log\LoggerInterface;
  * vollständig). Jede Mail wird über `X-Original-To` ihrem Jobsuchenden zugeordnet (Empfaenger, AlertAdressen):
  * - Mails an unbekannte Adressen und an Konten, die keine Mails bekommen (wartend, in der Löschfrist), werden gelöscht,
  *   ohne etwas zu speichern (Zähler „übersprungen“).
- * - Sonst wird sie, solange es keine Parser gibt (#251–#253), als nicht erkannte Mail aufgehoben. Eine Mail über 2 MB
- *   wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem Hinweis.
+ * - Eine Mail von LinkedIn liest LinkedinMail; jede erkannte Stelle wird eine private Anzeige des Empfängers
+ *   (AnzeigenAusMail, #251; Zähler „neu“ und „aktualisiert“ zählen Anzeigen). Erkennt der Parser keine Stelle, wird
+ *   sie als nicht erkannte Mail aufgehoben.
+ * - Mails anderer Absender werden, solange es für sie keinen Parser gibt (#252, #253), als nicht erkannte Mail
+ *   aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
+ *   Hinweis.
  *
  * Eine Mail verlässt das Postfach erst, wenn sie verarbeitet (gespeichert oder verworfen) ist. Scheitert eine Mail,
  * bleibt sie im Postfach, der Lauf macht mit der nächsten weiter und endet mit Fehler. Ins Log kommen nur Zähler, die
@@ -40,6 +45,7 @@ final readonly class AlertPostfachLauf
     public const int MAX_GROESSE = 2 * 1024 * 1024;
 
     public const string HINWEIS_KEIN_PARSER = 'Aus Mails dieses Absenders kann der Jobfinder noch keine Stellen auslesen.';
+    public const string HINWEIS_KEINE_STELLE = 'In dieser Mail hat der Jobfinder keine Stelle erkannt.';
     public const string HINWEIS_ZU_GROSS = 'Die Mail ist größer als 2 MB, ihr Inhalt wurde nicht gelesen.';
     public const string HINWEIS_NICHT_LESBAR = 'Die Mail ließ sich nicht lesen.';
 
@@ -51,6 +57,7 @@ final readonly class AlertPostfachLauf
         private AlertPostfachZugang $zugang,
         private AlertAdressen $adressen,
         private NichtErkannteMails $nichtErkannteMails,
+        private AnzeigenAusMail $anzeigenAusMail,
         private EntityManagerInterface $entityManager,
         private ManagerRegistry $doctrine,
         private ClockInterface $clock,
@@ -106,13 +113,18 @@ final readonly class AlertPostfachLauf
         $eingaenge = \array_slice($eingaenge, 0, self::MAX_MAILS);
 
         $abgerufen = 0;
+        $zaehler = ['neu' => 0, 'aktualisiert' => 0];
         $uebersprungen = 0;
         $gescheitert = 0;
         foreach ($eingaenge as $eingang) {
             ++$abgerufen;
             try {
-                if (!$this->verarbeiten($eingang)) {
+                $ergebnis = $this->verarbeiten($eingang);
+                if (null === $ergebnis) {
                     ++$uebersprungen;
+                } else {
+                    $zaehler['neu'] += $ergebnis['neu'];
+                    $zaehler['aktualisiert'] += $ergebnis['aktualisiert'];
                 }
             } catch (\Throwable $e) {
                 ++$gescheitert;
@@ -126,7 +138,7 @@ final readonly class AlertPostfachLauf
                     $frisch = $this->doctrine->getManager();
                     $offen = $frisch->find(QuellenLauf::class, $laufId);
                     \assert($offen instanceof QuellenLauf);
-                    $offen->beenden($this->clock->now(), $abgerufen, 0, 0, false, 'Datenbankfehler, Lauf abgebrochen; die übrigen Mails bleiben im Postfach.', uebersprungen: $uebersprungen);
+                    $offen->beenden($this->clock->now(), $abgerufen, $zaehler['neu'], $zaehler['aktualisiert'], false, 'Datenbankfehler, Lauf abgebrochen; die übrigen Mails bleiben im Postfach.', uebersprungen: $uebersprungen);
                     $frisch->flush();
 
                     return $offen;
@@ -137,10 +149,12 @@ final readonly class AlertPostfachLauf
         $fehler = $gescheitert > 0
             ? \sprintf('%d von %d Mails nicht verarbeitet, sie bleiben im Postfach.', $gescheitert, $abgerufen)
             : null;
-        $lauf->beenden($this->clock->now(), $abgerufen, 0, 0, !$mehr, $fehler, uebersprungen: $uebersprungen);
+        $lauf->beenden($this->clock->now(), $abgerufen, $zaehler['neu'], $zaehler['aktualisiert'], !$mehr, $fehler, uebersprungen: $uebersprungen);
         $this->entityManager->flush();
-        $this->logger->info('Alert-Postfach gelesen: {abgerufen} Mails, {uebersprungen} verworfen, {gescheitert} gescheitert.', [
+        $this->logger->info('Alert-Postfach gelesen: {abgerufen} Mails, {uebersprungen} verworfen, {gescheitert} gescheitert, {neu} Anzeigen neu, {aktualisiert} aktualisiert.', [
             'abgerufen' => $abgerufen,
+            'neu' => $zaehler['neu'],
+            'aktualisiert' => $zaehler['aktualisiert'],
             'uebersprungen' => $uebersprungen,
             'gescheitert' => $gescheitert,
         ]);
@@ -149,15 +163,16 @@ final readonly class AlertPostfachLauf
     }
 
     /**
-     * @return bool false, wenn die Mail ohne Jobsuchenden verworfen wurde
+     * @return array{neu: int, aktualisiert: int}|null null, wenn die Mail ohne Jobsuchenden verworfen wurde; sonst die
+     *                                                 Zahl der neuen und aktualisierten Anzeigen aus ihr
      */
-    private function verarbeiten(PostfachEingang $eingang): bool
+    private function verarbeiten(PostfachEingang $eingang): ?array
     {
         $jobsuchender = $this->adressen->zuordnen(Empfaenger::ausKopf($eingang->kopf));
         if (null === $jobsuchender) {
             $this->postfach->loeschen($eingang->uid);
 
-            return false;
+            return null;
         }
 
         $inhalt = null;
@@ -167,20 +182,29 @@ final readonly class AlertPostfachLauf
                 $inhalt = Mailinhalt::ausRoh($roh);
             }
         }
+        $jetzt = $this->clock->now();
+        $zaehler = ['neu' => 0, 'aktualisiert' => 0];
         if (null === $inhalt) {
             $inhalt = Mailinhalt::ausKopf($eingang->kopf);
             $hinweis = self::HINWEIS_ZU_GROSS;
+        } elseif (null === $inhalt->text) {
+            $hinweis = self::HINWEIS_NICHT_LESBAR;
+        } elseif (LinkedinMail::istVon($inhalt->absender)) {
+            $stellen = LinkedinMail::stellen($inhalt->text);
+            $hinweis = [] === $stellen ? self::HINWEIS_KEINE_STELLE : null;
+            $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, Anzeige::QUELLE_LINKEDIN, $stellen);
         } else {
-            $hinweis = null === $inhalt->text ? self::HINWEIS_NICHT_LESBAR : self::HINWEIS_KEIN_PARSER;
+            $hinweis = self::HINWEIS_KEIN_PARSER;
         }
 
-        $jetzt = $this->clock->now();
-        $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt);
+        if (null !== $hinweis) {
+            $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt);
+        }
         // Erst nach dem Aufheben: Scheitert es (etwa ohne LLM_KEY_SCHLUESSEL), gilt die Mail nicht als angekommen.
         $jobsuchender->alertMailEmpfangen($jetzt);
         $this->entityManager->flush();
         $this->postfach->loeschen($eingang->uid);
 
-        return true;
+        return $zaehler;
     }
 }

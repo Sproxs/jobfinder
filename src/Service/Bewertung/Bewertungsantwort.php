@@ -125,6 +125,15 @@ final readonly class Bewertungsantwort
         );
     }
 
+    /**
+     * Dieselbe Antwort mit einer anderen Datengrundlage, etwa „dünn“ für eine Stelle, von der nur Angaben aus Mails
+     * bekannt sind (Konzept § 4.3).
+     */
+    public function mitDatengrundlage(Datengrundlage $datengrundlage): self
+    {
+        return new self($this->score, $this->begruendung, $this->pro, $this->contra, $datengrundlage, $this->ausText);
+    }
+
     private static function ausText(mixed $ausText): AngabenAusText
     {
         if (null === $ausText) {

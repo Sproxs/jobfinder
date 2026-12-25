@@ -27,7 +27,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * 25.12.2026):
  * - Treffer im Stand Neu, seit dem übergebenen Zeitpunkt Treffer, für ihn noch ausgeschrieben;
  * - nicht manuell aufgenommen („trotzdem aufnehmen“, „Stelle hinzufügen“) und nicht nur über eine eigene manuelle
- *   Anzeige: Die Stelle braucht eine aktive Anzeige einer anderen Quelle als „manuell“;
+ *   Anzeige: Die Stelle braucht eine aktive Anzeige, die nicht privat ist, oder eine eigene aktive Anzeige aus einer
+ *   Mail (Stellen aus Alert-Mails kommen hinein, #251);
  * - mindestens ein bestandenes Suchprofil ist aktiv und hat das Häkchen „Treffer in die Tagesmail“ (#268); Treffer,
  *   die nur ausgenommene Suchprofile bestehen, gelten beim Durchlauf trotzdem als geprüft und kommen nicht nach;
  * - aktuelle Bewertung mindestens Mindest-Score (Standard 70);

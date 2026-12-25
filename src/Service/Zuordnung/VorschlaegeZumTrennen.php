@@ -37,7 +37,7 @@ final readonly class VorschlaegeZumTrennen
     public function darfVorschlagen(Anzeige $anzeige, Jobsuchender $jobsuchender): bool
     {
         return !$jobsuchender->istAdmin()
-            && !$anzeige->istManuell()
+            && !$anzeige->istPrivat()
             && \count($anzeige->getStelle()->getAnzeigen()) >= 2;
     }
 

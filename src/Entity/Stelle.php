@@ -21,6 +21,10 @@ use Doctrine\ORM\Mapping as ORM;
  * wie sie für alle gilt, also nur aus den Anzeigen anderer Quellen; das gilt auch für „nicht mehr ausgeschrieben“
  * (§ 4.4 Punkt 4, B2), getOrte() und getAnzeigen(). Wie ein bestimmter Jobsuchender die Stelle sieht, mit seinen
  * eigenen manuellen Anzeigen und deren Angaben, liefert fuer().
+ *
+ * Was die Kommentare hier für manuelle Anzeigen sagen, gilt für jede private Anzeige, also auch für Anzeigen aus
+ * Mails mit ihrem Empfänger (Konzept § 4.4 „Private Anzeigen“, #251); „andere Quelle als ‚manuell‘“ heißt „nicht
+ * privat“ (Anzeige::istPrivat()).
  */
 #[ORM\Entity(repositoryClass: StelleRepository::class)]
 #[ORM\Index(name: 'idx_stelle_fingerprint', columns: ['fingerprint'])]
@@ -197,7 +201,7 @@ class Stelle
     public function hatAktiveAnzeige(): bool
     {
         foreach ($this->anzeigen as $anzeige) {
-            if (!$anzeige->istManuell() && $anzeige->istAktiv()) {
+            if (!$anzeige->istPrivat() && $anzeige->istAktiv()) {
                 return true;
             }
         }
@@ -212,7 +216,7 @@ class Stelle
     public function hatAnzeigeAndererQuelle(): bool
     {
         foreach ($this->anzeigen as $anzeige) {
-            if (!$anzeige->istManuell()) {
+            if (!$anzeige->istPrivat()) {
                 return true;
             }
         }
@@ -228,8 +232,9 @@ class Stelle
      * - Die Beschreibung kommt von der ersten Anzeige, die eine hat; die bekannte bleibt. Hat die Stelle ihre erst
      *   bekommen, nachdem er eine eigene manuelle Anzeige mit Beschreibung hinzugefügt hatte, bleibt für ihn seine.
      * - Orte: die für alle geltenden und die seiner manuellen Anzeigen, jeder Ort einmal.
-     * - Ausgeschrieben ist die Stelle für ihn auch, solange eine eigene manuelle Anzeige aktiv ist (Punkt 4, B2).
-     * Manuelle Anzeigen tragen weder Branche, Arbeitsmodell, Gehalt noch Vermittlerstelle; die gelten für alle gleich.
+     * - Ausgeschrieben ist die Stelle für ihn auch, solange eine eigene private Anzeige aktiv ist (Punkt 4, B2).
+     * - Eine eigene aktive Anzeige aus einer Mail bringt die Keyword-Ausnahme (§ 4.5).
+     * Private Anzeigen tragen weder Branche, Arbeitsmodell, Gehalt noch Vermittlerstelle; die gelten für alle gleich.
      */
     public function fuer(Jobsuchender $jobsuchender): Stellenansicht
     {
@@ -238,8 +243,9 @@ class Stelle
         $eigeneNachher = [];
         $hatAndereQuelle = false;
         $eigeneAktiv = false;
+        $keywordAusnahme = false;
         foreach ($this->anzeigen as $anzeige) {
-            if (!$anzeige->istManuell()) {
+            if (!$anzeige->istPrivat()) {
                 $hatAndereQuelle = true;
                 $sichtbar[] = $anzeige;
                 continue;
@@ -250,6 +256,7 @@ class Stelle
 
             $sichtbar[] = $anzeige;
             $eigeneAktiv = $eigeneAktiv || $anzeige->istAktiv();
+            $keywordAusnahme = $keywordAusnahme || ($anzeige->istAusMail() && $anzeige->istAktiv());
             if ($hatAndereQuelle) {
                 $eigeneNachher[] = $anzeige;
             } else {
@@ -291,6 +298,7 @@ class Stelle
             $orte,
             $sichtbar,
             $eigeneAktiv ? null : $this->nichtMehrAusgeschriebenSeit,
+            $keywordAusnahme,
         );
     }
 
@@ -504,7 +512,7 @@ class Stelle
      */
     public function getAnzeigen(): array
     {
-        return array_values($this->anzeigen->filter(static fn (Anzeige $anzeige): bool => !$anzeige->istManuell())->toArray());
+        return array_values($this->anzeigen->filter(static fn (Anzeige $anzeige): bool => !$anzeige->istPrivat())->toArray());
     }
 
     /**
