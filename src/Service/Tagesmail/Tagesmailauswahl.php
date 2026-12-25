@@ -6,12 +6,14 @@ namespace App\Service\Tagesmail;
 
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabeStand;
 use App\Entity\Sichtung;
 use App\Entity\Termin;
 use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\TerminRepository;
 use App\Service\Bewerbung\Funkstille;
+use App\Service\Llm\ApiKeyZustand;
 use App\Service\Llm\Kalendertag;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Entfernungsmessung;
@@ -41,6 +43,11 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * Dazu die Funkstille (#264): an Treffern im Stand Beworben (Funkstille, § 4.11), wenn sie nie gemeldet wurde oder nach der
  * letzten Meldung geendet und neu begonnen hat (Funkstille::zuMelden()). Wie die Termine unabhängig von den Treffern der Mail.
  *
+ * Dazu der Hinweis auf eine ausgefallene KI-Bewertung (#265): Wartet ein Treffer, der in die Mail kommen könnte, länger
+ * als AUSFALL_NACH_STUNDEN auf seine Bewertung, nennt die Mail die Zahl dieser Treffer, den Grund
+ * (Bewertungsausfallgrund) und einen Link zu den Einstellungen; einmal je Ausfall (Jobsuchender::getBewertungsausfallGemeldetAm()).
+ * Bei Konten ohne KI wartet kein Treffer, ebenso nicht die Treffer von vor dem Key bzw. der Zustimmung.
+ *
  * Ändert nichts in der Datenbank.
  */
 final readonly class Tagesmailauswahl
@@ -48,6 +55,9 @@ final readonly class Tagesmailauswahl
     public const int STANDARD_MINDEST_SCORE = 70;
 
     public const int HOECHSTENS_EINZELN = 15;
+
+    /** Nach so vielen Stunden ohne Bewertung gilt ein wartender Treffer als Ausfall (#265) */
+    public const int AUSFALL_NACH_STUNDEN = 24;
 
     public function __construct(
         private SichtungRepository $sichtungen,
@@ -69,7 +79,9 @@ final readonly class Tagesmailauswahl
      */
     public function auswaehlen(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore = self::STANDARD_MINDEST_SCORE): Tagesmailinhalt
     {
-        return $this->inhalt($jobsuchender, $seit, $mindestScore, $this->bewertungAbWann($jobsuchender), null);
+        $bewertungAb = $this->bewertungAbWann($jobsuchender);
+
+        return $this->inhalt($jobsuchender, $seit, $mindestScore, $bewertungAb, null, $this->zuMeldenderAusfall($jobsuchender, $this->wartendAufBewertung($jobsuchender, $seit, $bewertungAb)));
     }
 
     /**
@@ -88,13 +100,78 @@ final readonly class Tagesmailauswahl
             false === $bewertungAb,
         );
 
-        return new Tagesmaildurchlauf($this->inhalt($jobsuchender, $seit, $mindestScore, $bewertungAb, $zuPruefen), $zuPruefen);
+        $wartend = $this->wartendAufBewertung($jobsuchender, $seit, $bewertungAb);
+
+        return new Tagesmaildurchlauf(
+            $this->inhalt($jobsuchender, $seit, $mindestScore, $bewertungAb, $zuPruefen, $this->zuMeldenderAusfall($jobsuchender, $wartend)),
+            $zuPruefen,
+            $wartend > 0,
+        );
+    }
+
+    /**
+     * Zahl der Treffer seit $seit, die länger als AUSFALL_NACH_STUNDEN auf ihre Bewertung warten (#265); bei Konten
+     * ohne KI 0.
+     */
+    private function wartendAufBewertung(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, \DateTimeImmutable|false $bewertungAb): int
+    {
+        if (false === $bewertungAb) {
+            return 0;
+        }
+
+        return $this->sichtungen->anzahlWartendFuerTagesmail(
+            $jobsuchender,
+            $seit,
+            $bewertungAb,
+            $this->uhr->now()->modify(\sprintf('-%d hours', self::AUSFALL_NACH_STUNDEN)),
+        );
+    }
+
+    /**
+     * Der Hinweis für die Mail, wenn Treffer zu lange warten und dieser Ausfall noch nicht gemeldet ist (#265).
+     */
+    private function zuMeldenderAusfall(Jobsuchender $jobsuchender, int $wartend): ?Tagesmailbewertungsausfall
+    {
+        if (0 === $wartend || null !== $jobsuchender->getBewertungsausfallGemeldetAm()) {
+            return null;
+        }
+        $grund = $this->ausfallgrund($jobsuchender);
+
+        return new Tagesmailbewertungsausfall($wartend, $grund, $this->link('einstellungen', ['_fragment' => $grund->abschnitt()]));
+    }
+
+    /**
+     * Warum gerade nicht bewertet wird, nach dem Zustand beim Durchlauf (#265). Die Reihenfolge folgt LlmWeg: Eine
+     * ruhende KI-Freigabe geht dem eigenen Key vor, wie bewertungAbWann() und der Hinweis „Bewertung aus“.
+     */
+    public function ausfallgrund(Jobsuchender $jobsuchender): Bewertungsausfallgrund
+    {
+        $weg = $this->llm->zustand($jobsuchender);
+        if (!$weg->istBereit()) {
+            if (KiFreigabeStand::Ruht === $weg->freigabeStand) {
+                return Bewertungsausfallgrund::FreigabeRuht;
+            }
+
+            return match ($weg->eigenerKey) {
+                ApiKeyZustand::Ungueltig => Bewertungsausfallgrund::KeyUngueltig,
+                ApiKeyZustand::NeuEingeben => Bewertungsausfallgrund::KeyNeuEingeben,
+                default => Bewertungsausfallgrund::Unbekannt,
+            };
+        }
+        if ($this->llm->guthabenAufgebraucht($jobsuchender)) {
+            return Bewertungsausfallgrund::GuthabenAufgebraucht;
+        }
+        if ($this->llm->restHeute($jobsuchender) <= 0) {
+            return Bewertungsausfallgrund::TageslimitErreicht;
+        }
+
+        return Bewertungsausfallgrund::Unbekannt;
     }
 
     /**
      * @param list<int>|null $nurSichtungen
      */
-    private function inhalt(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore, \DateTimeImmutable|false $bewertungAb, ?array $nurSichtungen): Tagesmailinhalt
+    private function inhalt(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore, \DateTimeImmutable|false $bewertungAb, ?array $nurSichtungen, ?Tagesmailbewertungsausfall $bewertungsausfall): Tagesmailinhalt
     {
         [$treffer, $gesamt] = $this->sichtungen->fuerTagesmail(
             $jobsuchender,
@@ -129,7 +206,7 @@ final readonly class Tagesmailauswahl
             );
         }
 
-        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']), $this->termine($jobsuchender), $this->funkstille($jobsuchender));
+        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']), $this->termine($jobsuchender), $this->funkstille($jobsuchender), $bewertungsausfall);
     }
 
     /**
