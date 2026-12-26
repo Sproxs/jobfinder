@@ -147,7 +147,7 @@ final class LinkedinMailTest extends TestCase
     public function testEinUnlesbarerBlockZaehltAlsNichtGelesen(): void
     {
         // Bei der dritten Stelle fehlt der Ort, bei der fünften kommt eine unbekannte Zeile dazu.
-        $text = self::text('alert');
+        $text = self::textMitLf('alert');
         $text = str_replace("Good in Cart\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", "Good in Cart\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", $text, $ersetzt1);
         $text = str_replace("München\nMit Lebenslauf", "München\nNeue Zeile\nMit Lebenslauf", $text, $ersetzt2);
         self::assertSame([1, 1], [$ersetzt1, $ersetzt2]);
@@ -294,7 +294,15 @@ final class LinkedinMailTest extends TestCase
         $text = Mailinhalt::ausRoh($roh)->text;
         self::assertNotNull($text);
 
-        // Einheitliche Zeilenenden, damit die Tests Zeilen mit \n ersetzen können
-        return str_replace("\r\n", "\n", $text);
+        return $text;
+    }
+
+    /**
+     * Wie text(), aber mit einheitlichen Zeilenenden, damit die Tests, die Zeilen ersetzen, mit \n arbeiten können.
+     * Die übrigen Tests lesen die rohen Zeilenenden, wie Mailinhalt sie im Betrieb liefert.
+     */
+    private static function textMitLf(string $name): string
+    {
+        return str_replace("\r\n", "\n", self::text($name));
     }
 }

@@ -175,7 +175,7 @@ final class IndeedMailTest extends TestCase
 
     public function testEineStelleOhneFirmaUndOrtZaehltAlsNichtGelesen(): void
     {
-        $text = str_replace("ITQ GmbH - Garching bei München\n", '', self::text('alert'), $ersetzt);
+        $text = str_replace("ITQ GmbH - Garching bei München\n", '', self::textMitLf('alert'), $ersetzt);
         self::assertSame(1, $ersetzt);
 
         $gelesen = IndeedMail::lesen($text);
@@ -187,7 +187,7 @@ final class IndeedMailTest extends TestCase
 
     public function testEinVorschlagOhneFirmaUndOrtZaehltAlsNichtGelesen(): void
     {
-        $text = str_replace("CipSoft GmbH\n93049 Regensburg\nAnstellungsart: Vollzeit\n", '', self::text('vorschlag-plz'), $ersetzt);
+        $text = str_replace("CipSoft GmbH\n93049 Regensburg\nAnstellungsart: Vollzeit\n", '', self::textMitLf('vorschlag-plz'), $ersetzt);
         self::assertSame(1, $ersetzt);
 
         $gelesen = IndeedMail::lesen($text);
@@ -324,7 +324,15 @@ final class IndeedMailTest extends TestCase
         $text = Mailinhalt::ausRoh($roh)->text;
         self::assertNotNull($text);
 
-        // Einheitliche Zeilenenden, damit die Tests Zeilen mit \n ersetzen können
-        return str_replace("\r\n", "\n", $text);
+        return $text;
+    }
+
+    /**
+     * Wie text(), aber mit einheitlichen Zeilenenden, damit die Tests, die Zeilen ersetzen, mit \n arbeiten können.
+     * Die übrigen Tests lesen die rohen Zeilenenden, wie Mailinhalt sie im Betrieb liefert.
+     */
+    private static function textMitLf(string $name): string
+    {
+        return str_replace("\r\n", "\n", self::text($name));
     }
 }

@@ -123,7 +123,7 @@ final class StepstoneMailTest extends TestCase
 
     public function testEinBlockOhneOrtZaehltAlsNichtGelesen(): void
     {
-        $text = str_replace("Verlagsgruppe Muster Beispiel GmbH\nMünchen\n", "Verlagsgruppe Muster Beispiel GmbH\n", self::text('alert'), $ersetzt);
+        $text = str_replace("Verlagsgruppe Muster Beispiel GmbH\nMünchen\n", "Verlagsgruppe Muster Beispiel GmbH\n", self::textMitLf('alert'), $ersetzt);
         self::assertSame(1, $ersetzt);
 
         $gelesen = StepstoneMail::lesen($text);
@@ -234,7 +234,15 @@ final class StepstoneMailTest extends TestCase
         $text = Mailinhalt::ausRoh($roh)->text;
         self::assertNotNull($text);
 
-        // Einheitliche Zeilenenden, damit die Tests Zeilen mit \n ersetzen können
-        return str_replace("\r\n", "\n", $text);
+        return $text;
+    }
+
+    /**
+     * Wie text(), aber mit einheitlichen Zeilenenden, damit die Tests, die Zeilen ersetzen, mit \n arbeiten können.
+     * Die übrigen Tests lesen die rohen Zeilenenden, wie Mailinhalt sie im Betrieb liefert.
+     */
+    private static function textMitLf(string $name): string
+    {
+        return str_replace("\r\n", "\n", self::text($name));
     }
 }
