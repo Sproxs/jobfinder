@@ -36,6 +36,28 @@ class UnverarbeiteteMailRepository extends ServiceEntityRepository
     }
 
     /**
+     * Die teilweise gelesenen Mails eines Jobsuchenden (#292), die ab $ab empfangen wurden, neueste zuerst.
+     *
+     * @return list<UnverarbeiteteMail>
+     */
+    public function teilweiseGeleseneVon(Jobsuchender $jobsuchender, \DateTimeImmutable $ab): array
+    {
+        /** @var list<UnverarbeiteteMail> $mails */
+        $mails = $this->createQueryBuilder('m')
+            ->where('m.jobsuchender = :jobsuchender')
+            ->andWhere('m.teilweiseGelesen = true')
+            ->andWhere('m.empfangenAm >= :ab')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setParameter('ab', $ab, Types::DATETIME_IMMUTABLE)
+            ->orderBy('m.empfangenAm', 'DESC')
+            ->addOrderBy('m.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $mails;
+    }
+
+    /**
      * Eine nicht erkannte Mail dieses Jobsuchenden; null, wenn es sie nicht gibt oder sie einem anderen gehört.
      */
     public function vonJobsuchendemMitId(Jobsuchender $jobsuchender, int $id): ?UnverarbeiteteMail

@@ -83,6 +83,7 @@
     <h2>Nicht erkannte Mails</h2>
     <p class="gedaempft">
         Mails an deine Alert-Adresse, aus denen der Jobfinder keine Stellen auslesen konnte, etwa die Bestätigungsmail von Gmail.
+        Konnte er nur einen Teil der Stellen lesen, sind die gelesenen übernommen und die Mail steht zusätzlich hier.
         Nur du siehst sie. Sie werden nach {{ aufbewahrung_tage }} Tagen automatisch gelöscht.
         Angezeigt wird nur der Text, ohne HTML und ohne Bilder; Links öffnen sich nicht von selbst.
     </p>
@@ -98,6 +99,7 @@
                             <span class="gedaempft">
                                 · <span class="nicht-erkannte-mail-absender">{{ mail.absender ?: 'unbekannter Absender' }}</span>
                                 · {{ mail.empfangenAm|date('d.m.Y H:i') }}
+                                {% if mail.teilweiseGelesen %}· <span class="nicht-erkannte-mail-teilweise">teilweise gelesen</span>{% endif %}
                             </span>
                         </summary>
                         <p class="gedaempft nicht-erkannte-mail-grund">{{ mail.entschluesselt ? mail.fehler : 'Die Mail lässt sich nicht entschlüsseln; du kannst sie nur löschen.' }}</p>

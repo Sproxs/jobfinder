@@ -109,6 +109,40 @@ final class StepstoneMailTest extends TestCase
     }
 
     /**
+     * Alle echten Mails mit Stellen werden vollständig gelesen (#292): Keine Stelle bleibt ungelesen, auch nicht die
+     * doppelt genannte oder „Weitere passende Jobs anzeigen“ und die Links der Fußzeile.
+     */
+    #[DataProvider('fixtures')]
+    public function testEchteMailsHabenKeineNichtGelesenenStellen(string $name): void
+    {
+        $gelesen = StepstoneMail::lesen(self::text($name));
+
+        self::assertNotSame([], $gelesen->stellen);
+        self::assertSame(0, $gelesen->nichtGelesen);
+    }
+
+    public function testEinBlockOhneOrtZaehltAlsNichtGelesen(): void
+    {
+        $text = str_replace("Verlagsgruppe Muster Beispiel GmbH\nMünchen\n", "Verlagsgruppe Muster Beispiel GmbH\n", self::text('alert'), $ersetzt);
+        self::assertSame(1, $ersetzt);
+
+        $gelesen = StepstoneMail::lesen($text);
+
+        self::assertCount(8, $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+        self::assertSame(9, $gelesen->gesamt());
+    }
+
+    public function testLinksOhneStelleZaehlenNichtAlsNichtGelesen(): void
+    {
+        $text = "Weitere passende Jobs anzeigen\nhttps://click.stepstone.de/f/a/10\n\n-----\n\n"
+            ."E-Mail-Einstellungen verwalten\nhttps://click.stepstone.de/f/a/11\n\n"
+            ."Nutzungsbedingungen: https://click.stepstone.de/f/a/13\nKontakt: https://click.stepstone.de/f/a/14\n";
+
+        self::assertSame(0, StepstoneMail::lesen($text)->nichtGelesen);
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function fixtures(): iterable
@@ -190,11 +224,17 @@ final class StepstoneMailTest extends TestCase
      */
     private static function stellen(string $name): array
     {
+        return StepstoneMail::stellen(self::text($name));
+    }
+
+    private static function text(string $name): string
+    {
         $roh = file_get_contents(__DIR__.'/../../Fixtures/stepstone/'.$name.'.eml');
         self::assertIsString($roh);
         $text = Mailinhalt::ausRoh($roh)->text;
         self::assertNotNull($text);
 
-        return StepstoneMail::stellen($text);
+        // Einheitliche Zeilenenden, damit die Tests Zeilen mit \n ersetzen können
+        return str_replace("\r\n", "\n", $text);
     }
 }

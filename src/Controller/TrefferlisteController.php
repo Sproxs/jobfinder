@@ -12,6 +12,8 @@ use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
+use App\Service\AlertMail\AlertAdressen;
+use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\Bewertung\AeltereTreffer;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
@@ -37,7 +39,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * (NeuBewertenController), dem Knopf „ältere Treffer bewerten“ (AeltereTrefferController) und den Schnellaktionen
  * „Interessant“ und „Verwerfen“. Ohne gültigen API-Key steht bei Treffern ohne Bewertung, warum nicht bewertet wird;
  * vorhandene Bewertungen bleiben sichtbar (ADR 0006, Q5). Ohne jeden Treffer zeigt sie statt Filtern und Liste
- * „Erste Schritte“ (ErsteSchritteAbfrage).
+ * „Erste Schritte“ (ErsteSchritteAbfrage). Je teilweise gelesener Mail an die Alert-Adresse steht oben eine Zeile mit Link
+ * zur Mail in den Einstellungen (#292), nur mit eingerichtetem Postfach.
  * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
  */
 final class TrefferlisteController extends AbstractController
@@ -53,6 +56,8 @@ final class TrefferlisteController extends AbstractController
         private readonly ErsteSchritteAbfrage $ersteSchritte,
         private readonly KiFreigaben $kiFreigaben,
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
+        private readonly AlertAdressen $alertAdressen,
+        private readonly NichtErkannteMails $nichtErkannteMails,
     ) {
     }
 
@@ -91,6 +96,8 @@ final class TrefferlisteController extends AbstractController
             'ki_freigabe_anfrage' => null === $bewertungAus ? null : $this->kiFreigabeAnfragen->stand($jobsuchender),
             // Hinweis zur Tagesmail, solange sie aus ist und er nicht ausgeblendet ist (#261)
             'tagesmail_hinweis' => $jobsuchender->zeigtTagesmailHinweis(),
+            // Teilweise gelesene Mails (#292), wie die nicht erkannten Mails nur mit eingerichtetem Postfach
+            'teilweise_gelesene_mails' => $this->alertAdressen->istEingerichtet() ? $this->nichtErkannteMails->teilweiseGeleseneVon($jobsuchender) : [],
         ]);
     }
 

@@ -87,11 +87,98 @@ final class LinkedinMailTest extends TestCase
     }
 
     /**
+     * Echte Alert-Mail (#292): Vor der ersten Stelle stehen Anrede und Einleitung ohne Leerzeile, nach der zweiten
+     * folgt nach einer Leerzeile „Dieses Unternehmen ist aktiv auf Personalsuche.“ (zweite Stelle).
+     */
+    public function testAlertMitAnredeUndHinweisZurPersonalsuche(): void
+    {
+        self::assertSame(
+            [
+                ['Frontend Developer', 'HiredBuddy', 'Deutschland', 'https://www.linkedin.com/jobs/view/4000000026/'],
+                ['Webentwickler (m/w/d)', 'Rheinmetall', 'Bremen', 'https://www.linkedin.com/jobs/view/4000000028/'],
+                ['Junior Web Developer', 'Good in Cart', 'Münster', 'https://www.linkedin.com/jobs/view/4000000029/'],
+                ['Full-Stack-Entwickler (m/w/d)', 'Digitora GmbH', 'Straubing', 'https://www.linkedin.com/jobs/view/4000000030/'],
+                ['Webentwickler - Blazor (m/w/d)', 'G&W Software AG', 'München', 'https://www.linkedin.com/jobs/view/4000000031/'],
+                ['Junior Full-stack Developer', 'Good in Cart', 'Münster', 'https://www.linkedin.com/jobs/view/4000000032/'],
+            ],
+            array_map(static fn (AngabenAusMail $a): array => [$a->titel, $a->firma, $a->ort, $a->link], self::stellen('alert')),
+        );
+    }
+
+    public function testZweiteAlertMailMitAnrede(): void
+    {
+        self::assertSame(
+            [
+                ['(Junior) PHP Fullstack Entwickler (m/w/d) Mietwagen International', 'CHECK24', 'München', 'https://www.linkedin.com/jobs/view/4000000002/'],
+                ['Junior Software Engineer (m/w/d) Fullstack Mietwagen International', 'CHECK24', 'München', 'https://www.linkedin.com/jobs/view/4000000033/'],
+                ['Junior E-commerce Developer', 'Good in Cart', 'Münster', 'https://www.linkedin.com/jobs/view/4000000034/'],
+                ['Full-Stack Developer | React/Nextjs, Tailwind, PostgreSQL/Supabase! (all genders)', 'ECENT', 'München', 'https://www.linkedin.com/jobs/view/4000000035/'],
+                ['Frontend Entwickler:in – Svelte / TypeScript', 'item Industrietechnik GmbH', 'Solingen', 'https://www.linkedin.com/jobs/view/4000000036/'],
+                ['Software Engineer (m/w/d)', 'CHEFS CULINAR', 'Weeze', 'https://www.linkedin.com/jobs/view/4000000037/'],
+            ],
+            array_map(static fn (AngabenAusMail $a): array => [$a->titel, $a->firma, $a->ort, $a->link], self::stellen('alert-2')),
+        );
+    }
+
+    #[DataProvider('fixtures')]
+    public function testAnredeEinleitungUndHinweiseStehenInKeinemFeld(string $name): void
+    {
+        foreach (self::stellen($name) as $stelle) {
+            $felder = (string) json_encode([$stelle->titel, $stelle->firma, $stelle->ort], \JSON_UNESCAPED_UNICODE);
+            foreach (['Hallo', 'Alex', 'Dies basiert auf', 'stellt eine:n', 'Personalsuche', 'Lebenslauf'] as $teil) {
+                self::assertStringNotContainsString($teil, $felder);
+            }
+        }
+    }
+
+    /**
+     * Alle echten Mails mit Stellen werden vollständig gelesen (#292): Keine Stelle bleibt ungelesen, auch nicht
+     * doppelt genannte oder Links ohne Stelle (Suchlinks, Fußzeile).
+     */
+    #[DataProvider('fixtures')]
+    public function testEchteMailsHabenKeineNichtGelesenenStellen(string $name): void
+    {
+        $gelesen = LinkedinMail::lesen(self::text($name));
+
+        self::assertNotSame([], $gelesen->stellen);
+        self::assertSame(0, $gelesen->nichtGelesen);
+    }
+
+    public function testEinUnlesbarerBlockZaehltAlsNichtGelesen(): void
+    {
+        // Bei der dritten Stelle fehlt der Ort, bei der fünften kommt eine unbekannte Zeile dazu.
+        $text = self::text('alert');
+        $text = str_replace("Good in Cart\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", "Good in Cart\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", $text, $ersetzt1);
+        $text = str_replace("München\nMit Lebenslauf", "München\nNeue Zeile\nMit Lebenslauf", $text, $ersetzt2);
+        self::assertSame([1, 1], [$ersetzt1, $ersetzt2]);
+
+        $gelesen = LinkedinMail::lesen($text);
+
+        self::assertCount(4, $gelesen->stellen);
+        self::assertSame(2, $gelesen->nichtGelesen);
+        self::assertSame(6, $gelesen->gesamt());
+    }
+
+    public function testDoppelteStellenUndLinksOhneStelleZaehlenNichtAlsNichtGelesen(): void
+    {
+        $block = "Titel\nFirma\nOrt\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/5/?a=1\n\n";
+        $text = $block.$block
+            ."Jobs für Remote\nhttps://www.linkedin.com/comm/jobs/search-results/?keywords=x\n\n"
+            ."Alle Jobs auf LinkedIn anzeigen: https://www.linkedin.com/comm/jobs/search-results/?keywords=x\n"
+            ."Jobangebot ansehen: https://www.linkedin.com/comm/jobs/search-results/?keywords=x\n";
+
+        $gelesen = LinkedinMail::lesen($text);
+
+        self::assertCount(1, $gelesen->stellen);
+        self::assertSame(0, $gelesen->nichtGelesen);
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function fixtures(): iterable
     {
-        foreach (['aehnliche-jobs', 'empfehlung-eine-firma', 'empfehlung-mit-gruppen', 'empfehlung-passend-zum-profil', 'gespeicherter-job'] as $name) {
+        foreach (['aehnliche-jobs', 'alert', 'alert-2', 'empfehlung-eine-firma', 'empfehlung-mit-gruppen', 'empfehlung-passend-zum-profil', 'gespeicherter-job'] as $name) {
             yield $name => [$name];
         }
     }
@@ -197,11 +284,17 @@ final class LinkedinMailTest extends TestCase
      */
     private static function stellen(string $name): array
     {
+        return LinkedinMail::stellen(self::text($name));
+    }
+
+    private static function text(string $name): string
+    {
         $roh = file_get_contents(__DIR__.'/../../Fixtures/linkedin/'.$name.'.eml');
         self::assertIsString($roh);
         $text = Mailinhalt::ausRoh($roh)->text;
         self::assertNotNull($text);
 
-        return LinkedinMail::stellen($text);
+        // Einheitliche Zeilenenden, damit die Tests Zeilen mit \n ersetzen können
+        return str_replace("\r\n", "\n", $text);
     }
 }

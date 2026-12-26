@@ -13,8 +13,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
- * Nicht erkannte Mails (Glossar, Konzept § 4.3, #250): aufheben, für ihren Jobsuchenden auflisten, einzeln löschen und
- * nach 30 Tagen löschen.
+ * Nicht erkannte Mails (Glossar, Konzept § 4.3, #250): aufheben, für ihren Jobsuchenden auflisten (alle für die
+ * Einstellungen, die teilweise gelesenen für die Trefferliste, #292), einzeln löschen und nach 30 Tagen löschen.
  *
  * Absender, Betreff und Text verschlüsselt sie mit demselben Verfahren und Server-Schlüssel wie Dokumente und
  * Ansprechpartner (`sodium_crypto_secretbox` mit LLM_KEY_SCHLUESSEL). Jeder Zugriff geht über den Jobsuchenden:
@@ -36,9 +36,11 @@ final readonly class NichtErkannteMails
     /**
      * Hebt eine Mail verschlüsselt auf und speichert sofort.
      *
+     * @param bool $teilweiseGelesen ob ein Teil der Stellen gelesen und übernommen ist (#292)
+     *
      * @throws \App\Service\Llm\ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; dann wird nichts gespeichert
      */
-    public function aufheben(Jobsuchender $jobsuchender, Mailinhalt $inhalt, string $fehler, \DateTimeImmutable $empfangenAm): void
+    public function aufheben(Jobsuchender $jobsuchender, Mailinhalt $inhalt, string $fehler, \DateTimeImmutable $empfangenAm, bool $teilweiseGelesen = false): void
     {
         $this->entityManager->persist(new UnverarbeiteteMail(
             $jobsuchender,
@@ -47,6 +49,7 @@ final readonly class NichtErkannteMails
             $empfangenAm,
             null === $inhalt->text ? null : $this->verschluesselung->verschluesseln($inhalt->text),
             $fehler,
+            $teilweiseGelesen,
         ));
         $this->entityManager->flush();
     }
@@ -65,6 +68,22 @@ final readonly class NichtErkannteMails
             if ($mail->getEmpfangenAm() < $grenze) {
                 continue;
             }
+            $eintraege[] = $this->eintrag($mail);
+        }
+
+        return $eintraege;
+    }
+
+    /**
+     * Die teilweise gelesenen Mails des Jobsuchenden für die Trefferliste (#292), neueste zuerst, ohne ältere als 30
+     * Tage.
+     *
+     * @return list<NichtErkannteMailEintrag>
+     */
+    public function teilweiseGeleseneVon(Jobsuchender $jobsuchender): array
+    {
+        $eintraege = [];
+        foreach ($this->mails->teilweiseGeleseneVon($jobsuchender, $this->grenze()) as $mail) {
             $eintraege[] = $this->eintrag($mail);
         }
 
@@ -118,9 +137,10 @@ final readonly class NichtErkannteMails
                 null === $text ? null : $this->verschluesselung->entschluesseln($text),
                 $mail->getFehler(),
                 true,
+                $mail->istTeilweiseGelesen(),
             );
         } catch (ApiKeyNichtEntschluesselbar) {
-            return new NichtErkannteMailEintrag($id, '', '', $mail->getEmpfangenAm(), null, $mail->getFehler(), false);
+            return new NichtErkannteMailEintrag($id, '', '', $mail->getEmpfangenAm(), null, $mail->getFehler(), false, $mail->istTeilweiseGelesen());
         }
     }
 }

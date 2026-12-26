@@ -35,7 +35,7 @@ Die eigene Adresse eines Jobsuchenden im Jobfinder, an die er Job-Alerts und Emp
 _Avoid_: Jobfinder-Adresse, Weiterleitungsadresse, Postfach (für die Adresse)
 
 **Nicht erkannte Mail**:
-Eine Mail an eine Alert-Adresse, aus der der Jobfinder keine Stelle erkannt hat, etwa weil es für den Absender keinen Parser gibt oder das Layout sich geändert hat. Sie gehört dem Jobsuchenden dieser Alert-Adresse, nur er sieht sie, in seinen Einstellungen. Sie wird nach 30 Tagen gelöscht, mit seinem Konto ebenso. Im Datenmodell heißt sie `UnverarbeiteteMail`.
+Eine Mail an eine Alert-Adresse, aus der der Jobfinder keine Stelle erkannt hat, etwa weil es für den Absender keinen Parser gibt oder das Layout sich geändert hat. Dazu gehören auch **teilweise gelesene** Mails: Mails eines Portals, aus denen der Jobfinder nur einen Teil der Stellen lesen konnte; die gelesenen sind übernommen, der Hinweis nennt, wie viele fehlen („2 von 6 Stellen nicht gelesen“). Sie gehört dem Jobsuchenden dieser Alert-Adresse, nur er sieht sie, in seinen Einstellungen, eine teilweise gelesene zusätzlich als Zeile in seiner Trefferliste. Sie wird nach 30 Tagen gelöscht, mit seinem Konto ebenso. Im Datenmodell heißt sie `UnverarbeiteteMail`.
 _Avoid_: nicht auslesbare Mail, unverarbeitete Mail (im Text), fehlerhafte Mail
 
 **Quelle**:
