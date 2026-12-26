@@ -141,6 +141,33 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         self::assertSame([$erster->getId()], $this->bewerteteSichtungen());
     }
 
+    /**
+     * Über die KI-Freigabe: Ein wegen Guthaben abgelehnter Call über den Key des Admins zählt auch in der Auswahl
+     * beim Nachholen nicht fürs Tageslimit der Freigabe (#285).
+     */
+    public function testUeberDieKiFreigabeZaehltEineAblehnungWegenGuthabenNichtFuersLimitDerFreigabe(): void
+    {
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 – Your credit balance is too low');
+        $this->llmEinsetzen(tageslimit: 300);
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($admin, self::KEY_FRITZ);
+        $anna = $this->jobsuchenderMitProfil('anna@example.org', apiKey: null);
+        $this->kiFreigabeAnlegen($anna, $admin, tageslimit: 1);
+        $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+
+        $this->nachholen();
+        self::assertSame(['Erster'], $this->titelDerAnfragen(), 'eine Ablehnung über den Key des Admins');
+        self::assertSame([self::KEY_FRITZ], $this->anbieter->apiKeys);
+        self::assertSame([], $this->bewerteteSichtungen());
+
+        $this->anbieter->fehler = null;
+        $this->llmEinsetzenMitSelbemLlm('2026-12-10 15:00:00');
+        $this->nachholen();
+
+        self::assertSame(['Erster', 'Erster'], $this->titelDerAnfragen(), 'die Ablehnung zählt nicht fürs Tageslimit 1 der Freigabe');
+        self::assertSame([$erster->getId()], $this->bewerteteSichtungen());
+    }
+
     public function testNurTrefferMitGueltigemKeyNachDemHinterlegenUndDieUebrigenHaltenNichtAuf(): void
     {
         $this->anbieter->beiAnfrage = static function (LlmAnfrage $anfrage): void {

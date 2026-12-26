@@ -232,6 +232,34 @@ final class LlmKiFreigabeTest extends KernelTestCase
         self::assertCount(2, $this->anbieter->anfragen);
     }
 
+    /**
+     * Ein wegen Guthaben abgelehnter Call über den Key des Admins zählt nicht fürs Tageslimit der Freigabe (#285).
+     */
+    public function testEinWegenGuthabenAbgelehnterCallZaehltNichtFuersTageslimitDerFreigabe(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, tageslimit: 1);
+        $llm = $this->llm(standardTageslimit: 300);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'Your credit balance is too low');
+
+        try {
+            $llm->anfragen($this->anfrage());
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        $this->anbieter->fehler = null;
+
+        self::assertCount(1, $this->verbrauch(), 'der abgelehnte Call steht im Protokoll');
+        self::assertSame(LlmKeyHerkunft::Admin, $this->verbrauch()[0]->getKeyHerkunft());
+        self::assertTrue($this->verbrauch()[0]->istWegenGuthabenAbgelehnt());
+        self::assertSame(1, $llm->restHeute($this->neu($this->jobsuchender)), 'zählt nicht fürs Tageslimit der Freigabe');
+
+        // Nach der Pause geht der Call über die Freigabe trotz Limit 1 raus
+        self::mockTime(new \DateTimeImmutable('2026-12-10 15:00:00', new \DateTimeZone('Europe/Berlin')));
+        $llm->anfragen($this->anfrage($this->neu($this->jobsuchender)));
+        self::assertSame([self::KEY_ADMIN, self::KEY_ADMIN], $this->anbieter->apiKeys);
+        self::assertSame(0, $llm->restHeute($this->neu($this->jobsuchender)));
+    }
+
     public function testDerJobsuchendeKannDasTageslimitNurSenken(): void
     {
         $freigabe = $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, tageslimit: 5);
