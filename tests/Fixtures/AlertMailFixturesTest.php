@@ -165,6 +165,26 @@ final class AlertMailFixturesTest extends TestCase
         self::assertStringNotContainsStringIgnoringCase('dkim-signature', $text);
     }
 
+    /**
+     * Indeed zeigt in Einzelvorschlägen neben dem Namen des Empfängers ein rundes Profilbild mit seinen Initialen
+     * (#253). Dort dürfen nur die Initialen des Ersatznamens „Alex Beispiel“ stehen.
+     */
+    #[DataProvider('alleFixtures')]
+    public function testInitialenImProfilbildPassenZumErsatznamen(string $fixture): void
+    {
+        [$portal, $datei] = explode('/', $fixture);
+        $text = quoted_printable_decode((string) preg_replace('/=\r?\n/', '', self::roh($portal, $datei)));
+
+        preg_match_all('~border-radius:75px[^>]*>([^<]*)</td>~', $text, $initialen);
+        if (str_starts_with($fixture, 'indeed/vorschlag-')) {
+            self::assertNotEmpty($initialen[1], 'Einzelvorschläge von Indeed zeigen ein Profilbild mit Initialen.');
+            self::assertStringContainsString('Alex Beispiel', $text);
+        }
+        foreach ($initialen[1] as $wert) {
+            self::assertSame('AB', trim($wert), 'Nur die Initialen des Ersatznamens.');
+        }
+    }
+
     private static function kopf(string $roh): string
     {
         $ende = strpos($roh, "\r\n\r\n");

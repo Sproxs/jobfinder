@@ -46,13 +46,26 @@ final readonly class AngabenAusMail
 
     /**
      * Die Kennung einer Stelle, deren Mail keine feste Kennung nennt (StepStone, Indeed): SHA-256 aus normalisierter
-     * Firma, normalisiertem Titel und dem Ort (klein geschrieben), wie die Mail ihn nennt.
+     * Firma, normalisiertem Titel und normalisiertem Ort (siehe ortFuerKennung()).
      */
     public static function kennung(string $firma, string $titel, string $ort): string
     {
         $normalisierung = new Normalisierung();
 
-        return hash('sha256', implode("\n", [$normalisierung->firma($firma), $normalisierung->titel($titel), mb_strtolower($ort)]));
+        return hash('sha256', implode("\n", [$normalisierung->firma($firma), $normalisierung->titel($titel), self::ortFuerKennung($ort)]));
+    }
+
+    /**
+     * Der Ort für die Kennung: klein geschrieben, ohne PLZ vor einem Ortsnamen, ohne Leerraum und Bindestriche. So
+     * ergeben „93049 Regensburg“ und „Regensburg“ oder „Home Office“ und „Homeoffice“ dieselbe Kennung (#253). Eine
+     * reine PLZ bleibt stehen; mehrere Orte in einer Zeile (StepStone) werden je Ort bereinigt.
+     */
+    private static function ortFuerKennung(string $ort): string
+    {
+        $ort = mb_strtolower($ort);
+        $ort = (string) preg_replace('/(^|,)\s*\d{5}\s+(?=\S)/u', '$1', $ort);
+
+        return (string) preg_replace('/[\s\-]+/u', '', $ort);
     }
 
     /**

@@ -134,6 +134,20 @@ final class IndeedMailTest extends TestCase
         );
     }
 
+    /**
+     * Nennt eine Mail den Ort mit PLZ und eine andere ohne, oder einmal „Home Office“ und einmal „Homeoffice“, ist es
+     * dieselbe Stelle (Kennung aus dem normalisierten Ort).
+     */
+    public function testDieKennungHaengtNichtAnPlzOderSchreibweiseDesOrts(): void
+    {
+        $alert = static fn (string $ort): AngabenAusMail => IndeedMail::stellen("PHP Entwickler (m/w/d)\nMuster GmbH - {$ort}\nhttps://de.indeed.com/pagead/clk/dl?ad=1\n")[0];
+        $vorschlag = static fn (string $ort): AngabenAusMail => IndeedMail::stellen("PHP Entwickler (m/w/d)\nMuster GmbH\n{$ort}\n\nJob anzeigen: https://cts.indeed.com/v3/1\n")[0];
+
+        self::assertSame($vorschlag('93049 Regensburg')->externeId, $alert('Regensburg')->externeId);
+        self::assertSame($vorschlag('Home Office')->externeId, $alert('Homeoffice')->externeId);
+        self::assertNotSame($alert('Regensburg')->externeId, $alert('Hamburg')->externeId);
+    }
+
     public function testFirmaMitBindestrichTrenntAmLetzten(): void
     {
         $stellen = IndeedMail::stellen("Entwickler (m/w/d)\nMüller - Partner GmbH - Bad Tölz\nhttps://de.indeed.com/pagead/clk/dl?ad=1\n");

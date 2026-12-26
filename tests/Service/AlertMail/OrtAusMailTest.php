@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Orte aus Mails (Konzept § 4.3, #251): wie LinkedIn sie nennt, zerlegt in Label und PLZ für StellenOrt und
- * Ortssuche; „Deutschland“ und „Home Office“ (#253) allein sind kein Ort.
+ * Ortssuche; „Deutschland“ allein ist kein Ort.
  */
 final class OrtAusMailTest extends TestCase
 {
@@ -41,16 +41,5 @@ final class OrtAusMailTest extends TestCase
         self::assertTrue(OrtAusMail::istUnbekannt('Deutschland'));
         self::assertTrue(OrtAusMail::istUnbekannt(' deutschland '));
         self::assertFalse(OrtAusMail::istUnbekannt('Berlin, Deutschland'));
-    }
-
-    /**
-     * Indeed nennt bei Stellen ohne Arbeitsort „Home Office“ (#253); das ist wie „Deutschland“ kein Ort.
-     */
-    public function testHomeOfficeIstKeinOrt(): void
-    {
-        self::assertTrue(OrtAusMail::istUnbekannt('Home Office'));
-        self::assertTrue(OrtAusMail::istUnbekannt('home  office'));
-        self::assertTrue(OrtAusMail::istUnbekannt('Homeoffice'));
-        self::assertFalse(OrtAusMail::istUnbekannt('Home Office Berlin'));
     }
 }
