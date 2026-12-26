@@ -196,6 +196,21 @@ final class IndeedMailTest extends TestCase
         self::assertSame(1, $gelesen->nichtGelesen);
     }
 
+    /**
+     * Dieselbe unlesbare Stelle zweimal, jedes Mal mit anderem Link, zählt nur einmal als nicht gelesen; abgeglichen
+     * über die Zeilen des Absatzes ohne den Link.
+     */
+    public function testDieselbeUnlesbareStelleZweimalZaehltEinmal(): void
+    {
+        $ohneFirma = static fn (int $nr): string => "Titel\nGerade geschaltet\nhttps://de.indeed.com/pagead/clk/dl?ad={$nr}\n\n";
+        $text = $ohneFirma(1)."Titel\nFirma - Berlin\nhttps://de.indeed.com/pagead/clk/dl?ad=3\n\n".$ohneFirma(2);
+
+        $gelesen = IndeedMail::lesen($text);
+
+        self::assertCount(1, $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+    }
+
     public function testDieselbeStelleZweimalUndLinksOhneStelleZaehlenNichtAlsNichtGelesen(): void
     {
         $stelle = "Titel\nFirma - Berlin\nhttps://de.indeed.com/pagead/clk/dl?ad=1\n\n";

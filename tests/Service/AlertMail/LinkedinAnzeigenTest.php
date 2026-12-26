@@ -19,6 +19,7 @@ use App\Service\AlertMail\AlertPostfachLauf;
 use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\Geocoding\Geocoder;
 use App\Service\Geocoding\Geocodierung;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Testlauf;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\AlertPostfachAttrappe;
@@ -27,6 +28,7 @@ use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -362,6 +364,38 @@ final class LinkedinAnzeigenTest extends KernelTestCase
         self::assertSame('1 von 6 Stellen nicht gelesen, die übrigen sind übernommen.', $mails[0]->fehler);
         self::assertTrue($mails[0]->teilweiseGelesen);
         self::assertStringContainsString('Junior Web Developer', (string) $mails[0]->text);
+    }
+
+    /**
+     * Ohne gültigen LLM_KEY_SCHLUESSEL lässt sich eine teilweise gelesene Mail nicht aufheben. Dann wird auch keine
+     * ihrer Stellen übernommen: Die Mail bleibt im Postfach wie jede andere, die sich nicht aufheben lässt, und der
+     * nächste Lauf übernimmt und sichtet ihre Stellen nicht erneut als „aktualisiert“.
+     */
+    public function testOhneServerSchluesselWirdEineTeilweiseGeleseneMailGarNichtUebernommen(): void
+    {
+        $container = self::getContainer();
+        $container->set(NichtErkannteMails::class, new NichtErkannteMails(
+            $container->get(UnverarbeiteteMailRepository::class),
+            new ApiKeyVerschluesselung(''),
+            $container->get(EntityManagerInterface::class),
+            $container->get(ClockInterface::class),
+        ));
+        $roh = AlertMailFixturesTest::mitGeaendertemText('linkedin', 'alert', "Good in Cart\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", "Good in Cart\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/");
+        $uid = $this->postfach->einliefern(str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $this->adresse($this->anna), $roh));
+
+        foreach ([1, 2] as $_) {
+            $lauf = $container->get(AlertPostfachLauf::class)->lesen();
+            self::assertInstanceOf(QuellenLauf::class, $lauf);
+            self::assertSame('1 von 1 Mails nicht verarbeitet, sie bleiben im Postfach.', $lauf->getFehler());
+            self::assertSame(0, $lauf->getNeu());
+            self::assertSame(0, $lauf->getAktualisiert());
+        }
+
+        self::assertSame([], $this->postfach->geloescht);
+        self::assertArrayHasKey($uid, $this->postfach->mails);
+        self::assertSame([], $this->anzeigen());
+        self::assertSame([], $container->get(UnverarbeiteteMailRepository::class)->findAll());
+        self::assertNull($this->frisch($this->anna)->getAlertMailZuletztAm());
     }
 
     private function linkedinMail(string $text): string

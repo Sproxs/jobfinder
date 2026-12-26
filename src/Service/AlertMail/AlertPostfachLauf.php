@@ -26,6 +26,8 @@ use Psr\Log\LoggerInterface;
  *   Erkennt der Parser keine Stelle, wird sie als nicht erkannte Mail aufgehoben. Liest er nur einen Teil der Stellen
  *   (#292), werden die gelesenen übernommen und die Mail zusätzlich als teilweise gelesene nicht erkannte Mail
  *   aufgehoben, mit einem Hinweis wie „2 von 6 Stellen nicht gelesen“; die Trefferliste zeigt sie ihrem Empfänger.
+ *   Aufgehoben wird vor dem Übernehmen: Lässt sich die Mail nicht aufheben (etwa ohne LLM_KEY_SCHLUESSEL), wird keine
+ *   ihrer Stellen übernommen und sie bleibt im Postfach wie jede andere, die sich nicht aufheben lässt.
  * - Mails anderer Absender werden als nicht erkannte Mail aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
  *   Hinweis.
  *
@@ -187,6 +189,8 @@ final readonly class AlertPostfachLauf
         $jetzt = $this->clock->now();
         $zaehler = ['neu' => 0, 'aktualisiert' => 0];
         $teilweiseGelesen = false;
+        $stellen = [];
+        $quelle = null;
         if (null === $inhalt) {
             $inhalt = Mailinhalt::ausKopf($eingang->kopf);
             $hinweis = self::HINWEIS_ZU_GROSS;
@@ -206,13 +210,18 @@ final readonly class AlertPostfachLauf
             } else {
                 $hinweis = null;
             }
-            $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $gelesen->stellen);
+            $stellen = $gelesen->stellen;
         } else {
             $hinweis = self::HINWEIS_KEIN_PARSER;
         }
 
+        // Erst aufheben, dann übernehmen: Scheitert das Aufheben (etwa ohne LLM_KEY_SCHLUESSEL), ist von einer
+        // teilweise gelesenen Mail noch keine Stelle gespeichert, und der nächste Lauf übernimmt sie nicht doppelt.
         if (null !== $hinweis) {
             $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt, $teilweiseGelesen);
+        }
+        if (null !== $quelle && [] !== $stellen) {
+            $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $stellen);
         }
         // Erst nach dem Aufheben: Scheitert es (etwa ohne LLM_KEY_SCHLUESSEL), gilt die Mail nicht als angekommen.
         $jobsuchender->alertMailEmpfangen($jetzt);

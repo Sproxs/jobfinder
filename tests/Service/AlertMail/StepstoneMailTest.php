@@ -133,6 +133,24 @@ final class StepstoneMailTest extends TestCase
         self::assertSame(9, $gelesen->gesamt());
     }
 
+    /**
+     * StepStone nennt eine Stelle manchmal zweimal (docs/quellen.md), jedes Mal mit anderem Link. Auch eine unlesbare
+     * Stelle zählt dann nur einmal als nicht gelesen, abgeglichen über Titel und Firma; gar nicht, wenn sie an anderer
+     * Stelle der Mail gelesen ist.
+     */
+    public function testEineDoppeltGenannteUnlesbareStelleZaehltEinmal(): void
+    {
+        $ohneOrt = static fn (int $nr): string => "PHP-Entwickler (m/w/d)\nhttps://click.stepstone.de/f/a/{$nr}\nBeispiel GmbH\n\n-----\n\n";
+        $mitOrt = "Java-Entwickler (m/w/d)\nhttps://click.stepstone.de/f/a/3\nMuster AG\nMünchen\n\n-----\n\n";
+        $javaOhneOrt = "Java-Entwickler (m/w/d)\nhttps://click.stepstone.de/f/a/4\nMuster AG\n\n-----\n\n";
+
+        $gelesen = StepstoneMail::lesen($ohneOrt(1).$javaOhneOrt.$mitOrt.$ohneOrt(2));
+
+        self::assertCount(1, $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+        self::assertSame(2, $gelesen->gesamt());
+    }
+
     public function testLinksOhneStelleZaehlenNichtAlsNichtGelesen(): void
     {
         $text = "Weitere passende Jobs anzeigen\nhttps://click.stepstone.de/f/a/10\n\n-----\n\n"

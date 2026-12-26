@@ -30,7 +30,8 @@ namespace App\Service\AlertMail;
  * **Nicht gelesen** (#292, GeleseneStellen): Als Stelle zählt ein Link auf StepStone allein in einer Zeile, mit einer
  * Zeile Text davor (Titel) und einer danach (Firma). Lässt sich daraus keine Stelle lesen (etwa ohne Ort), zählt sie als
  * nicht gelesen. „Weitere passende Jobs anzeigen“ und die Links der Fußzeile haben danach keine Zeile Text und zählen
- * nicht, dieselbe Stelle ein zweites Mal auch nicht.
+ * nicht, dieselbe Stelle ein zweites Mal auch nicht: Unlesbare Stellen gleicht der Parser über Titel und Firma ab (ohne
+ * Groß- und Kleinschreibung), auch mit den gelesenen; eine an anderer Stelle der Mail gelesene zählt nicht.
  */
 final class StepstoneMail
 {
@@ -62,7 +63,8 @@ final class StepstoneMail
     {
         $zeilen = array_map(self::bereinigt(...), preg_split('/\R/u', $text) ?: []);
         $stellen = [];
-        $nichtGelesen = 0;
+        $gelesen = [];
+        $nichtGelesen = [];
         foreach ($zeilen as $i => $zeile) {
             if (!self::istLink($zeile) || !self::istStepstoneLink($zeile)) {
                 continue;
@@ -73,17 +75,20 @@ final class StepstoneMail
                 // Kein Block einer Stelle, etwa „Weitere passende Jobs anzeigen“
                 continue;
             }
+            $titelUndFirma = mb_strtolower($titel)."\n".mb_strtolower($firma);
             $angaben = self::angaben($zeilen, $i);
             if (null === $angaben) {
-                ++$nichtGelesen;
+                $nichtGelesen[$titelUndFirma] = true;
                 continue;
             }
+            $gelesen[$titelUndFirma] = true;
             if (!isset($stellen[$angaben->externeId])) {
                 $stellen[$angaben->externeId] = $angaben;
             }
         }
 
-        return new GeleseneStellen(array_values($stellen), $nichtGelesen);
+        // Eine unlesbare Stelle zählt je Titel und Firma einmal, und gar nicht, wenn sie anderswo gelesen ist.
+        return new GeleseneStellen(array_values($stellen), \count(array_diff_key($nichtGelesen, $gelesen)));
     }
 
     /**
