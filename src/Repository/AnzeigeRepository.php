@@ -103,6 +103,34 @@ class AnzeigeRepository extends ServiceEntityRepository
     }
 
     /**
+     * Aktive Anzeigen dieser Quellen, die zuletzt vor $vor gesehen wurden, also bei Anzeigen aus Mails: deren letzte
+     * Mail vor $vor kam. Mit ihrer Stelle und ihrem Empfänger; Kandidaten für das Ende der Laufzeit von Anzeigen aus
+     * Mails (Konzept § 4.3 „Laufzeit“).
+     *
+     * @param list<string> $quellen
+     *
+     * @return list<Anzeige>
+     */
+    public function aktiveZuletztGesehenVor(array $quellen, \DateTimeImmutable $vor): array
+    {
+        /** @var list<Anzeige> $anzeigen */
+        $anzeigen = $this->createQueryBuilder('a')
+            ->addSelect('s', 'j')
+            ->join('a.stelle', 's')
+            ->leftJoin('a.hinzugefuegtVon', 'j')
+            ->where('a.quelle IN (:quellen)')
+            ->andWhere('a.verschwundenSeit IS NULL')
+            ->andWhere('a.zuletztGesehen < :vor')
+            ->setParameter('quellen', $quellen)
+            ->setParameter('vor', $vor, Types::DATETIME_IMMUTABLE)
+            ->orderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $anzeigen;
+    }
+
+    /**
      * Aktive Anzeigen der Quelle, die zu keiner der laufenden Abfragen gehören (auch die ganz ohne Eintrag in
      * AbfrageAnzeige) und seit $seit von keinem Lauf mehr gesehen wurden. Kandidaten für den Abschluss des
      * Voll-Abgleichs: Ihre Abfragen laufen alle nicht mehr (Konzept § 4.3).

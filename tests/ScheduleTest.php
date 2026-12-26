@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use App\Entity\QuellenLaufArt;
 use App\Message\AlertPostfachLesen;
+use App\Message\AnzeigenAusMailLaufzeitPruefen;
 use App\Message\ArbeitnowLaufStarten;
 use App\Message\ArbeitnowLaufzeitPruefen;
 use App\Message\BackupErstellen;
@@ -321,6 +322,27 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(ArbeitnowLaufzeitPruefen::class, $messages[0]->envelope);
+    }
+
+    /** Die Laufzeit der Anzeigen aus Mails prüft ein täglicher Task (Konzept § 4.3 „Laufzeit“, #254). */
+    public function testDieLaufzeitDerAnzeigenAusMailsWirdTaeglichGeprueft(): void
+    {
+        $pruefen = self::nachricht(AnzeigenAusMailLaufzeitPruefen::class);
+        $trigger = $pruefen->getTrigger();
+
+        self::assertSame('every 1 day', (string) $trigger);
+        $erster = $trigger->getNextRunDate(new \DateTimeImmutable('2026-12-20 10:00:00'));
+        self::assertNotNull($erster);
+        $zweiter = $trigger->getNextRunDate($erster);
+        self::assertNotNull($zweiter);
+        self::assertSame(24 * 3600, $zweiter->getTimestamp() - $erster->getTimestamp());
+
+        $kontext = new MessageContext('default', $pruefen->getId(), $trigger, new \DateTimeImmutable());
+        $messages = [...$pruefen->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(AnzeigenAusMailLaufzeitPruefen::class, $messages[0]->envelope);
     }
 
     /** Das Alert-Postfach liest der Worker alle 30 Minuten (Konzept § 4.3, #250). */
