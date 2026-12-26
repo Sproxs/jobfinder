@@ -44,8 +44,8 @@ final readonly class Bewerten
     }
 
     /**
-     * @throws LlmPausiert wenn heute für den Jobsuchenden keine LLM-Calls mehr gehen (Tageslimit erreicht, Guthaben
-     *                     aufgebraucht)
+     * @throws LlmPausiert wenn für den Jobsuchenden gerade keine LLM-Calls gehen (Tageslimit erreicht, Guthaben
+     *                     aufgebraucht: dann eine Stunde Pause, #285)
      */
     public function bewerten(Sichtung $sichtung): Bewertungsergebnis
     {

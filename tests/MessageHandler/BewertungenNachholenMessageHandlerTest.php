@@ -113,6 +113,34 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
         self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewerteteSichtungen());
     }
 
+    /**
+     * Bei leerem Guthaben höchstens eine Ablehnung je Stunde, auch bei vielen wartenden Treffern; die Ablehnung zählt
+     * nicht fürs Tageslimit, eine Stunde später geht es weiter (#285).
+     */
+    public function testBeiLeeremGuthabenHoechstensEineAblehnungJeStundeUndSieZaehltNichtFuersLimit(): void
+    {
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 – Your credit balance is too low');
+        $this->llmEinsetzen(tageslimit: 1);
+        $anna = $this->jobsuchenderMitProfil('anna@example.org');
+        $erster = $this->trefferAnlegen($anna, 'Erster', '2026-12-01 10:00:00');
+        $this->trefferAnlegen($anna, 'Zweiter', '2026-12-02 10:00:00');
+        $this->trefferAnlegen($anna, 'Dritter', '2026-12-03 10:00:00');
+
+        $this->nachholen();
+        self::assertSame(['Erster'], $this->titelDerAnfragen(), 'eine Ablehnung, danach pausiert der Key');
+        // Noch in der Stunde: kein weiterer Call
+        $this->llmEinsetzenMitSelbemLlm('2026-12-10 14:59:00');
+        $this->nachholen();
+        self::assertSame(['Erster'], $this->titelDerAnfragen());
+
+        $this->anbieter->fehler = null;
+        $this->llmEinsetzenMitSelbemLlm('2026-12-10 15:00:00');
+        $this->nachholen();
+
+        self::assertSame(['Erster', 'Erster'], $this->titelDerAnfragen(), 'die Ablehnung zählt nicht fürs Tageslimit 1');
+        self::assertSame([$erster->getId()], $this->bewerteteSichtungen());
+    }
+
     public function testNurTrefferMitGueltigemKeyNachDemHinterlegenUndDieUebrigenHaltenNichtAuf(): void
     {
         $this->anbieter->beiAnfrage = static function (LlmAnfrage $anfrage): void {
@@ -338,6 +366,14 @@ final class BewertungenNachholenMessageHandlerTest extends KernelTestCase
     {
         self::mockTime(new \DateTimeImmutable($jetzt, new \DateTimeZone('Europe/Berlin')));
         self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter, $tageslimit));
+    }
+
+    /**
+     * Stellt nur die Uhr weiter; das LLM samt Pause im Cache bleibt (wie im selben Worker-Prozess).
+     */
+    private function llmEinsetzenMitSelbemLlm(string $jetzt): void
+    {
+        self::mockTime(new \DateTimeImmutable($jetzt, new \DateTimeZone('Europe/Berlin')));
     }
 
     private function handler(): BewertungenNachholenMessageHandler

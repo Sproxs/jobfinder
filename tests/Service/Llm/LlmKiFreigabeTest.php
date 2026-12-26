@@ -270,7 +270,7 @@ final class LlmKiFreigabeTest extends KernelTestCase
         $this->keinCallErwartet($llm, 'KI über den Betreiber ruht', $this->neu($bert), bisher: 1);
     }
 
-    public function testAufgebrauchtesGuthabenDesAdminsPausiertAlleSeineFreigabenUndIhnBisMorgen(): void
+    public function testAufgebrauchtesGuthabenDesAdminsPausiertAlleSeineFreigabenUndIhnEineStunde(): void
     {
         $bert = $this->jobsuchendenAnlegen('bert@example.org');
         $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
@@ -295,9 +295,22 @@ final class LlmKiFreigabeTest extends KernelTestCase
         self::assertCount(1, $this->anbieter->anfragen);
         self::assertNull($this->neu($this->admin)->getApiKeyUngueltigSeit(), 'der Key bleibt gültig');
 
-        self::mockTime(new \DateTimeImmutable('2026-12-11 00:00:00', new \DateTimeZone('Europe/Berlin')));
+        // Vorausfüllen über die Freigabe fragt trotz Pause an (#285) …
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'Your credit balance is too low');
+        try {
+            $llm->anfragen(new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Vorausfuellen, $this->neu($bert)));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        self::assertCount(2, $this->anbieter->anfragen);
+        self::assertTrue($llm->guthabenAufgebraucht($this->neu($bert)));
+        $this->anbieter->fehler = null;
+
+        // … und eine Stunde nach der letzten Ablehnung geht das Bewerten über die Freigabe weiter
+        self::mockTime(new \DateTimeImmutable('2026-12-10 15:00:00', new \DateTimeZone('Europe/Berlin')));
         $llm->anfragen($this->anfrage($this->neu($bert)));
-        self::assertSame([self::KEY_ADMIN, self::KEY_ADMIN], $this->anbieter->apiKeys);
+        self::assertSame([self::KEY_ADMIN, self::KEY_ADMIN, self::KEY_ADMIN], $this->anbieter->apiKeys);
+        self::assertFalse($llm->guthabenAufgebraucht($this->neu($this->jobsuchender)), 'ein gelungener Call über den Key des Admins');
     }
 
     public function testInDerLoeschfristDesJobsuchendenFindetKeinCallStatt(): void

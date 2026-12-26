@@ -33,12 +33,19 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * - **Anschreiben** (Konzept § 4.11): Calls für Anschreiben (LlmZweck::fuerAnschreiben()) laufen nur mit dem gültigen
  *   eigenen Key, nie über die KI-Freigabe, und zählen gegen ein eigenes Tageslimit (eigener Wert, sonst
  *   LLM_TAGESLIMIT_ANSCHREIBEN); für das Tageslimit oben zählen sie nicht, und umgekehrt.
- * - **Guthaben:** Meldet Anthropic aufgebrauchtes Guthaben, gehen über diesen Key bis zum nächsten Kalendertag keine
- *   Calls mehr raus, wie beim Tageslimit (K5): beim Key eines Admins also auch für ihn und alle seine Freigaben. Die Pause steht nur im Cache `llm_guthaben.cache`; geht sie
- *   verloren, kostet das höchstens einen weiteren abgewiesenen Call.
+ * - **Guthaben** (K5, #285): Meldet Anthropic aufgebrauchtes Guthaben, steht der Call als abgelehnt im Protokoll (zählt
+ *   für kein Tageslimit), und über diesen Key gehen eine Stunde lang keine Calls fürs Bewerten (und die Testanfrage)
+ *   mehr raus, auch über Mitternacht: beim Key eines Admins also auch für ihn und alle seine Freigaben. Was der
+ *   Jobsuchende selbst anstößt (LlmZweck::fragtTrotzGuthabenpauseAn()), fragt trotzdem an. Ein gelungener Call über
+ *   den Key hebt die Pause auf, eine erneute Ablehnung beginnt die Stunde neu. Die Pause steht nur im Cache
+ *   `llm_guthaben.cache`, gilt nur für den Key, für den sie entstand (ein neu hinterlegter hat keine, auch in einem
+ *   anderen Prozess mit eigenem Cache), und geht sie verloren, kostet das höchstens einen weiteren abgelehnten Call.
  */
 final readonly class Llm
 {
+    /** So lange gehen nach einer Ablehnung wegen Guthaben über den Key keine Calls fürs Bewerten raus (#285) */
+    public const int GUTHABEN_PAUSE_SEKUNDEN = 3600;
+
     public const string ANSCHREIBEN_NUR_EIGENER_KEY = 'Anschreiben brauchen einen gültigen eigenen API-Key; über die KI-Freigabe des Betreibers laufen sie nicht.';
 
     public function __construct(
@@ -104,14 +111,6 @@ final readonly class Llm
     public function istFuerAnschreibenEingerichtet(Jobsuchender $jobsuchender): bool
     {
         return $this->zugang->zustand($jobsuchender)->istBereit();
-    }
-
-    /**
-     * Ob Anthropic heute aufgebrauchtes Guthaben für den eigenen Key des Jobsuchenden gemeldet hat.
-     */
-    public function eigenesGuthabenAufgebraucht(Jobsuchender $jobsuchender): bool
-    {
-        return $this->guthabenDesKeysAufgebraucht($jobsuchender);
     }
 
     /**
@@ -188,12 +187,16 @@ final readonly class Llm
     }
 
     /**
-     * Ob Anthropic heute schon aufgebrauchtes Guthaben für den Key gemeldet hat, über den die Calls des
-     * Jobsuchenden laufen; dann gehen über diesen Key bis morgen keine Calls raus.
+     * Ob das Guthaben hinter dem Key, über den die Calls des Jobsuchenden laufen, als aufgebraucht gilt (Tagesmail,
+     * #265, #285): Der letzte Call über diesen Key seit seinem Hinterlegen wurde wegen Guthaben abgelehnt. Steht in der
+     * Datenbank, gilt also auch nach dem Ende der Pause und in jedem Prozess, bis ein Call über den Key gelingt.
      */
     public function guthabenAufgebraucht(Jobsuchender $jobsuchender): bool
     {
-        return $this->guthabenDesKeysAufgebraucht($this->zustand($jobsuchender)->keyInhaber ?? $jobsuchender);
+        $keyInhaber = $this->zustand($jobsuchender)->keyInhaber ?? $jobsuchender;
+        $hinterlegtAm = $keyInhaber->getApiKeyHinterlegtAm();
+
+        return null !== $hinterlegtAm && $this->verbrauch->letzterCallUeberKeyWegenGuthabenAbgelehnt($keyInhaber, $hinterlegtAm);
     }
 
     private function restHeuteAuf(Jobsuchender $jobsuchender, LlmWeg $weg): int
@@ -206,13 +209,19 @@ final readonly class Llm
     }
 
     /**
+     * Ende der Pause des Keys nach aufgebrauchtem Guthaben; null, wenn er nicht pausiert.
+     *
      * @param Jobsuchender $keyInhaber wessen Key (eigener des Jobsuchenden oder der eines Admins)
      */
-    private function guthabenDesKeysAufgebraucht(Jobsuchender $keyInhaber): bool
+    private function guthabenpauseBis(Jobsuchender $keyInhaber): ?\DateTimeImmutable
     {
         $eintrag = $this->llmGuthabenCache->getItem(self::guthabenSchluessel($keyInhaber));
+        $bis = $eintrag->isHit() ? $eintrag->get() : null;
+        if (!\is_int($bis) || $bis <= $this->uhr->now()->getTimestamp()) {
+            return null;
+        }
 
-        return $eintrag->isHit() && $eintrag->get() === $this->heute();
+        return (new \DateTimeImmutable('@'.$bis))->setTimezone(new \DateTimeZone(Kalendertag::ZEITZONE));
     }
 
     /**
@@ -220,8 +229,8 @@ final readonly class Llm
      *                              brauchbare Antwort kam
      * @throws TageslimitErreicht   wenn heute schon so viele Calls stattfanden, wie das Tageslimit des Jobsuchenden
      *                              erlaubt; es findet kein Call statt
-     * @throws GuthabenAufgebraucht wenn Anthropic heute aufgebrauchtes Guthaben gemeldet hat (dann ohne Call) oder es
-     *                              mit diesem Call meldet
+     * @throws GuthabenAufgebraucht wenn der Key nach aufgebrauchtem Guthaben pausiert (dann ohne Call, nur bei Zwecken
+     *                              ohne LlmZweck::fragtTrotzGuthabenpauseAn()) oder Anthropic es mit diesem Call meldet
      */
     public function anfragen(LlmAnfrage $anfrage): LlmAntwort
     {
@@ -241,8 +250,9 @@ final readonly class Llm
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $weg->hinweis());
         }
         $ueberAdmin = $weg->istUeberFreigabe() ? $keyInhaber : null;
-        if ($this->guthabenDesKeysAufgebraucht($keyInhaber)) {
-            throw new GuthabenAufgebraucht();
+        $pauseBis = $anfrage->zweck->fragtTrotzGuthabenpauseAn() ? null : $this->guthabenpauseBis($keyInhaber);
+        if (null !== $pauseBis) {
+            throw new GuthabenAufgebraucht($pauseBis);
         }
         if ($this->restHeuteAuf($jobsuchender, $weg) <= 0) {
             throw new TageslimitErreicht($weg->istUeberFreigabe() && null !== $weg->freigabe ? $weg->freigabe->wirksamesTageslimit() : $this->eigenesTageslimit($jobsuchender));
@@ -252,7 +262,8 @@ final readonly class Llm
     }
 
     /**
-     * Anschreiben: nur mit dem gültigen eigenen Key, gegen das eigene Tageslimit für Anschreiben.
+     * Anschreiben: nur mit dem gültigen eigenen Key, gegen das eigene Tageslimit für Anschreiben, auch während der
+     * Pause nach aufgebrauchtem Guthaben (#285).
      */
     private function anschreibenAnfragen(LlmAnfrage $anfrage): LlmAntwort
     {
@@ -260,9 +271,6 @@ final readonly class Llm
         if (!$this->istFuerAnschreibenEingerichtet($jobsuchender)) {
             $eigenerKey = $this->zugang->zustand($jobsuchender);
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $this->wegwahl->weg($jobsuchender)->istUeberFreigabe() || '' === $eigenerKey->hinweis() ? self::ANSCHREIBEN_NUR_EIGENER_KEY : $eigenerKey->hinweis());
-        }
-        if ($this->guthabenDesKeysAufgebraucht($jobsuchender)) {
-            throw new GuthabenAufgebraucht();
         }
         if ($this->restAnschreibenHeute($jobsuchender) <= 0) {
             throw new TageslimitErreicht($this->tageslimitAnschreiben($jobsuchender));
@@ -282,7 +290,12 @@ final readonly class Llm
             $antwort = $this->anbieter->anfragen($anfrage, $this->zugang->apiKey($keyInhaber));
         } catch (LlmFehler $fehler) {
             if (LlmFehlergrund::NichtEingerichtet !== $fehler->grund) {
-                $this->protokollieren($anfrage, $fehler->verbrauch ?? new Tokenverbrauch($anfrage->modell ?? $this->anbieter->modell(), 0, 0), $ueberAdmin);
+                $this->protokollieren(
+                    $anfrage,
+                    $fehler->verbrauch ?? new Tokenverbrauch($anfrage->modell ?? $this->anbieter->modell(), 0, 0),
+                    $ueberAdmin,
+                    LlmFehlergrund::GuthabenAufgebraucht === $fehler->grund,
+                );
             }
             $this->logger->warning('LLM-Call ({zweck}) für Jobsuchenden {jobsuchender} fehlgeschlagen: {fehler}', [
                 'zweck' => $anfrage->zweck->value,
@@ -296,41 +309,44 @@ final readonly class Llm
                 $this->zugang->alsUngueltigMarkieren($keyInhaber);
             }
             if (LlmFehlergrund::GuthabenAufgebraucht === $fehler->grund) {
-                $this->bisMorgenPausieren($keyInhaber);
-
-                throw new GuthabenAufgebraucht();
+                throw new GuthabenAufgebraucht($this->eineStundePausieren($keyInhaber));
             }
 
             throw $fehler;
         }
 
         $this->protokollieren($anfrage, $antwort->verbrauch, $ueberAdmin);
+        // Ein gelungener Call zeigt: Das Guthaben ist (wieder) da (#285)
+        $this->llmGuthabenCache->deleteItem(self::guthabenSchluessel($keyInhaber));
 
         return $antwort;
     }
 
-    private function bisMorgenPausieren(Jobsuchender $jobsuchender): void
+    /**
+     * @return \DateTimeImmutable Ende der Pause
+     */
+    private function eineStundePausieren(Jobsuchender $keyInhaber): \DateTimeImmutable
     {
-        $eintrag = $this->llmGuthabenCache->getItem(self::guthabenSchluessel($jobsuchender));
-        // Der Wert nennt den Kalendertag; die Ablaufzeit räumt den Eintrag nur auf.
-        $eintrag->set($this->heute())->expiresAfter(2 * 86400);
+        $bis = $this->uhr->now()->getTimestamp() + self::GUTHABEN_PAUSE_SEKUNDEN;
+        $eintrag = $this->llmGuthabenCache->getItem(self::guthabenSchluessel($keyInhaber));
+        // Der Wert nennt das Ende der Pause (Unix-Zeit, gegen die Uhr der Anwendung geprüft); die Ablaufzeit räumt den
+        // Eintrag nur auf.
+        $eintrag->set($bis)->expiresAfter(2 * self::GUTHABEN_PAUSE_SEKUNDEN);
         $this->llmGuthabenCache->save($eintrag);
+
+        return (new \DateTimeImmutable('@'.$bis))->setTimezone(new \DateTimeZone(Kalendertag::ZEITZONE));
     }
 
     /**
-     * Der heutige Kalendertag in Europe/Berlin.
+     * Der Schlüssel enthält einen Fingerabdruck des gespeicherten (verschlüsselten) Keys: Ein neu hinterlegter Key hat
+     * einen anderen und damit keine Pause, auch wenn ein anderer Prozess mit eigenem Cache die alte setzte (#285).
      */
-    private function heute(): string
+    private static function guthabenSchluessel(Jobsuchender $keyInhaber): string
     {
-        return $this->uhr->now()->setTimezone(new \DateTimeZone(Kalendertag::ZEITZONE))->format('Y-m-d');
+        return 'guthaben_pause_'.($keyInhaber->getId() ?? 0).'_'.substr(hash('sha256', $keyInhaber->getApiKeyVerschluesselt() ?? ''), 0, 16);
     }
 
-    private static function guthabenSchluessel(Jobsuchender $jobsuchender): string
-    {
-        return 'guthaben_aufgebraucht_'.($jobsuchender->getId() ?? 0);
-    }
-
-    private function protokollieren(LlmAnfrage $anfrage, Tokenverbrauch $verbrauch, ?Jobsuchender $ueberAdmin): void
+    private function protokollieren(LlmAnfrage $anfrage, Tokenverbrauch $verbrauch, ?Jobsuchender $ueberAdmin, bool $wegenGuthabenAbgelehnt = false): void
     {
         $this->verbrauch->protokollieren(new LlmVerbrauch(
             $anfrage->jobsuchender,
@@ -340,6 +356,7 @@ final readonly class Llm
             $verbrauch->outputTokens,
             $this->uhr->now(),
             $ueberAdmin,
+            $wegenGuthabenAbgelehnt,
         ));
     }
 }

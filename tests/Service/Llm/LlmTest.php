@@ -282,29 +282,25 @@ final class LlmTest extends KernelTestCase
         self::assertSame([self::KEY_ANNA, self::KEY_BERT], $this->anbieter->apiKeys);
     }
 
-    public function testAufgebrauchtesGuthabenPausiertDenJobsuchendenBisZumNaechstenTag(): void
+    public function testAufgebrauchtesGuthabenPausiertDenKeyEineStunde(): void
     {
         $bert = $this->jobsuchendenAnlegen('bert@example.org');
         $this->apiKeyHinterlegen($bert, self::KEY_BERT);
         $llm = $this->llm();
-        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+        $this->guthabenAblehnen($llm);
 
-        try {
-            $llm->anfragen($this->anfrage(LlmZweck::Bewerten));
-            self::fail('GuthabenAufgebraucht erwartet');
-        } catch (GuthabenAufgebraucht) {
-        }
-        self::assertCount(1, $this->verbrauch(), 'der gescheiterte Call steht im Protokoll');
+        self::assertCount(1, $this->verbrauch(), 'der abgelehnte Call steht im Protokoll');
         self::assertNull($this->jobsuchenderNeuGeladen()->getApiKeyUngueltigSeit(), 'der Key bleibt gültig');
         $jobsuchender = $this->jobsuchenderNeuGeladen();
-        self::assertTrue($llm->guthabenAufgebraucht($jobsuchender));
 
-        // Am selben Tag kein weiterer Versuch für ihn …
+        // Eine Stunde lang kein weiterer Versuch für das Bewerten …
         $this->anbieter->fehler = null;
+        self::mockTime(new \DateTimeImmutable('2026-12-10 14:59:59', new \DateTimeZone(self::BERLIN)));
         try {
             $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
             self::fail('GuthabenAufgebraucht erwartet');
-        } catch (GuthabenAufgebraucht) {
+        } catch (GuthabenAufgebraucht $e) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-10 15:00:00', new \DateTimeZone(self::BERLIN)), $e->bis);
         }
         self::assertCount(1, $this->anbieter->anfragen);
 
@@ -312,11 +308,170 @@ final class LlmTest extends KernelTestCase
         $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $this->em->find(Jobsuchender::class, $bert->getId())));
         self::assertSame([self::KEY_ANNA, self::KEY_BERT], $this->anbieter->apiKeys);
 
-        // … und ab 00:00 (Europe/Berlin) wird es wieder versucht
-        self::mockTime(new \DateTimeImmutable('2026-12-11 00:00:00', new \DateTimeZone(self::BERLIN)));
-        self::assertFalse($llm->guthabenAufgebraucht($jobsuchender));
+        // … und nach der Stunde wird es wieder versucht
+        self::mockTime(new \DateTimeImmutable('2026-12-10 15:00:00', new \DateTimeZone(self::BERLIN)));
         $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
         self::assertSame([self::KEY_ANNA, self::KEY_BERT, self::KEY_ANNA], $this->anbieter->apiKeys);
+    }
+
+    public function testDiePauseGiltAuchUeberMitternacht(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-10 23:30:00', new \DateTimeZone(self::BERLIN)));
+        $llm = $this->llm();
+        $this->guthabenAblehnen($llm);
+        $this->anbieter->fehler = null;
+
+        self::mockTime(new \DateTimeImmutable('2026-12-11 00:10:00', new \DateTimeZone(self::BERLIN)));
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $this->jobsuchenderNeuGeladen()));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht $e) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-11 00:30:00', new \DateTimeZone(self::BERLIN)), $e->bis);
+        }
+        self::assertCount(1, $this->anbieter->anfragen);
+
+        self::mockTime(new \DateTimeImmutable('2026-12-11 00:30:00', new \DateTimeZone(self::BERLIN)));
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $this->jobsuchenderNeuGeladen()));
+        self::assertCount(2, $this->anbieter->anfragen);
+    }
+
+    /**
+     * @return iterable<string, array{LlmZweck}>
+     */
+    public static function zweckeTrotzPause(): iterable
+    {
+        yield 'Anschreiben entwerfen' => [LlmZweck::Anschreiben];
+        yield 'Überarbeiten' => [LlmZweck::Ueberarbeiten];
+        yield 'Vorausfüllen' => [LlmZweck::Vorausfuellen];
+    }
+
+    /**
+     * Entscheidungen des PO vom 26.12.2026 (#285): Was der Jobsuchende selbst anstößt, fragt trotz Pause bei Anthropic an;
+     * ein Erfolg hebt die Pause des Keys auf, das Bewerten im selben Prozess geht sofort weiter.
+     */
+    #[DataProvider('zweckeTrotzPause')]
+    public function testVomJobsuchendenAngestossenFragtTrotzPauseAnUndEinErfolgHebtSieAuf(LlmZweck $zweck): void
+    {
+        $llm = $this->llm();
+        $this->guthabenAblehnen($llm);
+        $this->anbieter->fehler = null;
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+
+        $llm->anfragen($this->anfrage($zweck, $jobsuchender));
+        self::assertCount(2, $this->anbieter->anfragen, 'trotz Pause ein Call');
+
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
+        self::assertCount(3, $this->anbieter->anfragen, 'die Pause ist aufgehoben');
+        self::assertFalse($llm->guthabenAufgebraucht($jobsuchender));
+    }
+
+    #[DataProvider('zweckeTrotzPause')]
+    public function testLehntAnthropicErneutAbBleibtDiePause(LlmZweck $zweck): void
+    {
+        $llm = $this->llm();
+        $this->guthabenAblehnen($llm);
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-10 14:30:00', new \DateTimeZone(self::BERLIN)));
+        try {
+            $llm->anfragen($this->anfrage($zweck, $jobsuchender));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht $e) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-10 15:30:00', new \DateTimeZone(self::BERLIN)), $e->bis, 'die Stunde beginnt neu');
+        }
+        self::assertCount(2, $this->anbieter->anfragen);
+
+        $this->anbieter->fehler = null;
+        self::mockTime(new \DateTimeImmutable('2026-12-10 15:10:00', new \DateTimeZone(self::BERLIN)));
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        self::assertCount(2, $this->anbieter->anfragen);
+        self::assertTrue($llm->guthabenAufgebraucht($jobsuchender));
+    }
+
+    public function testTrotzPauseSperrtDasTageslimitFuerAnschreibenWeiter(): void
+    {
+        $llm = $this->llm(tageslimitAnschreiben: 1);
+        $this->verbrauchAnlegen('2026-12-10 09:00:00', LlmZweck::Anschreiben);
+        $this->guthabenAblehnen($llm);
+        $this->anbieter->fehler = null;
+
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Anschreiben, $this->jobsuchenderNeuGeladen()));
+            self::fail('TageslimitErreicht erwartet');
+        } catch (TageslimitErreicht) {
+        }
+        self::assertCount(1, $this->anbieter->anfragen);
+    }
+
+    /**
+     * Auch wenn app und worker getrennte Caches haben: Die Pause gehört zum Key, ein neu hinterlegter Key hat keine.
+     */
+    public function testEinNeuHinterlegterKeyHatKeinePause(): void
+    {
+        $llm = $this->llm();
+        $this->guthabenAblehnen($llm);
+        $this->anbieter->fehler = null;
+
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+        $this->apiKeyHinterlegen($jobsuchender, self::KEY_BERT, '2026-12-10 14:20:00');
+        self::mockTime(new \DateTimeImmutable('2026-12-10 14:30:00', new \DateTimeZone(self::BERLIN)));
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+        self::assertFalse($llm->guthabenAufgebraucht($jobsuchender));
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
+
+        self::assertSame([self::KEY_ANNA, self::KEY_BERT], $this->anbieter->apiKeys);
+    }
+
+    public function testWegenGuthabenAbgelehnteCallsSindGekennzeichnetUndZaehlenFuerKeinTageslimit(): void
+    {
+        $llm = $this->llm(tageslimit: 1, tageslimitAnschreiben: 1);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'Your credit balance is too low');
+        foreach ([LlmZweck::Anschreiben, LlmZweck::Vorausfuellen] as $zweck) {
+            try {
+                $llm->anfragen($this->anfrage($zweck, $this->jobsuchenderNeuGeladen()));
+                self::fail('GuthabenAufgebraucht erwartet');
+            } catch (GuthabenAufgebraucht) {
+            }
+        }
+        $eintraege = $this->verbrauch();
+        self::assertCount(2, $eintraege);
+        foreach ($eintraege as $eintrag) {
+            self::assertTrue($eintrag->istWegenGuthabenAbgelehnt());
+            self::assertSame(0, $eintrag->getInputTokens());
+            self::assertSame(0, $eintrag->getOutputTokens());
+        }
+
+        $jobsuchender = $this->jobsuchenderNeuGeladen();
+        self::assertSame(0, $llm->callsHeute($jobsuchender));
+        self::assertSame(0, $llm->callsAnschreibenHeute($jobsuchender));
+        self::assertSame(1, $llm->restHeute($jobsuchender));
+        self::assertSame(1, $llm->restAnschreibenHeute($jobsuchender));
+
+        $this->anbieter->fehler = null;
+        $llm->anfragen($this->anfrage(LlmZweck::Anschreiben, $jobsuchender));
+        $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $jobsuchender));
+        self::assertCount(4, $this->anbieter->anfragen);
+        self::assertFalse($this->verbrauch()[2]->istWegenGuthabenAbgelehnt(), 'ein gelungener Call ist nicht abgelehnt');
+    }
+
+    public function testDasGuthabenGiltAlsAufgebrauchtSolangeDerLetzteCallUeberDenKeyAbgelehntWurde(): void
+    {
+        $llm = $this->llm();
+        $this->guthabenAblehnen($llm);
+        $this->anbieter->fehler = null;
+
+        // Nach der Pause, auch in einem anderen Prozess (eigener Cache): Der letzte Call über den Key wurde abgelehnt
+        self::mockTime(new \DateTimeImmutable('2026-12-11 07:00:00', new \DateTimeZone(self::BERLIN)));
+        $andererProzess = $this->llm();
+        self::assertTrue($andererProzess->guthabenAufgebraucht($this->jobsuchenderNeuGeladen()));
+
+        $andererProzess->anfragen($this->anfrage(LlmZweck::Bewerten, $this->jobsuchenderNeuGeladen()));
+        self::assertFalse($andererProzess->guthabenAufgebraucht($this->jobsuchenderNeuGeladen()));
+        self::assertFalse($llm->guthabenAufgebraucht($this->jobsuchenderNeuGeladen()));
     }
 
     public function testIstDasTageslimitErreichtFindetKeinCallStatt(): void
@@ -634,6 +789,19 @@ final class LlmTest extends KernelTestCase
         self::assertCount($bisher, $this->verbrauch(), 'nichts protokolliert');
 
         return $e;
+    }
+
+    /**
+     * Lässt Anthropic einen Call fürs Bewerten wegen aufgebrauchtem Guthaben ablehnen; danach pausiert der Key.
+     */
+    private function guthabenAblehnen(Llm $llm): void
+    {
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+        try {
+            $llm->anfragen($this->anfrage(LlmZweck::Bewerten, $this->jobsuchenderNeuGeladen()));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
     }
 
     private function jobsuchenderNeuGeladen(): Jobsuchender
