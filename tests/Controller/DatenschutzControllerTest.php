@@ -386,7 +386,7 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach ([
             'Art. 6 Abs. 1 lit. b DSGVO',
             'die Bewertung mit deinem eigenen API-Key',
-            'Die Bewertung und das Vorausfüllen über das Anthropic-Konto des Betreibers (KI-Freigabe) beruhen auf deiner Einwilligung, die du je Funktion erteilst (Art. 6 Abs. 1 lit. a DSGVO)',
+            'Die Bewertung, das Vorausfüllen und Anschreiben über das Anthropic-Konto des Betreibers (KI-Freigabe) beruhen auf deiner Einwilligung, die du je Funktion erteilst (Art. 6 Abs. 1 lit. a DSGVO)',
             'für eine Funktion, indem du sie beendest, oder für alle, indem du die Freigabe beendest',
             'der Widerruf wirkt für die Zukunft',
             'Art. 6 Abs. 1 lit. f DSGVO',
@@ -611,7 +611,8 @@ final class DatenschutzControllerTest extends WebTestCase
     /**
      * Anschreiben (#215, Konzept § 4.11): Text verschlüsselt, Musteranschreiben im Kandidatenprofil; beim Entwerfen
      * gehen Lebenslauf, Prioritäten, Musteranschreiben, Stelle und Ansprechpartner (Entscheidung des PO vom 15.12.2026)
-     * über das eigene Anthropic-Konto an Anthropic, nie über die KI-Freigabe; Rechtsgrundlage Vertrag.
+     * an Anthropic; Rechtsgrundlage Vertrag. Seit #288 (Entscheidung des PO vom 26.12.2026) auch über eine KI-Freigabe,
+     * dann auf Grund der Einwilligung.
      */
     public function testNenntDieAnschreibenUndWasDafuerAnAnthropicGeht(): void
     {
@@ -625,11 +626,32 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Musteranschreiben', $crawler->filter('#kandidatenprofil')->text());
 
         $anthropic = $crawler->filter('#anthropic-anschreiben')->text();
-        foreach (['Anschreiben', 'Lebenslauf', 'Prioritäten', 'Musteranschreiben', 'Text der Stelle', 'Ansprechpartner des Treffers', 'Name, Rolle, E-Mail-Adresse und Telefonnummer', 'eigenes Anthropic-Konto', 'nie über eine KI-Freigabe'] as $angabe) {
+        foreach (['Anschreiben', 'Lebenslauf', 'Prioritäten', 'Musteranschreiben', 'Text der Stelle', 'Ansprechpartner des Treffers', 'Name, Rolle, E-Mail-Adresse und Telefonnummer', 'eigenes Anthropic-Konto'] as $angabe) {
             self::assertStringContainsString($angabe, $anthropic);
         }
+        self::assertStringNotContainsString('nie über eine KI-Freigabe', $anthropic);
+        self::assertStringContainsString('oder, wenn du den Anschreiben einer KI-Freigabe zugestimmt hast und keinen gültigen eigenen API-Key hast, über das Anthropic-Konto des Betreibers', $anthropic);
         self::assertStringContainsString('Notizen und Unterlagen gehen dabei nicht an Anthropic', $anthropic);
-        self::assertStringContainsString('Anschreiben', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        self::assertStringContainsString('deine Anschreiben und ihre Entwürfe mit deinem eigenen API-Key', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        self::assertStringContainsString('Anschreiben über eine KI-Freigabe beruhen dagegen auf deiner Einwilligung', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+    }
+
+    /**
+     * Anschreiben über die KI-Freigabe (#288): Einwilligung je Funktion auch für Anschreiben, die Ansprechpartner gehen
+     * auch dann an Anthropic, und die KI-Freigabe nennt Anschreiben mit ihren Daten.
+     */
+    public function testNenntAnschreibenUeberDieKiFreigabe(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        self::assertStringContainsString('Die Bewertung, das Vorausfüllen und Anschreiben über das Anthropic-Konto des Betreibers (KI-Freigabe) beruhen auf deiner Einwilligung, die du je Funktion erteilst', $crawler->filter('#einwilligung')->text());
+        self::assertStringContainsString('auch wenn ein Anschreiben über eine KI-Freigabe entworfen wird', $crawler->filter('#berechtigtes-interesse')->text());
+        $freigabe = $crawler->filter('#ki-freigabe')->text();
+        self::assertStringContainsString('für jede Funktion einzeln: Bewerten, Vorausfüllen und Anschreiben', $freigabe);
+        self::assertStringContainsString('bei Anschreiben dieselben Daten wie mit eigenem Key (siehe oben)', $freigabe);
+        $kontenliste = $crawler->filter('#kontenliste')->text();
+        self::assertStringContainsString('ihre Tageslimits und wie viele Calls über den Key des Admins liefen, je für Bewerten und Vorausfüllen und für Anschreiben', $kontenliste);
     }
 
     /**
