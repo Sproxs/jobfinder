@@ -50,14 +50,13 @@ final readonly class Zuordnung
         }
 
         // Punkt 2: gleicher Fingerprint, zuletzt vor höchstens 90 Tagen gesehen → zuordnen, sonst neue Stelle.
+        // Ein abgeschnittener Titel aus einer Mail sucht stattdessen nach dem Titelanfang (#252).
         // „Zuletzt gesehen“ zählt nur für Anzeigen anderer Quellen; für eine manuelle Anzeige zählen zusätzlich
         // die eigenen manuellen Anzeigen ihres Jobsuchenden, nie die anderer.
-        $fingerprint = (new Normalisierung())->fingerprint($neu->firma, $neu->titel);
-        $stelle = $this->stellen->zuletztGeseheneMitFingerprint(
-            $fingerprint,
-            $jetzt->modify(\sprintf('-%d days', self::TAGE_WIEDERVEROEFFENTLICHUNG)),
-            $neu->hinzugefuegtVon,
-        );
+        $seit = $jetzt->modify(\sprintf('-%d days', self::TAGE_WIEDERVEROEFFENTLICHUNG));
+        $stelle = self::istAbgeschnitten($neu)
+            ? $this->einzigeMitTitelanfang($neu, $seit)
+            : $this->stellen->zuletztGeseheneMitFingerprint((new Normalisierung())->fingerprint($neu->firma, $neu->titel), $seit, $neu->hinzugefuegtVon);
         $art = ZuordnungsArt::StelleZugeordnet;
         $privat = null !== $neu->hinzugefuegtVon;
         if (!$stelle instanceof Stelle) {
@@ -86,6 +85,29 @@ final readonly class Zuordnung
 
         // Neue Stelle oder neue Anzeige an einer bestehenden: Die Stelle hat sich in jedem Fall geändert.
         return new Zuordnungsergebnis($anzeige, $art, true);
+    }
+
+    /**
+     * Ob der Titel einer Anzeige aus einer Mail abgeschnitten ist („...“ oder „…“ am Ende; StepStone kürzt Titel im
+     * Textteil, #252). Für andere Quellen gilt die Regel nicht.
+     */
+    private static function istAbgeschnitten(NormalisierteAnzeige $neu): bool
+    {
+        return \in_array($neu->quelle, Anzeige::QUELLEN_AUS_MAILS, true) && 1 === preg_match('/(?:\.{3}|…)\s*$/u', $neu->titel);
+    }
+
+    /**
+     * Abgeschnittener Titel (§ 4.4 Punkt 2, vom PO am 24.12.2026 entschieden): die Stelle derselben Firma, deren
+     * Titel genauso beginnt, mit demselben 90-Tage-Fenster wie beim Fingerprint, wenn es genau eine gibt; sonst null
+     * (eine eigene Stelle entsteht). Verglichen wird normalisiert; „...“ und eine abgeschnittene offene Klammer am Ende
+     * fallen dabei weg.
+     */
+    private function einzigeMitTitelanfang(NormalisierteAnzeige $neu, \DateTimeImmutable $seit): ?Stelle
+    {
+        $normalisierung = new Normalisierung();
+        $kandidaten = $this->stellen->mitTitelanfang($normalisierung->firma($neu->firma), $normalisierung->titel($neu->titel), $seit, $neu->hinzugefuegtVon);
+
+        return 1 === \count($kandidaten) ? $kandidaten[0] : null;
     }
 
     private function anzeigeAktualisieren(Anzeige $anzeige, NormalisierteAnzeige $neu, \DateTimeImmutable $jetzt): void

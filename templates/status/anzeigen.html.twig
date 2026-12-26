@@ -48,7 +48,8 @@
                             <tr>
                                 <td class="vorschlag-stelle" data-spalte="Stelle">{{ anzeige.stelle.titel }} <span class="gedaempft">· {{ anzeige.stelle.firma }}</span></td>
                                 <td class="vorschlag-anzeige" data-spalte="Anzeige">
-                                    {%- if anzeige.url %}<a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{% else %}{{ anzeige.quelle|quelle }}{% endif %}
+                                    {%- set link = anzeige_link(anzeige) -%}
+                                    {%- if link %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{% else %}{{ anzeige.quelle|quelle }}{% endif %}
                                     <span class="gedaempft">{{ anzeige.externeId }}</span>
                                     {%- if anzeige.verschwundenSeit %} <span class="etikett warnung">verschwunden seit {{ anzeige.verschwundenSeit|date('d.m.Y') }}</span>{% endif -%}
                                 </td>

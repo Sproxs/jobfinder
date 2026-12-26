@@ -6,20 +6,26 @@ namespace App\Service\AlertMail;
 
 use App\Entity\Jobsuchender;
 use App\Service\Geocoding\Ortssuche;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichten;
 use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\Zuordnung;
+use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Übernimmt die Stellen aus einer Mail an die Alert-Adresse eines Jobsuchenden (Konzept § 4.3, #251): je Stelle eine
- * private Anzeige des Empfängers, zugeordnet wie jede Anzeige (§ 4.4, Firma + Titel), danach für ihn gesichtet.
+ * Übernimmt die Stellen aus einer Mail an die Alert-Adresse eines Jobsuchenden (Konzept § 4.3, #251, #252): je Stelle
+ * eine private Anzeige des Empfängers, zugeordnet wie jede Anzeige (§ 4.4, Firma + Titel), danach für ihn gesichtet.
  *
- * - **Quelle** je Portal (z. B. „linkedin“), **externe ID** `<ID des Empfängers>:<ID der Stelle beim Portal>`: So hat
- *   jeder Jobsuchende seine eigene Anzeige, und dieselbe Stelle in einer späteren Mail an ihn aktualisiert die
+ * - **Quelle** je Portal (z. B. „linkedin“), **externe ID** `<ID des Empfängers>:<Kennung der Stelle beim Portal>`: So
+ *   hat jeder Jobsuchende seine eigene Anzeige, und dieselbe Stelle in einer späteren Mail an ihn aktualisiert die
  *   bestehende (§ 4.4 Punkt 1; vom PO am 25.12.2026 entschieden). Der Empfänger steht in „hinzugefügt von“.
- * - **Gespeichert** werden nur Titel, Firma, Ort und der gekürzte Link, auch in den Rohdaten. Der Ort ist höchstens
- *   so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des Portals (LinkedinMail::MAX_ORT_ZEICHEN).
+ * - **Gespeichert** werden Titel, Firma, Orte und der gekürzte Link, auch in den Rohdaten, dazu Ausschnitt und Gehalt,
+ *   wenn die Mail sie nennt (StepStone), als Beschreibung der Anzeige und in den Rohdaten. Ein Link, der sich nicht
+ *   kürzen lässt (StepStone), steht nur verschlüsselt in `Anzeige.originalLink`, nicht in `url` und nicht in den
+ *   Rohdaten; verschlüsselt wird vor dem ersten Speichern, ohne LLM_KEY_SCHLUESSEL wird also nichts aus der Mail
+ *   gespeichert. Jeder Ort ist höchstens so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des
+ *   Portals.
  * - **Ort:** in Deutschland geocodiert (Ortssuche, auch eine reine PLZ); nennt die Mail nur „Deutschland“, bleibt er
  *   ohne Koordinaten und gilt als im Umkreis (OrtAusMail). Scheitert das Geocoding technisch, bleibt der Ort vorerst
  *   ohne Koordinaten; der tägliche Nachhol-Job versucht ihn erneut.
@@ -32,6 +38,8 @@ final readonly class AnzeigenAusMail
         private Ortssuche $ortssuche,
         private Zuordnung $zuordnung,
         private Sichten $sichten,
+        private ApiKeyVerschluesselung $verschluesselung,
+        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -40,33 +48,80 @@ final readonly class AnzeigenAusMail
      * @param list<AngabenAusMail> $stellen
      *
      * @return array{neu: int, aktualisiert: int}
+     *
+     * @throws \App\Service\Llm\ServerSchluesselFehlt mit einem Originallink, aber ohne gültigen LLM_KEY_SCHLUESSEL;
+     *                                                dann wird nichts gespeichert
      */
     public function uebernehmen(Jobsuchender $empfaenger, string $quelle, array $stellen): array
     {
         $empfaengerId = $empfaenger->getId() ?? throw new \LogicException('Der Empfänger ist gespeichert.');
+        $verschluesselt = [];
+        foreach ($stellen as $i => $angaben) {
+            if (null !== $angaben->originalLink) {
+                $verschluesselt[$i] = $this->verschluesselung->verschluesseln($angaben->originalLink);
+            }
+        }
+
         $zaehler = ['neu' => 0, 'aktualisiert' => 0];
-        foreach ($stellen as $angaben) {
+        foreach ($stellen as $i => $angaben) {
             $ergebnis = $this->zuordnung->zuordnen(new NormalisierteAnzeige(
                 quelle: $quelle,
                 externeId: $empfaengerId.':'.$angaben->externeId,
                 firma: $angaben->firma,
                 titel: $angaben->titel,
-                orte: [$this->ort($angaben->ort)],
+                orte: array_map($this->ort(...), $angaben->orte()),
                 url: $angaben->link,
-                rohdaten: [
-                    'titel' => $angaben->titel,
-                    'firma' => $angaben->firma,
-                    'ort' => $angaben->ort,
-                    'link' => $angaben->link,
-                ],
+                rohdaten: self::rohdaten($angaben),
+                beschreibung: self::beschreibung($angaben),
                 hinzugefuegtVon: $empfaenger,
             ));
+            if (isset($verschluesselt[$i])) {
+                $ergebnis->anzeige->originalLinkSetzen($verschluesselt[$i]);
+                $this->entityManager->flush();
+            }
             ++$zaehler[$ergebnis->istNeueAnzeige() ? 'neu' : 'aktualisiert'];
 
             $this->sichten->stelleSichtenFuer($empfaenger, $ergebnis->stelle());
         }
 
         return $zaehler;
+    }
+
+    /**
+     * Was die Mail nennt, ohne den Originallink.
+     *
+     * @return array<string, string|list<string>>
+     */
+    private static function rohdaten(AngabenAusMail $angaben): array
+    {
+        $rohdaten = ['titel' => $angaben->titel, 'firma' => $angaben->firma, 'ort' => $angaben->ort];
+        if (null !== $angaben->link) {
+            $rohdaten['link'] = $angaben->link;
+        }
+        if ([] !== $angaben->ausschnitt) {
+            $rohdaten['ausschnitt'] = $angaben->ausschnitt;
+        }
+        if (null !== $angaben->gehalt) {
+            $rohdaten['gehalt'] = $angaben->gehalt;
+        }
+
+        return $rohdaten;
+    }
+
+    /**
+     * Ausschnitt und Gehalt als Liste in Markdown; null, wenn die Mail keins von beiden nennt.
+     */
+    private static function beschreibung(AngabenAusMail $angaben): ?string
+    {
+        $zeilen = null === $angaben->gehalt ? $angaben->ausschnitt : [...$angaben->ausschnitt, $angaben->gehalt];
+        if ([] === $zeilen) {
+            return null;
+        }
+
+        return implode("\n", array_map(
+            static fn (string $zeile): string => '- '.preg_replace('/([\\\\`*_\[\]<>#|])/', '\\\\$1', $zeile),
+            $zeilen,
+        ));
     }
 
     private function ort(string $angabe): NormalisierterOrt

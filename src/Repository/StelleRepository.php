@@ -11,6 +11,7 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -48,17 +49,57 @@ class StelleRepository extends ServiceEntityRepository
             ->orderBy('s.zuletztGesehen', 'DESC')
             ->addOrderBy('s.id', 'DESC')
             ->setMaxResults(1);
-        if (null === $hinzugefuegtVon) {
-            $abfrage->andWhere('s.zuletztGesehen >= :seit');
-        } else {
-            $abfrage
-                ->andWhere('s.zuletztGesehen >= :seit OR EXISTS ('
-                    .'SELECT za.id FROM '.Anzeige::class.' za WHERE za.stelle = s AND za.hinzugefuegtVon = :hinzugefuegtVon AND za.zuletztGesehen >= :seit)')
-                ->setParameter('hinzugefuegtVon', $hinzugefuegtVon);
-        }
+        self::gesehenSeit($abfrage, $hinzugefuegtVon);
         $stelle = $abfrage->getQuery()->getOneOrNullResult();
 
         return $stelle instanceof Stelle ? $stelle : null;
+    }
+
+    /**
+     * Die Stellen derselben Firma, deren normalisierter Titel mit `$titelanfang` beginnt und die seit `$gesehenSeit`
+     * gesehen wurden, wie bei zuletztGeseheneMitFingerprint() (Konzept § 4.4 Punkt 2, abgeschnittene Titel aus Mails,
+     * #252). Höchstens `$hoechstens`; mehr braucht die Zuordnung nicht, um „genau eine“ zu erkennen.
+     *
+     * @param ?Jobsuchender $hinzugefuegtVon bei einer privaten Anzeige: wem sie gehört
+     *
+     * @return list<Stelle>
+     */
+    public function mitTitelanfang(string $firmaNormalisiert, string $titelanfang, \DateTimeImmutable $gesehenSeit, ?Jobsuchender $hinzugefuegtVon, int $hoechstens = 2): array
+    {
+        if ('' === $titelanfang) {
+            return [];
+        }
+        $abfrage = $this->createQueryBuilder('s')
+            ->where('s.firmaNormalisiert = :firma')
+            ->andWhere('LOCATE(:anfang, s.titelNormalisiert) = 1')
+            ->setParameter('firma', $firmaNormalisiert)
+            ->setParameter('anfang', $titelanfang)
+            ->setParameter('seit', $gesehenSeit, Types::DATETIME_IMMUTABLE)
+            ->orderBy('s.id')
+            ->setMaxResults($hoechstens);
+        self::gesehenSeit($abfrage, $hinzugefuegtVon);
+
+        /** @var list<Stelle> $stellen */
+        $stellen = $abfrage->getQuery()->getResult();
+
+        return $stellen;
+    }
+
+    /**
+     * Bedingung „seit `:seit` gesehen“ an der Stelle `s`; für eine private Anzeige zählen auch die eigenen privaten
+     * Anzeigen ihres Jobsuchenden an der Stelle, nie die anderer.
+     */
+    private static function gesehenSeit(QueryBuilder $abfrage, ?Jobsuchender $hinzugefuegtVon): void
+    {
+        if (null === $hinzugefuegtVon) {
+            $abfrage->andWhere('s.zuletztGesehen >= :seit');
+
+            return;
+        }
+        $abfrage
+            ->andWhere('s.zuletztGesehen >= :seit OR EXISTS ('
+                .'SELECT za.id FROM '.Anzeige::class.' za WHERE za.stelle = s AND za.hinzugefuegtVon = :hinzugefuegtVon AND za.zuletztGesehen >= :seit)')
+            ->setParameter('hinzugefuegtVon', $hinzugefuegtVon);
     }
 
     /**
