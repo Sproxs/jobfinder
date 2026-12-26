@@ -32,7 +32,8 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
 
     /**
      * Zahl der Calls des Jobsuchenden ab $seit (für sein Tageslimit); mit $herkunft nur die über diesen Key (ADR 0008),
-     * mit $nurZwecke nur diese Zwecke, ohne die in $ohneZwecke.
+     * mit $nurZwecke nur diese Zwecke, ohne die in $ohneZwecke. Wegen aufgebrauchtem Guthaben abgelehnte Calls zählen
+     * nicht (#285).
      *
      * @param list<LlmZweck>|null $nurZwecke  null = alle
      * @param list<LlmZweck>      $ohneZwecke
@@ -43,6 +44,7 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
             ->select('COUNT(v.id)')
             ->where('v.am >= :seit')
             ->andWhere('v.jobsuchender = :jobsuchender')
+            ->andWhere('v.wegenGuthabenAbgelehnt = false')
             ->setParameter('seit', $seit)
             ->setParameter('jobsuchender', $jobsuchender->getId());
         if (null !== $herkunft) {
@@ -56,6 +58,29 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
         }
 
         return (int) $abfrage->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Ob der letzte Call ab $seit über den Key von $keyInhaber wegen aufgebrauchtem Guthaben abgelehnt wurde (#285):
+     * seine eigenen Calls mit eigenem Key und die Calls anderer über die KI-Freigabe mit seinem Key. Ohne Call false.
+     */
+    public function letzterCallUeberKeyWegenGuthabenAbgelehnt(Jobsuchender $keyInhaber, \DateTimeImmutable $seit): bool
+    {
+        /** @var list<array{wegenGuthabenAbgelehnt: bool}> $zeilen */
+        $zeilen = $this->createQueryBuilder('v')
+            ->select('v.wegenGuthabenAbgelehnt AS wegenGuthabenAbgelehnt')
+            ->where('v.am >= :seit')
+            ->andWhere('((v.jobsuchender = :keyInhaber AND v.keyHerkunft = :eigener) OR v.keyAdmin = :keyInhaber)')
+            ->setParameter('seit', $seit)
+            ->setParameter('keyInhaber', $keyInhaber->getId())
+            ->setParameter('eigener', LlmKeyHerkunft::Eigener->value)
+            ->orderBy('v.am', 'DESC')
+            ->addOrderBy('v.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getArrayResult();
+
+        return [] !== $zeilen && true === $zeilen[0]['wegenGuthabenAbgelehnt'];
     }
 
     /**
@@ -110,12 +135,14 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
      * $jobsuchender die Summen aller Jobsuchenden (Statusseite), sonst nur die dieses Jobsuchenden (Übersicht zum
      * eigenen Konto, ADR 0007, E4).
      *
-     * @return array<string, array<string, array{calls: int, inputTokens: int, outputTokens: int}>> Wert von LlmZweck → Modell → Summen
+     * Wegen aufgebrauchtem Guthaben abgelehnte Calls zählen in `calls` mit und stehen zusätzlich in `abgelehnt` (#285).
+     *
+     * @return array<string, array<string, array{calls: int, inputTokens: int, outputTokens: int, abgelehnt: int}>> Wert von LlmZweck → Modell → Summen
      */
     public function summenJeZweckUndModellSeit(\DateTimeImmutable $seit, ?Jobsuchender $jobsuchender = null): array
     {
         $abfrage = $this->createQueryBuilder('v')
-            ->select('v.zweck AS zweck', 'v.modell AS modell', 'COUNT(v.id) AS calls', 'SUM(v.inputTokens) AS inputTokens', 'SUM(v.outputTokens) AS outputTokens')
+            ->select('v.zweck AS zweck', 'v.modell AS modell', 'COUNT(v.id) AS calls', 'SUM(v.inputTokens) AS inputTokens', 'SUM(v.outputTokens) AS outputTokens', 'SUM(CASE WHEN v.wegenGuthabenAbgelehnt = true THEN 1 ELSE 0 END) AS abgelehnt')
             ->where('v.am >= :seit')
             ->setParameter('seit', $seit)
             ->groupBy('v.zweck', 'v.modell');
@@ -123,7 +150,7 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
             $abfrage->andWhere('v.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender->getId());
         }
 
-        /** @var list<array{zweck: LlmZweck, modell: string, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null}> $zeilen */
+        /** @var list<array{zweck: LlmZweck, modell: string, calls: int|string, inputTokens: int|string|null, outputTokens: int|string|null, abgelehnt: int|string|null}> $zeilen */
         $zeilen = $abfrage->getQuery()->getArrayResult();
 
         $summen = [];
@@ -132,6 +159,7 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
                 'calls' => (int) $zeile['calls'],
                 'inputTokens' => (int) $zeile['inputTokens'],
                 'outputTokens' => (int) $zeile['outputTokens'],
+                'abgelehnt' => (int) $zeile['abgelehnt'],
             ];
         }
 

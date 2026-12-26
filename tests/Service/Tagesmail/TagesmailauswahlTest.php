@@ -224,7 +224,7 @@ final class TagesmailauswahlTest extends KernelTestCase
             self::fail('GuthabenAufgebraucht erwartet');
         } catch (GuthabenAufgebraucht) {
         }
-        self::assertTrue($llm->eigenesGuthabenAufgebraucht($anna), 'Anthropic hat heute aufgebrauchtes Guthaben gemeldet');
+        self::assertTrue($llm->guthabenAufgebraucht($anna), 'Anthropic hat aufgebrauchtes Guthaben gemeldet');
         $this->treffer($anna, 'Vor dem Key', '2026-12-24 11:00:00');
         $this->treffer($anna, 'Nach dem Key', '2026-12-24 14:00:00');
 

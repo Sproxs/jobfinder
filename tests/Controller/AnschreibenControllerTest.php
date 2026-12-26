@@ -729,10 +729,10 @@ final class AnschreibenControllerTest extends WebTestCase
     }
 
     /**
-     * Meldet Anthropic, dass das Guthaben aufgebraucht ist, sperrt das wie beim Entwerfen (#215) auch das Überarbeiten
-     * bis zum nächsten Tag: Feld und Knopf sind aus, der Hinweis erscheint, und ein POST am Knopf vorbei schickt nichts.
+     * Aufgebrauchtes Guthaben sperrt weder „Überarbeiten“ noch „Anschreiben entwerfen“ (#285): Der Text bleibt, die
+     * Meldung nennt die Claude Console, und der nächste Versuch fragt sofort wieder bei Anthropic an.
      */
-    public function testUeberarbeitenIstBeiAufgebrauchtemGuthabenGesperrt(): void
+    public function testBeiAufgebrauchtemGuthabenBleibenUeberarbeitenUndEntwerfenMoeglich(): void
     {
         $this->llmEinsetzen();
         $anna = $this->anmelden('anna@example.org');
@@ -744,16 +744,55 @@ final class AnschreibenControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben .anschreiben-fehler')->text());
+        $meldung = $crawler->filter('#anschreiben .anschreiben-fehler')->text();
+        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $meldung);
+        self::assertStringContainsString('Claude Console', $meldung);
+        self::assertStringContainsString('gleich noch einmal', $meldung);
+        self::assertStringNotContainsString('Morgen', $meldung);
         self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der Text bleibt');
-        self::assertNotNull($crawler->filter('#anschreiben textarea#anschreiben_anweisung')->attr('disabled'));
-        self::assertNotNull($crawler->filter('#anschreiben button.anschreiben-ueberarbeiten')->attr('disabled'));
-        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben-gesperrt')->text());
+        self::assertNull($crawler->filter('#anschreiben textarea#anschreiben_anweisung')->attr('disabled'));
+        self::assertNull($crawler->filter('#anschreiben button.anschreiben-ueberarbeiten')->attr('disabled'));
+        self::assertCount(0, $crawler->filter('#anschreiben-gesperrt'));
+        self::assertCount(1, $crawler->filter('#anschreiben a.anschreiben-neu-entwerfen'), '„Neu entwerfen“ ist da');
+
+        // Lehnt Anthropic erneut ab, bleibt der Text, und die Meldung erscheint wieder
+        $this->ueberarbeitenLassen($treffer, 'förmlicher');
+        self::assertCount(3, $this->anbieter->anfragen, 'trotz Pause ein Call');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben .anschreiben-fehler')->text());
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false));
+
+        // Nach dem Aufladen klappt es sofort
+        $this->anbieter->fehler = null;
+        $this->anbieter->daten = ['anschreiben' => 'Kürzer.'];
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+        self::assertCount(4, $this->anbieter->anfragen);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Kürzer.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        self::assertCount(0, $crawler->filter('#anschreiben .anschreiben-fehler'));
+    }
+
+    /**
+     * Auch ohne Text: „Anschreiben entwerfen“ ist bei aufgebrauchtem Guthaben nicht gesperrt und fragt trotz Pause an (#285).
+     */
+    public function testEntwerfenIstBeiAufgebrauchtemGuthabenNichtGesperrt(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+        $this->entwurfSchreiben($treffer);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT, $crawler->filter('#anschreiben .anschreiben-fehler')->text());
+        self::assertCount(0, $crawler->filter('#anschreiben-gesperrt'));
+        self::assertCount(1, $crawler->filter('#anschreiben form.anschreiben-entwerfen button:not([disabled])'));
 
         $this->anbieter->fehler = null;
-        $this->ueberarbeitenAmKnopfVorbei($treffer, $crawler);
-        self::assertSelectorTextContains('.hinweis.fehler', Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT);
-        self::assertCount(2, $this->anbieter->anfragen, 'kein weiterer Call');
+        $this->entwurfSchreiben($treffer);
+        self::assertCount(2, $this->anbieter->anfragen);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false));
     }
 
     /**

@@ -404,7 +404,7 @@ class SichtungRepository extends ServiceEntityRepository
      * einen Treffer nach dem anderen durch, auch wenn einer davon ohne Bewertung bleibt.
      *
      * Nur Treffer von Jobsuchenden außerhalb der Löschfrist, für die ein Key bereitsteht (LlmWegwahl), und nur
-     * solange dessen Tageslimit heute noch Calls zulässt:
+     * solange dessen Tageslimit heute noch Calls zulässt (wegen aufgebrauchtem Guthaben abgelehnte Calls zählen nicht, #285):
      * - mit hinterlegtem, nicht als ungültig markiertem eigenem API-Key: Treffer nach dem Hinterlegen dieses Keys,
      *   Calls aller Keys gegen sein eigenes Tageslimit (sonst $standardTageslimit);
      * - mit zugestimmter, nicht beendeter KI-Freigabe, deren Admin außerhalb der Löschfrist einen hinterlegten,
@@ -433,10 +433,10 @@ class SichtungRepository extends ServiceEntityRepository
             ->andWhere(
                 '(j.apiKeyVerschluesselt IS NOT NULL AND j.apiKeyUngueltigSeit IS NULL'
                 .' AND si.trefferSeit > j.apiKeyHinterlegtAm'
-                .' AND (SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn) < COALESCE(j.tageslimit, :standardTageslimit))'
+                .' AND (SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn AND v.wegenGuthabenAbgelehnt = false) < COALESCE(j.tageslimit, :standardTageslimit))'
                 .' OR (a.apiKeyVerschluesselt IS NOT NULL AND a.apiKeyUngueltigSeit IS NULL AND a.loeschungBeantragtAm IS NULL'
                 .' AND si.trefferSeit > f.zugestimmtAm'
-                .' AND (SELECT COUNT(va.id) FROM '.LlmVerbrauch::class.' va WHERE va.jobsuchender = j AND va.am >= :tagesbeginn AND va.keyHerkunft = :ueberAdmin)'
+                .' AND (SELECT COUNT(va.id) FROM '.LlmVerbrauch::class.' va WHERE va.jobsuchender = j AND va.am >= :tagesbeginn AND va.keyHerkunft = :ueberAdmin AND va.wegenGuthabenAbgelehnt = false)'
                 .' < (CASE WHEN f.tageslimitJobsuchender IS NOT NULL AND f.tageslimitJobsuchender < f.tageslimit THEN f.tageslimitJobsuchender ELSE f.tageslimit END))',
             )
             ->setParameter('tagesbeginn', $tagesbeginn, 'datetime_immutable')

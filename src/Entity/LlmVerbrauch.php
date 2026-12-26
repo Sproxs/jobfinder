@@ -11,7 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
  * Protokoll eines LLM-Calls (Konzept § 4.6, § 5): wer, wofür, mit welchem Modell und wie viele Tokens.
  * Entsteht für jeden Call, auch wenn die Antwort danach unbrauchbar ist; kam keine Antwort (Netz- oder
  * HTTP-Fehler), mit 0 Tokens. Zählt für das Tageslimit und erscheint in den Einstellungen des Jobsuchenden
- * und in den Summen der Statusseite.
+ * und in den Summen der Statusseite. Ein Call, den Anthropic wegen aufgebrauchtem Guthaben abgelehnt hat, ist als
+ * solcher gekennzeichnet und zählt für kein Tageslimit (#285).
  */
 #[ORM\Entity(repositoryClass: LlmVerbrauchRepository::class)]
 #[ORM\Index(name: 'idx_llm_verbrauch_am', columns: ['am'])]
@@ -42,6 +43,10 @@ class LlmVerbrauch
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Jobsuchender $keyAdmin;
 
+    /** Anthropic hat den Call wegen aufgebrauchtem Guthaben abgelehnt (#285); zählt dann für kein Tageslimit */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $wegenGuthabenAbgelehnt;
+
     public function __construct(
         Jobsuchender $jobsuchender,
         #[ORM\Column(length: 20, enumType: LlmZweck::class)]
@@ -56,7 +61,9 @@ class LlmVerbrauch
         \DateTimeImmutable $am,
         /* Der Admin, über dessen Key der Call lief (KI-Freigabe); null = eigener Key */
         ?Jobsuchender $keyAdmin = null,
+        bool $wegenGuthabenAbgelehnt = false,
     ) {
+        $this->wegenGuthabenAbgelehnt = $wegenGuthabenAbgelehnt;
         $this->jobsuchender = $jobsuchender;
         $this->keyHerkunft = null === $keyAdmin ? LlmKeyHerkunft::Eigener : LlmKeyHerkunft::Admin;
         $this->keyAdmin = $keyAdmin;
@@ -108,5 +115,10 @@ class LlmVerbrauch
     public function getKeyAdmin(): ?Jobsuchender
     {
         return $this->keyAdmin;
+    }
+
+    public function istWegenGuthabenAbgelehnt(): bool
+    {
+        return $this->wegenGuthabenAbgelehnt;
     }
 }

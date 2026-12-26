@@ -154,6 +154,42 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
         self::assertSelectorTextNotContains('#konto', 'claude-opus-5-5');
     }
 
+    /**
+     * Wegen Guthaben abgelehnte Calls stehen in den Summen je Zweck, gekennzeichnet, zählen aber nicht in „heute X von Y“
+     * (#285).
+     */
+    public function testWegenGuthabenAbgelehnteCallsSindGekennzeichnetUndZaehlenNichtFuersLimit(): void
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
+        $this->apiKeyHinterlegen($jobsuchender);
+        $jobsuchender->setTageslimit(2);
+        $jobsuchender->setTageslimitAnschreiben(1);
+        $this->llmCallAnlegen('2026-11-25 08:00:00', LlmZweck::Bewerten, 1000, 100, $jobsuchender);
+        $this->llmCallAnlegen('2026-11-25 08:30:00', LlmZweck::Bewerten, 0, 0, $jobsuchender, abgelehnt: true);
+        $this->llmCallAnlegen('2026-11-25 08:40:00', LlmZweck::Anschreiben, 0, 0, $jobsuchender, 'claude-sonnet-5-5', abgelehnt: true);
+        $this->llmCallAnlegen('2026-11-20 08:30:00', LlmZweck::Bewerten, 0, 0, $jobsuchender, abgelehnt: true);
+        $this->client->loginUser($jobsuchender);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+
+        self::assertSelectorTextContains('#konto-llm .limit', 'Heute 1 von 2 Calls');
+        self::assertSelectorTextContains('#konto-llm .limit-anschreiben', 'Anschreiben: heute 0 von 1 Calls');
+        self::assertSelectorNotExists('#konto-llm .fehler');
+        $zeilen = $crawler->filter('#konto-llm tbody tr');
+        self::assertSame(
+            ['Bewerten', 'claude-haiku-5-5', '2 (davon 1 wegen Guthaben abgelehnt)', '1.000 / 100', '3 (davon 2 wegen Guthaben abgelehnt)', '1.000 / 100'],
+            $zeilen->eq(0)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['Anschreiben', 'claude-sonnet-5-5', '1 (davon 1 wegen Guthaben abgelehnt)', '0 / 0', '1 (davon 1 wegen Guthaben abgelehnt)', '0 / 0'],
+            $zeilen->eq(1)->filter('td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+        self::assertSame(
+            ['3 (davon 2 wegen Guthaben abgelehnt)', '1.000 / 100', '4 (davon 3 wegen Guthaben abgelehnt)', '1.000 / 100'],
+            $crawler->filter('#konto-llm tfoot td')->each(static fn ($zelle): string => trim($zelle->text())),
+        );
+    }
+
     public function testWarntWennDasEigeneTageslimitErreichtIst(): void
     {
         $jobsuchender = $this->jobsuchendenAnlegen('nutzer@example.org');
@@ -346,10 +382,10 @@ final class EinstellungenKontouebersichtTest extends WebTestCase
         self::assertStringContainsString('03.11.2026 04:30', $zeilen->eq(19)->text());
     }
 
-    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, string $modell = 'claude-haiku-5-5'): void
+    private function llmCallAnlegen(string $berlinerZeit, LlmZweck $zweck, int $input, int $output, Jobsuchender $jobsuchender, string $modell = 'claude-haiku-5-5', bool $abgelehnt = false): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, $modell, $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin'))));
+        $em->persist(new LlmVerbrauch($jobsuchender, $zweck, $modell, $input, $output, new \DateTimeImmutable($berlinerZeit, new \DateTimeZone('Europe/Berlin')), wegenGuthabenAbgelehnt: $abgelehnt));
         $em->flush();
     }
 

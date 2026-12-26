@@ -137,11 +137,18 @@ final class VorausfuellenTest extends KernelTestCase
     {
         $jobsuchender = $this->mitKey('a@example.org');
         $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'credit balance is too low');
+        $vorausfuellen = $this->vorausfuellen();
 
-        $ergebnis = $this->vorausfuellen()->vorausfuellen($jobsuchender, self::TEXT);
+        $ergebnis = $vorausfuellen->vorausfuellen($jobsuchender, self::TEXT);
 
         $this->assertLeerMitText($ergebnis);
-        self::assertStringContainsString('Guthaben', (string) $ergebnis->hinweis);
+        self::assertSame(Vorausfuellen::GUTHABEN_AUFGEBRAUCHT, $ergebnis->hinweis);
+        self::assertStringContainsString('Claude Console', (string) $ergebnis->hinweis);
+
+        // Der nächste Versuch fragt trotz Pause wieder an (#285)
+        $this->anbieter->fehler = null;
+        self::assertTrue($vorausfuellen->vorausfuellen($jobsuchender, self::TEXT)->vorausgefuellt);
+        self::assertCount(2, $this->anbieter->anfragen);
     }
 
     public function testUngueltigeAntwortErgibtLeereAngabenMitText(): void

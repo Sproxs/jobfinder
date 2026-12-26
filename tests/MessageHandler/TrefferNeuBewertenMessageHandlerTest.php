@@ -149,7 +149,10 @@ final class TrefferNeuBewertenMessageHandlerTest extends KernelTestCase
         self::assertSame(0, $this->anzahlIn('failed'));
     }
 
-    public function testAufgebrauchtesGuthabenWartetWieDasTageslimitBisZumNaechstenTag(): void
+    /**
+     * Bei leerem Guthaben wartet „neu bewerten“ bis zum Ende der Pause (eine Stunde), nicht bis zum nächsten Tag (#285).
+     */
+    public function testAufgebrauchtesGuthabenWartetBisZumEndeDerPause(): void
     {
         $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 – Your credit balance is too low');
         $this->llmEinsetzen();
@@ -163,8 +166,8 @@ final class TrefferNeuBewertenMessageHandlerTest extends KernelTestCase
         self::assertSame(0, $this->anzahlIn('async'), 'heute nicht mehr verfügbar');
         self::assertSame(0, $this->anzahlIn('failed'));
         $wartend = $this->wartendeNachrichten();
-        self::assertCount(1, $wartend, 'wartet auf den nächsten Tag');
-        self::assertEqualsWithDelta(10 * 3600, $wartend[0], 60);
+        self::assertCount(1, $wartend, 'wartet auf das Ende der Pause');
+        self::assertEqualsWithDelta(3600, $wartend[0], 60);
     }
 
     public function testDerKeyDesJobsuchendenGehtMit(): void
