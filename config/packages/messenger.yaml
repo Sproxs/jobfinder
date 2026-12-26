@@ -40,6 +40,8 @@ framework:
             App\Message\OrteNachholen: async
             # Alert-Postfach alle 30 Minuten lesen, abgelaufene nicht erkannte Mails löschen (#250)
             App\Message\AlertPostfachLesen: async
+            # Tägliche Prüfung der Laufzeit von Anzeigen aus Mails (#254)
+            App\Message\AnzeigenAusMailLaufzeitPruefen: async
             # Sichten nach dem Zuordnen
             App\Message\StellenSichten: async
             # Sichten beider Stellen nach dem Trennen durch einen Admin (#233)
