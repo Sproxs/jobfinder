@@ -1,28 +1,52 @@
 {# Hinweise zur KI-Freigabe (ADR 0008) für Trefferliste und Einstellungen.
-   Parameter: wartet (bool, Freigabe wartet auf Zustimmung), beendet (KiFreigabe|null, vom Admin beendet),
-   tageslimit (int|null, Tageslimit der wartenden Freigabe), ziel ('trefferliste' oder 'einstellungen') #}
-{% if wartet %}
+   Parameter: wartend (list<KiFunktion>, freigegebene Funktionen ohne Zustimmung, #287), erstmals (bool, noch keiner
+   Funktion zugestimmt), beendet (KiFreigabe|null, vom Admin beendet), tageslimit (int|null, Tageslimit der Freigabe),
+   ziel ('trefferliste' oder 'einstellungen') #}
+{% if wartend is not empty %}
     <div class="karte hinweis ki-freigabe-zustimmung" id="ki-freigabe-zustimmung">
         <h2>KI über den Betreiber</h2>
         <p>
-            Der Betreiber hat dir die KI-Bewertung über sein Anthropic-Konto freigegeben{% if tageslimit is not null %}, mit bis zu {{ tageslimit }} LLM-Calls pro Tag{% endif %}.
-            Solange du keinen eigenen API-Key hinterlegt hast, bewertet der Jobfinder dann deine neuen Treffer und füllt beim Hinzufügen einer Stelle das Formular vor.
+            {% if erstmals %}
+                Der Betreiber hat dir die KI über sein Anthropic-Konto freigegeben{% if tageslimit is not null %}, mit bis zu {{ tageslimit }} LLM-Calls pro Tag{% endif %}.
+                Solange du keinen eigenen API-Key hinterlegt hast, gilt sie für:
+            {% else %}
+                Der Betreiber hat deine KI-Freigabe erweitert. Deine bisherigen Funktionen laufen weiter; neu dazu {{ wartend|length == 1 ? 'kommt' : 'kommen' }}:
+            {% endif %}
         </p>
-        <p class="datenweitergabe">
-            <strong>Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic.</strong>
-            Erst wenn du zustimmst, wirkt die Freigabe; beenden kannst du sie jederzeit in den Einstellungen.
-        </p>
+        <ul class="ki-funktionen-wartend">
+            {% for funktion in wartend %}
+                <li class="ki-funktion-wartend" data-funktion="{{ funktion.value }}">
+                    <strong>{{ funktion.bezeichnung() }}:</strong> {{ funktion.beschreibung() }}
+                    <span class="datenweitergabe">Dafür geht über das Anthropic-Konto des Betreibers an Anthropic: <strong>{{ funktion.daten() }}</strong>.</span>
+                    {% if wartend|length > 1 %}
+                        <form method="post" action="{{ path('ki_freigabe_funktion_beenden') }}" class="zeile-aktion">
+                            <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-funktion-beenden') }}">
+                            <input type="hidden" name="ziel" value="{{ ziel }}">
+                            <input type="hidden" name="funktion" value="{{ funktion.value }}">
+                            <button type="submit" class="zweitrangig">{{ funktion.bezeichnung() }} ablehnen</button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+        <p>Erst wenn du zustimmst, {{ wartend|length == 1 ? 'läuft sie' : 'laufen sie' }}; beenden kannst du jede Funktion jederzeit in den Einstellungen.</p>
         <div class="aktionen">
             <form method="post" action="{{ path('ki_freigabe_zustimmen') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-zustimmen') }}">
                 <input type="hidden" name="ziel" value="{{ ziel }}">
-                <button type="submit">KI über den Betreiber nutzen</button>
+                {% for funktion in wartend %}
+                    <input type="hidden" name="funktionen[]" value="{{ funktion.value }}">
+                {% endfor %}
+                <button type="submit">Zustimmen</button>
             </form>
-            <form method="post" action="{{ path('ki_freigabe_beenden') }}">
-                <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-beenden') }}">
-                <input type="hidden" name="ziel" value="{{ ziel }}">
-                <button type="submit" class="zweitrangig">Ablehnen</button>
-            </form>
+            {% if wartend|length == 1 %}
+                <form method="post" action="{{ path('ki_freigabe_funktion_beenden') }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-funktion-beenden') }}">
+                    <input type="hidden" name="ziel" value="{{ ziel }}">
+                    <input type="hidden" name="funktion" value="{{ (wartend|first).value }}">
+                    <button type="submit" class="zweitrangig">Ablehnen</button>
+                </form>
+            {% endif %}
         </div>
     </div>
 {% endif %}

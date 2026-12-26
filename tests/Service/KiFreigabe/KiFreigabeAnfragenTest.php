@@ -7,6 +7,7 @@ namespace App\Tests\Service\KiFreigabe;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeAnfrage;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Repository\KiFreigabeAnfrageRepository;
 use App\Repository\KiFreigabeRepository;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
@@ -96,7 +97,7 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
 
     public function testMitFreigabeGibtEsKeineAnfrageAuchVorDerZustimmung(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 20);
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, KiFunktion::cases(), 20);
 
         self::assertNull($this->anfragen()->stand($this->anna));
         self::assertFalse($this->anfragen()->anfragen($this->anna));
@@ -104,8 +105,8 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
 
     public function testNachDemAusschaltenDurchDenAdminLaesstSichWiederAnfragen(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 20);
-        $this->kiFreigaben()->schalten($this->admin, $this->anna, false, 20);
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, KiFunktion::cases(), 20);
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, [], 20);
 
         self::assertTrue($this->anfragen()->anfragen($this->anna));
     }
@@ -114,7 +115,7 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
     {
         $this->anfragen()->anfragen($this->anna);
 
-        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 25);
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, KiFunktion::cases(), 25);
 
         self::assertSame(KiFreigabeSchaltung::ERTEILT, $schaltung->art);
         self::assertTrue($schaltung->angefragt);
@@ -122,14 +123,15 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
         $this->entityManager()->clear();
         $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
         self::assertNotNull($freigabe);
-        self::assertEquals(new \DateTimeImmutable(self::JETZT), $freigabe->getZugestimmtAm());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $freigabe->zugestimmtAmFuer(KiFunktion::Bewerten));
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $freigabe->zugestimmtAmFuer(KiFunktion::Vorausfuellen));
         self::assertSame(KiFreigabeStand::Aktiv, $this->kiFreigaben()->stand($freigabe));
         self::assertNull($this->anfrageOderNull($this->anna), 'die Anfrage ist erledigt');
 
         $mails = self::getMailerMessages();
         self::assertCount(1, $mails);
         self::assertInstanceOf(Email::class, $mails[0]);
-        self::assertSame('Jobfinder: KI-Bewertung über den Betreiber freigegeben', $mails[0]->getSubject());
+        self::assertSame('Jobfinder: KI über den Betreiber freigegeben', $mails[0]->getSubject());
         $text = (string) $mails[0]->getTextBody();
         self::assertStringContainsString('bis zu 25 LLM-Calls pro Tag', $text);
         self::assertStringContainsString('auf deine Anfrage', $text);
@@ -140,12 +142,42 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
 
     public function testOhneAnfrageBleibtEsBeimZustimmungsschritt(): void
     {
-        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 25);
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, KiFunktion::cases(), 25);
 
         self::assertFalse($schaltung->angefragt);
         $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
         self::assertNotNull($freigabe);
-        self::assertNull($freigabe->getZugestimmtAm());
+        self::assertSame(KiFunktion::cases(), $freigabe->wartendeFunktionen());
+    }
+
+    /**
+     * Schaltet der Admin nach einer Anfrage nur einen Teil frei, ist dieser sofort aktiv und die Anfrage erledigt; eine
+     * später dazugeschaltete Funktion braucht eine eigene Zustimmung (#287).
+     */
+    public function testNachEinerAnfrageIstDerFreigegebeneTeilSofortAktivUndEineSpaetereFunktionWartet(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, [KiFunktion::Vorausfuellen], 25);
+
+        self::assertTrue($schaltung->angefragt);
+        self::assertNull($this->anfrageOderNull($this->anna), 'die Anfrage ist erledigt');
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
+        self::assertNotNull($freigabe);
+        self::assertTrue($freigabe->istZugestimmtFuer(KiFunktion::Vorausfuellen));
+        $mail = self::getMailerMessages()[0];
+        self::assertInstanceOf(Email::class, $mail);
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString('nur der Text der Anzeige', $text);
+        self::assertStringNotContainsString('Lebenslauf', $text, 'die Mail nennt nur die Daten der erteilten Funktionen');
+
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, KiFunktion::cases(), 25);
+
+        $this->entityManager()->clear();
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
+        self::assertNotNull($freigabe);
+        self::assertSame([KiFunktion::Bewerten], $freigabe->wartendeFunktionen());
+        self::assertTrue($freigabe->istZugestimmtFuer(KiFunktion::Vorausfuellen));
     }
 
     public function testAblehnenOhneMailUndErneutFruehestens30TageDanach(): void
@@ -181,7 +213,7 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
         $this->anfragen()->anfragen($this->anna);
         $this->anfragen()->ablehnen($this->anna);
 
-        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, true, 25);
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->anna, KiFunktion::cases(), 25);
 
         self::assertFalse($schaltung->angefragt, 'eine abgelehnte Anfrage ist keine Zustimmung');
         self::assertNull($this->anfrageOderNull($this->anna));

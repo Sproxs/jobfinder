@@ -6,6 +6,7 @@ namespace App\Tests\Service\Llm;
 
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
@@ -377,14 +378,133 @@ final class LlmKiFreigabeTest extends KernelTestCase
         }
     }
 
+    /**
+     * Je Funktion (#287): Ein Call läuft nur dann über den Key des Admins, wenn genau diese Funktion freigegeben und
+     * zugestimmt ist.
+     */
+    public function testEinCallLaeuftNurUeberDieFreigabeWennGenauDieseFunktionFreigegebenUndZugestimmtIst(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: [KiFunktion::Vorausfuellen]);
+        $llm = $this->llm();
+
+        $this->llm()->anfragen($this->anfrage(zweck: LlmZweck::Vorausfuellen));
+        self::assertSame([self::KEY_ADMIN], $this->anbieter->apiKeys);
+
+        $e = $this->keinCallErwartet($llm, 'Bewerten ist in deiner KI-Freigabe nicht freigegeben', bisher: 1);
+        self::assertStringNotContainsString('Kein API-Key hinterlegt', $e->getMessage());
+        $weg = $llm->zustand($this->neu($this->jobsuchender), KiFunktion::Bewerten);
+        self::assertSame(KiFreigabeStand::Aus, $weg->freigabeStand);
+        self::assertSame('Bewertung aus: nicht freigegeben', $weg->bewertungAus());
+        self::assertSame(KiFreigabeStand::Aktiv, $llm->zustand($this->neu($this->jobsuchender), KiFunktion::Vorausfuellen)->freigabeStand);
+    }
+
+    public function testEineFreigegebeneFunktionOhneZustimmungLaeuftNichtUeberDenAdmin(): void
+    {
+        $freigabe = $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, zugestimmtAm: null);
+        $freigabe->zustimmen([KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        $this->em->flush();
+        $llm = $this->llm();
+
+        self::assertSame(KiFreigabeStand::WartetAufZustimmung, $llm->zustand($this->neu($this->jobsuchender), KiFunktion::Bewerten)->freigabeStand);
+        $this->keinCallErwartet($llm, 'Kein API-Key hinterlegt');
+
+        $llm->anfragen($this->anfrage(zweck: LlmZweck::Vorausfuellen));
+        self::assertSame([self::KEY_ADMIN], $this->anbieter->apiKeys);
+    }
+
+    /**
+     * Beim Vorausfüllen entsprechend (#287): Hinweis „nicht freigegeben“ statt „kein API-Key hinterlegt“.
+     */
+    public function testIstVorausfuellenNichtFreigegebenNenntDerHinweisDas(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: [KiFunktion::Bewerten]);
+        $llm = $this->llm();
+
+        $hinweis = $llm->zustand($this->neu($this->jobsuchender), KiFunktion::Vorausfuellen)->hinweis();
+
+        self::assertStringContainsString('Vorausfüllen ist in deiner KI-Freigabe nicht freigegeben', $hinweis);
+        self::assertStringContainsString('von Hand', $hinweis);
+        try {
+            $llm->anfragen($this->anfrage(zweck: LlmZweck::Vorausfuellen));
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler $e) {
+            self::assertSame(LlmFehlergrund::NichtEingerichtet, $e->grund);
+        }
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testEinGueltigerEigenerKeyGehtFuerJedeFunktionVorAuchFuerEineNichtFreigegebene(): void
+    {
+        $this->apiKeyHinterlegen($this->jobsuchender, self::KEY_JOBSUCHENDER);
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: [KiFunktion::Vorausfuellen]);
+        $llm = $this->llm();
+
+        $llm->anfragen($this->anfrage());
+        $llm->anfragen($this->anfrage(zweck: LlmZweck::Vorausfuellen));
+
+        self::assertSame([self::KEY_JOBSUCHENDER, self::KEY_JOBSUCHENDER], $this->anbieter->apiKeys);
+        self::assertNull($llm->zustand($this->neu($this->jobsuchender), KiFunktion::Bewerten)->bewertungAus());
+    }
+
+    #[DataProvider('adminKeysOhneGueltigkeit')]
+    public function testRuhtDieFreigabeRuhtSieFuerAlleFunktionenZugleich(string $fall): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        match ($fall) {
+            'ohne' => $this->apiKeyEntfernen($this->admin),
+            'ungueltig' => $this->apiKeyAlsUngueltigMarkieren($this->admin, new \DateTimeImmutable('2026-12-09 10:00:00')),
+            'nicht_entschluesselbar' => $this->apiKeyNichtEntschluesselbar($this->admin),
+            default => $this->loeschfristBeginnen($this->admin),
+        };
+        $llm = $this->llm();
+
+        foreach (KiFunktion::cases() as $funktion) {
+            self::assertSame(KiFreigabeStand::Ruht, $llm->zustand($this->neu($this->jobsuchender), $funktion)->freigabeStand, $funktion->value);
+        }
+        $this->keinCallErwartet($llm, 'ruht');
+    }
+
+    public function testDieTestanfrageLaeuftUeberDieFreigabeSobaldEineFunktionAktivIst(): void
+    {
+        $freigabe = $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, zugestimmtAm: null);
+        $llm = $this->llm();
+        self::assertFalse($llm->zustand($this->neu($this->jobsuchender), null)->istBereit(), 'ohne Zustimmung');
+
+        $freigabe->zustimmen([KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        $this->em->flush();
+        $llm->anfragen($this->anfrage(zweck: LlmZweck::Probe));
+
+        self::assertSame([self::KEY_ADMIN], $this->anbieter->apiKeys);
+        self::assertSame(LlmKeyHerkunft::Admin, $this->verbrauch()[0]->getKeyHerkunft());
+    }
+
+    public function testBewertenUndVorausfuellenTeilenSichDasEineTageslimitDerFreigabe(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, tageslimit: 2);
+        $llm = $this->llm();
+
+        $llm->anfragen($this->anfrage());
+        self::assertSame(1, $llm->restHeute($this->neu($this->jobsuchender), KiFunktion::Vorausfuellen));
+        $llm->anfragen($this->anfrage(zweck: LlmZweck::Vorausfuellen));
+
+        try {
+            $llm->anfragen($this->anfrage());
+            self::fail('TageslimitErreicht erwartet');
+        } catch (TageslimitErreicht $e) {
+            self::assertSame(2, $e->tageslimit);
+        }
+        self::assertSame(0, $llm->restHeute($this->neu($this->jobsuchender), KiFunktion::Vorausfuellen));
+        self::assertCount(2, $this->anbieter->anfragen);
+    }
+
     private function llm(int $standardTageslimit = 300): Llm
     {
         return $this->llmBauen($this->anbieter, $standardTageslimit);
     }
 
-    private function anfrage(?Jobsuchender $jobsuchender = null): LlmAnfrage
+    private function anfrage(?Jobsuchender $jobsuchender = null, LlmZweck $zweck = LlmZweck::Bewerten): LlmAnfrage
     {
-        return new LlmAnfrage('Du bewertest Stellen.', 'Stelle: …', ['type' => 'object'], LlmZweck::Bewerten, $jobsuchender ?? $this->jobsuchender);
+        return new LlmAnfrage('Du bewertest Stellen.', 'Stelle: …', ['type' => 'object'], $zweck, $jobsuchender ?? $this->jobsuchender);
     }
 
     private function keinCallErwartet(Llm $llm, string $hinweis, ?Jobsuchender $jobsuchender = null, int $bisher = 0): LlmFehler

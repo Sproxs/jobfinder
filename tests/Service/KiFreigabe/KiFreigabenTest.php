@@ -7,6 +7,7 @@ namespace App\Tests\Service\KiFreigabe;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
@@ -55,7 +56,7 @@ final class KiFreigabenTest extends KernelTestCase
 
     public function testEinschaltenSpeichertAdminUndTageslimitUndSchicktDieMailMitLinkZurZustimmung(): void
     {
-        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
 
         self::assertSame(KiFreigabeSchaltung::ERTEILT, $schaltung->art);
         self::assertTrue($schaltung->mailVerschickt);
@@ -75,10 +76,10 @@ final class KiFreigabenTest extends KernelTestCase
 
     public function testErstNachDerZustimmungIstDieFreigabeAktiv(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
         self::assertFalse($this->llm()->istEingerichtet($this->jobsuchender));
 
-        self::assertTrue($this->kiFreigaben()->zustimmen($this->jobsuchender));
+        self::assertSame(KiFunktion::cases(), $this->kiFreigaben()->zustimmen($this->jobsuchender, KiFunktion::cases()));
 
         self::assertSame(KiFreigabeStand::Aktiv, $this->kiFreigaben()->stand($this->freigabe()));
         $weg = $this->llm()->zustand($this->jobsuchender);
@@ -88,9 +89,9 @@ final class KiFreigabenTest extends KernelTestCase
 
     public function testDerAdminAendertDasTageslimitOhneMail(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
 
-        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 20);
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 20);
 
         self::assertSame(KiFreigabeSchaltung::GEAENDERT, $schaltung->art);
         self::assertSame(20, $this->freigabe()->getTageslimit());
@@ -99,10 +100,10 @@ final class KiFreigabenTest extends KernelTestCase
 
     public function testAusschaltenWirktSofortUndSchicktEineKurzeMail(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
-        $this->kiFreigaben()->zustimmen($this->jobsuchender);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender, KiFunktion::cases());
 
-        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [], 50);
 
         self::assertSame(KiFreigabeSchaltung::AUSGESCHALTET, $schaltung->art);
         self::assertTrue($schaltung->mailVerschickt);
@@ -124,8 +125,8 @@ final class KiFreigabenTest extends KernelTestCase
     {
         self::getContainer()->set(Mailversand::class, new MailversandAttrappe(eingerichtet: false));
 
-        $an = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
-        $aus = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+        $an = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $aus = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [], 50);
 
         self::assertFalse($an->mailVerschickt);
         self::assertFalse($aus->mailVerschickt);
@@ -136,9 +137,9 @@ final class KiFreigabenTest extends KernelTestCase
     public function testEinAdminAendertKeineFremdeFreigabe(): void
     {
         $zweiterAdmin = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
 
-        foreach ([true, false] as $an) {
+        foreach ([KiFunktion::cases(), [KiFunktion::Bewerten], []] as $an) {
             try {
                 $this->kiFreigaben()->schalten($zweiterAdmin, $this->jobsuchender, $an, 10);
                 self::fail('FremdeKiFreigabe erwartet');
@@ -168,7 +169,7 @@ final class KiFreigabenTest extends KernelTestCase
         });
 
         try {
-            $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
+            $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
             self::fail('GleichzeitigeKiFreigabe erwartet');
         } catch (GleichzeitigeKiFreigabe $e) {
             self::assertStringContainsString('anderer Admin', $e->getMessage());
@@ -183,22 +184,22 @@ final class KiFreigabenTest extends KernelTestCase
     public function testNachDemAusschaltenKannAuchEinAndererAdminNeuFreigeben(): void
     {
         $zweiterAdmin = $this->jobsuchendenAnlegen('zweiter-admin@example.org', istAdmin: true);
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
-        $this->kiFreigaben()->zustimmen($this->jobsuchender);
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender, KiFunktion::cases());
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [], 50);
 
-        $this->kiFreigaben()->schalten($zweiterAdmin, $this->jobsuchender, true, 5);
+        $this->kiFreigaben()->schalten($zweiterAdmin, $this->jobsuchender, KiFunktion::cases(), 5);
 
         $freigabe = $this->freigabe();
         self::assertSame($zweiterAdmin->getId(), $freigabe->getAdmin()?->getId());
-        self::assertFalse($freigabe->istZugestimmt(), 'der Jobsuchende stimmt neu zu');
+        self::assertFalse($freigabe->istZugestimmtFuer(KiFunktion::Bewerten), 'der Jobsuchende stimmt neu zu');
     }
 
     public function testFuerDasEigeneKontoUndOhneAdminrechteGibtEsKeineFreigabe(): void
     {
         foreach ([[$this->admin, $this->admin], [$this->jobsuchender, $this->admin]] as [$von, $fuer]) {
             try {
-                $this->kiFreigaben()->schalten($von, $fuer, true, 50);
+                $this->kiFreigaben()->schalten($von, $fuer, KiFunktion::cases(), 50);
                 self::fail('InvalidArgumentException erwartet');
             } catch (\InvalidArgumentException) {
             }
@@ -208,8 +209,8 @@ final class KiFreigabenTest extends KernelTestCase
 
     public function testDerJobsuchendeBeendetDieFreigabeOhneMail(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
-        $this->kiFreigaben()->zustimmen($this->jobsuchender);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender, KiFunktion::cases());
 
         self::assertTrue($this->kiFreigaben()->beendenDurchJobsuchenden($this->jobsuchender));
 
@@ -220,8 +221,8 @@ final class KiFreigabenTest extends KernelTestCase
 
     public function testDerHinweisAufDieBeendeteFreigabeLaesstSichAusblenden(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, true, 50);
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, false, 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [], 50);
 
         $this->kiFreigaben()->hinweisAusblenden($this->jobsuchender);
 
@@ -282,7 +283,7 @@ final class KiFreigabenTest extends KernelTestCase
         $anna = self::getContainer()->get(\App\Repository\JobsuchenderRepository::class)->findeMitEmail('anna@example.org');
         self::assertNotNull($zweiter);
         self::assertNotNull($anna);
-        self::assertSame(KiFreigabeSchaltung::ERTEILT, $this->kiFreigaben()->schalten($zweiter, $anna, true, 10)->art);
+        self::assertSame(KiFreigabeSchaltung::ERTEILT, $this->kiFreigaben()->schalten($zweiter, $anna, KiFunktion::cases(), 10)->art);
     }
 
     /**
@@ -313,6 +314,105 @@ final class KiFreigabenTest extends KernelTestCase
 
         self::assertSame([], self::getContainer()->get(KiFreigabeRepository::class)->findAll());
         self::assertCount($mailsVorher, self::getMailerMessages(), 'keine Mail an ein gelöschtes Konto');
+    }
+
+    public function testSpeichernOhneHakenErteiltNichtsUndSchicktKeineMail(): void
+    {
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [], 50);
+
+        self::assertSame(KiFreigabeSchaltung::UNVERAENDERT, $schaltung->art);
+        self::assertFalse($schaltung->mailVerschickt);
+        self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->jobsuchender));
+        self::assertCount(0, self::getMailerMessages());
+    }
+
+    /**
+     * Die Mail zur erteilten Freigabe nennt die erteilten Funktionen und nur deren Daten (#287).
+     */
+    public function testErteiltWerdenNurDieAngehaktenFunktionenUndDieMailNenntNurDiese(): void
+    {
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Vorausfuellen], 50);
+
+        self::assertSame(KiFreigabeSchaltung::ERTEILT, $schaltung->art);
+        self::assertSame([KiFunktion::Vorausfuellen], $schaltung->funktionen);
+        self::assertSame([KiFunktion::Vorausfuellen], $this->freigabe()->funktionen());
+        self::assertSame(KiFreigabeStand::Aus, $this->kiFreigaben()->stand($this->freigabe(), KiFunktion::Bewerten));
+        self::assertSame(KiFreigabeStand::WartetAufZustimmung, $this->kiFreigaben()->stand($this->freigabe(), KiFunktion::Vorausfuellen));
+        $mails = self::getMailerMessages();
+        self::assertCount(1, $mails);
+        self::assertInstanceOf(Email::class, $mails[0]);
+        $text = (string) $mails[0]->getTextBody();
+        self::assertStringContainsString('Vorausfüllen', $text);
+        self::assertStringContainsString('nur der Text der Anzeige oder der abgerufenen Seite', $text);
+        self::assertStringNotContainsString('Lebenslauf', $text, 'nur die Daten der erteilten Funktionen');
+        self::assertStringNotContainsString('- Bewerten', $text);
+    }
+
+    /**
+     * Fällt eine von mehreren Funktionen weg oder kommt eine dazu, geht keine Mail raus; die neue wartet auf Zustimmung,
+     * die übrigen laufen weiter (#287).
+     */
+    public function testFaelltEineFunktionWegOderKommtEineDazuGehtKeineMailRaus(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender, KiFunktion::cases());
+        $mailsVorher = \count(self::getMailerMessages());
+
+        $weg = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten], 50);
+        self::assertSame(KiFreigabeSchaltung::GEAENDERT, $weg->art);
+        self::assertSame([], $weg->dazu);
+        self::assertSame([KiFunktion::Vorausfuellen], $weg->weg);
+        self::assertFalse($weg->tageslimitGeaendert);
+        self::assertFalse($weg->mailVerschickt);
+
+        self::mockTime(new \DateTimeImmutable('2026-12-13 10:00:00'));
+        $dazu = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 40);
+        self::assertSame([KiFunktion::Vorausfuellen], $dazu->dazu);
+        self::assertSame([], $dazu->weg);
+        self::assertTrue($dazu->tageslimitGeaendert);
+        self::assertCount($mailsVorher, self::getMailerMessages(), 'keine Mail beim Umschalten einzelner Funktionen');
+
+        $freigabe = $this->freigabe();
+        self::assertSame(KiFreigabeStand::Aktiv, $this->kiFreigaben()->stand($freigabe, KiFunktion::Bewerten), 'läuft ohne Unterbrechung weiter');
+        self::assertSame(KiFreigabeStand::WartetAufZustimmung, $this->kiFreigaben()->stand($freigabe, KiFunktion::Vorausfuellen), 'früher schon freigegeben, trotzdem neu zustimmen');
+        self::assertSame(KiFreigabeStand::Aktiv, $this->kiFreigaben()->stand($freigabe), 'die ganze Freigabe');
+        self::assertSame([KiFunktion::Vorausfuellen], $freigabe->wartendeFunktionen());
+    }
+
+    /**
+     * Die Zustimmung gilt nur für die Funktionen, die der Hinweis beim Klick gezeigt hat (#287).
+     */
+    public function testDieZustimmungGiltNurFuerDieGezeigtenFunktionen(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten], 50);
+        // Inzwischen gibt der Admin auch Vorausfüllen frei; der Hinweis zeigte nur Bewerten
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+
+        self::assertSame([KiFunktion::Bewerten], $this->kiFreigaben()->zustimmen($this->jobsuchender, [KiFunktion::Bewerten]));
+
+        $freigabe = $this->freigabe();
+        self::assertTrue($freigabe->istZugestimmtFuer(KiFunktion::Bewerten));
+        self::assertSame([KiFunktion::Vorausfuellen], $freigabe->wartendeFunktionen(), 'wartet weiter');
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $freigabe->zugestimmtAmFuer(KiFunktion::Bewerten));
+    }
+
+    /**
+     * Der Jobsuchende beendet (oder lehnt ab) eine Funktion einzeln; mit der letzten endet die Freigabe, ohne Mail.
+     */
+    public function testDerJobsuchendeBeendetEineFunktionEinzelnUndMitDerLetztenDieFreigabeOhneMail(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender, [KiFunktion::Bewerten]);
+        $mailsVorher = \count(self::getMailerMessages());
+
+        self::assertSame(KiFreigaben::FUNKTION_BEENDET, $this->kiFreigaben()->funktionBeendenDurchJobsuchenden($this->jobsuchender, KiFunktion::Vorausfuellen));
+        self::assertNull($this->kiFreigaben()->funktionBeendenDurchJobsuchenden($this->jobsuchender, KiFunktion::Vorausfuellen), 'schon beendet');
+        self::assertSame([KiFunktion::Bewerten], $this->freigabe()->funktionen());
+        self::assertTrue($this->freigabe()->istZugestimmtFuer(KiFunktion::Bewerten), 'die andere läuft weiter');
+
+        self::assertSame(KiFreigaben::FREIGABE_BEENDET, $this->kiFreigaben()->funktionBeendenDurchJobsuchenden($this->jobsuchender, KiFunktion::Bewerten));
+        self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->jobsuchender));
+        self::assertCount($mailsVorher, self::getMailerMessages(), 'keine Mail');
     }
 
     private function freigabe(): KiFreigabe

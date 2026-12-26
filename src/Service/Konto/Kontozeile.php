@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Konto;
 
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Service\Llm\ApiKeyZustand;
 
 /**
@@ -41,11 +42,21 @@ final readonly class Kontozeile
         public int $callsUeberAdminHeute = 0,
         /** LLM-Calls über den Key eines Admins heute und an den 29 Kalendertagen davor */
         public int $callsUeberAdminDreissigTage = 0,
+        /** @var array<string, KiFreigabeStand> Zustand je Funktion der KI-Freigabe (#287): Wert der KiFunktion → Zustand */
+        public array $funktionen = [],
         /** Seit wann eine offene Anfrage der KI-Freigabe besteht (#197); null ohne offene */
         public ?\DateTimeImmutable $angefragtAm = null,
         /** Wann ein Admin die letzte Anfrage abgelehnt hat (#197); null ohne Ablehnung */
         public ?\DateTimeImmutable $abgelehntAm = null,
     ) {
+    }
+
+    /**
+     * Zustand einer Funktion der KI-Freigabe; aus, wenn sie nicht freigegeben ist.
+     */
+    public function funktionsstand(KiFunktion $funktion): KiFreigabeStand
+    {
+        return $this->funktionen[$funktion->value] ?? KiFreigabeStand::Aus;
     }
 
     /**

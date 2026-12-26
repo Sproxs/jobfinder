@@ -47,7 +47,7 @@ final readonly class KontouebersichtAbfrage
             }
         }
 
-        $weg = $this->llm->zustand($jobsuchender);
+        $weg = $this->llm->zustand($jobsuchender, null);
 
         return new Kontouebersicht(
             $weg->eigenerKey,
