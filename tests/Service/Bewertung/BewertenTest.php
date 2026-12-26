@@ -130,6 +130,27 @@ final class BewertenTest extends KernelTestCase
         self::assertStringContainsString('Wir suchen Verstärkung für Symfony.', $this->anbieter->anfragen[1]->eingabe);
     }
 
+    /**
+     * Wie bei StepStone (#253): Ausschnitt und Gehalt aus einer Indeed-Mail gehen als Beschreibung an das LLM, die
+     * Datengrundlage bleibt „dünn“, der Originallink geht nicht an das LLM.
+     */
+    public function testStelleAusEinerIndeedMailSchicktDenAusschnittAberNichtDenLink(): void
+    {
+        $jobsuchender = $this->mitKey('a@example.org');
+        $this->profilAnlegen($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid');
+        $ausMail = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler', ausMail: true, beschreibung: null, quelle: Anzeige::QUELLE_INDEED);
+
+        $this->bewerten()->bewerten($ausMail);
+
+        $this->em()->clear();
+        $bewertungen = self::getContainer()->get(BewertungRepository::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame(Datengrundlage::Duenn, $bewertungen[0]->getDatengrundlage());
+        $eingabe = $this->anbieter->anfragen[0]->eingabe;
+        self::assertStringContainsString('<quellen>Indeed (aus einer Mail', $eingabe);
+        self::assertStringContainsString("<beschreibung>\n- Feste Anstellung\n- 50.000 - 60.000 €/Jahr\n</beschreibung>", $eingabe);
+        self::assertStringNotContainsString('indeed.com', $eingabe);
+    }
+
     public function testSchicktPromptEingabeUndSchemaAlsBewertungDesJobsuchenden(): void
     {
         $jobsuchender = $this->mitKey('a@example.org');
@@ -378,9 +399,10 @@ final class BewertenTest extends KernelTestCase
         $stelle->setBeschreibung($beschreibung);
         if ($ausMail) {
             $anzeige = new Anzeige($stelle, $quelle, $jobsuchender->getId().':'.random_int(1, 999_999), $am, $jobsuchender);
-            if (Anzeige::QUELLE_STEPSTONE === $quelle) {
+            if (Anzeige::QUELLE_STEPSTONE === $quelle || Anzeige::QUELLE_INDEED === $quelle) {
                 $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, "- Feste Anstellung\n- 50.000 - 60.000 €/Jahr");
-                $anzeige->originalLinkSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('https://click.stepstone.de/f/a/geheim'));
+                $link = Anzeige::QUELLE_INDEED === $quelle ? 'https://cts.indeed.com/v3/geheim/anonym' : 'https://click.stepstone.de/f/a/geheim';
+                $anzeige->originalLinkSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln($link));
             } else {
                 $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, null);
             }

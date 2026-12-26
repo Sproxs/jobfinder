@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * gehören unter „nicht erkannte Mails“. `X-Original-To`, `X-Forwarded-To` und `Delivered-To` sind nach dem Aufbau aus
  * dem Weiterleitungstest in #248 nachgebaut, die übrigen Transportkopfzeilen fehlen (siehe docs/quellen.md). Die
  * Indeed-Mail hat nur einen HTML-Teil. Die Prüfung auf Anonymisierung gilt für alle Mails in diesen Ordnern, auch die
- * mit Stellen (#251, #252).
+ * mit Stellen (#251, #252, #253).
  */
 final class AlertMailFixturesTest extends TestCase
 {
@@ -29,7 +29,16 @@ final class AlertMailFixturesTest extends TestCase
         'alert-beispiel@example.org',
         'alex@example.org',
         'anonym@bounce.linkedin.com',
+        'donotreply@jobalert.indeed.com',
+        'donotreply@match.indeed.com',
+        'indeed-alert@example.org',
+        'indeed-alert-aktiviert@example.org',
         'indeed-ohne-stelle@example.org',
+        'indeed-vorschlag-homeoffice@example.org',
+        'indeed-vorschlag-mit-gehalt@example.org',
+        'indeed-vorschlag-plz@example.org',
+        // Kein Mailadresse, sondern ein Bildname im HTML-Teil einer Indeed-Mail
+        'indeed_retina@2x.png',
         'info@email.stepstone.de',
         'info@jobagent.stepstone.de',
         'jobs-noreply@linkedin.com',
@@ -137,8 +146,43 @@ final class AlertMailFixturesTest extends TestCase
         foreach ($links[0] as $link) {
             self::assertMatchesRegularExpression('#/(?:f/a|q)/anonym-[\w-]+~~/\w+~/anonym(?:~~)?$#', $link);
         }
+        // Indeed (#253): Einzelvorschläge über cts.indeed.com, Alerts über de.indeed.com/pagead mit Kennungen als Parameter
+        preg_match_all('~https://cts\.indeed\.com/[^"\s]*~', $text, $links);
+        foreach ($links[0] as $link) {
+            self::assertMatchesRegularExpression('#^https://cts\.indeed\.com/v3/anonym-[\w-]+/anonym$#', $link);
+        }
+        preg_match_all('~https://de\.indeed\.com/pagead/[^"\s]*~', html_entity_decode($text), $links);
+        foreach ($links[0] as $link) {
+            parse_str((string) parse_url($link, \PHP_URL_QUERY), $parameter);
+            foreach ($parameter as $name => $wert) {
+                if ('mo' !== $name) {
+                    self::assertIsString($wert);
+                    self::assertMatchesRegularExpression('/^anonym(?:-[\w-]+)?$/', $wert, (string) $name);
+                }
+            }
+        }
         self::assertStringNotContainsStringIgnoringCase('received:', $text, 'Transportkopfzeilen fehlen.');
         self::assertStringNotContainsStringIgnoringCase('dkim-signature', $text);
+    }
+
+    /**
+     * Indeed zeigt in Einzelvorschlägen neben dem Namen des Empfängers ein rundes Profilbild mit seinen Initialen
+     * (#253). Dort dürfen nur die Initialen des Ersatznamens „Alex Beispiel“ stehen.
+     */
+    #[DataProvider('alleFixtures')]
+    public function testInitialenImProfilbildPassenZumErsatznamen(string $fixture): void
+    {
+        [$portal, $datei] = explode('/', $fixture);
+        $text = quoted_printable_decode((string) preg_replace('/=\r?\n/', '', self::roh($portal, $datei)));
+
+        preg_match_all('~border-radius:75px[^>]*>([^<]*)</td>~', $text, $initialen);
+        if (str_starts_with($fixture, 'indeed/vorschlag-')) {
+            self::assertNotEmpty($initialen[1], 'Einzelvorschläge von Indeed zeigen ein Profilbild mit Initialen.');
+            self::assertStringContainsString('Alex Beispiel', $text);
+        }
+        foreach ($initialen[1] as $wert) {
+            self::assertSame('AB', trim($wert), 'Nur die Initialen des Ersatznamens.');
+        }
     }
 
     private static function kopf(string $roh): string

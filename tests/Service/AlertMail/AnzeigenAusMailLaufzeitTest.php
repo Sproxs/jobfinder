@@ -26,6 +26,7 @@ use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -98,13 +99,21 @@ final class AnzeigenAusMailLaufzeitTest extends KernelTestCase
     }
 
     /** Alle Quellen aus Mails haben die Laufzeit, nicht nur LinkedIn. */
-    public function testAuchAnzeigenAusStepstoneMailsLaufenAb(): void
+    #[DataProvider('weitereQuellenAusMails')]
+    public function testAuchAnzeigenAusAnderenMailQuellenLaufenAb(string $quelle): void
     {
-        $this->mail($this->anna, self::TITEL_OHNE_KEYWORD, Anzeige::QUELLE_STEPSTONE);
+        $this->mail($this->anna, self::TITEL_OHNE_KEYWORD, $quelle);
         self::mockTime('2026-12-02 08:00:00');
 
         self::assertSame(1, $this->pruefen());
         self::assertFalse($this->anzeige($this->anna)->istAktiv());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function weitereQuellenAusMails(): iterable
+    {
+        yield 'StepStone' => [Anzeige::QUELLE_STEPSTONE];
+        yield 'Indeed' => [Anzeige::QUELLE_INDEED];
     }
 
     /** Ein Treffer bei „Neu“, der nur durch die Keyword-Ausnahme entstand, fällt beim Ablauf weg. */

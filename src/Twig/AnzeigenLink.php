@@ -45,7 +45,7 @@ final readonly class AnzeigenLink
             return null;
         }
 
-        // Nur ein https-Link wird zum Link; gespeichert werden ohnehin nur solche (StepstoneMail)
+        // Nur ein https-Link wird zum Link; gespeichert werden ohnehin nur solche (StepstoneMail, IndeedMail)
         return str_starts_with($link, 'https://') ? $link : null;
     }
 }

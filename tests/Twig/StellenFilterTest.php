@@ -63,6 +63,7 @@ final class StellenFilterTest extends TestCase
         yield 'manuell' => ['manuell', 'manuell'];
         yield 'LinkedIn' => ['linkedin', 'LinkedIn'];
         yield 'StepStone' => ['stepstone', 'StepStone'];
+        yield 'Indeed' => ['indeed', 'Indeed'];
         yield 'unbekannte Quelle bleibt' => ['alert-mail', 'alert-mail'];
     }
 

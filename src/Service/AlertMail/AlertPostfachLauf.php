@@ -20,11 +20,11 @@ use Psr\Log\LoggerInterface;
  * vollständig). Jede Mail wird über `X-Original-To` ihrem Jobsuchenden zugeordnet (Empfaenger, AlertAdressen):
  * - Mails an unbekannte Adressen und an Konten, die keine Mails bekommen (wartend, in der Löschfrist), werden gelöscht,
  *   ohne etwas zu speichern (Zähler „übersprungen“).
- * - Eine Mail von LinkedIn liest LinkedinMail (#251), eine von StepStone StepstoneMail (#252); jede erkannte Stelle
+ * - Eine Mail von LinkedIn liest LinkedinMail (#251), eine von StepStone StepstoneMail (#252), eine von Indeed
+ *   IndeedMail (#253); jede erkannte Stelle
  *   wird eine private Anzeige des Empfängers (AnzeigenAusMail; Zähler „neu“ und „aktualisiert“ zählen Anzeigen).
  *   Erkennt der Parser keine Stelle, wird sie als nicht erkannte Mail aufgehoben.
- * - Mails anderer Absender werden, solange es für sie keinen Parser gibt (Indeed: #253), als nicht erkannte Mail
- *   aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
+ * - Mails anderer Absender werden als nicht erkannte Mail aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
  *   Hinweis.
  *
  * Eine Mail verlässt das Postfach erst, wenn sie verarbeitet (gespeichert oder verworfen) ist. Scheitert eine Mail,
@@ -193,6 +193,7 @@ final readonly class AlertPostfachLauf
             $stellen = match ($quelle) {
                 Anzeige::QUELLE_LINKEDIN => LinkedinMail::stellen($inhalt->text),
                 Anzeige::QUELLE_STEPSTONE => StepstoneMail::stellen($inhalt->text),
+                Anzeige::QUELLE_INDEED => IndeedMail::stellen($inhalt->text),
             };
             $hinweis = [] === $stellen ? self::HINWEIS_KEINE_STELLE : null;
             $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $stellen);
@@ -214,13 +215,14 @@ final readonly class AlertPostfachLauf
     /**
      * Die Quelle des Portals, von dem die Mail kommt, wenn es für dieses einen Parser gibt; sonst null.
      *
-     * @return Anzeige::QUELLE_LINKEDIN|Anzeige::QUELLE_STEPSTONE|null
+     * @return Anzeige::QUELLE_LINKEDIN|Anzeige::QUELLE_STEPSTONE|Anzeige::QUELLE_INDEED|null
      */
     private static function quelle(string $absender): ?string
     {
         return match (true) {
             LinkedinMail::istVon($absender) => Anzeige::QUELLE_LINKEDIN,
             StepstoneMail::istVon($absender) => Anzeige::QUELLE_STEPSTONE,
+            IndeedMail::istVon($absender) => Anzeige::QUELLE_INDEED,
             default => null,
         };
     }
