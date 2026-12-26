@@ -82,13 +82,6 @@ async function pruefen() {
     await senden('Page.enable', {}, sessionId);
     await senden('Runtime.enable', {}, sessionId);
 
-    // Das leere Tab (about:blank) feuert selbst ein load-Ereignis, das je nach Last des Runners erst
-    // nach Page.enable eintrifft. Erst abwarten, bis es durch ist, dann nur noch Ereignisse ab dem
-    // Aufruf der Startseite zählen. Sonst meldet die Prüfung zwei Ladevorgänge, obwohl Turbo den
-    // Seitenwechsel ohne Neuladen übernommen hat.
-    await warten('leeres Tab geladen', () => auswerten("location.href === 'about:blank' && document.readyState === 'complete'"));
-    ereignisse.length = 0;
-
     await senden('Page.navigate', { url }, sessionId);
     await warten('Startseite geladen', () => ereignisse.some((e) => e.method === 'Page.loadEventFired'));
 
@@ -113,11 +106,7 @@ async function pruefen() {
         throw new Error('Die Seite wurde neu geladen, Turbo hat den Seitenwechsel nicht übernommen');
     }
     const ladevorgaenge = ereignisse.filter((e) => e.method === 'Page.loadEventFired').length;
-    if (ladevorgaenge !== 1) {
-        const navigationen = ereignisse.filter((e) => e.method === 'Page.frameNavigated' && !e.params.frame.parentId)
-            .map((e) => e.params.frame.url);
-        throw new Error(`${ladevorgaenge} Ladevorgänge statt einem (Navigationen: ${navigationen.join(', ') || 'keine'})`);
-    }
+    if (ladevorgaenge !== 1) throw new Error(`${ladevorgaenge} Ladevorgänge statt einem`);
 
     const { data } = await senden('Page.captureScreenshot', { format: 'png' }, sessionId);
     writeFileSync(screenshot, Buffer.from(data, 'base64'));
