@@ -384,8 +384,9 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach ([
             'Art. 6 Abs. 1 lit. b DSGVO',
             'die Bewertung mit deinem eigenen API-Key',
-            'Die Bewertung über das Anthropic-Konto des Betreibers (KI-Freigabe) beruht auf deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO)',
-            'indem du die Freigabe beendest',
+            'Die Bewertung und das Vorausfüllen über das Anthropic-Konto des Betreibers (KI-Freigabe) beruhen auf deiner Einwilligung, die du je Funktion erteilst (Art. 6 Abs. 1 lit. a DSGVO)',
+            'für eine Funktion, indem du sie beendest, oder für alle, indem du die Freigabe beendest',
+            'der Widerruf wirkt für die Zukunft',
             'Art. 6 Abs. 1 lit. f DSGVO',
             'Protokolle, die Drosselung von Anmeldungen, Registrierungen und Mails, Backups, die Statusseite, die Kontenliste und die Zulassung neuer Konten beruhen auf dem berechtigten Interesse des Betreibers',
             'Angaben Dritter in selbst hinzugefügten Anzeigen',
