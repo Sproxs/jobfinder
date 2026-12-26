@@ -398,6 +398,33 @@ final class LinkedinAnzeigenTest extends KernelTestCase
         self::assertNull($this->frisch($this->anna)->getAlertMailZuletztAm());
     }
 
+    /**
+     * Scheitert das Übernehmen einer teilweise gelesenen Mail (hier beim Geocodieren der dritten Stelle), rollt der Lauf
+     * auch das Aufheben zurück: Die Mail bleibt im Postfach, ohne Eintrag unter „nicht erkannt“ und ohne Anzeigen der
+     * schon übernommenen Stellen. Scheitert es dauerhaft, entsteht deshalb auch nach mehreren Läufen kein Eintrag.
+     */
+    public function testScheitertDasUebernehmenRolltDerLaufAuchDasAufhebenZurueck(): void
+    {
+        $container = self::getContainer();
+        $this->geocoder->scheitertAbAnfrage = 3;
+        $roh = AlertMailFixturesTest::mitGeaendertemText('linkedin', 'alert', "Good in Cart\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", "Good in Cart\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/");
+        $uid = $this->postfach->einliefern(str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $this->adresse($this->anna), $roh));
+        $gut = $this->postfach->einliefern($this->linkedinMail(
+            "PHP-Entwickler\r\nBeispiel GmbH\r\nDeutschland\r\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/11/\r\n",
+        ));
+
+        foreach ([2, 1, 1] as $mails) {
+            $lauf = $container->get(AlertPostfachLauf::class)->lesen();
+            self::assertInstanceOf(QuellenLauf::class, $lauf);
+            self::assertSame("1 von {$mails} Mails nicht verarbeitet, sie bleiben im Postfach.", $lauf->getFehler());
+        }
+
+        self::assertSame([$gut], $this->postfach->geloescht);
+        self::assertArrayHasKey($uid, $this->postfach->mails);
+        self::assertSame([], $container->get(UnverarbeiteteMailRepository::class)->findAll());
+        self::assertSame([$this->anna->getId().':11'], array_map(static fn (Anzeige $a): string => $a->getExterneId(), $this->anzeigen()));
+    }
+
     private function linkedinMail(string $text): string
     {
         return 'X-Original-To: '.$this->adresse($this->anna)."\r\nFrom: LinkedIn <jobs-noreply@linkedin.com>\r\nSubject: Neue Jobs\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n".$text;

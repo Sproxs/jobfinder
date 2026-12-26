@@ -26,8 +26,9 @@ use Psr\Log\LoggerInterface;
  *   Erkennt der Parser keine Stelle, wird sie als nicht erkannte Mail aufgehoben. Liest er nur einen Teil der Stellen
  *   (#292), werden die gelesenen übernommen und die Mail zusätzlich als teilweise gelesene nicht erkannte Mail
  *   aufgehoben, mit einem Hinweis wie „2 von 6 Stellen nicht gelesen“; die Trefferliste zeigt sie ihrem Empfänger.
- *   Aufgehoben wird vor dem Übernehmen: Lässt sich die Mail nicht aufheben (etwa ohne LLM_KEY_SCHLUESSEL), wird keine
- *   ihrer Stellen übernommen und sie bleibt im Postfach wie jede andere, die sich nicht aufheben lässt.
+ *   Aufheben und Übernehmen laufen in einer Transaktion: Scheitert eines davon (etwa das Aufheben ohne
+ *   LLM_KEY_SCHLUESSEL), bleibt von der Mail nichts gespeichert, und sie bleibt im Postfach wie jede andere Mail, die
+ *   sich nicht verarbeiten lässt.
  * - Mails anderer Absender werden als nicht erkannte Mail aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
  *   Hinweis.
  *
@@ -136,7 +137,13 @@ final readonly class AlertPostfachLauf
                     'uid' => $eingang->uid,
                     'ausnahme' => (new \ReflectionClass($e))->getShortName(),
                 ]);
-                if (!$this->entityManager->isOpen()) {
+                if ($this->entityManager->isOpen()) {
+                    // Die zurückgerollten Entitäten der Mail dürfen nicht mit der nächsten gespeichert werden.
+                    $this->entityManager->clear();
+                    $offen = $this->entityManager->find(QuellenLauf::class, $laufId);
+                    \assert($offen instanceof QuellenLauf);
+                    $lauf = $offen;
+                } else {
                     // Ohne EntityManager geht keine weitere Mail; den Lauf schließt ein frischer ab.
                     $this->doctrine->resetManager();
                     $frisch = $this->doctrine->getManager();
@@ -215,17 +222,29 @@ final readonly class AlertPostfachLauf
             $hinweis = self::HINWEIS_KEIN_PARSER;
         }
 
-        // Erst aufheben, dann übernehmen: Scheitert das Aufheben (etwa ohne LLM_KEY_SCHLUESSEL), ist von einer
-        // teilweise gelesenen Mail noch keine Stelle gespeichert, und der nächste Lauf übernimmt sie nicht doppelt.
-        if (null !== $hinweis) {
-            $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt, $teilweiseGelesen);
+        // Aufheben, Übernehmen und „angekommen“ in einer Transaktion: Scheitert eines davon (etwa das Aufheben ohne
+        // LLM_KEY_SCHLUESSEL oder das Sichten einer Stelle), bleibt von der Mail nichts gespeichert, und der nächste
+        // Lauf hebt sie nicht ein zweites Mal auf und übernimmt ihre Stellen nicht doppelt. Über die Verbindung statt
+        // wrapInTransaction, weil eine Ausnahme darin sonst den EntityManager schlösse und der Lauf abbräche.
+        $verbindung = $this->entityManager->getConnection();
+        $verbindung->beginTransaction();
+        try {
+            if (null !== $hinweis) {
+                $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt, $teilweiseGelesen);
+            }
+            if (null !== $quelle && [] !== $stellen) {
+                $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $stellen);
+            }
+            $jobsuchender->alertMailEmpfangen($jetzt);
+            $this->entityManager->flush();
+            $verbindung->commit();
+        } catch (\Throwable $e) {
+            if ($verbindung->isTransactionActive()) {
+                $verbindung->rollBack();
+            }
+
+            throw $e;
         }
-        if (null !== $quelle && [] !== $stellen) {
-            $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $stellen);
-        }
-        // Erst nach dem Aufheben: Scheitert es (etwa ohne LLM_KEY_SCHLUESSEL), gilt die Mail nicht als angekommen.
-        $jobsuchender->alertMailEmpfangen($jetzt);
-        $this->entityManager->flush();
         $this->postfach->loeschen($eingang->uid);
 
         return $zaehler;
