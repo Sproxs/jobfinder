@@ -33,12 +33,17 @@ final readonly class Kontouebersicht
         public LlmWeg $weg,
         /** Eigene Calls heute über den Key eines Admins (KI-Freigabe) */
         public int $callsUeberAdminHeute = 0,
-        /** Eigener Wert, sonst LLM_TAGESLIMIT_ANSCHREIBEN */
+        /**
+         * Tageslimit für Anschreiben des Wegs: über die KI-Freigabe deren Tageslimit für Anschreiben (#288), sonst der
+         * eigene Wert bzw. LLM_TAGESLIMIT_ANSCHREIBEN.
+         */
         public int $tageslimitAnschreiben = 20,
-        /** Eigene Calls für Anschreiben heute */
+        /** Eigene Calls für Anschreiben heute, die dagegen zählen: über die Freigabe nur die über den Key eines Admins */
         public int $callsAnschreibenHeute = 0,
         /** LLM_MODELL_ANSCHREIBEN */
         public string $modellAnschreiben = '',
+        /** Ob Anschreiben über das Anthropic-Konto des Betreibers laufen (#288) */
+        public bool $anschreibenUeberBetreiber = false,
     ) {
     }
 

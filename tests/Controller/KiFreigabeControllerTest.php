@@ -68,7 +68,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSame('aus', self::stand($anna));
         self::assertCount(1, $anna->filter('form.ki-freigabe-schalter'));
         self::assertSame('300', $anna->filter('input[name="tageslimit"]')->attr('value'), 'vorbelegt mit LLM_TAGESLIMIT');
-        self::assertCount(2, $anna->filter('input[name="funktionen[]"]'), 'ein Schalter je Funktion');
+        self::assertCount(3, $anna->filter('input[name="funktionen[]"]'), 'ein Schalter je Funktion');
         self::assertCount(0, $anna->filter('input[name="funktionen[]"][checked]'), 'beim neuen Freigeben ist keiner angehakt');
         self::assertCount(0, $this->zeile($crawler, 'admin@example.org')->filter('form.ki-freigabe-schalter'), 'kein Schalter für das eigene Konto');
     }
@@ -93,12 +93,12 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertStringContainsString('/einstellungen#ki-freigabe', (string) $mail->getTextBody());
 
         $crawler = $this->client->followRedirect();
-        self::assertSelectorTextContains('main > .hinweis.erfolg', 'KI-Freigabe für anna@example.org erteilt: Bewerten und Vorausfüllen (Tageslimit 40)');
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'KI-Freigabe für anna@example.org erteilt: Bewerten, Vorausfüllen und Anschreiben (Tageslimit 40, Tageslimit Anschreiben 5)');
         $anna = $this->zeile($crawler, 'anna@example.org');
         self::assertSame('wartet auf Zustimmung', self::stand($anna));
         self::assertSame('admin@example.org', trim($anna->filter('.freigegeben-von')->text()));
-        self::assertSame('40', trim($anna->filter('.freigabe-tageslimit')->text()));
-        self::assertCount(2, $anna->filter('input[name="funktionen[]"][checked]'));
+        self::assertSame('Bewerten und Vorausfüllen: 40', trim($anna->filter('.freigabe-tageslimit .tageslimit-bewerten')->text()));
+        self::assertCount(3, $anna->filter('input[name="funktionen[]"][checked]'));
 
         $freigabe = $this->freigabe($this->anna);
         self::assertSame($this->admin->getId(), $freigabe->getAdmin()?->getId());
@@ -257,7 +257,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('main > .hinweis.fehler', 'Gerade hat ein anderer Admin diesem Konto die KI freigegeben');
         $anna = $this->zeile($this->client->getCrawler(), 'anna@example.org');
         self::assertSame('zweiter-admin@example.org', trim($anna->filter('.freigegeben-von')->text()));
-        self::assertSame('10', trim($anna->filter('.freigabe-tageslimit')->text()));
+        self::assertSame('Bewerten und Vorausfüllen: 10', trim($anna->filter('.freigabe-tageslimit .tageslimit-bewerten')->text()));
     }
 
     public function testDieKontenlisteZeigtRuhendeFreigabenUndCallsUeberAdminKeys(): void
@@ -279,11 +279,147 @@ final class KiFreigabeControllerTest extends WebTestCase
         $anna = $this->zeile($crawler, 'anna@example.org');
         self::assertSame('aktiv', self::stand($anna));
         self::assertStringContainsString('vom Jobsuchenden auf 5 gesenkt', $anna->filter('.freigabe-tageslimit')->text());
-        self::assertSame('1', trim($anna->filter('.calls-admin-heute')->text()));
-        self::assertSame('2', trim($anna->filter('.calls-admin-30-tage')->text()));
+        self::assertSame('Bewerten und Vorausfüllen: 1', trim($anna->filter('.calls-admin-heute .calls-bewerten')->text()));
+        self::assertSame('Bewerten und Vorausfüllen: 2', trim($anna->filter('.calls-admin-30-tage .calls-bewerten')->text()));
         self::assertSame('2', trim($anna->filter('.calls-heute')->text()), 'alle Calls wie bisher');
         self::assertSame('ruht', self::stand($this->zeile($crawler, 'bert@example.org')), 'der zweite Admin hat keinen Key');
         self::assertStringNotContainsString(self::TEST_API_KEY, (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testDieKontenlisteZeigtDenSchalterAnschreibenNichtAngehaktMitEigenemTageslimitUndDemModell(): void
+    {
+        $this->client->loginUser($this->admin);
+        $crawler = $this->client->request('GET', '/konten');
+
+        $anna = $this->zeile($crawler, 'anna@example.org');
+        self::assertCount(1, $anna->filter('input[name="funktionen[]"][value="anschreiben"]'));
+        self::assertCount(0, $anna->filter('input[name="funktionen[]"][value="anschreiben"][checked]'), 'nicht angehakt');
+        self::assertSame('5', $anna->filter('input[name="tageslimit_anschreiben"]')->attr('value'), 'vorbelegt mit 5');
+        self::assertSame('number', $anna->filter('input[name="tageslimit_anschreiben"]')->attr('type'));
+        self::assertSame('0', $anna->filter('input[name="tageslimit_anschreiben"]')->attr('min'));
+        $modell = $anna->filter('.anschreiben-modell')->text();
+        self::assertStringContainsString('teureren Modell', $modell);
+        self::assertStringContainsString('LLM_MODELL_ANSCHREIBEN', $modell);
+        self::assertStringContainsString('claude-', $modell);
+        self::assertSame('aus', trim(substr($anna->filter('.ki-funktion-stand[data-funktion="anschreiben"]')->text(), \strlen('Anschreiben:'))));
+    }
+
+    public function testAnschreibenFreigebenMitEigenemTageslimitUndDieMailNenntDieDaten(): void
+    {
+        $this->client->loginUser($this->admin);
+        $id = $this->anna->getId();
+
+        $this->client->request('POST', '/konten/'.$id.'/ki-freigabe', ['_token' => $this->token('ki-freigabe-'.$id), 'funktionen' => ['bewerten', 'anschreiben'], 'tageslimit' => '40', 'tageslimit_anschreiben' => '3']);
+
+        self::assertResponseRedirects('/konten#konto-'.$id, 303);
+        self::assertQueuedEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertStringContainsString('Ansprechpartner des Treffers mit allen Angaben', (string) $mail->getTextBody());
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'KI-Freigabe für anna@example.org erteilt: Bewerten und Anschreiben (Tageslimit 40, Tageslimit Anschreiben 3)');
+        $anna = $this->zeile($crawler, 'anna@example.org');
+        self::assertSame('wartet auf Zustimmung', trim(substr($anna->filter('.ki-funktion-stand[data-funktion="anschreiben"]')->text(), \strlen('Anschreiben:'))));
+        self::assertSame('Anschreiben: 3', trim($anna->filter('.freigabe-tageslimit .tageslimit-anschreiben')->text()));
+        self::assertSame('3', $anna->filter('input[name="tageslimit_anschreiben"]')->attr('value'));
+        $freigabe = $this->freigabe($this->anna);
+        self::assertSame(3, $freigabe->getTageslimitAnschreiben());
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Anschreiben], $freigabe->funktionen());
+
+        // Ändern ohne Mail, die Meldung nennt das neue Tageslimit für Anschreiben
+        $this->client->request('POST', '/konten/'.$id.'/ki-freigabe', ['_token' => $this->token('ki-freigabe-'.$id), 'funktionen' => ['bewerten', 'anschreiben'], 'tageslimit' => '40', 'tageslimit_anschreiben' => '7']);
+        self::assertQueuedEmailCount(0);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'das Tageslimit für Anschreiben ist jetzt 7');
+        self::assertSame(7, $this->freigabe($this->anna)->getTageslimitAnschreiben());
+
+        // Ein ungültiges Tageslimit für Anschreiben ändert nichts
+        $this->client->request('POST', '/konten/'.$id.'/ki-freigabe', ['_token' => $this->token('ki-freigabe-'.$id), 'funktionen' => ['anschreiben'], 'tageslimit' => '40', 'tageslimit_anschreiben' => '-1']);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.fehler', 'ganze Zahl ab 0');
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Anschreiben], $this->freigabe($this->anna)->funktionen());
+    }
+
+    public function testDieKontenlisteZeigtTageslimitsUndCallsUeberDenAdminKeyGetrenntNachAnschreiben(): void
+    {
+        $freigabe = $this->kiFreigabeAnlegen($this->anna, $this->admin, tageslimit: 40, funktionen: KiFunktion::cases(), tageslimitAnschreiben: 6);
+        $freigabe->tageslimitAnschreibenSenken(2);
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->call($this->anna, '2026-12-14 08:00', $this->admin);
+        $this->call($this->anna, '2026-12-14 08:30', $this->admin, zweck: LlmZweck::Anschreiben);
+        $this->call($this->anna, '2026-12-14 08:45', $this->admin, zweck: LlmZweck::Ueberarbeiten);
+        $this->call($this->anna, '2026-12-01 08:00', $this->admin, zweck: LlmZweck::Anschreiben);
+        $this->client->loginUser($this->admin);
+
+        $crawler = $this->client->request('GET', '/konten');
+
+        $anna = $this->zeile($crawler, 'anna@example.org');
+        self::assertSame('Bewerten und Vorausfüllen: 40', trim($anna->filter('.freigabe-tageslimit .tageslimit-bewerten')->text()));
+        self::assertSame('Anschreiben: 6 (vom Jobsuchenden auf 2 gesenkt)', trim($anna->filter('.freigabe-tageslimit .tageslimit-anschreiben')->text()));
+        self::assertSame('Bewerten und Vorausfüllen: 1', trim($anna->filter('.calls-admin-heute .calls-bewerten')->text()));
+        self::assertSame('Anschreiben: 2', trim($anna->filter('.calls-admin-heute .calls-anschreiben')->text()));
+        self::assertSame('Bewerten und Vorausfüllen: 1', trim($anna->filter('.calls-admin-30-tage .calls-bewerten')->text()));
+        self::assertSame('Anschreiben: 3', trim($anna->filter('.calls-admin-30-tage .calls-anschreiben')->text()));
+        self::assertSame('aktiv', trim(substr($anna->filter('.ki-funktion-stand[data-funktion="anschreiben"]')->text(), \strlen('Anschreiben:'))));
+    }
+
+    /**
+     * Zustimmen, Ablehnen und Beenden laufen für Anschreiben wie für die anderen Funktionen (#287, #288); der Hinweis
+     * nennt die Daten der Anschreiben.
+     */
+    public function testAnschreibenZustimmenAblehnenUndBeendenWieDieAnderenFunktionen(): void
+    {
+        $this->kiFreigabeAnlegen($this->anna, $this->admin, funktionen: [KiFunktion::Bewerten]);
+        $freigabe = $this->freigabe($this->anna);
+        $freigabe->funktionenSetzen([KiFunktion::Bewerten, KiFunktion::Anschreiben], new \DateTimeImmutable('2026-12-14 09:00:00'));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->client->loginUser($this->anna);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $hinweis = preg_replace('/\s+/', ' ', $crawler->filter('#ki-freigabe-zustimmung .ki-funktion-wartend[data-funktion="anschreiben"]')->text()) ?? '';
+        self::assertStringContainsString('dein Lebenslauf, deine Prioritäten, dein Musteranschreiben, die Stelle und die Ansprechpartner des Treffers mit allen Angaben', $hinweis);
+        self::assertStringContainsString('beim Überarbeiten statt der Ansprechpartner der aktuelle Text und deine Anweisung', $hinweis);
+
+        // Ablehnen nimmt nur Anschreiben heraus
+        $this->client->submit($crawler->filter('#ki-freigabe-zustimmung')->selectButton('Ablehnen')->form());
+        self::assertSame([KiFunktion::Bewerten], $this->freigabe($this->anna)->funktionen());
+
+        // Erneut dazugeschaltet: Zustimmen, dann Tageslimit für Anschreiben senken und Anschreiben einzeln beenden
+        $freigabe = $this->freigabe($this->anna);
+        $freigabe->funktionenSetzen([KiFunktion::Bewerten, KiFunktion::Anschreiben], new \DateTimeImmutable(self::JETZT));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $this->client->submit($crawler->filter('#ki-freigabe-zustimmung')->selectButton('Zustimmen')->form());
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'für Anschreiben');
+        self::assertTrue($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Anschreiben));
+        self::assertSelectorTextContains('#ki-freigabe .ki-freigabe-aktiv', 'Anschreiben mit eigenem Tageslimit 5');
+
+        $this->client->submit($crawler->filter('form.ki-freigabe-tageslimit-anschreiben')->form(), ['tageslimit' => '6']);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.fehler', 'lässt sich nur senken');
+        $this->client->submit($crawler->filter('form.ki-freigabe-tageslimit-anschreiben')->form(), ['tageslimit' => '2']);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Tageslimit für Anschreiben über den Betreiber ist jetzt 2');
+        self::assertSame(2, $this->freigabe($this->anna)->wirksamesTageslimitAnschreiben());
+        self::assertSame(300, $this->freigabe($this->anna)->wirksamesTageslimit(), 'das andere Tageslimit bleibt');
+
+        $this->client->submit($crawler->filter('#ki-freigabe .ki-funktion[data-funktion="anschreiben"]')->selectButton('Beenden')->form());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Anschreiben über den Betreiber ist beendet');
+        self::assertSame([KiFunktion::Bewerten], $this->freigabe($this->anna)->funktionen());
+        self::assertQueuedEmailCount(0);
+    }
+
+    public function testDieUebersichtZumKontoZeigtFuerAnschreibenDasLimitDesWegs(): void
+    {
+        $this->kiFreigabeAnlegen($this->anna, $this->admin, funktionen: [KiFunktion::Anschreiben], tageslimitAnschreiben: 4);
+        $this->call($this->anna, '2026-12-14 08:30', $this->admin, zweck: LlmZweck::Anschreiben);
+        $this->client->loginUser($this->anna);
+
+        $this->client->request('GET', '/einstellungen');
+
+        self::assertSelectorTextContains('#konto-llm .limit-anschreiben', 'Anschreiben: heute 1 von 4 Calls für Entwürfe und Überarbeitungen über den Betreiber');
     }
 
     public function testDerJobsuchendeStimmtInDenEinstellungenNachDemHinweisZu(): void
@@ -449,7 +585,7 @@ final class KiFreigabeControllerTest extends WebTestCase
     public function testEineDazugeschalteteFunktionNenntDerHinweisAlleinMitIhrenDaten(): void
     {
         $freigabe = $this->kiFreigabeAnlegen($this->anna, $this->admin, funktionen: [KiFunktion::Bewerten]);
-        $freigabe->funktionenSetzen(KiFunktion::cases(), new \DateTimeImmutable('2026-12-14 09:00:00'));
+        $freigabe->funktionenSetzen([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-14 09:00:00'));
         self::getContainer()->get(EntityManagerInterface::class)->flush();
         $this->client->loginUser($this->anna);
 
@@ -481,7 +617,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         $formular = $crawler->filter('#ki-freigabe-zustimmung')->selectButton('Zustimmen')->form();
         // Inzwischen gibt der Admin auch Vorausfüllen frei
         $freigabe = $this->freigabe($this->anna);
-        $freigabe->funktionenSetzen(KiFunktion::cases(), new \DateTimeImmutable(self::JETZT));
+        $freigabe->funktionenSetzen([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], new \DateTimeImmutable(self::JETZT));
         self::getContainer()->get(EntityManagerInterface::class)->flush();
 
         $this->client->submit($formular);
@@ -673,6 +809,8 @@ final class KiFreigabeControllerTest extends WebTestCase
         $erwartet = [
             'bewerten' => ['Bewerten:', 'über das Anthropic-Konto des Betreibers an Anthropic: dein Lebenslauf, deine Prioritäten und die Stelle'],
             'vorausfuellen' => ['Vorausfüllen:', 'über das Anthropic-Konto des Betreibers an Anthropic: nur der Text der Anzeige oder der abgerufenen Seite'],
+            // Seit #288 nennt der Hinweis auch Anschreiben
+            'anschreiben' => ['Anschreiben:', 'über das Anthropic-Konto des Betreibers an Anthropic: dein Lebenslauf, deine Prioritäten, dein Musteranschreiben, die Stelle und die Ansprechpartner des Treffers mit allen Angaben; beim Überarbeiten statt der Ansprechpartner der aktuelle Text und deine Anweisung'],
         ];
         foreach (['/einstellungen' => '#ki-freigabe #ki-freigabe-anfrage', '/' => '#ki-freigabe-anfrage'] as $seite => $anfrage) {
             $crawler = $this->client->request('GET', $seite);
@@ -1004,12 +1142,12 @@ final class KiFreigabeControllerTest extends WebTestCase
     }
 
     /**
-     * Der Stand der KI-Freigabe in einer Zeile der Kontenliste: ein Wort, wenn alle Funktionen gleich stehen, sonst je
-     * Funktion „Bewerten: …, Vorausfüllen: …“.
+     * Der Stand der KI-Freigabe in einer Zeile der Kontenliste für Bewerten und Vorausfüllen (Anschreiben prüfen die
+     * Tests zu #288 eigens): ein Wort, wenn beide gleich stehen, sonst „Bewerten: …, Vorausfüllen: …“.
      */
     private static function stand(Crawler $zeile): string
     {
-        $staende = $zeile->filter('.ki-funktion-stand')->each(static fn (Crawler $eintrag): string => trim($eintrag->text()));
+        $staende = $zeile->filter('.ki-funktion-stand:not([data-funktion="anschreiben"])')->each(static fn (Crawler $eintrag): string => trim($eintrag->text()));
         $woerter = array_unique(array_map(static fn (string $eintrag): string => trim(substr($eintrag, (int) strpos($eintrag, ':') + 1)), $staende));
 
         return 1 === \count($woerter) ? (string) reset($woerter) : implode(', ', $staende);
@@ -1079,12 +1217,12 @@ final class KiFreigabeControllerTest extends WebTestCase
         return $freigabe;
     }
 
-    private function call(Jobsuchender $jobsuchender, string $berlinerZeit, ?Jobsuchender $ueberAdmin = null, int $input = 1, int $output = 1): void
+    private function call(Jobsuchender $jobsuchender, string $berlinerZeit, ?Jobsuchender $ueberAdmin = null, int $input = 1, int $output = 1, LlmZweck $zweck = LlmZweck::Bewerten): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $em->persist(new LlmVerbrauch(
             $em->getReference(Jobsuchender::class, $jobsuchender->getId()) ?? $jobsuchender,
-            LlmZweck::Bewerten,
+            $zweck,
             'claude-haiku-5-5',
             $input,
             $output,

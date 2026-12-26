@@ -12,9 +12,11 @@ namespace App\Service\Llm;
 final class GuthabenAufgebraucht extends LlmPausiert
 {
     /**
-     * @param \DateTimeImmutable $bis Ende der Pause: ab dann geht über den Key wieder ein Call raus
+     * @param \DateTimeImmutable $bis            Ende der Pause: ab dann geht über den Key wieder ein Call raus
+     * @param bool               $ueberBetreiber ob es der Key des Admins ist (KI-Freigabe): Dann ist das Guthaben des
+     *                                           Betreibers aufgebraucht, nicht das des Jobsuchenden (#288)
      */
-    public function __construct(public readonly \DateTimeImmutable $bis)
+    public function __construct(public readonly \DateTimeImmutable $bis, public readonly bool $ueberBetreiber = false)
     {
         parent::__construct(\sprintf(
             'Guthaben im Anthropic-Konto aufgebraucht; über diesen Key wird es ab %s wieder versucht.',

@@ -1,17 +1,23 @@
+{% set ohne_anschreiben = funktionen|filter(f => f.value != 'anschreiben') %}
+{% set limit_text = ohne_anschreiben is empty ? '' : ', mit bis zu ' ~ tageslimit ~ ' LLM-Calls pro Tag' %}
 Hallo,
 
 {% if angefragt|default(false) %}
-der Betreiber des Jobfinders hat dir auf deine Anfrage hin die KI über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, gilt sie für:
+der Betreiber des Jobfinders hat dir auf deine Anfrage hin die KI über sein Anthropic-Konto freigegeben{{ limit_text }}. Solange du keinen eigenen API-Key hinterlegt hast, gilt sie für:
 {% else %}
-der Betreiber des Jobfinders hat dir die KI über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, gilt sie für:
+der Betreiber des Jobfinders hat dir die KI über sein Anthropic-Konto freigegeben{{ limit_text }}. Solange du keinen eigenen API-Key hinterlegt hast, gilt sie für:
 {% endif %}
 {% for funktion in funktionen %}
 
 - {{ funktion.bezeichnung() }}: {{ funktion.beschreibung() }} Dafür geht über das Anthropic-Konto des Betreibers an Anthropic: {{ funktion.daten() }}.
+{%- if funktion.hatEigenesTageslimit() %} Eigenes Tageslimit: bis zu {{ tageslimit_anschreiben|default(5) }} Anschreiben-Calls pro Tag.{% endif %}
+
 {% endfor %}
 
 {% if angefragt|default(false) %}
-Mit deiner Anfrage hast du dem zugestimmt; die Freigabe wirkt sofort. Beenden kannst du sie jederzeit in den Einstellungen, auch für jede Funktion einzeln:
+Mit deiner Anfrage hast du dem zugestimmt; die Freigabe wirkt sofort.
+{%- if wartend|default([]) is not empty %} {{ wartend|map(f => f.bezeichnung())|join(' und ') }} wirken erst, wenn du in den Einstellungen zustimmst: Als du angefragt hast, nannte der Hinweis sie noch nicht.{% endif %}
+ Beenden kannst du sie jederzeit in den Einstellungen, auch für jede Funktion einzeln:
 
 {{ link|raw }}
 {% else %}

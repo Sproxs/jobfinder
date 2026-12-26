@@ -11,6 +11,7 @@ use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\StandVerlauf;
 use App\Service\Sichtungsliste\Sichtungsfilter;
@@ -409,8 +410,8 @@ class SichtungRepository extends ServiceEntityRepository
      *   Calls aller Keys gegen sein eigenes Tageslimit (sonst $standardTageslimit);
      * - mit nicht beendeter KI-Freigabe, in der Bewerten freigegeben und zugestimmt ist (#287) und deren Admin
      *   außerhalb der Löschfrist einen hinterlegten, nicht als ungültig markierten Key hat (ADR 0008): Treffer nach der
-     *   Zustimmung zum Bewerten, Calls über Admin-Keys gegen das Tageslimit der Freigabe (oder den kleineren Wert des
-     *   Jobsuchenden). Nur Vorausfüllen genügt nicht. Hat die Version vor #287 die Zeile angelegt oder nach einem
+     *   Zustimmung zum Bewerten, Calls über Admin-Keys außer Anschreiben (#288) gegen das Tageslimit der Freigabe (oder
+     *   den kleineren Wert des Jobsuchenden). Nur Vorausfüllen genügt nicht. Hat die Version vor #287 die Zeile angelegt oder nach einem
      *   Rollback neu erteilt, gilt `zugestimmt_am` (dort gilt die Zustimmung für beide Funktionen); sonst zählt
      *   `zugestimmt_am` nicht, weil es nur bei Zustimmung zu beiden Funktionen steht.
      * Die beiden Fälle schließen sich hier bewusst nicht aus: Ob sich der eigene Key entschlüsseln lässt und damit
@@ -430,8 +431,9 @@ class SichtungRepository extends ServiceEntityRepository
         // Zustimmung zum Bewerten wie KiFreigabe::zugestimmtAmFuer() (#287): Hat die Version davor die Zeile angelegt
         // oder neu erteilt, gilt `zugestimmt_am` für beide Funktionen, sonst die Spalte je Funktion. `zugestimmt_am`
         // steht nur bei Zustimmung zu beiden Funktionen; ist es trotzdem leer, hat es die Version davor beim neuen
-        // Erteilen geleert (KiFreigabe::istZeileDerVersionDavor()). Ohne NULL im Ergebnis, damit NOT greift.
-        $vonDerVersionDavor = '((f.bewertenErteiltAm IS NULL AND f.vorausfuellenErteiltAm IS NULL)'
+        // Erteilen geleert (KiFreigabe::istZeileDerVersionDavor()). Eine Zeile nur mit gültigen Anschreiben (nicht vor
+        // der Freigabe erteilt, #288) ist keine der Version davor. Ohne NULL im Ergebnis, damit NOT greift.
+        $vonDerVersionDavor = '((f.bewertenErteiltAm IS NULL AND f.vorausfuellenErteiltAm IS NULL AND (f.anschreibenErteiltAm IS NULL OR f.anschreibenErteiltAm < f.erteiltAm))'
             .' OR COALESCE(f.bewertenErteiltAm, f.erteiltAm) < f.erteiltAm'
             .' OR COALESCE(f.vorausfuellenErteiltAm, f.erteiltAm) < f.erteiltAm'
             .' OR (f.zugestimmtAm IS NULL AND f.bewertenZugestimmtAm IS NOT NULL AND f.vorausfuellenZugestimmtAm IS NOT NULL))';
@@ -447,12 +449,13 @@ class SichtungRepository extends ServiceEntityRepository
                 .' AND (SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn AND v.wegenGuthabenAbgelehnt = false) < COALESCE(j.tageslimit, :standardTageslimit))'
                 .' OR (a.apiKeyVerschluesselt IS NOT NULL AND a.apiKeyUngueltigSeit IS NULL AND a.loeschungBeantragtAm IS NULL'
                 .' AND (('.$vonDerVersionDavor.' AND si.trefferSeit > f.zugestimmtAm) OR (NOT '.$vonDerVersionDavor.' AND si.trefferSeit > f.bewertenZugestimmtAm))'
-                .' AND (SELECT COUNT(va.id) FROM '.LlmVerbrauch::class.' va WHERE va.jobsuchender = j AND va.am >= :tagesbeginn AND va.keyHerkunft = :ueberAdmin AND va.wegenGuthabenAbgelehnt = false)'
+                .' AND (SELECT COUNT(va.id) FROM '.LlmVerbrauch::class.' va WHERE va.jobsuchender = j AND va.am >= :tagesbeginn AND va.keyHerkunft = :ueberAdmin AND va.wegenGuthabenAbgelehnt = false AND va.zweck NOT IN (:anschreibenZwecke))'
                 .' < (CASE WHEN f.tageslimitJobsuchender IS NOT NULL AND f.tageslimitJobsuchender < f.tageslimit THEN f.tageslimitJobsuchender ELSE f.tageslimit END))',
             )
             ->setParameter('tagesbeginn', $tagesbeginn, 'datetime_immutable')
             ->setParameter('standardTageslimit', $standardTageslimit)
             ->setParameter('ueberAdmin', LlmKeyHerkunft::Admin->value)
+            ->setParameter('anschreibenZwecke', array_map(static fn (LlmZweck $zweck): string => $zweck->value, LlmZweck::fuerAnschreiben()))
             ->setMaxResults(1);
 
         if (null !== $nachTrefferSeit && null !== $nachSichtungId) {

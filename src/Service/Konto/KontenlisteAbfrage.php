@@ -6,6 +6,7 @@ namespace App\Service\Konto;
 
 use App\Entity\Jobsuchender;
 use App\Entity\LlmKeyHerkunft;
+use App\Entity\LlmZweck;
 use App\Repository\JobsuchenderRepository;
 use App\Repository\KiFreigabeAnfrageRepository;
 use App\Repository\KiFreigabeRepository;
@@ -19,7 +20,8 @@ use Psr\Clock\ClockInterface;
 /**
  * Sammelt die Kontenliste für den Admin (#195, #196, Konzept § 4.7): alle bestätigten Konten außerhalb der Löschfrist
  * mit Zustand des eigenen API-Keys, LLM-Calls heute und in den letzten 30 Tagen (Tagesgrenzen wie beim Tageslimit),
- * „zuletzt aktiv“ und der KI-Freigabe samt Calls über den Key eines Admins. Unbestätigte Konten und Konten in der
+ * „zuletzt aktiv“ und der KI-Freigabe samt Calls über den Key eines Admins, getrennt nach Bewerten und Vorausfüllen
+ * und Anschreiben (#288), wie die beiden Tageslimits der Freigabe. Unbestätigte Konten und Konten in der
  * Löschfrist fehlen. Konten mit offener Anfrage der KI-Freigabe (#197) stehen oben, die älteste Anfrage zuerst.
  */
 final readonly class KontenlisteAbfrage
@@ -47,8 +49,11 @@ final readonly class KontenlisteAbfrage
         $dreissig = Kalendertag::beginn($jetzt, LlmVerbrauchsabfrage::TAGE - 1);
         $callsHeute = $this->verbrauch->anzahlJeJobsuchendemSeit($heute);
         $callsDreissig = $this->verbrauch->anzahlJeJobsuchendemSeit($dreissig);
-        $adminHeute = $this->verbrauch->anzahlJeJobsuchendemSeit($heute, LlmKeyHerkunft::Admin);
-        $adminDreissig = $this->verbrauch->anzahlJeJobsuchendemSeit($dreissig, LlmKeyHerkunft::Admin);
+        $anschreiben = LlmZweck::fuerAnschreiben();
+        $adminHeute = $this->verbrauch->anzahlJeJobsuchendemSeit($heute, LlmKeyHerkunft::Admin, ohneZwecke: $anschreiben);
+        $adminDreissig = $this->verbrauch->anzahlJeJobsuchendemSeit($dreissig, LlmKeyHerkunft::Admin, ohneZwecke: $anschreiben);
+        $adminAnschreibenHeute = $this->verbrauch->anzahlJeJobsuchendemSeit($heute, LlmKeyHerkunft::Admin, $anschreiben);
+        $adminAnschreibenDreissig = $this->verbrauch->anzahlJeJobsuchendemSeit($dreissig, LlmKeyHerkunft::Admin, $anschreiben);
         $freigaben = $this->freigaben->alleJeJobsuchendem();
         $anfragen = $this->anfragen->alleJeJobsuchendem();
 
@@ -80,6 +85,10 @@ final readonly class KontenlisteAbfrage
                 $this->wegwahl->staende($freigabe),
                 null !== $anfrage && $anfrage->istOffen() ? $anfrage->getAngefragtAm() : null,
                 $anfrage?->getAbgelehntAm(),
+                $freigabe?->getTageslimitAnschreiben(),
+                $freigabe?->getTageslimitAnschreibenJobsuchender(),
+                $adminAnschreibenHeute[$id] ?? 0,
+                $adminAnschreibenDreissig[$id] ?? 0,
             );
         }
 

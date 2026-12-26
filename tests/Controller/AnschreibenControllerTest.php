@@ -8,6 +8,8 @@ use App\Entity\Anschreiben;
 use App\Entity\Ansprechpartner;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
+use App\Entity\KiFunktion;
+use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
@@ -327,7 +329,7 @@ final class AnschreibenControllerTest extends WebTestCase
     public static function sperren(): iterable
     {
         yield 'ohne API-Key' => ['ohne-key', Anschreibenverwaltung::OHNE_API_KEY];
-        yield 'nur mit KI-Freigabe' => ['nur-freigabe', Anschreibenverwaltung::NUR_FREIGABE];
+        yield 'KI-Freigabe ohne Anschreiben' => ['nur-freigabe', Anschreibenverwaltung::NICHT_FREIGEGEBEN];
         yield 'mit ungültigem Key' => ['ungueltig', 'API-Key ungültig'];
         yield 'ohne Lebenslauf' => ['ohne-lebenslauf', Anschreibenverwaltung::OHNE_KANDIDATENPROFIL];
         yield 'wartendes Konto' => ['wartend', Anschreibenverwaltung::KONTO_WARTET];
@@ -366,6 +368,113 @@ final class AnschreibenControllerTest extends WebTestCase
         $this->postAmKnopfVorbei($treffer);
         self::assertSelectorTextContains('.hinweis.fehler', $hinweis);
         self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    /**
+     * Anschreiben über die KI-Freigabe (#288): ohne eigenen Key über den Key des Admins, mit dem Tageslimit für
+     * Anschreiben der Freigabe, Entwerfen und Überarbeiten.
+     */
+    public function testUeberDieKiFreigabeLaufenEntwurfUndUeberarbeitungUeberDenKeyDesAdminsMitDessenTageslimit(): void
+    {
+        $this->llmEinsetzen(tageslimitAnschreiben: 20);
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $admin = $this->adminMitKey();
+        $this->kiFreigabeAnlegen($anna, $admin, funktionen: [KiFunktion::Anschreiben], tageslimitAnschreiben: 2);
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $entwerfen = $crawler->filter('#anschreiben form.anschreiben-entwerfen')->text();
+        self::assertStringContainsString('über das Anthropic-Konto des Betreibers', $entwerfen);
+        self::assertStringContainsString('Heute noch 2 von 2 Calls für Entwürfe und Überarbeitungen', $entwerfen, 'das Tageslimit des Wegs über die Freigabe');
+
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->daten = ['anschreiben' => 'Kürzer.'];
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+
+        self::assertSame([self::TEST_API_KEY, self::TEST_API_KEY], $this->anbieter->apiKeys, 'der Key des Admins');
+        $verbrauch = $this->em()->getRepository(LlmVerbrauch::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame([LlmZweck::Anschreiben, LlmZweck::Ueberarbeiten], array_map(static fn (LlmVerbrauch $v): LlmZweck => $v->getZweck(), $verbrauch));
+        self::assertSame([LlmKeyHerkunft::Admin, LlmKeyHerkunft::Admin], array_map(static fn (LlmVerbrauch $v): LlmKeyHerkunft => $v->getKeyHerkunft(), $verbrauch));
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('Kürzer.', $crawler->filter('textarea#anschreiben_text')->text(null, false));
+        $hinweis = $crawler->filter('#anschreiben-gesperrt')->text();
+        self::assertStringContainsString('Tageslimit für Anschreiben über den Betreiber (2 pro Tag) ist heute erreicht', $hinweis);
+        self::assertStringNotContainsString('erhöhst', $hinweis, 'über die Freigabe lässt es sich nicht erhöhen');
+    }
+
+    public function testWartenAnschreibenAufDieZustimmungIstDerKnopfAusMitHinweis(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->kiFreigabeAnlegen($anna, $this->adminMitKey(), zugestimmtAm: null, funktionen: [KiFunktion::Anschreiben]);
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertNotNull($crawler->filter('#anschreiben .anschreiben-entwerfen button')->attr('disabled'));
+        self::assertStringContainsString('warten auf deine Zustimmung', $crawler->filter('#anschreiben-gesperrt')->text());
+        $this->postAmKnopfVorbei($treffer);
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    /**
+     * Fehlt dem Betreiber das Guthaben, soll der Jobsuchende nichts aufladen (#288). Wie in #285 fragt der nächste
+     * Versuch trotzdem an; der Text bleibt bei jedem Fehler unverändert.
+     */
+    public function testIstDasGuthabenDesBetreibersAufgebrauchtSagtEsDieMeldungUndDerTextBleibt(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->kiFreigabeAnlegen($anna, $this->adminMitKey(), funktionen: [KiFunktion::Anschreiben]);
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+        $this->entwurfSchreiben($treffer, ersetzen: true);
+
+        self::assertCount(3, $this->anbieter->anfragen, 'trotz Pause ein Call');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $meldung = $crawler->filter('#anschreiben .anschreiben-fehler')->text();
+        self::assertStringContainsString(Anschreibenverwaltung::GUTHABEN_BETREIBER, $meldung);
+        self::assertStringNotContainsString('Lade', $meldung);
+        self::assertStringNotContainsString('Claude Console', $meldung);
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der Text bleibt');
+        self::assertCount(0, $crawler->filter('#anschreiben-gesperrt'), 'nicht gesperrt');
+    }
+
+    public function testWeistAnthropicDenKeyDesBetreibersAbRuhtDieFreigabeUndDerTextBleibt(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $admin = $this->adminMitKey();
+        $this->kiFreigabeAnlegen($anna, $admin, funktionen: [KiFunktion::Anschreiben]);
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+        $this->entwurfSchreiben($treffer);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401 authentication_error');
+
+        $this->ueberarbeitenLassen($treffer, 'kürzer');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $meldung = $crawler->filter('#anschreiben .anschreiben-fehler')->text();
+        self::assertStringContainsString('API-Key des Betreibers', $meldung);
+        self::assertStringNotContainsString('deinen API-Key', $meldung);
+        self::assertSame(self::ENTWURF, $crawler->filter('textarea#anschreiben_text')->text(null, false), 'der Text bleibt');
+        self::assertStringContainsString('KI über den Betreiber ruht', $crawler->filter('#anschreiben-gesperrt')->text());
+        self::assertNotNull($this->em()->find(Jobsuchender::class, $admin->getId())?->getApiKeyUngueltigSeit());
+    }
+
+    public function testMitEigenemKeyGiltTrotzFreigabeDasEigeneTageslimitFuerAnschreiben(): void
+    {
+        $this->llmEinsetzen(tageslimitAnschreiben: 7);
+        $anna = $this->anmelden('anna@example.org');
+        $this->kiFreigabeAnlegen($anna, $this->adminMitKey(), funktionen: [KiFunktion::Anschreiben], tageslimitAnschreiben: 2);
+        $treffer = $this->trefferAnlegen($anna, 'PHP-Entwickler');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $entwerfen = $crawler->filter('#anschreiben form.anschreiben-entwerfen')->text();
+        self::assertStringContainsString('Heute noch 7 von 7', $entwerfen);
+        self::assertStringContainsString('über deinen API-Key', $entwerfen);
     }
 
     /**
@@ -1081,6 +1190,14 @@ final class AnschreibenControllerTest extends WebTestCase
         self::assertCount(1, $this->anbieter->anfragen);
 
         return $this->anbieter->anfragen[0];
+    }
+
+    private function adminMitKey(): Jobsuchender
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($admin);
+
+        return $admin;
     }
 
     private function llmEinsetzen(int $tageslimit = 300, int $tageslimitAnschreiben = 20): void

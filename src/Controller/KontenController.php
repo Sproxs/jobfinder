@@ -15,6 +15,7 @@ use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\KiFreigabe\KiFreigabeSchaltung;
 use App\Service\Konto\KontenlisteAbfrage;
 use App\Service\Konto\Zulassung;
+use App\Service\Llm\Llm;
 use App\Service\Status\LlmVerbrauchsabfrage;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -27,7 +28,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * Kontenliste, nur für Admins wie die Statusseite (#195, Konzept § 4.7, ADR 0007 E4): zugelassene Konten außerhalb der
  * Löschfrist mit Zustand des API-Keys, LLM-Calls und „zuletzt aktiv“. Dazu je Konto die KI-Freigabe mit einem Schalter
- * je Funktion und dem gemeinsamen Tageslimit (#196, #287, ADR 0008): POST mit CSRF-Token (ungültig → 403). Für das eigene Konto gibt es keinen Schalter, und
+ * je Funktion, dem gemeinsamen Tageslimit für Bewerten und Vorausfüllen und dem für Anschreiben (#196, #287, #288,
+ * ADR 0008): POST mit CSRF-Token (ungültig → 403). Für das eigene Konto gibt es keinen Schalter, und
  * ein Admin ändert nur seine eigenen Freigaben. Offene Anfragen der KI-Freigabe stehen oben (#197); ein Admin gibt
  * sie mit dem Schalter frei oder lehnt sie ab (POST mit CSRF-Token, ohne Mail).
  */
@@ -43,6 +45,7 @@ final class KontenController extends AbstractController
         private readonly JobsuchenderRepository $jobsuchende,
         private readonly Zulassung $zulassung,
         private readonly KiFreigabeAnfragen $anfragen,
+        private readonly Llm $llm,
     ) {
     }
 
@@ -55,6 +58,8 @@ final class KontenController extends AbstractController
             'zulassungsfrist_tage' => Jobsuchender::ZULASSUNGSFRIST_TAGE,
             'llm_tage' => LlmVerbrauchsabfrage::TAGE,
             'standard_tageslimit' => $this->kiFreigaben->standardTageslimit(),
+            'standard_tageslimit_anschreiben' => $this->kiFreigaben->standardTageslimitAnschreiben(),
+            'modell_anschreiben' => $this->llm->modellAnschreiben(),
             'funktionen' => KiFunktion::cases(),
         ]);
     }
@@ -68,16 +73,19 @@ final class KontenController extends AbstractController
         $jobsuchender = $this->konto($id, $admin);
 
         $funktionen = KiFunktion::ausWerten($request->request->all('funktionen'));
-        $eingabe = trim($request->request->getString('tageslimit'));
-        $tageslimit = '' === $eingabe ? $this->kiFreigaben->standardTageslimit() : (1 === preg_match('/^\d{1,10}$/', $eingabe) ? (int) $eingabe : -1);
-        if ([] !== $funktionen && ($tageslimit < 0 || $tageslimit > self::TAGESLIMIT_HOECHSTENS)) {
+        $tageslimit = self::tageslimit($request->request->getString('tageslimit'), $this->kiFreigaben->standardTageslimit());
+        // Fehlt das Feld (ältere Seite), bleibt das Tageslimit für Anschreiben einer offenen Freigabe (#288)
+        $tageslimitAnschreiben = $request->request->has('tageslimit_anschreiben')
+            ? self::tageslimit($request->request->getString('tageslimit_anschreiben'), $this->kiFreigaben->standardTageslimitAnschreiben())
+            : null;
+        if ([] !== $funktionen && ($tageslimit < 0 || (null !== $tageslimitAnschreiben && $tageslimitAnschreiben < 0))) {
             $this->addFlash('fehler', 'Das Tageslimit ist eine ganze Zahl ab 0. Nichts geändert.');
 
             return $this->zurListe($id);
         }
 
         try {
-            $schaltung = $this->kiFreigaben->schalten($admin, $jobsuchender, $funktionen, max(0, $tageslimit));
+            $schaltung = $this->kiFreigaben->schalten($admin, $jobsuchender, $funktionen, max(0, $tageslimit), null === $tageslimitAnschreiben ? null : max(0, $tageslimitAnschreiben));
         } catch (FremdeKiFreigabe $fehler) {
             throw $this->createAccessDeniedException($fehler->getMessage());
         } catch (GleichzeitigeKiFreigabe $fehler) {
@@ -88,14 +96,15 @@ final class KontenController extends AbstractController
 
         $email = $jobsuchender->getEmail();
         $ohneMail = ' Der Mailversand ist nicht eingerichtet, deshalb ging keine Mail an den Jobsuchenden raus.';
-        $erteilt = KiFunktion::aufzaehlen($schaltung->funktionen);
+        $erteilt = KiFunktion::aufzaehlen($schaltung->funktionen).self::limits($schaltung->funktionen, $tageslimit, $tageslimitAnschreiben ?? $this->kiFreigaben->standardTageslimitAnschreiben());
         match ($schaltung->art) {
             KiFreigabeSchaltung::ERTEILT => $this->addFlash('erfolg', $schaltung->angefragt
-                ? \sprintf('KI-Freigabe für %s erteilt: %s (Tageslimit %d). Sie ist sofort aktiv, weil der Jobsuchende sie angefragt hat.', $email, $erteilt, $tageslimit)
+                ? \sprintf('KI-Freigabe für %s erteilt: %s. Sie ist sofort aktiv, weil der Jobsuchende sie angefragt hat.', $email, $erteilt)
+                    .([] === $schaltung->wartend ? '' : \sprintf(' %s %s auf seine Zustimmung, weil seine Anfrage sie noch nicht nannte.', KiFunktion::aufzaehlen($schaltung->wartend), 1 === \count($schaltung->wartend) ? 'wartet' : 'warten'))
                     .($schaltung->mailVerschickt ? ' Er bekommt eine Mail.' : $ohneMail)
-                : \sprintf('KI-Freigabe für %s erteilt: %s (Tageslimit %d). Sie wirkt, sobald der Jobsuchende zustimmt.', $email, $erteilt, $tageslimit)
+                : \sprintf('KI-Freigabe für %s erteilt: %s. Sie wirkt, sobald der Jobsuchende zustimmt.', $email, $erteilt)
                     .($schaltung->mailVerschickt ? ' Eine Mail mit dem Link zur Zustimmung ist unterwegs.' : $ohneMail)),
-            KiFreigabeSchaltung::GEAENDERT => $this->addFlash('erfolg', self::aenderung($email, $schaltung, $tageslimit)),
+            KiFreigabeSchaltung::GEAENDERT => $this->addFlash('erfolg', self::aenderung($email, $schaltung, $tageslimit, $tageslimitAnschreiben)),
             KiFreigabeSchaltung::AUSGESCHALTET => $this->addFlash('erfolg', \sprintf('Keine Funktion mehr angehakt: KI-Freigabe für %s beendet; über deinen Key finden für das Konto keine Calls mehr statt.', $email)
                 .($schaltung->mailVerschickt ? ' Der Jobsuchende bekommt eine kurze Mail.' : $ohneMail)),
             default => $this->addFlash('fehler', \sprintf('Keine Funktion angehakt: Für %s ist nichts freigegeben, und es ging keine Mail raus.', $email)),
@@ -105,9 +114,42 @@ final class KontenController extends AbstractController
     }
 
     /**
-     * Die Meldung nach dem Ändern einer offenen Freigabe (#287): was dazukam, was wegfiel, das Tageslimit; ohne Mail.
+     * Eine Eingabe für ein Tageslimit: leer = Vorbelegung, sonst eine ganze Zahl ab 0 bis INT; -1 bei ungültiger.
      */
-    private static function aenderung(string $email, KiFreigabeSchaltung $schaltung, int $tageslimit): string
+    private static function tageslimit(string $eingabe, int $vorbelegung): int
+    {
+        $eingabe = trim($eingabe);
+        if ('' === $eingabe) {
+            return $vorbelegung;
+        }
+        $wert = 1 === preg_match('/^\d{1,10}$/', $eingabe) ? (int) $eingabe : -1;
+
+        return $wert > self::TAGESLIMIT_HOECHSTENS ? -1 : $wert;
+    }
+
+    /**
+     * Die Tageslimits zu den Funktionen für die Meldung: „ (Tageslimit 40)“, mit Anschreiben dazu „Tageslimit
+     * Anschreiben 5“ (#288).
+     *
+     * @param list<KiFunktion> $funktionen
+     */
+    private static function limits(array $funktionen, int $tageslimit, int $tageslimitAnschreiben): string
+    {
+        $teile = [];
+        if ([] !== array_filter($funktionen, static fn (KiFunktion $funktion): bool => !$funktion->hatEigenesTageslimit())) {
+            $teile[] = \sprintf('Tageslimit %d', $tageslimit);
+        }
+        if (\in_array(KiFunktion::Anschreiben, $funktionen, true)) {
+            $teile[] = \sprintf('Tageslimit Anschreiben %d', $tageslimitAnschreiben);
+        }
+
+        return ' ('.implode(', ', $teile).')';
+    }
+
+    /**
+     * Die Meldung nach dem Ändern einer offenen Freigabe (#287): was dazukam, was wegfiel, die Tageslimits; ohne Mail.
+     */
+    private static function aenderung(string $email, KiFreigabeSchaltung $schaltung, int $tageslimit, ?int $tageslimitAnschreiben): string
     {
         $teile = [];
         if ([] !== $schaltung->dazu) {
@@ -118,6 +160,9 @@ final class KontenController extends AbstractController
         }
         if ($schaltung->tageslimitGeaendert) {
             $teile[] = \sprintf('das Tageslimit ist jetzt %d', $tageslimit);
+        }
+        if ($schaltung->tageslimitAnschreibenGeaendert && null !== $tageslimitAnschreiben) {
+            $teile[] = \sprintf('das Tageslimit für Anschreiben ist jetzt %d', $tageslimitAnschreiben);
         }
         if ([] === $teile) {
             return \sprintf('KI-Freigabe für %s unverändert: %s (Tageslimit %d).', $email, KiFunktion::aufzaehlen($schaltung->funktionen), $tageslimit);

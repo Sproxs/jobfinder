@@ -171,13 +171,59 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
         self::assertStringContainsString('nur der Text der Anzeige', $text);
         self::assertStringNotContainsString('Lebenslauf', $text, 'die Mail nennt nur die Daten der erteilten Funktionen');
 
-        $this->kiFreigaben()->schalten($this->admin, $this->anna, KiFunktion::cases(), 25);
+        $this->kiFreigaben()->schalten($this->admin, $this->anna, [KiFunktion::Bewerten, KiFunktion::Vorausfuellen], 25);
 
         $this->entityManager()->clear();
         $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
         self::assertNotNull($freigabe);
         self::assertSame([KiFunktion::Bewerten], $freigabe->wartendeFunktionen());
         self::assertTrue($freigabe->istZugestimmtFuer(KiFunktion::Vorausfuellen));
+    }
+
+    /**
+     * Seit #288 nennt der Hinweis beim Anfragen auch Anschreiben; die Anfrage gilt dann auch als Zustimmung dazu.
+     */
+    public function testEineNeueAnfrageGiltAuchAlsZustimmungZuAnschreiben(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+        self::assertTrue($this->anfrage($this->anna)->nenntAnschreiben());
+
+        $schaltung = $this->kiFreigaben()->schalten($this->verwaltet($this->admin), $this->verwaltet($this->anna), KiFunktion::cases(), 25);
+
+        self::assertSame([], $schaltung->wartend);
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
+        self::assertNotNull($freigabe);
+        self::assertSame(KiFunktion::cases(), $freigabe->zugestimmteFunktionen());
+        $mail = self::getMailerMessages()[0];
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertStringContainsString('Musteranschreiben', (string) $mail->getTextBody());
+    }
+
+    /**
+     * Eine Anfrage, die schon vor #288 offen war, nannte Anschreiben nicht: Ihre Zustimmung gilt nur für Bewerten und
+     * Vorausfüllen, Anschreiben warten auf eine eigene.
+     */
+    public function testEineAnfrageVonVorDenAnschreibenGiltNurFuerBewertenUndVorausfuellen(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+        $this->entityManager()->getConnection()->executeStatement('UPDATE ki_freigabe_anfrage SET anschreiben_im_hinweis = false');
+        $this->entityManager()->clear();
+
+        $schaltung = $this->kiFreigaben()->schalten($this->verwaltet($this->admin), $this->verwaltet($this->anna), KiFunktion::cases(), 25);
+
+        self::assertTrue($schaltung->angefragt);
+        self::assertSame([KiFunktion::Anschreiben], $schaltung->wartend);
+        self::assertNull($this->anfrageOderNull($this->anna), 'die Anfrage ist erledigt');
+        $this->entityManager()->clear();
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
+        self::assertNotNull($freigabe);
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], $freigabe->zugestimmteFunktionen());
+        self::assertSame([KiFunktion::Anschreiben], $freigabe->wartendeFunktionen());
+        $mail = self::getMailerMessages()[0];
+        self::assertInstanceOf(Email::class, $mail);
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString('wirkt sofort', $text);
+        self::assertStringContainsString('Anschreiben wirken erst, wenn du in den Einstellungen zustimmst', $text);
     }
 
     public function testAblehnenOhneMailUndErneutFruehestens30TageDanach(): void
@@ -287,6 +333,14 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
     private function entityManager(): EntityManagerInterface
     {
         return self::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    private function verwaltet(Jobsuchender $jobsuchender): Jobsuchender
+    {
+        $verwaltet = $this->entityManager()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($verwaltet);
+
+        return $verwaltet;
     }
 
     private function anfrage(Jobsuchender $jobsuchender): KiFreigabeAnfrage

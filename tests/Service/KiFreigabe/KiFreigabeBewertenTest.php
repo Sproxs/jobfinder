@@ -10,6 +10,7 @@ use App\Entity\Kandidatenprofil;
 use App\Entity\KiFunktion;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Message\BewertungenNachholen;
@@ -115,6 +116,26 @@ final class KiFreigabeBewertenTest extends KernelTestCase
 
         self::assertSame([self::KEY_ADMIN, self::KEY_ADMIN], $this->anbieter->apiKeys);
         self::assertSame([$erster->getId(), $zweiter->getId()], $this->bewertete(), 'zwei Calls, dann ist das Tageslimit der Freigabe erreicht');
+    }
+
+    /**
+     * Anschreiben über den Key des Admins haben ihr eigenes Tageslimit (#288): Sie halten auch das Nachholen nicht auf.
+     */
+    public function testAnschreibenUeberDenAdminZaehlenBeimNachholenNichtInsTageslimitDerFreigabe(): void
+    {
+        $this->em()->clear();
+        $freigabe = self::getContainer()->get(KiFreigaben::class)->offeneVon($this->neu($this->anna));
+        self::assertNotNull($freigabe);
+        $freigabe->tageslimitAendern(1);
+        $this->em()->flush();
+        $this->em()->persist(new LlmVerbrauch($this->neu($this->anna), LlmZweck::Anschreiben, 'claude-sonnet-5-5', 1, 1, new \DateTimeImmutable('2026-12-10 09:00:00'), $this->neu($this->admin)));
+        $this->em()->persist(new LlmVerbrauch($this->neu($this->anna), LlmZweck::Ueberarbeiten, 'claude-sonnet-5-5', 1, 1, new \DateTimeImmutable('2026-12-10 09:30:00'), $this->neu($this->admin)));
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen('Danach', '2026-12-06 10:00:00');
+
+        $this->nachholen();
+
+        self::assertSame([$treffer->getId()], $this->bewertete());
     }
 
     /**
@@ -335,9 +356,10 @@ final class KiFreigabeBewertenTest extends KernelTestCase
         $this->nachholen();
 
         self::assertSame([$danach->getId()], $this->bewertete());
-        foreach (KiFunktion::cases() as $funktion) {
+        foreach ([KiFunktion::Bewerten, KiFunktion::Vorausfuellen] as $funktion) {
             self::assertTrue($llm->zustand($this->neu($this->anna), $funktion)->istBereit(), $funktion->value);
         }
+        self::assertFalse($llm->zustand($this->neu($this->anna), KiFunktion::Anschreiben)->istBereit(), 'Anschreiben gibt die Version davor nicht frei');
     }
 
     /**

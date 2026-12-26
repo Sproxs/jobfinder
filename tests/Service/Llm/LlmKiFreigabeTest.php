@@ -129,24 +129,174 @@ final class LlmKiFreigabeTest extends KernelTestCase
         self::assertNull($this->neu($this->admin)->getApiKeyUngueltigSeit(), 'nur der eigene Key ist ungültig');
     }
 
-    public function testAnschreibenLaufenNieUeberDieFreigabe(): void
+    public function testSindAnschreibenNichtFreigegebenFindetKeinCallStattUndDerHinweisNenntDenEigenenKey(): void
     {
-        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: [KiFunktion::Bewerten]);
         $llm = $this->llm();
 
-        try {
-            $llm->anfragen(new LlmAnfrage('System', 'Eingabe', ['type' => 'object'], LlmZweck::Anschreiben, $this->jobsuchender));
-            self::fail('LlmFehler erwartet');
-        } catch (LlmFehler $fehler) {
-            self::assertSame(LlmFehlergrund::NichtEingerichtet, $fehler->grund);
-            self::assertStringContainsString('eigenen API-Key', $fehler->getMessage());
+        foreach ([LlmZweck::Anschreiben, LlmZweck::Ueberarbeiten] as $zweck) {
+            try {
+                $llm->anfragen($this->anfrage(zweck: $zweck));
+                self::fail('LlmFehler erwartet');
+            } catch (LlmFehler $fehler) {
+                self::assertSame(LlmFehlergrund::NichtEingerichtet, $fehler->grund);
+                self::assertStringContainsString('Anschreiben sind für dich nicht freigegeben, du brauchst einen eigenen API-Key.', $fehler->getMessage());
+            }
         }
+        self::assertFalse($llm->istFuerAnschreibenEingerichtet($this->jobsuchender));
         self::assertSame([], $this->anbieter->anfragen);
         self::assertSame([], $this->verbrauch());
 
         // Bewerten geht weiter über die Freigabe
         $llm->anfragen($this->anfrage());
         self::assertSame([self::KEY_ADMIN], $this->anbieter->apiKeys);
+    }
+
+    public function testFreigegebeneUndZugestimmteAnschreibenLaufenUeberDenKeyDesAdmins(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: [KiFunktion::Anschreiben]);
+        $llm = $this->llm();
+
+        self::assertTrue($llm->istFuerAnschreibenEingerichtet($this->jobsuchender));
+        self::assertFalse($llm->istEingerichtet($this->jobsuchender), 'Bewerten ist nicht freigegeben');
+        $llm->anfragen($this->anfrage(zweck: LlmZweck::Anschreiben));
+        $llm->anfragen($this->anfrage($this->neu($this->jobsuchender), LlmZweck::Ueberarbeiten));
+
+        self::assertSame([self::KEY_ADMIN, self::KEY_ADMIN], $this->anbieter->apiKeys);
+        foreach ($this->verbrauch() as $eintrag) {
+            self::assertSame(LlmKeyHerkunft::Admin, $eintrag->getKeyHerkunft());
+            self::assertSame($this->admin->getId(), $eintrag->getKeyAdmin()?->getId());
+        }
+    }
+
+    public function testFreigegebeneAnschreibenOhneZustimmungLaufenNichtUeberDenAdmin(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, zugestimmtAm: null, funktionen: [KiFunktion::Anschreiben]);
+        $llm = $this->llm();
+
+        self::assertSame(KiFreigabeStand::WartetAufZustimmung, $llm->zustand($this->jobsuchender, KiFunktion::Anschreiben)->freigabeStand);
+        try {
+            $llm->anfragen($this->anfrage(zweck: LlmZweck::Anschreiben));
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler $fehler) {
+            self::assertSame(LlmFehlergrund::NichtEingerichtet, $fehler->grund);
+        }
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testFuerAnschreibenGehtEinGueltigerEigenerKeyVorMitDemEigenenTageslimitFuerAnschreiben(): void
+    {
+        $this->apiKeyHinterlegen($this->jobsuchender, self::KEY_JOBSUCHENDER);
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: [KiFunktion::Anschreiben], tageslimitAnschreiben: 1);
+        $llm = $this->llmBauen($this->anbieter, standardTageslimitAnschreiben: 3);
+
+        self::assertSame(3, $llm->tageslimitAnschreiben($this->jobsuchender));
+        $llm->anfragen($this->anfrage(zweck: LlmZweck::Anschreiben));
+        $llm->anfragen($this->anfrage($this->neu($this->jobsuchender), LlmZweck::Anschreiben));
+
+        self::assertSame([self::KEY_JOBSUCHENDER, self::KEY_JOBSUCHENDER], $this->anbieter->apiKeys);
+        self::assertSame(1, $llm->restAnschreibenHeute($this->neu($this->jobsuchender)));
+    }
+
+    public function testDasTageslimitFuerAnschreibenDerFreigabeZaehltNurAnschreibenUeberDenAdminUndUmgekehrt(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, tageslimit: 1, funktionen: KiFunktion::cases(), tageslimitAnschreiben: 2);
+        // Ein Anschreiben mit dem früheren eigenen Key zählt nicht fürs Tageslimit für Anschreiben der Freigabe
+        $this->em->persist(new LlmVerbrauch($this->jobsuchender, LlmZweck::Anschreiben, 'claude-sonnet-5-5', 1, 1, new \DateTimeImmutable('2026-12-10 09:00:00')));
+        $this->em->flush();
+        $llm = $this->llmBauen($this->anbieter, standardTageslimitAnschreiben: 20);
+
+        self::assertSame(2, $llm->tageslimitAnschreiben($this->jobsuchender), 'das Limit des Wegs über die Freigabe');
+        self::assertSame(2, $llm->restAnschreibenHeute($this->jobsuchender));
+        $llm->anfragen($this->anfrage());
+        self::assertSame(0, $llm->restHeute($this->neu($this->jobsuchender)));
+        self::assertSame(2, $llm->restAnschreibenHeute($this->neu($this->jobsuchender)), 'Bewerten zählt nicht fürs Tageslimit für Anschreiben');
+
+        $llm->anfragen($this->anfrage($this->neu($this->jobsuchender), LlmZweck::Anschreiben));
+        $llm->anfragen($this->anfrage($this->neu($this->jobsuchender), LlmZweck::Ueberarbeiten));
+        try {
+            $llm->anfragen($this->anfrage($this->neu($this->jobsuchender), LlmZweck::Anschreiben));
+            self::fail('TageslimitErreicht erwartet');
+        } catch (TageslimitErreicht $e) {
+            self::assertSame(2, $e->tageslimit);
+        }
+        self::assertSame(1, $llm->callsUeberAdminHeute($this->neu($this->jobsuchender)), 'Anschreiben zählen nicht ins andere Tageslimit der Freigabe');
+        self::assertSame(2, $llm->callsAnschreibenUeberAdminHeute($this->neu($this->jobsuchender)));
+        self::assertCount(3, $this->anbieter->anfragen);
+    }
+
+    public function testDerJobsuchendeKannDasTageslimitFuerAnschreibenDerFreigabeNurSenken(): void
+    {
+        $freigabe = $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: [KiFunktion::Anschreiben], tageslimitAnschreiben: 5);
+        $freigabe->tageslimitAnschreibenSenken(1);
+        $this->em->flush();
+        // Ein eigenes Tageslimit für Anschreiben aus den Einstellungen gilt nur für den eigenen Key
+        $this->jobsuchender->setTageslimitAnschreiben(1000);
+        $this->em->flush();
+        $llm = $this->llm();
+
+        self::assertSame(1, $llm->tageslimitAnschreiben($this->jobsuchender));
+        $llm->anfragen($this->anfrage(zweck: LlmZweck::Anschreiben));
+        $this->expectException(TageslimitErreicht::class);
+        $llm->anfragen($this->anfrage($this->neu($this->jobsuchender), LlmZweck::Anschreiben));
+    }
+
+    public function testMeldetAnthropicBeiAnschreibenUeberDenAdminFehlendesGuthabenFragtDerNaechsteVersuchTrotzdemAn(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: KiFunktion::cases());
+        $llm = $this->llm();
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'Your credit balance is too low');
+
+        try {
+            $llm->anfragen($this->anfrage(zweck: LlmZweck::Anschreiben));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht $e) {
+            self::assertTrue($e->ueberBetreiber, 'das Guthaben des Betreibers');
+        }
+        // Bewerten pausiert eine Stunde, Anschreiben fragen erneut an (#285)
+        try {
+            $llm->anfragen($this->anfrage($this->neu($this->jobsuchender)));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        self::assertCount(1, $this->anbieter->anfragen);
+        $this->anbieter->fehler = null;
+        $llm->anfragen($this->anfrage($this->neu($this->jobsuchender), LlmZweck::Ueberarbeiten));
+        self::assertCount(2, $this->anbieter->anfragen);
+        self::assertSame(1, $llm->callsAnschreibenUeberAdminHeute($this->neu($this->jobsuchender)), 'der abgelehnte Call zählt nicht');
+    }
+
+    public function testMeldetAnthropicBeimEigenenKeyFehlendesGuthabenIstEsNichtDasDesBetreibers(): void
+    {
+        $this->apiKeyHinterlegen($this->jobsuchender, self::KEY_JOBSUCHENDER);
+        $llm = $this->llm();
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'Your credit balance is too low');
+
+        try {
+            $llm->anfragen($this->anfrage(zweck: LlmZweck::Anschreiben));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht $e) {
+            self::assertFalse($e->ueberBetreiber);
+        }
+    }
+
+    public function testWeistAnthropicBeiAnschreibenDenKeyDesAdminsAbRuhtDieFreigabe(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: KiFunktion::cases());
+        $llm = $this->llm();
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401');
+
+        try {
+            $llm->anfragen($this->anfrage(zweck: LlmZweck::Anschreiben));
+            self::fail('LlmFehler erwartet');
+        } catch (LlmFehler $e) {
+            self::assertSame(LlmFehlergrund::Zugang, $e->grund);
+        }
+
+        self::assertNotNull($this->neu($this->admin)->getApiKeyUngueltigSeit());
+        foreach (KiFunktion::cases() as $funktion) {
+            self::assertSame(KiFreigabeStand::Ruht, $llm->zustand($this->neu($this->jobsuchender), $funktion)->freigabeStand);
+        }
     }
 
     public function testVorDerZustimmungFindetKeinCallStatt(): void
@@ -449,7 +599,7 @@ final class LlmKiFreigabeTest extends KernelTestCase
     #[DataProvider('adminKeysOhneGueltigkeit')]
     public function testRuhtDieFreigabeRuhtSieFuerAlleFunktionenZugleich(string $fall): void
     {
-        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin, funktionen: KiFunktion::cases());
         match ($fall) {
             'ohne' => $this->apiKeyEntfernen($this->admin),
             'ungueltig' => $this->apiKeyAlsUngueltigMarkieren($this->admin, new \DateTimeImmutable('2026-12-09 10:00:00')),

@@ -76,15 +76,15 @@ trait LlmBauen
      * @param string|null $zugestimmtAm in der Zeitzone von PHP, wie die Zeitpunkte der Treffer in den Tests
      */
     /**
-     * @param list<KiFunktion>|null $funktionen null = alle Funktionen
+     * @param list<KiFunktion>|null $funktionen null = Bewerten und Vorausfüllen (wie eine Freigabe von vor #288)
      */
-    protected function kiFreigabeAnlegen(Jobsuchender $jobsuchender, Jobsuchender $admin, int $tageslimit = 300, ?string $zugestimmtAm = self::TEST_API_KEY_HINTERLEGT_AM, ?array $funktionen = null): KiFreigabe
+    protected function kiFreigabeAnlegen(Jobsuchender $jobsuchender, Jobsuchender $admin, int $tageslimit = 300, ?string $zugestimmtAm = self::TEST_API_KEY_HINTERLEGT_AM, ?array $funktionen = null, int $tageslimitAnschreiben = KiFreigabe::STANDARD_TAGESLIMIT_ANSCHREIBEN): KiFreigabe
     {
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $jobsuchender = $entityManager->find(Jobsuchender::class, $jobsuchender->getId()) ?? $jobsuchender;
         $admin = $entityManager->find(Jobsuchender::class, $admin->getId()) ?? $admin;
-        $funktionen ??= KiFunktion::cases();
-        $freigabe = new KiFreigabe($jobsuchender, $admin, $tageslimit, $funktionen, new \DateTimeImmutable('2025-12-31 00:00:00'));
+        $funktionen ??= [KiFunktion::Bewerten, KiFunktion::Vorausfuellen];
+        $freigabe = new KiFreigabe($jobsuchender, $admin, $tageslimit, $funktionen, new \DateTimeImmutable('2025-12-31 00:00:00'), $tageslimitAnschreiben);
         if (null !== $zugestimmtAm) {
             $freigabe->zustimmen($funktionen, new \DateTimeImmutable($zugestimmtAm));
         }

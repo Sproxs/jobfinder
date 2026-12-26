@@ -6,7 +6,8 @@ namespace App\Entity;
 
 /**
  * Wofür ein LLM-Call gemacht wurde (Konzept § 4.6, „Verbrauch“). Das Tageslimit gilt für alle Zwecke zusammen,
- * außer für Anschreiben: Sie haben ein eigenes Tageslimit und laufen nur mit dem eigenen API-Key (Konzept § 4.11).
+ * außer für Anschreiben: Sie haben ein eigenes Tageslimit, mit dem eigenen API-Key wie über die KI-Freigabe (Konzept
+ * § 4.11, #288).
  */
 enum LlmZweck: string
 {
@@ -22,8 +23,8 @@ enum LlmZweck: string
     case Ueberarbeiten = 'ueberarbeiten';
 
     /**
-     * Zwecke mit eigenem Tageslimit (LLM_TAGESLIMIT_ANSCHREIBEN), die nur mit dem eigenen API-Key laufen, nie über
-     * die KI-Freigabe (Konzept § 4.11).
+     * Zwecke mit eigenem Tageslimit: mit dem eigenen API-Key LLM_TAGESLIMIT_ANSCHREIBEN bzw. der eigene Wert, über die
+     * KI-Freigabe das Tageslimit für Anschreiben der Freigabe (Konzept § 4.11, #288).
      *
      * @return list<self>
      */

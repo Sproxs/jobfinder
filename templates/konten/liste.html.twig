@@ -66,7 +66,7 @@
                         <th>Anfrage</th>
                         <th>KI-Freigabe</th>
                         <th>Freigegeben von</th>
-                        <th class="zahlspalte">Tageslimit der Freigabe</th>
+                        <th class="zahlspalte">Tageslimits der Freigabe</th>
                         <th class="zahlspalte">Calls über Admin-Key heute</th>
                         <th class="zahlspalte">Calls über Admin-Key {{ llm_tage }} Tage</th>
                     </tr>
@@ -108,22 +108,33 @@
                                         <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-' ~ konto.id) }}">
                                         {% for funktion in funktionen %}
                                             <label><input type="checkbox" name="funktionen[]" value="{{ funktion.value }}"{{ konto.funktionsstand(funktion).value != 'aus' ? ' checked' }}> {{ funktion.bezeichnung() }}</label>
+                                            {% if funktion.hatEigenesTageslimit() %}
+                                                <small class="gedaempft anschreiben-modell">Entwerfen und Überarbeiten, mit dem teureren Modell <code>{{ modell_anschreiben }}</code> (<code>LLM_MODELL_ANSCHREIBEN</code>)</small>
+                                            {% endif %}
                                         {% endfor %}
                                         <label>Tageslimit <input type="number" name="tageslimit" min="0" step="1" inputmode="numeric" value="{{ konto.freigabeTageslimit ?? standard_tageslimit }}" class="tageslimit-feld"></label>
+                                        <label>Tageslimit Anschreiben <input type="number" name="tageslimit_anschreiben" min="0" step="1" inputmode="numeric" value="{{ konto.freigabeTageslimitAnschreiben ?? standard_tageslimit_anschreiben }}" class="tageslimit-feld"></label>
                                         <button type="submit" class="zweitrangig">Speichern</button>
                                     </form>
                                 {% endif %}
                             </td>
                             <td class="freigegeben-von" data-spalte="Freigegeben von">{{ konto.freigegebenVon ?? '–' }}</td>
-                            <td class="zahlspalte freigabe-tageslimit" data-spalte="Tageslimit der Freigabe">
+                            <td class="zahlspalte freigabe-tageslimit" data-spalte="Tageslimits der Freigabe">
                                 {%- if konto.freigabeTageslimit is not null -%}
-                                    {{ konto.freigabeTageslimit }}{% if konto.freigabeGesenktAuf is not null %} <span class="gedaempft">(vom Jobsuchenden auf {{ konto.freigabeGesenktAuf }} gesenkt)</span>{% endif %}
+                                    <span class="tageslimit-bewerten">Bewerten und Vorausfüllen: {{ konto.freigabeTageslimit }}{% if konto.freigabeGesenktAuf is not null %} <span class="gedaempft">(vom Jobsuchenden auf {{ konto.freigabeGesenktAuf }} gesenkt)</span>{% endif %}</span><br>
+                                    <span class="tageslimit-anschreiben">Anschreiben: {{ konto.freigabeTageslimitAnschreiben }}{% if konto.freigabeAnschreibenGesenktAuf is not null %} <span class="gedaempft">(vom Jobsuchenden auf {{ konto.freigabeAnschreibenGesenktAuf }} gesenkt)</span>{% endif %}</span>
                                 {%- else -%}
                                     –
                                 {%- endif -%}
                             </td>
-                            <td class="zahlspalte calls-admin-heute" data-spalte="Calls über Admin-Key heute">{{ konto.callsUeberAdminHeute }}</td>
-                            <td class="zahlspalte calls-admin-30-tage" data-spalte="Calls über Admin-Key {{ llm_tage }} Tage">{{ konto.callsUeberAdminDreissigTage }}</td>
+                            <td class="zahlspalte calls-admin-heute" data-spalte="Calls über Admin-Key heute">
+                                <span class="calls-bewerten">Bewerten und Vorausfüllen: {{ konto.callsUeberAdminHeute }}</span><br>
+                                <span class="calls-anschreiben">Anschreiben: {{ konto.callsAnschreibenUeberAdminHeute }}</span>
+                            </td>
+                            <td class="zahlspalte calls-admin-30-tage" data-spalte="Calls über Admin-Key {{ llm_tage }} Tage">
+                                <span class="calls-bewerten">Bewerten und Vorausfüllen: {{ konto.callsUeberAdminDreissigTage }}</span><br>
+                                <span class="calls-anschreiben">Anschreiben: {{ konto.callsAnschreibenUeberAdminDreissigTage }}</span>
+                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -134,7 +145,7 @@
             Anfrage: Jobsuchende ohne gültigen eigenen API-Key und ohne KI-Freigabe können die Freigabe in ihren Einstellungen anfragen; offene Anfragen stehen oben, die älteste zuerst, und ihre Zahl steht am Link „Konten“. Eine Anfrage gilt als Zustimmung: Schaltest du die KI-Freigabe für das Konto ein, ist sie sofort aktiv, und der Jobsuchende bekommt eine Mail. „Ablehnen“ schickt keine Mail; der Jobsuchende sieht „abgelehnt am …“ und kann frühestens nach 30 Tagen erneut anfragen.
         </p>
         <p class="gedaempft">
-            KI-Freigabe: Mit den Schaltern gibst du einem Jobsuchenden deinen eigenen API-Key aus deinen Einstellungen frei, für jede Funktion einzeln; beim ersten Freigeben ist keiner angehakt. Er bekommt eine Mail und muss zustimmen („wartet auf Zustimmung“); danach laufen die zugestimmten Funktionen über deinen Key, solange er keinen gültigen eigenen hat, zusammen höchstens so viele Calls pro Tag wie das Tageslimit der Freigabe (er kann es nur senken).
+            KI-Freigabe: Mit den Schaltern gibst du einem Jobsuchenden deinen eigenen API-Key aus deinen Einstellungen frei, für jede Funktion einzeln; beim ersten Freigeben ist keiner angehakt. Er bekommt eine Mail und muss zustimmen („wartet auf Zustimmung“); danach laufen die zugestimmten Funktionen über deinen Key, solange er keinen gültigen eigenen hat: Bewerten und Vorausfüllen zusammen höchstens so viele Calls pro Tag wie das Tageslimit der Freigabe, Anschreiben (Entwerfen und Überarbeiten, mit dem teureren Modell) getrennt davon höchstens so viele wie das Tageslimit Anschreiben (vorbelegt mit {{ standard_tageslimit_anschreiben }}). Beide kann er nur senken.
             Eine Funktion, die du später dazuschaltest, wartet auf seine erneute Zustimmung; die übrigen laufen weiter. Einzelne Funktionen umschalten schickt keine Mail, der Jobsuchende sieht es in der App.
             „Ruht“ heißt: Dein Key fehlt oder ist ungültig, dann findet über die Freigabe kein Call statt. Speichern ohne Haken beendet die Freigabe sofort und schickt eine kurze Mail. Freigaben anderer Admins siehst du mit dem freigebenden Admin, ändern kann sie nur er; für dein eigenes Konto gibt es keinen Schalter.
         </p>

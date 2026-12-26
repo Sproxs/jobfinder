@@ -38,9 +38,9 @@ final readonly class Kontozeile
         public ?int $freigabeTageslimit = null,
         /** Kleinerer Wert, den der Jobsuchende gesetzt hat */
         public ?int $freigabeGesenktAuf = null,
-        /** LLM-Calls über den Key eines Admins heute */
+        /** LLM-Calls über den Key eines Admins heute, ohne Anschreiben */
         public int $callsUeberAdminHeute = 0,
-        /** LLM-Calls über den Key eines Admins heute und an den 29 Kalendertagen davor */
+        /** LLM-Calls über den Key eines Admins heute und an den 29 Kalendertagen davor, ohne Anschreiben */
         public int $callsUeberAdminDreissigTage = 0,
         /** @var array<string, KiFreigabeStand> Zustand je Funktion der KI-Freigabe (#287): Wert der KiFunktion → Zustand */
         public array $funktionen = [],
@@ -48,6 +48,14 @@ final readonly class Kontozeile
         public ?\DateTimeImmutable $angefragtAm = null,
         /** Wann ein Admin die letzte Anfrage abgelehnt hat (#197); null ohne Ablehnung */
         public ?\DateTimeImmutable $abgelehntAm = null,
+        /** Tageslimit für Anschreiben der offenen Freigabe, wie der Admin es festgelegt hat (#288) */
+        public ?int $freigabeTageslimitAnschreiben = null,
+        /** Kleinerer Wert für Anschreiben, den der Jobsuchende gesetzt hat */
+        public ?int $freigabeAnschreibenGesenktAuf = null,
+        /** Anschreiben-Calls über den Key eines Admins heute */
+        public int $callsAnschreibenUeberAdminHeute = 0,
+        /** Anschreiben-Calls über den Key eines Admins heute und an den 29 Kalendertagen davor */
+        public int $callsAnschreibenUeberAdminDreissigTage = 0,
     ) {
     }
 

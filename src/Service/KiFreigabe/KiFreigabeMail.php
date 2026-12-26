@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\KiFreigabe;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFreigabe;
 use App\Entity\KiFunktion;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -36,8 +37,9 @@ final readonly class KiFreigabeMail
      * @param list<KiFunktion> $funktionen die erteilten Funktionen; die Mail nennt nur diese und ihre Daten (#287)
      * @param bool             $angefragt  der Jobsuchende hatte angefragt (#197): Die Freigabe wirkt sofort, ohne
      *                                     Zustimmungsschritt
+     * @param list<KiFunktion> $wartend    nach einer Anfrage: Funktionen, die trotzdem auf Zustimmung warten (#288)
      */
-    public function erteilt(Jobsuchender $jobsuchender, int $tageslimit, array $funktionen, bool $angefragt = false): void
+    public function erteilt(Jobsuchender $jobsuchender, int $tageslimit, array $funktionen, bool $angefragt = false, int $tageslimitAnschreiben = KiFreigabe::STANDARD_TAGESLIMIT_ANSCHREIBEN, array $wartend = []): void
     {
         $this->mailer->send(
             (new TemplatedEmail())
@@ -48,8 +50,10 @@ final readonly class KiFreigabeMail
                 ->context([
                     'link' => $this->link(),
                     'tageslimit' => $tageslimit,
+                    'tageslimit_anschreiben' => $tageslimitAnschreiben,
                     'funktionen' => $funktionen,
                     'angefragt' => $angefragt,
+                    'wartend' => $wartend,
                 ]),
         );
     }

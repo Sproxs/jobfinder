@@ -85,11 +85,14 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
 
     /**
      * Zahl der Calls ab $seit je Jobsuchendem, alle Zwecke (Kontenliste des Admins, #195); mit $herkunft nur die über
-     * diesen Key (#196). Jobsuchende ohne Call fehlen.
+     * diesen Key (#196), mit $nurZwecke nur diese Zwecke, ohne die in $ohneZwecke (#288). Jobsuchende ohne Call fehlen.
+     *
+     * @param list<LlmZweck>|null $nurZwecke  null = alle
+     * @param list<LlmZweck>      $ohneZwecke
      *
      * @return array<int, int> ID des Jobsuchenden → Calls
      */
-    public function anzahlJeJobsuchendemSeit(\DateTimeImmutable $seit, ?LlmKeyHerkunft $herkunft = null): array
+    public function anzahlJeJobsuchendemSeit(\DateTimeImmutable $seit, ?LlmKeyHerkunft $herkunft = null, ?array $nurZwecke = null, array $ohneZwecke = []): array
     {
         $abfrage = $this->createQueryBuilder('v')
             ->select('IDENTITY(v.jobsuchender) AS id', 'COUNT(v.id) AS calls')
@@ -98,6 +101,12 @@ class LlmVerbrauchRepository extends ServiceEntityRepository
             ->groupBy('v.jobsuchender');
         if (null !== $herkunft) {
             $abfrage->andWhere('v.keyHerkunft = :herkunft')->setParameter('herkunft', $herkunft->value);
+        }
+        if (null !== $nurZwecke) {
+            $abfrage->andWhere('v.zweck IN (:nurZwecke)')->setParameter('nurZwecke', array_map(static fn (LlmZweck $z): string => $z->value, $nurZwecke));
+        }
+        if ([] !== $ohneZwecke) {
+            $abfrage->andWhere('v.zweck NOT IN (:ohneZwecke)')->setParameter('ohneZwecke', array_map(static fn (LlmZweck $z): string => $z->value, $ohneZwecke));
         }
         /** @var list<array{id: int|string, calls: int|string}> $zeilen */
         $zeilen = $abfrage->getQuery()->getArrayResult();
