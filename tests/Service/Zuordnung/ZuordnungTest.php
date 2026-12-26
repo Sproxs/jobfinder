@@ -447,12 +447,9 @@ final class ZuordnungTest extends KernelTestCase
     public function testDerOriginallinkWirdMitDerNeuenAnzeigeImSelbenFlushGeschrieben(): void
     {
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
-        $geschrieben = [];
-        $this->em->getEventManager()->addEventListener(Events::onFlush, new class($geschrieben) {
-            /** @param list<?string> $geschrieben */
-            public function __construct(private array &$geschrieben)
-            {
-            }
+        $beobachter = new class {
+            /** @var list<?string> Originallinks der Anzeigen, die ein flush neu einfügt */
+            public array $geschrieben = [];
 
             public function onFlush(OnFlushEventArgs $args): void
             {
@@ -462,7 +459,8 @@ final class ZuordnungTest extends KernelTestCase
                     }
                 }
             }
-        });
+        };
+        $this->em->getEventManager()->addEventListener(Events::onFlush, $beobachter);
 
         $ergebnis = $this->zuordnung->zuordnen(new NormalisierteAnzeige(
             quelle: Anzeige::QUELLE_STEPSTONE,
@@ -473,7 +471,7 @@ final class ZuordnungTest extends KernelTestCase
             originalLinkVerschluesselt: 'verschluesselt-1',
         ));
 
-        self::assertSame(['verschluesselt-1'], $geschrieben);
+        self::assertSame(['verschluesselt-1'], $beobachter->geschrieben);
         self::assertSame('verschluesselt-1', $ergebnis->anzeige->getOriginalLink());
     }
 
