@@ -301,7 +301,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('#ki-freigabe .ki-freigabe-aktiv', 'KI über den Betreiber (Tageslimit 40)');
         self::assertSelectorTextContains('#konto-llm .ki-freigabe-weg', 'KI über den Betreiber (Tageslimit 40)');
         self::assertSelectorNotExists('#konto-llm .nicht-eingerichtet');
-        self::assertTrue($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Bewerten));
+        $this->assertBeideFunktionenMitEinemKlickZugestimmt($this->freigabe($this->anna));
     }
 
     public function testDieTrefferlisteZeigtDenHinweisMitZustimmung(): void
@@ -316,7 +316,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertResponseRedirects('/', 303);
         $this->client->followRedirect();
         self::assertSelectorNotExists('#ki-freigabe-zustimmung');
-        self::assertTrue($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Bewerten));
+        $this->assertBeideFunktionenMitEinemKlickZugestimmt($this->freigabe($this->anna));
     }
 
     public function testZustimmenBrauchtEinGueltigesCsrfToken(): void
@@ -1038,6 +1038,19 @@ final class KiFreigabeControllerTest extends WebTestCase
     private function zeile(Crawler $crawler, string $email): Crawler
     {
         return $crawler->filter(\sprintf('#konten tbody tr[data-email="%s"]', $email));
+    }
+
+    /**
+     * Ein Klick auf „Zustimmen“ bei zwei wartenden Funktionen stimmt beiden zu, mit demselben Zeitpunkt (#287).
+     */
+    private function assertBeideFunktionenMitEinemKlickZugestimmt(KiFreigabe $freigabe): void
+    {
+        $bewerten = $freigabe->zugestimmtAmFuer(KiFunktion::Bewerten);
+        $vorausfuellen = $freigabe->zugestimmtAmFuer(KiFunktion::Vorausfuellen);
+        self::assertNotNull($bewerten, 'Bewerten zugestimmt');
+        self::assertNotNull($vorausfuellen, 'Vorausfüllen zugestimmt');
+        self::assertEquals($bewerten, $vorausfuellen, 'beide mit demselben Zeitpunkt');
+        self::assertSame([], $freigabe->wartendeFunktionen());
     }
 
     private function freigabe(Jobsuchender $jobsuchender): KiFreigabe
