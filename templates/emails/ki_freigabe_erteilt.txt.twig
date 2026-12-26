@@ -1,19 +1,25 @@
 Hallo,
 
 {% if angefragt|default(false) %}
-der Betreiber des Jobfinders hat dir auf deine Anfrage hin die KI-Bewertung über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, bewertet der Jobfinder deine neuen Treffer und füllt beim Hinzufügen einer Stelle das Formular vor.
+der Betreiber des Jobfinders hat dir auf deine Anfrage hin die KI über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, gilt sie für:
+{% else %}
+der Betreiber des Jobfinders hat dir die KI über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, gilt sie für:
+{% endif %}
+{% for funktion in funktionen %}
 
-Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic. Mit deiner Anfrage hast du dem zugestimmt; die Freigabe wirkt sofort. Beenden kannst du sie jederzeit in den Einstellungen:
+- {{ funktion.bezeichnung() }}: {{ funktion.beschreibung() }} Dafür geht über das Anthropic-Konto des Betreibers an Anthropic: {{ funktion.daten() }}.
+{% endfor %}
+
+{% if angefragt|default(false) %}
+Mit deiner Anfrage hast du dem zugestimmt; die Freigabe wirkt sofort. Beenden kannst du sie jederzeit in den Einstellungen, auch für jede Funktion einzeln:
 
 {{ link|raw }}
 {% else %}
-der Betreiber des Jobfinders hat dir die KI-Bewertung über sein Anthropic-Konto freigegeben, mit bis zu {{ tageslimit }} LLM-Calls pro Tag. Solange du keinen eigenen API-Key hinterlegt hast, kann der Jobfinder deine Treffer dann bewerten und beim Hinzufügen einer Stelle das Formular vorausfüllen.
-
-Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic. Die Freigabe wirkt erst, wenn du in den Einstellungen zustimmst:
+Die Freigabe wirkt erst, wenn du in den Einstellungen zustimmst:
 
 {{ link|raw }}
 
-Du kannst die Freigabe dort jederzeit wieder beenden. Willst du sie nicht nutzen, musst du nichts tun.
+Du kannst sie dort jederzeit wieder beenden, auch für jede Funktion einzeln. Willst du sie nicht nutzen, musst du nichts tun.
 {% endif %}
 
 Jobfinder

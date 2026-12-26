@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\KiFreigabe;
 
+use App\Entity\KiFunktion;
+
 /**
- * Was das Schalten einer KI-Freigabe durch den Admin bewirkt hat und ob eine Mail an den Jobsuchenden rausging.
+ * Was das Speichern einer KI-Freigabe durch den Admin bewirkt hat und ob eine Mail an den Jobsuchenden rausging.
+ * UNVERAENDERT heißt: keine Funktion angehakt und keine offene Freigabe, also nichts erteilt (#287).
  */
 final readonly class KiFreigabeSchaltung
 {
@@ -20,6 +23,14 @@ final readonly class KiFreigabeSchaltung
         public bool $mailVerschickt,
         /** Beim Erteilen: Der Jobsuchende hatte angefragt, die Freigabe ist ohne Zustimmungsschritt sofort zugestimmt */
         public bool $angefragt = false,
+        /** @var list<KiFunktion> Beim Erteilen und Ändern: die freigegebenen Funktionen danach */
+        public array $funktionen = [],
+        /** @var list<KiFunktion> Beim Ändern: dazugekommene Funktionen (warten auf Zustimmung) */
+        public array $dazu = [],
+        /** @var list<KiFunktion> Beim Ändern: weggefallene Funktionen */
+        public array $weg = [],
+        /** Beim Ändern: ob sich das Tageslimit des Admins geändert hat */
+        public bool $tageslimitGeaendert = false,
     ) {
     }
 }

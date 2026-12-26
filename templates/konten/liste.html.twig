@@ -97,12 +97,18 @@
                                 {%- endif -%}
                             </td>
                             <td class="ki-freigabe" data-spalte="KI-Freigabe">
-                                <span class="ki-freigabe-stand" data-stand="{{ konto.kiFreigabe.value }}">{{ konto.kiFreigabe.bezeichnung() }}</span>
+                                <ul class="ki-funktionen">
+                                    {% for funktion in funktionen %}
+                                        {% set stand = konto.funktionsstand(funktion) %}
+                                        <li class="ki-funktion-stand" data-funktion="{{ funktion.value }}" data-stand="{{ stand.value }}">{{ funktion.bezeichnung() }}: {{ stand.bezeichnung() }}</li>
+                                    {% endfor %}
+                                </ul>
                                 {% if konto.istSchaltbar() %}
-                                    {% set an = konto.kiFreigabe.value != 'aus' %}
                                     <form method="post" action="{{ path('konten_ki_freigabe', {id: konto.id}) }}" class="ki-freigabe-schalter">
                                         <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-' ~ konto.id) }}">
-                                        <label><input type="checkbox" name="an" value="1"{{ an ? ' checked' }}> KI-Freigabe</label>
+                                        {% for funktion in funktionen %}
+                                            <label><input type="checkbox" name="funktionen[]" value="{{ funktion.value }}"{{ konto.funktionsstand(funktion).value != 'aus' ? ' checked' }}> {{ funktion.bezeichnung() }}</label>
+                                        {% endfor %}
                                         <label>Tageslimit <input type="number" name="tageslimit" min="0" step="1" inputmode="numeric" value="{{ konto.freigabeTageslimit ?? standard_tageslimit }}" class="tageslimit-feld"></label>
                                         <button type="submit" class="zweitrangig">Speichern</button>
                                     </form>
@@ -128,8 +134,9 @@
             Anfrage: Jobsuchende ohne gültigen eigenen API-Key und ohne KI-Freigabe können die Freigabe in ihren Einstellungen anfragen; offene Anfragen stehen oben, die älteste zuerst, und ihre Zahl steht am Link „Konten“. Eine Anfrage gilt als Zustimmung: Schaltest du die KI-Freigabe für das Konto ein, ist sie sofort aktiv, und der Jobsuchende bekommt eine Mail. „Ablehnen“ schickt keine Mail; der Jobsuchende sieht „abgelehnt am …“ und kann frühestens nach 30 Tagen erneut anfragen.
         </p>
         <p class="gedaempft">
-            KI-Freigabe: Mit dem Schalter gibst du einem Jobsuchenden deinen eigenen API-Key aus deinen Einstellungen frei. Er bekommt eine Mail und muss zustimmen („wartet auf Zustimmung“); danach laufen seine Bewertungen und das Vorausfüllen über deinen Key, solange er keinen gültigen eigenen hat, höchstens so viele Calls pro Tag wie das Tageslimit der Freigabe (er kann es nur senken).
-            „Ruht“ heißt: Dein Key fehlt oder ist ungültig, dann findet über die Freigabe kein Call statt. Ausschalten wirkt sofort und schickt eine kurze Mail. Freigaben anderer Admins siehst du mit dem freigebenden Admin, ändern kann sie nur er; für dein eigenes Konto gibt es keinen Schalter.
+            KI-Freigabe: Mit den Schaltern gibst du einem Jobsuchenden deinen eigenen API-Key aus deinen Einstellungen frei, für jede Funktion einzeln; beim ersten Freigeben ist keiner angehakt. Er bekommt eine Mail und muss zustimmen („wartet auf Zustimmung“); danach laufen die zugestimmten Funktionen über deinen Key, solange er keinen gültigen eigenen hat, zusammen höchstens so viele Calls pro Tag wie das Tageslimit der Freigabe (er kann es nur senken).
+            Eine Funktion, die du später dazuschaltest, wartet auf seine erneute Zustimmung; die übrigen laufen weiter. Einzelne Funktionen umschalten schickt keine Mail, der Jobsuchende sieht es in der App.
+            „Ruht“ heißt: Dein Key fehlt oder ist ungültig, dann findet über die Freigabe kein Call statt. Speichern ohne Haken beendet die Freigabe sofort und schickt eine kurze Mail. Freigaben anderer Admins siehst du mit dem freigebenden Admin, ändern kann sie nur er; für dein eigenes Konto gibt es keinen Schalter.
         </p>
     </section>
 {% endblock %}

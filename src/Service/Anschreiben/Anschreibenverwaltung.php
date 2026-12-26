@@ -246,7 +246,7 @@ final readonly class Anschreibenverwaltung
             return [self::OHNE_KANDIDATENPROFIL, false];
         }
         if (!$this->llm->istFuerAnschreibenEingerichtet($jobsuchender)) {
-            $weg = $this->llm->zustand($jobsuchender);
+            $weg = $this->llm->zustand($jobsuchender, null);
 
             return [match (true) {
                 $weg->istUeberFreigabe() => self::NUR_FREIGABE,

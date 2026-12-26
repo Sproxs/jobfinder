@@ -7,6 +7,7 @@ namespace App\Service\KiFreigabe;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Repository\KiFreigabeAnfrageRepository;
 use App\Repository\KiFreigabeRepository;
 use App\Service\Konto\Mailversand;
@@ -17,21 +18,26 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * KI-Freigabe durch den Admin (ADR 0008, Entscheidungen des PO vom 14.12.2026): Ein Admin gibt einem Jobsuchenden in
- * der Kontenliste seinen eigenen API-Key frei, mit einem Tageslimit (vorbelegt mit LLM_TAGESLIMIT). Die Freigabe wirkt
- * erst nach der Zustimmung des Jobsuchenden; der Jobsuchende kann das Tageslimit nur senken und die Freigabe jederzeit
- * beenden. Ein Admin ändert und beendet nur seine eigenen Freigaben.
+ * KI-Freigabe durch den Admin (ADR 0008, Entscheidungen des PO vom 14.12.2026 und 26.12.2026): Ein Admin gibt einem
+ * Jobsuchenden in der Kontenliste seinen eigenen API-Key frei, je Funktion einzeln (KiFunktion, #287), mit einem
+ * gemeinsamen Tageslimit (vorbelegt mit LLM_TAGESLIMIT). Jede Funktion wirkt erst nach der Zustimmung des
+ * Jobsuchenden zu genau dieser Funktion; eine später dazugeschaltete wartet auf eine neue Zustimmung, die übrigen
+ * laufen weiter. Der Jobsuchende kann das Tageslimit nur senken und jede Funktion einzeln oder die ganze Freigabe
+ * jederzeit beenden. Ein Admin ändert und beendet nur seine eigenen Freigaben.
  *
- * Mails: Erteilen und Ausschalten durch den Admin schicken dem Jobsuchenden eine Mail, ebenso das Ende mit der
- * endgültigen Löschung des Admins; ohne eingerichteten Mailversand geht keine raus, geschaltet wird trotzdem. Beendet
- * der Jobsuchende selbst, geht keine Mail raus.
+ * Mails: Erteilen und Ausschalten der ganzen Freigabe durch den Admin schicken dem Jobsuchenden eine Mail, ebenso das
+ * Ende mit der endgültigen Löschung des Admins; ohne eingerichteten Mailversand geht keine raus, geschaltet wird
+ * trotzdem. Einzelne Funktionen umschalten schickt keine Mail, ebenso wenig alles, was der Jobsuchende selbst tut.
  *
- * Anfragen (#197): Hat der Jobsuchende die Freigabe angefragt, gilt das als Zustimmung; erteilt ein Admin sie, ist sie
- * sofort zugestimmt, und die Mail kommt ohne Zustimmungsschritt. Mit dem Erteilen verschwindet die Anfrage, auch eine
- * abgelehnte.
+ * Anfragen (#197): Hat der Jobsuchende die Freigabe angefragt, gilt das als Zustimmung zu allen Funktionen, die der
+ * Admin daraufhin erteilt; sie sind sofort zugestimmt, und die Mail kommt ohne Zustimmungsschritt. Mit dem Erteilen
+ * verschwindet die Anfrage, auch eine abgelehnte.
  */
 final readonly class KiFreigaben
 {
+    public const string FUNKTION_BEENDET = 'funktion';
+    public const string FREIGABE_BEENDET = 'freigabe';
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private KiFreigabeRepository $freigaben,
@@ -73,14 +79,28 @@ final readonly class KiFreigaben
         return null !== $freigabe && $freigabe->istBeendet() ? $freigabe : null;
     }
 
-    public function stand(?KiFreigabe $freigabe): KiFreigabeStand
+    /**
+     * Zustand der ganzen Freigabe (ohne Funktion) oder einer Funktion.
+     */
+    public function stand(?KiFreigabe $freigabe, ?KiFunktion $funktion = null): KiFreigabeStand
     {
-        return $this->wegwahl->stand($freigabe);
+        return $this->wegwahl->stand($freigabe, $funktion);
     }
 
     /**
-     * Der Admin schaltet die Freigabe für den Jobsuchenden ein (mit Tageslimit), ändert das Tageslimit seiner
-     * Freigabe oder schaltet sie aus.
+     * @return array<string, KiFreigabeStand> Wert der KiFunktion → Zustand
+     */
+    public function staende(?KiFreigabe $freigabe): array
+    {
+        return $this->wegwahl->staende($freigabe);
+    }
+
+    /**
+     * Der Admin speichert die Funktionen und das Tageslimit der Freigabe für den Jobsuchenden: erteilt sie neu, ändert
+     * Funktionen und Tageslimit seiner Freigabe oder beendet sie, wenn keine Funktion mehr angehakt ist. Ohne Funktion
+     * und ohne offene Freigabe ändert sich nichts.
+     *
+     * @param list<KiFunktion> $funktionen die angehakten Funktionen
      *
      * @throws FremdeKiFreigabe          wenn ein anderer Admin dem Jobsuchenden schon freigegeben hat; nichts geändert
      * @throws GleichzeitigeKiFreigabe   wenn ein anderer Admin im selben Moment freigegeben hat; nichts geändert, keine
@@ -88,7 +108,7 @@ final readonly class KiFreigaben
      * @throws \InvalidArgumentException wenn $admin kein Admin ist, beide dasselbe Konto sind oder das Tageslimit
      *                                   negativ ist
      */
-    public function schalten(Jobsuchender $admin, Jobsuchender $jobsuchender, bool $an, int $tageslimit): KiFreigabeSchaltung
+    public function schalten(Jobsuchender $admin, Jobsuchender $jobsuchender, array $funktionen, int $tageslimit): KiFreigabeSchaltung
     {
         if (!$admin->istAdmin()) {
             throw new \InvalidArgumentException('Nur ein Admin kann die KI freigeben.');
@@ -107,7 +127,8 @@ final readonly class KiFreigaben
             throw new FremdeKiFreigabe($offen);
         }
 
-        if (!$an) {
+        $funktionen = array_values(array_filter(KiFunktion::cases(), static fn (KiFunktion $funktion): bool => \in_array($funktion, $funktionen, true)));
+        if ([] === $funktionen) {
             if (null === $offen) {
                 return new KiFreigabeSchaltung(KiFreigabeSchaltung::UNVERAENDERT, false);
             }
@@ -118,23 +139,32 @@ final readonly class KiFreigaben
         }
 
         if (null !== $offen) {
+            $tageslimitVorher = $offen->getTageslimit();
             $offen->tageslimitAendern($tageslimit);
+            [$dazu, $weg] = $offen->funktionenSetzen($funktionen, $jetzt);
             $this->entityManager->flush();
 
-            return new KiFreigabeSchaltung(KiFreigabeSchaltung::GEAENDERT, false);
+            return new KiFreigabeSchaltung(
+                KiFreigabeSchaltung::GEAENDERT,
+                false,
+                funktionen: $funktionen,
+                dazu: $dazu,
+                weg: $weg,
+                tageslimitGeaendert: $tageslimitVorher !== $tageslimit,
+            );
         }
 
         if (null === $zeile) {
-            $zeile = new KiFreigabe($jobsuchender, $admin, $tageslimit, $jetzt);
+            $zeile = new KiFreigabe($jobsuchender, $admin, $tageslimit, $funktionen, $jetzt);
             $this->entityManager->persist($zeile);
         } else {
-            $zeile->neuErteilen($admin, $tageslimit, $jetzt);
+            $zeile->neuErteilen($admin, $tageslimit, $funktionen, $jetzt);
         }
         // Eine offene Anfrage gilt als Zustimmung (#197); erledigt ist mit dem Erteilen jede Anfrage
         $anfrage = $this->anfragen->vonJobsuchendem($jobsuchender);
         $angefragt = null !== $anfrage && $anfrage->istOffen();
         if ($angefragt) {
-            $zeile->zustimmen($jetzt);
+            $zeile->zustimmen($funktionen, $jetzt);
         }
         if (null !== $anfrage) {
             $this->entityManager->remove($anfrage);
@@ -148,30 +178,59 @@ final readonly class KiFreigaben
 
         return new KiFreigabeSchaltung(
             KiFreigabeSchaltung::ERTEILT,
-            $this->mailSchicken(fn () => $this->mail->erteilt($jobsuchender, $tageslimit, $angefragt)),
+            $this->mailSchicken(fn () => $this->mail->erteilt($jobsuchender, $tageslimit, $funktionen, $angefragt)),
             $angefragt,
+            $funktionen,
         );
     }
 
     /**
-     * Der Jobsuchende stimmt nach dem Hinweis zur Datenweitergabe zu; erst danach ist die Freigabe aktiv.
+     * Der Jobsuchende stimmt nach dem Hinweis zur Datenweitergabe den Funktionen zu, die der Hinweis gezeigt hat; erst
+     * danach laufen sie. Hat der Admin inzwischen eine weitere freigegeben, wartet diese weiter.
      *
-     * @return bool false, wenn es keine offene Freigabe gibt
+     * @param list<KiFunktion> $gezeigt die Funktionen aus dem Hinweis
+     *
+     * @return list<KiFunktion>|null die Funktionen, denen er damit zugestimmt hat; null ohne offene Freigabe
      */
-    public function zustimmen(Jobsuchender $jobsuchender): bool
+    public function zustimmen(Jobsuchender $jobsuchender, array $gezeigt): ?array
     {
         $freigabe = $this->offeneVon($jobsuchender);
         if (null === $freigabe) {
-            return false;
+            return null;
         }
-        $freigabe->zustimmen($this->uhr->now());
+        $neu = $freigabe->zustimmen($gezeigt, $this->uhr->now());
         $this->entityManager->flush();
 
-        return true;
+        return $neu;
     }
 
     /**
-     * Der Jobsuchende beendet die Freigabe selbst (auch vor der Zustimmung), ohne Mail. Danach kann der Admin neu
+     * Der Jobsuchende nimmt eine Funktion aus der Freigabe (lehnt sie ab oder beendet sie), ohne Mail. War es die
+     * letzte, endet die ganze Freigabe wie bei „Freigabe beenden“.
+     *
+     * @return self::FUNKTION_BEENDET|self::FREIGABE_BEENDET|null null, wenn die Funktion nicht freigegeben war oder es
+     *                                                            keine offene Freigabe gibt
+     */
+    public function funktionBeendenDurchJobsuchenden(Jobsuchender $jobsuchender, KiFunktion $funktion): ?string
+    {
+        $freigabe = $this->offeneVon($jobsuchender);
+        if (null === $freigabe || !$freigabe->hatFunktion($funktion)) {
+            return null;
+        }
+        if ([$funktion] === $freigabe->funktionen()) {
+            $this->entityManager->remove($freigabe);
+            $this->entityManager->flush();
+
+            return self::FREIGABE_BEENDET;
+        }
+        $freigabe->funktionEntfernen($funktion);
+        $this->entityManager->flush();
+
+        return self::FUNKTION_BEENDET;
+    }
+
+    /**
+     * Der Jobsuchende beendet die ganze Freigabe selbst (auch vor der Zustimmung), ohne Mail. Danach kann der Admin neu
      * freigeben.
      *
      * @return bool false, wenn es keine offene Freigabe gibt

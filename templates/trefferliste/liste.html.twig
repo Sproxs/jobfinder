@@ -13,7 +13,7 @@
         <span class="gedaempft" id="trefferzahl">{{ seite.gesamt|number_format(0, ',', '.') }} Treffer</span>
     </div>
 
-    {{ include('ki_freigabe/_hinweis.html.twig', {wartet: ki_freigabe_wartet, beendet: ki_freigabe_beendet, tageslimit: ki_freigabe_tageslimit, ziel: 'trefferliste'}, with_context = false) }}
+    {{ include('ki_freigabe/_hinweis.html.twig', {wartend: ki_freigabe_wartend, erstmals: ki_freigabe_erstmals, beendet: ki_freigabe_beendet, tageslimit: ki_freigabe_tageslimit, ziel: 'trefferliste'}, with_context = false) }}
     {{ include('ki_freigabe/_anfrage.html.twig', {anfrage: ki_freigabe_anfrage, ziel: 'trefferliste', titel: true}, with_context = false) }}
 
     {% if tagesmail_hinweis %}

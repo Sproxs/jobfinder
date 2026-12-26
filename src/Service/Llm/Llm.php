@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Llm;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
@@ -20,7 +21,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * protokolliert jeden Call als LlmVerbrauch samt der Herkunft des Keys, auch wenn die Antwort unbrauchbar ist. Kam
  * keine Antwort (Netz- oder HTTP-Fehler), steht der Call mit 0 Tokens und dem eingestellten Modell im Protokoll.
  *
- * - **API-Key:** 1. der gültige eigene Key des Jobsuchenden, sonst 2. bei aktiver KI-Freigabe der gültige Key des
+ * - **API-Key:** 1. der gültige eigene Key des Jobsuchenden, sonst 2. bei aktiver KI-Freigabe genau der Funktion des
+ *   Calls (KiFunktion::fuerZweck(), #287; die Testanfrage über jede aktive Funktion) der gültige Key des
  *   freigebenden Admins, sonst findet kein Call statt (LlmFehler „nicht eingerichtet“ mit dem Hinweis aus LlmWeg,
  *   LlmWegwahl). Entschlüsselt wird erst unmittelbar vor dem Call. Meldet Anthropic 401/403, wird der benutzte Key
  *   als ungültig markiert (K5), beim Key des Admins also für ihn und alle seine Freigaben.
@@ -28,8 +30,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *   ohne Key.
  * - **Tageslimit:** Beim eigenen Key zählen die Calls des Jobsuchenden im Kalendertag (Europe/Berlin) über alle
  *   Zwecke gegen seinen eigenen Wert aus den Einstellungen, sonst LLM_TAGESLIMIT (K3). Über die KI-Freigabe zählen
- *   seine Calls über den Key eines Admins gegen das Tageslimit der Freigabe (oder seinen kleineren Wert). 0 heißt
- *   kein Call.
+ *   seine Calls über den Key eines Admins gegen das eine Tageslimit der Freigabe (oder seinen kleineren Wert), für
+ *   alle Funktionen zusammen. 0 heißt kein Call.
  * - **Anschreiben** (Konzept § 4.11): Calls für Anschreiben (LlmZweck::fuerAnschreiben()) laufen nur mit dem gültigen
  *   eigenen Key, nie über die KI-Freigabe, und zählen gegen ein eigenes Tageslimit (eigener Wert, sonst
  *   LLM_TAGESLIMIT_ANSCHREIBEN); für das Tageslimit oben zählen sie nicht, und umgekehrt.
@@ -114,19 +116,22 @@ final readonly class Llm
     }
 
     /**
-     * Über welchen Key die Calls des Jobsuchenden gerade laufen, mit Hinweis, falls über keinen.
+     * Über welchen Key die Calls des Jobsuchenden für die Funktion gerade laufen, mit Hinweis, falls über keinen.
+     *
+     * @param KiFunktion|null $funktion null = jede aktive Funktion der KI-Freigabe (nur die Testanfrage)
      */
-    public function zustand(Jobsuchender $jobsuchender): LlmWeg
+    public function zustand(Jobsuchender $jobsuchender, ?KiFunktion $funktion = KiFunktion::Bewerten): LlmWeg
     {
-        return $this->wegwahl->weg($jobsuchender);
+        return $this->wegwahl->weg($jobsuchender, $funktion);
     }
 
     /**
-     * Ob für den Jobsuchenden Calls möglich sind: eigener gültiger Key oder aktive KI-Freigabe.
+     * Ob für den Jobsuchenden Calls für die Funktion möglich sind: eigener gültiger Key oder aktive KI-Freigabe dieser
+     * Funktion.
      */
-    public function istEingerichtet(Jobsuchender $jobsuchender): bool
+    public function istEingerichtet(Jobsuchender $jobsuchender, ?KiFunktion $funktion = KiFunktion::Bewerten): bool
     {
-        return $this->zustand($jobsuchender)->istBereit();
+        return $this->zustand($jobsuchender, $funktion)->istBereit();
     }
 
     public function modell(): string
@@ -146,9 +151,9 @@ final readonly class Llm
      * Das Tageslimit, das für die nächsten Calls des Jobsuchenden gilt: über die KI-Freigabe das der Freigabe (oder
      * sein kleinerer Wert), sonst sein eigener Wert aus den Einstellungen bzw. LLM_TAGESLIMIT.
      */
-    public function tageslimit(Jobsuchender $jobsuchender): int
+    public function tageslimit(Jobsuchender $jobsuchender, ?KiFunktion $funktion = KiFunktion::Bewerten): int
     {
-        $weg = $this->zustand($jobsuchender);
+        $weg = $this->zustand($jobsuchender, $funktion);
 
         return $weg->istUeberFreigabe() && null !== $weg->freigabe ? $weg->freigabe->wirksamesTageslimit() : $this->eigenesTageslimit($jobsuchender);
     }
@@ -179,11 +184,11 @@ final readonly class Llm
     }
 
     /**
-     * Calls, die heute für den Jobsuchenden noch gehen, bevor das Tageslimit seines Wegs erreicht ist.
+     * Calls, die heute für den Jobsuchenden noch gehen, bevor das Tageslimit seines Wegs für die Funktion erreicht ist.
      */
-    public function restHeute(Jobsuchender $jobsuchender): int
+    public function restHeute(Jobsuchender $jobsuchender, ?KiFunktion $funktion = KiFunktion::Bewerten): int
     {
-        return $this->restHeuteAuf($jobsuchender, $this->zustand($jobsuchender));
+        return $this->restHeuteAuf($jobsuchender, $this->zustand($jobsuchender, $funktion));
     }
 
     /**
@@ -191,9 +196,9 @@ final readonly class Llm
      * #265, #285): Der letzte Call über diesen Key seit seinem Hinterlegen wurde wegen Guthaben abgelehnt. Steht in der
      * Datenbank, gilt also auch nach dem Ende der Pause und in jedem Prozess, bis ein Call über den Key gelingt.
      */
-    public function guthabenAufgebraucht(Jobsuchender $jobsuchender): bool
+    public function guthabenAufgebraucht(Jobsuchender $jobsuchender, ?KiFunktion $funktion = KiFunktion::Bewerten): bool
     {
-        $keyInhaber = $this->zustand($jobsuchender)->keyInhaber ?? $jobsuchender;
+        $keyInhaber = $this->zustand($jobsuchender, $funktion)->keyInhaber ?? $jobsuchender;
         $hinterlegtAm = $keyInhaber->getApiKeyHinterlegtAm();
 
         return null !== $hinterlegtAm && $this->verbrauch->letzterCallUeberKeyWegenGuthabenAbgelehnt($keyInhaber, $hinterlegtAm);
@@ -244,7 +249,7 @@ final readonly class Llm
         if ($anfrage->zweck->istFuerAnschreiben()) {
             return $this->anschreibenAnfragen($anfrage);
         }
-        $weg = $this->zustand($jobsuchender);
+        $weg = $this->zustand($jobsuchender, KiFunktion::fuerZweck($anfrage->zweck));
         $keyInhaber = $weg->keyInhaber;
         if (null === $keyInhaber) {
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $weg->hinweis());
@@ -270,7 +275,7 @@ final readonly class Llm
         $jobsuchender = $anfrage->jobsuchender;
         if (!$this->istFuerAnschreibenEingerichtet($jobsuchender)) {
             $eigenerKey = $this->zugang->zustand($jobsuchender);
-            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $this->wegwahl->weg($jobsuchender)->istUeberFreigabe() || '' === $eigenerKey->hinweis() ? self::ANSCHREIBEN_NUR_EIGENER_KEY : $eigenerKey->hinweis());
+            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $this->wegwahl->weg($jobsuchender, null)->istUeberFreigabe() || '' === $eigenerKey->hinweis() ? self::ANSCHREIBEN_NUR_EIGENER_KEY : $eigenerKey->hinweis());
         }
         if ($this->restAnschreibenHeute($jobsuchender) <= 0) {
             throw new TageslimitErreicht($this->tageslimitAnschreiben($jobsuchender));

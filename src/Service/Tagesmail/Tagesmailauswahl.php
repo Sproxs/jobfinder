@@ -7,6 +7,7 @@ namespace App\Service\Tagesmail;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Entity\Sichtung;
 use App\Entity\Termin;
 use App\Repository\BewertungRepository;
@@ -149,7 +150,7 @@ final readonly class Tagesmailauswahl
      */
     public function ausfallgrund(Jobsuchender $jobsuchender): Bewertungsausfallgrund
     {
-        $weg = $this->llm->zustand($jobsuchender);
+        $weg = $this->llm->zustand($jobsuchender, KiFunktion::Bewerten);
         if (!$weg->istBereit()) {
             if (KiFreigabeStand::Ruht === $weg->freigabeStand) {
                 return Bewertungsausfallgrund::FreigabeRuht;
@@ -320,21 +321,22 @@ final readonly class Tagesmailauswahl
      * Zeitpunkt, ab dem sein Weg zum LLM gilt (Hinterlegen des eigenen Keys bzw. Zustimmung zur KI-Freigabe).
      * Treffer bis dahin werden nicht automatisch bewertet und kommen ohne Score.
      *
-     * false = Konto ohne KI: kein eigener Key hinterlegt und keine zugestimmte, nicht beendete KI-Freigabe, oder
+     * false = Konto ohne KI: kein eigener Key hinterlegt und keine KI-Freigabe mit zugestimmtem Bewerten (#287), oder
      * Tageslimit 0 auf dem Weg, über den bewertet würde. Ein ungültiger oder nicht entschlüsselbarer Key, leeres
      * Guthaben oder eine ruhende Freigabe sind dagegen ein Ausfall: Die Treffer warten weiter.
      */
     public function bewertungAbWann(Jobsuchender $jobsuchender): \DateTimeImmutable|false
     {
-        $weg = $this->llm->zustand($jobsuchender);
+        $weg = $this->llm->zustand($jobsuchender, KiFunktion::Bewerten);
         $freigabe = $weg->freigabe;
 
         if ($weg->istBereit()) {
             $ab = $weg->ab;
             $tageslimit = $this->llm->tageslimit($jobsuchender);
-        } elseif (null !== $freigabe && $freigabe->istZugestimmt()) {
-            // Ruhende Freigabe: Sie wirkt wieder, sobald der Admin einen gültigen Key hat.
-            $ab = $freigabe->getZugestimmtAm();
+        } elseif (null !== $freigabe && null !== ($zugestimmtAm = $freigabe->zugestimmtAmFuer(KiFunktion::Bewerten))) {
+            // Ruhende Freigabe: Sie wirkt wieder, sobald der Admin einen gültigen Key hat. Nur Vorausfüllen zählt
+            // nicht (#287).
+            $ab = $zugestimmtAm;
             $tageslimit = $freigabe->wirksamesTageslimit();
         } elseif (null !== $jobsuchender->getApiKeyVerschluesselt()) {
             // Hinterlegt, aber ungültig oder nicht entschlüsselbar

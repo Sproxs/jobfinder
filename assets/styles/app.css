@@ -1323,6 +1323,31 @@ a.knopf.zweitrangig {
     width: 6rem;
 }
 
+/* KI-Freigabe je Funktion (#287): Stand je Funktion in Kontenliste und Einstellungen */
+.ki-funktionen,
+.ki-funktionen-einstellungen {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+td.ki-freigabe {
+    min-width: 16rem;
+}
+
+.ki-funktionen-einstellungen li {
+    margin: 0.25rem 0;
+}
+
+.ki-funktionen-einstellungen .zeile-aktion {
+    display: block;
+    margin: 0.25rem 0 0.75rem;
+}
+
+.ki-funktionen-wartend .zeile-aktion {
+    margin-left: 0.5rem;
+}
+
 /* Zulassen und Ablehnen in der Tabelle „Warten auf Zulassung“ (#198) */
 .zeile-aktion {
     display: inline;

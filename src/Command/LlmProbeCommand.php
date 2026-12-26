@@ -69,7 +69,8 @@ final class LlmProbeCommand extends Command
 
             return Command::FAILURE;
         }
-        $zustand = $this->llm->zustand($jobsuchender);
+        // Die Testanfrage läuft über die Freigabe, sobald eine Funktion aktiv ist (#287)
+        $zustand = $this->llm->zustand($jobsuchender, null);
         if (!$zustand->istBereit()) {
             $io->error(\sprintf('Für %s findet kein Call statt. %s', $jobsuchender->getEmail(), $zustand->hinweis()));
 
@@ -80,8 +81,8 @@ final class LlmProbeCommand extends Command
         $io->text(\sprintf(
             'Modell laut LLM_MODELL: %s · noch %d von %d Calls heute (Tageslimit von %s)',
             $this->llm->modell(),
-            $this->llm->restHeute($jobsuchender),
-            $this->llm->tageslimit($jobsuchender),
+            $this->llm->restHeute($jobsuchender, null),
+            $this->llm->tageslimit($jobsuchender, null),
             $jobsuchender->getEmail(),
         ));
 

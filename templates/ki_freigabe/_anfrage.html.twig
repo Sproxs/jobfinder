@@ -4,6 +4,7 @@
    ziel ('trefferliste', 'einstellungen' oder 'treffer'), titel (bool, Überschrift zeigen),
    treffer (optional, Nummer des Treffers bei ziel 'treffer'; dann ohne eigene Karte, eingebettet in den Hinweis) #}
 {% set treffer = treffer|default(null) %}
+{% set funktionen = enum_cases('App\\Entity\\KiFunktion') %}
 {% if anfrage %}
     <div class="{{ treffer ? 'ki-freigabe-anfrage eingebettet' : 'karte hinweis ki-freigabe-anfrage' }}" id="ki-freigabe-anfrage">
         {% if titel %}<h2>KI über den Betreiber</h2>{% endif %}
@@ -26,11 +27,15 @@
             {% endif %}
             {% if anfrage.kannAnfragen %}
                 <p>
-                    Ohne eigenen API-Key bewertet der Jobfinder deine Treffer nicht. Du kannst den Betreiber bitten, dir die KI-Bewertung über sein Anthropic-Konto freizugeben; dann bewertet der Jobfinder deine neuen Treffer und füllt beim Hinzufügen einer Stelle das Formular vor.
+                    Ohne eigenen API-Key bewertet der Jobfinder deine Treffer nicht. Du kannst den Betreiber bitten, dir die KI über sein Anthropic-Konto freizugeben. Er entscheidet für jede Funktion einzeln:
                 </p>
-                <p class="datenweitergabe">
-                    <strong>Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic.</strong>
-                    Mit der Anfrage stimmst du dem zu: Gibt der Betreiber die KI frei, wirkt sie sofort. Beenden kannst du sie jederzeit in den Einstellungen.
+                <ul class="ki-funktionen-anfrage">
+                    {% for funktion in funktionen %}
+                        <li class="datenweitergabe" data-funktion="{{ funktion.value }}"><strong>{{ funktion.bezeichnung() }}:</strong> {{ funktion.beschreibung() }} Dafür geht über das Anthropic-Konto des Betreibers an Anthropic: <strong>{{ funktion.daten() }}</strong>.</li>
+                    {% endfor %}
+                </ul>
+                <p>
+                    Mit der Anfrage stimmst du dem für alle diese Funktionen zu: Was der Betreiber daraufhin freigibt, wirkt sofort. Gibt er später eine weitere Funktion frei, fragt der Jobfinder dich erneut. Beenden kannst du jede Funktion jederzeit in den Einstellungen.
                 </p>
                 <form method="post" action="{{ path('ki_freigabe_anfragen') }}">
                     <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-anfragen') }}">

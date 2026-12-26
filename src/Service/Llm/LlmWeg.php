@@ -7,16 +7,19 @@ namespace App\Service\Llm;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 
 /**
- * Über welchen API-Key die LLM-Calls eines Jobsuchenden gerade laufen (ADR 0006, ADR 0008): 1. sein gültiger eigener
- * Key, sonst 2. bei aktiver KI-Freigabe der gültige Key des freigebenden Admins, sonst keiner. Nennt nie einen Key.
+ * Über welchen API-Key die LLM-Calls eines Jobsuchenden für eine Funktion gerade laufen (ADR 0006, ADR 0008, #287):
+ * 1. sein gültiger eigener Key, sonst 2. bei aktiver KI-Freigabe dieser Funktion der gültige Key des freigebenden
+ * Admins, sonst keiner. Nennt nie einen Key.
  */
 final readonly class LlmWeg
 {
     public function __construct(
         /** Zustand des eigenen Keys, unabhängig von der Freigabe */
         public ApiKeyZustand $eigenerKey,
+        /** Zustand der Freigabe für die Funktion (ohne Funktion: der ganzen Freigabe) */
         public KiFreigabeStand $freigabeStand,
         /** Die nicht beendete KI-Freigabe des Jobsuchenden; null ohne */
         public ?KiFreigabe $freigabe,
@@ -24,25 +27,34 @@ final readonly class LlmWeg
         public ?Jobsuchender $keyInhaber,
         /**
          * Ab wann Treffer automatisch bewertet und nachgeholt werden (K7): beim eigenen Key „hinterlegt am“, über die
-         * Freigabe „zugestimmt am“; null = kein Call.
+         * Freigabe „zugestimmt am“ der Funktion; null = kein Call.
          */
         public ?\DateTimeImmutable $ab,
+        /** Wofür der Weg gilt; null = jede aktive Funktion (Testanfrage) */
+        public ?KiFunktion $funktion = null,
     ) {
     }
 
-    public static function eigenerKey(ApiKeyZustand $eigenerKey, KiFreigabeStand $freigabeStand, ?KiFreigabe $freigabe, Jobsuchender $jobsuchender): self
+    public static function eigenerKey(ApiKeyZustand $eigenerKey, KiFreigabeStand $freigabeStand, ?KiFreigabe $freigabe, Jobsuchender $jobsuchender, ?KiFunktion $funktion = null): self
     {
-        return new self($eigenerKey, $freigabeStand, $freigabe, $jobsuchender, $jobsuchender->getApiKeyHinterlegtAm());
+        return new self($eigenerKey, $freigabeStand, $freigabe, $jobsuchender, $jobsuchender->getApiKeyHinterlegtAm(), $funktion);
     }
 
-    public static function ueberFreigabe(ApiKeyZustand $eigenerKey, KiFreigabe $freigabe): self
+    public static function ueberFreigabe(ApiKeyZustand $eigenerKey, KiFreigabe $freigabe, ?KiFunktion $funktion = null): self
     {
-        return new self($eigenerKey, KiFreigabeStand::Aktiv, $freigabe, $freigabe->getAdmin(), $freigabe->getZugestimmtAm());
+        if (null !== $funktion) {
+            $ab = $freigabe->zugestimmtAmFuer($funktion);
+        } else {
+            $zeitpunkte = array_filter(array_map($freigabe->zugestimmtAmFuer(...), $freigabe->zugestimmteFunktionen()));
+            $ab = [] === $zeitpunkte ? null : min($zeitpunkte);
+        }
+
+        return new self($eigenerKey, KiFreigabeStand::Aktiv, $freigabe, $freigabe->getAdmin(), $ab, $funktion);
     }
 
-    public static function keiner(ApiKeyZustand $eigenerKey, KiFreigabeStand $freigabeStand, ?KiFreigabe $freigabe): self
+    public static function keiner(ApiKeyZustand $eigenerKey, KiFreigabeStand $freigabeStand, ?KiFreigabe $freigabe, ?KiFunktion $funktion = null): self
     {
-        return new self($eigenerKey, $freigabeStand, $freigabe, null, null);
+        return new self($eigenerKey, $freigabeStand, $freigabe, null, null, $funktion);
     }
 
     /**
@@ -62,7 +74,15 @@ final readonly class LlmWeg
     }
 
     /**
-     * Hinweis für den Jobsuchenden, warum nicht bewertet wird; leer, wenn Calls möglich sind.
+     * Ob der Jobsuchende eine KI-Freigabe hat, in der genau diese Funktion nicht freigegeben ist (#287).
+     */
+    public function istNichtFreigegeben(): bool
+    {
+        return null !== $this->freigabe && null !== $this->funktion && !$this->freigabe->hatFunktion($this->funktion);
+    }
+
+    /**
+     * Hinweis für den Jobsuchenden, warum die Funktion nicht läuft; leer, wenn Calls möglich sind.
      */
     public function hinweis(): string
     {
@@ -71,6 +91,12 @@ final readonly class LlmWeg
         }
         if (KiFreigabeStand::Ruht === $this->freigabeStand) {
             return 'KI über den Betreiber ruht: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, wird nicht bewertet; du kannst in den Einstellungen einen eigenen API-Key hinterlegen.';
+        }
+        if ($this->istNichtFreigegeben()) {
+            return match ($this->funktion) {
+                KiFunktion::Vorausfuellen => 'Vorausfüllen ist in deiner KI-Freigabe nicht freigegeben: Fülle das Formular von Hand aus, oder hinterlege in den Einstellungen einen eigenen API-Key.',
+                default => 'Bewerten ist in deiner KI-Freigabe nicht freigegeben: Über den Betreiber wird nicht bewertet. Du kannst in den Einstellungen einen eigenen API-Key hinterlegen.',
+            };
         }
 
         return $this->eigenerKey->hinweis();
@@ -86,6 +112,9 @@ final readonly class LlmWeg
         }
         if (KiFreigabeStand::Ruht === $this->freigabeStand) {
             return 'Bewertung aus: Key des Betreibers fehlt';
+        }
+        if ($this->istNichtFreigegeben()) {
+            return 'Bewertung aus: nicht freigegeben';
         }
 
         return $this->eigenerKey->bewertungAus();

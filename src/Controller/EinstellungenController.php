@@ -132,6 +132,7 @@ final class EinstellungenController extends AbstractController
             'loeschfrist_tage' => Jobsuchender::LOESCHFRIST_TAGE,
             'ki_freigabe' => $kiFreigabe = $this->kiFreigaben->offeneVon($jobsuchender),
             'ki_freigabe_stand' => $this->kiFreigaben->stand($kiFreigabe),
+            'ki_freigabe_staende' => $this->kiFreigaben->staende($kiFreigabe),
             'ki_freigabe_beendet' => $this->kiFreigaben->beendeteVon($jobsuchender),
             'ki_freigabe_anfrage' => $this->kiFreigabeAnfragen->stand($jobsuchender),
             // Alert-Adresse und nicht erkannte Mails (#250) nur mit eingerichtetem Postfach
