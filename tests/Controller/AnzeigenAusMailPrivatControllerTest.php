@@ -40,6 +40,7 @@ final class AnzeigenAusMailPrivatControllerTest extends WebTestCase
     private const string BA_URL = 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1000000001-S';
     private const string LINKEDIN_URL = 'https://www.linkedin.com/jobs/view/4000000001/';
     private const string STEPSTONE_URL = 'https://click.stepstone.de/f/a/anonym-001~~/AAAmIhA~/anonym~~';
+    private const string INDEED_URL = 'https://cts.indeed.com/v3/anonym-001/anonym';
 
     private KernelBrowser $client;
     private Jobsuchender $anna;
@@ -135,6 +136,36 @@ final class AnzeigenAusMailPrivatControllerTest extends WebTestCase
         self::assertStringNotContainsString('StepStone', $seite);
         self::assertStringNotContainsString('click.stepstone.de', $seite);
         self::assertStringNotContainsString('Feste Anstellung', $seite);
+    }
+
+    /**
+     * Indeed (#253): wie StepStone. Der Empfänger sieht die Quelle „Indeed“ mit dem entschlüsselten Originallink und
+     * den Ausschnitt; andere sehen weder die Anzeige noch den Link.
+     */
+    public function testDerEmpfaengerSiehtDenOriginallinkVonIndeedAndereNicht(): void
+    {
+        self::getContainer()->get(AnzeigenAusMail::class)->uebernehmen($this->jobsuchender($this->anna), Anzeige::QUELLE_INDEED, [
+            new AngabenAusMail('PHP-Entwickler (m/w/d)', 'Muster GmbH', 'München', null, str_repeat('b', 64), ['München'], ['Anstellungsart: Vollzeit'], '60.000 € – 75.000 € pro Jahr', self::INDEED_URL),
+        ]);
+        $this->em()->clear();
+        $roh = (string) json_encode(self::getContainer()->get(\Doctrine\DBAL\Connection::class)->fetchAllAssociative('SELECT * FROM anzeige'));
+        self::assertStringNotContainsString('indeed.com', $roh);
+
+        $this->client->loginUser($this->jobsuchender($this->anna));
+        $sichtung = $this->sichtungVon($this->anna);
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+        self::assertSame([['BA', self::BA_URL], ['LinkedIn', self::LINKEDIN_URL], ['Indeed', self::INDEED_URL]], self::links($treffer->filter('.treffer-quellen a')));
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertSame([['BA', self::BA_URL], ['LinkedIn', self::LINKEDIN_URL], ['Indeed', self::INDEED_URL]], self::links($crawler->filter('.detail-anzeigen a')));
+        self::assertSame(['Anstellungsart: Vollzeit', '60.000 € – 75.000 € pro Jahr'], $crawler->filter('.detail-beschreibung li')->each(static fn (Crawler $li): string => $li->text()));
+
+        $this->client->loginUser($this->jobsuchender($this->ben));
+        $crawler = $this->client->request('GET', '/treffer/'.$this->sichtungVon($this->ben)->getId());
+        self::assertSame([['BA', self::BA_URL]], self::links($crawler->filter('.detail-anzeigen a')));
+        $seite = (string) $this->client->getResponse()->getContent();
+        self::assertStringNotContainsString('Indeed', $seite);
+        self::assertStringNotContainsString('indeed.com', $seite);
+        self::assertStringNotContainsString('Anstellungsart', $seite);
     }
 
     /**

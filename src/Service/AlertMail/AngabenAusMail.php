@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
+use App\Service\Zuordnung\Normalisierung;
+
 /**
  * Was der Jobfinder aus einer Mail über eine Stelle aufhebt (Konzept § 4.3, #251, #252): Titel, Firma, Ort und den
  * Link, dazu eine Kennung der Stelle, die von Mail zu Mail gleich bleibt.
@@ -13,6 +15,7 @@ namespace App\Service\AlertMail;
  *   verschlüsselt gespeichert (vom PO am 24.12.2026 entschieden). Die Kennung ergibt sich aus Firma, Titel und Ort.
  *   Dazu kommen die Orte einzeln, der Ausschnitt (etwa Firmengröße, Anstellungsart, Arbeitszeit) und das Gehalt, wie
  *   die Mail sie nennt.
+ * - **Indeed:** wie StepStone (#253), mit genau einem Ort je Stelle.
  */
 final readonly class AngabenAusMail
 {
@@ -39,6 +42,17 @@ final readonly class AngabenAusMail
         public ?string $gehalt = null,
         public ?string $originalLink = null,
     ) {
+    }
+
+    /**
+     * Die Kennung einer Stelle, deren Mail keine feste Kennung nennt (StepStone, Indeed): SHA-256 aus normalisierter
+     * Firma, normalisiertem Titel und dem Ort (klein geschrieben), wie die Mail ihn nennt.
+     */
+    public static function kennung(string $firma, string $titel, string $ort): string
+    {
+        $normalisierung = new Normalisierung();
+
+        return hash('sha256', implode("\n", [$normalisierung->firma($firma), $normalisierung->titel($titel), mb_strtolower($ort)]));
     }
 
     /**
