@@ -16,7 +16,8 @@ use App\Service\Zuordnung\Normalisierung;
  * - **Link:** Alle Links laufen über `click.stepstone.de` und tragen persönliche Kennungen; ohne Abruf lassen sie sich
  *   nicht kürzen. Der Link bleibt deshalb, wie er ist (`originalLink`), und wird nur verschlüsselt gespeichert (vom PO
  *   am 24.12.2026 entschieden). Zählt nur per `https` auf `stepstone.de` oder eine Subdomain davon, ohne Benutzer und
- *   Port; ein Block mit einem anderen Link wird verworfen. Der Server ruft keinen Link ab.
+ *   Port; ein Block mit einem anderen Link wird verworfen, samt Stelle (Annahme aus #252, wie bei LinkedIn; ob die
+ *   Stelle stattdessen ohne Link übernommen wird, entscheidet noch der PO, Konzept § 8). Der Server ruft keinen Link ab.
  * - **Kennung:** Die Mails nennen keine Kennung der Stelle, die von Mail zu Mail gleich bleibt (dieselbe Stelle hat in
  *   jeder Mail einen anderen Link). Die Kennung ist deshalb ein Hash aus normalisierter Firma, normalisiertem Titel und
  *   dem Ort; dieselbe Stelle zweimal in einer Mail zählt einmal.
