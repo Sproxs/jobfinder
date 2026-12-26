@@ -203,29 +203,69 @@ final class KiFreigabeTest extends TestCase
         self::assertSame('2026-12-12 10:00', $freigabe->zugestimmtAmFuer(KiFunktion::Bewerten)?->format('Y-m-d H:i'));
     }
 
-    public function testIstZugestimmtAmLeerObwohlBewertenZugestimmtIstGiltKeineZustimmung(): void
+    public function testIstZugestimmtAmLeerObwohlBeidenFunktionenZugestimmtIstGiltKeineZustimmung(): void
     {
         $freigabe = self::freigabe(50);
         $freigabe->zustimmen(KiFunktion::cases(), new \DateTimeImmutable('2026-12-10 10:00:00'));
-        // Nur die Version davor setzt „zugestimmt am“ unabhängig von der Zustimmung zum Bewerten auf null
+        // Nur die Version davor leert „zugestimmt am“, obwohl beiden Funktionen zugestimmt ist (neuErteilen())
         (new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->setValue($freigabe, null);
 
         self::assertSame([], $freigabe->zugestimmteFunktionen());
     }
 
-    public function testDieSpalteZugestimmtAmDerVersionDavorFolgtDerZustimmungZumBewerten(): void
+    /**
+     * Die Version vor #287 liest „zugestimmt am“ als Zustimmung zur ganzen Freigabe und schickt dann auch Vorausfüllen
+     * über den Key des Admins (Konzept § 4.10). Die Spalte steht deshalb nur, wenn der Jobsuchende Bewerten und
+     * Vorausfüllen zugestimmt hat, mit der späteren der beiden Zustimmungen; sonst ist sie leer.
+     */
+    public function testDieSpalteZugestimmtAmDerVersionDavorStehtNurBeiZustimmungZuBeidenFunktionen(): void
     {
         $zugestimmtAm = new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm');
-        $freigabe = self::freigabe(50, [KiFunktion::Vorausfuellen]);
-        $freigabe->zustimmen([KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-10 10:00:00'));
-        self::assertNull($zugestimmtAm->getValue($freigabe), 'die Version davor bewertet erst nach Zustimmung zum Bewerten');
+        $freigabe = self::freigabe(50, [KiFunktion::Bewerten]);
+        $freigabe->zustimmen([KiFunktion::Bewerten], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        self::assertNull($zugestimmtAm->getValue($freigabe), 'nur Bewerten freigegeben: die Version davor darf nicht vorausfüllen');
+        self::assertSame([KiFunktion::Bewerten], $freigabe->zugestimmteFunktionen(), 'die neue Version bewertet trotzdem');
 
         $freigabe->funktionenSetzen(KiFunktion::cases(), new \DateTimeImmutable('2026-12-11 10:00:00'));
-        $freigabe->zustimmen([KiFunktion::Bewerten], new \DateTimeImmutable('2026-12-11 11:00:00'));
-        self::assertEquals(new \DateTimeImmutable('2026-12-11 11:00:00'), $zugestimmtAm->getValue($freigabe));
+        self::assertNull($zugestimmtAm->getValue($freigabe), 'Vorausfüllen wartet auf Zustimmung');
+        self::assertSame([KiFunktion::Bewerten], $freigabe->zugestimmteFunktionen());
+        self::assertSame([KiFunktion::Vorausfuellen], $freigabe->wartendeFunktionen());
 
-        $freigabe->funktionEntfernen(KiFunktion::Bewerten);
+        $freigabe->zustimmen([KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-11 11:00:00'));
+        self::assertEquals(new \DateTimeImmutable('2026-12-11 11:00:00'), $zugestimmtAm->getValue($freigabe), 'die spätere der beiden Zustimmungen');
+        self::assertSame(KiFunktion::cases(), $freigabe->zugestimmteFunktionen());
+
+        $freigabe->funktionEntfernen(KiFunktion::Vorausfuellen);
         self::assertNull($zugestimmtAm->getValue($freigabe));
+        self::assertSame([KiFunktion::Bewerten], $freigabe->zugestimmteFunktionen());
+
+        $freigabe = self::freigabe(50, [KiFunktion::Vorausfuellen]);
+        $freigabe->zustimmen([KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        self::assertNull($zugestimmtAm->getValue($freigabe), 'nur Vorausfüllen freigegeben: die Version davor darf nicht bewerten');
+        self::assertSame([KiFunktion::Vorausfuellen], $freigabe->zugestimmteFunktionen());
+    }
+
+    /**
+     * Ist „zugestimmt am“ leer, weil nicht beiden Funktionen zugestimmt ist, und stimmt der Jobsuchende in der Version
+     * davor zu (dort: der ganzen Freigabe), ändert das in der neuen Version nichts: Sie gibt dadurch keine Funktion frei,
+     * die der Admin nicht freigegeben hat, und nimmt keine Zustimmung an, die der Jobsuchende hier nicht gegeben hat.
+     */
+    public function testEineZustimmungInDerVersionDavorGibtInDerNeuenVersionNichtsFrei(): void
+    {
+        $freigabe = self::freigabe(50, [KiFunktion::Bewerten]);
+        $freigabe->zustimmen([KiFunktion::Bewerten], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        // Wie die Version vor #287: zustimmen() setzt „zugestimmt am“, wenn es leer ist
+        (new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->setValue($freigabe, new \DateTimeImmutable('2026-12-12 10:00:00'));
+
+        self::assertSame([KiFunktion::Bewerten], $freigabe->funktionen());
+        self::assertSame('2026-12-10 10:00', $freigabe->zugestimmtAmFuer(KiFunktion::Bewerten)?->format('Y-m-d H:i'));
+
+        $freigabe = self::freigabe(50);
+        $freigabe->zustimmen([KiFunktion::Bewerten], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        (new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->setValue($freigabe, new \DateTimeImmutable('2026-12-12 10:00:00'));
+
+        self::assertSame([KiFunktion::Bewerten], $freigabe->zugestimmteFunktionen());
+        self::assertSame([KiFunktion::Vorausfuellen], $freigabe->wartendeFunktionen());
     }
 
     /**

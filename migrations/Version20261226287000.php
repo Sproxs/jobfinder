@@ -13,8 +13,10 @@ use Doctrine\Migrations\AbstractMigration;
  * mit dem Zeitpunkt der Freigabe und ihrer Zustimmung; niemand muss neu zustimmen.
  *
  * Mit der Version davor verträglich (Konzept § 4.10): nur neue Spalten, nullable. `erteilt_am` und `zugestimmt_am`
- * bleiben; die neue Version schreibt `zugestimmt_am` weiter (Zustimmung zum Bewerten), und eine Zeile, die die
- * Version davor ohne die neuen Spalten anlegt, gilt für die neue Version als Freigabe für beide Funktionen.
+ * bleiben; die neue Version schreibt `zugestimmt_am` nur bei Zustimmung zu beiden Funktionen (die Version davor liest
+ * darin die Zustimmung zur ganzen Freigabe), und eine Zeile, die die Version davor ohne die neuen Spalten anlegt, gilt
+ * für die neue Version als Freigabe für beide Funktionen. Bestehende Zeilen bleiben dabei gültig: Ihr `zugestimmt_am`
+ * gilt nach der Migration für beide Funktionen.
  */
 final class Version20261226287000 extends AbstractMigration
 {

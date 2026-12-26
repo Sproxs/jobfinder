@@ -16,9 +16,11 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * Je Funktion stehen „erteilt am“ (null = nicht freigegeben) und „zugestimmt am“ in eigenen Spalten. Eine nicht
  * beendete Freigabe hat immer mindestens eine Funktion: Fällt die letzte weg, endet die Freigabe. Die Spalte
- * `zugestimmt_am` stammt aus der Version vor #287 und folgt der Zustimmung zum Bewerten, damit diese Version während
- * des Deployments und nach einem Rollback weiter richtig bewertet (Konzept § 4.10); eine Zeile, die sie anlegt (ohne
- * Spalten je Funktion) oder neu erteilt (dann stehen dort noch alte Werte), gilt für Bewerten und Vorausfüllen mit
+ * `zugestimmt_am` stammt aus der Version vor #287, die sie als Zustimmung zur ganzen Freigabe liest und dann Bewerten
+ * und Vorausfüllen über den Key des Admins schickt. Damit diese Version während des Deployments und nach einem
+ * Rollback nicht über die Einwilligung hinausgeht (Konzept § 4.10), steht dort nur etwas, wenn der Jobsuchende beiden
+ * Funktionen zugestimmt hat (die spätere der beiden Zustimmungen), sonst null. Eine Zeile, die die Version davor anlegt
+ * (ohne Spalten je Funktion) oder neu erteilt (dann stehen dort noch alte Werte), gilt für Bewerten und Vorausfüllen mit
  * „erteilt am“ und „zugestimmt am“ der Freigabe (istZeileDerVersionDavor()).
  *
  * Je Jobsuchendem gibt es höchstens eine Zeile. Schaltet der Admin die Freigabe aus (oder wird er endgültig gelöscht),
@@ -59,8 +61,9 @@ class KiFreigabe
     private \DateTimeImmutable $erteiltAm;
 
     /**
-     * Aus der Version vor #287 (dort: Zustimmung zur ganzen Freigabe); folgt jetzt der Zustimmung zum Bewerten, nur
-     * für diese Version (Konzept § 4.10). Wird in einem späteren Deployment entfernt.
+     * Aus der Version vor #287 (dort: Zustimmung zur ganzen Freigabe); steht jetzt nur bei Zustimmung zu Bewerten und
+     * Vorausfüllen (die spätere), sonst null, nur für diese Version (Konzept § 4.10). Wird in einem späteren Deployment
+     * entfernt.
      */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $zugestimmtAm = null;
@@ -365,7 +368,10 @@ class KiFreigabe
      * - keine Spalten je Funktion hat (von der Version davor angelegt),
      * - eine Funktion vor der Freigabe erteilt ist: Die neue Version erteilt Funktionen nie vor der Freigabe, die
      *   Version davor erteilt eine Freigabe nach einem Rollback aber neu, ohne die alten Spalten je Funktion zu leeren,
-     * - oder „zugestimmt am“ leer ist, obwohl Bewerten zugestimmt ist: Die neue Version hält beide gleich.
+     * - oder „zugestimmt am“ leer ist, obwohl beiden Funktionen zugestimmt ist: Die neue Version setzt es dann
+     *   immer, die Version davor leert es beim neuen Erteilen.
+     * Setzt die Version davor „zugestimmt am“, weil der Jobsuchende dort zustimmt, gilt das hier nicht: Diese Zustimmung
+     * gibt in der neuen Version keine Funktion frei und ersetzt keine Zustimmung je Funktion.
      */
     private function istZeileDerVersionDavor(): bool
     {
@@ -381,7 +387,7 @@ class KiFreigabe
             }
         }
 
-        return null === $this->zugestimmtAm && null !== $this->bewertenZugestimmtAm;
+        return null === $this->zugestimmtAm && null !== $this->bewertenZugestimmtAm && null !== $this->vorausfuellenZugestimmtAm;
     }
 
     /**
@@ -424,8 +430,10 @@ class KiFreigabe
                 $this->vorausfuellenZugestimmtAm = $zugestimmtAm;
                 break;
         }
-        // Für die Version vor #287 (Konzept § 4.10)
-        $this->zugestimmtAm = $this->bewertenZugestimmtAm;
+        // Für die Version vor #287, die darin die Zustimmung zu beiden Funktionen liest (Konzept § 4.10)
+        $this->zugestimmtAm = null === $this->bewertenZugestimmtAm || null === $this->vorausfuellenZugestimmtAm
+            ? null
+            : max($this->bewertenZugestimmtAm, $this->vorausfuellenZugestimmtAm);
     }
 
     private static function pruefen(int $tageslimit): int

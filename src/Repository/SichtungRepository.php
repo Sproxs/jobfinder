@@ -411,7 +411,8 @@ class SichtungRepository extends ServiceEntityRepository
      *   außerhalb der Löschfrist einen hinterlegten, nicht als ungültig markierten Key hat (ADR 0008): Treffer nach der
      *   Zustimmung zum Bewerten, Calls über Admin-Keys gegen das Tageslimit der Freigabe (oder den kleineren Wert des
      *   Jobsuchenden). Nur Vorausfüllen genügt nicht. Hat die Version vor #287 die Zeile angelegt oder nach einem
-     *   Rollback neu erteilt, gilt `zugestimmt_am` (dort gilt die Zustimmung für beide Funktionen).
+     *   Rollback neu erteilt, gilt `zugestimmt_am` (dort gilt die Zustimmung für beide Funktionen); sonst zählt
+     *   `zugestimmt_am` nicht, weil es nur bei Zustimmung zu beiden Funktionen steht.
      * Die beiden Fälle schließen sich hier bewusst nicht aus: Ob sich der eigene Key entschlüsseln lässt und damit
      * vorgeht, kann SQL nicht prüfen. Die Abfrage liefert deshalb jeden Treffer, der auf einem der beiden Wege in
      * Frage kommt; welcher Weg gilt, entscheidet der BewertungenNachholenMessageHandler über LlmWegwahl und
@@ -427,14 +428,16 @@ class SichtungRepository extends ServiceEntityRepository
         ?int $nachSichtungId = null,
     ): ?Sichtung {
         // Zustimmung zum Bewerten wie KiFreigabe::zugestimmtAmFuer() (#287): Hat die Version davor die Zeile angelegt
-        // oder neu erteilt, gilt `zugestimmt_am` für beide Funktionen, sonst die Spalte je Funktion; ist `zugestimmt_am`
-        // leer, gilt keine Zustimmung (KiFreigabe::istZeileDerVersionDavor()). Ohne NULL im Ergebnis, damit NOT greift.
+        // oder neu erteilt, gilt `zugestimmt_am` für beide Funktionen, sonst die Spalte je Funktion. `zugestimmt_am`
+        // steht nur bei Zustimmung zu beiden Funktionen; ist es trotzdem leer, hat es die Version davor beim neuen
+        // Erteilen geleert (KiFreigabe::istZeileDerVersionDavor()). Ohne NULL im Ergebnis, damit NOT greift.
         $vonDerVersionDavor = '((f.bewertenErteiltAm IS NULL AND f.vorausfuellenErteiltAm IS NULL)'
             .' OR COALESCE(f.bewertenErteiltAm, f.erteiltAm) < f.erteiltAm'
-            .' OR COALESCE(f.vorausfuellenErteiltAm, f.erteiltAm) < f.erteiltAm)';
+            .' OR COALESCE(f.vorausfuellenErteiltAm, f.erteiltAm) < f.erteiltAm'
+            .' OR (f.zugestimmtAm IS NULL AND f.bewertenZugestimmtAm IS NOT NULL AND f.vorausfuellenZugestimmtAm IS NOT NULL))';
         $abfrage = $this->abfrageTrefferOhneBewertung()
             ->join('si.jobsuchender', 'j')
-            ->leftJoin(KiFreigabe::class, 'f', 'WITH', 'f.jobsuchender = j AND f.beendetAm IS NULL AND f.zugestimmtAm IS NOT NULL AND ('.$vonDerVersionDavor.' OR f.bewertenZugestimmtAm IS NOT NULL)')
+            ->leftJoin(KiFreigabe::class, 'f', 'WITH', 'f.jobsuchender = j AND f.beendetAm IS NULL AND (('.$vonDerVersionDavor.' AND f.zugestimmtAm IS NOT NULL) OR (NOT '.$vonDerVersionDavor.' AND f.bewertenZugestimmtAm IS NOT NULL))')
             ->leftJoin('f.admin', 'a')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')

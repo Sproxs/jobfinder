@@ -259,6 +259,35 @@ final class KiFreigabeBewertenTest extends KernelTestCase
         self::assertEquals(new \DateTimeImmutable('2026-12-07 10:00:00'), self::getContainer()->get(Tagesmailauswahl::class)->bewertungAbWann($this->neu($this->anna)));
     }
 
+    /**
+     * Deployment und Rollback (Konzept § 4.10): Die Version vor #287 liest `zugestimmt_am` als Zustimmung zur ganzen
+     * Freigabe, also auch zum Vorausfüllen. Hat der Jobsuchende nur dem Bewerten zugestimmt, bleibt die Spalte leer;
+     * die neue Version bewertet und holt trotzdem nach. Erst mit der Zustimmung zum Vorausfüllen steht sie, mit der
+     * späteren der beiden Zustimmungen.
+     */
+    public function testDieVersionDavorLiestKeineZustimmungSolangeVorausfuellenNichtZugestimmtIst(): void
+    {
+        $this->funktionenSetzen([KiFunktion::Bewerten]);
+        $this->funktionenSetzen(KiFunktion::cases());
+        $verbindung = $this->em()->getConnection();
+        $zugestimmtAm = fn (): mixed => $verbindung->fetchOne('SELECT zugestimmt_am FROM ki_freigabe WHERE jobsuchender_id = ?', [$this->anna->getId()]);
+        self::assertNull($zugestimmtAm(), 'Vorausfüllen wartet: die Version davor sieht keine Zustimmung');
+        $treffer = $this->trefferAnlegen('Nach der Zustimmung zum Bewerten', '2026-12-06 10:00:00');
+
+        $this->nachholen();
+
+        self::assertSame([$treffer->getId()], $this->bewertete(), 'die neue Version bewertet über die Freigabe');
+        self::assertFalse(self::getContainer()->get(Llm::class)->zustand($this->neu($this->anna), KiFunktion::Vorausfuellen)->istBereit());
+
+        $this->em()->clear();
+        $freigabe = self::getContainer()->get(KiFreigaben::class)->offeneVon($this->neu($this->anna));
+        self::assertNotNull($freigabe);
+        $freigabe->zustimmen([KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-08 10:00:00'));
+        $this->em()->flush();
+
+        self::assertSame('2026-12-08 10:00:00', $zugestimmtAm());
+    }
+
     public function testNachDemAbschaltenVonBewertenEndenEingereihteMessagesOhneCallUndOhneFehler(): void
     {
         $neu = $this->trefferAnlegen('Nach der Zustimmung', '2026-12-06 10:00:00');
