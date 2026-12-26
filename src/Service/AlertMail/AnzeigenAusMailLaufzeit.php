@@ -10,6 +10,7 @@ use App\Entity\Stelle;
 use App\Repository\AnzeigeRepository;
 use App\Service\Sichtung\Sichten;
 use App\Service\Zuordnung\VerschwundeneAnzeigen;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -29,6 +30,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * (vom PO am 26.12.2026 entschieden): Der tägliche Lauf lässt sie aus und nimmt sie im ersten Lauf nach dem
  * Wiederaktivieren mit, die Stelle wird dann normal neu gesichtet. So bleibt kein Treffer stehen, der nur durch die
  * Keyword-Ausnahme bestand.
+ *
+ * Markieren und Neu-Sichten geschehen je Empfänger und Stelle in einer Transaktion: Scheitert das Neu-Sichten, bleibt
+ * die Anzeige aktiv, und die Wiederholung der Message (Konzept § 3) findet sie wieder und holt beides nach. Was vor dem
+ * Fehler fertig war, bleibt gespeichert.
  */
 final readonly class AnzeigenAusMailLaufzeit
 {
@@ -39,6 +44,7 @@ final readonly class AnzeigenAusMailLaufzeit
         private AnzeigeRepository $anzeigen,
         private VerschwundeneAnzeigen $verschwundeneAnzeigen,
         private Sichten $sichten,
+        private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         #[Autowire(env: 'int:ALERT_MAIL_LAUFZEIT_TAGE')]
         private int $laufzeitTage,
@@ -62,11 +68,11 @@ final readonly class AnzeigenAusMailLaufzeit
             $this->anzeigen->aktiveZuletztGesehenVor(Anzeige::QUELLEN_AUS_MAILS, $grenze),
             static fn (Anzeige $anzeige): bool => !self::empfaenger($anzeige)->ruht(),
         ));
-        if ([] !== $abgelaufen) {
-            $this->verschwundeneAnzeigen->markieren($abgelaufen);
-            foreach (self::empfaengerUndStellen($abgelaufen) as [$empfaenger, $stelle]) {
+        foreach (self::nachEmpfaengerUndStelle($abgelaufen) as [$empfaenger, $stelle, $anzeigen]) {
+            $this->entityManager->wrapInTransaction(function () use ($empfaenger, $stelle, $anzeigen): void {
+                $this->verschwundeneAnzeigen->markieren($anzeigen);
                 $this->sichten->stelleSichtenFuer($empfaenger, $stelle);
-            }
+            });
         }
 
         $this->logger->info(
@@ -78,19 +84,22 @@ final readonly class AnzeigenAusMailLaufzeit
     }
 
     /**
-     * Jedes Paar aus Empfänger und Stelle einmal, auch wenn er mehrere abgelaufene Anzeigen an derselben Stelle hat.
+     * Die Anzeigen je Paar aus Empfänger und Stelle; jedes Paar einmal, auch wenn er mehrere abgelaufene Anzeigen an
+     * derselben Stelle hat.
      *
      * @param list<Anzeige> $anzeigen
      *
-     * @return list<array{Jobsuchender, Stelle}>
+     * @return list<array{Jobsuchender, Stelle, list<Anzeige>}>
      */
-    private static function empfaengerUndStellen(array $anzeigen): array
+    private static function nachEmpfaengerUndStelle(array $anzeigen): array
     {
         $paare = [];
         foreach ($anzeigen as $anzeige) {
             $empfaenger = self::empfaenger($anzeige);
             $stelle = $anzeige->getStelle();
-            $paare[spl_object_id($empfaenger).':'.spl_object_id($stelle)] = [$empfaenger, $stelle];
+            $schluessel = spl_object_id($empfaenger).':'.spl_object_id($stelle);
+            $paare[$schluessel] ??= [$empfaenger, $stelle, []];
+            $paare[$schluessel][2][] = $anzeige;
         }
 
         return array_values($paare);

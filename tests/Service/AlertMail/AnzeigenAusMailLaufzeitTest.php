@@ -26,6 +26,7 @@ use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LogLevel;
@@ -323,6 +324,53 @@ final class AnzeigenAusMailLaufzeitTest extends KernelTestCase
         self::assertEquals(new \DateTimeImmutable('2026-12-02 08:00:00'), $this->sichtung($this->anna, $stelle)->getGesichtetAm());
     }
 
+    /**
+     * Scheitert das Neu-Sichten für einen Empfänger (hier: das Speichern seiner Sichtung), bleibt seine Anzeige aktiv.
+     * Die Wiederholung der Message (Konzept § 3) findet sie wieder, markiert sie und holt das Neu-Sichten nach; was vor
+     * dem Fehler fertig war, bleibt.
+     */
+    public function testEinFehlerBeimNeuSichtenWirdBeiDerWiederholungNachgeholt(): void
+    {
+        $ben = $this->jobsuchendenAnlegen('ben@example.org');
+        $this->wohnortSetzen($ben, 'München', 48.1371, 11.5754);
+        $this->suchprofilDirektAnlegen($ben);
+        $this->mail($this->anna, self::TITEL_OHNE_KEYWORD);
+        $this->mail($ben, self::TITEL_OHNE_KEYWORD);
+        $stelle = $this->anzeige($this->anna)->getStelle();
+        self::assertTrue($this->sichtung($this->anna, $stelle)->istTreffer());
+        self::assertTrue($this->sichtung($ben, $stelle)->istTreffer());
+
+        self::mockTime('2026-12-02 08:00:00');
+        $stoerung = new SichtungSpeichernScheitert(abDemWievieltenMal: 2);
+        $eventManager = $this->em()->getEventManager();
+        $eventManager->addEventListener(Events::onFlush, $stoerung);
+        try {
+            $this->pruefen();
+            self::fail('Das Speichern der zweiten Sichtung sollte scheitern.');
+        } catch (\RuntimeException $fehler) {
+            self::assertSame('Speichern der Sichtung gescheitert', $fehler->getMessage());
+        } finally {
+            $eventManager->removeEventListener(Events::onFlush, $stoerung);
+        }
+        // Wie im Worker nach einer gescheiterten Message: Der geschlossene EntityManager wird ersetzt
+        self::getContainer()->get('doctrine')->resetManager();
+
+        // Ein Empfänger ist fertig, der andere unverändert: Anzeige aktiv, Treffer steht noch
+        $aktiv = array_values(array_filter([$this->anna, $ben], fn (Jobsuchender $j): bool => $this->anzeige($j)->istAktiv()));
+        self::assertCount(1, $aktiv);
+        $nochAktiv = $aktiv[0] ?? self::fail();
+        self::assertTrue($this->sichtung($nochAktiv, $stelle)->istTreffer());
+
+        self::mockTime('2026-12-02 08:00:04');
+        self::assertSame(1, $this->pruefen());
+
+        foreach ([$this->anna, $ben] as $empfaenger) {
+            self::assertFalse($this->anzeige($empfaenger)->istAktiv(), $empfaenger->getEmail());
+            self::assertFalse($this->sichtung($empfaenger, $stelle)->istTreffer(), $empfaenger->getEmail());
+        }
+        self::assertEquals(new \DateTimeImmutable('2026-12-02 08:00:04'), $this->anzeige($nochAktiv)->getVerschwundenSeit());
+    }
+
     public function testDieLaufzeitIstEinstellbar(): void
     {
         $this->mail($this->anna, self::TITEL_OHNE_KEYWORD);
@@ -382,6 +430,7 @@ final class AnzeigenAusMailLaufzeitTest extends KernelTestCase
             $container->get(AnzeigeRepository::class),
             $container->get(VerschwundeneAnzeigen::class),
             $this->sichten(),
+            $container->get(EntityManagerInterface::class),
             $container->get(ClockInterface::class),
             $tage,
             $logger ?? new BufferingLogger(),
