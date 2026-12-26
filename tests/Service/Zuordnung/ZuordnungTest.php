@@ -13,14 +13,18 @@ use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\Zuordnung;
 use App\Service\Zuordnung\ZuordnungsArt;
+use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Events;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 
 final class ZuordnungTest extends KernelTestCase
 {
+    use JobsuchendeAnlegen;
     use TestzustandZuruecksetzen;
 
     private EntityManagerInterface $em;
@@ -434,6 +438,61 @@ final class ZuordnungTest extends KernelTestCase
             gehaltHochgerechnet: $gehaltHochgerechnet,
             istVermittlerstelle: $istVermittlerstelle,
         );
+    }
+
+    /**
+     * Der verschlüsselte Originallink einer Anzeige aus einer Mail (#252) wird mit der Anzeige geschrieben, im selben
+     * `flush`: Eine Anzeige ohne ihren Link kann nicht stehen bleiben.
+     */
+    public function testDerOriginallinkWirdMitDerNeuenAnzeigeImSelbenFlushGeschrieben(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $geschrieben = [];
+        $this->em->getEventManager()->addEventListener(Events::onFlush, new class($geschrieben) {
+            /** @param list<?string> $geschrieben */
+            public function __construct(private array &$geschrieben)
+            {
+            }
+
+            public function onFlush(OnFlushEventArgs $args): void
+            {
+                foreach ($args->getObjectManager()->getUnitOfWork()->getScheduledEntityInsertions() as $entitaet) {
+                    if ($entitaet instanceof Anzeige) {
+                        $this->geschrieben[] = $entitaet->getOriginalLink();
+                    }
+                }
+            }
+        });
+
+        $ergebnis = $this->zuordnung->zuordnen(new NormalisierteAnzeige(
+            quelle: Anzeige::QUELLE_STEPSTONE,
+            externeId: $anna->getId().':x',
+            firma: 'Muster GmbH',
+            titel: 'PHP-Entwickler (m/w/d)',
+            hinzugefuegtVon: $anna,
+            originalLinkVerschluesselt: 'verschluesselt-1',
+        ));
+
+        self::assertSame(['verschluesselt-1'], $geschrieben);
+        self::assertSame('verschluesselt-1', $ergebnis->anzeige->getOriginalLink());
+    }
+
+    public function testEineSpaetereMailErsetztDenOriginallink(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        foreach (['verschluesselt-1', 'verschluesselt-2'] as $link) {
+            $this->zuordnung->zuordnen(new NormalisierteAnzeige(
+                quelle: Anzeige::QUELLE_STEPSTONE,
+                externeId: $anna->getId().':x',
+                firma: 'Muster GmbH',
+                titel: 'PHP-Entwickler (m/w/d)',
+                hinzugefuegtVon: $anna,
+                originalLinkVerschluesselt: $link,
+            ));
+        }
+        $this->em->clear();
+
+        self::assertSame('verschluesselt-2', $this->einzigeAnzeige()->getOriginalLink());
     }
 
     private function stelleNichtMehrAusgeschrieben(): void

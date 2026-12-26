@@ -11,7 +11,6 @@ use App\Service\Sichtung\Sichten;
 use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\Zuordnung;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Übernimmt die Stellen aus einer Mail an die Alert-Adresse eines Jobsuchenden (Konzept § 4.3, #251, #252): je Stelle
@@ -24,7 +23,7 @@ use Doctrine\ORM\EntityManagerInterface;
  *   wenn die Mail sie nennt (StepStone), als Beschreibung der Anzeige und in den Rohdaten. Ein Link, der sich nicht
  *   kürzen lässt (StepStone), steht nur verschlüsselt in `Anzeige.originalLink`, nicht in `url` und nicht in den
  *   Rohdaten; verschlüsselt wird vor dem ersten Speichern, ohne LLM_KEY_SCHLUESSEL wird also nichts aus der Mail
- *   gespeichert. Jeder Ort ist höchstens so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des
+ *   gespeichert. Die Zuordnung schreibt den Link im selben `flush` wie die Anzeige. Jeder Ort ist höchstens so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des
  *   Portals.
  * - **Ort:** in Deutschland geocodiert (Ortssuche, auch eine reine PLZ); nennt die Mail nur „Deutschland“, bleibt er
  *   ohne Koordinaten und gilt als im Umkreis (OrtAusMail). Scheitert das Geocoding technisch, bleibt der Ort vorerst
@@ -39,7 +38,6 @@ final readonly class AnzeigenAusMail
         private Zuordnung $zuordnung,
         private Sichten $sichten,
         private ApiKeyVerschluesselung $verschluesselung,
-        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -74,11 +72,8 @@ final readonly class AnzeigenAusMail
                 rohdaten: self::rohdaten($angaben),
                 beschreibung: self::beschreibung($angaben),
                 hinzugefuegtVon: $empfaenger,
+                originalLinkVerschluesselt: $verschluesselt[$i] ?? null,
             ));
-            if (isset($verschluesselt[$i])) {
-                $ergebnis->anzeige->originalLinkSetzen($verschluesselt[$i]);
-                $this->entityManager->flush();
-            }
             ++$zaehler[$ergebnis->istNeueAnzeige() ? 'neu' : 'aktualisiert'];
 
             $this->sichten->stelleSichtenFuer($empfaenger, $ergebnis->stelle());

@@ -113,6 +113,10 @@ final readonly class Zuordnung
     private function anzeigeAktualisieren(Anzeige $anzeige, NormalisierteAnzeige $neu, \DateTimeImmutable $jetzt): void
     {
         $anzeige->setUrl($neu->url ?? $anzeige->getUrl());
+        if (null !== $neu->originalLinkVerschluesselt) {
+            // Vor dem Speichern, im selben flush wie die Anzeige: Sie steht nie ohne ihren Link in der Datenbank.
+            $anzeige->originalLinkSetzen($neu->originalLinkVerschluesselt);
+        }
         $anzeige->setVeroeffentlichtAm($neu->veroeffentlichtAm ?? $anzeige->getVeroeffentlichtAm());
         // Oberste Ebene ersetzen: Was die neue Antwort nicht enthält (z. B. die BA-Details), bleibt
         $anzeige->setRohdaten(array_replace($anzeige->getRohdaten(), $neu->rohdaten));

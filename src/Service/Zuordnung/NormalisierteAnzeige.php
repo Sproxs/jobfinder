@@ -25,6 +25,8 @@ final readonly class NormalisierteAnzeige
      * @param ?int                    $gehaltMin           Jahresbrutto Vollzeit laut Quelle; null = unbekannt
      * @param ?bool                   $istVermittlerstelle laut Quelle; null = unbekannt
      * @param ?Jobsuchender           $hinzugefuegtVon     nur bei einer manuellen Anzeige: wem sie gehört
+     * @param ?string                 $originalLinkVerschluesselt nur bei einer Anzeige aus einer Mail: der Link aus der
+     *                                                            Mail, schon verschlüsselt (#252)
      */
     public function __construct(
         public string $quelle,
@@ -43,6 +45,7 @@ final readonly class NormalisierteAnzeige
         public bool $gehaltHochgerechnet = false,
         public ?bool $istVermittlerstelle = null,
         public ?Jobsuchender $hinzugefuegtVon = null,
+        public ?string $originalLinkVerschluesselt = null,
     ) {
     }
 
@@ -70,6 +73,7 @@ final readonly class NormalisierteAnzeige
             gehaltHochgerechnet: $this->gehaltHochgerechnet,
             istVermittlerstelle: $this->istVermittlerstelle,
             hinzugefuegtVon: $this->hinzugefuegtVon,
+            originalLinkVerschluesselt: $this->originalLinkVerschluesselt,
         );
     }
 }
