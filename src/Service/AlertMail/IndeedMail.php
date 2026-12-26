@@ -32,6 +32,11 @@ namespace App\Service\AlertMail;
  * Absätze ohne diesen Aufbau (Suchlinks, „Alle Jobs ansehen“, „Profil bearbeiten“ mit dem Namen des Empfängers,
  * Fußzeile) sind keine Stelle. Erkennt die Mail keine Stelle (etwa ein Tipp ohne Stelle), landet sie unter „nicht
  * erkannt“.
+ *
+ * **Nicht gelesen** (#292, GeleseneStellen): Als Stelle zählt ein Absatz aus mindestens drei Zeilen, dessen letzte ein
+ * Link auf Indeed allein ist (Alert), und jede Zeile „Job anzeigen: <Link auf Indeed>“ (Vorschlag). Lässt sich daraus
+ * keine Stelle lesen, zählt sie als nicht gelesen; dieselbe Stelle ein zweites Mal zählt nicht. Unlesbare Stellen
+ * gleicht der Parser über die Zeilen ihres Absatzes ohne Links ab (ohne Groß- und Kleinschreibung).
  */
 final class IndeedMail
 {
@@ -54,16 +59,64 @@ final class IndeedMail
      */
     public static function stellen(string $text): array
     {
+        return self::lesen($text)->stellen;
+    }
+
+    /**
+     * Die Stellen der Mail und wie viele davon sich nicht lesen ließen.
+     */
+    public static function lesen(string $text): GeleseneStellen
+    {
         $absaetze = self::absaetze($text);
         $stellen = [];
+        $nichtGelesen = [];
         foreach ($absaetze as $nr => $absatz) {
             $angaben = self::ausAlert($absatz) ?? self::ausVorschlag($absaetze, $nr);
-            if (null !== $angaben && !isset($stellen[$angaben->externeId])) {
+            if (null === $angaben) {
+                if (self::istStelle($absatz)) {
+                    $nichtGelesen[self::ohneLinks($absatz)] = true;
+                }
+            } elseif (!isset($stellen[$angaben->externeId])) {
                 $stellen[$angaben->externeId] = $angaben;
             }
         }
 
-        return array_values($stellen);
+        return new GeleseneStellen(array_values($stellen), \count($nichtGelesen));
+    }
+
+    /**
+     * Die Zeilen des Absatzes ohne Links, zum Abgleich unlesbarer Stellen: Dieselbe Stelle trägt in jeder Nennung einen
+     * anderen Link.
+     *
+     * @param list<string> $absatz
+     */
+    private static function ohneLinks(array $absatz): string
+    {
+        return mb_strtolower(implode("\n", array_filter(
+            $absatz,
+            static fn (string $zeile): bool => 1 !== preg_match('#https?://#i', $zeile),
+        )));
+    }
+
+    /**
+     * Ob der Absatz nach seinem Aufbau eine Stelle nennt: mindestens drei Zeilen mit einem Link auf Indeed allein in der
+     * letzten (Alert) oder eine Zeile „Job anzeigen: <Link auf Indeed>“ (Vorschlag).
+     *
+     * @param list<string> $absatz
+     */
+    private static function istStelle(array $absatz): bool
+    {
+        $letzte = $absatz[\count($absatz) - 1] ?? '';
+        if (\count($absatz) >= 3 && self::istLink($letzte) && self::istIndeedLink($letzte)) {
+            return true;
+        }
+        foreach ($absatz as $zeile) {
+            if (1 === preg_match('/^Job anzeigen: (\S+)$/u', $zeile, $treffer) && self::istIndeedLink($treffer[1])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

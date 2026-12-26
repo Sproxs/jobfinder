@@ -233,6 +233,34 @@ final class IndeedAnzeigenTest extends KernelTestCase
         self::assertSame(AlertPostfachLauf::HINWEIS_KEINE_STELLE, $mails[0]->fehler);
     }
 
+    public function testEineTeilweiseGeleseneMailStehtZusaetzlichUnterNichtErkannt(): void
+    {
+        $roh = AlertMailFixturesTest::mitGeaendertemText('indeed', 'alert', "ITQ GmbH - Garching bei München\n", '');
+        $adresse = self::getContainer()->get(AlertAdressen::class)->adresseVon($this->anna);
+        $uid = $this->postfach->einliefern(str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $adresse, $roh));
+
+        $lauf = $this->lesen();
+
+        self::assertSame([$uid], $this->postfach->geloescht);
+        self::assertSame(1, $lauf->getNeu());
+        self::assertSame(['Java Entwickler (w/m/d)'], array_map(static fn (Anzeige $a): ?string => $a->getTitel(), $this->anzeigen()));
+        $mails = self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna));
+        self::assertCount(1, $mails);
+        self::assertSame('1 von 2 Stellen nicht gelesen, die übrige ist übernommen.', $mails[0]->fehler);
+        self::assertTrue($mails[0]->teilweiseGelesen);
+    }
+
+    public function testVollstaendigGeleseneMailsLandenNichtUnterNichtErkannt(): void
+    {
+        foreach (['alert', 'alert-aktiviert', 'vorschlag-homeoffice', 'vorschlag-mit-gehalt', 'vorschlag-plz'] as $datei) {
+            $this->einliefern($this->anna, $datei);
+        }
+
+        $this->lesen();
+
+        self::assertSame([], self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna)));
+    }
+
     private function einliefern(Jobsuchender $empfaenger, string $datei): int
     {
         $adresse = self::getContainer()->get(AlertAdressen::class)->adresseVon($empfaenger);

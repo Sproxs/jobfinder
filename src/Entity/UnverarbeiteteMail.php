@@ -10,7 +10,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Eine nicht erkannte Mail (Glossar „Nicht erkannte Mail“, Konzept § 4.3, § 5, #250): eine Mail an eine Alert-Adresse,
- * aus der der Jobfinder keine Stelle erkannt hat, etwa Gmails Bestätigungsmail für die Weiterleitung.
+ * aus der der Jobfinder keine Stelle erkannt hat, etwa Gmails Bestätigungsmail für die Weiterleitung, oder seit #292
+ * eine, aus der er nur einen Teil der Stellen lesen konnte (`teilweiseGelesen`; die gelesenen sind übernommen).
  *
  * Sie gehört dem Jobsuchenden der Alert-Adresse, nur er sieht sie. Absender, Betreff und Inhalt stehen nur verschlüsselt
  * in der Tabelle (Verfahren und Server-Schlüssel wie die Dokumente); ver- und entschlüsselt wird in NichtErkannteMails,
@@ -50,11 +51,16 @@ class UnverarbeiteteMail
     #[ORM\Column(type: Types::TEXT)]
     private string $fehler;
 
+    /** Ob der Jobfinder einen Teil der Stellen gelesen und übernommen hat (#292); nur solche zeigt die Trefferliste */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $teilweiseGelesen;
+
     /**
      * Absender, Betreff und Inhalt verschlüsselt.
      */
-    public function __construct(Jobsuchender $jobsuchender, string $absender, string $betreff, \DateTimeImmutable $empfangenAm, ?string $text, string $fehler)
+    public function __construct(Jobsuchender $jobsuchender, string $absender, string $betreff, \DateTimeImmutable $empfangenAm, ?string $text, string $fehler, bool $teilweiseGelesen = false)
     {
+        $this->teilweiseGelesen = $teilweiseGelesen;
         $this->jobsuchender = $jobsuchender;
         $this->absender = $absender;
         $this->betreff = $betreff;
@@ -96,5 +102,10 @@ class UnverarbeiteteMail
     public function getFehler(): string
     {
         return $this->fehler;
+    }
+
+    public function istTeilweiseGelesen(): bool
+    {
+        return $this->teilweiseGelesen;
     }
 }

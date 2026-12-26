@@ -13,9 +13,17 @@ namespace App\Service\AlertMail;
  * (Tracking, Kennungen des Kontos beim Portal) fällt weg. Ein Link auf einen anderen Host als LinkedIn oder ohne ID
  * einer Stelle verwirft den Block. Der Server ruft keinen Link ab.
  *
+ * Geprüft auch an echten Job-Alerts (`X-LinkedIn-Template` `email_job_alert_digest_*`, #292): Dort stehen vor der ersten
+ * Stelle ohne Leerzeile die Anrede („Hallo …,“) und eine Einleitung („… stellt eine:n … ein. Dies basiert auf Ihrer
+ * Benachrichtigung …“); beide fallen weg. Nach dem Ort kann nach einer Leerzeile „Dieses Unternehmen ist aktiv auf
+ * Personalsuche.“ folgen; die Zeile fällt wie „Mit Lebenslauf und Profil bewerben“ weg.
+ *
  * Ein Block zählt nur mit genau drei Zeilen (Titel, Firma, Ort) und einem Ort bis MAX_ORT_ZEICHEN; ein anderer fällt
- * weg. Ein längerer Ort passt nicht in `StellenOrt.label` und würde beim Speichern die ganze Mail scheitern lassen, die
- * dann alle 30 Minuten erneut scheiterte. Erkennt die Mail sonst keine Stelle, landet sie unter „nicht erkannt“.
+ * weg und zählt als nicht gelesen (GeleseneStellen). Ein längerer Ort passt nicht in `StellenOrt.label` und würde beim
+ * Speichern die ganze Mail scheitern lassen, die dann alle 30 Minuten erneut scheiterte. Als Stelle zählt jede Zeile
+ * „Jobangebot ansehen:“ mit dem Link auf eine Stelle bei LinkedIn; Suchlinks, Links auf andere Hosts und dieselbe
+ * Stelle ein zweites Mal zählen nicht. Erkennt die Mail keine Stelle, landet sie unter „nicht erkannt“, liest der
+ * Parser nur einen Teil, zusätzlich zu den gelesenen Stellen (AlertPostfachLauf).
  */
 final class LinkedinMail
 {
@@ -25,7 +33,13 @@ final class LinkedinMail
     private const string LINK_ZEILE = '/^Jobangebot ansehen:\s*(\S+)\s*$/u';
 
     /** Zeilen in einem Block, die nicht zu Titel, Firma oder Ort gehören */
-    private const array ZUSATZZEILEN = ['Mit Lebenslauf und Profil bewerben'];
+    private const array ZUSATZZEILEN = ['Mit Lebenslauf und Profil bewerben', 'Dieses Unternehmen ist aktiv auf Personalsuche.'];
+
+    /** Anrede vor der ersten Stelle eines Job-Alerts, z. B. „Hallo Alex Beispiel,“ */
+    private const string ANREDE = '/^(?:Hallo|Guten Tag)\b.*,$/u';
+
+    /** Einleitung nach der Anrede, z. B. „Firma stellt eine:n Titel ein. Dies basiert auf Ihrer Benachrichtigung …“ */
+    private const string EINLEITUNG = '/\bstellt eine:n\b|\bDies basiert auf Ihrer Benachrichtigung\b/u';
 
     /**
      * Ob eine Mail von LinkedIn kommt, nach der Domain des Absenders.
@@ -40,8 +54,17 @@ final class LinkedinMail
      */
     public static function stellen(string $text): array
     {
+        return self::lesen($text)->stellen;
+    }
+
+    /**
+     * Die Stellen der Mail und wie viele davon sich nicht lesen ließen.
+     */
+    public static function lesen(string $text): GeleseneStellen
+    {
         $zeilen = preg_split('/\R/u', $text) ?: [];
         $stellen = [];
+        $nichtGelesen = [];
         foreach ($zeilen as $i => $zeile) {
             if (1 !== preg_match(self::LINK_ZEILE, trim($zeile), $treffer)) {
                 continue;
@@ -50,18 +73,40 @@ final class LinkedinMail
             if (null === $externeId || isset($stellen[$externeId])) {
                 continue;
             }
-            $block = self::blockDavor($zeilen, $i);
-            if (3 !== \count($block)) {
+            $angaben = self::angaben(self::blockDavor($zeilen, $i), $externeId);
+            if (null === $angaben) {
+                $nichtGelesen[$externeId] = true;
                 continue;
             }
-            [$titel, $firma, $ort] = $block;
-            if (mb_strlen($ort) > self::MAX_ORT_ZEICHEN) {
-                continue;
-            }
-            $stellen[$externeId] = new AngabenAusMail($titel, $firma, $ort, 'https://www.linkedin.com/jobs/view/'.$externeId.'/', $externeId);
+            unset($nichtGelesen[$externeId]);
+            $stellen[$externeId] = $angaben;
         }
 
-        return array_values($stellen);
+        return new GeleseneStellen(array_values($stellen), \count($nichtGelesen));
+    }
+
+    /**
+     * Die Stelle aus einem Block; null, wenn er nicht aus Titel, Firma und Ort besteht oder der Ort zu lang ist.
+     *
+     * @param list<string> $block
+     */
+    private static function angaben(array $block, string $externeId): ?AngabenAusMail
+    {
+        if (\count($block) > 3 && 1 === preg_match(self::ANREDE, $block[0])) {
+            array_shift($block);
+            if (\count($block) > 3 && 1 === preg_match(self::EINLEITUNG, $block[0])) {
+                array_shift($block);
+            }
+        }
+        if (3 !== \count($block)) {
+            return null;
+        }
+        [$titel, $firma, $ort] = $block;
+        if (mb_strlen($ort) > self::MAX_ORT_ZEICHEN) {
+            return null;
+        }
+
+        return new AngabenAusMail($titel, $firma, $ort, 'https://www.linkedin.com/jobs/view/'.$externeId.'/', $externeId);
     }
 
     /**
@@ -86,7 +131,8 @@ final class LinkedinMail
     }
 
     /**
-     * Die nicht leeren Zeilen direkt vor der Link-Zeile bis zur nächsten leeren, ohne Zusatzzeilen.
+     * Die nicht leeren Zeilen direkt vor der Link-Zeile bis zur nächsten leeren, ohne Zusatzzeilen. Leere Zeilen
+     * zwischen einer Zusatzzeile und dem Ort beenden den Block nicht.
      *
      * @param array<int, string> $zeilen
      *
@@ -95,14 +141,20 @@ final class LinkedinMail
     private static function blockDavor(array $zeilen, int $linkZeile): array
     {
         $block = [];
+        $zusatz = false;
         for ($i = $linkZeile - 1; $i >= 0; --$i) {
             $zeile = trim($zeilen[$i]);
+            if (\in_array($zeile, self::ZUSATZZEILEN, true)) {
+                $zusatz = true;
+                continue;
+            }
             if ('' === $zeile) {
+                if ([] === $block && $zusatz) {
+                    continue;
+                }
                 break;
             }
-            if (!\in_array($zeile, self::ZUSATZZEILEN, true)) {
-                array_unshift($block, $zeile);
-            }
+            array_unshift($block, $zeile);
         }
 
         return $block;

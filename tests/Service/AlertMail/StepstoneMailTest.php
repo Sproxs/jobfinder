@@ -109,6 +109,58 @@ final class StepstoneMailTest extends TestCase
     }
 
     /**
+     * Alle echten Mails mit Stellen werden vollständig gelesen (#292): Keine Stelle bleibt ungelesen, auch nicht die
+     * doppelt genannte oder „Weitere passende Jobs anzeigen“ und die Links der Fußzeile.
+     */
+    #[DataProvider('fixtures')]
+    public function testEchteMailsHabenKeineNichtGelesenenStellen(string $name): void
+    {
+        $gelesen = StepstoneMail::lesen(self::text($name));
+
+        self::assertNotSame([], $gelesen->stellen);
+        self::assertSame(0, $gelesen->nichtGelesen);
+    }
+
+    public function testEinBlockOhneOrtZaehltAlsNichtGelesen(): void
+    {
+        $text = str_replace("Verlagsgruppe Muster Beispiel GmbH\nMünchen\n", "Verlagsgruppe Muster Beispiel GmbH\n", self::textMitLf('alert'), $ersetzt);
+        self::assertSame(1, $ersetzt);
+
+        $gelesen = StepstoneMail::lesen($text);
+
+        self::assertCount(8, $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+        self::assertSame(9, $gelesen->gesamt());
+    }
+
+    /**
+     * StepStone nennt eine Stelle manchmal zweimal (docs/quellen.md), jedes Mal mit anderem Link. Auch eine unlesbare
+     * Stelle zählt dann nur einmal als nicht gelesen, abgeglichen über Titel und Firma; gar nicht, wenn sie an anderer
+     * Stelle der Mail gelesen ist.
+     */
+    public function testEineDoppeltGenannteUnlesbareStelleZaehltEinmal(): void
+    {
+        $ohneOrt = static fn (int $nr): string => "PHP-Entwickler (m/w/d)\nhttps://click.stepstone.de/f/a/{$nr}\nBeispiel GmbH\n\n-----\n\n";
+        $mitOrt = "Java-Entwickler (m/w/d)\nhttps://click.stepstone.de/f/a/3\nMuster AG\nMünchen\n\n-----\n\n";
+        $javaOhneOrt = "Java-Entwickler (m/w/d)\nhttps://click.stepstone.de/f/a/4\nMuster AG\n\n-----\n\n";
+
+        $gelesen = StepstoneMail::lesen($ohneOrt(1).$javaOhneOrt.$mitOrt.$ohneOrt(2));
+
+        self::assertCount(1, $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+        self::assertSame(2, $gelesen->gesamt());
+    }
+
+    public function testLinksOhneStelleZaehlenNichtAlsNichtGelesen(): void
+    {
+        $text = "Weitere passende Jobs anzeigen\nhttps://click.stepstone.de/f/a/10\n\n-----\n\n"
+            ."E-Mail-Einstellungen verwalten\nhttps://click.stepstone.de/f/a/11\n\n"
+            ."Nutzungsbedingungen: https://click.stepstone.de/f/a/13\nKontakt: https://click.stepstone.de/f/a/14\n";
+
+        self::assertSame(0, StepstoneMail::lesen($text)->nichtGelesen);
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function fixtures(): iterable
@@ -190,11 +242,25 @@ final class StepstoneMailTest extends TestCase
      */
     private static function stellen(string $name): array
     {
+        return StepstoneMail::stellen(self::text($name));
+    }
+
+    private static function text(string $name): string
+    {
         $roh = file_get_contents(__DIR__.'/../../Fixtures/stepstone/'.$name.'.eml');
         self::assertIsString($roh);
         $text = Mailinhalt::ausRoh($roh)->text;
         self::assertNotNull($text);
 
-        return StepstoneMail::stellen($text);
+        return $text;
+    }
+
+    /**
+     * Wie text(), aber mit einheitlichen Zeilenenden, damit die Tests, die Zeilen ersetzen, mit \n arbeiten können.
+     * Die übrigen Tests lesen die rohen Zeilenenden, wie Mailinhalt sie im Betrieb liefert.
+     */
+    private static function textMitLf(string $name): string
+    {
+        return str_replace("\r\n", "\n", self::text($name));
     }
 }

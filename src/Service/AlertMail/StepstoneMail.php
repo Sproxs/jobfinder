@@ -26,6 +26,12 @@ namespace App\Service\AlertMail;
  * Trennlinien („-----“) zählen als leere Zeilen; ein Link ohne Firma und Ort direkt danach (etwa „Weitere passende Jobs
  * anzeigen“ oder die Links der Willkommensmail) ist kein Block. Erkennt die Mail keine Stelle, landet sie unter „nicht
  * erkannt“.
+ *
+ * **Nicht gelesen** (#292, GeleseneStellen): Als Stelle zählt ein Link auf StepStone allein in einer Zeile, mit einer
+ * Zeile Text davor (Titel) und einer danach (Firma). Lässt sich daraus keine Stelle lesen (etwa ohne Ort), zählt sie als
+ * nicht gelesen. „Weitere passende Jobs anzeigen“ und die Links der Fußzeile haben danach keine Zeile Text und zählen
+ * nicht, dieselbe Stelle ein zweites Mal auch nicht: Unlesbare Stellen gleicht der Parser über Titel und Firma ab (ohne
+ * Groß- und Kleinschreibung), auch mit den gelesenen; eine an anderer Stelle der Mail gelesene zählt nicht.
  */
 final class StepstoneMail
 {
@@ -47,41 +53,73 @@ final class StepstoneMail
      */
     public static function stellen(string $text): array
     {
+        return self::lesen($text)->stellen;
+    }
+
+    /**
+     * Die Stellen der Mail und wie viele davon sich nicht lesen ließen.
+     */
+    public static function lesen(string $text): GeleseneStellen
+    {
         $zeilen = array_map(self::bereinigt(...), preg_split('/\R/u', $text) ?: []);
         $stellen = [];
+        $gelesen = [];
+        $nichtGelesen = [];
         foreach ($zeilen as $i => $zeile) {
             if (!self::istLink($zeile) || !self::istStepstoneLink($zeile)) {
                 continue;
             }
             $titel = $zeilen[$i - 1] ?? '';
             $firma = $zeilen[$i + 1] ?? '';
-            $ort = $zeilen[$i + 2] ?? '';
-            if ('' === $titel || '' === $firma || '' === $ort || self::istLink($titel) || self::istLink($firma) || self::istLink($ort)) {
+            if ('' === $titel || '' === $firma || self::istLink($titel) || self::istLink($firma)) {
+                // Kein Block einer Stelle, etwa „Weitere passende Jobs anzeigen“
                 continue;
             }
-            $orte = self::orte($ort);
-            if ([] === $orte) {
+            $titelUndFirma = mb_strtolower($titel)."\n".mb_strtolower($firma);
+            $angaben = self::angaben($zeilen, $i);
+            if (null === $angaben) {
+                $nichtGelesen[$titelUndFirma] = true;
                 continue;
             }
-            $externeId = AngabenAusMail::kennung($firma, $titel, $ort);
-            if (isset($stellen[$externeId])) {
-                continue;
+            $gelesen[$titelUndFirma] = true;
+            if (!isset($stellen[$angaben->externeId])) {
+                $stellen[$angaben->externeId] = $angaben;
             }
-
-            $ausschnitt = [];
-            $gehalt = null;
-            foreach (self::angabenDanach($zeilen, $i + 3) as $angabe) {
-                if (null === $gehalt && 1 === preg_match('/\d.*€|€.*\d/u', $angabe)) {
-                    $gehalt = $angabe;
-                } else {
-                    $ausschnitt[] = $angabe;
-                }
-            }
-
-            $stellen[$externeId] = new AngabenAusMail($titel, $firma, $ort, null, $externeId, $orte, $ausschnitt, $gehalt, $zeile);
         }
 
-        return array_values($stellen);
+        // Eine unlesbare Stelle zählt je Titel und Firma einmal, und gar nicht, wenn sie anderswo gelesen ist.
+        return new GeleseneStellen(array_values($stellen), \count(array_diff_key($nichtGelesen, $gelesen)));
+    }
+
+    /**
+     * Die Stelle um den Link in Zeile $i; null, wenn der Ort fehlt oder keiner bleibt.
+     *
+     * @param array<int, string> $zeilen
+     */
+    private static function angaben(array $zeilen, int $i): ?AngabenAusMail
+    {
+        $titel = $zeilen[$i - 1];
+        $firma = $zeilen[$i + 1];
+        $ort = $zeilen[$i + 2] ?? '';
+        if ('' === $ort || self::istLink($ort)) {
+            return null;
+        }
+        $orte = self::orte($ort);
+        if ([] === $orte) {
+            return null;
+        }
+
+        $ausschnitt = [];
+        $gehalt = null;
+        foreach (self::angabenDanach($zeilen, $i + 3) as $angabe) {
+            if (null === $gehalt && 1 === preg_match('/\d.*€|€.*\d/u', $angabe)) {
+                $gehalt = $angabe;
+            } else {
+                $ausschnitt[] = $angabe;
+            }
+        }
+
+        return new AngabenAusMail($titel, $firma, $ort, null, AngabenAusMail::kennung($firma, $titel, $ort), $orte, $ausschnitt, $gehalt, $zeilen[$i]);
     }
 
     /**

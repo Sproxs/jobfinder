@@ -23,7 +23,12 @@ use Psr\Log\LoggerInterface;
  * - Eine Mail von LinkedIn liest LinkedinMail (#251), eine von StepStone StepstoneMail (#252), eine von Indeed
  *   IndeedMail (#253); jede erkannte Stelle
  *   wird eine private Anzeige des Empfängers (AnzeigenAusMail; Zähler „neu“ und „aktualisiert“ zählen Anzeigen).
- *   Erkennt der Parser keine Stelle, wird sie als nicht erkannte Mail aufgehoben.
+ *   Erkennt der Parser keine Stelle, wird sie als nicht erkannte Mail aufgehoben. Liest er nur einen Teil der Stellen
+ *   (#292), werden die gelesenen übernommen und die Mail zusätzlich als teilweise gelesene nicht erkannte Mail
+ *   aufgehoben, mit einem Hinweis wie „2 von 6 Stellen nicht gelesen“; die Trefferliste zeigt sie ihrem Empfänger.
+ *   Aufheben und Übernehmen laufen in einer Transaktion: Scheitert eines davon (etwa das Aufheben ohne
+ *   LLM_KEY_SCHLUESSEL), bleibt von der Mail nichts gespeichert, und sie bleibt im Postfach wie jede andere Mail, die
+ *   sich nicht verarbeiten lässt.
  * - Mails anderer Absender werden als nicht erkannte Mail aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
  *   Hinweis.
  *
@@ -132,7 +137,13 @@ final readonly class AlertPostfachLauf
                     'uid' => $eingang->uid,
                     'ausnahme' => (new \ReflectionClass($e))->getShortName(),
                 ]);
-                if (!$this->entityManager->isOpen()) {
+                if ($this->entityManager->isOpen()) {
+                    // Die zurückgerollten Entitäten der Mail dürfen nicht mit der nächsten gespeichert werden.
+                    $this->entityManager->clear();
+                    $offen = $this->entityManager->find(QuellenLauf::class, $laufId);
+                    \assert($offen instanceof QuellenLauf);
+                    $lauf = $offen;
+                } else {
                     // Ohne EntityManager geht keine weitere Mail; den Lauf schließt ein frischer ab.
                     $this->doctrine->resetManager();
                     $frisch = $this->doctrine->getManager();
@@ -184,32 +195,73 @@ final readonly class AlertPostfachLauf
         }
         $jetzt = $this->clock->now();
         $zaehler = ['neu' => 0, 'aktualisiert' => 0];
+        $teilweiseGelesen = false;
+        $stellen = [];
+        $quelle = null;
         if (null === $inhalt) {
             $inhalt = Mailinhalt::ausKopf($eingang->kopf);
             $hinweis = self::HINWEIS_ZU_GROSS;
         } elseif (null === $inhalt->text) {
             $hinweis = self::HINWEIS_NICHT_LESBAR;
         } elseif (null !== ($quelle = self::quelle($inhalt->absender))) {
-            $stellen = match ($quelle) {
-                Anzeige::QUELLE_LINKEDIN => LinkedinMail::stellen($inhalt->text),
-                Anzeige::QUELLE_STEPSTONE => StepstoneMail::stellen($inhalt->text),
-                Anzeige::QUELLE_INDEED => IndeedMail::stellen($inhalt->text),
+            $gelesen = match ($quelle) {
+                Anzeige::QUELLE_LINKEDIN => LinkedinMail::lesen($inhalt->text),
+                Anzeige::QUELLE_STEPSTONE => StepstoneMail::lesen($inhalt->text),
+                Anzeige::QUELLE_INDEED => IndeedMail::lesen($inhalt->text),
             };
-            $hinweis = [] === $stellen ? self::HINWEIS_KEINE_STELLE : null;
-            $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $stellen);
+            if ([] === $gelesen->stellen) {
+                $hinweis = self::HINWEIS_KEINE_STELLE;
+            } elseif ($gelesen->nichtGelesen > 0) {
+                $hinweis = self::hinweisTeilweiseGelesen($gelesen->nichtGelesen, $gelesen->gesamt());
+                $teilweiseGelesen = true;
+            } else {
+                $hinweis = null;
+            }
+            $stellen = $gelesen->stellen;
         } else {
             $hinweis = self::HINWEIS_KEIN_PARSER;
         }
 
-        if (null !== $hinweis) {
-            $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt);
+        // Aufheben, Übernehmen und „angekommen“ in einer Transaktion: Scheitert eines davon (etwa das Aufheben ohne
+        // LLM_KEY_SCHLUESSEL oder das Sichten einer Stelle), bleibt von der Mail nichts gespeichert, und der nächste
+        // Lauf hebt sie nicht ein zweites Mal auf und übernimmt ihre Stellen nicht doppelt. Über die Verbindung statt
+        // wrapInTransaction, weil eine Ausnahme darin sonst den EntityManager schlösse und der Lauf abbräche.
+        $verbindung = $this->entityManager->getConnection();
+        $verbindung->beginTransaction();
+        try {
+            if (null !== $hinweis) {
+                $this->nichtErkannteMails->aufheben($jobsuchender, $inhalt, $hinweis, $jetzt, $teilweiseGelesen);
+            }
+            if (null !== $quelle && [] !== $stellen) {
+                $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $stellen);
+            }
+            $jobsuchender->alertMailEmpfangen($jetzt);
+            $this->entityManager->flush();
+            $verbindung->commit();
+        } catch (\Throwable $e) {
+            if ($verbindung->isTransactionActive()) {
+                $verbindung->rollBack();
+            }
+
+            throw $e;
         }
-        // Erst nach dem Aufheben: Scheitert es (etwa ohne LLM_KEY_SCHLUESSEL), gilt die Mail nicht als angekommen.
-        $jobsuchender->alertMailEmpfangen($jetzt);
-        $this->entityManager->flush();
         $this->postfach->loeschen($eingang->uid);
 
         return $zaehler;
+    }
+
+    /**
+     * Der Hinweis zu einer teilweise gelesenen Mail (#292), z. B. „2 von 6 Stellen nicht gelesen, die übrigen sind
+     * übernommen.“ bei sechs Stellen in der Mail.
+     */
+    public static function hinweisTeilweiseGelesen(int $nichtGelesen, int $gesamt): string
+    {
+        return \sprintf(
+            '%d von %d Stellen nicht gelesen, %s übernommen.',
+            $nichtGelesen,
+            $gesamt,
+            1 === $gesamt - $nichtGelesen ? 'die übrige ist' : 'die übrigen sind',
+        );
     }
 
     /**

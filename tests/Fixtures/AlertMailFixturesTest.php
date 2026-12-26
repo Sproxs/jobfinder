@@ -26,6 +26,8 @@ final class AlertMailFixturesTest extends TestCase
      */
     private const array ERLAUBTE_ADRESSEN = [
         'aehnliche-jobs@example.org',
+        'alert@example.org',
+        'alert-2@example.org',
         'alert-beispiel@example.org',
         'alex@example.org',
         'anonym@bounce.linkedin.com',
@@ -41,6 +43,7 @@ final class AlertMailFixturesTest extends TestCase
         'indeed_retina@2x.png',
         'info@email.stepstone.de',
         'info@jobagent.stepstone.de',
+        'jobalerts-noreply@linkedin.com',
         'jobs-noreply@linkedin.com',
         'empfehlung-eine-firma@example.org',
         'empfehlung-mit-gruppen@example.org',
@@ -94,6 +97,21 @@ final class AlertMailFixturesTest extends TestCase
         self::assertIsString($roh);
 
         return $roh;
+    }
+
+    /**
+     * Eine Fixture als reine Textmail an ALERT_ADRESSE, im Text genau eine Stelle geändert: für Mails, aus denen der
+     * Parser nur einen Teil der Stellen lesen kann (#292).
+     */
+    public static function mitGeaendertemText(string $portal, string $datei, string $suchen, string $ersetzen): string
+    {
+        $inhalt = Mailinhalt::ausRoh(self::roh($portal, $datei));
+        $text = str_replace("\r\n", "\n", (string) $inhalt->text);
+        self::assertSame(1, substr_count($text, $suchen), 'Der Text kommt genau einmal vor: '.$suchen);
+        $text = str_replace($suchen, $ersetzen, $text);
+
+        return 'X-Original-To: '.self::ALERT_ADRESSE."\r\nFrom: ".$inhalt->absender."\r\nSubject: Neue Jobs\r\nMIME-Version: 1.0\r\n"
+            ."Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n".str_replace("\n", "\r\n", $text);
     }
 
     #[DataProvider('portale')]

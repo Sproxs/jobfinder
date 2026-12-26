@@ -29,6 +29,21 @@
         </div>
     {% endif %}
 
+    {% if teilweise_gelesene_mails is not empty %}
+        {# Mails, aus denen der Jobfinder nur einen Teil der Stellen lesen konnte (#292) #}
+        <div class="karte hinweis warnung teilweise-gelesene-mails" id="teilweise-gelesene-mails">
+            <ul>
+                {% for mail in teilweise_gelesene_mails %}
+                    <li class="teilweise-gelesene-mail">
+                        Mail{% if mail.entschluesselt %} „{{ mail.betreff ?: '(ohne Betreff)' }}“ von {{ mail.absender ?: 'unbekanntem Absender' }}{% endif %} vom {{ mail.empfangenAm|date('d.m.Y') }}:
+                        {{ mail.fehler }}
+                        <a href="{{ path('einstellungen') }}#nicht-erkannte-mail-{{ mail.id }}">Mail in den Einstellungen ansehen</a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
     {% if erste_schritte %}
         {# Noch kein einziger Treffer: statt Filtern und leerer Liste, was der Reihe nach einzurichten ist #}
         {{ include('trefferliste/_erste_schritte.html.twig', {schritte: erste_schritte, jobsuchender: jobsuchender}, with_context = false) }}

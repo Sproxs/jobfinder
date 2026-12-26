@@ -19,6 +19,7 @@ use App\Service\AlertMail\AlertPostfachLauf;
 use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\Geocoding\Geocoder;
 use App\Service\Geocoding\Geocodierung;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Testlauf;
 use App\Service\Suchprofil\SuchprofilAngaben;
 use App\Tests\AlertPostfachAttrappe;
@@ -27,6 +28,7 @@ use App\Tests\GeocoderAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -292,7 +294,8 @@ final class LinkedinAnzeigenTest extends KernelTestCase
 
     /**
      * Ein Ort über 255 Zeichen passt nicht in `StellenOrt.label`. Der Block fällt weg, statt das Speichern scheitern zu
-     * lassen; sonst bliebe die Mail im Postfach und scheiterte alle 30 Minuten erneut.
+     * lassen; sonst bliebe die Mail im Postfach und scheiterte alle 30 Minuten erneut. Seit #292 steht die Mail dann
+     * zusätzlich als teilweise gelesen unter „nicht erkannt“.
      */
     public function testEinZuLangerOrtVerwirftNurDieseStelleUndBlockiertDenLaufNicht(): void
     {
@@ -307,7 +310,9 @@ final class LinkedinAnzeigenTest extends KernelTestCase
         self::assertSame([$uid], $this->postfach->geloescht);
         self::assertSame(1, $lauf->getNeu());
         self::assertSame([$this->anna->getId().':11'], array_map(static fn (Anzeige $a): string => $a->getExterneId(), $this->anzeigen()));
-        self::assertSame([], self::getContainer()->get(UnverarbeiteteMailRepository::class)->findAll());
+        $mails = self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna));
+        self::assertCount(1, $mails);
+        self::assertSame('1 von 2 Stellen nicht gelesen, die übrige ist übernommen.', $mails[0]->fehler);
     }
 
     public function testNurStellenMitZuLangemOrtLandenUnterNichtErkannt(): void
@@ -323,6 +328,101 @@ final class LinkedinAnzeigenTest extends KernelTestCase
         $mails = self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna));
         self::assertCount(1, $mails);
         self::assertSame(AlertPostfachLauf::HINWEIS_KEINE_STELLE, $mails[0]->fehler);
+    }
+
+    /**
+     * Echte Alert-Mails (#292): Alle sechs Stellen je Mail kommen an, auch die erste (nach Anrede und Einleitung) und
+     * die mit „Dieses Unternehmen ist aktiv auf Personalsuche.“; keine landet unter „nicht erkannt“.
+     */
+    public function testAusEchtenAlertMailsKommenAlleStellenAn(): void
+    {
+        $this->einliefern($this->anna, 'alert');
+        $this->einliefern($this->anna, 'alert-2');
+
+        $lauf = $this->lesen();
+
+        self::assertSame(12, $lauf->getNeu());
+        $titel = array_map(static fn (Anzeige $a): ?string => $a->getTitel(), $this->anzeigen());
+        self::assertContains('Frontend Developer', $titel);
+        self::assertContains('Webentwickler (m/w/d)', $titel);
+        self::assertContains('(Junior) PHP Fullstack Entwickler (m/w/d) Mietwagen International', $titel);
+        self::assertSame([], self::getContainer()->get(UnverarbeiteteMailRepository::class)->findAll());
+    }
+
+    public function testEineTeilweiseGeleseneMailStehtZusaetzlichUnterNichtErkannt(): void
+    {
+        $roh = AlertMailFixturesTest::mitGeaendertemText('linkedin', 'alert', "Good in Cart\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", "Good in Cart\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/");
+        $uid = $this->postfach->einliefern(str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $this->adresse($this->anna), $roh));
+
+        $lauf = $this->lesen();
+
+        self::assertSame([$uid], $this->postfach->geloescht);
+        self::assertSame(5, $lauf->getNeu());
+        self::assertCount(5, $this->anzeigen());
+        $mails = self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna));
+        self::assertCount(1, $mails);
+        self::assertSame('1 von 6 Stellen nicht gelesen, die übrigen sind übernommen.', $mails[0]->fehler);
+        self::assertTrue($mails[0]->teilweiseGelesen);
+        self::assertStringContainsString('Junior Web Developer', (string) $mails[0]->text);
+    }
+
+    /**
+     * Ohne gültigen LLM_KEY_SCHLUESSEL lässt sich eine teilweise gelesene Mail nicht aufheben. Dann wird auch keine
+     * ihrer Stellen übernommen: Die Mail bleibt im Postfach wie jede andere, die sich nicht aufheben lässt, und der
+     * nächste Lauf übernimmt und sichtet ihre Stellen nicht erneut als „aktualisiert“.
+     */
+    public function testOhneServerSchluesselWirdEineTeilweiseGeleseneMailGarNichtUebernommen(): void
+    {
+        $container = self::getContainer();
+        $container->set(NichtErkannteMails::class, new NichtErkannteMails(
+            $container->get(UnverarbeiteteMailRepository::class),
+            new ApiKeyVerschluesselung(''),
+            $container->get(EntityManagerInterface::class),
+            $container->get(ClockInterface::class),
+        ));
+        $roh = AlertMailFixturesTest::mitGeaendertemText('linkedin', 'alert', "Good in Cart\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", "Good in Cart\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/");
+        $uid = $this->postfach->einliefern(str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $this->adresse($this->anna), $roh));
+
+        foreach ([1, 2] as $_) {
+            $lauf = $container->get(AlertPostfachLauf::class)->lesen();
+            self::assertInstanceOf(QuellenLauf::class, $lauf);
+            self::assertSame('1 von 1 Mails nicht verarbeitet, sie bleiben im Postfach.', $lauf->getFehler());
+            self::assertSame(0, $lauf->getNeu());
+            self::assertSame(0, $lauf->getAktualisiert());
+        }
+
+        self::assertSame([], $this->postfach->geloescht);
+        self::assertArrayHasKey($uid, $this->postfach->mails);
+        self::assertSame([], $this->anzeigen());
+        self::assertSame([], $container->get(UnverarbeiteteMailRepository::class)->findAll());
+        self::assertNull($this->frisch($this->anna)->getAlertMailZuletztAm());
+    }
+
+    /**
+     * Scheitert das Übernehmen einer teilweise gelesenen Mail (hier beim Geocodieren der dritten Stelle), rollt der Lauf
+     * auch das Aufheben zurück: Die Mail bleibt im Postfach, ohne Eintrag unter „nicht erkannt“ und ohne Anzeigen der
+     * schon übernommenen Stellen. Scheitert es dauerhaft, entsteht deshalb auch nach mehreren Läufen kein Eintrag.
+     */
+    public function testScheitertDasUebernehmenRolltDerLaufAuchDasAufhebenZurueck(): void
+    {
+        $container = self::getContainer();
+        $this->geocoder->scheitertAbAnfrage = 3;
+        $roh = AlertMailFixturesTest::mitGeaendertemText('linkedin', 'alert', "Good in Cart\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/", "Good in Cart\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000029/");
+        $uid = $this->postfach->einliefern(str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $this->adresse($this->anna), $roh));
+        $gut = $this->postfach->einliefern($this->linkedinMail(
+            "PHP-Entwickler\r\nBeispiel GmbH\r\nDeutschland\r\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/11/\r\n",
+        ));
+
+        foreach ([2, 1, 1] as $mails) {
+            $lauf = $container->get(AlertPostfachLauf::class)->lesen();
+            self::assertInstanceOf(QuellenLauf::class, $lauf);
+            self::assertSame("1 von {$mails} Mails nicht verarbeitet, sie bleiben im Postfach.", $lauf->getFehler());
+        }
+
+        self::assertSame([$gut], $this->postfach->geloescht);
+        self::assertArrayHasKey($uid, $this->postfach->mails);
+        self::assertSame([], $container->get(UnverarbeiteteMailRepository::class)->findAll());
+        self::assertSame([$this->anna->getId().':11'], array_map(static fn (Anzeige $a): string => $a->getExterneId(), $this->anzeigen()));
     }
 
     private function linkedinMail(string $text): string

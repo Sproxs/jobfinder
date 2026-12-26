@@ -256,6 +256,12 @@ a {
     margin-bottom: 0;
 }
 
+/* Teilweise gelesene Mails über der Trefferliste (#292), je Mail eine Zeile */
+.teilweise-gelesene-mails ul {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
 /* Gruppe in einem Formular, die sich als Ganzes sperren lässt (z. B. API-Key ohne LLM_KEY_SCHLUESSEL) */
 .formular fieldset {
     display: grid;

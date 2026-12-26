@@ -9,7 +9,7 @@ use App\Service\Geocoding\Geocodierung;
 
 /**
  * Geocoder ohne Netz und Cache: liefert ein vorgegebenes Ergebnis (oder eines je Ort aus $nachOrt) und merkt sich die
- * Anfragen, die weltweiten in $weltweit.
+ * Anfragen, die weltweiten in $weltweit. Mit $scheitertAbAnfrage scheitert er ab einer bestimmten Anfrage.
  */
 final class GeocoderAttrappe implements Geocoder
 {
@@ -20,6 +20,9 @@ final class GeocoderAttrappe implements Geocoder
     public array $weltweit = [];
 
     public Geocodierung $ergebnis;
+
+    /** Ab dieser Anfrage (gezählt ab 1) wirft geocode() eine RuntimeException; null: nie */
+    public ?int $scheitertAbAnfrage = null;
 
     /**
      * @param array<int|string, Geocodierung> $nachOrt Ergebnis je Anfrage (eine PLZ wird als Schlüssel zur Zahl); andere
@@ -33,6 +36,9 @@ final class GeocoderAttrappe implements Geocoder
     public function geocode(string $anfrage, bool $weltweit = false): Geocodierung
     {
         $this->anfragen[] = $anfrage;
+        if (null !== $this->scheitertAbAnfrage && \count($this->anfragen) >= $this->scheitertAbAnfrage) {
+            throw new \RuntimeException('Geocoder gescheitert');
+        }
         if ($weltweit) {
             $this->weltweit[] = $anfrage;
         }

@@ -209,6 +209,32 @@ final class StepstoneAnzeigenTest extends KernelTestCase
         self::assertSame(AlertPostfachLauf::HINWEIS_KEINE_STELLE, $mails[0]->fehler);
     }
 
+    public function testEineTeilweiseGeleseneMailStehtZusaetzlichUnterNichtErkannt(): void
+    {
+        $roh = AlertMailFixturesTest::mitGeaendertemText('stepstone', 'alert', "Verlagsgruppe Muster Beispiel GmbH\nMünchen\n", "Verlagsgruppe Muster Beispiel GmbH\n");
+        $adresse = self::getContainer()->get(AlertAdressen::class)->adresseVon($this->anna);
+        $uid = $this->postfach->einliefern(str_replace(AlertMailFixturesTest::ALERT_ADRESSE, $adresse, $roh));
+
+        $lauf = $this->lesen();
+
+        self::assertSame([$uid], $this->postfach->geloescht);
+        self::assertSame(8, $lauf->getNeu());
+        $mails = self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna));
+        self::assertCount(1, $mails);
+        self::assertSame('1 von 9 Stellen nicht gelesen, die übrigen sind übernommen.', $mails[0]->fehler);
+        self::assertTrue($mails[0]->teilweiseGelesen);
+    }
+
+    public function testVollstaendigGeleseneMailsLandenNichtUnterNichtErkannt(): void
+    {
+        $this->einliefern($this->anna, 'alert');
+        $this->einliefern($this->anna, 'alert-doppelt-1');
+
+        $this->lesen();
+
+        self::assertSame([], self::getContainer()->get(NichtErkannteMails::class)->von($this->frisch($this->anna)));
+    }
+
     private function einliefern(Jobsuchender $empfaenger, string $datei): int
     {
         $adresse = self::getContainer()->get(AlertAdressen::class)->adresseVon($empfaenger);

@@ -161,6 +161,72 @@ final class IndeedMailTest extends TestCase
     }
 
     /**
+     * Alle echten Mails mit Stellen werden vollständig gelesen (#292): Keine Stelle bleibt ungelesen, auch nicht
+     * „Alle Jobs ansehen“, Suchlinks oder die Links der Fußzeile.
+     */
+    #[DataProvider('fixtures')]
+    public function testEchteMailsHabenKeineNichtGelesenenStellen(string $name): void
+    {
+        $gelesen = IndeedMail::lesen(self::text($name));
+
+        self::assertNotSame([], $gelesen->stellen);
+        self::assertSame(0, $gelesen->nichtGelesen);
+    }
+
+    public function testEineStelleOhneFirmaUndOrtZaehltAlsNichtGelesen(): void
+    {
+        $text = str_replace("ITQ GmbH - Garching bei München\n", '', self::textMitLf('alert'), $ersetzt);
+        self::assertSame(1, $ersetzt);
+
+        $gelesen = IndeedMail::lesen($text);
+
+        self::assertCount(1, $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+        self::assertSame(2, $gelesen->gesamt());
+    }
+
+    public function testEinVorschlagOhneFirmaUndOrtZaehltAlsNichtGelesen(): void
+    {
+        $text = str_replace("CipSoft GmbH\n93049 Regensburg\nAnstellungsart: Vollzeit\n", '', self::textMitLf('vorschlag-plz'), $ersetzt);
+        self::assertSame(1, $ersetzt);
+
+        $gelesen = IndeedMail::lesen($text);
+
+        self::assertSame([], $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+    }
+
+    /**
+     * Dieselbe unlesbare Stelle zweimal, jedes Mal mit anderem Link, zählt nur einmal als nicht gelesen; abgeglichen
+     * über die Zeilen des Absatzes ohne den Link.
+     */
+    public function testDieselbeUnlesbareStelleZweimalZaehltEinmal(): void
+    {
+        $ohneFirma = static fn (int $nr): string => "Titel\nGerade geschaltet\nhttps://de.indeed.com/pagead/clk/dl?ad={$nr}\n\n";
+        $text = $ohneFirma(1)."Titel\nFirma - Berlin\nhttps://de.indeed.com/pagead/clk/dl?ad=3\n\n".$ohneFirma(2);
+
+        $gelesen = IndeedMail::lesen($text);
+
+        self::assertCount(1, $gelesen->stellen);
+        self::assertSame(1, $gelesen->nichtGelesen);
+    }
+
+    public function testDieselbeStelleZweimalUndLinksOhneStelleZaehlenNichtAlsNichtGelesen(): void
+    {
+        $stelle = "Titel\nFirma - Berlin\nhttps://de.indeed.com/pagead/clk/dl?ad=1\n\n";
+        $text = $stelle.$stelle
+            ."Alle Jobs ansehen\n\nhttps://engage.indeed.com/f/a/3\n\n"
+            ."Alle Jobs ansehen\nhttps://engage.indeed.com/f/a/4\n\n"
+            ."Datenschutzerklärung: https://de.indeed.com/legal\nHilfebereich: https://support.indeed.com/hc/de\n\n"
+            ."Halten Sie Ihr Indeed-Profil aktuell\nAlex Beispiel\nProfil bearbeiten: https://cts.indeed.com/v3/6\n";
+
+        $gelesen = IndeedMail::lesen($text);
+
+        self::assertCount(1, $gelesen->stellen);
+        self::assertSame(0, $gelesen->nichtGelesen);
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function fixtures(): iterable
@@ -263,11 +329,25 @@ final class IndeedMailTest extends TestCase
      */
     private static function stellen(string $name): array
     {
+        return IndeedMail::stellen(self::text($name));
+    }
+
+    private static function text(string $name): string
+    {
         $roh = file_get_contents(__DIR__.'/../../Fixtures/indeed/'.$name.'.eml');
         self::assertIsString($roh);
         $text = Mailinhalt::ausRoh($roh)->text;
         self::assertNotNull($text);
 
-        return IndeedMail::stellen($text);
+        return $text;
+    }
+
+    /**
+     * Wie text(), aber mit einheitlichen Zeilenenden, damit die Tests, die Zeilen ersetzen, mit \n arbeiten können.
+     * Die übrigen Tests lesen die rohen Zeilenenden, wie Mailinhalt sie im Betrieb liefert.
+     */
+    private static function textMitLf(string $name): string
+    {
+        return str_replace("\r\n", "\n", self::text($name));
     }
 }
