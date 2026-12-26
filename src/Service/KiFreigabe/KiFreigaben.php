@@ -33,7 +33,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Anfragen (#197): Hat der Jobsuchende die Freigabe angefragt, gilt das als Zustimmung zu allen Funktionen, die der
  * Admin daraufhin erteilt und die der Hinweis beim Anfragen nannte; sie sind sofort zugestimmt, und die Mail kommt
  * ohne Zustimmungsschritt. Eine Anfrage von vor #288 nannte Anschreiben nicht: Anschreiben warten dann auf eine eigene
- * Zustimmung. Mit dem Erteilen verschwindet die Anfrage, auch eine abgelehnte.
+ * Zustimmung. Erteilt der Admin darauf nur Anschreiben, wirkt nichts sofort, und Meldung und Mail laufen wie ohne
+ * Anfrage, mit dem Schritt zur Zustimmung. Mit dem Erteilen verschwindet die Anfrage, auch eine abgelehnte.
  */
 final readonly class KiFreigaben
 {
@@ -181,10 +182,9 @@ final readonly class KiFreigaben
         // Eine offene Anfrage gilt als Zustimmung (#197) zu den Funktionen, die ihr Hinweis nannte (#288); erledigt ist
         // mit dem Erteilen jede Anfrage
         $anfrage = $this->anfragen->vonJobsuchendem($jobsuchender);
-        $angefragt = null !== $anfrage && $anfrage->istOffen();
-        if ($angefragt) {
-            $zeile->zustimmen(array_values(array_filter($funktionen, static fn (KiFunktion $funktion): bool => KiFunktion::Anschreiben !== $funktion || $anfrage->nenntAnschreiben())), $jetzt);
-        }
+        $angefragt = null !== $anfrage && $anfrage->istOffen()
+            // Wirkt davon nichts sofort (nur Anschreiben auf eine Anfrage von vor #288), läuft alles wie ohne Anfrage
+            && [] !== $zeile->zustimmen(array_values(array_filter($funktionen, static fn (KiFunktion $funktion): bool => KiFunktion::Anschreiben !== $funktion || $anfrage->nenntAnschreiben())), $jetzt);
         $wartend = $angefragt ? $zeile->wartendeFunktionen() : [];
         if (null !== $anfrage) {
             $this->entityManager->remove($anfrage);

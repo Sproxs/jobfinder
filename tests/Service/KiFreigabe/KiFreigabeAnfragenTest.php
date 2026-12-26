@@ -226,6 +226,34 @@ final class KiFreigabeAnfragenTest extends KernelTestCase
         self::assertStringContainsString('Anschreiben wirken erst, wenn du in den Einstellungen zustimmst', $text);
     }
 
+    /**
+     * Erteilt der Admin auf eine Anfrage von vor #288 nur Anschreiben, wirkt davon nichts sofort: Schaltung und Mail
+     * laufen wie ohne Anfrage, mit dem Schritt zur Zustimmung.
+     */
+    public function testNurAnschreibenAufEineAnfrageVonVorDenAnschreibenLaeuftWieOhneAnfrage(): void
+    {
+        $this->anfragen()->anfragen($this->anna);
+        $this->entityManager()->getConnection()->executeStatement('UPDATE ki_freigabe_anfrage SET anschreiben_im_hinweis = false');
+        $this->entityManager()->clear();
+
+        $schaltung = $this->kiFreigaben()->schalten($this->verwaltet($this->admin), $this->verwaltet($this->anna), [KiFunktion::Anschreiben], 25);
+
+        self::assertFalse($schaltung->angefragt, 'keine Funktion ist sofort aktiv');
+        self::assertSame([], $schaltung->wartend);
+        self::assertNull($this->anfrageOderNull($this->anna), 'die Anfrage ist trotzdem erledigt');
+        $this->entityManager()->clear();
+        $freigabe = self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna);
+        self::assertNotNull($freigabe);
+        self::assertSame([], $freigabe->zugestimmteFunktionen());
+        self::assertSame([KiFunktion::Anschreiben], $freigabe->wartendeFunktionen());
+        $mail = self::getMailerMessages()[0];
+        self::assertInstanceOf(Email::class, $mail);
+        $text = (string) $mail->getTextBody();
+        self::assertStringNotContainsString('wirkt sofort', $text);
+        self::assertStringNotContainsString('auf deine Anfrage hin', $text);
+        self::assertStringContainsString('Die Freigabe wirkt erst, wenn du in den Einstellungen zustimmst', $text);
+    }
+
     public function testAblehnenOhneMailUndErneutFruehestens30TageDanach(): void
     {
         $this->anfragen()->anfragen($this->anna);

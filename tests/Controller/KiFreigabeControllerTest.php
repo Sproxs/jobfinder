@@ -987,6 +987,28 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorNotExists('#ki-freigabe-zustimmung');
     }
 
+    /**
+     * Auf eine Anfrage von vor #288 (Hinweis ohne Anschreiben) nur Anschreiben erteilt: Nichts ist sofort aktiv, die
+     * Meldung nennt wie ohne Anfrage den Schritt zur Zustimmung.
+     */
+    public function testNurAnschreibenAufEineAnfrageVonVorDenAnschreibenMeldetDenSchrittZurZustimmung(): void
+    {
+        $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');
+        self::getContainer()->get(EntityManagerInterface::class)->getConnection()->executeStatement('UPDATE ki_freigabe_anfrage SET anschreiben_im_hinweis = false');
+        $this->client->loginUser($this->admin);
+
+        $this->schalten($this->anna, an: ['anschreiben'], tageslimit: '30');
+
+        self::assertResponseRedirects('/konten#konto-'.$this->anna->getId(), 303);
+        $mail = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertStringNotContainsString('wirkt sofort', (string) $mail->getTextBody());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Sie wirkt, sobald der Jobsuchende zustimmt.');
+        self::assertSelectorTextNotContains('main > .hinweis.erfolg', 'sofort aktiv');
+        self::assertSame([KiFunktion::Anschreiben], $this->freigabe($this->anna)->wartendeFunktionen());
+    }
+
     public function testAblehnenOhneMailDerJobsuchendeSiehtAbgelehntAmUndFragtFruehestens30TageSpaeterErneutAn(): void
     {
         $this->anfrageAnlegen($this->anna, '2026-12-12 08:00:00');

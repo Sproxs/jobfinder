@@ -281,6 +281,8 @@ final class DatenschutzControllerTest extends WebTestCase
         // KI-Freigabe (#196, ADR 0008)
         $freigabe = $this->client->getCrawler()->filter('#ki-freigabe')->text();
         self::assertStringContainsString('Erst wenn du in der App einer Funktion zustimmst oder die Freigabe selbst anfragst (die Anfrage gilt als Zustimmung', $freigabe);
+        // Die Anfrage gilt nur für die Funktionen, die ihr Hinweis nannte; eine von vor #288 nannte Anschreiben nicht
+        self::assertStringContainsString('die Anfrage gilt als Zustimmung zu den Funktionen, die ein Admin daraufhin freigibt und die der Hinweis beim Anfragen nannte; eine Anfrage, die schon vor der Freigabe von Anschreiben offen war, nannte Anschreiben nicht', $freigabe);
         self::assertStringContainsString('Beendet ein Admin die ganze Freigabe, bekommst du eine Mail.', $freigabe);
         self::assertStringContainsString('über das Anthropic-Konto des Betreibers an Anthropic', $freigabe);
         self::assertStringContainsString('beim Bewerten Lebenslauf, Prioritäten und die Stellen', $freigabe);
