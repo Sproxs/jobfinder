@@ -202,7 +202,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $this->client->request('GET', '/datenschutz');
 
         $kontenliste = $this->client->getCrawler()->filter('#kontenliste')->text();
-        foreach (['nur die Admins', 'E-Mail-Adresse', '„zuletzt aktiv“', 'Verbrauch', 'LLM-Calls', 'API-Key selbst zeigt die Liste nie'] as $angabe) {
+        foreach (['nur die Admins', 'E-Mail-Adresse', '„zuletzt aktiv“', 'Verbrauch', 'LLM-Calls', 'API-Key selbst zeigt die Liste nie', 'für welche Funktionen sie gilt und wie es je Funktion steht'] as $angabe) {
             self::assertStringContainsString($angabe, $kontenliste);
         }
         self::assertStringContainsString('„zuletzt aktiv“', $this->seitentext());
@@ -278,16 +278,21 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Hast du einer KI-Freigabe zugestimmt, gehen sie danach über das Anthropic-Konto des Betreibers an Anthropic, bis du die Freigabe beendest', $anthropic);
         // KI-Freigabe (#196, ADR 0008)
         $freigabe = $this->client->getCrawler()->filter('#ki-freigabe')->text();
-        self::assertStringContainsString('Erst wenn du in der App zustimmst oder die Freigabe selbst anfragst (die Anfrage gilt als Zustimmung)', $freigabe);
-        self::assertStringContainsString('Beendet ein Admin die Freigabe, bekommst du eine Mail.', $freigabe);
+        self::assertStringContainsString('Erst wenn du in der App einer Funktion zustimmst oder die Freigabe selbst anfragst (die Anfrage gilt als Zustimmung', $freigabe);
+        self::assertStringContainsString('Beendet ein Admin die ganze Freigabe, bekommst du eine Mail.', $freigabe);
         self::assertStringContainsString('über das Anthropic-Konto des Betreibers an Anthropic', $freigabe);
-        self::assertStringContainsString('Lebenslauf, Prioritäten und die Stellen', $freigabe);
+        self::assertStringContainsString('beim Bewerten Lebenslauf, Prioritäten und die Stellen', $freigabe);
+        // Je Funktion (#287): zustimmen, beenden, neu dazugeschaltete Funktionen
+        self::assertStringContainsString('Die Freigabe gilt je Funktion', $freigabe);
+        self::assertStringContainsString('beim Vorausfüllen nur der Text der Anzeige oder der abgerufenen Seite', $freigabe);
+        self::assertStringContainsString('erst nach deiner erneuten Zustimmung', $freigabe);
+        self::assertStringContainsString('Du kannst jede Funktion einzeln oder die ganze Freigabe jederzeit in den Einstellungen beenden', $freigabe);
         foreach (['Lebenslauf', 'Prioritäten', 'Stelle'] as $daten) {
             self::assertStringContainsString($daten, $anthropic);
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 25. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 26. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -701,7 +706,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 25. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 26. Dezember 2026', $this->seitentext());
     }
 
     /**

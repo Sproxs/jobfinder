@@ -407,9 +407,11 @@ class SichtungRepository extends ServiceEntityRepository
      * solange dessen Tageslimit heute noch Calls zulässt (wegen aufgebrauchtem Guthaben abgelehnte Calls zählen nicht, #285):
      * - mit hinterlegtem, nicht als ungültig markiertem eigenem API-Key: Treffer nach dem Hinterlegen dieses Keys,
      *   Calls aller Keys gegen sein eigenes Tageslimit (sonst $standardTageslimit);
-     * - mit zugestimmter, nicht beendeter KI-Freigabe, deren Admin außerhalb der Löschfrist einen hinterlegten,
-     *   nicht als ungültig markierten Key hat (ADR 0008): Treffer nach der Zustimmung, Calls über Admin-Keys gegen das
-     *   Tageslimit der Freigabe (oder den kleineren Wert des Jobsuchenden).
+     * - mit nicht beendeter KI-Freigabe, in der Bewerten freigegeben und zugestimmt ist (#287) und deren Admin
+     *   außerhalb der Löschfrist einen hinterlegten, nicht als ungültig markierten Key hat (ADR 0008): Treffer nach der
+     *   Zustimmung zum Bewerten, Calls über Admin-Keys gegen das Tageslimit der Freigabe (oder den kleineren Wert des
+     *   Jobsuchenden). Nur Vorausfüllen genügt nicht. `zugestimmt_am` deckt eine Zeile der Version vor #287 ohne
+     *   Spalten je Funktion ab (dort gilt die Zustimmung für beide); sonst ist es gleich der Zustimmung zum Bewerten.
      * Die beiden Fälle schließen sich hier bewusst nicht aus: Ob sich der eigene Key entschlüsseln lässt und damit
      * vorgeht, kann SQL nicht prüfen. Die Abfrage liefert deshalb jeden Treffer, der auf einem der beiden Wege in
      * Frage kommt; welcher Weg gilt, entscheidet der BewertungenNachholenMessageHandler über LlmWegwahl und
@@ -426,7 +428,7 @@ class SichtungRepository extends ServiceEntityRepository
     ): ?Sichtung {
         $abfrage = $this->abfrageTrefferOhneBewertung()
             ->join('si.jobsuchender', 'j')
-            ->leftJoin(KiFreigabe::class, 'f', 'WITH', 'f.jobsuchender = j AND f.beendetAm IS NULL AND f.zugestimmtAm IS NOT NULL')
+            ->leftJoin(KiFreigabe::class, 'f', 'WITH', 'f.jobsuchender = j AND f.beendetAm IS NULL AND COALESCE(f.bewertenZugestimmtAm, f.zugestimmtAm) IS NOT NULL')
             ->leftJoin('f.admin', 'a')
             ->andWhere('j.loeschungBeantragtAm IS NULL')
             ->andWhere('(j.zugelassenAm IS NOT NULL OR j.istAdmin = true)')
@@ -435,7 +437,7 @@ class SichtungRepository extends ServiceEntityRepository
                 .' AND si.trefferSeit > j.apiKeyHinterlegtAm'
                 .' AND (SELECT COUNT(v.id) FROM '.LlmVerbrauch::class.' v WHERE v.jobsuchender = j AND v.am >= :tagesbeginn AND v.wegenGuthabenAbgelehnt = false) < COALESCE(j.tageslimit, :standardTageslimit))'
                 .' OR (a.apiKeyVerschluesselt IS NOT NULL AND a.apiKeyUngueltigSeit IS NULL AND a.loeschungBeantragtAm IS NULL'
-                .' AND si.trefferSeit > f.zugestimmtAm'
+                .' AND si.trefferSeit > COALESCE(f.bewertenZugestimmtAm, f.zugestimmtAm)'
                 .' AND (SELECT COUNT(va.id) FROM '.LlmVerbrauch::class.' va WHERE va.jobsuchender = j AND va.am >= :tagesbeginn AND va.keyHerkunft = :ueberAdmin AND va.wegenGuthabenAbgelehnt = false)'
                 .' < (CASE WHEN f.tageslimitJobsuchender IS NOT NULL AND f.tageslimitJobsuchender < f.tageslimit THEN f.tageslimitJobsuchender ELSE f.tageslimit END))',
             )

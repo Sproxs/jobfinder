@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\StelleHinzufuegen;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Service\Llm\GuthabenAufgebraucht;
 use App\Service\Llm\Llm;
@@ -66,7 +67,7 @@ final readonly class Vorausfuellen
         } catch (LlmFehler $fehler) {
             // Llm hat den Fehler schon geloggt. Die Meldung nennt nie den Key.
             return Vorausfuellung::nichtVorausgefuellt($text, LlmFehlergrund::NichtEingerichtet === $fehler->grund
-                ? $this->llm->zustand($jobsuchender)->hinweis()
+                ? $this->llm->zustand($jobsuchender, KiFunktion::Vorausfuellen)->hinweis()
                 : 'Das Vorausfüllen hat nicht geklappt ('.$fehler->grund->bezeichnung().').');
         }
 

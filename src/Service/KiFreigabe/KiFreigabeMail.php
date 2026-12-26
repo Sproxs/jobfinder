@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\KiFreigabe;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\MailerInterface;
@@ -12,8 +13,8 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
- * Mails zur KI-Freigabe (ADR 0008): erteilt (mit Link zur Zustimmung in den Einstellungen, nach einer Anfrage ohne
- * Zustimmungsschritt) und beendet. Sie enthalten kein Token und keinen Key und gehen deshalb wie gewohnt über den
+ * Mails zur KI-Freigabe (ADR 0008): erteilt (mit den erteilten Funktionen und ihren Daten, #287, und dem Link zur
+ * Zustimmung in den Einstellungen, nach einer Anfrage ohne Zustimmungsschritt) und beendet. Sie enthalten kein Token und keinen Key und gehen deshalb wie gewohnt über den
  * Mailer und den Worker.
  *
  * Der Link beginnt mit `DEFAULT_URI`, nicht mit dem Host der Anfrage (wie bei den übrigen Mails).
@@ -31,19 +32,22 @@ final readonly class KiFreigabeMail
     }
 
     /**
-     * @param bool $angefragt der Jobsuchende hatte angefragt (#197): Die Freigabe wirkt sofort, ohne Zustimmungsschritt
+     * @param list<KiFunktion> $funktionen die erteilten Funktionen; die Mail nennt nur diese und ihre Daten (#287)
+     * @param bool             $angefragt  der Jobsuchende hatte angefragt (#197): Die Freigabe wirkt sofort, ohne
+     *                                     Zustimmungsschritt
      */
-    public function erteilt(Jobsuchender $jobsuchender, int $tageslimit, bool $angefragt = false): void
+    public function erteilt(Jobsuchender $jobsuchender, int $tageslimit, array $funktionen, bool $angefragt = false): void
     {
         $this->mailer->send(
             (new TemplatedEmail())
                 ->from(Address::create($this->absender))
                 ->to($jobsuchender->getEmail())
-                ->subject('Jobfinder: KI-Bewertung über den Betreiber freigegeben')
+                ->subject('Jobfinder: KI über den Betreiber freigegeben')
                 ->textTemplate('emails/ki_freigabe_erteilt.txt.twig')
                 ->context([
                     'link' => $this->link(),
                     'tageslimit' => $tageslimit,
+                    'funktionen' => $funktionen,
                     'angefragt' => $angefragt,
                 ]),
         );

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Form\StelleHinzufuegenType;
 use App\Service\Llm\Llm;
 use App\Service\StelleHinzufuegen\HttpUrl;
@@ -68,7 +69,7 @@ final class StelleHinzufuegenController extends AbstractController
                 '„%s“ bei %s ist jetzt ein Treffer.%s',
                 $stelle->getTitel(),
                 $stelle->getFirma(),
-                $this->llm->istEingerichtet($jobsuchender) ? ' Die Bewertung läuft im Hintergrund.' : '',
+                $this->llm->istEingerichtet($jobsuchender, KiFunktion::Bewerten) ? ' Die Bewertung läuft im Hintergrund.' : '',
             ));
 
             return $this->redirectToRoute('treffer_detail', ['id' => $sichtung->getId()], Response::HTTP_SEE_OTHER);
@@ -185,8 +186,8 @@ final class StelleHinzufuegenController extends AbstractController
             'per_link' => $perLink,
             'max_text' => Vorausfuellen::MAX_TEXT,
             'vorausfuellung' => $vorausfuellung,
-            'api_key_zustand' => $this->llm->zustand($jobsuchender),
-            'llm_rest_heute' => $this->llm->restHeute($jobsuchender),
+            'api_key_zustand' => $this->llm->zustand($jobsuchender, KiFunktion::Vorausfuellen),
+            'llm_rest_heute' => $this->llm->restHeute($jobsuchender, KiFunktion::Vorausfuellen),
         ], new Response(status: $status));
     }
 

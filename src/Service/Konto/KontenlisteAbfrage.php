@@ -77,6 +77,7 @@ final readonly class KontenlisteAbfrage
                 $freigabe?->getTageslimitJobsuchender(),
                 $adminHeute[$id] ?? 0,
                 $adminDreissig[$id] ?? 0,
+                $this->wegwahl->staende($freigabe),
                 null !== $anfrage && $anfrage->istOffen() ? $anfrage->getAngefragtAm() : null,
                 $anfrage?->getAbgelehntAm(),
             );

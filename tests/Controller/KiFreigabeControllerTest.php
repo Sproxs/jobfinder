@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
 use App\Entity\KiFreigabeAnfrage;
+use App\Entity\KiFunktion;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
@@ -64,10 +65,11 @@ final class KiFreigabeControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $anna = $this->zeile($crawler, 'anna@example.org');
-        self::assertSame('aus', trim($anna->filter('.ki-freigabe-stand')->text()));
+        self::assertSame('aus', self::stand($anna));
         self::assertCount(1, $anna->filter('form.ki-freigabe-schalter'));
         self::assertSame('300', $anna->filter('input[name="tageslimit"]')->attr('value'), 'vorbelegt mit LLM_TAGESLIMIT');
-        self::assertNull($anna->filter('input[name="an"]')->attr('checked'));
+        self::assertCount(2, $anna->filter('input[name="funktionen[]"]'), 'ein Schalter je Funktion');
+        self::assertCount(0, $anna->filter('input[name="funktionen[]"][checked]'), 'beim neuen Freigeben ist keiner angehakt');
         self::assertCount(0, $this->zeile($crawler, 'admin@example.org')->filter('form.ki-freigabe-schalter'), 'kein Schalter für das eigene Konto');
     }
 
@@ -76,9 +78,9 @@ final class KiFreigabeControllerTest extends WebTestCase
         $this->client->loginUser($this->admin);
         $crawler = $this->client->request('GET', '/konten');
         $formular = $this->zeile($crawler, 'anna@example.org')->filter('form.ki-freigabe-schalter')->form();
-        $an = $formular['an'];
-        self::assertInstanceOf(ChoiceFormField::class, $an);
-        $an->tick();
+        foreach ($this->schalter($formular) as $an) {
+            $an->tick();
+        }
         $formular['tageslimit'] = '40';
 
         $this->client->submit($formular);
@@ -91,12 +93,12 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertStringContainsString('/einstellungen#ki-freigabe', (string) $mail->getTextBody());
 
         $crawler = $this->client->followRedirect();
-        self::assertSelectorTextContains('main > .hinweis.erfolg', 'KI-Freigabe für anna@example.org erteilt (Tageslimit 40)');
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'KI-Freigabe für anna@example.org erteilt: Bewerten und Vorausfüllen (Tageslimit 40)');
         $anna = $this->zeile($crawler, 'anna@example.org');
-        self::assertSame('wartet auf Zustimmung', trim($anna->filter('.ki-freigabe-stand')->text()));
+        self::assertSame('wartet auf Zustimmung', self::stand($anna));
         self::assertSame('admin@example.org', trim($anna->filter('.freigegeben-von')->text()));
         self::assertSame('40', trim($anna->filter('.freigabe-tageslimit')->text()));
-        self::assertNotNull($anna->filter('input[name="an"]')->attr('checked'));
+        self::assertCount(2, $anna->filter('input[name="funktionen[]"][checked]'));
 
         $freigabe = $this->freigabe($this->anna);
         self::assertSame($this->admin->getId(), $freigabe->getAdmin()?->getId());
@@ -141,7 +143,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key bewertet der Jobfinder weiter', $text, 'eigener Key möglich');
         self::assertStringContainsString('/einstellungen#ki-freigabe', $text);
         $crawler = $this->client->followRedirect();
-        self::assertSame('aus', trim($this->zeile($crawler, 'anna@example.org')->filter('.ki-freigabe-stand')->text()));
+        self::assertSame('aus', self::stand($this->zeile($crawler, 'anna@example.org')));
     }
 
     public function testEinUngueltigesTageslimitAendertNichts(): void
@@ -159,7 +161,7 @@ final class KiFreigabeControllerTest extends WebTestCase
     {
         $this->client->loginUser($this->admin);
 
-        $this->client->request('POST', '/konten/'.$this->anna->getId().'/ki-freigabe', ['_token' => 'falsch', 'an' => '1', 'tageslimit' => '10']);
+        $this->client->request('POST', '/konten/'.$this->anna->getId().'/ki-freigabe', ['_token' => 'falsch', 'funktionen' => ['bewerten', 'vorausfuellen'], 'tageslimit' => '10']);
 
         self::assertResponseStatusCodeSame(403);
         self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna));
@@ -170,7 +172,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         $bert = $this->jobsuchendenAnlegen('bert@example.org');
         $this->client->loginUser($bert);
 
-        $this->client->request('POST', '/konten/'.$this->anna->getId().'/ki-freigabe', ['_token' => 'egal', 'an' => '1', 'tageslimit' => '10']);
+        $this->client->request('POST', '/konten/'.$this->anna->getId().'/ki-freigabe', ['_token' => 'egal', 'funktionen' => ['bewerten', 'vorausfuellen'], 'tageslimit' => '10']);
 
         self::assertResponseStatusCodeSame(403);
     }
@@ -212,7 +214,7 @@ final class KiFreigabeControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/konten');
         $anna = $this->zeile($crawler, 'anna@example.org');
-        self::assertSame('aktiv', trim($anna->filter('.ki-freigabe-stand')->text()));
+        self::assertSame('aktiv', self::stand($anna));
         self::assertSame('admin@example.org', trim($anna->filter('.freigegeben-von')->text()));
         self::assertCount(0, $anna->filter('form.ki-freigabe-schalter'));
 
@@ -244,7 +246,7 @@ final class KiFreigabeControllerTest extends WebTestCase
             }
         });
 
-        $this->client->request('POST', '/konten/'.$this->anna->getId().'/ki-freigabe', ['_token' => $token, 'an' => '1', 'tageslimit' => '50']);
+        $this->client->request('POST', '/konten/'.$this->anna->getId().'/ki-freigabe', ['_token' => $token, 'funktionen' => ['bewerten', 'vorausfuellen'], 'tageslimit' => '50']);
 
         self::assertResponseRedirects('/konten#konto-'.$this->anna->getId(), 303);
         self::assertQueuedEmailCount(0);
@@ -274,12 +276,12 @@ final class KiFreigabeControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/konten');
 
         $anna = $this->zeile($crawler, 'anna@example.org');
-        self::assertSame('aktiv', trim($anna->filter('.ki-freigabe-stand')->text()));
+        self::assertSame('aktiv', self::stand($anna));
         self::assertStringContainsString('vom Jobsuchenden auf 5 gesenkt', $anna->filter('.freigabe-tageslimit')->text());
         self::assertSame('1', trim($anna->filter('.calls-admin-heute')->text()));
         self::assertSame('2', trim($anna->filter('.calls-admin-30-tage')->text()));
         self::assertSame('2', trim($anna->filter('.calls-heute')->text()), 'alle Calls wie bisher');
-        self::assertSame('ruht', trim($this->zeile($crawler, 'bert@example.org')->filter('.ki-freigabe-stand')->text()), 'der zweite Admin hat keinen Key');
+        self::assertSame('ruht', self::stand($this->zeile($crawler, 'bert@example.org')), 'der zweite Admin hat keinen Key');
         self::assertStringNotContainsString(self::TEST_API_KEY, (string) $this->client->getResponse()->getContent());
     }
 
@@ -289,17 +291,17 @@ final class KiFreigabeControllerTest extends WebTestCase
         $this->client->loginUser($this->anna);
 
         $crawler = $this->client->request('GET', '/einstellungen');
-        self::assertSelectorTextContains('#ki-freigabe .datenweitergabe', 'Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic');
+        self::assertSelectorTextContains('#ki-freigabe .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic: dein Lebenslauf, deine Prioritäten und die Stelle');
         self::assertSelectorTextContains('#konto-llm .nicht-eingerichtet', 'Kein API-Key hinterlegt');
 
-        $this->client->submit($crawler->selectButton('KI über den Betreiber nutzen')->form());
+        $this->client->submit($crawler->selectButton('Zustimmen')->form());
 
         self::assertResponseRedirects('/einstellungen#ki-freigabe', 303);
         $this->client->followRedirect();
         self::assertSelectorTextContains('#ki-freigabe .ki-freigabe-aktiv', 'KI über den Betreiber (Tageslimit 40)');
         self::assertSelectorTextContains('#konto-llm .ki-freigabe-weg', 'KI über den Betreiber (Tageslimit 40)');
         self::assertSelectorNotExists('#konto-llm .nicht-eingerichtet');
-        self::assertTrue($this->freigabe($this->anna)->istZugestimmt());
+        self::assertTrue($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Bewerten));
     }
 
     public function testDieTrefferlisteZeigtDenHinweisMitZustimmung(): void
@@ -309,12 +311,12 @@ final class KiFreigabeControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/');
         self::assertSelectorTextContains('#ki-freigabe-zustimmung', 'über das Anthropic-Konto des Betreibers an Anthropic');
-        $this->client->submit($crawler->selectButton('KI über den Betreiber nutzen')->form());
+        $this->client->submit($crawler->selectButton('Zustimmen')->form());
 
         self::assertResponseRedirects('/', 303);
         $this->client->followRedirect();
         self::assertSelectorNotExists('#ki-freigabe-zustimmung');
-        self::assertTrue($this->freigabe($this->anna)->istZugestimmt());
+        self::assertTrue($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Bewerten));
     }
 
     public function testZustimmenBrauchtEinGueltigesCsrfToken(): void
@@ -322,11 +324,11 @@ final class KiFreigabeControllerTest extends WebTestCase
         $this->kiFreigabeAnlegen($this->anna, $this->admin, zugestimmtAm: null);
         $this->client->loginUser($this->anna);
 
-        foreach (['zustimmen', 'beenden', 'tageslimit', 'hinweis-ausblenden'] as $aktion) {
+        foreach (['zustimmen', 'beenden', 'funktion-beenden', 'tageslimit', 'hinweis-ausblenden'] as $aktion) {
             $this->client->request('POST', '/einstellungen/ki-freigabe/'.$aktion, ['_token' => 'falsch']);
             self::assertResponseStatusCodeSame(403, $aktion);
         }
-        self::assertFalse($this->freigabe($this->anna)->istZugestimmt());
+        self::assertFalse($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Bewerten));
     }
 
     public function testDerJobsuchendeBeendetDieFreigabeJederzeitOhneMail(): void
@@ -381,6 +383,152 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertCount(1, $this->client->getCrawler()->filter('article.treffer .treffer-bewertung-aus'));
         self::assertSelectorTextContains('article.treffer .treffer-bewertung-aus', 'Bewertung aus: Key des Betreibers fehlt');
+    }
+
+    /**
+     * Je Funktion (#287): Die Kontenliste zeigt den Stand jeder Funktion und hakt die freigegebenen an.
+     */
+    public function testDieKontenlisteZeigtJeFunktionDenStand(): void
+    {
+        $freigabe = $this->kiFreigabeAnlegen($this->anna, $this->admin, zugestimmtAm: null);
+        $freigabe->zustimmen([KiFunktion::Bewerten], new \DateTimeImmutable('2026-12-13 10:00:00'));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->kiFreigabeAnlegen($bert, $this->admin, funktionen: [KiFunktion::Vorausfuellen]);
+        $this->apiKeyAlsUngueltigMarkieren($this->admin, new \DateTimeImmutable('2026-12-13 11:00'));
+        $this->client->loginUser($this->admin);
+
+        $crawler = $this->client->request('GET', '/konten');
+
+        $anna = $this->zeile($crawler, 'anna@example.org');
+        self::assertSame('Bewerten: ruht, Vorausfüllen: wartet auf Zustimmung', self::stand($anna));
+        self::assertSame('ruht', $anna->filter('.ki-funktion-stand[data-funktion="bewerten"]')->attr('data-stand'));
+        self::assertCount(2, $anna->filter('input[name="funktionen[]"][checked]'));
+        $bertZeile = $this->zeile($crawler, 'bert@example.org');
+        self::assertSame('Bewerten: aus, Vorausfüllen: ruht', self::stand($bertZeile));
+        self::assertCount(1, $bertZeile->filter('input[name="funktionen[]"][checked]'));
+        self::assertSame('vorausfuellen', $bertZeile->filter('input[name="funktionen[]"][checked]')->attr('value'));
+    }
+
+    public function testSpeichernOhneHakenErteiltNichtsUndDieSeiteSagtDas(): void
+    {
+        $this->client->loginUser($this->admin);
+
+        $this->schalten($this->anna, an: false, tageslimit: '40');
+
+        self::assertQueuedEmailCount(0);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis', 'Keine Funktion angehakt: Für anna@example.org ist nichts freigegeben, und es ging keine Mail raus.');
+        self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna));
+    }
+
+    public function testAendertDerAdminEinzelneFunktionenNenntDieMeldungDieAenderungUndEsGehtKeineMailRaus(): void
+    {
+        $this->kiFreigabeAnlegen($this->anna, $this->admin, tageslimit: 40, funktionen: [KiFunktion::Bewerten]);
+        $this->client->loginUser($this->admin);
+
+        $this->schalten($this->anna, an: ['vorausfuellen'], tageslimit: '40');
+
+        self::assertQueuedEmailCount(0);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'KI-Freigabe für anna@example.org geändert: Vorausfüllen kommt dazu (wartet auf die Zustimmung des Jobsuchenden); Bewerten fällt weg.');
+        self::assertSame('Bewerten: aus, Vorausfüllen: wartet auf Zustimmung', self::stand($this->zeile($crawler, 'anna@example.org')));
+
+        $this->schalten($this->anna, an: false, tageslimit: '40');
+        self::assertQueuedEmailCount(1, message: 'keine Funktion mehr: die ganze Freigabe endet mit Mail');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Keine Funktion mehr angehakt: KI-Freigabe für anna@example.org beendet');
+        self::assertTrue($this->freigabe($this->anna)->istBeendet());
+    }
+
+    /**
+     * Kommt eine Funktion dazu, nennt der Hinweis in Trefferliste und Einstellungen nur sie und ihre Daten; „Ablehnen“
+     * nimmt nur sie aus der Freigabe, „Zustimmen“ gilt nur für sie (#287).
+     */
+    public function testEineDazugeschalteteFunktionNenntDerHinweisAlleinMitIhrenDaten(): void
+    {
+        $freigabe = $this->kiFreigabeAnlegen($this->anna, $this->admin, funktionen: [KiFunktion::Bewerten]);
+        $freigabe->funktionenSetzen(KiFunktion::cases(), new \DateTimeImmutable('2026-12-14 09:00:00'));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->client->loginUser($this->anna);
+
+        $crawler = $this->client->request('GET', '/');
+        self::assertSelectorTextContains('#ki-freigabe-zustimmung', 'Deine bisherigen Funktionen laufen weiter');
+        self::assertCount(1, $crawler->filter('#ki-freigabe-zustimmung .ki-funktion-wartend'));
+        self::assertSelectorTextContains('#ki-freigabe-zustimmung .ki-funktion-wartend', 'Vorausfüllen');
+        self::assertSelectorTextContains('#ki-freigabe-zustimmung .datenweitergabe', 'nur der Text der Anzeige oder der abgerufenen Seite');
+        self::assertStringNotContainsString('Lebenslauf', $crawler->filter('#ki-freigabe-zustimmung')->text());
+        self::assertSame(['vorausfuellen'], $crawler->filter('#ki-freigabe-zustimmung input[name="funktionen[]"]')->each(static fn (Crawler $feld): ?string => $feld->attr('value')));
+
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe #ki-freigabe-zustimmung .ki-funktion-wartend', 'Vorausfüllen');
+        self::assertSelectorTextContains('#ki-freigabe .ki-freigabe-aktiv', 'KI über den Betreiber');
+
+        $crawler = $this->client->request('GET', '/');
+        $this->client->submit($crawler->filter('#ki-freigabe-zustimmung')->selectButton('Ablehnen')->form());
+        self::assertResponseRedirects('/', 303);
+        self::assertSame([KiFunktion::Bewerten], $this->freigabe($this->anna)->funktionen(), 'nur diese Funktion fällt weg');
+        self::assertTrue($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Bewerten));
+        self::assertQueuedEmailCount(0);
+    }
+
+    public function testZustimmenGiltNurFuerDieFunktionenAusDemHinweis(): void
+    {
+        $this->kiFreigabeAnlegen($this->anna, $this->admin, zugestimmtAm: null, funktionen: [KiFunktion::Bewerten]);
+        $this->client->loginUser($this->anna);
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $formular = $crawler->filter('#ki-freigabe-zustimmung')->selectButton('Zustimmen')->form();
+        // Inzwischen gibt der Admin auch Vorausfüllen frei
+        $freigabe = $this->freigabe($this->anna);
+        $freigabe->funktionenSetzen(KiFunktion::cases(), new \DateTimeImmutable(self::JETZT));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $this->client->submit($formular);
+
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'für Bewerten');
+        self::assertSame([KiFunktion::Vorausfuellen], $this->freigabe($this->anna)->wartendeFunktionen());
+        self::assertSelectorTextContains('#ki-freigabe-zustimmung .ki-funktion-wartend', 'Vorausfüllen');
+    }
+
+    /**
+     * Die Einstellungen zeigen je Funktion den Stand mit „Beenden“; mit der letzten endet die Freigabe ohne Mail.
+     */
+    public function testInDenEinstellungenBeendetDerJobsuchendeJedeFunktionEinzeln(): void
+    {
+        $this->kiFreigabeAnlegen($this->anna, $this->admin);
+        $this->client->loginUser($this->anna);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertSame(['aktiv', 'aktiv'], $crawler->filter('#ki-freigabe .ki-funktion')->each(static fn (Crawler $eintrag): ?string => $eintrag->attr('data-stand')));
+        self::assertSelectorTextContains('#ki-freigabe .ki-funktion[data-funktion="bewerten"]', 'Bewerten: aktiv');
+        self::assertCount(1, $crawler->filter('#ki-freigabe')->selectButton('Freigabe beenden'));
+
+        $this->client->submit($crawler->filter('#ki-freigabe .ki-funktion[data-funktion="vorausfuellen"]')->selectButton('Beenden')->form());
+        self::assertResponseRedirects('/einstellungen#ki-freigabe', 303);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'Vorausfüllen über den Betreiber ist beendet');
+        self::assertSame([KiFunktion::Bewerten], $this->freigabe($this->anna)->funktionen());
+
+        $this->client->submit($crawler->filter('#ki-freigabe .ki-funktion[data-funktion="bewerten"]')->selectButton('Beenden')->form());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main > .hinweis.erfolg', 'deshalb ist die ganze KI-Freigabe beendet');
+        self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->anna));
+        self::assertQueuedEmailCount(0);
+    }
+
+    public function testIstBewertenNichtFreigegebenStehtBewertungAusNichtFreigegeben(): void
+    {
+        $this->kiFreigabeAnlegen($this->anna, $this->admin, funktionen: [KiFunktion::Vorausfuellen]);
+        $this->trefferAnlegen($this->anna, 'Entwickler (m/w/d)', '2026-12-14 08:00:00');
+        $this->client->loginUser($this->anna);
+
+        $this->client->request('GET', '/');
+
+        self::assertSelectorTextContains('article.treffer .treffer-bewertung-aus', 'Bewertung aus: nicht freigegeben');
+        $this->client->request('GET', '/einstellungen');
+        self::assertSelectorTextContains('#ki-freigabe .ki-funktion[data-funktion="vorausfuellen"]', 'Vorausfüllen: aktiv');
+        self::assertSelectorNotExists('#ki-freigabe .ki-funktion[data-funktion="bewerten"]');
     }
 
     /**
@@ -516,7 +664,7 @@ final class KiFreigabeControllerTest extends WebTestCase
         $this->client->loginUser($this->anna);
 
         $this->client->request('GET', '/einstellungen');
-        self::assertSelectorTextContains('#ki-freigabe #ki-freigabe-anfrage .datenweitergabe', 'Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic');
+        self::assertSelectorTextContains('#ki-freigabe #ki-freigabe-anfrage .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic: dein Lebenslauf, deine Prioritäten und die Stelle');
         self::assertSelectorExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
 
         $this->client->request('GET', '/');
@@ -674,10 +822,10 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertStringContainsString('wirkt sofort', (string) $mail->getTextBody());
         $crawler = $this->client->followRedirect();
         self::assertSelectorTextContains('main > .hinweis.erfolg', 'sofort aktiv, weil der Jobsuchende sie angefragt hat');
-        self::assertSame('aktiv', trim($this->zeile($crawler, 'anna@example.org')->filter('.ki-freigabe-stand')->text()));
+        self::assertSame('aktiv', self::stand($this->zeile($crawler, 'anna@example.org')));
         self::assertSame('–', trim($this->zeile($crawler, 'anna@example.org')->filter('.ki-freigabe-anfrage')->text()));
         self::assertSelectorNotExists('.navigation .konten-link .offene-anfragen');
-        self::assertTrue($this->freigabe($this->anna)->istZugestimmt());
+        self::assertTrue($this->freigabe($this->anna)->istZugestimmtFuer(KiFunktion::Bewerten));
 
         $this->client->loginUser($this->anna);
         $this->client->request('GET', '/einstellungen');
@@ -807,14 +955,48 @@ final class KiFreigabeControllerTest extends WebTestCase
         return $crawler->filter($selektor.' td')->each(static fn (Crawler $zelle): string => trim($zelle->text()));
     }
 
-    private function schalten(Jobsuchender $jobsuchender, bool $an, string $tageslimit): void
+    /**
+     * @param bool|list<string> $an true = alle Funktionen, false = keine, sonst die Werte der angehakten Funktionen
+     */
+    private function schalten(Jobsuchender $jobsuchender, bool|array $an, string $tageslimit): void
     {
         $id = $jobsuchender->getId();
+        $funktionen = true === $an ? ['bewerten', 'vorausfuellen'] : (false === $an ? [] : $an);
         $daten = ['_token' => $this->token('ki-freigabe-'.$id), 'tageslimit' => $tageslimit];
-        if ($an) {
-            $daten['an'] = '1';
+        if ([] !== $funktionen) {
+            $daten['funktionen'] = $funktionen;
         }
         $this->client->request('POST', '/konten/'.$id.'/ki-freigabe', $daten);
+    }
+
+    /**
+     * Die Schalter je Funktion im Formular der Kontenliste.
+     *
+     * @return list<ChoiceFormField>
+     */
+    private function schalter(\Symfony\Component\DomCrawler\Form $formular): array
+    {
+        $felder = $formular->get('funktionen');
+        self::assertIsArray($felder);
+        $schalter = [];
+        foreach ($felder as $feld) {
+            self::assertInstanceOf(ChoiceFormField::class, $feld);
+            $schalter[] = $feld;
+        }
+
+        return $schalter;
+    }
+
+    /**
+     * Der Stand der KI-Freigabe in einer Zeile der Kontenliste: ein Wort, wenn alle Funktionen gleich stehen, sonst je
+     * Funktion „Bewerten: …, Vorausfüllen: …“.
+     */
+    private static function stand(Crawler $zeile): string
+    {
+        $staende = $zeile->filter('.ki-funktion-stand')->each(static fn (Crawler $eintrag): string => trim($eintrag->text()));
+        $woerter = array_unique(array_map(static fn (string $eintrag): string => trim(substr($eintrag, (int) strpos($eintrag, ':') + 1)), $staende));
+
+        return 1 === \count($woerter) ? (string) reset($woerter) : implode(', ', $staende);
     }
 
     /**

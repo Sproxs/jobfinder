@@ -7,7 +7,7 @@ namespace App\Controller;
 use App\Entity\Arbeitsmodell;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
-use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
 use App\Repository\SichtungRepository;
@@ -64,7 +64,7 @@ final class TrefferlisteController extends AbstractController
         $seite = $this->trefferliste->seite($jobsuchender, $filter, max(1, $request->query->getInt('seite', 1)));
         // Ohne gültigen API-Key: Hinweis statt „noch nicht bewertet“, kein Hinweis auf ein geändertes
         // Kandidatenprofil und kein „ältere Treffer bewerten“ (ADR 0006, K5 und Q4)
-        $weg = $this->llm->zustand($jobsuchender);
+        $weg = $this->llm->zustand($jobsuchender, KiFunktion::Bewerten);
         $bewertungAus = $weg->bewertungAus();
 
         return $this->render('trefferliste/liste.html.twig', [
@@ -82,7 +82,9 @@ final class TrefferlisteController extends AbstractController
             // Nur bei leerem Ergebnis gefragt: Mit Treffern auf der Seite gibt es sicher welche.
             'erste_schritte' => 0 === $seite->gesamt ? $this->ersteSchritte->abfragen($jobsuchender, $suchprofile) : null,
             // KI-Freigabe (ADR 0008): Hinweis zur Datenweitergabe mit Zustimmung, und der Hinweis auf eine beendete
-            'ki_freigabe_wartet' => KiFreigabeStand::WartetAufZustimmung === $weg->freigabeStand,
+            // Je Funktion (#287): nur die Funktionen, die auf Zustimmung warten
+            'ki_freigabe_wartend' => $weg->freigabe?->wartendeFunktionen() ?? [],
+            'ki_freigabe_erstmals' => [] === ($weg->freigabe?->zugestimmteFunktionen() ?? []),
             'ki_freigabe_tageslimit' => $weg->freigabe?->getTageslimit(),
             'ki_freigabe_beendet' => $this->kiFreigaben->beendeteVon($jobsuchender),
             // Anfrage der KI-Freigabe (#197) zum Hinweis „Bewertung aus“; null mit gültigem eigenem Key oder Freigabe

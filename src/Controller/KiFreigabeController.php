@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -14,7 +15,8 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * Die KI-Freigabe aus Sicht des Jobsuchenden (ADR 0008): zustimmen („KI über den Betreiber nutzen“), beenden, das
+ * Die KI-Freigabe aus Sicht des Jobsuchenden (ADR 0008): den gezeigten Funktionen zustimmen, eine Funktion ablehnen
+ * oder beenden (#287), die ganze Freigabe beenden, das
  * Tageslimit senken und den Hinweis auf eine vom Admin beendete Freigabe ausblenden, dazu die Freigabe anfragen und
  * die Anfrage zurückziehen (#197). Alles POST mit CSRF-Token
  * (ungültig → 403), immer nur für den angemeldeten Jobsuchenden. Geschaltet wird die Freigabe in der Kontenliste
@@ -66,10 +68,14 @@ final class KiFreigabeController extends AbstractController
     {
         $this->csrfPruefen('ki-freigabe-zustimmen', $request);
 
-        if ($this->kiFreigaben->zustimmen($jobsuchender)) {
-            $this->addFlash('erfolg', 'Du nutzt jetzt die KI über den Betreiber. Neue Treffer werden über sein Anthropic-Konto bewertet, solange du keinen eigenen API-Key hinterlegt hast; beenden kannst du das jederzeit in den Einstellungen.');
-        } else {
+        // Nur die Funktionen, die der Hinweis gezeigt hat (#287)
+        $zugestimmt = $this->kiFreigaben->zustimmen($jobsuchender, KiFunktion::ausWerten($request->request->all('funktionen')));
+        if (null === $zugestimmt) {
             $this->addFlash('fehler', 'Für dich gibt es keine KI-Freigabe (mehr).');
+        } elseif ([] === $zugestimmt) {
+            $this->addFlash('fehler', 'Diese Funktionen sind nicht (mehr) freigegeben oder schon zugestimmt. Nichts geändert.');
+        } else {
+            $this->addFlash('erfolg', \sprintf('Du nutzt jetzt die KI über den Betreiber für %s, solange du keinen eigenen API-Key hinterlegt hast; beenden kannst du das jederzeit in den Einstellungen.', KiFunktion::aufzaehlen($zugestimmt)));
         }
 
         return $this->zurueck($request);
@@ -82,6 +88,28 @@ final class KiFreigabeController extends AbstractController
 
         if ($this->kiFreigaben->beendenDurchJobsuchenden($jobsuchender)) {
             $this->addFlash('erfolg', 'Die KI-Freigabe ist beendet. Über den Betreiber wird für dich nichts mehr an Anthropic geschickt; vorhandene Bewertungen bleiben.');
+        }
+
+        return $this->zurueck($request);
+    }
+
+    /**
+     * Eine Funktion aus der Freigabe nehmen (#287): „Ablehnen“ im Hinweis zu einer wartenden Funktion und „Beenden“ in
+     * den Einstellungen. War es die letzte, endet die ganze Freigabe, ohne Mail.
+     */
+    #[Route('/einstellungen/ki-freigabe/funktion-beenden', name: 'ki_freigabe_funktion_beenden', methods: ['POST'])]
+    public function funktionBeenden(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('ki-freigabe-funktion-beenden', $request);
+
+        $funktion = KiFunktion::tryFrom($request->request->getString('funktion'));
+        $ergebnis = null === $funktion ? null : $this->kiFreigaben->funktionBeendenDurchJobsuchenden($jobsuchender, $funktion);
+        if (null === $funktion || null === $ergebnis) {
+            $this->addFlash('fehler', 'Diese Funktion ist in deiner KI-Freigabe nicht (mehr) freigegeben. Nichts geändert.');
+        } elseif (KiFreigaben::FREIGABE_BEENDET === $ergebnis) {
+            $this->addFlash('erfolg', \sprintf('%s über den Betreiber ist beendet. Das war die letzte Funktion, deshalb ist die ganze KI-Freigabe beendet; über den Betreiber wird für dich nichts mehr an Anthropic geschickt.', $funktion->bezeichnung()));
+        } else {
+            $this->addFlash('erfolg', \sprintf('%s über den Betreiber ist beendet; dafür wird über den Betreiber nichts mehr an Anthropic geschickt. Die übrigen Funktionen deiner KI-Freigabe laufen weiter.', $funktion->bezeichnung()));
         }
 
         return $this->zurueck($request);

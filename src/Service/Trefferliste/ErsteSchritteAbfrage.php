@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Trefferliste;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Entity\Suchprofil;
 use App\Repository\KandidatenprofilRepository;
 use App\Repository\SichtungRepository;
@@ -39,7 +40,8 @@ final readonly class ErsteSchritteAbfrage
         }
 
         $kandidatenprofil = $this->kandidatenprofile->vonJobsuchendem($jobsuchender);
-        $weg = $this->wegwahl->weg($jobsuchender);
+        // Wer nur Vorausfüllen über die KI-Freigabe hat, gilt hier als Konto ohne KI (#287)
+        $weg = $this->wegwahl->weg($jobsuchender, KiFunktion::Bewerten);
 
         return new ErsteSchritte(
             $jobsuchender->istWohnortBekannt(),

@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabe;
+use App\Entity\KiFunktion;
 use App\Repository\KiFreigabeRepository;
 use App\Repository\LlmVerbrauchRepository;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -74,14 +75,18 @@ trait LlmBauen
      *
      * @param string|null $zugestimmtAm in der Zeitzone von PHP, wie die Zeitpunkte der Treffer in den Tests
      */
-    protected function kiFreigabeAnlegen(Jobsuchender $jobsuchender, Jobsuchender $admin, int $tageslimit = 300, ?string $zugestimmtAm = self::TEST_API_KEY_HINTERLEGT_AM): KiFreigabe
+    /**
+     * @param list<KiFunktion>|null $funktionen null = alle Funktionen
+     */
+    protected function kiFreigabeAnlegen(Jobsuchender $jobsuchender, Jobsuchender $admin, int $tageslimit = 300, ?string $zugestimmtAm = self::TEST_API_KEY_HINTERLEGT_AM, ?array $funktionen = null): KiFreigabe
     {
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $jobsuchender = $entityManager->find(Jobsuchender::class, $jobsuchender->getId()) ?? $jobsuchender;
         $admin = $entityManager->find(Jobsuchender::class, $admin->getId()) ?? $admin;
-        $freigabe = new KiFreigabe($jobsuchender, $admin, $tageslimit, new \DateTimeImmutable('2025-12-31 00:00:00'));
+        $funktionen ??= KiFunktion::cases();
+        $freigabe = new KiFreigabe($jobsuchender, $admin, $tageslimit, $funktionen, new \DateTimeImmutable('2025-12-31 00:00:00'));
         if (null !== $zugestimmtAm) {
-            $freigabe->zustimmen(new \DateTimeImmutable($zugestimmtAm));
+            $freigabe->zustimmen($funktionen, new \DateTimeImmutable($zugestimmtAm));
         }
         $entityManager->persist($freigabe);
         $entityManager->flush();

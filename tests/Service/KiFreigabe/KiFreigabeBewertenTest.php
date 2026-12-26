@@ -7,6 +7,7 @@ namespace App\Tests\Service\KiFreigabe;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
+use App\Entity\KiFunktion;
 use App\Entity\LlmKeyHerkunft;
 use App\Entity\LlmVerbrauch;
 use App\Entity\Sichtung;
@@ -17,11 +18,15 @@ use App\Message\TrefferNeuBewerten;
 use App\MessageHandler\BewertungenNachholenMessageHandler;
 use App\MessageHandler\TrefferBewertenMessageHandler;
 use App\MessageHandler\TrefferNeuBewertenMessageHandler;
+use App\Repository\SichtungRepository;
 use App\Service\Bewertung\AeltereTreffer;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\KiFreigabe\KiFreigaben;
+use App\Service\Llm\Kalendertag;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Tagesmail\Tagesmailauswahl;
+use App\Service\Trefferliste\ErsteSchritteAbfrage;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
@@ -164,7 +169,7 @@ final class KiFreigabeBewertenTest extends KernelTestCase
     {
         $neu = $this->trefferAnlegen('Nach der Zustimmung', '2026-12-06 10:00:00');
         $offen = $this->trefferAnlegen('Noch offen', '2026-12-07 10:00:00');
-        self::getContainer()->get(KiFreigaben::class)->schalten($this->neu($this->admin), $this->neu($this->anna), false, 300);
+        self::getContainer()->get(KiFreigaben::class)->schalten($this->neu($this->admin), $this->neu($this->anna), [], 300);
 
         self::getContainer()->get(TrefferBewertenMessageHandler::class)(new TrefferBewerten((int) $neu->getId()));
         self::getContainer()->get(TrefferNeuBewertenMessageHandler::class)(new TrefferNeuBewerten((int) $offen->getId(), new \DateTimeImmutable()));
@@ -208,6 +213,93 @@ final class KiFreigabeBewertenTest extends KernelTestCase
         }
 
         self::assertSame([self::KEY_ADMIN, self::KEY_ADMIN], $this->anbieter->apiKeys);
+    }
+
+    /**
+     * Je Funktion (#287): Wer über die Freigabe nur Vorausfüllen hat, gilt für Bewertung, Nachholen, „neu bewerten“,
+     * „ältere Treffer bewerten“, „Erste Schritte“ und Tagesmail als Konto ohne KI.
+     */
+    public function testWerNurVorausfuellenHatGiltFuersBewertenAlsKontoOhneKi(): void
+    {
+        $this->funktionenSetzen([KiFunktion::Vorausfuellen]);
+        $treffer = $this->trefferAnlegen('Nach der Zustimmung', '2026-12-06 10:00:00');
+        $this->trefferAnlegen('Vor der Zustimmung', '2026-12-04 10:00:00');
+        $anna = $this->neu($this->anna);
+
+        self::getContainer()->get(TrefferBewertenMessageHandler::class)(new TrefferBewerten((int) $treffer->getId()));
+        $this->nachholen();
+        self::assertSame([], $this->anbieter->anfragen, 'weder bewertet noch nachgeholt');
+        self::assertNull(self::getContainer()->get(SichtungRepository::class)->naechsterTrefferZumNachholen(Kalendertag::beginn(new \DateTimeImmutable()), 300), 'die Datenbankabfrage beim Nachholen');
+
+        self::assertStringContainsString('Bewerten ist in deiner KI-Freigabe nicht freigegeben', (string) self::getContainer()->get(NeuBewerten::class)->sperrgrund($anna));
+        self::assertNotNull(self::getContainer()->get(AeltereTreffer::class)->sperrgrund($anna));
+        self::assertSame(0, self::getContainer()->get(AeltereTreffer::class)->anzahl($anna));
+        $ersteSchritte = self::getContainer()->get(ErsteSchritteAbfrage::class)->abfragen($this->jobsuchendenOhneTreffer(), []);
+        self::assertNotNull($ersteSchritte);
+        self::assertFalse($ersteSchritte->kiFreigabeAktiv, 'Erste Schritte');
+        self::assertFalse(self::getContainer()->get(Tagesmailauswahl::class)->bewertungAbWann($anna), 'Tagesmail: Konto ohne KI');
+    }
+
+    /**
+     * Automatisch bewertet und nachgeholt werden Treffer ab der Zustimmung zu Bewerten, nicht ab der zu Vorausfüllen
+     * (#287), auch in der Datenbankabfrage beim Nachholen.
+     */
+    public function testAutomatischBewertetWirdAbDerZustimmungZumBewerten(): void
+    {
+        $this->funktionenSetzen([KiFunktion::Vorausfuellen]);
+        $this->funktionenSetzen(KiFunktion::cases(), zustimmenAm: '2026-12-07 10:00:00');
+        $davor = $this->trefferAnlegen('Nach Vorausfüllen, vor Bewerten', '2026-12-06 10:00:00');
+        $danach = $this->trefferAnlegen('Nach der Zustimmung zum Bewerten', '2026-12-08 10:00:00');
+
+        $this->nachholen();
+
+        self::assertSame([$danach->getId()], $this->bewertete());
+        self::assertSame(1, self::getContainer()->get(AeltereTreffer::class)->anzahl($this->neu($this->anna)), 'der davor gehört zu „ältere Treffer bewerten“');
+        self::assertNotNull($davor->getId());
+        self::assertEquals(new \DateTimeImmutable('2026-12-07 10:00:00'), self::getContainer()->get(Tagesmailauswahl::class)->bewertungAbWann($this->neu($this->anna)));
+    }
+
+    public function testNachDemAbschaltenVonBewertenEndenEingereihteMessagesOhneCallUndOhneFehler(): void
+    {
+        $neu = $this->trefferAnlegen('Nach der Zustimmung', '2026-12-06 10:00:00');
+        $offen = $this->trefferAnlegen('Noch offen', '2026-12-07 10:00:00');
+        self::getContainer()->get(KiFreigaben::class)->schalten($this->neu($this->admin), $this->neu($this->anna), [KiFunktion::Vorausfuellen], 300);
+
+        self::getContainer()->get(TrefferBewertenMessageHandler::class)(new TrefferBewerten((int) $neu->getId()));
+        self::getContainer()->get(TrefferNeuBewertenMessageHandler::class)(new TrefferNeuBewerten((int) $offen->getId(), new \DateTimeImmutable()));
+        self::getContainer()->get(BewertungenNachholenMessageHandler::class)(new BewertungenNachholen());
+
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame([], $this->bewertete());
+        self::assertSame([], $this->asyncNachrichten(TrefferNeuBewerten::class), 'nichts auf den nächsten Tag verschoben');
+    }
+
+    /**
+     * Setzt die Funktionen der Freigabe wie der Admin; dazugekommene stimmt der Jobsuchende zu $zustimmenAm zu.
+     *
+     * @param list<KiFunktion> $funktionen
+     */
+    private function funktionenSetzen(array $funktionen, ?string $zustimmenAm = null): void
+    {
+        $this->em()->clear();
+        $freigabe = self::getContainer()->get(KiFreigaben::class)->offeneVon($this->neu($this->anna));
+        self::assertNotNull($freigabe);
+        [$dazu] = $freigabe->funktionenSetzen($funktionen, new \DateTimeImmutable('2026-12-06 09:00:00'));
+        if (null !== $zustimmenAm) {
+            $freigabe->zustimmen($dazu, new \DateTimeImmutable($zustimmenAm));
+        }
+        $this->em()->flush();
+    }
+
+    /**
+     * Ein zweites Konto ohne Treffer mit derselben Freigabe nur für Vorausfüllen, für „Erste Schritte“.
+     */
+    private function jobsuchendenOhneTreffer(): Jobsuchender
+    {
+        $carla = $this->jobsuchendenAnlegen('carla@example.org');
+        $this->kiFreigabeAnlegen($carla, $this->admin, funktionen: [KiFunktion::Vorausfuellen]);
+
+        return $this->neu($carla);
     }
 
     /**

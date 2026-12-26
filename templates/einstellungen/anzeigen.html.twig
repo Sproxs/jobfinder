@@ -230,33 +230,50 @@
     {% if ki_freigabe or ki_freigabe_beendet or ki_freigabe_anfrage %}
         <section class="karte" id="ki-freigabe">
             <h2>KI über den Betreiber</h2>
-            {% if ki_freigabe_stand.value == 'wartet' %}
-                {{ include('ki_freigabe/_hinweis.html.twig', {wartet: true, beendet: null, tageslimit: ki_freigabe.tageslimit, ziel: 'einstellungen'}, with_context = false) }}
-            {% elseif ki_freigabe %}
-                {% if ki_freigabe_stand.value == 'ruht' %}
-                    <p class="hinweis warnung ki-freigabe-ruht">KI über den Betreiber <strong>ruht</strong>: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, wird über den Betreiber nicht bewertet.</p>
-                {% else %}
-                    <p class="hinweis erfolg ki-freigabe-aktiv">KI über den Betreiber (Tageslimit {{ ki_freigabe.wirksamesTageslimit() }})</p>
+            {% if ki_freigabe %}
+                {% set zugestimmt = ki_freigabe.zugestimmteFunktionen() %}
+                {{ include('ki_freigabe/_hinweis.html.twig', {wartend: ki_freigabe.wartendeFunktionen(), erstmals: zugestimmt is empty, beendet: null, tageslimit: ki_freigabe.tageslimit, ziel: 'einstellungen'}, with_context = false) }}
+                {% if zugestimmt is not empty %}
+                    {% if ki_freigabe_stand.value == 'ruht' %}
+                        <p class="hinweis warnung ki-freigabe-ruht">KI über den Betreiber <strong>ruht</strong>: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, läuft über den Betreiber nichts.</p>
+                    {% else %}
+                        <p class="hinweis erfolg ki-freigabe-aktiv">KI über den Betreiber (Tageslimit {{ ki_freigabe.wirksamesTageslimit() }})</p>
+                    {% endif %}
                 {% endif %}
                 <p class="gedaempft">
-                    Deine Bewertungen und das Vorausfüllen laufen über das Anthropic-Konto des Betreibers, solange du keinen gültigen eigenen API-Key hast; ein eigener Key geht immer vor.
-                    Dafür gehen dein Lebenslauf, deine Prioritäten und die Stellen über das Anthropic-Konto des Betreibers an Anthropic.
+                    Die freigegebenen Funktionen laufen nach deiner Zustimmung über das Anthropic-Konto des Betreibers, solange du keinen gültigen eigenen API-Key hast; ein eigener Key geht immer vor. Du kannst jede Funktion einzeln beenden.
                 </p>
-                <form method="post" action="{{ path('ki_freigabe_tageslimit') }}" class="formular">
-                    <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-tageslimit') }}">
-                    <div>
-                        <label for="ki_freigabe_tageslimit">Calls pro Tag über den Betreiber</label>
-                        <input type="number" id="ki_freigabe_tageslimit" name="tageslimit" min="0" max="{{ ki_freigabe.tageslimit }}" step="1" inputmode="numeric" value="{{ ki_freigabe.tageslimitJobsuchender }}" placeholder="{{ ki_freigabe.tageslimit }} (vom Betreiber)">
-                        <p class="help-text">Der Betreiber erlaubt bis zu {{ ki_freigabe.tageslimit }} Calls pro Tag. Du kannst den Wert nur senken (ganze Zahl ab 0, leer = {{ ki_freigabe.tageslimit }}).</p>
-                    </div>
-                    <button type="submit">Tageslimit speichern</button>
-                </form>
+                <ul class="ki-funktionen-einstellungen">
+                    {% for funktion in ki_freigabe.funktionen() %}
+                        {% set stand = ki_freigabe_staende[funktion.value] %}
+                        <li class="ki-funktion" data-funktion="{{ funktion.value }}" data-stand="{{ stand.value }}">
+                            <strong>{{ funktion.bezeichnung() }}:</strong> {{ stand.bezeichnung() }}
+                            <span class="gedaempft">(an Anthropic geht {{ funktion.daten() }})</span>
+                            <form method="post" action="{{ path('ki_freigabe_funktion_beenden') }}" class="zeile-aktion">
+                                <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-funktion-beenden') }}">
+                                <input type="hidden" name="funktion" value="{{ funktion.value }}">
+                                <button type="submit" class="zweitrangig">Beenden</button>
+                            </form>
+                        </li>
+                    {% endfor %}
+                </ul>
+                {% if zugestimmt is not empty %}
+                    <form method="post" action="{{ path('ki_freigabe_tageslimit') }}" class="formular">
+                        <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-tageslimit') }}">
+                        <div>
+                            <label for="ki_freigabe_tageslimit">Calls pro Tag über den Betreiber</label>
+                            <input type="number" id="ki_freigabe_tageslimit" name="tageslimit" min="0" max="{{ ki_freigabe.tageslimit }}" step="1" inputmode="numeric" value="{{ ki_freigabe.tageslimitJobsuchender }}" placeholder="{{ ki_freigabe.tageslimit }} (vom Betreiber)">
+                            <p class="help-text">Der Betreiber erlaubt bis zu {{ ki_freigabe.tageslimit }} Calls pro Tag, für alle Funktionen zusammen. Du kannst den Wert nur senken (ganze Zahl ab 0, leer = {{ ki_freigabe.tageslimit }}).</p>
+                        </div>
+                        <button type="submit">Tageslimit speichern</button>
+                    </form>
+                {% endif %}
                 <form method="post" action="{{ path('ki_freigabe_beenden') }}">
                     <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-beenden') }}">
                     <button type="submit" class="zweitrangig">Freigabe beenden</button>
                 </form>
             {% endif %}
-            {{ include('ki_freigabe/_hinweis.html.twig', {wartet: false, beendet: ki_freigabe_beendet, tageslimit: null, ziel: 'einstellungen'}, with_context = false) }}
+            {{ include('ki_freigabe/_hinweis.html.twig', {wartend: [], erstmals: false, beendet: ki_freigabe_beendet, tageslimit: null, ziel: 'einstellungen'}, with_context = false) }}
             {{ include('ki_freigabe/_anfrage.html.twig', {anfrage: ki_freigabe_anfrage, ziel: 'einstellungen', titel: false}, with_context = false) }}
         </section>
     {% endif %}
