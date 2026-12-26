@@ -21,6 +21,7 @@ final class StellenFilter
         'manuell' => 'manuell',
         'linkedin' => 'LinkedIn',
         'stepstone' => 'StepStone',
+        'indeed' => 'Indeed',
     ];
 
     /**

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
-use App\Service\Zuordnung\Normalisierung;
-
 /**
  * Liest die Stellen aus dem Text einer StepStone-Mail (Konzept § 4.3, #252), geprüft an Job-Alerts von
  * `info@jobagent.stepstone.de`. Im Textteil steht jede Stelle als Block: Titel, Link, Firma, Ort, danach (nach
@@ -50,7 +48,6 @@ final class StepstoneMail
     public static function stellen(string $text): array
     {
         $zeilen = array_map(self::bereinigt(...), preg_split('/\R/u', $text) ?: []);
-        $normalisierung = new Normalisierung();
         $stellen = [];
         foreach ($zeilen as $i => $zeile) {
             if (!self::istLink($zeile) || !self::istStepstoneLink($zeile)) {
@@ -66,11 +63,7 @@ final class StepstoneMail
             if ([] === $orte) {
                 continue;
             }
-            $externeId = hash('sha256', implode("\n", [
-                $normalisierung->firma($firma),
-                $normalisierung->titel($titel),
-                mb_strtolower($ort),
-            ]));
+            $externeId = AngabenAusMail::kennung($firma, $titel, $ort);
             if (isset($stellen[$externeId])) {
                 continue;
             }

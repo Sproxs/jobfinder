@@ -26,6 +26,7 @@ final readonly class Bewertungseingabe
         Anzeige::QUELLE_MANUELL => 'manuell erfasst',
         Anzeige::QUELLE_LINKEDIN => 'LinkedIn (aus einer Mail, nur Titel, Firma und Ort)',
         Anzeige::QUELLE_STEPSTONE => 'StepStone (aus einer Mail, nur Titel, Firma, Ort und ein kurzer Ausschnitt)',
+        Anzeige::QUELLE_INDEED => 'Indeed (aus einer Mail, nur Titel, Firma, Ort und ein kurzer Ausschnitt)',
     ];
 
     public function fuer(Kandidatenprofil $profil, Stelle $stelle): string

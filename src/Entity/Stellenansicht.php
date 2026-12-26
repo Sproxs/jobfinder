@@ -154,7 +154,7 @@ final readonly class Stellenansicht
     }
 
     /**
-     * Ob die Beschreibung nur der Ausschnitt aus einer Mail ist (StepStone, #252).
+     * Ob die Beschreibung nur der Ausschnitt aus einer Mail ist (StepStone, Indeed; #252, #253).
      */
     public function istBeschreibungAusMail(): bool
     {
@@ -162,7 +162,7 @@ final readonly class Stellenansicht
     }
 
     /**
-     * Ob über die Stelle nur bekannt ist, was Mails nennen (Titel, Firma, Ort, bei StepStone ein Ausschnitt): keine
+     * Ob über die Stelle nur bekannt ist, was Mails nennen (Titel, Firma, Ort, bei StepStone und Indeed ein Ausschnitt): keine
      * Beschreibung außer einem Ausschnitt aus einer Mail und mindestens eine Anzeige aus einer Mail. Die Bewertung hat
      * dann die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6).
      */

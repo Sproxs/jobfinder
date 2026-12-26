@@ -13,15 +13,15 @@ use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\Zuordnung;
 
 /**
- * Übernimmt die Stellen aus einer Mail an die Alert-Adresse eines Jobsuchenden (Konzept § 4.3, #251, #252): je Stelle
+ * Übernimmt die Stellen aus einer Mail an die Alert-Adresse eines Jobsuchenden (Konzept § 4.3, #251, #252, #253): je Stelle
  * eine private Anzeige des Empfängers, zugeordnet wie jede Anzeige (§ 4.4, Firma + Titel), danach für ihn gesichtet.
  *
  * - **Quelle** je Portal (z. B. „linkedin“), **externe ID** `<ID des Empfängers>:<Kennung der Stelle beim Portal>`: So
  *   hat jeder Jobsuchende seine eigene Anzeige, und dieselbe Stelle in einer späteren Mail an ihn aktualisiert die
  *   bestehende (§ 4.4 Punkt 1; vom PO am 25.12.2026 entschieden). Der Empfänger steht in „hinzugefügt von“.
  * - **Gespeichert** werden Titel, Firma, Orte und der gekürzte Link, auch in den Rohdaten, dazu Ausschnitt und Gehalt,
- *   wenn die Mail sie nennt (StepStone), als Beschreibung der Anzeige und in den Rohdaten. Ein Link, der sich nicht
- *   kürzen lässt (StepStone), steht nur verschlüsselt in `Anzeige.originalLink`, nicht in `url` und nicht in den
+ *   wenn die Mail sie nennt (StepStone, Indeed), als Beschreibung der Anzeige und in den Rohdaten. Ein Link, der sich nicht
+ *   kürzen lässt (StepStone, Indeed), steht nur verschlüsselt in `Anzeige.originalLink`, nicht in `url` und nicht in den
  *   Rohdaten; verschlüsselt wird vor dem ersten Speichern, ohne LLM_KEY_SCHLUESSEL wird also nichts aus der Mail
  *   gespeichert. Die Zuordnung schreibt den Link im selben `flush` wie die Anzeige. Jeder Ort ist höchstens so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des
  *   Portals.

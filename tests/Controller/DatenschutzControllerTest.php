@@ -671,15 +671,15 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
-     * Stellen aus weitergeleiteten Mails (#252): was je Stelle gespeichert wird und die Ausnahme für die Links von
-     * StepStone, die sich nicht kürzen lassen und deshalb nur verschlüsselt gespeichert werden.
+     * Stellen aus weitergeleiteten Mails (#252, #253): was je Stelle gespeichert wird und die Ausnahme für die Links von
+     * StepStone und Indeed, die sich nicht kürzen lassen und deshalb nur verschlüsselt gespeichert werden.
      */
     public function testNenntDieStellenAusMailsUndDieVerschluesseltenLinks(): void
     {
         $this->client->request('GET', '/datenschutz');
 
         $stellen = $this->client->getCrawler()->filter('#stellen-aus-mails')->text();
-        foreach (['Titel, Firma, Ort', 'nur du siehst', 'LinkedIn', 'gekürzt', 'StepStone', 'samt der persönlichen Kennungen', 'nur verschlüsselt', 'nicht im Protokoll', 'nicht an Anthropic', 'Gehalt', 'mit deinem Konto'] as $angabe) {
+        foreach (['Titel, Firma, Ort', 'nur du siehst', 'LinkedIn', 'gekürzt', 'StepStone', 'Indeed', 'samt der persönlichen Kennungen', 'nur verschlüsselt', 'nicht im Protokoll', 'nicht an Anthropic', 'Gehalt', 'mit deinem Konto'] as $angabe) {
             self::assertStringContainsString($angabe, $stellen);
         }
     }
