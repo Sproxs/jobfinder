@@ -83,10 +83,10 @@ final readonly class LlmVerbrauchsabfrage
     }
 
     /**
-     * @param array{calls: int, inputTokens: int, outputTokens: int}|null $werte
+     * @param array{calls: int, inputTokens: int, outputTokens: int, abgelehnt?: int}|null $werte
      */
     private static function summe(?array $werte): LlmSumme
     {
-        return null === $werte ? new LlmSumme() : new LlmSumme($werte['calls'], $werte['inputTokens'], $werte['outputTokens']);
+        return null === $werte ? new LlmSumme() : new LlmSumme($werte['calls'], $werte['inputTokens'], $werte['outputTokens'], $werte['abgelehnt'] ?? 0);
     }
 }

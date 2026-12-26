@@ -6,11 +6,11 @@ namespace App\Service\StelleHinzufuegen;
 
 use App\Entity\Jobsuchender;
 use App\Entity\LlmZweck;
+use App\Service\Llm\GuthabenAufgebraucht;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
 use App\Service\Llm\LlmFehler;
 use App\Service\Llm\LlmFehlergrund;
-use App\Service\Llm\LlmPausiert;
 use App\Service\Llm\Prompts;
 use App\Service\Llm\TageslimitErreicht;
 use Psr\Log\LoggerInterface;
@@ -21,13 +21,15 @@ use Psr\Log\LoggerInterface;
  * Call geht über Llm, also mit dem eigenen API-Key des Jobsuchenden, zählt als Zweck „vorausfüllen“ in sein
  * Tageslimit und steht im LlmVerbrauch.
  *
- * Ist das Tageslimit erreicht, das Guthaben aufgebraucht, kein gültiger Key da, scheitert der Call oder ist die
- * Antwort unbrauchbar, kommen leere Angaben mit dem Text als Beschreibung und ein Hinweis, warum. Das ist kein
+ * Bei aufgebrauchtem Guthaben fragt es trotzdem jedes Mal bei Anthropic an (#285). Ist das Tageslimit erreicht, lehnt
+ * Anthropic wegen Guthaben ab, ist kein gültiger Key da, scheitert der Call oder ist die Antwort unbrauchbar, kommen leere Angaben mit dem Text als Beschreibung und ein Hinweis, warum. Das ist kein
  * Fehler: Der Jobsuchende füllt das Formular dann von Hand aus.
  */
 final readonly class Vorausfuellen
 {
     public const string PROMPT = 'vorausfuellen';
+
+    public const string GUTHABEN_AUFGEBRAUCHT = 'Anthropic meldet, dass das Guthaben aufgebraucht ist. Lade Guthaben in der Claude Console auf und versuch es danach gleich noch einmal.';
 
     /** Höchstlänge des eingefügten Texts in Zeichen; begrenzt die Tokens eines Calls */
     public const int MAX_TEXT = 50000;
@@ -59,8 +61,8 @@ final readonly class Vorausfuellen
             $antwort = $this->llm->anfragen($anfrage);
         } catch (TageslimitErreicht $e) {
             return Vorausfuellung::nichtVorausgefuellt($text, \sprintf('Dein Tageslimit für LLM-Calls ist erreicht (%d pro Tag), morgen geht es wieder.', $e->tageslimit));
-        } catch (LlmPausiert $e) {
-            return Vorausfuellung::nichtVorausgefuellt($text, $e->getMessage());
+        } catch (GuthabenAufgebraucht) {
+            return Vorausfuellung::nichtVorausgefuellt($text, self::GUTHABEN_AUFGEBRAUCHT);
         } catch (LlmFehler $fehler) {
             // Llm hat den Fehler schon geloggt. Die Meldung nennt nie den Key.
             return Vorausfuellung::nichtVorausgefuellt($text, LlmFehlergrund::NichtEingerichtet === $fehler->grund

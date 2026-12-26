@@ -10,6 +10,7 @@ use App\Repository\BewertungRepository;
 use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsausgang;
 use App\Service\Bewertung\VoruebergehenderBewertungsfehler;
+use App\Service\Llm\GuthabenAufgebraucht;
 use App\Service\Llm\Kalendertag;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmPausiert;
@@ -25,9 +26,10 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  * ist die neueste. Ist seit dem Wunsch schon eine Bewertung entstanden (wiederholte Zustellung, Nachholen), bleibt
  * es dabei. Auch „ältere Treffer bewerten“ (AeltereTreffer) schickt diese Message; dort entsteht die erste Bewertung.
  *
- * Bei erreichtem Tageslimit und bei aufgebrauchtem Guthaben des Jobsuchenden findet kein Call statt; die Message geht
- * mit Wartezeit bis zum Beginn des nächsten Kalendertags (00:00 Europe/Berlin) zurück an den Worker, so wird am
- * nächsten Tag nachgeholt, was über das Limit ging. Ohne gültigen eigenen API-Key (ADR 0006), ohne Kandidatenprofil
+ * Bei erreichtem Tageslimit findet kein Call statt; die Message geht mit Wartezeit bis zum Beginn des nächsten
+ * Kalendertags (00:00 Europe/Berlin) zurück an den Worker, so wird am nächsten Tag nachgeholt, was über das Limit ging.
+ * Bei aufgebrauchtem Guthaben (Pause des Keys oder Ablehnung mit diesem Call) wartet sie stattdessen bis zum Ende der
+ * Pause, also höchstens eine Stunde (#285). Ohne gültigen eigenen API-Key (ADR 0006), ohne Kandidatenprofil
  * und bei „Verworfen“ und „Absage“ endet sie ohne Call und ohne Fehler. Fehler des Anbieters behandelt sie wie TrefferBewertenMessageHandler: vorübergehende wiederholt
  * der Messenger, eine ungültige oder unbrauchbare Antwort wird nur geloggt.
  */
@@ -70,8 +72,13 @@ final readonly class TrefferNeuBewertenMessageHandler
 
         try {
             $ergebnis = $this->bewerten->bewerten($sichtung);
+        } catch (GuthabenAufgebraucht $e) {
+            $this->spaeterNachholen($nachricht, $e->bis);
+            $this->logger->info('Sichtung {sichtung} wird nach der Pause neu bewertet: {grund}', $kontext + ['grund' => $e->getMessage()]);
+
+            return;
         } catch (LlmPausiert $e) {
-            $this->amNaechstenTagNachholen($nachricht);
+            $this->spaeterNachholen($nachricht, Kalendertag::naechsterBeginn($this->uhr->now()));
             $this->logger->info('Sichtung {sichtung} wird am nächsten Tag neu bewertet: {grund}', $kontext + ['grund' => $e->getMessage()]);
 
             return;
@@ -95,10 +102,10 @@ final readonly class TrefferNeuBewertenMessageHandler
         $this->logger->info('Sichtung {sichtung} nicht neu bewertet, keine Wiederholung: {fehler}', $kontext + ['fehler' => $ergebnis->fehler]);
     }
 
-    private function amNaechstenTagNachholen(TrefferNeuBewerten $nachricht): void
+    private function spaeterNachholen(TrefferNeuBewerten $nachricht, \DateTimeImmutable $ab): void
     {
         $jetzt = $this->uhr->now();
-        $wartezeitMs = max(0, (int) ceil(((float) Kalendertag::naechsterBeginn($jetzt)->format('U.u') - (float) $jetzt->format('U.u')) * 1000));
+        $wartezeitMs = max(0, (int) ceil(((float) $ab->format('U.u') - (float) $jetzt->format('U.u')) * 1000));
 
         $this->bus->dispatch($nachricht, [new DelayStamp($wartezeitMs)]);
     }

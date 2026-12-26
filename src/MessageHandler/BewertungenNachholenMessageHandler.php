@@ -23,7 +23,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * hängen geblieben sind.
  *
  * Nachgeholt werden nur Treffer von Jobsuchenden mit gültigem API-Key, die nach dem Hinterlegen des Keys entstanden
- * sind (K7), und nur, solange das eigene Tageslimit des Jobsuchenden reicht; jeder Call geht mit dessen eigenem
+ * sind (K7), und nur, solange das eigene Tageslimit des Jobsuchenden reicht (wegen Guthaben abgelehnte Calls zählen
+ * nicht, #285); jeder Call geht mit dessen eigenem
  * Key raus. Ohne gültigen eigenen Key gilt dasselbe für eine aktive KI-Freigabe (ADR 0008): Treffer nach der
  * Zustimmung, im Tageslimit der Freigabe, mit dem Key des Admins. Ältere Treffer bewertet der Jobsuchende von Hand.
  *
@@ -90,7 +91,7 @@ final readonly class BewertungenNachholenMessageHandler
             }
         } catch (LlmPausiert $e) {
             // Betrifft nur diesen Jobsuchenden; die Treffer der anderen gehen weiter.
-            $this->logger->info('Bewertungen nachholen: Sichtung {sichtung} bleibt heute unbewertet, weiter mit dem nächsten Treffer: {grund}', $kontext + ['grund' => $e->getMessage()]);
+            $this->logger->info('Bewertungen nachholen: Sichtung {sichtung} bleibt vorerst unbewertet, weiter mit dem nächsten Treffer: {grund}', $kontext + ['grund' => $e->getMessage()]);
         }
 
         $this->bus->dispatch(new BewertungenNachholen($trefferSeit, $sichtungId));

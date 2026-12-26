@@ -159,8 +159,31 @@ final class TagesmailBewertungsausfallTest extends KernelTestCase
         $this->durchlaufen($anna);
 
         $text = (string) $this->einzigeMail()->getTextBody();
-        self::assertStringContainsString('Grund: Das Guthaben bei Anthropic ist aufgebraucht.', $text);
+        self::assertStringContainsString('Grund: Das Guthaben bei Anthropic ist aufgebraucht. Bis es aufgeladen ist, wird es stündlich erneut versucht.', $text);
+        self::assertStringNotContainsString('jeden Tag', $text);
         self::assertStringContainsString('http://localhost:8080/einstellungen#api-key', $text);
+    }
+
+    /**
+     * Die Pause dauert nur eine Stunde (#285); der Grund bleibt, solange der letzte Call über den Key abgelehnt wurde,
+     * auch in einem anderen Prozess mit eigenem Cache.
+     */
+    public function testGrundGuthabenAufgebrauchtAuchNachDerPause(): void
+    {
+        $anna = $this->konto('anna@example.org');
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::GuthabenAufgebraucht, 'HTTP 400 invalid_request_error – Your credit balance is too low');
+        self::mockTime((new \DateTimeImmutable(self::JETZT))->modify('-5 hours'));
+        try {
+            $this->llmBauen($this->anbieter)->anfragen(new LlmAnfrage('Du bewertest Stellen.', 'Stelle: …', ['type' => 'object'], LlmZweck::Bewerten, $anna));
+            self::fail('GuthabenAufgebraucht erwartet');
+        } catch (GuthabenAufgebraucht) {
+        }
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+        $this->treffer($anna, 'Wartet lange', self::ALT);
+
+        $this->durchlaufen($anna);
+
+        self::assertStringContainsString('Grund: Das Guthaben bei Anthropic ist aufgebraucht.', (string) $this->einzigeMail()->getTextBody());
     }
 
     public function testGrundTageslimitErreicht(): void

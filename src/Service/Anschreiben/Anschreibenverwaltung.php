@@ -30,7 +30,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *
  * „Anschreiben entwerfen“ ist aus, solange einer dieser Gründe gilt (sperrgrund()): kein Server-Schlüssel, ein Entwurf
  * läuft schon, wartendes Konto oder Konto in der Löschfrist, kein Kandidatenprofil mit Lebenslauf, kein gültiger eigener
- * API-Key (die KI-Freigabe gilt nicht), Tageslimit für Anschreiben erreicht, Guthaben aufgebraucht. Ein POST am Knopf
+ * API-Key (die KI-Freigabe gilt nicht), Tageslimit für Anschreiben erreicht. Aufgebrauchtes Guthaben sperrt nicht: Der
+ * Entwurf fragt immer neu bei Anthropic an, wer gerade aufgeladen hat, merkt es sofort (#285). Ein POST am Knopf
  * vorbei schickt dann nichts an den Worker. Dieselben Gründe sperren „Überarbeiten“ (#216); dafür braucht es außerdem
  * einen Text.
  */
@@ -44,7 +45,7 @@ final readonly class Anschreibenverwaltung
     public const string KONTO_IN_LOESCHFRIST = 'Dein Konto ist in der Löschfrist; es finden keine LLM-Calls statt.';
     public const string OHNE_API_KEY = 'Anschreiben brauchen einen eigenen API-Key. Hinterlege ihn in den Einstellungen.';
     public const string NUR_FREIGABE = 'Anschreiben brauchen einen eigenen API-Key; über die KI-Freigabe des Betreibers laufen sie nicht.';
-    public const string GUTHABEN_AUFGEBRAUCHT = 'Anthropic meldet, dass das Guthaben deines Kontos aufgebraucht ist. Morgen geht es wieder, oder du lädst Guthaben in der Anthropic-Console auf.';
+    public const string GUTHABEN_AUFGEBRAUCHT = 'Anthropic meldet, dass das Guthaben deines Kontos aufgebraucht ist; der Text ist unverändert. Lade Guthaben in der Claude Console auf und versuch es danach gleich noch einmal.';
 
     public function __construct(
         private AnschreibenRepository $anschreiben,
@@ -255,9 +256,6 @@ final readonly class Anschreibenverwaltung
         }
         if ($this->llm->restAnschreibenHeute($jobsuchender) <= 0) {
             return [\sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht. Morgen geht es wieder, oder du erhöhst es in den Einstellungen.', $this->llm->tageslimitAnschreiben($jobsuchender)), true];
-        }
-        if ($this->llm->eigenesGuthabenAufgebraucht($jobsuchender)) {
-            return [self::GUTHABEN_AUFGEBRAUCHT, false];
         }
 
         return [null, false];
