@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Tagesmail;
 
 use App\Entity\Anzeige;
+use App\Entity\Arbeitsmodell;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
@@ -108,6 +109,30 @@ final class TagesmailauswahlTest extends KernelTestCase
             ['Nur eigene Anzeige aus einer Mail', 'BA und eigene Anzeige aus einer Mail'],
             $this->titel($this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln),
         );
+    }
+
+    /**
+     * Das Arbeitsmodell aus einer Mail gilt in der Tagesmail für ihren Empfänger, nicht für andere (#293).
+     */
+    public function testDasArbeitsmodellAusEinerMailGiltNurFuerIhrenEmpfaenger(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $sichtung = $this->bewerten($this->treffer($anna, 'Entwickler', '2026-12-24 08:00:00'), 90);
+        $stelle = $sichtung->getStelle();
+        $stelle->setArbeitsmodell(Arbeitsmodell::HomeofficeMoeglich);
+        $this->anzeigeAusMail($stelle, $anna, 'Entwickler', Arbeitsmodell::Remote);
+        $fuerBernd = new Sichtung($bernd, $stelle, new \DateTimeImmutable('2026-12-24 08:00:00'));
+        $fuerBernd->ergebnisUebernehmen(new Sichtungsergebnis([$this->standardSuchprofilId($bernd)], []), new \DateTimeImmutable('2026-12-24 08:00:00'));
+        $this->em()->persist($fuerBernd);
+        $this->em()->flush();
+        $this->bewerten($fuerBernd, 90);
+
+        $fuerAnna = $this->auswahl()->auswaehlen($anna, new \DateTimeImmutable(self::SEIT))->einzeln;
+        $fuerBerndAuswahl = $this->auswahl()->auswaehlen($bernd, new \DateTimeImmutable(self::SEIT))->einzeln;
+
+        self::assertSame([Arbeitsmodell::Remote], array_map(static fn (Tagesmailtreffer $t): Arbeitsmodell => $t->arbeitsmodell, $fuerAnna));
+        self::assertSame([Arbeitsmodell::HomeofficeMoeglich], array_map(static fn (Tagesmailtreffer $t): Arbeitsmodell => $t->arbeitsmodell, $fuerBerndAuswahl));
     }
 
     public function testTrefferNurAusgenommenerSuchprofileKommenNicht(): void
@@ -412,11 +437,14 @@ final class TagesmailauswahlTest extends KernelTestCase
     /**
      * Eine aktive Anzeige aus einer LinkedIn-Mail an $jobsuchenden (privat, § 4.4 „Private Anzeigen“) an der Stelle.
      */
-    private function anzeigeAusMail(Stelle $stelle, Jobsuchender $jobsuchender, string $titel): void
+    private function anzeigeAusMail(Stelle $stelle, Jobsuchender $jobsuchender, string $titel, ?Arbeitsmodell $arbeitsmodell = null): void
     {
         $am = new \DateTimeImmutable('2026-12-24 08:00:00');
         $anzeige = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, $jobsuchender->getId().':'.random_int(1, 999999), $am, $jobsuchender);
         $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, null);
+        if (null !== $arbeitsmodell) {
+            $anzeige->arbeitsmodellSetzen($arbeitsmodell);
+        }
         $this->em()->persist($anzeige);
         $this->em()->flush();
     }

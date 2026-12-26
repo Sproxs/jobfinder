@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\AlertMail;
 
+use App\Entity\Arbeitsmodell;
 use App\Service\AlertMail\AngabenAusMail;
 use App\Service\AlertMail\Mailinhalt;
 use App\Service\AlertMail\StepstoneMail;
@@ -55,6 +56,39 @@ final class StepstoneMailTest extends TestCase
         self::assertSame([], $stellen[7]->ausschnitt);
         self::assertNull($stellen[7]->gehalt);
         self::assertSame(['10000+ Mitarbeiter'], $stellen[8]->ausschnitt);
+    }
+
+    /**
+     * „Homeoffice möglich“ in den Angaben nach dem Ort wird zum Arbeitsmodell (#293); die Zeile bleibt im Ausschnitt.
+     */
+    public function testHomeofficeMoeglichWirdZumArbeitsmodell(): void
+    {
+        $stellen = self::stellen('alert');
+
+        self::assertSame(Arbeitsmodell::HomeofficeMoeglich, $stellen[0]->arbeitsmodell);
+        self::assertSame(['Feste Anstellung', 'Homeoffice möglich, Vollzeit'], $stellen[0]->ausschnitt);
+        self::assertSame(Arbeitsmodell::HomeofficeMoeglich, $stellen[1]->arbeitsmodell);
+        self::assertSame(Arbeitsmodell::HomeofficeMoeglich, $stellen[3]->arbeitsmodell, 'auch mit abgeschnittenem Rest der Zeile');
+        self::assertSame(Arbeitsmodell::Unbekannt, $stellen[7]->arbeitsmodell, 'ohne Angaben');
+        self::assertSame(Arbeitsmodell::Unbekannt, $stellen[8]->arbeitsmodell, 'nur die Firmengröße');
+    }
+
+    public function testNurHomeofficeMoeglichAlsEigeneAngabeZaehlt(): void
+    {
+        $block = static fn (string $titel, string $angaben): string => "{$titel}\nhttps://click.stepstone.de/f/a/".rawurlencode($titel)."\nFirma\nBerlin\n\n{$angaben}\n\n-----\n\n";
+
+        $stellen = StepstoneMail::stellen(
+            $block('A', 'Homeoffice möglich')
+            .$block('B', 'Vollzeit, homeoffice MÖGLICH')
+            .$block('C', 'Homeoffice mögl...')
+            .$block('D', 'Kein Homeoffice möglich, Vollzeit')
+            .$block('Homeoffice möglich', 'Vollzeit'),
+        );
+
+        self::assertSame(
+            [Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::Unbekannt, Arbeitsmodell::Unbekannt, Arbeitsmodell::Unbekannt],
+            array_map(static fn (AngabenAusMail $a): Arbeitsmodell => $a->arbeitsmodell, $stellen),
+        );
     }
 
     public function testDieselbeStelleZweimalInDerMailZaehltEinmal(): void

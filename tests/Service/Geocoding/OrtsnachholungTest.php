@@ -131,7 +131,7 @@ final class OrtsnachholungTest extends KernelTestCase
 
     /**
      * Orte aus Mails sucht der Job in Deutschland nach; nennt die Mail nur „Deutschland“, ist der Ort unbekannt und
-     * wird nie angefragt (#251). Eine Anzeige aus einer Mail macht den Ort einer Arbeitnow-Stelle nicht zu einem Ort
+     * wird nie angefragt (#251), ebenso „Home Office“ (#293). Eine Anzeige aus einer Mail macht den Ort einer Arbeitnow-Stelle nicht zu einem Ort
      * in Deutschland, denn sie ist privat.
      */
     public function testOrteAusMailsInDeutschlandAberNieNurDeutschland(): void
@@ -139,6 +139,8 @@ final class OrtsnachholungTest extends KernelTestCase
         $anna = $this->jobsuchendenAnlegen('anna@example.org');
         $this->geocoder->ergebnis = Geocodierung::gefunden(48.14, 11.58);
         $this->stelleAusMail($anna, '1', 'Deutschland', 'Erste GmbH');
+        // „Home Office“ aus einer Indeed-Mail ist ebenso kein Ort (#293)
+        $this->stelleAusMail($anna, '4', 'Home Office', 'Vierte GmbH');
         $stelle = $this->stelleAusMail($anna, '2', '80339', 'Zweite GmbH');
         $this->arbeitnowStelle('london-dev', 'Fern Ltd', 'London');
         $this->stelleAusMail($anna, '3', 'Paris', 'Fern Ltd');

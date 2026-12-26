@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
+use App\Entity\Arbeitsmodell;
 use App\Service\Zuordnung\Normalisierung;
 
 /**
@@ -17,20 +18,23 @@ use App\Service\Zuordnung\Normalisierung;
  *   die Mail sie nennt.
  * - **Indeed:** wie StepStone (#253), mit genau einem Ort je Stelle; für die Kennung wird der Ort bereinigt
  *   (kennungMitBereinigtemOrt()), bei StepStone nicht.
+ *
+ * Dazu das Arbeitsmodell, wenn die Mail eins nennt (#293); es gilt nur für den Empfänger.
  */
 final readonly class AngabenAusMail
 {
     /**
-     * @param string            $ort          der Ort, wie die Mail ihn nennt (auch nur eine PLZ, „Deutschland“ oder
-     *                                        mehrere Orte in einer Zeile)
-     * @param string|null       $link         die reine Adresse der Stelle, ohne persönliche Kennungen; null, wenn sie
-     *                                        sich nicht kürzen lässt
-     * @param string            $externeId    die Kennung der Stelle beim Portal, von Mail zu Mail gleich
-     * @param list<string>|null $orte         die einzelnen Orte; null = der Ort ist genau einer
-     * @param list<string>      $ausschnitt   weitere Zeilen der Mail zur Stelle, ohne das Gehalt
-     * @param string|null       $gehalt       das Gehalt, wie die Mail es nennt
-     * @param string|null       $originalLink der Link aus der Mail samt persönlicher Kennungen; nur verschlüsselt
-     *                                        speichern
+     * @param string            $ort           der Ort, wie die Mail ihn nennt (auch nur eine PLZ, „Deutschland“ oder
+     *                                         mehrere Orte in einer Zeile)
+     * @param string|null       $link          die reine Adresse der Stelle, ohne persönliche Kennungen; null, wenn sie
+     *                                         sich nicht kürzen lässt
+     * @param string            $externeId     die Kennung der Stelle beim Portal, von Mail zu Mail gleich
+     * @param list<string>|null $orte          die einzelnen Orte; null = der Ort ist genau einer
+     * @param list<string>      $ausschnitt    weitere Zeilen der Mail zur Stelle, ohne das Gehalt
+     * @param string|null       $gehalt        das Gehalt, wie die Mail es nennt
+     * @param string|null       $originalLink  der Link aus der Mail samt persönlicher Kennungen; nur verschlüsselt
+     *                                         speichern
+     * @param Arbeitsmodell     $arbeitsmodell wie die Mail es nennt; unbekannt, wenn sie keins nennt
      */
     public function __construct(
         public string $titel,
@@ -42,6 +46,7 @@ final readonly class AngabenAusMail
         public array $ausschnitt = [],
         public ?string $gehalt = null,
         public ?string $originalLink = null,
+        public Arbeitsmodell $arbeitsmodell = Arbeitsmodell::Unbekannt,
     ) {
     }
 
@@ -82,6 +87,14 @@ final readonly class AngabenAusMail
         $ort = (string) preg_replace('/(^|,)\s*\d{5}\s+(?=\S)/u', '$1', $ort);
 
         return (string) preg_replace('/[\s\-]+/u', '', $ort);
+    }
+
+    /**
+     * Dieselbe Stelle mit dem Arbeitsmodell.
+     */
+    public function mitArbeitsmodell(Arbeitsmodell $arbeitsmodell): self
+    {
+        return new self($this->titel, $this->firma, $this->ort, $this->link, $this->externeId, $this->orte, $this->ausschnitt, $this->gehalt, $this->originalLink, $arbeitsmodell);
     }
 
     /**

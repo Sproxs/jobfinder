@@ -12,9 +12,9 @@ use App\Entity\Jobsuchender;
  * Jeder Quellen-Adapter liefert dieses Format; die Zuordnung kennt keine Quelle.
  * Firma und Titel kommen roh, wie die Quelle sie liefert; normalisiert wird an der Stelle.
  *
- * Eine manuelle Anzeige nennt den Jobsuchenden, der sie hinzugefügt hat. Sie ist privat (ADR 0007, E6): Ihre Angaben
- * gelten nur für ihn. Übernommen werden dann Firma, Titel, Beschreibung und Orte; Branche, Arbeitsmodell, Gehalt und
- * Vermittlerstelle trägt eine manuelle Anzeige nicht.
+ * Eine private Anzeige (manuell oder aus einer Mail) nennt den Jobsuchenden, dem sie gehört (ADR 0007, E6): Ihre
+ * Angaben gelten nur für ihn. Übernommen werden dann Firma, Titel, Beschreibung, Orte und ein bekanntes Arbeitsmodell
+ * (bisher nur aus Mails, #293) an die Anzeige; Branche, Gehalt und Vermittlerstelle trägt eine private Anzeige nicht.
  */
 final readonly class NormalisierteAnzeige
 {
@@ -24,7 +24,7 @@ final readonly class NormalisierteAnzeige
      * @param array<mixed>            $rohdaten                   Antwort der Quelle, wie abgerufen
      * @param ?int                    $gehaltMin                  Jahresbrutto Vollzeit laut Quelle; null = unbekannt
      * @param ?bool                   $istVermittlerstelle        laut Quelle; null = unbekannt
-     * @param ?Jobsuchender           $hinzugefuegtVon            nur bei einer manuellen Anzeige: wem sie gehört
+     * @param ?Jobsuchender           $hinzugefuegtVon            nur bei einer privaten Anzeige: wem sie gehört
      * @param ?string                 $originalLinkVerschluesselt nur bei einer Anzeige aus einer Mail: der Link aus der
      *                                                            Mail, schon verschlüsselt (#252)
      */

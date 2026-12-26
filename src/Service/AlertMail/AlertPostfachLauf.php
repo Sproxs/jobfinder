@@ -29,6 +29,7 @@ use Psr\Log\LoggerInterface;
  *   Aufheben und Übernehmen laufen in einer Transaktion: Scheitert eines davon (etwa das Aufheben ohne
  *   LLM_KEY_SCHLUESSEL), bleibt von der Mail nichts gespeichert, und sie bleibt im Postfach wie jede andere Mail, die
  *   sich nicht verarbeiten lässt.
+ *   LinkedinMail bekommt auch den HTML-Teil, nur für das Arbeitsmodell (#293); er wird nicht gespeichert.
  * - Mails anderer Absender werden als nicht erkannte Mail aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
  *   Hinweis.
  *
@@ -205,7 +206,7 @@ final readonly class AlertPostfachLauf
             $hinweis = self::HINWEIS_NICHT_LESBAR;
         } elseif (null !== ($quelle = self::quelle($inhalt->absender))) {
             $gelesen = match ($quelle) {
-                Anzeige::QUELLE_LINKEDIN => LinkedinMail::lesen($inhalt->text),
+                Anzeige::QUELLE_LINKEDIN => LinkedinMail::lesen($inhalt->text, $inhalt->html),
                 Anzeige::QUELLE_STEPSTONE => StepstoneMail::lesen($inhalt->text),
                 Anzeige::QUELLE_INDEED => IndeedMail::lesen($inhalt->text),
             };

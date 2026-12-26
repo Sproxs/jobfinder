@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Zuordnung;
 
 use App\Entity\Anzeige;
+use App\Entity\Arbeitsmodell;
 use App\Entity\Stelle;
 use App\Repository\AnzeigeRepository;
 use App\Repository\StelleRepository;
@@ -124,8 +125,8 @@ final readonly class Zuordnung
     }
 
     /**
-     * Die Angaben einer privaten Anzeige (manuell oder aus einer Mail) gelten nur für ihren Jobsuchenden (§ 4.4): Firma, Titel und
-     * Beschreibung stehen an der Anzeige, ihre Orte hängen an ihr. An der Stelle ändert sich für alle anderen nichts,
+     * Die Angaben einer privaten Anzeige (manuell oder aus einer Mail) gelten nur für ihren Jobsuchenden (§ 4.4): Firma, Titel,
+     * Beschreibung und Arbeitsmodell (#293) stehen an der Anzeige, ihre Orte hängen an ihr. An der Stelle ändert sich für alle anderen nichts,
      * weder „nicht mehr ausgeschrieben“ noch `zuletzt_gesehen`: Sonst hielte eine private Anzeige die Stelle im
      * 90-Tage-Fenster der Zuordnung für alle frisch (Punkt 2).
      *
@@ -136,6 +137,11 @@ final readonly class Zuordnung
         $stelle = $anzeige->getStelle();
         $geaendert = [$anzeige->getFirma(), $anzeige->getTitel(), $anzeige->getBeschreibung()] !== [$neu->firma, $neu->titel, $neu->beschreibung];
         $anzeige->eigeneAngabenSetzen($neu->firma, $neu->titel, $neu->beschreibung);
+        // Ein unbekanntes Arbeitsmodell lässt das bekannte stehen: LinkedIn nennt es nicht in jeder Mail (#293).
+        if (Arbeitsmodell::Unbekannt !== $neu->arbeitsmodell && $anzeige->getArbeitsmodell() !== $neu->arbeitsmodell) {
+            $anzeige->arbeitsmodellSetzen($neu->arbeitsmodell);
+            $geaendert = true;
+        }
 
         foreach ($neu->orte as $ort) {
             $geaendert = $stelle->ortErgaenzen($ort->label, $ort->plz, $ort->lat, $ort->lon, $anzeige) || $geaendert;

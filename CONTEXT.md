@@ -27,7 +27,7 @@ Eine private Anzeige mit der Quelle „manuell“, die ein Jobsuchender selbst h
 _Avoid_: private Stelle, manuelle Stelle
 
 **Anzeige aus einer Mail**:
-Eine private Anzeige aus einem Job-Alert oder einer Empfehlungsmail eines Portals (LinkedIn, StepStone, Indeed), die ein Jobsuchender an seine Alert-Adresse weitergeleitet hat. Sie gehört dem Empfänger der Mail, nur er sieht sie, und sie trägt nur Titel, Firma, Ort und den gekürzten Link. Ausnahme StepStone und Indeed: Deren Links lassen sich nicht kürzen; dort trägt sie den Originallink aus der Mail, nur verschlüsselt gespeichert und nur für den Empfänger sichtbar, dazu Ausschnitt und Gehalt, wenn die Mail sie nennt. Anders als eine manuelle Anzeige hat er sie nicht selbst erfasst, sie verschwindet 30 Tage nach der letzten Mail, die sie nennt (ruht sein Konto, erst nachdem es wieder aktiv ist), und solange sie aktiv ist, braucht ihre Stelle für ihn keinen Keyword-Treffer. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige. Ihre Quelle ist das Portal (etwa „linkedin“); im Datenmodell steht der Empfänger wie der Ersteller einer manuellen Anzeige unter „hinzugefügt von“ (`hinzugefuegt_von_id`).
+Eine private Anzeige aus einem Job-Alert oder einer Empfehlungsmail eines Portals (LinkedIn, StepStone, Indeed), die ein Jobsuchender an seine Alert-Adresse weitergeleitet hat. Sie gehört dem Empfänger der Mail, nur er sieht sie, und sie trägt nur Titel, Firma, Ort und den gekürzten Link. Ausnahme StepStone und Indeed: Deren Links lassen sich nicht kürzen; dort trägt sie den Originallink aus der Mail, nur verschlüsselt gespeichert und nur für den Empfänger sichtbar, dazu Ausschnitt und Gehalt, wenn die Mail sie nennt. Nennt die Mail ein Arbeitsmodell, trägt sie auch das; es gilt nur für den Empfänger und ersetzt für ihn „unbekannt“ und „Homeoffice möglich“ aus anderen Quellen. Anders als eine manuelle Anzeige hat er sie nicht selbst erfasst, sie verschwindet 30 Tage nach der letzten Mail, die sie nennt (ruht sein Konto, erst nachdem es wieder aktiv ist), und solange sie aktiv ist, braucht ihre Stelle für ihn keinen Keyword-Treffer. Bekommen zwei Jobsuchende dieselbe Stelle per Mail, hat jeder seine eigene Anzeige. Ihre Quelle ist das Portal (etwa „linkedin“); im Datenmodell steht der Empfänger wie der Ersteller einer manuellen Anzeige unter „hinzugefügt von“ (`hinzugefuegt_von_id`).
 _Avoid_: Mail-Stelle, Alert-Stelle, manuelle Anzeige (für Anzeigen aus Mails)
 
 **Alert-Adresse**:
@@ -55,7 +55,7 @@ Eine Stelle, die eine Zeitarbeitsfirma oder ein Personalvermittler im Auftrag ei
 _Avoid_: Zeitarbeit, Agenturstelle, ANÜ
 
 **Arbeitsmodell**:
-Wo gearbeitet wird: remote, hybrid, Homeoffice möglich, vor Ort oder unbekannt. „Homeoffice möglich“ heißt, dass die Quelle nicht zwischen remote und hybrid unterscheidet.
+Wo gearbeitet wird: remote, hybrid, Homeoffice möglich, vor Ort oder unbekannt. „Homeoffice möglich“ heißt, dass die Quelle nicht zwischen remote und hybrid unterscheidet. Gilt für alle gleich, außer bei einer Anzeige aus einer Mail: Deren Arbeitsmodell gilt nur für ihren Empfänger.
 _Avoid_: Remote-Typ, Homeoffice, Arbeitsort-Art
 
 **Gehalt**:

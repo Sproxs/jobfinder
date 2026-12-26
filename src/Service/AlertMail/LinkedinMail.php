@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
+use App\Entity\Arbeitsmodell;
+
 /**
  * Liest die Stellen aus dem Text einer LinkedIn-Mail (Konzept § 4.3, #251), geprüft an Empfehlungsmails
  * (`X-LinkedIn-Template` `email_jobs_*`). Im Textteil steht jede Stelle als Block aus Titel, Firma und Ort, manchmal
@@ -24,6 +26,13 @@ namespace App\Service\AlertMail;
  * „Jobangebot ansehen:“ mit dem Link auf eine Stelle bei LinkedIn; Suchlinks, Links auf andere Hosts und dieselbe
  * Stelle ein zweites Mal zählen nicht. Erkennt die Mail keine Stelle, landet sie unter „nicht erkannt“, liest der
  * Parser nur einen Teil, zusätzlich zu den gelesenen Stellen (AlertPostfachLauf).
+ *
+ * **Arbeitsmodell** (#293): Nur der HTML-Teil nennt es, als „Firma · Ort (Remote)“, „(Hybrid)“ oder „(Vor Ort)“, nicht
+ * bei jeder Stelle und nicht in jeder Mail. Zugeordnet wird es über die ID der Stelle: Es zählt der erste solche Text
+ * nach einem Link auf die Stelle und vor dem Link auf eine andere Stelle, und nur, wenn die Firma darin (ohne Groß- und
+ * Kleinschreibung) die aus dem Textteil ist. Fehlt der HTML-Teil, lässt er sich nicht lesen oder nennt er nichts,
+ * bleibt das Arbeitsmodell unbekannt; die Stelle wird trotzdem gelesen. Titel, Firma und Ort kommen weiter aus dem
+ * Textteil. Vom HTML-Teil wird nichts gespeichert, und der Server lädt nichts daraus nach (keine Bilder, keine Links).
  */
 final class LinkedinMail
 {
@@ -31,6 +40,9 @@ final class LinkedinMail
     public const int MAX_ORT_ZEICHEN = 255;
 
     private const string LINK_ZEILE = '/^Jobangebot ansehen:\s*(\S+)\s*$/u';
+
+    /** „Firma · Ort (Remote)“ im HTML-Teil; Gruppe 1 ist die Firma, Gruppe 2 das Arbeitsmodell */
+    private const string FIRMA_ORT_ARBEITSMODELL = '/^(.+?) · .+ \((Remote|Hybrid|Vor Ort)\)$/iu';
 
     /** Zeilen in einem Block, die nicht zu Titel, Firma oder Ort gehören */
     private const array ZUSATZZEILEN = ['Mit Lebenslauf und Profil bewerben', 'Dieses Unternehmen ist aktiv auf Personalsuche.'];
@@ -58,9 +70,92 @@ final class LinkedinMail
     }
 
     /**
-     * Die Stellen der Mail und wie viele davon sich nicht lesen ließen.
+     * Die Stellen der Mail und wie viele davon sich nicht lesen ließen; mit dem HTML-Teil auch das Arbeitsmodell.
      */
-    public static function lesen(string $text): GeleseneStellen
+    public static function lesen(string $text, ?string $html = null): GeleseneStellen
+    {
+        $gelesen = self::ausText($text);
+        $arbeitsmodelle = null === $html ? [] : self::arbeitsmodelle($html);
+        if ([] === $arbeitsmodelle) {
+            return $gelesen;
+        }
+
+        $stellen = [];
+        foreach ($gelesen->stellen as $angaben) {
+            $ausHtml = $arbeitsmodelle[$angaben->externeId] ?? null;
+            $stellen[] = null !== $ausHtml && self::vergleichbar($ausHtml[0]) === self::vergleichbar($angaben->firma)
+                ? $angaben->mitArbeitsmodell($ausHtml[1])
+                : $angaben;
+        }
+
+        return new GeleseneStellen($stellen, $gelesen->nichtGelesen);
+    }
+
+    /**
+     * Je ID einer Stelle Firma und Arbeitsmodell aus dem HTML-Teil, wo er sie nennt.
+     *
+     * @return array<string, array{string, Arbeitsmodell}>
+     */
+    private static function arbeitsmodelle(string $html): array
+    {
+        if ('' === trim($html)) {
+            return [];
+        }
+        try {
+            $dokument = \Dom\HTMLDocument::createFromString($html, \LIBXML_NOERROR, 'UTF-8');
+        } catch (\Throwable) {
+            return [];
+        }
+        if (null === $dokument->body) {
+            return [];
+        }
+
+        $ergebnis = [];
+        $stelle = null;
+        self::knotenLesen($dokument->body, $stelle, $ergebnis);
+
+        return $ergebnis;
+    }
+
+    /**
+     * Geht die Knoten in der Reihenfolge des Dokuments durch: Ein Link auf eine Stelle bestimmt, zu welcher Stelle die
+     * folgenden Texte gehören.
+     *
+     * @param array<string, array{string, Arbeitsmodell}> $ergebnis
+     */
+    private static function knotenLesen(\Dom\Node $knoten, ?string &$stelle, array &$ergebnis): void
+    {
+        foreach ($knoten->childNodes as $kind) {
+            if ($kind instanceof \Dom\Element) {
+                if ('a' === strtolower($kind->localName)) {
+                    $stelle = self::stellenId($kind->getAttribute('href') ?? '') ?? $stelle;
+                }
+                self::knotenLesen($kind, $stelle, $ergebnis);
+            } elseif ($kind instanceof \Dom\Text && null !== $stelle && !isset($ergebnis[$stelle])) {
+                $zeile = trim((string) preg_replace('/[\s\x{00A0}\x{2007}\x{202F}]+/u', ' ', $kind->data));
+                if (1 === preg_match(self::FIRMA_ORT_ARBEITSMODELL, $zeile, $treffer)) {
+                    $ergebnis[$stelle] = [$treffer[1], match (mb_strtolower($treffer[2])) {
+                        'remote' => Arbeitsmodell::Remote,
+                        'hybrid' => Arbeitsmodell::Hybrid,
+                        default => Arbeitsmodell::VorOrt,
+                    }];
+                }
+            }
+        }
+    }
+
+    /**
+     * Firma zum Vergleich mit dem HTML-Teil: klein geschrieben, Leerraum zusammengefasst.
+     */
+    private static function vergleichbar(string $firma): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/[\s\x{00A0}\x{2007}\x{202F}]+/u', ' ', $firma)));
+    }
+
+    /**
+     * Die Stellen aus dem Textteil.
+     */
+    private static function ausText(string $text): GeleseneStellen
     {
         $zeilen = preg_split('/\R/u', $text) ?: [];
         $stellen = [];

@@ -117,20 +117,19 @@ final class IndeedAnzeigenTest extends KernelTestCase
     }
 
     /**
-     * „Home Office“ wird wie jeder Ort aus einer Mail geocodiert (Konzept § 4.3; als Ausnahme hat der PO nur
-     * „Deutschland“ entschieden, die Frage zu „Home Office“ ist offen, § 8). Findet die Suche nichts, ist die Entfernung
-     * unbekannt, und die Stelle gilt als im Umkreis.
+     * „Home Office“ ist wie „Deutschland“ kein Ort (vom PO am 26.12.2026 entschieden, #293): nie geocodiert, auch wenn
+     * die Suche einen Ort fände; die Entfernung ist unbekannt, und die Stelle gilt als im Umkreis.
      */
-    public function testHomeOfficeWirdWieJederOrtGeocodiert(): void
+    public function testHomeOfficeWirdNieGeocodiert(): void
     {
-        $this->geocoder->ergebnis = Geocodierung::keinTreffer();
+        $this->geocoder->ergebnis = Geocodierung::gefunden(52.5170365, 13.3888599);
         $this->wohnortSetzen($this->anna, 'Augsburg', ...self::AUGSBURG);
         $this->suchprofil($this->anna, ['Python'], 30);
         $this->einliefern($this->anna, 'vorschlag-homeoffice');
 
         $this->lesen();
 
-        self::assertContains('Home Office', $this->geocoder->anfragen);
+        self::assertNotContains('Home Office', $this->geocoder->anfragen);
         $anzeige = $this->anzeigeMitFirma('Vibe Digital GmbH');
         $orte = $anzeige->getStelle()->fuer($this->frisch($this->anna))->getOrte();
         self::assertSame([['Home Office', null, null]], array_map(static fn ($ort): array => [$ort->getLabel(), $ort->getLat(), $ort->getLon()], $orte));

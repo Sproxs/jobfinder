@@ -25,8 +25,10 @@ use App\Service\Zuordnung\Zuordnung;
  *   Rohdaten; verschlüsselt wird vor dem ersten Speichern, ohne LLM_KEY_SCHLUESSEL wird also nichts aus der Mail
  *   gespeichert. Die Zuordnung schreibt den Link im selben `flush` wie die Anzeige. Jeder Ort ist höchstens so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des
  *   Portals.
- * - **Ort:** in Deutschland geocodiert (Ortssuche, auch eine reine PLZ); nennt die Mail nur „Deutschland“, bleibt er
- *   ohne Koordinaten und gilt als im Umkreis (OrtAusMail). Scheitert das Geocoding technisch, bleibt der Ort vorerst
+ * - **Arbeitsmodell**, wenn die Mail eins nennt (#293), an der Anzeige (`Anzeige.arbeitsmodell`); es gilt nur für den
+ *   Empfänger (Stelle::fuer()). Nennt eine spätere Mail keins, bleibt das bekannte.
+ * - **Ort:** in Deutschland geocodiert (Ortssuche, auch eine reine PLZ); nennt die Mail nur „Deutschland“ oder
+ *   „Home Office“, bleibt er ohne Koordinaten und gilt als im Umkreis (OrtAusMail). Scheitert das Geocoding technisch, bleibt der Ort vorerst
  *   ohne Koordinaten; der tägliche Nachhol-Job versucht ihn erneut.
  * - **Sichten** nur für den Empfänger, wie jede Anzeige (keine dauerhafte Aufnahme wie bei „Stelle hinzufügen“), mit
  *   Keyword-Ausnahme (§ 4.5). Für alle anderen ändert eine private Anzeige nichts; sie werden nicht neu gesichtet.
@@ -71,6 +73,7 @@ final readonly class AnzeigenAusMail
                 url: $angaben->link,
                 rohdaten: self::rohdaten($angaben),
                 beschreibung: self::beschreibung($angaben),
+                arbeitsmodell: $angaben->arbeitsmodell,
                 hinzugefuegtVon: $empfaenger,
                 originalLinkVerschluesselt: $verschluesselt[$i] ?? null,
             ));

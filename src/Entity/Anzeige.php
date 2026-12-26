@@ -15,7 +15,7 @@ use Doctrine\ORM\Mapping as ORM;
  * Privat sind manuelle Anzeigen (Quelle „manuell“) und Anzeigen aus Mails (Quelle je Portal, z. B. „linkedin“;
  * Konzept § 4.4 „Private Anzeigen“, ADR 0007, E6). Eine private Anzeige gehört ihrem Jobsuchenden („hinzugefügt von“:
  * bei einer manuellen Anzeige der Ersteller, bei einer Anzeige aus einer Mail der Empfänger), und nur er sieht sie.
- * Ihre Angaben (Firma, Titel, Beschreibung, Orte über StellenOrt) stehen an der Anzeige statt an der Stelle, weil sie
+ * Ihre Angaben (Firma, Titel, Beschreibung, Arbeitsmodell, Orte über StellenOrt) stehen an der Anzeige statt an der Stelle, weil sie
  * nur für ihn gelten (§ 4.4); was er davon sieht, berechnet Stelle::fuer().
  *
  * Die externe ID einer Anzeige aus einer Mail ist `<ID des Empfängers>:<ID der Stelle beim Portal>`, damit zwei
@@ -123,6 +123,15 @@ class Anzeige
      */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $originalLink = null;
+
+    /**
+     * Arbeitsmodell laut privater Anzeige; gilt nur für ihren Jobsuchenden (#293). Bisher nur bei Anzeigen aus Mails:
+     * LinkedIn („(Remote)“, „(Hybrid)“, „(Vor Ort)“ im HTML-Teil), StepStone („Homeoffice möglich“) und Indeed (Ort
+     * „Home Office“, Arbeitsort Homeoffice). null = die Anzeige nennt keins; nie „unbekannt“. Was der Jobsuchende sieht,
+     * berechnet Stelle::fuer(): Die Angabe ersetzt für ihn nur „unbekannt“ und „Homeoffice möglich“ der Stelle.
+     */
+    #[ORM\Column(length: 20, nullable: true, enumType: Arbeitsmodell::class)]
+    private ?Arbeitsmodell $arbeitsmodell = null;
 
     public function __construct(
         Stelle $stelle,
@@ -240,6 +249,23 @@ class Anzeige
     public function getBeschreibung(): ?string
     {
         return $this->beschreibung;
+    }
+
+    public function getArbeitsmodell(): ?Arbeitsmodell
+    {
+        return $this->arbeitsmodell;
+    }
+
+    /**
+     * Das Arbeitsmodell laut privater Anzeige (#293); „unbekannt“ setzt es auf null zurück.
+     */
+    public function arbeitsmodellSetzen(Arbeitsmodell $arbeitsmodell): void
+    {
+        if (!$this->istPrivat()) {
+            throw new \LogicException('Nur eine private Anzeige trägt ein eigenes Arbeitsmodell.');
+        }
+
+        $this->arbeitsmodell = Arbeitsmodell::Unbekannt === $arbeitsmodell ? null : $arbeitsmodell;
     }
 
     public function getExterneId(): string

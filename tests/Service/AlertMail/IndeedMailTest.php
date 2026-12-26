@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\AlertMail;
 
+use App\Entity\Arbeitsmodell;
 use App\Service\AlertMail\AngabenAusMail;
 use App\Service\AlertMail\IndeedMail;
 use App\Service\AlertMail\Mailinhalt;
@@ -90,6 +91,39 @@ final class IndeedMailTest extends TestCase
             'Leistungen: Weiterbildungsprogramme, Homeoffice-Möglichkeit',
         ], $stellen[0]->ausschnitt);
         self::assertNull($stellen[0]->gehalt);
+    }
+
+    /**
+     * Ort „Home Office“ (#293): Arbeitsmodell „Homeoffice möglich“, nicht „remote“, weil die Mail als Arbeitsort auch
+     * das Büro nennt (Entscheidung des PO vom 26.12.2026).
+     */
+    public function testImHomeofficeIstDasArbeitsmodellHomeofficeMoeglich(): void
+    {
+        self::assertSame(Arbeitsmodell::HomeofficeMoeglich, self::stellen('vorschlag-homeoffice')[0]->arbeitsmodell);
+        foreach (['alert', 'alert-aktiviert', 'vorschlag-mit-gehalt', 'vorschlag-plz'] as $name) {
+            foreach (self::stellen($name) as $stelle) {
+                self::assertSame(Arbeitsmodell::Unbekannt, $stelle->arbeitsmodell, $name);
+            }
+        }
+    }
+
+    public function testHomeofficeAlsOrtOderArbeitsortWirdHomeofficeMoeglich(): void
+    {
+        $alert = static fn (string $titel, string $ort): string => "{$titel}\nFirma - {$ort}\nSchnellbewerbung\nhttps://de.indeed.com/pagead/clk/dl?ad={$titel}\n\n";
+        $vorschlag = static fn (string $titel, string $ort, string $arbeitsort): string => "{$titel}\nFirma\n{$ort}\nAnstellungsart: Vollzeit\n{$arbeitsort}\n\nJob anzeigen: https://cts.indeed.com/v3/{$titel}/anonym\n\n";
+
+        $stellen = IndeedMail::stellen(
+            $alert('A', 'Homeoffice')
+            .$alert('B', 'home office')
+            .$alert('C', 'Berlin')
+            .$vorschlag('D', 'Berlin', 'Arbeitsort: Homeoffice, Büro')
+            .$vorschlag('E', 'Berlin', 'Arbeitsort: Büro'),
+        );
+
+        self::assertSame(
+            ['A' => Arbeitsmodell::HomeofficeMoeglich, 'B' => Arbeitsmodell::HomeofficeMoeglich, 'C' => Arbeitsmodell::Unbekannt, 'D' => Arbeitsmodell::HomeofficeMoeglich, 'E' => Arbeitsmodell::Unbekannt],
+            array_column(array_map(static fn (AngabenAusMail $a): array => [$a->titel, $a->arbeitsmodell], $stellen), 1, 0),
+        );
     }
 
     public function testVorschlagMitPlz(): void

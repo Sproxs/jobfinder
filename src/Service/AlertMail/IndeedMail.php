@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
+use App\Entity\Arbeitsmodell;
+
 /**
  * Liest die Stellen aus dem Text einer Indeed-Mail (Konzept § 4.3, #253), geprüft an zwei Arten von Mails:
  *
@@ -28,6 +30,9 @@ namespace App\Service\AlertMail;
  *   (AngabenAusMail::kennungMitBereinigtemOrt()); dieselbe Stelle zweimal in einer Mail zählt einmal, der erste Link
  *   zählt.
  * - **Ort:** genau einer je Stelle; einer über MAX_ORT_ZEICHEN (passt nicht in `StellenOrt.label`) verwirft die Stelle.
+ * - **Arbeitsmodell** (#293): Ort „Home Office“ oder „Homeoffice“ (dann ist der Ort unbekannt, OrtAusMail) oder eine
+ *   Zeile „Arbeitsort: …“, die das Homeoffice nennt, ergeben „Homeoffice möglich“, nicht „remote“: Die geprüfte Mail
+ *   nennt als Arbeitsort auch das Büro (vom PO am 26.12.2026 entschieden). Sonst bleibt es unbekannt.
  *
  * Absätze ohne diesen Aufbau (Suchlinks, „Alle Jobs ansehen“, „Profil bearbeiten“ mit dem Namen des Empfängers,
  * Fußzeile) sind keine Stelle. Erkennt die Mail keine Stelle (etwa ein Tipp ohne Stelle), landet sie unter „nicht
@@ -211,7 +216,23 @@ final class IndeedMail
             return null;
         }
 
-        return new AngabenAusMail($titel, $firma, $ort, null, AngabenAusMail::kennungMitBereinigtemOrt($firma, $titel, $ort), [$ort], $ausschnitt, $gehalt, $link);
+        $homeoffice = OrtAusMail::istHomeoffice($ort) || array_any(
+            $ausschnitt,
+            static fn (string $zeile): bool => 1 === preg_match('/^Arbeitsort:.*\bhome\s?office\b/iu', $zeile),
+        );
+
+        return new AngabenAusMail(
+            $titel,
+            $firma,
+            $ort,
+            null,
+            AngabenAusMail::kennungMitBereinigtemOrt($firma, $titel, $ort),
+            [$ort],
+            $ausschnitt,
+            $gehalt,
+            $link,
+            $homeoffice ? Arbeitsmodell::HomeofficeMoeglich : Arbeitsmodell::Unbekannt,
+        );
     }
 
     /**
