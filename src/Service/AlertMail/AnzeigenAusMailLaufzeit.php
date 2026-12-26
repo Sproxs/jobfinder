@@ -23,8 +23,12 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * Abweichend von § 3 (B1) wird die Stelle danach für den Empfänger neu gesichtet (vom PO am 25.12.2026 entschieden,
  * § 4.5 „Keyword-Ausnahme“): Ohne aktive Anzeige aus einer Mail entfällt die Keyword-Ausnahme, ein Treffer, der nur
- * durch sie entstand, fällt weg. Für ein ruhendes Konto (Löschfrist, wartend) wird nicht gesichtet (§ 4.5). Für andere
- * Jobsuchende ändert sich nichts.
+ * durch sie entstand, fällt weg. Für andere Jobsuchende ändert sich nichts.
+ *
+ * Ruht das Konto des Empfängers (Löschfrist, wartend), läuft seine Anzeige erst ab, wenn das Konto wieder aktiv ist
+ * (vom PO am 26.12.2026 entschieden): Der tägliche Lauf lässt sie aus und nimmt sie im ersten Lauf nach dem
+ * Wiederaktivieren mit, die Stelle wird dann normal neu gesichtet. So bleibt kein Treffer stehen, der nur durch die
+ * Keyword-Ausnahme bestand.
  */
 final readonly class AnzeigenAusMailLaufzeit
 {
@@ -46,21 +50,22 @@ final readonly class AnzeigenAusMailLaufzeit
     }
 
     /**
-     * Markiert die Anzeigen aus Mails als verschwunden, deren letzte Mail länger als die Laufzeit her ist, sichtet ihre
-     * Stellen für die Empfänger neu und schreibt die Zahl ins Log.
+     * Markiert die Anzeigen aus Mails als verschwunden, deren letzte Mail länger als die Laufzeit her ist und deren
+     * Empfänger nicht ruht, sichtet ihre Stellen für die Empfänger neu und schreibt die Zahl ins Log.
      *
      * @return int Zahl der Anzeigen, die dabei verschwunden sind
      */
     public function pruefen(): int
     {
         $grenze = $this->uhr->now()->modify(\sprintf('-%d days', $this->laufzeitTage));
-        $abgelaufen = $this->anzeigen->aktiveZuletztGesehenVor(Anzeige::QUELLEN_AUS_MAILS, $grenze);
+        $abgelaufen = array_values(array_filter(
+            $this->anzeigen->aktiveZuletztGesehenVor(Anzeige::QUELLEN_AUS_MAILS, $grenze),
+            static fn (Anzeige $anzeige): bool => !self::empfaenger($anzeige)->ruht(),
+        ));
         if ([] !== $abgelaufen) {
             $this->verschwundeneAnzeigen->markieren($abgelaufen);
             foreach (self::empfaengerUndStellen($abgelaufen) as [$empfaenger, $stelle]) {
-                if (!$empfaenger->ruht()) {
-                    $this->sichten->stelleSichtenFuer($empfaenger, $stelle);
-                }
+                $this->sichten->stelleSichtenFuer($empfaenger, $stelle);
             }
         }
 
@@ -83,11 +88,16 @@ final readonly class AnzeigenAusMailLaufzeit
     {
         $paare = [];
         foreach ($anzeigen as $anzeige) {
-            $empfaenger = $anzeige->getHinzugefuegtVon() ?? throw new \LogicException('Eine Anzeige aus einer Mail hat einen Empfänger.');
+            $empfaenger = self::empfaenger($anzeige);
             $stelle = $anzeige->getStelle();
             $paare[spl_object_id($empfaenger).':'.spl_object_id($stelle)] = [$empfaenger, $stelle];
         }
 
         return array_values($paare);
+    }
+
+    private static function empfaenger(Anzeige $anzeige): Jobsuchender
+    {
+        return $anzeige->getHinzugefuegtVon() ?? throw new \LogicException('Eine Anzeige aus einer Mail hat einen Empfänger.');
     }
 }

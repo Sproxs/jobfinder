@@ -245,8 +245,11 @@ final class AnzeigenAusMailLaufzeitTest extends KernelTestCase
         }
     }
 
-    /** Für ein ruhendes Konto (hier in der Löschfrist) wird nicht gesichtet; die Anzeige läuft trotzdem ab. */
-    public function testFuerEinRuhendesKontoWirdNichtGesichtet(): void
+    /**
+     * Bei einem ruhenden Konto (hier in der Löschfrist) läuft die Anzeige erst ab, wenn das Konto wieder aktiv ist (vom
+     * PO am 26.12.2026 entschieden, Option A): Der tägliche Lauf lässt sie aus, gesichtet wird nicht.
+     */
+    public function testBeiEinemRuhendenKontoLaeuftDieAnzeigeNichtAb(): void
     {
         $this->mail($this->anna, self::TITEL_OHNE_KEYWORD);
         $stelle = $this->anzeige($this->anna)->getStelle();
@@ -254,12 +257,55 @@ final class AnzeigenAusMailLaufzeitTest extends KernelTestCase
         $this->em()->flush();
 
         self::mockTime('2026-12-02 08:00:00');
-        self::assertSame(1, $this->pruefen());
+        self::assertSame(0, $this->pruefen());
 
-        self::assertFalse($this->anzeige($this->anna)->istAktiv());
+        self::assertTrue($this->anzeige($this->anna)->istAktiv());
         $sichtung = $this->sichtung($this->anna, $stelle);
         self::assertTrue($sichtung->istTreffer());
         self::assertEquals(new \DateTimeImmutable(self::ERSTE_MAIL), $sichtung->getGesichtetAm());
+    }
+
+    /**
+     * Wird das ruhende Konto wieder aktiv, läuft die Anzeige im nächsten täglichen Lauf ab, und die Stelle wird normal
+     * neu gesichtet: Der Treffer, der nur durch die Keyword-Ausnahme bestand, fällt weg (PO 25.12. und 26.12.2026).
+     */
+    public function testNachDemWiederaktivierenLaeuftDieAnzeigeImNaechstenLaufAb(): void
+    {
+        $this->mail($this->anna, self::TITEL_OHNE_KEYWORD);
+        $stelle = $this->anzeige($this->anna)->getStelle();
+        $this->frisch($this->anna)->loeschungBeantragen(new \DateTimeImmutable('2026-11-30 08:00:00'));
+        $this->em()->flush();
+        self::mockTime('2026-12-02 08:00:00');
+        self::assertSame(0, $this->pruefen());
+
+        $this->frisch($this->anna)->loeschungAbbrechen();
+        $this->em()->flush();
+        self::mockTime('2026-12-03 08:00:00');
+        self::assertSame(1, $this->pruefen());
+
+        $anzeige = $this->anzeige($this->anna);
+        self::assertEquals(new \DateTimeImmutable('2026-12-03 08:00:00'), $anzeige->getVerschwundenSeit());
+        $sichtung = $this->sichtung($this->anna, $stelle);
+        self::assertFalse($sichtung->istTreffer());
+        self::assertEquals(new \DateTimeImmutable('2026-12-03 08:00:00'), $sichtung->getGesichtetAm());
+    }
+
+    /** Ruht nur Annas Konto, läuft die Anzeige eines anderen Empfängers zur selben Stelle trotzdem ab. */
+    public function testDasRuhenEinesKontosHaeltDieAnzeigenAndererNichtAuf(): void
+    {
+        $ben = $this->jobsuchendenAnlegen('ben@example.org');
+        $this->wohnortSetzen($ben, 'München', 48.1371, 11.5754);
+        $this->suchprofilDirektAnlegen($ben);
+        $this->mail($this->anna, self::TITEL_OHNE_KEYWORD);
+        $this->mail($ben, self::TITEL_OHNE_KEYWORD);
+        $this->frisch($this->anna)->loeschungBeantragen(new \DateTimeImmutable('2026-11-30 08:00:00'));
+        $this->em()->flush();
+
+        self::mockTime('2026-12-02 08:00:00');
+        self::assertSame(1, $this->pruefen());
+
+        self::assertTrue($this->anzeige($this->anna)->istAktiv());
+        self::assertFalse($this->anzeige($ben)->istAktiv());
     }
 
     /** Eine schon verschwundene Anzeige behält ihren Zeitpunkt, zählt nicht noch einmal und wird nicht erneut gesichtet. */
