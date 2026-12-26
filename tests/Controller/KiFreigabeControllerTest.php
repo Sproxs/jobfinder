@@ -137,10 +137,11 @@ final class KiFreigabeControllerTest extends WebTestCase
         $mail = self::getMailerMessage();
         self::assertInstanceOf(Email::class, $mail);
         self::assertSame('anna@example.org', $mail->getTo()[0]->getAddress());
-        self::assertSame('Jobfinder: KI-Bewertung über den Betreiber beendet', $mail->getSubject());
+        self::assertSame('Jobfinder: KI über den Betreiber beendet', $mail->getSubject());
         $text = (string) $mail->getTextBody();
-        self::assertStringContainsString('Über den Betreiber werden deine Treffer nicht mehr bewertet', $text, 'Bewertungen über den Betreiber enden');
-        self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key bewertet der Jobfinder weiter', $text, 'eigener Key möglich');
+        self::assertStringContainsString('die KI über das Anthropic-Konto des Betreibers ist für dich beendet', $text);
+        self::assertStringNotContainsString('KI-Bewertung', $text, 'die Mail gilt für jede Funktion (#287)');
+        self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key', $text, 'eigener Key möglich');
         self::assertStringContainsString('/einstellungen#ki-freigabe', $text);
         $crawler = $this->client->followRedirect();
         self::assertSame('aus', self::stand($this->zeile($crawler, 'anna@example.org')));
@@ -630,6 +631,11 @@ final class KiFreigabeControllerTest extends WebTestCase
         self::assertSelectorTextContains('#ki-freigabe-beendet', 'für dich beendet');
         $this->client->request('GET', '/einstellungen');
         self::assertSelectorTextContains('#ki-freigabe #ki-freigabe-beendet', 'für dich beendet');
+        // Der Hinweis gilt für jede Funktion, auch für eine Freigabe nur zum Vorausfüllen (#287)
+        self::assertSelectorTextContains('#ki-freigabe-beendet', 'die KI über sein Anthropic-Konto');
+        self::assertSelectorTextContains('#ki-freigabe-beendet', 'Über den Betreiber läuft keine KI-Funktion mehr');
+        self::assertSelectorTextNotContains('#ki-freigabe-beendet', 'KI-Bewertung');
+        self::assertSelectorTextNotContains('#ki-freigabe-beendet', 'wird nicht mehr bewertet');
 
         $this->client->submit($crawler->selectButton('Hinweis ausblenden')->form());
         self::assertResponseRedirects('/', 303);
@@ -663,13 +669,23 @@ final class KiFreigabeControllerTest extends WebTestCase
     {
         $this->client->loginUser($this->anna);
 
-        $this->client->request('GET', '/einstellungen');
-        self::assertSelectorTextContains('#ki-freigabe #ki-freigabe-anfrage .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic: dein Lebenslauf, deine Prioritäten und die Stelle');
-        self::assertSelectorExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
-
-        $this->client->request('GET', '/');
-        self::assertSelectorTextContains('#ki-freigabe-anfrage .datenweitergabe', 'über das Anthropic-Konto des Betreibers an Anthropic');
-        self::assertSelectorExists('#ki-freigabe-anfrage button:contains("KI-Freigabe anfragen")');
+        // Der Hinweis nennt alle Funktionen mit Bezeichnung und Daten, nicht nur die erste (#287)
+        $erwartet = [
+            'bewerten' => ['Bewerten:', 'über das Anthropic-Konto des Betreibers an Anthropic: dein Lebenslauf, deine Prioritäten und die Stelle'],
+            'vorausfuellen' => ['Vorausfüllen:', 'über das Anthropic-Konto des Betreibers an Anthropic: nur der Text der Anzeige oder der abgerufenen Seite'],
+        ];
+        foreach (['/einstellungen' => '#ki-freigabe #ki-freigabe-anfrage', '/' => '#ki-freigabe-anfrage'] as $seite => $anfrage) {
+            $crawler = $this->client->request('GET', $seite);
+            $punkte = $crawler->filter($anfrage.' .ki-funktionen-anfrage li');
+            self::assertSame(array_keys($erwartet), $punkte->each(static fn (Crawler $li): string => (string) $li->attr('data-funktion')), $seite);
+            foreach ($punkte as $i => $li) {
+                $funktion = array_keys($erwartet)[$i];
+                [$bezeichnung, $daten] = $erwartet[$funktion];
+                self::assertStringStartsWith($bezeichnung, trim((string) $li->textContent), $seite.': '.$funktion);
+                self::assertStringContainsString($daten, preg_replace('/\s+/', ' ', (string) $li->textContent) ?? '', $seite.': '.$funktion);
+            }
+            self::assertSelectorExists($anfrage.' button:contains("KI-Freigabe anfragen")');
+        }
     }
 
     public function testMitGueltigemEigenemKeyOderMitFreigabeGibtEsDenKnopfNicht(): void

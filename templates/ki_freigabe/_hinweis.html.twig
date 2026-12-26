@@ -53,8 +53,8 @@
 {% if beendet %}
     <div class="karte hinweis warnung ki-freigabe-beendet" id="ki-freigabe-beendet">
         <p>
-            Der Betreiber hat die KI-Bewertung über sein Anthropic-Konto am {{ beendet.beendetAm|date('d.m.Y') }} für dich beendet.
-            Über den Betreiber wird nicht mehr bewertet; vorhandene Bewertungen bleiben. Mit einem eigenen API-Key in den <a href="{{ path('einstellungen') }}#api-key">Einstellungen</a> bewertet der Jobfinder weiter.
+            Der Betreiber hat die KI über sein Anthropic-Konto am {{ beendet.beendetAm|date('d.m.Y') }} für dich beendet.
+            Über den Betreiber läuft keine KI-Funktion mehr; vorhandene Bewertungen bleiben. Mit einem eigenen API-Key in den <a href="{{ path('einstellungen') }}#api-key">Einstellungen</a> nutzt du die KI weiter.
         </p>
         <form method="post" action="{{ path('ki_freigabe_hinweis_ausblenden') }}">
             <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-hinweis-ausblenden') }}">

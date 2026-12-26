@@ -14,7 +14,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * Mails zur KI-Freigabe (ADR 0008): erteilt (mit den erteilten Funktionen und ihren Daten, #287, und dem Link zur
- * Zustimmung in den Einstellungen, nach einer Anfrage ohne Zustimmungsschritt) und beendet. Sie enthalten kein Token und keinen Key und gehen deshalb wie gewohnt über den
+ * Zustimmung in den Einstellungen, nach einer Anfrage ohne Zustimmungsschritt) und beendet (allgemein für alle Funktionen,
+ * weil die ganze Freigabe endet, #287). Sie enthalten kein Token und keinen Key und gehen deshalb wie gewohnt über den
  * Mailer und den Worker.
  *
  * Der Link beginnt mit `DEFAULT_URI`, nicht mit dem Host der Anfrage (wie bei den übrigen Mails).
@@ -59,7 +60,7 @@ final readonly class KiFreigabeMail
             (new TemplatedEmail())
                 ->from(Address::create($this->absender))
                 ->to($jobsuchender->getEmail())
-                ->subject('Jobfinder: KI-Bewertung über den Betreiber beendet')
+                ->subject('Jobfinder: KI über den Betreiber beendet')
                 ->textTemplate('emails/ki_freigabe_beendet.txt.twig')
                 ->context([
                     'link' => $this->link(),

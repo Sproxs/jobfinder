@@ -115,10 +115,32 @@ final class KiFreigabenTest extends KernelTestCase
         self::assertInstanceOf(Email::class, $mails[1]);
         self::assertStringContainsString('beendet', (string) $mails[1]->getSubject());
         $text = (string) $mails[1]->getTextBody();
-        self::assertStringContainsString('die KI-Bewertung über das Anthropic-Konto des Betreibers ist für dich beendet', $text);
-        self::assertStringContainsString('Über den Betreiber werden deine Treffer nicht mehr bewertet', $text, 'Bewertungen über den Betreiber enden');
-        self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key bewertet der Jobfinder weiter', $text, 'eigener Key möglich');
+        self::assertSame('Jobfinder: KI über den Betreiber beendet', $mails[1]->getSubject());
+        self::assertStringContainsString('die KI über das Anthropic-Konto des Betreibers ist für dich beendet', $text);
+        self::assertStringContainsString('Über den Betreiber läuft keine KI-Funktion mehr', $text, 'alle Funktionen über den Betreiber enden');
+        self::assertStringContainsString('vorhandene Bewertungen bleiben', $text);
+        self::assertStringContainsString('Mit einem eigenen Anthropic-API-Key nutzt du die KI weiter', $text, 'eigener Key möglich');
         self::assertStringContainsString('/einstellungen#ki-freigabe', $text);
+    }
+
+    public function testEndetEineFreigabeNurFuerVorausfuellenSprichtDieMailNichtVomBewerten(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Vorausfuellen], 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender, [KiFunktion::Vorausfuellen]);
+
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [], 50);
+
+        self::assertSame(KiFreigabeSchaltung::AUSGESCHALTET, $schaltung->art);
+        $mails = self::getMailerMessages();
+        self::assertCount(2, $mails);
+        self::assertInstanceOf(Email::class, $mails[1]);
+        $betreff = (string) $mails[1]->getSubject();
+        $text = (string) $mails[1]->getTextBody();
+        foreach (['KI-Bewertung', 'Treffer nicht mehr bewertet', 'bewertet der Jobfinder weiter'] as $falsch) {
+            self::assertStringNotContainsString($falsch, $betreff, $falsch);
+            self::assertStringNotContainsString($falsch, $text, $falsch);
+        }
+        self::assertStringContainsString('die KI über das Anthropic-Konto des Betreibers ist für dich beendet', $text);
     }
 
     public function testOhneEingerichtetenMailversandWirdTrotzdemGeschaltetAberKeineMailVerschickt(): void
