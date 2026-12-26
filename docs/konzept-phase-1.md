@@ -760,7 +760,11 @@ KiFreigabe       (id, jobsuchender_id (eindeutig), admin_id, tageslimit, tagesli
                                               -- erteilt_am: Freigabe (neu) erteilt;
                                               -- zugestimmt_am: aus der Zeit vor #287, folgt jetzt
                                               -- bewerten_zugestimmt_am, nur für die Version davor
-                                              -- (Konzept § 4.10), wird später entfernt;
+                                              -- (Konzept § 4.10), wird später entfernt; legt die
+                                              -- Version davor die Zeile an oder erteilt sie neu (eine
+                                              -- Funktion ist vor erteilt_am erteilt oder zugestimmt_am
+                                              -- ist leer, bewerten_zugestimmt_am nicht), gelten
+                                              -- erteilt_am und zugestimmt_am für beide Funktionen;
                                               -- tageslimit_jobsuchender: kleinerer Wert des Jobsuchenden;
                                               -- beendet_am: vom Admin ausgeschaltet oder mit seiner
                                               -- endgültigen Löschung beendet (admin_id dann null), die

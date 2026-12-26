@@ -179,6 +179,40 @@ final class KiFreigabeTest extends TestCase
         self::assertTrue($freigabe->istZugestimmtFuer(KiFunktion::Bewerten));
     }
 
+    public function testErteiltDieVersionDavorNachEinemRollbackNeuGeltenDieAltenSpaltenJeFunktionNicht(): void
+    {
+        $freigabe = self::freigabe(50, [KiFunktion::Bewerten]);
+        $freigabe->zustimmen([KiFunktion::Bewerten], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        // Wie die Version vor #287: beenden() setzt nur „beendet am“, neuErteilen() setzt „erteilt am“ neu, „beendet
+        // am“ und „zugestimmt am“ auf null; die Spalten je Funktion kennt sie nicht (Konzept § 4.10)
+        (new \ReflectionProperty(KiFreigabe::class, 'erteiltAm'))->setValue($freigabe, new \DateTimeImmutable('2026-12-12 09:00:00'));
+        (new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->setValue($freigabe, null);
+
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], $freigabe->funktionen(), 'die Version davor gibt alles frei');
+        self::assertSame([], $freigabe->zugestimmteFunktionen(), 'die alte Zustimmung zum Bewerten gilt nicht');
+        self::assertSame('2026-12-12 09:00', $freigabe->erteiltAmFuer(KiFunktion::Bewerten)?->format('Y-m-d H:i'));
+
+        // Stimmt der Jobsuchende in der Version davor zu, gilt das für beide Funktionen
+        (new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->setValue($freigabe, new \DateTimeImmutable('2026-12-12 10:00:00'));
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], $freigabe->zugestimmteFunktionen());
+        self::assertSame('2026-12-12 10:00', $freigabe->zugestimmtAmFuer(KiFunktion::Vorausfuellen)?->format('Y-m-d H:i'));
+
+        // Die erste Änderung in der neuen Version schreibt diesen Stand in die Spalten je Funktion
+        $freigabe->funktionEntfernen(KiFunktion::Vorausfuellen);
+        self::assertSame([KiFunktion::Bewerten], $freigabe->zugestimmteFunktionen());
+        self::assertSame('2026-12-12 10:00', $freigabe->zugestimmtAmFuer(KiFunktion::Bewerten)?->format('Y-m-d H:i'));
+    }
+
+    public function testIstZugestimmtAmLeerObwohlBewertenZugestimmtIstGiltKeineZustimmung(): void
+    {
+        $freigabe = self::freigabe(50);
+        $freigabe->zustimmen(KiFunktion::cases(), new \DateTimeImmutable('2026-12-10 10:00:00'));
+        // Nur die Version davor setzt „zugestimmt am“ unabhängig von der Zustimmung zum Bewerten auf null
+        (new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->setValue($freigabe, null);
+
+        self::assertSame([], $freigabe->zugestimmteFunktionen());
+    }
+
     public function testDieSpalteZugestimmtAmDerVersionDavorFolgtDerZustimmungZumBewerten(): void
     {
         $zugestimmtAm = new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm');

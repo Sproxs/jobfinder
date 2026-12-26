@@ -6,6 +6,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
@@ -253,6 +254,35 @@ final class StelleHinzufuegenControllerTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Backend-Entwickler');
         self::assertStringNotContainsString('Bewertung läuft', $crawler->filter('.hinweis.erfolg')->text());
         self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testIstVorausfuellenInDerKiFreigabeNichtFreigegebenLaesstSichDasFormularVonHandAusfuellen(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', istAdmin: true);
+        $this->apiKeyHinterlegen($admin);
+        $this->kiFreigabeAnlegen($anna, $admin, funktionen: [KiFunktion::Bewerten]);
+
+        $crawler = $this->client->request('GET', '/stelle-hinzufuegen');
+        self::assertNotNull($crawler->filter('form.vorausfuellen button')->attr('disabled'));
+        self::assertStringContainsString('Vorausfüllen ist in deiner KI-Freigabe nicht freigegeben', $crawler->filter('#vorausfuellen-aus')->text());
+        self::assertNull($crawler->filter('#angaben form button[type="submit"]')->attr('disabled'), 'das Formular lässt sich absenden');
+
+        $this->client->submit($crawler->filter('#angaben form')->form([
+            'stelle_hinzufuegen[firma]' => 'Beispiel AG',
+            'stelle_hinzufuegen[titel]' => 'Backend-Entwickler',
+            'stelle_hinzufuegen[orte]' => 'München',
+            'stelle_hinzufuegen[beschreibung]' => 'Von Hand abgetippt.',
+        ]));
+
+        $stelle = $this->einzigeStelle()->fuer($anna);
+        self::assertSame('Beispiel AG', $stelle->getFirma());
+        self::assertSame('Backend-Entwickler', $stelle->getTitel());
+        self::assertSame('Von Hand abgetippt.', $stelle->getBeschreibung());
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('h1', 'Backend-Entwickler');
+        self::assertStringContainsString('Bewertung läuft', $crawler->filter('.hinweis.erfolg')->text(), 'Bewerten ist freigegeben');
+        self::assertSame([], array_filter($this->anbieter->anfragen, static fn ($anfrage): bool => LlmZweck::Vorausfuellen === $anfrage->zweck), 'kein Call zum Vorausfüllen');
     }
 
     public function testFirmaUndTitelSindPflicht(): void

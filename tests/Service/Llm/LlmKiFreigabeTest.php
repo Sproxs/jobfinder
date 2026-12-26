@@ -446,10 +446,16 @@ final class LlmKiFreigabeTest extends KernelTestCase
         self::assertNull($llm->zustand($this->neu($this->jobsuchender), KiFunktion::Bewerten)->bewertungAus());
     }
 
-    public function testRuhtDieFreigabeRuhtSieFuerAlleFunktionenZugleich(): void
+    #[DataProvider('adminKeysOhneGueltigkeit')]
+    public function testRuhtDieFreigabeRuhtSieFuerAlleFunktionenZugleich(string $fall): void
     {
         $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
-        $this->apiKeyAlsUngueltigMarkieren($this->admin, new \DateTimeImmutable('2026-12-09 10:00:00'));
+        match ($fall) {
+            'ohne' => $this->apiKeyEntfernen($this->admin),
+            'ungueltig' => $this->apiKeyAlsUngueltigMarkieren($this->admin, new \DateTimeImmutable('2026-12-09 10:00:00')),
+            'nicht_entschluesselbar' => $this->apiKeyNichtEntschluesselbar($this->admin),
+            default => $this->loeschfristBeginnen($this->admin),
+        };
         $llm = $this->llm();
 
         foreach (KiFunktion::cases() as $funktion) {

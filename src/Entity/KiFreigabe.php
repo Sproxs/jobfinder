@@ -18,7 +18,8 @@ use Doctrine\ORM\Mapping as ORM;
  * beendete Freigabe hat immer mindestens eine Funktion: Fällt die letzte weg, endet die Freigabe. Die Spalte
  * `zugestimmt_am` stammt aus der Version vor #287 und folgt der Zustimmung zum Bewerten, damit diese Version während
  * des Deployments und nach einem Rollback weiter richtig bewertet (Konzept § 4.10); eine Zeile, die sie anlegt (ohne
- * Spalten je Funktion), gilt für Bewerten und Vorausfüllen mit „erteilt am“ und „zugestimmt am“ der Freigabe.
+ * Spalten je Funktion) oder neu erteilt (dann stehen dort noch alte Werte), gilt für Bewerten und Vorausfüllen mit
+ * „erteilt am“ und „zugestimmt am“ der Freigabe (istZeileDerVersionDavor()).
  *
  * Je Jobsuchendem gibt es höchstens eine Zeile. Schaltet der Admin die Freigabe aus (oder wird er endgültig gelöscht),
  * bleibt sie mit „beendet am“ stehen, damit der Jobsuchende den Hinweis darauf in der App sieht, bis er ihn ausblendet;
@@ -358,19 +359,38 @@ class KiFreigabe
     }
 
     /**
-     * Ob die Zeile von der Version vor #287 stammt: nicht beendet, aber ohne Spalten je Funktion.
+     * Ob die Version vor #287 die Zeile zuletzt erteilt hat (Konzept § 4.10); dann gelten die Spalten je Funktion nicht,
+     * sondern „erteilt am“ und „zugestimmt am“ der Freigabe für beide Funktionen. Das ist so, wenn sie nicht beendet ist
+     * und
+     * - keine Spalten je Funktion hat (von der Version davor angelegt),
+     * - eine Funktion vor der Freigabe erteilt ist: Die neue Version erteilt Funktionen nie vor der Freigabe, die
+     *   Version davor erteilt eine Freigabe nach einem Rollback aber neu, ohne die alten Spalten je Funktion zu leeren,
+     * - oder „zugestimmt am“ leer ist, obwohl Bewerten zugestimmt ist: Die neue Version hält beide gleich.
      */
-    private function istZeileOhneFunktionen(): bool
+    private function istZeileDerVersionDavor(): bool
     {
-        return !$this->istBeendet() && null === $this->bewertenErteiltAm && null === $this->vorausfuellenErteiltAm;
+        if ($this->istBeendet()) {
+            return false;
+        }
+        if (null === $this->bewertenErteiltAm && null === $this->vorausfuellenErteiltAm) {
+            return true;
+        }
+        foreach ([$this->bewertenErteiltAm, $this->vorausfuellenErteiltAm] as $funktionErteiltAm) {
+            if (null !== $funktionErteiltAm && $funktionErteiltAm < $this->erteiltAm) {
+                return true;
+            }
+        }
+
+        return null === $this->zugestimmtAm && null !== $this->bewertenZugestimmtAm;
     }
 
     /**
-     * Schreibt den Stand einer Zeile der Version vor #287 in die Spalten je Funktion, bevor sie sich ändert.
+     * Schreibt den Stand einer Zeile der Version vor #287 in die Spalten je Funktion, bevor sie sich ändert; alte Werte
+     * darin fallen so weg.
      */
     private function spaltenUebernehmen(): void
     {
-        if ($this->istZeileOhneFunktionen()) {
+        if ($this->istZeileDerVersionDavor()) {
             foreach (KiFunktion::cases() as $funktion) {
                 $this->spaltenSetzen($funktion, $this->erteiltAm, $this->zugestimmtAm);
             }
@@ -382,7 +402,7 @@ class KiFreigabe
      */
     private function spalten(KiFunktion $funktion): array
     {
-        if ($this->istZeileOhneFunktionen()) {
+        if ($this->istZeileDerVersionDavor()) {
             return [$this->erteiltAm, $this->zugestimmtAm];
         }
 

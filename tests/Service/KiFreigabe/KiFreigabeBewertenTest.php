@@ -275,6 +275,43 @@ final class KiFreigabeBewertenTest extends KernelTestCase
     }
 
     /**
+     * Rollback (Konzept § 4.10): Die Version vor #287 beendet die Freigabe und erteilt sie neu, ohne die Spalten je
+     * Funktion zu kennen; dort stehen noch die alten Zustimmungen. Nach dem erneuten Deployment gelten sie nicht: Erst
+     * die Zustimmung zur neuen Freigabe (in der Version davor für beide Funktionen) macht sie wirksam.
+     */
+    public function testNachEinemRollbackGeltenAlteZustimmungenNichtFuerEineNeuErteilteFreigabe(): void
+    {
+        $verbindung = $this->em()->getConnection();
+        $anna = ['jobsuchender_id' => $this->anna->getId()];
+        // Wie die Version davor: beenden() setzt nur „beendet am“, neuErteilen() „erteilt am“ neu und „zugestimmt am“ auf null
+        $verbindung->update('ki_freigabe', ['beendet_am' => '2026-12-06 09:00:00'], $anna);
+        $verbindung->update('ki_freigabe', ['erteilt_am' => '2026-12-07 09:00:00', 'zugestimmt_am' => null, 'beendet_am' => null], $anna);
+        $this->em()->clear();
+        $treffer = $this->trefferAnlegen('Nach der neuen Freigabe', '2026-12-08 10:00:00');
+
+        self::getContainer()->get(TrefferBewertenMessageHandler::class)(new TrefferBewerten((int) $treffer->getId()));
+        $this->nachholen();
+        self::assertSame([], $this->anbieter->anfragen, 'ohne Zustimmung zur neuen Freigabe kein Call über den Admin');
+        self::assertNull(self::getContainer()->get(SichtungRepository::class)->naechsterTrefferZumNachholen(Kalendertag::beginn(new \DateTimeImmutable()), 300), 'die Datenbankabfrage beim Nachholen');
+        $llm = self::getContainer()->get(Llm::class);
+        foreach (KiFunktion::cases() as $funktion) {
+            self::assertFalse($llm->zustand($this->neu($this->anna), $funktion)->istBereit(), $funktion->value);
+        }
+
+        // Stimmt Anna in der Version davor zu, gilt die neue Freigabe für beide Funktionen ab da
+        $verbindung->update('ki_freigabe', ['zugestimmt_am' => '2026-12-09 09:00:00'], $anna);
+        $this->em()->clear();
+        $danach = $this->trefferAnlegen('Nach der neuen Zustimmung', '2026-12-09 10:00:00');
+
+        $this->nachholen();
+
+        self::assertSame([$danach->getId()], $this->bewertete());
+        foreach (KiFunktion::cases() as $funktion) {
+            self::assertTrue($llm->zustand($this->neu($this->anna), $funktion)->istBereit(), $funktion->value);
+        }
+    }
+
+    /**
      * Setzt die Funktionen der Freigabe wie der Admin; dazugekommene stimmt der Jobsuchende zu $zustimmenAm zu.
      *
      * @param list<KiFunktion> $funktionen
