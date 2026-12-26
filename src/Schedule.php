@@ -6,6 +6,7 @@ namespace App;
 
 use App\Entity\QuellenLaufArt;
 use App\Message\AlertPostfachLesen;
+use App\Message\AnzeigenAusMailLaufzeitPruefen;
 use App\Message\ArbeitnowLaufStarten;
 use App\Message\ArbeitnowLaufzeitPruefen;
 use App\Message\BackupErstellen;
@@ -72,6 +73,9 @@ final readonly class Schedule implements ScheduleProviderInterface
 
     /** Die Laufzeit der Arbeitnow-Anzeigen prüft der Scheduler einmal am Tag (Konzept § 4.3, #232) */
     public const string ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL = '1 day';
+
+    /** Die Laufzeit der Anzeigen aus Mails prüft der Scheduler einmal am Tag (Konzept § 4.3 „Laufzeit“, #254) */
+    public const string ANZEIGEN_AUS_MAIL_LAUFZEIT_PRUEFEN_INTERVALL = '1 day';
 
     /** Orte ohne Koordinaten holt der Scheduler einmal am Tag nach (Konzept § 3, § 4.5, #245) */
     public const string ORTE_NACHHOLEN_INTERVALL = '1 day';
@@ -144,6 +148,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             ))
             ->add(RecurringMessage::every(self::ALERT_POSTFACH_INTERVALL, new RedispatchMessage(new AlertPostfachLesen(), self::WORKER)))
             ->add(RecurringMessage::every(self::ARBEITNOW_LAUFZEIT_PRUEFEN_INTERVALL, new RedispatchMessage(new ArbeitnowLaufzeitPruefen(), self::WORKER)))
+            ->add(RecurringMessage::every(self::ANZEIGEN_AUS_MAIL_LAUFZEIT_PRUEFEN_INTERVALL, new RedispatchMessage(new AnzeigenAusMailLaufzeitPruefen(), self::WORKER)))
             ->add(RecurringMessage::every(self::ORTE_NACHHOLEN_INTERVALL, new RedispatchMessage(new OrteNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
