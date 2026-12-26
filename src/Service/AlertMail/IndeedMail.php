@@ -24,8 +24,9 @@ namespace App\Service\AlertMail;
  *   Zählt nur per `https` auf `indeed.com` oder eine Subdomain davon, ohne Benutzer und Port; eine Stelle mit einem
  *   anderen Link wird verworfen (Annahme wie bei StepStone, #252; ob sie stattdessen ohne Link übernommen wird,
  *   entscheidet noch der PO, Konzept § 8). Der Server ruft keinen Link ab.
- * - **Kennung:** wie bei StepStone ein Hash aus Firma, Titel und Ort (AngabenAusMail::kennung()); dieselbe Stelle
- *   zweimal in einer Mail zählt einmal, der erste Link zählt.
+ * - **Kennung:** wie bei StepStone ein Hash aus Firma, Titel und Ort, der Ort aber bereinigt
+ *   (AngabenAusMail::kennungMitBereinigtemOrt()); dieselbe Stelle zweimal in einer Mail zählt einmal, der erste Link
+ *   zählt.
  * - **Ort:** genau einer je Stelle; einer über MAX_ORT_ZEICHEN (passt nicht in `StellenOrt.label`) verwirft die Stelle.
  *
  * Absätze ohne diesen Aufbau (Suchlinks, „Alle Jobs ansehen“, „Profil bearbeiten“ mit dem Namen des Empfängers,
@@ -157,7 +158,7 @@ final class IndeedMail
             return null;
         }
 
-        return new AngabenAusMail($titel, $firma, $ort, null, AngabenAusMail::kennung($firma, $titel, $ort), [$ort], $ausschnitt, $gehalt, $link);
+        return new AngabenAusMail($titel, $firma, $ort, null, AngabenAusMail::kennungMitBereinigtemOrt($firma, $titel, $ort), [$ort], $ausschnitt, $gehalt, $link);
     }
 
     /**
