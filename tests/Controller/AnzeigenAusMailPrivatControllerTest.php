@@ -39,6 +39,7 @@ final class AnzeigenAusMailPrivatControllerTest extends WebTestCase
 
     private const string BA_URL = 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1000000001-S';
     private const string LINKEDIN_URL = 'https://www.linkedin.com/jobs/view/4000000001/';
+    private const string STEPSTONE_URL = 'https://click.stepstone.de/f/a/anonym-001~~/AAAmIhA~/anonym~~';
 
     private KernelBrowser $client;
     private Jobsuchender $anna;
@@ -106,6 +107,59 @@ final class AnzeigenAusMailPrivatControllerTest extends WebTestCase
         self::assertStringNotContainsString('LinkedIn', $seite);
         self::assertStringNotContainsString(self::LINKEDIN_URL, $seite);
         self::assertStringNotContainsString('München', $crawler->filter('.detail-orte')->text());
+    }
+
+    /**
+     * StepStone (#252): Der Originallink steht nur verschlüsselt in der Datenbank; der Empfänger sieht ihn
+     * entschlüsselt mit der Quelle „StepStone“, dazu den Ausschnitt aus der Mail, solange keine andere Quelle eine
+     * Beschreibung hat. Andere sehen weder die Anzeige noch den Link.
+     */
+    public function testDerEmpfaengerSiehtDenOriginallinkVonStepstoneAndereNicht(): void
+    {
+        $this->stepstoneUebernehmen();
+        $roh = (string) json_encode(self::getContainer()->get(\Doctrine\DBAL\Connection::class)->fetchAllAssociative('SELECT * FROM anzeige'));
+        self::assertStringNotContainsString('click.stepstone.de', $roh);
+
+        $this->client->loginUser($this->jobsuchender($this->anna));
+        $sichtung = $this->sichtungVon($this->anna);
+        $treffer = $this->client->request('GET', '/')->filter('#treffer-'.$sichtung->getId());
+        self::assertSame([['BA', self::BA_URL], ['LinkedIn', self::LINKEDIN_URL], ['StepStone', self::STEPSTONE_URL]], self::links($treffer->filter('.treffer-quellen a')));
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertSame([['BA', self::BA_URL], ['LinkedIn', self::LINKEDIN_URL], ['StepStone', self::STEPSTONE_URL]], self::links($crawler->filter('.detail-anzeigen a')));
+        self::assertSame(['Feste Anstellung', '50.000 - 60.000 €/Jahr (geschätzt für Vollzeit)'], $crawler->filter('.detail-beschreibung li')->each(static fn (Crawler $li): string => $li->text()));
+
+        $this->client->loginUser($this->jobsuchender($this->ben));
+        $crawler = $this->client->request('GET', '/treffer/'.$this->sichtungVon($this->ben)->getId());
+        self::assertSame([['BA', self::BA_URL]], self::links($crawler->filter('.detail-anzeigen a')));
+        $seite = (string) $this->client->getResponse()->getContent();
+        self::assertStringNotContainsString('StepStone', $seite);
+        self::assertStringNotContainsString('click.stepstone.de', $seite);
+        self::assertStringNotContainsString('Feste Anstellung', $seite);
+    }
+
+    /**
+     * Lässt sich der Originallink nicht entschlüsseln (etwa nach einem neuen LLM_KEY_SCHLUESSEL), steht die Quelle ohne
+     * Link da, statt die Seite scheitern zu lassen.
+     */
+    public function testEinNichtEntschluesselbarerOriginallinkErscheintOhneLink(): void
+    {
+        $this->stepstoneUebernehmen();
+        $this->em()->getConnection()->executeStatement("UPDATE anzeige SET original_link = 'kaputt' WHERE quelle = 'stepstone'");
+
+        $this->client->loginUser($this->jobsuchender($this->anna));
+        $crawler = $this->client->request('GET', '/treffer/'.$this->sichtungVon($this->anna)->getId());
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([['BA', self::BA_URL], ['LinkedIn', self::LINKEDIN_URL]], self::links($crawler->filter('.detail-anzeigen a')));
+        self::assertStringContainsString('StepStone', $crawler->filter('.detail-anzeigen')->text());
+    }
+
+    private function stepstoneUebernehmen(): void
+    {
+        self::getContainer()->get(AnzeigenAusMail::class)->uebernehmen($this->jobsuchender($this->anna), Anzeige::QUELLE_STEPSTONE, [
+            new AngabenAusMail('PHP-Entwickler (m/w/d)', 'Muster GmbH', 'München', null, str_repeat('a', 64), ['München'], ['Feste Anstellung'], '50.000 - 60.000 €/Jahr (geschätzt für Vollzeit)', self::STEPSTONE_URL),
+        ]);
+        $this->em()->clear();
     }
 
     /**

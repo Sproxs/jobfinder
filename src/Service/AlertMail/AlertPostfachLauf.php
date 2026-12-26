@@ -20,10 +20,10 @@ use Psr\Log\LoggerInterface;
  * vollständig). Jede Mail wird über `X-Original-To` ihrem Jobsuchenden zugeordnet (Empfaenger, AlertAdressen):
  * - Mails an unbekannte Adressen und an Konten, die keine Mails bekommen (wartend, in der Löschfrist), werden gelöscht,
  *   ohne etwas zu speichern (Zähler „übersprungen“).
- * - Eine Mail von LinkedIn liest LinkedinMail; jede erkannte Stelle wird eine private Anzeige des Empfängers
- *   (AnzeigenAusMail, #251; Zähler „neu“ und „aktualisiert“ zählen Anzeigen). Erkennt der Parser keine Stelle, wird
- *   sie als nicht erkannte Mail aufgehoben.
- * - Mails anderer Absender werden, solange es für sie keinen Parser gibt (#252, #253), als nicht erkannte Mail
+ * - Eine Mail von LinkedIn liest LinkedinMail (#251), eine von StepStone StepstoneMail (#252); jede erkannte Stelle
+ *   wird eine private Anzeige des Empfängers (AnzeigenAusMail; Zähler „neu“ und „aktualisiert“ zählen Anzeigen).
+ *   Erkennt der Parser keine Stelle, wird sie als nicht erkannte Mail aufgehoben.
+ * - Mails anderer Absender werden, solange es für sie keinen Parser gibt (Indeed: #253), als nicht erkannte Mail
  *   aufgehoben. Eine Mail über 2 MB wird nicht gelesen; aufgehoben werden dann nur Absender und Betreff mit einem
  *   Hinweis.
  *
@@ -189,10 +189,13 @@ final readonly class AlertPostfachLauf
             $hinweis = self::HINWEIS_ZU_GROSS;
         } elseif (null === $inhalt->text) {
             $hinweis = self::HINWEIS_NICHT_LESBAR;
-        } elseif (LinkedinMail::istVon($inhalt->absender)) {
-            $stellen = LinkedinMail::stellen($inhalt->text);
+        } elseif (null !== ($quelle = self::quelle($inhalt->absender))) {
+            $stellen = match ($quelle) {
+                Anzeige::QUELLE_LINKEDIN => LinkedinMail::stellen($inhalt->text),
+                Anzeige::QUELLE_STEPSTONE => StepstoneMail::stellen($inhalt->text),
+            };
             $hinweis = [] === $stellen ? self::HINWEIS_KEINE_STELLE : null;
-            $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, Anzeige::QUELLE_LINKEDIN, $stellen);
+            $zaehler = $this->anzeigenAusMail->uebernehmen($jobsuchender, $quelle, $stellen);
         } else {
             $hinweis = self::HINWEIS_KEIN_PARSER;
         }
@@ -206,5 +209,19 @@ final readonly class AlertPostfachLauf
         $this->postfach->loeschen($eingang->uid);
 
         return $zaehler;
+    }
+
+    /**
+     * Die Quelle des Portals, von dem die Mail kommt, wenn es für dieses einen Parser gibt; sonst null.
+     *
+     * @return Anzeige::QUELLE_LINKEDIN|Anzeige::QUELLE_STEPSTONE|null
+     */
+    private static function quelle(string $absender): ?string
+    {
+        return match (true) {
+            LinkedinMail::istVon($absender) => Anzeige::QUELLE_LINKEDIN,
+            StepstoneMail::istVon($absender) => Anzeige::QUELLE_STEPSTONE,
+            default => null,
+        };
     }
 }

@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * gehören unter „nicht erkannte Mails“. `X-Original-To`, `X-Forwarded-To` und `Delivered-To` sind nach dem Aufbau aus
  * dem Weiterleitungstest in #248 nachgebaut, die übrigen Transportkopfzeilen fehlen (siehe docs/quellen.md). Die
  * Indeed-Mail hat nur einen HTML-Teil. Die Prüfung auf Anonymisierung gilt für alle Mails in diesen Ordnern, auch die
- * mit Stellen (#251).
+ * mit Stellen (#251, #252).
  */
 final class AlertMailFixturesTest extends TestCase
 {
@@ -31,6 +31,7 @@ final class AlertMailFixturesTest extends TestCase
         'anonym@bounce.linkedin.com',
         'indeed-ohne-stelle@example.org',
         'info@email.stepstone.de',
+        'info@jobagent.stepstone.de',
         'jobs-noreply@linkedin.com',
         'empfehlung-eine-firma@example.org',
         'empfehlung-mit-gruppen@example.org',
@@ -39,6 +40,9 @@ final class AlertMailFixturesTest extends TestCase
         'no-reply@indeed.com',
         'ohne-stelle@example.org',
         'sammelpostfach@example.org',
+        'stepstone-alert@example.org',
+        'stepstone-alert-doppelt-1@example.org',
+        'stepstone-alert-doppelt-2@example.org',
         'stepstone-ohne-stelle@example.org',
     ];
 
@@ -131,7 +135,7 @@ final class AlertMailFixturesTest extends TestCase
         }
         preg_match_all('~https://(?:click\.stepstone\.de|engage\.indeed\.com)/[^"\s]*~', $text, $links);
         foreach ($links[0] as $link) {
-            self::assertMatchesRegularExpression('#/(?:f/a|q)/anonym-ohne-stelle-[\w-]+~~/\w+~/anonym(?:~~)?$#', $link);
+            self::assertMatchesRegularExpression('#/(?:f/a|q)/anonym-[\w-]+~~/\w+~/anonym(?:~~)?$#', $link);
         }
         self::assertStringNotContainsStringIgnoringCase('received:', $text, 'Transportkopfzeilen fehlen.');
         self::assertStringNotContainsStringIgnoringCase('dkim-signature', $text);

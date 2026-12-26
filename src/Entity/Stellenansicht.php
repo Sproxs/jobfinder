@@ -24,6 +24,7 @@ final readonly class Stellenansicht
         private array $anzeigen,
         private ?\DateTimeImmutable $nichtMehrAusgeschriebenSeit,
         private bool $keywordAusnahme = false,
+        private bool $beschreibungAusMail = false,
     ) {
     }
 
@@ -116,7 +117,7 @@ final readonly class Stellenansicht
     {
         $proQuelle = [];
         foreach ($this->anzeigen as $anzeige) {
-            if (!$anzeige->istAktiv() || null === $anzeige->getUrl()) {
+            if (!$anzeige->istAktiv() || !$anzeige->hatLink()) {
                 continue;
             }
 
@@ -153,12 +154,21 @@ final readonly class Stellenansicht
     }
 
     /**
-     * Ob über die Stelle nur bekannt ist, was Mails nennen (Titel, Firma, Ort): keine Beschreibung und mindestens
-     * eine Anzeige aus einer Mail. Die Bewertung hat dann die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6).
+     * Ob die Beschreibung nur der Ausschnitt aus einer Mail ist (StepStone, #252).
+     */
+    public function istBeschreibungAusMail(): bool
+    {
+        return $this->beschreibungAusMail;
+    }
+
+    /**
+     * Ob über die Stelle nur bekannt ist, was Mails nennen (Titel, Firma, Ort, bei StepStone ein Ausschnitt): keine
+     * Beschreibung außer einem Ausschnitt aus einer Mail und mindestens eine Anzeige aus einer Mail. Die Bewertung hat
+     * dann die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6).
      */
     public function hatNurAngabenAusMails(): bool
     {
-        if (null !== $this->beschreibung && '' !== trim($this->beschreibung)) {
+        if (!$this->beschreibungAusMail && null !== $this->beschreibung && '' !== trim($this->beschreibung)) {
             return false;
         }
         foreach ($this->anzeigen as $anzeige) {

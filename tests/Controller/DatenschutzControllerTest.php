@@ -671,6 +671,20 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Stellen aus weitergeleiteten Mails (#252): was je Stelle gespeichert wird und die Ausnahme für die Links von
+     * StepStone, die sich nicht kürzen lassen und deshalb nur verschlüsselt gespeichert werden.
+     */
+    public function testNenntDieStellenAusMailsUndDieVerschluesseltenLinks(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $stellen = $this->client->getCrawler()->filter('#stellen-aus-mails')->text();
+        foreach (['Titel, Firma, Ort', 'nur du siehst', 'LinkedIn', 'gekürzt', 'StepStone', 'samt der persönlichen Kennungen', 'nur verschlüsselt', 'nicht im Protokoll', 'nicht an Anthropic', 'Gehalt', 'mit deinem Konto'] as $angabe) {
+            self::assertStringContainsString($angabe, $stellen);
+        }
+    }
+
+    /**
      * Vorschläge zum Trennen (#234, Entscheidung 11 des PO vom 19.12.2026, Option A): welche Anzeige ein Jobsuchender
      * wann vorgeschlagen hat, wer sie sieht, wie lange sie gespeichert bleiben und was nach der Kontolöschung bleibt.
      */

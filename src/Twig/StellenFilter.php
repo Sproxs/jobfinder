@@ -20,6 +20,7 @@ final class StellenFilter
         'arbeitnow' => 'Arbeitnow',
         'manuell' => 'manuell',
         'linkedin' => 'LinkedIn',
+        'stepstone' => 'StepStone',
     ];
 
     /**

@@ -100,7 +100,7 @@ final class LinkedinMailTest extends TestCase
     public function testLinksOhnePersoenlicheKennungen(string $name): void
     {
         foreach (self::stellen($name) as $stelle) {
-            self::assertMatchesRegularExpression('#^https://www\.linkedin\.com/jobs/view/\d+/$#', $stelle->link);
+            self::assertMatchesRegularExpression('#^https://www\.linkedin\.com/jobs/view/\d+/$#', (string) $stelle->link);
         }
     }
 

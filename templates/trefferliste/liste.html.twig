@@ -171,7 +171,8 @@
                     <dt>Quellen</dt>
                     <dd class="treffer-quellen">
                         {%- for anzeige in zeile.anzeigen -%}
-                            <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{{ not loop.last ? ' · ' }}
+                            {%- set link = anzeige_link(anzeige) -%}
+                            {%- if link %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{% else %}{{ anzeige.quelle|quelle }}{% endif %}{{ not loop.last ? ' · ' }}
                         {%- else -%}
                             –
                         {%- endfor -%}

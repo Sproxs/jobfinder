@@ -21,6 +21,7 @@ use App\Service\Bewertung\Bewerten;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Bewertung\Bewertungsausgang;
 use App\Service\Bewertung\Bewertungseingabe;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\LlmFehler;
 use App\Service\Llm\LlmFehlergrund;
 use App\Service\Llm\Prompts;
@@ -100,6 +101,33 @@ final class BewertenTest extends KernelTestCase
         self::assertSame(Datengrundlage::Duenn, $bewertungen[0]->getDatengrundlage());
         self::assertSame(Datengrundlage::Gut, $bewertungen[1]->getDatengrundlage());
         self::assertStringContainsString('<quellen>LinkedIn', $this->anbieter->anfragen[0]->eingabe);
+    }
+
+    /**
+     * Eine Stelle aus einer StepStone-Mail trägt einen Ausschnitt samt Gehalt (#252): Er geht als Beschreibung an das
+     * LLM, die Datengrundlage bleibt „dünn“. Der Originallink geht nicht an das LLM. Gibt es eine Beschreibung aus
+     * einer anderen Quelle, zählt sie statt des Ausschnitts.
+     */
+    public function testStelleAusEinerStepstoneMailSchicktDenAusschnittAberNichtDenLink(): void
+    {
+        $jobsuchender = $this->mitKey('a@example.org');
+        $this->profilAnlegen($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid');
+        $ausMail = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler', ausMail: true, beschreibung: null, quelle: Anzeige::QUELLE_STEPSTONE);
+        $mitBeschreibung = $this->trefferAnlegen($jobsuchender, 'Symfony-Entwickler', ausMail: true, quelle: Anzeige::QUELLE_STEPSTONE);
+
+        $this->bewerten()->bewerten($ausMail);
+        $this->bewerten()->bewerten($mitBeschreibung);
+
+        $this->em()->clear();
+        $bewertungen = self::getContainer()->get(BewertungRepository::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame(Datengrundlage::Duenn, $bewertungen[0]->getDatengrundlage());
+        self::assertSame(Datengrundlage::Gut, $bewertungen[1]->getDatengrundlage());
+        $eingabe = $this->anbieter->anfragen[0]->eingabe;
+        self::assertStringContainsString('<quellen>StepStone', $eingabe);
+        self::assertStringContainsString("<beschreibung>\n- Feste Anstellung\n- 50.000 - 60.000 €/Jahr\n</beschreibung>", $eingabe);
+        self::assertStringNotContainsString('click.stepstone.de', $eingabe);
+        self::assertStringNotContainsString('Feste Anstellung', $this->anbieter->anfragen[1]->eingabe);
+        self::assertStringContainsString('Wir suchen Verstärkung für Symfony.', $this->anbieter->anfragen[1]->eingabe);
     }
 
     public function testSchicktPromptEingabeUndSchemaAlsBewertungDesJobsuchenden(): void
@@ -343,14 +371,19 @@ final class BewertenTest extends KernelTestCase
         return $profil;
     }
 
-    private function trefferAnlegen(Jobsuchender $jobsuchender, string $titel, Bewerbungsstand $stand = Bewerbungsstand::Neu, bool $ausMail = false, ?string $beschreibung = 'Wir suchen Verstärkung für Symfony.'): Sichtung
+    private function trefferAnlegen(Jobsuchender $jobsuchender, string $titel, Bewerbungsstand $stand = Bewerbungsstand::Neu, bool $ausMail = false, ?string $beschreibung = 'Wir suchen Verstärkung für Symfony.', string $quelle = Anzeige::QUELLE_LINKEDIN): Sichtung
     {
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');
         $stelle = new Stelle('Muster GmbH', $titel, $am);
         $stelle->setBeschreibung($beschreibung);
         if ($ausMail) {
-            $anzeige = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, $jobsuchender->getId().':'.random_int(1, 999_999), $am, $jobsuchender);
-            $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, null);
+            $anzeige = new Anzeige($stelle, $quelle, $jobsuchender->getId().':'.random_int(1, 999_999), $am, $jobsuchender);
+            if (Anzeige::QUELLE_STEPSTONE === $quelle) {
+                $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, "- Feste Anstellung\n- 50.000 - 60.000 €/Jahr");
+                $anzeige->originalLinkSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('https://click.stepstone.de/f/a/geheim'));
+            } else {
+                $anzeige->eigeneAngabenSetzen('Muster GmbH', $titel, null);
+            }
             $this->em()->persist($anzeige);
         }
         $sichtung = new Sichtung($jobsuchender, $stelle, $am);

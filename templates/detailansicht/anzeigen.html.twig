@@ -118,8 +118,9 @@
                     {% for anzeige in stelle.anzeigen %}
                         {% set vorschlag = vorschlaege_zum_trennen.nachAnzeige[anzeige.id] ?? null %}
                         <li data-anzeige="{{ anzeige.id }}">
-                            {% if anzeige.url %}
-                                <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>
+                            {% set link = anzeige_link(anzeige) %}
+                            {% if link %}
+                                <a href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>
                             {% else %}
                                 {{ anzeige.quelle|quelle }} <span class="gedaempft">(ohne Link)</span>
                             {% endif %}
@@ -158,8 +159,9 @@
                     {% for vorschlag in vorschlaege_zum_trennen.abgetrennt %}
                         {% set anzeige = vorschlag.anzeige %}
                         <li class="anzeige-abgetrennt gedaempft" data-anzeige="{{ anzeige.id }}">
-                            {% if anzeige.url %}
-                                <a href="{{ anzeige.url }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>
+                            {% set link = anzeige_link(anzeige) %}
+                            {% if link %}
+                                <a href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>
                             {% else %}
                                 {{ anzeige.quelle|quelle }}
                             {% endif %}

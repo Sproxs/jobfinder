@@ -102,8 +102,8 @@ final class AlertPostfachLaufTest extends KernelTestCase
         sort($absender);
         self::assertSame(['info@email.stepstone.de', 'jobs-noreply@linkedin.com', 'no-reply@indeed.com'], $absender);
         foreach ($mails as $mail) {
-            // Für LinkedIn gibt es einen Parser (#251), er findet in dieser Mail nur keine Stelle.
-            self::assertSame('jobs-noreply@linkedin.com' === $mail->absender ? AlertPostfachLauf::HINWEIS_KEINE_STELLE : AlertPostfachLauf::HINWEIS_KEIN_PARSER, $mail->fehler);
+            // Für LinkedIn (#251) und StepStone (#252) gibt es einen Parser, er findet in diesen Mails nur keine Stelle.
+            self::assertSame('no-reply@indeed.com' === $mail->absender ? AlertPostfachLauf::HINWEIS_KEIN_PARSER : AlertPostfachLauf::HINWEIS_KEINE_STELLE, $mail->fehler);
             self::assertNotSame('', trim((string) $mail->text));
             self::assertStringNotContainsString('<img', (string) $mail->text);
         }

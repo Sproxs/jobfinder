@@ -266,16 +266,28 @@ class Stelle
 
         $erste = $eigeneVorher[0] ?? null;
         $beschreibung = null;
+        // Der Ausschnitt aus einer Mail (#252) ist nur ein Rest der Anzeige: Er zählt erst, wenn es sonst keine
+        // Beschreibung gibt.
+        $ausschnitt = null;
+        foreach ([...$eigeneVorher, ...$eigeneNachher] as $anzeige) {
+            if ($anzeige->istAusMail()) {
+                $ausschnitt ??= $anzeige->getBeschreibung();
+            }
+        }
         foreach ($eigeneVorher as $anzeige) {
-            $beschreibung ??= $anzeige->getBeschreibung();
+            if (!$anzeige->istAusMail()) {
+                $beschreibung ??= $anzeige->getBeschreibung();
+            }
         }
         foreach ($eigeneNachher as $anzeige) {
             // Seine Anzeige kam, bevor die Stelle ihre Beschreibung hatte: Für ihn war seine zuerst bekannt.
-            if (null === $this->beschreibung || (null !== $this->beschreibungSeit && $anzeige->getAbgerufenAm() < $this->beschreibungSeit)) {
+            if (!$anzeige->istAusMail() && (null === $this->beschreibung || (null !== $this->beschreibungSeit && $anzeige->getAbgerufenAm() < $this->beschreibungSeit))) {
                 $beschreibung ??= $anzeige->getBeschreibung();
             }
         }
         $beschreibung ??= $this->beschreibung;
+        $beschreibungAusMail = null === $beschreibung && null !== $ausschnitt;
+        $beschreibung ??= $ausschnitt;
 
         $orte = [];
         foreach ($this->orte as $ort) {
@@ -299,6 +311,7 @@ class Stelle
             $sichtbar,
             $eigeneAktiv ? null : $this->nichtMehrAusgeschriebenSeit,
             $keywordAusnahme,
+            $beschreibungAusMail,
         );
     }
 

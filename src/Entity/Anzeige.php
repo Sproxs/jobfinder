@@ -34,8 +34,11 @@ class Anzeige
     /** Quelle der Anzeigen aus LinkedIn-Mails (Job-Alerts und Empfehlungen, Konzept § 4.3, #251) */
     public const string QUELLE_LINKEDIN = 'linkedin';
 
+    /** Quelle der Anzeigen aus StepStone-Mails (Job-Alerts, Konzept § 4.3, #252) */
+    public const string QUELLE_STEPSTONE = 'stepstone';
+
     /** Quellen der Anzeigen aus Mails, je Portal eine (Konzept § 4.3); alle privat */
-    public const array QUELLEN_AUS_MAILS = [self::QUELLE_LINKEDIN];
+    public const array QUELLEN_AUS_MAILS = [self::QUELLE_LINKEDIN, self::QUELLE_STEPSTONE];
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -102,9 +105,21 @@ class Anzeige
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $titel = null;
 
-    /** Beschreibung laut privater Anzeige, wie die Firma; null = keine (immer bei einer Anzeige aus einer Mail) */
+    /**
+     * Beschreibung laut privater Anzeige, wie die Firma; null = keine. Bei einer Anzeige aus einer Mail nur Ausschnitt
+     * und Gehalt aus einer StepStone-Mail (#252); sie zählen nur, wenn die Stelle sonst keine Beschreibung hat.
+     */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $beschreibung = null;
+
+    /**
+     * Der Link aus der Mail samt persönlicher Kennungen, verschlüsselt mit LLM_KEY_SCHLUESSEL wie Ansprechpartner;
+     * nur bei einer Anzeige aus einer Mail, deren Link sich nicht kürzen lässt (StepStone, vom PO am 24.12.2026
+     * entschieden, #252). Sonst null. Entschlüsselt sieht ihn nur ihr Jobsuchender (AnzeigenLink); er steht nicht im
+     * Log und geht nicht an das LLM.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $originalLink = null;
 
     public function __construct(
         Stelle $stelle,
@@ -237,6 +252,34 @@ class Anzeige
     public function setUrl(?string $url): void
     {
         $this->url = $url;
+    }
+
+    /**
+     * Der verschlüsselte Originallink; null, wenn es keinen gibt.
+     */
+    public function getOriginalLink(): ?string
+    {
+        return $this->originalLink;
+    }
+
+    /**
+     * @param string $verschluesselt der Link aus der Mail, schon verschlüsselt
+     */
+    public function originalLinkSetzen(string $verschluesselt): void
+    {
+        if (!$this->istAusMail()) {
+            throw new \LogicException('Nur eine Anzeige aus einer Mail trägt einen Originallink.');
+        }
+
+        $this->originalLink = $verschluesselt;
+    }
+
+    /**
+     * Ob die Anzeige einen Link hat, gekürzt oder als Originallink.
+     */
+    public function hatLink(): bool
+    {
+        return null !== $this->url || null !== $this->originalLink;
     }
 
     /**
