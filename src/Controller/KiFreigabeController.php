@@ -16,8 +16,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * Die KI-Freigabe aus Sicht des Jobsuchenden (ADR 0008): den gezeigten Funktionen zustimmen, eine Funktion ablehnen
- * oder beenden (#287), die ganze Freigabe beenden, das
- * Tageslimit senken und den Hinweis auf eine vom Admin beendete Freigabe ausblenden, dazu die Freigabe anfragen und
+ * oder beenden (#287), die ganze Freigabe beenden, die
+ * Tageslimits senken (das für Anschreiben seit #288) und den Hinweis auf eine vom Admin beendete Freigabe ausblenden, dazu die Freigabe anfragen und
  * die Anfrage zurückziehen (#197). Alles POST mit CSRF-Token
  * (ungültig → 403), immer nur für den angemeldeten Jobsuchenden. Geschaltet wird die Freigabe in der Kontenliste
  * (KontenController).
@@ -136,6 +136,34 @@ final class KiFreigabeController extends AbstractController
 
         $this->kiFreigaben->tageslimitSenken($jobsuchender, $wert);
         $this->addFlash('erfolg', \sprintf('Das Tageslimit über den Betreiber ist jetzt %d Calls pro Tag.', $freigabe->wirksamesTageslimit()));
+
+        return $this->zurueck($request);
+    }
+
+    /**
+     * Das Tageslimit für Anschreiben der Freigabe senken (#288); leer = wieder das des Admins.
+     */
+    #[Route('/einstellungen/ki-freigabe/tageslimit-anschreiben', name: 'ki_freigabe_tageslimit_anschreiben', methods: ['POST'])]
+    public function tageslimitAnschreiben(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->csrfPruefen('ki-freigabe-tageslimit-anschreiben', $request);
+
+        $freigabe = $this->kiFreigaben->offeneVon($jobsuchender);
+        if (null === $freigabe) {
+            $this->addFlash('fehler', 'Für dich gibt es keine KI-Freigabe (mehr).');
+
+            return $this->zurueck($request);
+        }
+        $eingabe = trim($request->request->getString('tageslimit'));
+        $wert = '' === $eingabe ? null : (1 === preg_match('/^\d{1,10}$/', $eingabe) ? (int) $eingabe : -1);
+        if (null !== $wert && ($wert < 0 || $wert > self::TAGESLIMIT_HOECHSTENS || $wert > $freigabe->getTageslimitAnschreiben())) {
+            $this->addFlash('fehler', \sprintf('Das Tageslimit für Anschreiben über den Betreiber lässt sich nur senken: eine ganze Zahl von 0 bis %d (leer = %d). Nichts geändert.', $freigabe->getTageslimitAnschreiben(), $freigabe->getTageslimitAnschreiben()));
+
+            return $this->zurueck($request);
+        }
+
+        $this->kiFreigaben->tageslimitAnschreibenSenken($jobsuchender, $wert);
+        $this->addFlash('erfolg', \sprintf('Das Tageslimit für Anschreiben über den Betreiber ist jetzt %d Calls pro Tag.', $freigabe->wirksamesTageslimitAnschreiben()));
 
         return $this->zurueck($request);
     }

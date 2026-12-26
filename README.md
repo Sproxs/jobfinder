@@ -497,6 +497,21 @@ ssh deploy@<server>
 
 Migrations laufen dabei nicht zurück. Der ältere Code arbeitet dann mit dem neueren Schema; das geht, solange die Migrationen dazwischen nur hinzufügen.
 
+**Grenze bei #288** (Entscheidung des PO vom 26.12.2026, PR #291): Eine KI-Freigabe nur für Anschreiben liest eine Version vor #288 als Freigabe für Bewerten und Vorausfüllen, die auf Zustimmung wartet. Stimmt der Jobsuchende dort zu, liefen Bewerten und Vorausfüllen über den Key des Admins, obwohl er sie nicht freigegeben hat. Deshalb vor einem Rollback auf einen Tag von vor #288 erst prüfen, ob es offene Freigaben nur für Anschreiben gibt, und sie beenden:
+
+```bash
+ssh deploy@<server>
+cd /opt/jobfinder
+export COMPOSE_FILE=compose.prod.yaml COMPOSE_ENV_FILES=.env.local
+BEDINGUNG="beendet_am IS NULL AND bewerten_erteilt_am IS NULL AND vorausfuellen_erteilt_am IS NULL AND anschreiben_erteilt_am >= erteilt_am"
+# 1. Prüfen: welche Konten betrifft es?
+docker compose exec -u www-data app bin/console dbal:run-sql "SELECT f.id, j.email FROM ki_freigabe f JOIN jobsuchender j ON j.id = f.jobsuchender_id WHERE $BEDINGUNG"
+# 2. Nur wenn Zeilen kamen: beenden (wie das Ausschalten in der Kontenliste, aber ohne Mail)
+docker compose exec -u www-data app bin/console dbal:run-sql "UPDATE ki_freigabe SET beendet_am = date_trunc('second', now() AT TIME ZONE 'Europe/Berlin'), anschreiben_erteilt_am = NULL, anschreiben_zugestimmt_am = NULL WHERE $BEDINGUNG"
+```
+
+Danach den älteren Tag wie oben ausrollen. Der Jobsuchende sieht in der App den Hinweis auf die beendete Freigabe; eine Mail bekommt er nicht, die schreibt der Admin bei Bedarf selbst. Nach dem Rollback zurück kann der Admin Anschreiben in der Kontenliste neu freigeben. Bei einem Rollback mit Datenbank auf einen Dump von vor #288 entfällt der Schritt, denn darin gibt es solche Freigaben nicht.
+
 **Grenze bei #157:** Images von vor #157 starten nginx und php-fpm über Supervisor in einem Container und passen nicht zur heutigen `compose.prod.yaml` mit dem eigenen Container `web`. `deploy.sh` bricht bei so einem Tag im Schritt 2 ab, der laufende Stand bleibt. Wer wirklich so weit zurück muss, nimmt `compose.prod.yaml` und `bin/deploy.sh` aus dem Commit des Images dazu und entfernt den Container `web`:
 
 ```bash

@@ -36,6 +36,13 @@ class KiFreigabeAnfrage
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $angefragtAm;
 
+    /**
+     * Ob der Hinweis beim Anfragen Anschreiben nannte (#288). Anfragen aus der Version davor nannten sie nicht; ihre
+     * Zustimmung gilt deshalb nur für Bewerten und Vorausfüllen. Neue Anfragen nennen alle Funktionen.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $anschreibenImHinweis = true;
+
     /** Seit wann ein Admin die Anfrage abgelehnt hat; null = offen */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $abgelehntAm = null;
@@ -64,6 +71,14 @@ class KiFreigabeAnfrage
     public function getAbgelehntAm(): ?\DateTimeImmutable
     {
         return $this->abgelehntAm;
+    }
+
+    /**
+     * Ob die Zustimmung durch die Anfrage auch Anschreiben umfasst.
+     */
+    public function nenntAnschreiben(): bool
+    {
+        return $this->anschreibenImHinweis;
     }
 
     public function istOffen(): bool
@@ -115,6 +130,7 @@ class KiFreigabeAnfrage
         }
         $this->angefragtAm = self::ortszeit($am);
         $this->abgelehntAm = null;
+        $this->anschreibenImHinweis = true;
     }
 
     /**

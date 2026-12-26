@@ -21,7 +21,10 @@ final readonly class KiFreigabeSchaltung
         /** @var self::ERTEILT|self::GEAENDERT|self::AUSGESCHALTET|self::UNVERAENDERT */
         public string $art,
         public bool $mailVerschickt,
-        /** Beim Erteilen: Der Jobsuchende hatte angefragt, die Freigabe ist ohne Zustimmungsschritt sofort zugestimmt */
+        /**
+         * Beim Erteilen: Der Jobsuchende hatte angefragt, die Freigabe ist ohne Zustimmungsschritt sofort zugestimmt;
+         * false, wenn davon keine Funktion sofort wirkt (nur Anschreiben auf eine Anfrage von vor #288).
+         */
         public bool $angefragt = false,
         /** @var list<KiFunktion> Beim Erteilen und Ändern: die freigegebenen Funktionen danach */
         public array $funktionen = [],
@@ -31,6 +34,13 @@ final readonly class KiFreigabeSchaltung
         public array $weg = [],
         /** Beim Ändern: ob sich das Tageslimit des Admins geändert hat */
         public bool $tageslimitGeaendert = false,
+        /** Beim Ändern: ob sich das Tageslimit für Anschreiben geändert hat (#288) */
+        public bool $tageslimitAnschreibenGeaendert = false,
+        /**
+         * @var list<KiFunktion> Beim Erteilen nach einer Anfrage: Funktionen, die trotzdem auf Zustimmung warten, weil
+         *                       der Hinweis beim Anfragen sie nicht nannte (Anschreiben bei Anfragen von vor #288)
+         */
+        public array $wartend = [],
     ) {
     }
 }

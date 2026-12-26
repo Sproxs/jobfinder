@@ -11,8 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * KI-Freigabe (Glossar, ADR 0008): Ein Admin gibt einem Jobsuchenden seinen eigenen API-Key frei, je Funktion einzeln
  * (KiFunktion, #287). Solange der Jobsuchende keinen gültigen eigenen Key hat, laufen die LLM-Calls einer Funktion nach
- * seiner Zustimmung zu genau dieser Funktion über den Key dieses Admins, alle Funktionen im einen Tageslimit der
- * Freigabe.
+ * seiner Zustimmung zu genau dieser Funktion über den Key dieses Admins: Bewerten und Vorausfüllen im einen
+ * Tageslimit der Freigabe, Anschreiben (#288) in einem eigenen Tageslimit für Anschreiben.
  *
  * Je Funktion stehen „erteilt am“ (null = nicht freigegeben) und „zugestimmt am“ in eigenen Spalten. Eine nicht
  * beendete Freigabe hat immer mindestens eine Funktion: Fällt die letzte weg, endet die Freigabe. Die Spalte
@@ -23,6 +23,11 @@ use Doctrine\ORM\Mapping as ORM;
  * (ohne Spalten je Funktion) oder neu erteilt (dann stehen dort noch alte Werte), gilt für Bewerten und Vorausfüllen mit
  * „erteilt am“ und „zugestimmt am“ der Freigabe (istZeileDerVersionDavor()).
  *
+ * Die Spalten für Anschreiben (#288) kennt die Version davor nicht: Sie leert sie beim Beenden nicht und lässt sie
+ * beim neuen Erteilen stehen. Sie gelten deshalb nur, wenn Anschreiben nicht vor der Freigabe erteilt sind
+ * (anschreibenVeraltet()); eine Zeile, die nur Anschreiben hat, ist keine Zeile der Version davor. Das Tageslimit für
+ * Anschreiben hat in der Datenbank den Standardwert 5, damit die Version davor Zeilen ohne diese Spalte anlegen kann.
+ *
  * Je Jobsuchendem gibt es höchstens eine Zeile. Schaltet der Admin die Freigabe aus (oder wird er endgültig gelöscht),
  * bleibt sie mit „beendet am“ stehen, damit der Jobsuchende den Hinweis darauf in der App sieht, bis er ihn ausblendet;
  * eine beendete Freigabe wirkt wie keine. Beendet der Jobsuchende sie selbst, verschwindet die Zeile.
@@ -30,6 +35,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: KiFreigabeRepository::class)]
 class KiFreigabe
 {
+    /** Vorbelegung des Tageslimits für Anschreiben beim Freigeben (Entscheidung des PO vom 15.12.2026, #288) */
+    public const int STANDARD_TAGESLIMIT_ANSCHREIBEN = 5;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -55,6 +63,14 @@ class KiFreigabe
     /** Kleinerer Wert, den der Jobsuchende gesetzt hat; null = das Tageslimit des Admins */
     #[ORM\Column(nullable: true)]
     private ?int $tageslimitJobsuchender = null;
+
+    /** Tageslimit für Anschreiben, das der Admin festgelegt hat (ganze Zahl ab 0, #288) */
+    #[ORM\Column(options: ['default' => self::STANDARD_TAGESLIMIT_ANSCHREIBEN])]
+    private int $tageslimitAnschreiben = self::STANDARD_TAGESLIMIT_ANSCHREIBEN;
+
+    /** Kleinerer Wert für Anschreiben, den der Jobsuchende gesetzt hat; null = der des Admins */
+    #[ORM\Column(nullable: true)]
+    private ?int $tageslimitAnschreibenJobsuchender = null;
 
     /** Wann der Admin die Freigabe (neu) erteilt hat, unabhängig von den Funktionen */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
@@ -84,6 +100,14 @@ class KiFreigabe
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $vorausfuellenZugestimmtAm = null;
 
+    /** Seit wann Anschreiben freigegeben sind (#288); null = nicht freigegeben. Gilt nur ab „erteilt am“ der Freigabe */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $anschreibenErteiltAm = null;
+
+    /** Seit wann der Jobsuchende den Anschreiben zugestimmt hat */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $anschreibenZugestimmtAm = null;
+
     /** Seit wann der Admin die Freigabe beendet hat; null = nicht beendet */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $beendetAm = null;
@@ -93,11 +117,12 @@ class KiFreigabe
      *
      * @throws \InvalidArgumentException ohne Funktion oder mit negativem Tageslimit
      */
-    public function __construct(Jobsuchender $jobsuchender, Jobsuchender $admin, int $tageslimit, array $funktionen, \DateTimeImmutable $am)
+    public function __construct(Jobsuchender $jobsuchender, Jobsuchender $admin, int $tageslimit, array $funktionen, \DateTimeImmutable $am, int $tageslimitAnschreiben = self::STANDARD_TAGESLIMIT_ANSCHREIBEN)
     {
         $this->jobsuchender = $jobsuchender;
         $this->admin = $admin;
         $this->tageslimit = self::pruefen($tageslimit);
+        $this->tageslimitAnschreiben = self::pruefen($tageslimitAnschreiben);
         $this->erteiltAm = self::ortszeit($am);
         $this->funktionenErteilen($funktionen, $am);
     }
@@ -138,6 +163,33 @@ class KiFreigabe
     public function wirksamesTageslimit(): int
     {
         return null === $this->tageslimitJobsuchender ? $this->tageslimit : min($this->tageslimit, $this->tageslimitJobsuchender);
+    }
+
+    public function getTageslimitAnschreiben(): int
+    {
+        return $this->tageslimitAnschreiben;
+    }
+
+    public function getTageslimitAnschreibenJobsuchender(): ?int
+    {
+        return $this->tageslimitAnschreibenJobsuchender;
+    }
+
+    /**
+     * Was für Anschreiben über den Key des Admins gilt: sein Tageslimit für Anschreiben oder der kleinere Wert des
+     * Jobsuchenden.
+     */
+    public function wirksamesTageslimitAnschreiben(): int
+    {
+        return null === $this->tageslimitAnschreibenJobsuchender ? $this->tageslimitAnschreiben : min($this->tageslimitAnschreiben, $this->tageslimitAnschreibenJobsuchender);
+    }
+
+    /**
+     * Das Tageslimit, gegen das die Calls der Funktion über den Key des Admins zählen.
+     */
+    public function wirksamesTageslimitFuer(KiFunktion $funktion): int
+    {
+        return $funktion->hatEigenesTageslimit() ? $this->wirksamesTageslimitAnschreiben() : $this->wirksamesTageslimit();
     }
 
     public function getErteiltAm(): \DateTimeImmutable
@@ -215,11 +267,13 @@ class KiFreigabe
      *
      * @param list<KiFunktion> $funktionen mindestens eine
      */
-    public function neuErteilen(Jobsuchender $admin, int $tageslimit, array $funktionen, \DateTimeImmutable $am): void
+    public function neuErteilen(Jobsuchender $admin, int $tageslimit, array $funktionen, \DateTimeImmutable $am, int $tageslimitAnschreiben = self::STANDARD_TAGESLIMIT_ANSCHREIBEN): void
     {
         $this->admin = $admin;
         $this->tageslimit = self::pruefen($tageslimit);
         $this->tageslimitJobsuchender = null;
+        $this->tageslimitAnschreiben = self::pruefen($tageslimitAnschreiben);
+        $this->tageslimitAnschreibenJobsuchender = null;
         $this->erteiltAm = self::ortszeit($am);
         $this->beendetAm = null;
         foreach (KiFunktion::cases() as $funktion) {
@@ -310,6 +364,31 @@ class KiFreigabe
     }
 
     /**
+     * Der Admin ändert sein Tageslimit für Anschreiben. Ein kleinerer Wert des Jobsuchenden bleibt, ein größerer fällt
+     * weg.
+     */
+    public function tageslimitAnschreibenAendern(int $tageslimit): void
+    {
+        $this->tageslimitAnschreiben = self::pruefen($tageslimit);
+        if (null !== $this->tageslimitAnschreibenJobsuchender && $this->tageslimitAnschreibenJobsuchender >= $this->tageslimitAnschreiben) {
+            $this->tageslimitAnschreibenJobsuchender = null;
+        }
+    }
+
+    /**
+     * Der Jobsuchende senkt das Tageslimit für Anschreiben; null = wieder das des Admins.
+     *
+     * @throws \InvalidArgumentException wenn der Wert negativ ist oder über dem Tageslimit des Admins liegt
+     */
+    public function tageslimitAnschreibenSenken(?int $tageslimit): void
+    {
+        if (null !== $tageslimit && ($tageslimit < 0 || $tageslimit > $this->tageslimitAnschreiben)) {
+            throw new \InvalidArgumentException(\sprintf('Das Tageslimit für Anschreiben lässt sich nur auf einen Wert von 0 bis %d senken.', $this->tageslimitAnschreiben));
+        }
+        $this->tageslimitAnschreibenJobsuchender = $tageslimit === $this->tageslimitAnschreiben ? null : $tageslimit;
+    }
+
+    /**
      * Der Jobsuchende stimmt den Funktionen zu, die ihm der Hinweis gezeigt hat. Nicht freigegebene Funktionen bleiben
      * außen vor, ein früherer Zeitpunkt bleibt stehen.
      *
@@ -363,9 +442,9 @@ class KiFreigabe
 
     /**
      * Ob die Version vor #287 die Zeile zuletzt erteilt hat (Konzept § 4.10); dann gelten die Spalten je Funktion nicht,
-     * sondern „erteilt am“ und „zugestimmt am“ der Freigabe für beide Funktionen. Das ist so, wenn sie nicht beendet ist
-     * und
-     * - keine Spalten je Funktion hat (von der Version davor angelegt),
+     * sondern „erteilt am“ und „zugestimmt am“ der Freigabe für Bewerten und Vorausfüllen; Anschreiben sind dann nicht
+     * freigegeben. Das ist so, wenn sie nicht beendet ist und
+     * - keine gültigen Spalten je Funktion hat (von der Version davor angelegt),
      * - eine Funktion vor der Freigabe erteilt ist: Die neue Version erteilt Funktionen nie vor der Freigabe, die
      *   Version davor erteilt eine Freigabe nach einem Rollback aber neu, ohne die alten Spalten je Funktion zu leeren,
      * - oder „zugestimmt am“ leer ist, obwohl beiden Funktionen zugestimmt ist: Die neue Version setzt es dann
@@ -379,7 +458,8 @@ class KiFreigabe
             return false;
         }
         if (null === $this->bewertenErteiltAm && null === $this->vorausfuellenErteiltAm) {
-            return true;
+            // Eine Freigabe nur für Anschreiben kann allein die neue Version anlegen (#288)
+            return null === $this->anschreibenErteiltAm || $this->anschreibenVeraltet();
         }
         foreach ([$this->bewertenErteiltAm, $this->vorausfuellenErteiltAm] as $funktionErteiltAm) {
             if (null !== $funktionErteiltAm && $funktionErteiltAm < $this->erteiltAm) {
@@ -391,15 +471,28 @@ class KiFreigabe
     }
 
     /**
+     * Ob die Spalten für Anschreiben aus einer früheren Freigabe stammen: Die Version vor #288 kennt sie nicht und lässt
+     * sie beim Beenden und neuen Erteilen stehen; die neue Version erteilt Anschreiben nie vor der Freigabe.
+     */
+    private function anschreibenVeraltet(): bool
+    {
+        return null !== $this->anschreibenErteiltAm && $this->anschreibenErteiltAm < $this->erteiltAm;
+    }
+
+    /**
      * Schreibt den Stand einer Zeile der Version vor #287 in die Spalten je Funktion, bevor sie sich ändert; alte Werte
-     * darin fallen so weg.
+     * darin fallen so weg, ebenso veraltete Spalten für Anschreiben.
      */
     private function spaltenUebernehmen(): void
     {
         if ($this->istZeileDerVersionDavor()) {
-            foreach (KiFunktion::cases() as $funktion) {
-                $this->spaltenSetzen($funktion, $this->erteiltAm, $this->zugestimmtAm);
-            }
+            $erteiltAm = $this->erteiltAm;
+            $zugestimmtAm = $this->zugestimmtAm;
+            $this->spaltenSetzen(KiFunktion::Anschreiben, null, null);
+            $this->spaltenSetzen(KiFunktion::Bewerten, $erteiltAm, $zugestimmtAm);
+            $this->spaltenSetzen(KiFunktion::Vorausfuellen, $erteiltAm, $zugestimmtAm);
+        } elseif ($this->anschreibenVeraltet()) {
+            $this->spaltenSetzen(KiFunktion::Anschreiben, null, null);
         }
     }
 
@@ -408,6 +501,9 @@ class KiFreigabe
      */
     private function spalten(KiFunktion $funktion): array
     {
+        if (KiFunktion::Anschreiben === $funktion) {
+            return $this->istZeileDerVersionDavor() || $this->anschreibenVeraltet() ? [null, null] : [$this->anschreibenErteiltAm, $this->anschreibenZugestimmtAm];
+        }
         if ($this->istZeileDerVersionDavor()) {
             return [$this->erteiltAm, $this->zugestimmtAm];
         }
@@ -428,6 +524,10 @@ class KiFreigabe
             case KiFunktion::Vorausfuellen:
                 $this->vorausfuellenErteiltAm = $erteiltAm;
                 $this->vorausfuellenZugestimmtAm = $zugestimmtAm;
+                break;
+            case KiFunktion::Anschreiben:
+                $this->anschreibenErteiltAm = $erteiltAm;
+                $this->anschreibenZugestimmtAm = $zugestimmtAm;
                 break;
         }
         // Für die Version vor #287, die darin die Zustimmung zu beiden Funktionen liest (Konzept § 4.10)

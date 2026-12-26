@@ -6,6 +6,7 @@ namespace App\Service\Anschreiben;
 
 use App\Entity\Anschreiben;
 use App\Entity\Kandidatenprofil;
+use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
@@ -30,6 +31,7 @@ use Psr\Log\LoggerInterface;
  *
  * Ein brauchbarer Entwurf ersetzt den Text. Scheitert der Call oder ist die Antwort unbrauchbar, bleibt der bisherige
  * Text unverändert und das Anschreiben nennt den Grund; den Call protokolliert Llm trotzdem (Tageslimit, Verbrauch).
+ * Läuft der Call über die KI-Freigabe (#288), sprechen die Meldungen zu Guthaben und abgewiesenem Key vom Betreiber.
  * Nichts wird wiederholt oder nachgeholt: Der Jobsuchende fordert bei Bedarf neu an.
  *
  * Überarbeiten per Anweisung (#216) läuft genauso, mit `prompts/anschreiben-ueberarbeiten.md`, demselben Modell und
@@ -138,15 +140,16 @@ final readonly class Anschreibenentwurf
             $this->llm->modellAnschreiben(),
         );
 
+        $ueberBetreiber = $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->istUeberFreigabe();
         try {
             $antwort = $this->llm->anfragen($anfrage);
         } catch (TageslimitErreicht $e) {
             return $this->gescheitert($anschreiben, \sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht; der Text ist unverändert.', $e->tageslimit));
-        } catch (GuthabenAufgebraucht) {
-            return $this->gescheitert($anschreiben, Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT);
+        } catch (GuthabenAufgebraucht $e) {
+            return $this->gescheitert($anschreiben, $e->ueberBetreiber ? Anschreibenverwaltung::GUTHABEN_BETREIBER : Anschreibenverwaltung::GUTHABEN_AUFGEBRAUCHT);
         } catch (LlmFehler $fehler) {
             // Llm hat den Fehler schon geloggt.
-            return $this->gescheitert($anschreiben, self::meldung($fehler));
+            return $this->gescheitert($anschreiben, self::meldung($fehler, $ueberBetreiber));
         }
 
         $text = $antwort->daten['anschreiben'] ?? null;
@@ -190,11 +193,13 @@ final readonly class Anschreibenentwurf
     /**
      * Für den Jobsuchenden: was schiefging, ohne Einzelheiten des Anbieters.
      */
-    private static function meldung(LlmFehler $fehler): string
+    private static function meldung(LlmFehler $fehler, bool $ueberBetreiber): string
     {
         return match ($fehler->grund) {
             LlmFehlergrund::NichtEingerichtet => $fehler->getMessage(),
-            LlmFehlergrund::Zugang => 'Anthropic hat deinen API-Key abgewiesen. Hinterlege in den Einstellungen einen neuen; der Text ist unverändert.',
+            LlmFehlergrund::Zugang => $ueberBetreiber
+                ? 'Anthropic hat den API-Key des Betreibers abgewiesen; die KI über den Betreiber ruht, bis er einen gültigen hinterlegt. Der Text ist unverändert.'
+                : 'Anthropic hat deinen API-Key abgewiesen. Hinterlege in den Einstellungen einen neuen; der Text ist unverändert.',
             LlmFehlergrund::Netz, LlmFehlergrund::Ratenlimit, LlmFehlergrund::Serverfehler => 'Anthropic war gerade nicht erreichbar oder überlastet; der Text ist unverändert. Versuch es später noch einmal.',
             default => 'Anthropic hat keine brauchbare Antwort geliefert ('.$fehler->grund->bezeichnung().'); der Text ist unverändert. Versuch es noch einmal.',
         };

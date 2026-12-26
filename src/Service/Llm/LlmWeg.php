@@ -90,11 +90,17 @@ final readonly class LlmWeg
             return '';
         }
         if (KiFreigabeStand::Ruht === $this->freigabeStand) {
-            return 'KI über den Betreiber ruht: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, wird nicht bewertet; du kannst in den Einstellungen einen eigenen API-Key hinterlegen.';
+            return KiFunktion::Anschreiben === $this->funktion
+                ? 'KI über den Betreiber ruht: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, gehen über den Betreiber keine Anschreiben; du kannst in den Einstellungen einen eigenen API-Key hinterlegen.'
+                : 'KI über den Betreiber ruht: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, wird nicht bewertet; du kannst in den Einstellungen einen eigenen API-Key hinterlegen.';
+        }
+        if (KiFunktion::Anschreiben === $this->funktion && KiFreigabeStand::WartetAufZustimmung === $this->freigabeStand) {
+            return 'Anschreiben über den Betreiber warten auf deine Zustimmung: Stimme in den Einstellungen zu, oder hinterlege dort einen eigenen API-Key.';
         }
         if ($this->istNichtFreigegeben()) {
             return match ($this->funktion) {
                 KiFunktion::Vorausfuellen => 'Vorausfüllen ist in deiner KI-Freigabe nicht freigegeben: Fülle das Formular von Hand aus, oder hinterlege in den Einstellungen einen eigenen API-Key.',
+                KiFunktion::Anschreiben => Llm::ANSCHREIBEN_NICHT_FREIGEGEBEN,
                 default => 'Bewerten ist in deiner KI-Freigabe nicht freigegeben: Über den Betreiber wird nicht bewertet. Du kannst in den Einstellungen einen eigenen API-Key hinterlegen.',
             };
         }

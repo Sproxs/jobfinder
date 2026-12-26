@@ -226,14 +226,14 @@ final class KiFreigabeTest extends TestCase
         self::assertNull($zugestimmtAm->getValue($freigabe), 'nur Bewerten freigegeben: die Version davor darf nicht vorausfüllen');
         self::assertSame([KiFunktion::Bewerten], $freigabe->zugestimmteFunktionen(), 'die neue Version bewertet trotzdem');
 
-        $freigabe->funktionenSetzen(KiFunktion::cases(), new \DateTimeImmutable('2026-12-11 10:00:00'));
+        $freigabe->funktionenSetzen([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-11 10:00:00'));
         self::assertNull($zugestimmtAm->getValue($freigabe), 'Vorausfüllen wartet auf Zustimmung');
         self::assertSame([KiFunktion::Bewerten], $freigabe->zugestimmteFunktionen());
         self::assertSame([KiFunktion::Vorausfuellen], $freigabe->wartendeFunktionen());
 
         $freigabe->zustimmen([KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-11 11:00:00'));
         self::assertEquals(new \DateTimeImmutable('2026-12-11 11:00:00'), $zugestimmtAm->getValue($freigabe), 'die spätere der beiden Zustimmungen');
-        self::assertSame(KiFunktion::cases(), $freigabe->zugestimmteFunktionen());
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], $freigabe->zugestimmteFunktionen());
 
         $freigabe->funktionEntfernen(KiFunktion::Vorausfuellen);
         self::assertNull($zugestimmtAm->getValue($freigabe));
@@ -268,8 +268,113 @@ final class KiFreigabeTest extends TestCase
         self::assertSame([KiFunktion::Vorausfuellen], $freigabe->wartendeFunktionen());
     }
 
+    public function testAnschreibenSindEineEigeneFunktionMitEigenemTageslimitVorbelegtMit5(): void
+    {
+        $freigabe = self::freigabe(50, [KiFunktion::Bewerten, KiFunktion::Anschreiben]);
+
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Anschreiben], $freigabe->funktionen());
+        self::assertSame(5, KiFreigabe::STANDARD_TAGESLIMIT_ANSCHREIBEN);
+        self::assertSame(5, $freigabe->getTageslimitAnschreiben());
+        self::assertSame(5, $freigabe->wirksamesTageslimitAnschreiben());
+        self::assertSame(50, $freigabe->wirksamesTageslimit(), 'das andere Tageslimit bleibt getrennt');
+
+        $freigabe->zustimmen([KiFunktion::Anschreiben], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        self::assertTrue($freigabe->istZugestimmtFuer(KiFunktion::Anschreiben));
+        self::assertFalse($freigabe->istZugestimmtFuer(KiFunktion::Bewerten));
+    }
+
+    public function testDasTageslimitFuerAnschreibenLaesstSichAendernUndVomJobsuchendenNurSenken(): void
+    {
+        $freigabe = new KiFreigabe(
+            new Jobsuchender('anna@example.org', new \DateTimeImmutable()),
+            new Jobsuchender('admin@example.org', new \DateTimeImmutable()),
+            50,
+            [KiFunktion::Anschreiben],
+            new \DateTimeImmutable('2026-12-10 09:00:00'),
+            8,
+        );
+        self::assertSame(8, $freigabe->wirksamesTageslimitAnschreiben());
+
+        $freigabe->tageslimitAnschreibenSenken(3);
+        self::assertSame(3, $freigabe->wirksamesTageslimitAnschreiben());
+        self::assertSame(50, $freigabe->wirksamesTageslimit());
+
+        $freigabe->tageslimitAnschreibenAendern(10);
+        self::assertSame(3, $freigabe->wirksamesTageslimitAnschreiben(), 'ein kleinerer Wert des Jobsuchenden bleibt');
+        $freigabe->tageslimitAnschreibenAendern(2);
+        self::assertSame(2, $freigabe->wirksamesTageslimitAnschreiben());
+        self::assertNull($freigabe->getTageslimitAnschreibenJobsuchender());
+
+        $freigabe->tageslimitAnschreibenSenken(null);
+        self::assertSame(2, $freigabe->wirksamesTageslimitAnschreiben());
+
+        try {
+            $freigabe->tageslimitAnschreibenSenken(3);
+            self::fail('über das Tageslimit des Admins geht es nicht');
+        } catch (\InvalidArgumentException) {
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        $freigabe->tageslimitAnschreibenAendern(-1);
+    }
+
+    public function testNeuErteilenSetztDasTageslimitFuerAnschreibenNeu(): void
+    {
+        $freigabe = self::freigabe(50, [KiFunktion::Anschreiben]);
+        $freigabe->tageslimitAnschreibenSenken(1);
+        $freigabe->beenden(new \DateTimeImmutable('2026-12-11 10:00:00'));
+
+        $freigabe->neuErteilen(new Jobsuchender('admin@example.org', new \DateTimeImmutable()), 50, [KiFunktion::Anschreiben], new \DateTimeImmutable('2026-12-12 10:00:00'), 7);
+
+        self::assertSame(7, $freigabe->wirksamesTageslimitAnschreiben());
+        self::assertNull($freigabe->getTageslimitAnschreibenJobsuchender());
+    }
+
+    public function testEineZeileDerVersionVorDenFunktionenGibtAnschreibenNichtFrei(): void
+    {
+        $freigabe = self::freigabe(50, [KiFunktion::Bewerten]);
+        foreach (['bewertenErteiltAm', 'bewertenZugestimmtAm', 'vorausfuellenErteiltAm', 'vorausfuellenZugestimmtAm', 'anschreibenErteiltAm', 'anschreibenZugestimmtAm'] as $spalte) {
+            (new \ReflectionProperty(KiFreigabe::class, $spalte))->setValue($freigabe, null);
+        }
+        (new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->setValue($freigabe, new \DateTimeImmutable('2026-12-10 10:00:00'));
+
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], $freigabe->funktionen());
+        self::assertFalse($freigabe->hatFunktion(KiFunktion::Anschreiben));
+    }
+
+    public function testEineFreigabeNurFuerAnschreibenIstKeineZeileDerVersionDavor(): void
+    {
+        $freigabe = self::freigabe(50, [KiFunktion::Anschreiben]);
+        $freigabe->zustimmen([KiFunktion::Anschreiben], new \DateTimeImmutable('2026-12-10 10:00:00'));
+
+        self::assertSame([KiFunktion::Anschreiben], $freigabe->funktionen());
+        self::assertSame([KiFunktion::Anschreiben], $freigabe->zugestimmteFunktionen());
+        self::assertNull((new \ReflectionProperty(KiFreigabe::class, 'zugestimmtAm'))->getValue($freigabe), 'die Version davor liest darin Bewerten und Vorausfüllen');
+    }
+
     /**
-     * @param list<KiFunktion>|null $funktionen null = alle
+     * Die Version davor (#287) kennt die Spalten für Anschreiben nicht: Beendet sie die Freigabe und erteilt sie neu,
+     * bleiben dort alte Werte stehen. Sie gelten nicht, weil Anschreiben dann vor der Freigabe erteilt wären.
+     */
+    public function testErteiltDieVersionDavorNeuGeltenAlteSpaltenFuerAnschreibenNicht(): void
+    {
+        $freigabe = self::freigabe(50, [KiFunktion::Bewerten, KiFunktion::Anschreiben]);
+        $freigabe->zustimmen([KiFunktion::Bewerten, KiFunktion::Anschreiben], new \DateTimeImmutable('2026-12-10 10:00:00'));
+        // Wie die Version davor: beenden() leert nur ihre Spalten, neuErteilen() setzt „erteilt am“ und ihre Spalten neu
+        (new \ReflectionProperty(KiFreigabe::class, 'erteiltAm'))->setValue($freigabe, new \DateTimeImmutable('2026-12-12 09:00:00'));
+        (new \ReflectionProperty(KiFreigabe::class, 'bewertenErteiltAm'))->setValue($freigabe, new \DateTimeImmutable('2026-12-12 09:00:00'));
+        (new \ReflectionProperty(KiFreigabe::class, 'bewertenZugestimmtAm'))->setValue($freigabe, null);
+
+        self::assertSame([KiFunktion::Bewerten], $freigabe->funktionen());
+        self::assertFalse($freigabe->istZugestimmtFuer(KiFunktion::Anschreiben));
+
+        // Die erste Änderung räumt die alten Spalten weg
+        $freigabe->funktionenSetzen([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], new \DateTimeImmutable('2026-12-13 10:00:00'));
+        self::assertNull((new \ReflectionProperty(KiFreigabe::class, 'anschreibenErteiltAm'))->getValue($freigabe));
+        self::assertNull((new \ReflectionProperty(KiFreigabe::class, 'anschreibenZugestimmtAm'))->getValue($freigabe));
+    }
+
+    /**
+     * @param list<KiFunktion>|null $funktionen null = Bewerten und Vorausfüllen (die Funktionen vor #288)
      */
     private static function freigabe(int $tageslimit, ?array $funktionen = null): KiFreigabe
     {
@@ -277,7 +382,7 @@ final class KiFreigabeTest extends TestCase
             new Jobsuchender('anna@example.org', new \DateTimeImmutable()),
             new Jobsuchender('admin@example.org', new \DateTimeImmutable()),
             $tageslimit,
-            $funktionen ?? KiFunktion::cases(),
+            $funktionen ?? [KiFunktion::Bewerten, KiFunktion::Vorausfuellen],
             new \DateTimeImmutable('2026-12-10 09:00:00'),
         );
     }

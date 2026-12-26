@@ -20,7 +20,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /**
  * KI-Freigabe durch den Admin (ADR 0008, Entscheidungen des PO vom 14.12.2026 und 26.12.2026): Ein Admin gibt einem
  * Jobsuchenden in der Kontenliste seinen eigenen API-Key frei, je Funktion einzeln (KiFunktion, #287), mit einem
- * gemeinsamen Tageslimit (vorbelegt mit LLM_TAGESLIMIT). Jede Funktion wirkt erst nach der Zustimmung des
+ * gemeinsamen Tageslimit für Bewerten und Vorausfüllen (vorbelegt mit LLM_TAGESLIMIT) und einem eigenen für Anschreiben
+ * (vorbelegt mit 5, #288). Jede Funktion wirkt erst nach der Zustimmung des
  * Jobsuchenden zu genau dieser Funktion; eine später dazugeschaltete wartet auf eine neue Zustimmung, die übrigen
  * laufen weiter. Der Jobsuchende kann das Tageslimit nur senken und jede Funktion einzeln oder die ganze Freigabe
  * jederzeit beenden. Ein Admin ändert und beendet nur seine eigenen Freigaben.
@@ -30,8 +31,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * trotzdem. Einzelne Funktionen umschalten schickt keine Mail, ebenso wenig alles, was der Jobsuchende selbst tut.
  *
  * Anfragen (#197): Hat der Jobsuchende die Freigabe angefragt, gilt das als Zustimmung zu allen Funktionen, die der
- * Admin daraufhin erteilt; sie sind sofort zugestimmt, und die Mail kommt ohne Zustimmungsschritt. Mit dem Erteilen
- * verschwindet die Anfrage, auch eine abgelehnte.
+ * Admin daraufhin erteilt und die der Hinweis beim Anfragen nannte; sie sind sofort zugestimmt, und die Mail kommt
+ * ohne Zustimmungsschritt. Eine Anfrage von vor #288 nannte Anschreiben nicht: Anschreiben warten dann auf eine eigene
+ * Zustimmung. Erteilt der Admin darauf nur Anschreiben, wirkt nichts sofort, und Meldung und Mail laufen wie ohne
+ * Anfrage, mit dem Schritt zur Zustimmung. Mit dem Erteilen verschwindet die Anfrage, auch eine abgelehnte.
  */
 final readonly class KiFreigaben
 {
@@ -57,6 +60,14 @@ final readonly class KiFreigaben
     public function standardTageslimit(): int
     {
         return $this->standardTageslimit;
+    }
+
+    /**
+     * Vorbelegung des Tageslimits für Anschreiben beim Freigeben (#288).
+     */
+    public function standardTageslimitAnschreiben(): int
+    {
+        return KiFreigabe::STANDARD_TAGESLIMIT_ANSCHREIBEN;
     }
 
     /**
@@ -100,15 +111,17 @@ final readonly class KiFreigaben
      * Funktionen und Tageslimit seiner Freigabe oder beendet sie, wenn keine Funktion mehr angehakt ist. Ohne Funktion
      * und ohne offene Freigabe ändert sich nichts.
      *
-     * @param list<KiFunktion> $funktionen die angehakten Funktionen
+     * @param list<KiFunktion> $funktionen            die angehakten Funktionen
+     * @param int|null         $tageslimitAnschreiben Tageslimit für Anschreiben; null = beim Erteilen 5, sonst
+     *                                                unverändert
      *
      * @throws FremdeKiFreigabe          wenn ein anderer Admin dem Jobsuchenden schon freigegeben hat; nichts geändert
      * @throws GleichzeitigeKiFreigabe   wenn ein anderer Admin im selben Moment freigegeben hat; nichts geändert, keine
      *                                   Mail. Der EntityManager ist danach geschlossen.
-     * @throws \InvalidArgumentException wenn $admin kein Admin ist, beide dasselbe Konto sind oder das Tageslimit
+     * @throws \InvalidArgumentException wenn $admin kein Admin ist, beide dasselbe Konto sind oder ein Tageslimit
      *                                   negativ ist
      */
-    public function schalten(Jobsuchender $admin, Jobsuchender $jobsuchender, array $funktionen, int $tageslimit): KiFreigabeSchaltung
+    public function schalten(Jobsuchender $admin, Jobsuchender $jobsuchender, array $funktionen, int $tageslimit, ?int $tageslimitAnschreiben = null): KiFreigabeSchaltung
     {
         if (!$admin->istAdmin()) {
             throw new \InvalidArgumentException('Nur ein Admin kann die KI freigeben.');
@@ -116,7 +129,7 @@ final readonly class KiFreigaben
         if ($admin->getId() === $jobsuchender->getId()) {
             throw new \InvalidArgumentException('Für das eigene Konto gibt es keine KI-Freigabe.');
         }
-        if ($tageslimit < 0) {
+        if ($tageslimit < 0 || (null !== $tageslimitAnschreiben && $tageslimitAnschreiben < 0)) {
             throw new \InvalidArgumentException('Das Tageslimit ist eine ganze Zahl ab 0.');
         }
 
@@ -140,7 +153,11 @@ final readonly class KiFreigaben
 
         if (null !== $offen) {
             $tageslimitVorher = $offen->getTageslimit();
+            $tageslimitAnschreibenVorher = $offen->getTageslimitAnschreiben();
             $offen->tageslimitAendern($tageslimit);
+            if (null !== $tageslimitAnschreiben) {
+                $offen->tageslimitAnschreibenAendern($tageslimitAnschreiben);
+            }
             [$dazu, $weg] = $offen->funktionenSetzen($funktionen, $jetzt);
             $this->entityManager->flush();
 
@@ -151,21 +168,24 @@ final readonly class KiFreigaben
                 dazu: $dazu,
                 weg: $weg,
                 tageslimitGeaendert: $tageslimitVorher !== $tageslimit,
+                tageslimitAnschreibenGeaendert: $tageslimitAnschreibenVorher !== $offen->getTageslimitAnschreiben(),
             );
         }
 
+        $tageslimitAnschreiben ??= KiFreigabe::STANDARD_TAGESLIMIT_ANSCHREIBEN;
         if (null === $zeile) {
-            $zeile = new KiFreigabe($jobsuchender, $admin, $tageslimit, $funktionen, $jetzt);
+            $zeile = new KiFreigabe($jobsuchender, $admin, $tageslimit, $funktionen, $jetzt, $tageslimitAnschreiben);
             $this->entityManager->persist($zeile);
         } else {
-            $zeile->neuErteilen($admin, $tageslimit, $funktionen, $jetzt);
+            $zeile->neuErteilen($admin, $tageslimit, $funktionen, $jetzt, $tageslimitAnschreiben);
         }
-        // Eine offene Anfrage gilt als Zustimmung (#197); erledigt ist mit dem Erteilen jede Anfrage
+        // Eine offene Anfrage gilt als Zustimmung (#197) zu den Funktionen, die ihr Hinweis nannte (#288); erledigt ist
+        // mit dem Erteilen jede Anfrage
         $anfrage = $this->anfragen->vonJobsuchendem($jobsuchender);
-        $angefragt = null !== $anfrage && $anfrage->istOffen();
-        if ($angefragt) {
-            $zeile->zustimmen($funktionen, $jetzt);
-        }
+        $angefragt = null !== $anfrage && $anfrage->istOffen()
+            // Wirkt davon nichts sofort (nur Anschreiben auf eine Anfrage von vor #288), läuft alles wie ohne Anfrage
+            && [] !== $zeile->zustimmen(array_values(array_filter($funktionen, static fn (KiFunktion $funktion): bool => KiFunktion::Anschreiben !== $funktion || $anfrage->nenntAnschreiben())), $jetzt);
+        $wartend = $angefragt ? $zeile->wartendeFunktionen() : [];
         if (null !== $anfrage) {
             $this->entityManager->remove($anfrage);
         }
@@ -178,9 +198,10 @@ final readonly class KiFreigaben
 
         return new KiFreigabeSchaltung(
             KiFreigabeSchaltung::ERTEILT,
-            $this->mailSchicken(fn () => $this->mail->erteilt($jobsuchender, $tageslimit, $funktionen, $angefragt)),
+            $this->mailSchicken(fn () => $this->mail->erteilt($jobsuchender, $tageslimit, $funktionen, $angefragt, $tageslimitAnschreiben, $wartend)),
             $angefragt,
             $funktionen,
+            wartend: $wartend,
         );
     }
 
@@ -261,6 +282,25 @@ final readonly class KiFreigaben
             return false;
         }
         $freigabe->tageslimitSenken($tageslimit);
+        $this->entityManager->flush();
+
+        return true;
+    }
+
+    /**
+     * Der Jobsuchende senkt das Tageslimit für Anschreiben seiner Freigabe (#288); null = wieder das des Admins.
+     *
+     * @return bool false, wenn es keine offene Freigabe gibt
+     *
+     * @throws \InvalidArgumentException wenn der Wert über dem Tageslimit für Anschreiben des Admins liegt
+     */
+    public function tageslimitAnschreibenSenken(Jobsuchender $jobsuchender, ?int $tageslimit): bool
+    {
+        $freigabe = $this->offeneVon($jobsuchender);
+        if (null === $freigabe) {
+            return false;
+        }
+        $freigabe->tageslimitAnschreibenSenken($tageslimit);
         $this->entityManager->flush();
 
         return true;

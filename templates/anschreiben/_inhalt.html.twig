@@ -54,7 +54,7 @@
                         <button type="submit" class="zweitrangig anschreiben-ueberarbeiten" formaction="{{ path('anschreiben_ueberarbeiten', {id: sichtung.id}) }}"
                                 {{- anschreiben.sperrgrund ? ' disabled aria-describedby="anschreiben-gesperrt"' }}>Überarbeiten</button>
                         {% if not anschreiben.sperrgrund %}
-                            <small class="gedaempft">Die KI überarbeitet den Text im Feld nach deiner Anweisung (höchstens 1.000 Zeichen), über deinen API-Key. Die bisherige Fassung kannst du danach mit „Rückgängig“ wiederherstellen.</small>
+                            <small class="gedaempft">Die KI überarbeitet den Text im Feld nach deiner Anweisung (höchstens 1.000 Zeichen), {{ anschreiben.ueberBetreiber ? 'über das Anthropic-Konto des Betreibers' : 'über deinen API-Key' }}. Die bisherige Fassung kannst du danach mit „Rückgängig“ wiederherstellen.</small>
                         {% endif %}
                     </div>
                 </div>
@@ -93,7 +93,7 @@
             <input type="hidden" name="_token" value="{{ csrf_token('anschreiben-entwerfen-' ~ sichtung.id) }}">
             <button type="submit">{{ knopf }}</button>
             <small class="gedaempft">
-                Ein KI-Entwurf aus deinem Kandidatenprofil (mit Musteranschreiben, falls hinterlegt) und der Stelle, über deinen API-Key.
+                Ein KI-Entwurf aus deinem Kandidatenprofil (mit Musteranschreiben, falls hinterlegt) und der Stelle, {{ anschreiben.ueberBetreiber ? 'über das Anthropic-Konto des Betreibers' : 'über deinen API-Key' }}.
                 Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.
             </small>
         </form>

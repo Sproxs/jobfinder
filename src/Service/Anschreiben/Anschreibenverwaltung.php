@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Anschreiben;
 
 use App\Entity\Anschreiben;
+use App\Entity\KiFunktion;
 use App\Entity\Sichtung;
 use App\Message\AnschreibenEntwerfen;
 use App\Message\AnschreibenUeberarbeiten;
@@ -29,8 +30,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * sich nichts speichern und nichts entwerfen. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  *
  * „Anschreiben entwerfen“ ist aus, solange einer dieser Gründe gilt (sperrgrund()): kein Server-Schlüssel, ein Entwurf
- * läuft schon, wartendes Konto oder Konto in der Löschfrist, kein Kandidatenprofil mit Lebenslauf, kein gültiger eigener
- * API-Key (die KI-Freigabe gilt nicht), Tageslimit für Anschreiben erreicht. Aufgebrauchtes Guthaben sperrt nicht: Der
+ * läuft schon, wartendes Konto oder Konto in der Löschfrist, kein Kandidatenprofil mit Lebenslauf, weder ein gültiger
+ * eigener API-Key noch eine aktive KI-Freigabe für Anschreiben (#288), Tageslimit für Anschreiben des Wegs erreicht. Aufgebrauchtes Guthaben sperrt nicht: Der
  * Entwurf fragt immer neu bei Anthropic an, wer gerade aufgeladen hat, merkt es sofort (#285). Ein POST am Knopf
  * vorbei schickt dann nichts an den Worker. Dieselben Gründe sperren „Überarbeiten“ (#216); dafür braucht es außerdem
  * einen Text.
@@ -44,8 +45,10 @@ final readonly class Anschreibenverwaltung
     public const string KONTO_WARTET = 'Dein Konto wartet auf die Zulassung; bis dahin finden keine LLM-Calls statt.';
     public const string KONTO_IN_LOESCHFRIST = 'Dein Konto ist in der Löschfrist; es finden keine LLM-Calls statt.';
     public const string OHNE_API_KEY = 'Anschreiben brauchen einen eigenen API-Key. Hinterlege ihn in den Einstellungen.';
-    public const string NUR_FREIGABE = 'Anschreiben brauchen einen eigenen API-Key; über die KI-Freigabe des Betreibers laufen sie nicht.';
+    public const string NICHT_FREIGEGEBEN = Llm::ANSCHREIBEN_NICHT_FREIGEGEBEN;
     public const string GUTHABEN_AUFGEBRAUCHT = 'Anthropic meldet, dass das Guthaben deines Kontos aufgebraucht ist; der Text ist unverändert. Lade Guthaben in der Claude Console auf und versuch es danach gleich noch einmal.';
+    /** Über die KI-Freigabe (#288): Der Jobsuchende kann nichts aufladen, nur später erneut versuchen */
+    public const string GUTHABEN_BETREIBER = 'Anthropic meldet, dass das Guthaben des Betreibers aufgebraucht ist; der Text ist unverändert. Du musst nichts tun; versuch es später noch einmal.';
 
     public function __construct(
         private AnschreibenRepository $anschreiben,
@@ -104,6 +107,7 @@ final readonly class Anschreibenverwaltung
             $this->llm->restAnschreibenHeute($jobsuchender),
             $this->llm->tageslimitAnschreiben($jobsuchender),
             $vorigeFassung,
+            $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->istUeberFreigabe(),
         );
     }
 
@@ -245,17 +249,14 @@ final readonly class Anschreibenverwaltung
         if (null === $profil || '' === trim($profil->getLebenslauf())) {
             return [self::OHNE_KANDIDATENPROFIL, false];
         }
-        if (!$this->llm->istFuerAnschreibenEingerichtet($jobsuchender)) {
-            $weg = $this->llm->zustand($jobsuchender, null);
-
-            return [match (true) {
-                $weg->istUeberFreigabe() => self::NUR_FREIGABE,
-                ApiKeyZustand::Fehlt === $weg->eigenerKey => self::OHNE_API_KEY,
-                default => $weg->eigenerKey->hinweis(),
-            }, true];
+        $weg = $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben);
+        if (!$weg->istBereit()) {
+            return [ApiKeyZustand::Fehlt === $weg->eigenerKey && null === $weg->freigabe ? self::OHNE_API_KEY : $weg->hinweis(), true];
         }
         if ($this->llm->restAnschreibenHeute($jobsuchender) <= 0) {
-            return [\sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht. Morgen geht es wieder, oder du erhöhst es in den Einstellungen.', $this->llm->tageslimitAnschreiben($jobsuchender)), true];
+            return [$weg->istUeberFreigabe()
+                ? \sprintf('Das Tageslimit für Anschreiben über den Betreiber (%d pro Tag) ist heute erreicht. Morgen geht es wieder.', $this->llm->tageslimitAnschreiben($jobsuchender))
+                : \sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht. Morgen geht es wieder, oder du erhöhst es in den Einstellungen.', $this->llm->tageslimitAnschreiben($jobsuchender)), true];
         }
 
         return [null, false];

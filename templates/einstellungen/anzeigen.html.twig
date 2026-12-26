@@ -115,7 +115,7 @@
                 <p class="help-text">
                     Ganze Zahl ab 0, leer = Standard ({{ standard_tageslimit_anschreiben }}). Gilt für die Entwürfe und Überarbeitungen von Anschreiben eines Kalendertags (ab 00:00 Uhr) zusammen, getrennt vom Tageslimit oben.
                     Ist es erreicht, sind „Anschreiben entwerfen“ und „Überarbeiten“ bis Mitternacht aus; nachgeholt wird nichts.
-                    Anschreiben laufen immer über deinen eigenen API-Key, mit dem Modell <code>{{ konto.modellAnschreiben }}</code>.
+                    Es gilt für Anschreiben über deinen eigenen API-Key, mit dem Modell <code>{{ konto.modellAnschreiben }}</code>; laufen sie über eine KI-Freigabe des Betreibers, gilt deren Tageslimit für Anschreiben.
                 </p>
             </div>
             <button type="submit">Tageslimit für Anschreiben speichern</button>
@@ -237,7 +237,7 @@
                     {% if ki_freigabe_stand.value == 'ruht' %}
                         <p class="hinweis warnung ki-freigabe-ruht">KI über den Betreiber <strong>ruht</strong>: Der API-Key des Betreibers fehlt oder ist ungültig. Bis er wieder gilt, läuft über den Betreiber nichts.</p>
                     {% else %}
-                        <p class="hinweis erfolg ki-freigabe-aktiv">KI über den Betreiber (Tageslimit {{ ki_freigabe.wirksamesTageslimit() }})</p>
+                        <p class="hinweis erfolg ki-freigabe-aktiv">KI über den Betreiber (Tageslimit {{ ki_freigabe.wirksamesTageslimit() }}){% if ki_freigabe.istZugestimmtFuer(enum('App\\Entity\\KiFunktion').Anschreiben) %}, Anschreiben mit eigenem Tageslimit {{ ki_freigabe.wirksamesTageslimitAnschreiben() }}{% endif %}</p>
                     {% endif %}
                 {% endif %}
                 <p class="gedaempft">
@@ -257,15 +257,26 @@
                         </li>
                     {% endfor %}
                 </ul>
-                {% if zugestimmt is not empty %}
+                {% if zugestimmt|filter(f => not f.hatEigenesTageslimit()) is not empty %}
                     <form method="post" action="{{ path('ki_freigabe_tageslimit') }}" class="formular">
                         <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-tageslimit') }}">
                         <div>
                             <label for="ki_freigabe_tageslimit">Calls pro Tag über den Betreiber</label>
                             <input type="number" id="ki_freigabe_tageslimit" name="tageslimit" min="0" max="{{ ki_freigabe.tageslimit }}" step="1" inputmode="numeric" value="{{ ki_freigabe.tageslimitJobsuchender }}" placeholder="{{ ki_freigabe.tageslimit }} (vom Betreiber)">
-                            <p class="help-text">Der Betreiber erlaubt bis zu {{ ki_freigabe.tageslimit }} Calls pro Tag, für alle Funktionen zusammen. Du kannst den Wert nur senken (ganze Zahl ab 0, leer = {{ ki_freigabe.tageslimit }}).</p>
+                            <p class="help-text">Der Betreiber erlaubt bis zu {{ ki_freigabe.tageslimit }} Calls pro Tag, für Bewerten und Vorausfüllen zusammen. Du kannst den Wert nur senken (ganze Zahl ab 0, leer = {{ ki_freigabe.tageslimit }}).</p>
                         </div>
                         <button type="submit">Tageslimit speichern</button>
+                    </form>
+                {% endif %}
+                {% if ki_freigabe.istZugestimmtFuer(enum('App\\Entity\\KiFunktion').Anschreiben) %}
+                    <form method="post" action="{{ path('ki_freigabe_tageslimit_anschreiben') }}" class="formular ki-freigabe-tageslimit-anschreiben">
+                        <input type="hidden" name="_token" value="{{ csrf_token('ki-freigabe-tageslimit-anschreiben') }}">
+                        <div>
+                            <label for="ki_freigabe_tageslimit_anschreiben">Anschreiben pro Tag über den Betreiber</label>
+                            <input type="number" id="ki_freigabe_tageslimit_anschreiben" name="tageslimit" min="0" max="{{ ki_freigabe.tageslimitAnschreiben }}" step="1" inputmode="numeric" value="{{ ki_freigabe.tageslimitAnschreibenJobsuchender }}" placeholder="{{ ki_freigabe.tageslimitAnschreiben }} (vom Betreiber)">
+                            <p class="help-text">Für Entwürfe und Überarbeitungen erlaubt der Betreiber bis zu {{ ki_freigabe.tageslimitAnschreiben }} Calls pro Tag, getrennt vom Tageslimit oben. Du kannst den Wert nur senken (ganze Zahl ab 0, leer = {{ ki_freigabe.tageslimitAnschreiben }}).</p>
+                        </div>
+                        <button type="submit">Tageslimit für Anschreiben speichern</button>
                     </form>
                 {% endif %}
                 <form method="post" action="{{ path('ki_freigabe_beenden') }}">
@@ -326,7 +337,11 @@
             {% if konto.tageslimitErreicht() %}
                 <p class="hinweis fehler">Tageslimit erreicht: Bis Mitternacht finden für dich keine Calls mehr statt, unbewertete Treffer werden morgen nachgeholt.</p>
             {% endif %}
-            <p class="limit-anschreiben">Anschreiben: heute {{ konto.callsAnschreibenHeute }} von {{ konto.tageslimitAnschreiben }} Calls für Entwürfe und Überarbeitungen (eigenes Tageslimit, nur mit deinem eigenen API-Key, Modell <code>{{ konto.modellAnschreiben }}</code>).</p>
+            {% if konto.anschreibenUeberBetreiber %}
+                <p class="limit-anschreiben">Anschreiben: heute {{ konto.callsAnschreibenHeute }} von {{ konto.tageslimitAnschreiben }} Calls für Entwürfe und Überarbeitungen über den Betreiber (Tageslimit für Anschreiben deiner KI-Freigabe, Modell <code>{{ konto.modellAnschreiben }}</code>).</p>
+            {% else %}
+                <p class="limit-anschreiben">Anschreiben: heute {{ konto.callsAnschreibenHeute }} von {{ konto.tageslimitAnschreiben }} Calls für Entwürfe und Überarbeitungen (eigenes Tageslimit mit deinem eigenen API-Key, Modell <code>{{ konto.modellAnschreiben }}</code>).</p>
+            {% endif %}
             {% if konto.tageslimitAnschreibenErreicht() %}
                 <p class="hinweis fehler">Tageslimit für Anschreiben erreicht: Bis Mitternacht lässt sich kein Anschreiben mehr entwerfen oder überarbeiten.</p>
             {% endif %}

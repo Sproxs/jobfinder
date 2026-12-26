@@ -69,6 +69,19 @@ final class KiFreigabeAnfrageTest extends TestCase
         $offen->ablehnen(new \DateTimeImmutable('2026-12-03 09:30:00'));
     }
 
+    public function testEineNeueAnfrageNenntAnschreibenEineAusDerVersionDavorNicht(): void
+    {
+        $anfrage = self::anfrage('2026-12-01 10:00:00');
+        self::assertTrue($anfrage->nenntAnschreiben());
+
+        // Wie eine Zeile der Version davor (#288): Ihr Hinweis nannte Anschreiben nicht
+        (new \ReflectionProperty(KiFreigabeAnfrage::class, 'anschreibenImHinweis'))->setValue($anfrage, false);
+        self::assertFalse($anfrage->nenntAnschreiben());
+        $anfrage->ablehnen(new \DateTimeImmutable('2026-12-02 10:00:00'));
+        $anfrage->erneutAnfragen(new \DateTimeImmutable('2027-01-05 10:00:00'));
+        self::assertTrue($anfrage->nenntAnschreiben(), 'die erneute Anfrage zeigt den Hinweis von heute');
+    }
+
     private static function anfrage(string $am): KiFreigabeAnfrage
     {
         return new KiFreigabeAnfrage(new Jobsuchender('anna@example.org', new \DateTimeImmutable('2026-11-01')), new \DateTimeImmutable($am));

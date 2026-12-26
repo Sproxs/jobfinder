@@ -376,8 +376,8 @@ final class KiFreigabenTest extends KernelTestCase
      */
     public function testFaelltEineFunktionWegOderKommtEineDazuGehtKeineMailRaus(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
-        $this->kiFreigaben()->zustimmen($this->jobsuchender, KiFunktion::cases());
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Vorausfuellen], 50);
+        $this->kiFreigaben()->zustimmen($this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Vorausfuellen]);
         $mailsVorher = \count(self::getMailerMessages());
 
         $weg = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten], 50);
@@ -388,7 +388,7 @@ final class KiFreigabenTest extends KernelTestCase
         self::assertFalse($weg->mailVerschickt);
 
         self::mockTime(new \DateTimeImmutable('2026-12-13 10:00:00'));
-        $dazu = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 40);
+        $dazu = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Vorausfuellen], 40);
         self::assertSame([KiFunktion::Vorausfuellen], $dazu->dazu);
         self::assertSame([], $dazu->weg);
         self::assertTrue($dazu->tageslimitGeaendert);
@@ -408,7 +408,7 @@ final class KiFreigabenTest extends KernelTestCase
     {
         $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten], 50);
         // Inzwischen gibt der Admin auch Vorausfüllen frei; der Hinweis zeigte nur Bewerten
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Vorausfuellen], 50);
 
         self::assertSame([KiFunktion::Bewerten], $this->kiFreigaben()->zustimmen($this->jobsuchender, [KiFunktion::Bewerten]));
 
@@ -423,7 +423,7 @@ final class KiFreigabenTest extends KernelTestCase
      */
     public function testDerJobsuchendeBeendetEineFunktionEinzelnUndMitDerLetztenDieFreigabeOhneMail(): void
     {
-        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, KiFunktion::cases(), 50);
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Vorausfuellen], 50);
         $this->kiFreigaben()->zustimmen($this->jobsuchender, [KiFunktion::Bewerten]);
         $mailsVorher = \count(self::getMailerMessages());
 
@@ -435,6 +435,57 @@ final class KiFreigabenTest extends KernelTestCase
         self::assertSame(KiFreigaben::FREIGABE_BEENDET, $this->kiFreigaben()->funktionBeendenDurchJobsuchenden($this->jobsuchender, KiFunktion::Bewerten));
         self::assertNull(self::getContainer()->get(KiFreigabeRepository::class)->vonJobsuchendem($this->jobsuchender));
         self::assertCount($mailsVorher, self::getMailerMessages(), 'keine Mail');
+    }
+
+    /**
+     * Anschreiben (#288) haben ein eigenes Tageslimit, vorbelegt mit 5; der Admin ändert es ohne Mail, die Mail beim
+     * Erteilen nennt es mit den Daten der Anschreiben.
+     */
+    public function testAnschreibenHabenEinEigenesTageslimitVorbelegtMit5(): void
+    {
+        $schaltung = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Anschreiben], 50);
+
+        self::assertSame(KiFreigabeSchaltung::ERTEILT, $schaltung->art);
+        self::assertSame(5, $this->kiFreigaben()->standardTageslimitAnschreiben());
+        self::assertSame(5, $this->freigabe()->getTageslimitAnschreiben());
+        self::assertSame(50, $this->freigabe()->getTageslimit());
+        $mail = self::getMailerMessages()[0];
+        self::assertInstanceOf(Email::class, $mail);
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString('- Anschreiben:', $text);
+        self::assertStringContainsString('Musteranschreiben, die Stelle und die Ansprechpartner des Treffers mit allen Angaben', $text);
+        self::assertStringContainsString('der aktuelle Text und deine Anweisung', $text);
+        self::assertStringContainsString('Eigenes Tageslimit: bis zu 5 Anschreiben-Calls pro Tag', $text);
+
+        $geaendert = $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Anschreiben], 50, 8);
+        self::assertSame(KiFreigabeSchaltung::GEAENDERT, $geaendert->art);
+        self::assertTrue($geaendert->tageslimitAnschreibenGeaendert);
+        self::assertFalse($geaendert->tageslimitGeaendert);
+        self::assertSame(8, $this->freigabe()->getTageslimitAnschreiben());
+        self::assertCount(1, self::getMailerMessages(), 'keine Mail beim Ändern');
+
+        // Ohne Angabe bleibt das Tageslimit für Anschreiben einer offenen Freigabe
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Bewerten, KiFunktion::Anschreiben], 50);
+        self::assertSame(8, $this->freigabe()->getTageslimitAnschreiben());
+    }
+
+    public function testBestehendeFreigabenBekommenAnschreibenNichtDazu(): void
+    {
+        $this->kiFreigabeAnlegen($this->jobsuchender, $this->admin);
+
+        $freigabe = $this->freigabe();
+        self::assertSame([KiFunktion::Bewerten, KiFunktion::Vorausfuellen], $freigabe->funktionen());
+        self::assertSame(KiFreigabeStand::Aus, $this->kiFreigaben()->stand($freigabe, KiFunktion::Anschreiben));
+        self::assertFalse($this->llm()->istFuerAnschreibenEingerichtet($this->jobsuchender));
+    }
+
+    public function testDerJobsuchendeSenktDasTageslimitFuerAnschreiben(): void
+    {
+        $this->kiFreigaben()->schalten($this->admin, $this->jobsuchender, [KiFunktion::Anschreiben], 50, 6);
+
+        self::assertTrue($this->kiFreigaben()->tageslimitAnschreibenSenken($this->jobsuchender, 2));
+        self::assertSame(2, $this->freigabe()->wirksamesTageslimitAnschreiben());
+        self::assertSame(50, $this->freigabe()->wirksamesTageslimit());
     }
 
     private function freigabe(): KiFreigabe

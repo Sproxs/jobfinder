@@ -6,7 +6,8 @@ namespace App\Entity;
 
 /**
  * Eine Funktion, die ein Admin in einer KI-Freigabe einzeln freigibt und der der Jobsuchende einzeln zustimmt (ADR 0008,
- * Entscheidungen des PO vom 26.12.2026, #287). Anschreiben kommen mit #288 dazu.
+ * Entscheidungen des PO vom 26.12.2026, #287). Anschreiben (Entwerfen und Überarbeiten zusammen) kamen mit #288 dazu
+ * und haben in der Freigabe ein eigenes Tageslimit.
  */
 enum KiFunktion: string
 {
@@ -14,17 +15,19 @@ enum KiFunktion: string
     case Bewerten = 'bewerten';
     /** „Vorausfüllen“ beim Hinzufügen einer Stelle (Text und URL) */
     case Vorausfuellen = 'vorausfuellen';
+    /** Anschreiben entwerfen und überarbeiten (#288), mit eigenem Tageslimit und dem Modell LLM_MODELL_ANSCHREIBEN */
+    case Anschreiben = 'anschreiben';
 
     /**
-     * Die Funktion, unter die ein LLM-Call fällt; null für Zwecke, die nicht über eine einzelne Funktion laufen (die
-     * Testanfrage läuft über jede aktive Funktion, Anschreiben nie über die Freigabe).
+     * Die Funktion, unter die ein LLM-Call fällt; null für die Testanfrage, die über jede aktive Funktion läuft.
      */
     public static function fuerZweck(LlmZweck $zweck): ?self
     {
         return match ($zweck) {
             LlmZweck::Bewerten => self::Bewerten,
             LlmZweck::Vorausfuellen => self::Vorausfuellen,
-            LlmZweck::Probe, LlmZweck::Anschreiben, LlmZweck::Ueberarbeiten => null,
+            LlmZweck::Anschreiben, LlmZweck::Ueberarbeiten => self::Anschreiben,
+            LlmZweck::Probe => null,
         };
     }
 
@@ -45,6 +48,7 @@ enum KiFunktion: string
         return match ($this) {
             self::Bewerten => 'Bewerten',
             self::Vorausfuellen => 'Vorausfüllen',
+            self::Anschreiben => 'Anschreiben',
         };
     }
 
@@ -56,6 +60,7 @@ enum KiFunktion: string
         return match ($this) {
             self::Bewerten => 'Der Jobfinder bewertet deine neuen Treffer.',
             self::Vorausfuellen => 'Der Jobfinder füllt beim Hinzufügen einer Stelle das Formular vor.',
+            self::Anschreiben => 'Der Jobfinder entwirft auf deinen Wunsch Anschreiben zu Treffern und überarbeitet sie nach deiner Anweisung, mit einem größeren, teureren Modell und eigenem Tageslimit.',
         };
     }
 
@@ -67,7 +72,16 @@ enum KiFunktion: string
         return match ($this) {
             self::Bewerten => 'dein Lebenslauf, deine Prioritäten und die Stelle',
             self::Vorausfuellen => 'nur der Text der Anzeige oder der abgerufenen Seite',
+            self::Anschreiben => 'dein Lebenslauf, deine Prioritäten, dein Musteranschreiben, die Stelle und die Ansprechpartner des Treffers mit allen Angaben; beim Überarbeiten statt der Ansprechpartner der aktuelle Text und deine Anweisung',
         };
+    }
+
+    /**
+     * Ob die Funktion ihr eigenes Tageslimit in der Freigabe hat (Anschreiben); die übrigen teilen sich eins.
+     */
+    public function hatEigenesTageslimit(): bool
+    {
+        return self::Anschreiben === $this;
     }
 
     /**

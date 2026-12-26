@@ -33,6 +33,8 @@ final readonly class Anschreibenstand
         public int $tageslimit,
         /** Ob es eine vorige Fassung gibt, die „Rückgängig“ wiederherstellt (#216) */
         public bool $hatVorigeFassung = false,
+        /** Ob Entwurf und Überarbeitung über das Anthropic-Konto des Betreibers laufen (KI-Freigabe, #288) */
+        public bool $ueberBetreiber = false,
     ) {
     }
 

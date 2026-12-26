@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Konto;
 
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Repository\QuellenLaufRepository;
 use App\Repository\SuchprofilRepository;
 use App\Service\Ba\BaAbfragen;
@@ -48,6 +49,7 @@ final readonly class KontouebersichtAbfrage
         }
 
         $weg = $this->llm->zustand($jobsuchender, null);
+        $anschreibenUeberBetreiber = $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->istUeberFreigabe();
 
         return new Kontouebersicht(
             $weg->eigenerKey,
@@ -59,8 +61,9 @@ final readonly class KontouebersichtAbfrage
             $weg,
             $this->llm->callsUeberAdminHeute($jobsuchender),
             $this->llm->tageslimitAnschreiben($jobsuchender),
-            $this->llm->callsAnschreibenHeute($jobsuchender),
+            $anschreibenUeberBetreiber ? $this->llm->callsAnschreibenUeberAdminHeute($jobsuchender) : $this->llm->callsAnschreibenHeute($jobsuchender),
             $this->llm->modellAnschreiben(),
+            $anschreibenUeberBetreiber,
         );
     }
 }
