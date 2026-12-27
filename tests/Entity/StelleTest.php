@@ -9,6 +9,7 @@ use App\Entity\Arbeitsmodell;
 use App\Entity\Jobsuchender;
 use App\Entity\Stelle;
 use App\Service\Zuordnung\Normalisierung;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class StelleTest extends TestCase
@@ -232,5 +233,79 @@ final class StelleTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $stelle->setGehalt(60000, 48000);
+    }
+
+    public function testDasArbeitsmodellEinerAnzeigeAusEinerMailGiltNurFuerIhrenEmpfaenger(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        $mail = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, '1:4000000001', new \DateTimeImmutable(self::GESEHEN), $anna);
+        $mail->arbeitsmodellSetzen(Arbeitsmodell::Remote);
+
+        self::assertSame(Arbeitsmodell::Remote, $mail->getArbeitsmodell());
+        self::assertSame(Arbeitsmodell::Remote, $stelle->fuer($anna)->getArbeitsmodell());
+        self::assertSame(Arbeitsmodell::Unbekannt, $stelle->fuer($ben)->getArbeitsmodell());
+        self::assertSame(Arbeitsmodell::Unbekannt, $stelle->fuerAlle()->getArbeitsmodell());
+        self::assertSame(Arbeitsmodell::Unbekannt, $stelle->getArbeitsmodell(), 'an der Stelle ändert sich nichts');
+    }
+
+    public function testNurEinePrivateAnzeigeTraegtEinArbeitsmodell(): void
+    {
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        $ba = new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN));
+
+        self::assertNull($ba->getArbeitsmodell());
+        $this->expectException(\LogicException::class);
+        $ba->arbeitsmodellSetzen(Arbeitsmodell::Remote);
+    }
+
+    /**
+     * @return iterable<string, array{Arbeitsmodell, Arbeitsmodell, Arbeitsmodell}>
+     */
+    public static function vorrangDerMail(): iterable
+    {
+        // Arbeitsmodell der Stelle (aus öffentlichen Anzeigen), aus der Mail, für den Empfänger
+        yield 'unbekannt, Mail remote' => [Arbeitsmodell::Unbekannt, Arbeitsmodell::Remote, Arbeitsmodell::Remote];
+        yield 'unbekannt, Mail Homeoffice möglich' => [Arbeitsmodell::Unbekannt, Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::HomeofficeMoeglich];
+        yield 'Homeoffice möglich, Mail remote' => [Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::Remote, Arbeitsmodell::Remote];
+        yield 'Homeoffice möglich, Mail hybrid' => [Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::Hybrid, Arbeitsmodell::Hybrid];
+        yield 'Homeoffice möglich, Mail vor Ort' => [Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::VorOrt, Arbeitsmodell::VorOrt];
+        yield 'remote, Mail hybrid' => [Arbeitsmodell::Remote, Arbeitsmodell::Hybrid, Arbeitsmodell::Remote];
+        yield 'hybrid, Mail remote' => [Arbeitsmodell::Hybrid, Arbeitsmodell::Remote, Arbeitsmodell::Hybrid];
+        yield 'vor Ort, Mail remote' => [Arbeitsmodell::VorOrt, Arbeitsmodell::Remote, Arbeitsmodell::VorOrt];
+        yield 'remote, Mail Homeoffice möglich' => [Arbeitsmodell::Remote, Arbeitsmodell::HomeofficeMoeglich, Arbeitsmodell::Remote];
+    }
+
+    #[DataProvider('vorrangDerMail')]
+    public function testDieGenauereAngabeAusDerMailErsetztNurUnbekanntUndHomeofficeMoeglich(Arbeitsmodell $stelleModell, Arbeitsmodell $ausMail, Arbeitsmodell $erwartet): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        new Anzeige($stelle, 'ba', '10001-1', new \DateTimeImmutable(self::GESEHEN));
+        $stelle->setArbeitsmodell($stelleModell);
+        $mail = new Anzeige($stelle, Anzeige::QUELLE_STEPSTONE, '1:abc', new \DateTimeImmutable(self::GESEHEN), $anna);
+        $mail->arbeitsmodellSetzen($ausMail);
+
+        self::assertSame($erwartet, $stelle->fuer($anna)->getArbeitsmodell());
+        self::assertSame($stelleModell, $stelle->fuer($ben)->getArbeitsmodell(), 'für andere ändert sich nichts');
+    }
+
+    public function testNennenZweiMailsVerschiedeneArbeitsmodelleGiltDieGenauereSonstDieZuletztGesehene(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable(self::GESEHEN));
+        $stelle = new Stelle('Muster GmbH', 'Entwickler', new \DateTimeImmutable(self::GESEHEN));
+        $linkedin = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, '1:4000000001', new \DateTimeImmutable('2026-11-25 08:00:00'), $anna);
+        $linkedin->arbeitsmodellSetzen(Arbeitsmodell::Hybrid);
+        $stepstone = new Anzeige($stelle, Anzeige::QUELLE_STEPSTONE, '1:abc', new \DateTimeImmutable('2026-11-26 08:00:00'), $anna);
+        $stepstone->arbeitsmodellSetzen(Arbeitsmodell::HomeofficeMoeglich);
+
+        self::assertSame(Arbeitsmodell::Hybrid, $stelle->fuer($anna)->getArbeitsmodell(), 'hybrid ist genauer als Homeoffice möglich');
+
+        $zweite = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, '1:4000000002', new \DateTimeImmutable('2026-11-27 08:00:00'), $anna);
+        $zweite->arbeitsmodellSetzen(Arbeitsmodell::Remote);
+
+        self::assertSame(Arbeitsmodell::Remote, $stelle->fuer($anna)->getArbeitsmodell(), 'die zuletzt gesehene');
     }
 }

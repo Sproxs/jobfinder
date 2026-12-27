@@ -42,4 +42,15 @@ final class OrtAusMailTest extends TestCase
         self::assertTrue(OrtAusMail::istUnbekannt(' deutschland '));
         self::assertFalse(OrtAusMail::istUnbekannt('Berlin, Deutschland'));
     }
+
+    /**
+     * „Home Office“ als Ort einer Indeed-Mail (#293) ist wie „Deutschland“ kein Ort und wird nie geocodiert.
+     */
+    public function testHomeOfficeIstKeinOrt(): void
+    {
+        self::assertTrue(OrtAusMail::istUnbekannt('Home Office'));
+        self::assertTrue(OrtAusMail::istUnbekannt('Homeoffice'));
+        self::assertTrue(OrtAusMail::istUnbekannt(' home  office '));
+        self::assertFalse(OrtAusMail::istUnbekannt('Homeoffice, Berlin'));
+    }
 }

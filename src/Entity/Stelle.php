@@ -234,7 +234,11 @@ class Stelle
      * - Orte: die für alle geltenden und die seiner manuellen Anzeigen, jeder Ort einmal.
      * - Ausgeschrieben ist die Stelle für ihn auch, solange eine eigene private Anzeige aktiv ist (Punkt 4, B2).
      * - Eine eigene aktive Anzeige aus einer Mail bringt die Keyword-Ausnahme (§ 4.5).
-     * Private Anzeigen tragen weder Branche, Arbeitsmodell, Gehalt noch Vermittlerstelle; die gelten für alle gleich.
+     * - Arbeitsmodell (#293): Das einer eigenen privaten Anzeige ersetzt für ihn „unbekannt“ und „Homeoffice möglich“
+     *   der Stelle; remote, hybrid und vor Ort der Stelle bleiben. Nennen mehrere eigene Anzeigen eins, gilt eine
+     *   genaue Angabe vor „Homeoffice möglich“, sonst die zuletzt gesehene Anzeige (wie AngabenErgaenzen: die genauere
+     *   Angabe zählt).
+     * Private Anzeigen tragen weder Branche, Gehalt noch Vermittlerstelle; die gelten für alle gleich.
      */
     public function fuer(Jobsuchender $jobsuchender): Stellenansicht
     {
@@ -312,7 +316,35 @@ class Stelle
             $eigeneAktiv ? null : $this->nichtMehrAusgeschriebenSeit,
             $keywordAusnahme,
             $beschreibungAusMail,
+            $this->arbeitsmodellFuer([...$eigeneVorher, ...$eigeneNachher]),
         );
+    }
+
+    /**
+     * Das Arbeitsmodell für den Jobsuchenden mit diesen eigenen privaten Anzeigen (siehe fuer()).
+     *
+     * @param list<Anzeige> $eigene
+     */
+    private function arbeitsmodellFuer(array $eigene): Arbeitsmodell
+    {
+        if ($this->arbeitsmodell->istGenau()) {
+            return $this->arbeitsmodell;
+        }
+
+        $beste = null;
+        foreach ($eigene as $anzeige) {
+            $arbeitsmodell = $anzeige->getArbeitsmodell();
+            if (null === $arbeitsmodell) {
+                continue;
+            }
+            if (null === $beste
+                || ($arbeitsmodell->istGenau() && !$beste->getArbeitsmodell()?->istGenau())
+                || ($arbeitsmodell->istGenau() === $beste->getArbeitsmodell()?->istGenau() && $anzeige->getZuletztGesehen() > $beste->getZuletztGesehen())) {
+                $beste = $anzeige;
+            }
+        }
+
+        return $beste?->getArbeitsmodell() ?? $this->arbeitsmodell;
     }
 
     /**

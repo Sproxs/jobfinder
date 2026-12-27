@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\AlertMail;
 
+use App\Entity\Arbeitsmodell;
+
 /**
  * Liest die Stellen aus dem Text einer StepStone-Mail (Konzept § 4.3, #252), geprüft an Job-Alerts von
  * `info@jobagent.stepstone.de`. Im Textteil steht jede Stelle als Block: Titel, Link, Firma, Ort, danach (nach
@@ -22,6 +24,10 @@ namespace App\Service\AlertMail;
  * - **Orte:** Eine Zeile kann mehrere Orte nennen („Fürstenfeldbruck, Koblenz“) und am Ende abgeschnitten sein
  *   („…, Münche...“); ein abgeschnittener letzter Ort fällt weg, ist er der einzige, bleibt er ohne die Punkte. Ein Ort
  *   über MAX_ORT_ZEICHEN fällt weg (er passt nicht in `StellenOrt.label`), bleibt keiner, der ganze Block.
+ *
+ * - **Arbeitsmodell** (#293): Nennen die Angaben nach dem Ort „Homeoffice möglich“ als eigene Angabe (etwa
+ *   „Homeoffice möglich, Vollzeit“), ist das Arbeitsmodell „Homeoffice möglich“, sonst unbekannt. Die Zeile bleibt im
+ *   Ausschnitt.
  *
  * Trennlinien („-----“) zählen als leere Zeilen; ein Link ohne Firma und Ort direkt danach (etwa „Weitere passende Jobs
  * anzeigen“ oder die Links der Willkommensmail) ist kein Block. Erkennt die Mail keine Stelle, landet sie unter „nicht
@@ -119,7 +125,23 @@ final class StepstoneMail
             }
         }
 
-        return new AngabenAusMail($titel, $firma, $ort, null, AngabenAusMail::kennung($firma, $titel, $ort), $orte, $ausschnitt, $gehalt, $zeilen[$i]);
+        $arbeitsmodell = array_any($ausschnitt, self::nenntHomeoffice(...)) ? Arbeitsmodell::HomeofficeMoeglich : Arbeitsmodell::Unbekannt;
+
+        return new AngabenAusMail($titel, $firma, $ort, null, AngabenAusMail::kennung($firma, $titel, $ort), $orte, $ausschnitt, $gehalt, $zeilen[$i], $arbeitsmodell);
+    }
+
+    /**
+     * Ob eine Zeile der Angaben „Homeoffice möglich“ als eigene, durch Kommas abgetrennte Angabe nennt.
+     */
+    private static function nenntHomeoffice(string $zeile): bool
+    {
+        foreach (explode(',', $zeile) as $angabe) {
+            if ('homeoffice möglich' === mb_strtolower(trim($angabe))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

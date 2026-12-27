@@ -28,6 +28,16 @@ use Doctrine\Persistence\ManagerRegistry;
 class SichtungRepository extends ServiceEntityRepository
 {
     /**
+     * Das Arbeitsmodell der Stelle, wie der Jobsuchende der Sichtung es sieht (wie Stelle::fuer(), #293): remote, hybrid
+     * oder vor Ort der Stelle bleiben; sonst gilt das seiner eigenen privaten Anzeigen, eine genaue Angabe vor
+     * „Homeoffice möglich“, dann die zuletzt gesehene, bei Gleichstand die zuerst angelegte.
+     */
+    private const string ARBEITSMODELL_FUER_IHN = "(CASE WHEN st.arbeitsmodell IN ('remote', 'hybrid', 'vor_ort') THEN st.arbeitsmodell ELSE COALESCE(("
+        .'SELECT a.arbeitsmodell FROM anzeige a WHERE a.stelle_id = st.id AND a.hinzugefuegt_von_id = si.jobsuchender_id AND a.arbeitsmodell IS NOT NULL'
+        ." ORDER BY CASE WHEN a.arbeitsmodell = 'homeoffice_moeglich' THEN 1 ELSE 0 END, a.zuletzt_gesehen DESC, a.id ASC LIMIT 1"
+        .'), st.arbeitsmodell) END)';
+
+    /**
      * SQL-Bedingung „für den Jobsuchenden `:jobsuchender` noch ausgeschrieben“ an der Stelle `st` (Konzept § 4.4
      * Punkt 4, B2): eine aktive Anzeige, die nicht privat ist, oder eine eigene aktive private Anzeige. Wie
      * Stellenansicht::istAusgeschrieben().
@@ -143,7 +153,7 @@ class SichtungRepository extends ServiceEntityRepository
             $parameter['stand'] = $filter->stand->value;
         }
         if (null !== $filter->arbeitsmodell) {
-            $bedingungen[] = 'st.arbeitsmodell = :arbeitsmodell';
+            $bedingungen[] = self::ARBEITSMODELL_FUER_IHN.' = :arbeitsmodell';
             $parameter['arbeitsmodell'] = $filter->arbeitsmodell->value;
         }
         if (!$filter->nichtMehrAusgeschriebeneEinblenden) {

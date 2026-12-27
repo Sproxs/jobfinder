@@ -25,6 +25,7 @@ final readonly class Stellenansicht
         private ?\DateTimeImmutable $nichtMehrAusgeschriebenSeit,
         private bool $keywordAusnahme = false,
         private bool $beschreibungAusMail = false,
+        private ?Arbeitsmodell $arbeitsmodell = null,
     ) {
     }
 
@@ -66,9 +67,12 @@ final readonly class Stellenansicht
         return $this->stelle->getBranche();
     }
 
+    /**
+     * Das der Stelle, für den Empfänger einer Mail ersetzt durch die genauere Angabe aus ihr (Stelle::fuer(), #293).
+     */
     public function getArbeitsmodell(): Arbeitsmodell
     {
-        return $this->stelle->getArbeitsmodell();
+        return $this->arbeitsmodell ?? $this->stelle->getArbeitsmodell();
     }
 
     public function getGehaltMin(): ?int

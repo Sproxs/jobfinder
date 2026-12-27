@@ -11,6 +11,9 @@ use DirectoryTree\ImapEngine\FileMessage;
  * Was der Jobfinder von einer Mail an eine Alert-Adresse aufhebt, wenn er keine Stelle darin erkennt (#250):
  * Absender, Betreff und den Text ohne HTML. Hat die Mail einen Textteil, zählt der; sonst wird der HTML-Teil zu Text
  * (wie bei „Stelle per URL“, Seitentext), ohne Bilder, Skripte und Formulare.
+ *
+ * Den HTML-Teil hält sie nur für die Parser bereit (LinkedIn nennt das Arbeitsmodell nur dort, #293); er wird nicht
+ * gespeichert, nicht geloggt und nicht aufgehoben, und der Server lädt nichts daraus nach.
  */
 final readonly class Mailinhalt
 {
@@ -22,11 +25,14 @@ final readonly class Mailinhalt
 
     /**
      * @param string|null $text null, wenn sich die Mail nicht lesen ließ
+     * @param string|null $html der HTML-Teil, wie die Mail ihn enthält; null ohne HTML-Teil. Nur zum Lesen, nie
+     *                          speichern
      */
     private function __construct(
         public string $absender,
         public string $betreff,
         public ?string $text,
+        public ?string $html = null,
     ) {
     }
 
@@ -38,8 +44,8 @@ final readonly class Mailinhalt
         try {
             $mail = new FileMessage($roh);
             $text = $mail->text();
+            $html = $mail->html();
             if (null === $text || '' === trim($text)) {
-                $html = $mail->html();
                 $text = null === $html ? '' : Seitentext::ausHtml($html, 'UTF-8');
             }
 
@@ -47,6 +53,7 @@ final readonly class Mailinhalt
                 self::zeile($mail->from()?->email() ?? ''),
                 self::zeile($mail->subject() ?? ''),
                 self::kuerzen(self::gueltigesUtf8($text), self::MAX_TEXT),
+                null === $html ? null : self::gueltigesUtf8($html),
             );
         } catch (\Throwable) {
             return new self('', '', null);

@@ -11,12 +11,13 @@ namespace App\Service\AlertMail;
  * „PLZ Ort“ wird wie bei „Stelle hinzufügen“ in PLZ und Label zerlegt, damit der Ort mit demselben Ort aus einer
  * anderen Quelle übereinstimmt; eine reine PLZ bleibt das Label, gesucht wird dann nur sie. Nennt die Mail nur
  * „Deutschland“, ist der Ort unbekannt: Er wird nicht geocodiert, auch nicht beim Nachholen, und die Stelle gilt als
- * im Umkreis (vom PO am 25.12.2026 entschieden, ADR 0003).
+ * im Umkreis (vom PO am 25.12.2026 entschieden, ADR 0003). Ebenso „Home Office“ oder „Homeoffice“, wie Indeed es statt
+ * eines Orts nennt (vom PO am 26.12.2026 entschieden, #293).
  */
 final readonly class OrtAusMail
 {
-    /** Angaben, die kein Ort sind, sondern nur das Land nennen (klein geschrieben) */
-    private const array NUR_LAND = ['deutschland'];
+    /** Angaben, die kein Ort sind: nur das Land oder das Homeoffice (klein geschrieben) */
+    private const array KEIN_ORT = ['deutschland', 'home office', 'homeoffice'];
 
     private function __construct(
         public string $label,
@@ -35,11 +36,19 @@ final readonly class OrtAusMail
     }
 
     /**
-     * Ob die Angabe nur das Land nennt (Ort unbekannt).
+     * Ob die Angabe kein Ort ist, sondern nur das Land oder das Homeoffice nennt (Ort unbekannt).
      */
     public static function istUnbekannt(string $ort): bool
     {
-        return \in_array(mb_strtolower(self::bereinigt($ort)), self::NUR_LAND, true);
+        return \in_array(mb_strtolower(self::bereinigt($ort)), self::KEIN_ORT, true);
+    }
+
+    /**
+     * Ob die Angabe statt eines Orts das Homeoffice nennt („Home Office“, „Homeoffice“; Indeed, #293).
+     */
+    public static function istHomeoffice(string $ort): bool
+    {
+        return \in_array(mb_strtolower(self::bereinigt($ort)), ['home office', 'homeoffice'], true);
     }
 
     private static function bereinigt(string $ort): string

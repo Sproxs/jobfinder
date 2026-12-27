@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\AlertMail;
 
+use App\Entity\Arbeitsmodell;
 use App\Service\AlertMail\AngabenAusMail;
 use App\Service\AlertMail\LinkedinMail;
 use App\Service\AlertMail\Mailinhalt;
@@ -280,6 +281,105 @@ final class LinkedinMailTest extends TestCase
     }
 
     /**
+     * Arbeitsmodell aus dem HTML-Teil (#293): „Firma · Ort (Remote)“ direkt nach dem Link der Stelle.
+     */
+    public function testDasArbeitsmodellKommtAusDemHtmlTeil(): void
+    {
+        $inhalt = self::inhalt('alert');
+        $stellen = LinkedinMail::lesen((string) $inhalt->text, $inhalt->html)->stellen;
+
+        self::assertSame(
+            [
+                '4000000026' => Arbeitsmodell::Remote,
+                '4000000028' => Arbeitsmodell::Unbekannt,
+                '4000000029' => Arbeitsmodell::Remote,
+                '4000000030' => Arbeitsmodell::Hybrid,
+                '4000000031' => Arbeitsmodell::Hybrid,
+                '4000000032' => Arbeitsmodell::Remote,
+            ],
+            array_column(array_map(static fn (AngabenAusMail $a): array => [$a->externeId, $a->arbeitsmodell], $stellen), 1, 0),
+        );
+        self::assertSame(['Junior Web Developer', 'Good in Cart', 'Münster'], [$stellen[2]->titel, $stellen[2]->firma, $stellen[2]->ort], 'Der Ort bleibt der aus dem Textteil.');
+    }
+
+    public function testVorOrtUndOhneAngabe(): void
+    {
+        $inhalt = self::inhalt('empfehlung-passend-zum-profil');
+        $stellen = LinkedinMail::lesen((string) $inhalt->text, $inhalt->html)->stellen;
+
+        self::assertSame(
+            [Arbeitsmodell::VorOrt, Arbeitsmodell::Unbekannt, Arbeitsmodell::Unbekannt, Arbeitsmodell::Unbekannt, Arbeitsmodell::Hybrid, Arbeitsmodell::VorOrt],
+            array_map(static fn (AngabenAusMail $a): Arbeitsmodell => $a->arbeitsmodell, $stellen),
+        );
+    }
+
+    public function testDieFrueherAngeseheneStelleOhneOrtBekommtKeinArbeitsmodellDerNaechsten(): void
+    {
+        $inhalt = self::inhalt('aehnliche-jobs');
+        $stellen = LinkedinMail::lesen((string) $inhalt->text, $inhalt->html)->stellen;
+
+        self::assertSame(
+            [Arbeitsmodell::Remote, Arbeitsmodell::Unbekannt, Arbeitsmodell::VorOrt, Arbeitsmodell::Remote, Arbeitsmodell::Remote, Arbeitsmodell::VorOrt, Arbeitsmodell::Remote, Arbeitsmodell::Remote],
+            array_map(static fn (AngabenAusMail $a): Arbeitsmodell => $a->arbeitsmodell, $stellen),
+        );
+    }
+
+    public function testOhneHtmlTeilBleibtDasArbeitsmodellUnbekanntUndDieStellenWerdenGelesen(): void
+    {
+        $inhalt = self::inhalt('alert');
+        $mitHtml = LinkedinMail::lesen((string) $inhalt->text, $inhalt->html)->stellen;
+        $ohneHtml = LinkedinMail::lesen((string) $inhalt->text)->stellen;
+
+        self::assertCount(\count($mitHtml), $ohneHtml);
+        foreach ($ohneHtml as $i => $stelle) {
+            self::assertSame(Arbeitsmodell::Unbekannt, $stelle->arbeitsmodell);
+            self::assertSame([$mitHtml[$i]->externeId, $mitHtml[$i]->titel, $mitHtml[$i]->firma, $mitHtml[$i]->ort], [$stelle->externeId, $stelle->titel, $stelle->firma, $stelle->ort]);
+        }
+        self::assertSame(Arbeitsmodell::Unbekannt, LinkedinMail::lesen((string) $inhalt->text, '')->stellen[0]->arbeitsmodell, 'leerer HTML-Teil');
+        self::assertSame(Arbeitsmodell::Unbekannt, LinkedinMail::lesen((string) $inhalt->text, '<p>kaputt <a href="')->stellen[0]->arbeitsmodell, 'kaputtes HTML');
+    }
+
+    public function testEineMailOhneArbeitsmodellImHtmlTeil(): void
+    {
+        $inhalt = self::inhalt('empfehlung-eine-firma');
+        $stellen = LinkedinMail::lesen((string) $inhalt->text, $inhalt->html)->stellen;
+
+        self::assertCount(3, $stellen);
+        foreach ($stellen as $stelle) {
+            self::assertSame(Arbeitsmodell::Unbekannt, $stelle->arbeitsmodell);
+        }
+    }
+
+    /**
+     * Passt die Firma im HTML-Teil nicht zur Firma im Textteil, gehört die Angabe womöglich zu einer anderen Stelle;
+     * sie zählt dann nicht.
+     */
+    public function testEinArbeitsmodellZuEinerAnderenFirmaZaehltNicht(): void
+    {
+        $inhalt = self::inhalt('alert');
+        $html = str_replace('Digitora GmbH · Straubing (Hybrid)', 'Andere Firma · Straubing (Hybrid)', (string) $inhalt->html);
+        $stellen = LinkedinMail::lesen((string) $inhalt->text, $html)->stellen;
+
+        self::assertSame('4000000030', $stellen[3]->externeId);
+        self::assertSame(Arbeitsmodell::Unbekannt, $stellen[3]->arbeitsmodell);
+        self::assertSame(Arbeitsmodell::Hybrid, $stellen[4]->arbeitsmodell);
+    }
+
+    public function testNurDieDreiAngabenZaehlen(): void
+    {
+        $text = "Titel\nMuster GmbH\nMünster\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4000000001/\n";
+        $html = static fn (string $zeile): string => '<html><body><a href="https://www.linkedin.com/comm/jobs/view/4000000001/?trk=x">Titel</a><p>'.$zeile.'</p></body></html>';
+
+        self::assertSame(Arbeitsmodell::Remote, LinkedinMail::lesen($text, $html('Muster GmbH · Münster (Remote)'))->stellen[0]->arbeitsmodell);
+        self::assertSame(Arbeitsmodell::Remote, LinkedinMail::lesen($text, $html('muster  gmbh&nbsp;·&nbsp;Münster (Remote)'))->stellen[0]->arbeitsmodell, 'Groß- und Kleinschreibung und Leerraum zählen nicht');
+        self::assertSame(Arbeitsmodell::VorOrt, LinkedinMail::lesen($text, $html('Muster GmbH · Münster (Vor Ort)'))->stellen[0]->arbeitsmodell);
+        self::assertSame(Arbeitsmodell::Unbekannt, LinkedinMail::lesen($text, $html('Muster GmbH · Münster (Teilweise remote)'))->stellen[0]->arbeitsmodell);
+        self::assertSame(Arbeitsmodell::Unbekannt, LinkedinMail::lesen($text, $html('Muster GmbH · Münster'))->stellen[0]->arbeitsmodell);
+        self::assertSame(Arbeitsmodell::Unbekannt, LinkedinMail::lesen($text, '<html><body><p>Muster GmbH · Münster (Remote)</p><a href="https://www.linkedin.com/comm/jobs/view/4000000001/">Titel</a></body></html>')->stellen[0]->arbeitsmodell, 'vor dem Link der Stelle zählt nichts');
+        self::assertSame(Arbeitsmodell::Unbekannt, LinkedinMail::lesen($text, '<html><body><a href="https://www.linkedin.com/comm/jobs/view/4000000001/">Titel</a><a href="https://www.linkedin.com/comm/jobs/view/4000000002/">Andere</a><p>Muster GmbH · Münster (Remote)</p></body></html>')->stellen[0]->arbeitsmodell, 'nach dem Link einer anderen Stelle zählt nichts');
+    }
+
+    /**
      * @return list<AngabenAusMail>
      */
     private static function stellen(string $name): array
@@ -304,5 +404,13 @@ final class LinkedinMailTest extends TestCase
     private static function textMitLf(string $name): string
     {
         return str_replace("\r\n", "\n", self::text($name));
+    }
+
+    private static function inhalt(string $name): Mailinhalt
+    {
+        $roh = file_get_contents(__DIR__.'/../../Fixtures/linkedin/'.$name.'.eml');
+        self::assertIsString($roh);
+
+        return Mailinhalt::ausRoh($roh);
     }
 }
