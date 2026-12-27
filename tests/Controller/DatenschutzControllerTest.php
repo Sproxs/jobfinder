@@ -296,7 +296,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 26. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 27. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -717,6 +717,21 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Arbeitsmodell aus Mails (#293, Entscheidung des PO vom 27.12.2026, Option A): es wird mit der Anzeige gespeichert,
+     * bei LinkedIn aus der HTML-Fassung gelesen, die danach verworfen wird, und geht in die Bewertung.
+     */
+    public function testNenntDasArbeitsmodellAusMails(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $stellen = $this->client->getCrawler()->filter('#stellen-aus-mails')->text();
+        foreach (['Titel, Firma, Ort, den Link und, wenn die Mail es nennt, das Arbeitsmodell', 'remote, hybrid, vor Ort oder Homeoffice möglich', 'HTML-Fassung der Mail', 'danach verwirft', 'Das Arbeitsmodell geht in die Bewertung'] as $angabe) {
+            self::assertStringContainsString($angabe, $stellen);
+        }
+        self::assertStringContainsString('Stand: 27. Dezember 2026', $this->seitentext());
+    }
+
+    /**
      * Vorschläge zum Trennen (#234, Entscheidung 11 des PO vom 19.12.2026, Option A): welche Anzeige ein Jobsuchender
      * wann vorgeschlagen hat, wer sie sieht, wie lange sie gespeichert bleiben und was nach der Kontolöschung bleibt.
      */
@@ -733,7 +748,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 26. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 27. Dezember 2026', $this->seitentext());
     }
 
     /**
