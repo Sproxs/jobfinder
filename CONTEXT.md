@@ -181,7 +181,7 @@ Der Link zu einem Portal oder Formular, über das man sich auf eine Stelle bewir
 _Avoid_: Bewerbungs-URL, Formularlink, Portal-Link
 
 **Automatische Bewerbung**:
-Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von einer zweiten KI prüfen lässt und per Mail aus dem eigenen Postfach des Jobsuchenden an die Bewerbungsadresse schickt, mit Lebenslauf und Zeugnissen im Anhang. In Frage kommen neue Treffer ab dem Einschalten mit Score ab einer Schwelle (Standard 75) und alle Treffer bei „Interessant“; höchstens eine bestimmte Zahl am Tag (Standard 5), nur von 7 bis 22 Uhr und an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“. Kein eigenes Objekt: Sie hängt am Treffer wie das Anschreiben, das ihr Mailtext ist. Nur für Konten, die dafür freigegeben sind; erst nur das des PO.
+Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von einer zweiten KI prüfen lässt und per Mail aus dem eigenen Postfach des Jobsuchenden an die Bewerbungsadresse schickt, mit Lebenslauf und Zeugnissen im Anhang. In Frage kommen neue Treffer ab dem Einschalten mit Score ab einer Schwelle (Standard 75) und alle Treffer bei „Interessant“; höchstens eine bestimmte Zahl am Tag (Standard 5), nur von 7 bis 22 Uhr und an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“. Kein eigenes Objekt: Sie hängt am Treffer wie das Anschreiben, das ihr Mailtext ist. Nur für Konten, die ein Admin in der Kontenliste dafür freigegeben hat; erst nur das des PO. An derselben Firma geht ein Treffer bei „Interessant“ einem neuen mit höherem Score vor.
 _Avoid_: Autobewerbung, Massenbewerbung, Bewerbungsversand (als Fachbegriff)
 
 **Probelauf**:
