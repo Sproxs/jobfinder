@@ -1491,6 +1491,53 @@ td.ki-freigabe {
     margin-top: 0.75rem;
 }
 
+/* Bewerbungsadresse in der Detailansicht (#299): geltende Adresse, Fundstelle, übrige Adressen im Text, Aktionen */
+#bewerbungsadresse-wirksam {
+    overflow-wrap: anywhere;
+}
+
+.bewerbungsadresse-freemail {
+    margin-left: 0.25rem;
+    padding: 0 0.4rem;
+    border: 1px solid var(--rand);
+    border-radius: 0.25rem;
+    font-size: 0.85rem;
+}
+
+.bewerbungsadresse-fundstelle {
+    margin: 0.25rem 0 0.75rem;
+    padding-left: 0.75rem;
+    border-left: 3px solid var(--rand);
+    overflow-wrap: anywhere;
+}
+
+.bewerbungsadresse-funde ul {
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bewerbungsadresse-fund {
+    overflow-wrap: anywhere;
+}
+
+.bewerbungsadresse-funde summary,
+.bewerbungsadresse-aendern summary {
+    cursor: pointer;
+    color: var(--akzent);
+}
+
+.bewerbungsadresse-aendern .formular {
+    margin-top: 0.75rem;
+}
+
+.bewerbungsadresse-aktionen {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+}
+
 /* Bewerbungsmappe in der Detailansicht (#217): Anschreiben als PDF, Dokumente zum Anhaken, festgehaltene Downloads */
 .mappe-anschreiben-neu summary,
 .mappe-frueher summary {

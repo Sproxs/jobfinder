@@ -1,0 +1,272 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Bewerbungsadresse;
+
+use App\Service\Bewerbungsadresse\Adresseinordnung;
+use App\Service\Bewerbungsadresse\Adressergebnis;
+use App\Service\Bewerbungsadresse\Adressstand;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Bewerbungsadresse im Anzeigentext (#299, Konzept § 4.12 „Bewerbungsadresse“, Festlegungen 1 und 2): Adressen
+ * finden, auch verschleiert, und einordnen: zum Bewerben, anderer Zweck, unklar.
+ *
+ * Echte Anzeigen: die beiden aus tests/Fixtures/ba/, die eine Adresse nennen (unklar, anderer Zweck). Die übrigen
+ * Fälle sind nachgebaute Sätze in der Art echter BA-Anzeigen; echte Anzeigen mit einer Adresse zum Bewerben fehlen noch
+ * (die Sitzung erreichte die BA nicht, siehe PR).
+ */
+final class BewerbungsadresssucheTest extends TestCase
+{
+    private Bewerbungsadresssuche $suche;
+
+    protected function setUp(): void
+    {
+        $this->suche = new Bewerbungsadresssuche();
+    }
+
+    public function testOhneTextKeineAdresse(): void
+    {
+        self::assertSame(Adressstand::Keine, $this->suche->imText(null)->stand());
+        self::assertSame(Adressstand::Keine, $this->suche->imText('Wir freuen uns auf dich! Jetzt online bewerben.')->stand());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function schreibweisen(): iterable
+    {
+        yield 'gewöhnlich' => ['Bitte senden Sie Ihre Bewerbung an bewerbung@example.com.', 'bewerbung@example.com'];
+        yield '(at)' => ['Bitte senden Sie Ihre Bewerbung an bewerbung (at) example.com', 'bewerbung@example.com'];
+        yield '[at] und [dot]' => ['Bitte senden Sie Ihre Bewerbung an bewerbung[at]example[dot]com', 'bewerbung@example.com'];
+        yield '(ät) und (punkt)' => ['Bitte senden Sie Ihre Bewerbung an bewerbung (ät) example (punkt) com', 'bewerbung@example.com'];
+        yield '{at}' => ['Bitte senden Sie Ihre Bewerbung an bewerbung{at}example.com', 'bewerbung@example.com'];
+        yield 'mit Leerzeichen um das @' => ['Bitte senden Sie Ihre Bewerbung an bewerbung @ example.com', 'bewerbung@example.com'];
+        yield 'Großbuchstaben' => ['Bitte senden Sie Ihre Bewerbung an Bewerbung@Example.COM', 'bewerbung@example.com'];
+        yield 'als Markdown-Link' => ['Bitte senden Sie Ihre Bewerbung an [bewerbung@example.com](mailto:bewerbung@example.com)', 'bewerbung@example.com'];
+        yield 'nur als mailto-Link' => ['Bitte senden Sie Ihre Bewerbung per [E-Mail](mailto:bewerbung@example.com).', 'bewerbung@example.com'];
+        yield 'fett' => ['Bitte senden Sie Ihre Bewerbung an **bewerbung@example.com**', 'bewerbung@example.com'];
+    }
+
+    #[DataProvider('schreibweisen')]
+    public function testErkenntSchreibweisen(string $text, string $adresse): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertSame([$adresse], self::adressen($ergebnis));
+        self::assertSame($adresse, $ergebnis->bewerbungsadresse()?->adresse);
+    }
+
+    public function testDieselbeAdresseZaehltEinmalMitDerBestenEinordnung(): void
+    {
+        $ergebnis = $this->suche->imText("Bei Fragen: jobs@example.com\n\nIhre Bewerbung senden Sie bitte an jobs@example.com");
+
+        self::assertCount(1, $ergebnis->funde);
+        self::assertSame(Adresseinordnung::ZumBewerben, $ergebnis->funde[0]->einordnung);
+    }
+
+    public function testFundstelleIstDieZeileAusDemText(): void
+    {
+        $ergebnis = $this->suche->imText("## Kontakt\n\nIhre Bewerbung senden Sie bitte an bewerbung (at) example.com.\n\nWir freuen uns.");
+
+        self::assertSame('Ihre Bewerbung senden Sie bitte an bewerbung (at) example.com.', $ergebnis->funde[0]->fundstelle);
+    }
+
+    public function testLangeZeileWirdUmDieAdresseGekuerzt(): void
+    {
+        $text = str_repeat('Wir sind ein tolles Team. ', 40).'Bewerbung an bewerbung@example.com. '.str_repeat('Viele Vorteile. ', 40);
+
+        $fundstelle = $this->suche->imText($text)->funde[0]->fundstelle;
+
+        self::assertStringContainsString('bewerbung@example.com', $fundstelle);
+        self::assertLessThanOrEqual(260, mb_strlen($fundstelle));
+        self::assertStringStartsWith('…', $fundstelle);
+        self::assertStringEndsWith('…', $fundstelle);
+    }
+
+    public function testEchteBaAnzeigeMitAdresseNurImFirmenblockIstUnklar(): void
+    {
+        // tests/Fixtures/ba/details-18700-…: „[E-Mail](mailto:…)“ unter der Anschrift, darüber „Jetzt online bewerben“
+        $ergebnis = $this->suche->imText(self::baBeschreibung('details-18700-103790X356472-S.json'));
+
+        self::assertSame(['kontakt@example.org'], self::adressen($ergebnis));
+        self::assertSame(Adresseinordnung::Unklar, $ergebnis->funde[0]->einordnung);
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testEchteBaAnzeigeMitLinkZumTeilenIstAndererZweck(): void
+    {
+        // tests/Fixtures/ba/details-19157-…: „Stelle teilen: [](<mailto:…?subject&body=Folgenden Job habe ich …>)“
+        $ergebnis = $this->suche->imText(self::baBeschreibung('details-19157-6sa2fhdmcq-S.json'));
+
+        self::assertSame(['kontakt@example.org'], self::adressen($ergebnis));
+        self::assertSame(Adresseinordnung::AndererZweck, $ergebnis->funde[0]->einordnung);
+        self::assertSame(Adressstand::AndererZweck, $ergebnis->stand());
+    }
+
+    /**
+     * Festlegung 1: Adressen für Datenschutz, Rückfragen oder Barrierefreiheit und info@ aus dem Impressum zählen nicht.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function andererZweck(): iterable
+    {
+        yield 'Datenschutz-Adresse' => ['Informationen zur Verarbeitung Ihrer Daten erhalten Sie unter datenschutz@example.com'];
+        yield 'Datenschutzbeauftragter' => ["Unseren Datenschutzbeauftragten erreichen Sie unter:\ndsb@example.com"];
+        yield 'Rückfragen' => ['Für Rückfragen steht Ihnen Frau Muster gerne zur Verfügung: e.muster@example.com'];
+        yield 'Fragen zur Stelle' => ['Du hast noch Fragen zur Stelle? Schreib an team@example.com'];
+        yield 'Fragen zur Bewerbung' => ['Bei Fragen zum Bewerbungsprozess wende dich an recruiting@example.com'];
+        yield 'Barrierefreiheit' => ['Fragen zur Barrierefreiheit beantwortet unsere Schwerbehindertenvertretung: sbv@example.com'];
+        yield 'info@ aus dem Impressum' => ["Muster GmbH\nGeschäftsführer: Erika Muster, Amtsgericht München HRB 000000\nE-Mail: info@example.com"];
+        yield 'Impressum als Überschrift' => ["## Impressum\nMuster GmbH, Musterstraße 1, 80000 München\ninfo@example.com"];
+        yield 'Link zum Teilen' => ['[Stelle per E-Mail teilen](mailto:freund@example.com?subject=Job&body=Schau%20mal)'];
+    }
+
+    #[DataProvider('andererZweck')]
+    public function testAndererZweck(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertCount(1, $ergebnis->funde);
+        self::assertSame(Adresseinordnung::AndererZweck, $ergebnis->funde[0]->einordnung);
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function zumBewerben(): iterable
+    {
+        yield 'Unterlagen senden' => ['Senden Sie Ihre vollständigen Unterlagen an karriere@example.com'];
+        yield 'bewirb dich per Mail' => ['Bewirb dich jetzt per Mail: hallo@example.com'];
+        yield 'Bewerbung und Rückfragen an dieselbe Adresse' => ['Ihre Bewerbung und Rückfragen richten Sie bitte an personal@example.com'];
+        yield 'Adresse in der Zeile nach dem Hinweis' => ["Wir freuen uns auf Ihre Bewerbung per E-Mail an:\n\njobs@example.com"];
+        yield 'englisch' => ['Please send your application including your CV to jobs@example.com'];
+        yield 'Lokalteil bewerbung@ ohne weiteren Hinweis' => ['Kontakt: bewerbung@example.com'];
+        yield 'info@ ausdrücklich zum Bewerben' => ['Bewerbungen bitte an info@example.com'];
+        yield 'Schwerbehinderte werden bevorzugt, Bewerbung per Mail' => ["Schwerbehinderte Menschen werden bei gleicher Eignung bevorzugt.\nBitte sende deine Bewerbung an jobs@example.com"];
+    }
+
+    #[DataProvider('zumBewerben')]
+    public function testZumBewerben(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertCount(1, $ergebnis->funde);
+        self::assertSame(Adresseinordnung::ZumBewerben, $ergebnis->funde[0]->einordnung);
+        self::assertNotNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testOhneHinweisUnklar(): void
+    {
+        $ergebnis = $this->suche->imText("Muster GmbH\nMusterstraße 1\n80000 München\nkontakt@example.com");
+
+        self::assertSame(Adresseinordnung::Unklar, $ergebnis->funde[0]->einordnung);
+        self::assertSame(Adressstand::Unklar, $ergebnis->stand());
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testMehrereAdressenZumBewerbenSindMehrdeutig(): void
+    {
+        $ergebnis = $this->suche->imText("Bewerbungen für München an muenchen@example.com.\nBewerbungen für Berlin an berlin@example.com.");
+
+        self::assertSame(Adressstand::Mehrdeutig, $ergebnis->stand());
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testEineAdresseZumBewerbenNebenAnderenZaehlt(): void
+    {
+        $ergebnis = $this->suche->imText("Bitte senden Sie Ihre Bewerbung an bewerbung@example.com.\n\nFragen? team@example.com\n\nDatenschutz: datenschutz@example.com");
+
+        self::assertSame(Adressstand::Bewerbungsadresse, $ergebnis->stand());
+        self::assertSame('bewerbung@example.com', $ergebnis->bewerbungsadresse()?->adresse);
+        self::assertCount(3, $ergebnis->funde);
+    }
+
+    /**
+     * Festlegung 1: Verlangt die Anzeige ausdrücklich das Portal, wird nicht gemailt.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function portal(): iterable
+    {
+        yield 'ausschließlich über unser Portal' => ['Bewerbungen nehmen wir ausschließlich über unser Bewerberportal an. Fragen an jobs@example.com'];
+        yield 'nur über das Online-Formular' => ['Bitte bewerben Sie sich nur über unser Online-Formular. Kontakt: jobs@example.com'];
+        yield 'keine Bewerbungen per E-Mail' => ['Bitte keine Bewerbungen per E-Mail an jobs@example.com, sondern über den Button unten.'];
+        yield 'per E-Mail nicht berücksichtigt' => ['Bewerbungen per E-Mail können wir leider nicht berücksichtigen. Bewerbung an jobs@example.com'];
+        yield 'ausschließlich online' => ['Bitte bewerben Sie sich ausschließlich online. Ihre Bewerbung an jobs@example.com'];
+        yield 'englisch' => ['Please apply only via our career portal. Applications to jobs@example.com'];
+    }
+
+    #[DataProvider('portal')]
+    public function testPortalVerlangt(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertTrue($ergebnis->portalVerlangt);
+        self::assertSame(Adressstand::PortalVerlangt, $ergebnis->stand());
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testPortalOhneAdresse(): void
+    {
+        self::assertSame(Adressstand::PortalVerlangt, $this->suche->imText('Bewerbungen bitte ausschließlich über unser Karriereportal.')->stand());
+    }
+
+    /**
+     * Festlegung 2: Freemail zählt und ist gekennzeichnet.
+     *
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function freemail(): iterable
+    {
+        yield 'gmail.com' => ['muster.jobs@gmail.com', true];
+        yield 'googlemail.com' => ['muster.jobs@googlemail.com', true];
+        yield 'gmx.de' => ['muster.jobs@gmx.de', true];
+        yield 'gmx.net' => ['muster.jobs@gmx.net', true];
+        yield 'web.de' => ['muster.jobs@web.de', true];
+        yield 't-online.de' => ['muster.jobs@t-online.de', true];
+        yield 'outlook.de' => ['muster.jobs@outlook.de', true];
+        yield 'hotmail.com' => ['muster.jobs@hotmail.com', true];
+        yield 'yahoo.de' => ['muster.jobs@yahoo.de', true];
+        yield 'icloud.com' => ['muster.jobs@icloud.com', true];
+        yield 'Firmendomain' => ['jobs@example.com', false];
+        yield 'Subdomain von web.de zählt nicht' => ['jobs@firma.web.de.example.com', false];
+    }
+
+    #[DataProvider('freemail')]
+    public function testFreemailZaehltUndIstGekennzeichnet(string $adresse, bool $freemail): void
+    {
+        $ergebnis = $this->suche->imText('Bitte senden Sie Ihre Bewerbung an '.$adresse);
+
+        self::assertSame($adresse, $ergebnis->bewerbungsadresse()?->adresse);
+        self::assertSame($freemail, $ergebnis->bewerbungsadresse()->freemail);
+    }
+
+    public function testKeineAdresseAusBildnachweisOderUrl(): void
+    {
+        $ergebnis = $this->suche->imText("Bild in der Anzeige: @ Erika Muster\nMehr unter https://example.com/@team und [Profil](https://example.com/user@home)");
+
+        self::assertSame(Adressstand::Keine, $ergebnis->stand());
+    }
+
+    private static function baBeschreibung(string $datei): string
+    {
+        $daten = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/ba/'.$datei), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($daten);
+        self::assertIsString($daten['stellenangebotsBeschreibung'] ?? null);
+
+        return $daten['stellenangebotsBeschreibung'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function adressen(Adressergebnis $ergebnis): array
+    {
+        return array_map(static fn ($fund): string => $fund->adresse, $ergebnis->funde);
+    }
+}

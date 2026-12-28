@@ -1,0 +1,275 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\Anzeige;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Sichtung\Sichtungsergebnis;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+/**
+ * Bewerbungsadresse in der Detailansicht (#299, Konzept § 4.12): Adresse und Fundstelle aus dem Anzeigentext, den der
+ * Jobsuchende sehen darf; er kann sie ändern oder entfernen, seine Angabe geht vor.
+ */
+final class BewerbungsadresseControllerTest extends WebTestCase
+{
+    use TestzustandZuruecksetzen;
+    use JobsuchendeAnlegen;
+    use ClockSensitiveTrait;
+
+    private const string JETZT = '2026-12-28 12:30:00';
+
+    private const string TEXT = "## Deine Aufgaben\n\nPHP entwickeln.\n\n## Kontakt\n\nBitte senden Sie Ihre Bewerbung an bewerbung (at) example.com.\n\nBei Fragen: team@example.com";
+
+    private KernelBrowser $client;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+    }
+
+    public function testZeigtErkannteAdresseMitFundstelle(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        self::assertResponseIsSuccessful();
+        $abschnitt = $crawler->filter('#bewerbungsadresse');
+        self::assertSame('bewerbung@example.com', trim($abschnitt->filter('#bewerbungsadresse-wirksam a.bewerbungsadresse-adresse')->text()));
+        self::assertStringContainsString('erkannt im Anzeigentext', $abschnitt->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertSame('Bitte senden Sie Ihre Bewerbung an bewerbung (at) example.com.', trim($abschnitt->filter('blockquote.bewerbungsadresse-fundstelle')->first()->text()));
+        self::assertCount(0, $abschnitt->filter('.bewerbungsadresse-freemail'));
+        // Die übrigen Adressen mit Einordnung
+        $fund = $abschnitt->filter('.bewerbungsadresse-fund');
+        self::assertCount(1, $fund);
+        self::assertSame('team@example.com', trim($fund->filter('.bewerbungsadresse-fund-adresse')->text()));
+        self::assertStringContainsString('anderer Zweck', $fund->text());
+        self::assertCount(1, $abschnitt->filter('form.bewerbungsadresse-entfernen'));
+        self::assertCount(0, $abschnitt->filter('form.bewerbungsadresse-zuruecksetzen'));
+    }
+
+    public function testFreemailIstGekennzeichnet(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), 'Bewerbungen bitte an muster.jobs@gmx.de');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        self::assertSame('Freemail', trim($crawler->filter('#bewerbungsadresse-wirksam .bewerbungsadresse-freemail')->text()));
+    }
+
+    public function testOhneAdresseSagtDieAnsichtWarum(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), "Kontakt:\nMuster GmbH\nkontakt@example.com");
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        self::assertStringContainsString('Keine erkannt', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertStringContainsString('unklar', $crawler->filter('.bewerbungsadresse-fund')->text());
+        self::assertCount(0, $crawler->filter('form.bewerbungsadresse-entfernen'));
+    }
+
+    public function testAendernGehtVorUndStehtNurVerschluesseltInDerDatenbank(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+
+        $this->aendern($treffer, '  Personal@Example.NET ');
+
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#bewerbungsadresse', 303);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', 'Die Bewerbungsadresse ist jetzt personal@example.net.');
+        self::assertSame('personal@example.net', trim($crawler->filter('#bewerbungsadresse-wirksam a')->text()));
+        self::assertStringContainsString('von dir eingetragen', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        // Die erkannte steht weiter unter den Adressen im Text
+        self::assertCount(2, $crawler->filter('.bewerbungsadresse-fund'));
+        self::assertCount(1, $crawler->filter('form.bewerbungsadresse-zuruecksetzen'));
+
+        $zeile = $this->db()->fetchAssociative('SELECT bewerbungsadresse, bewerbungsadresse_geaendert_am FROM sichtung WHERE id = ?', [$treffer->getId()]);
+        self::assertIsArray($zeile);
+        self::assertIsString($zeile['bewerbungsadresse']);
+        self::assertStringNotContainsString('example.net', $zeile['bewerbungsadresse']);
+        self::assertSame('personal@example.net', self::getContainer()->get(ApiKeyVerschluesselung::class)->entschluesseln($zeile['bewerbungsadresse']));
+        self::assertSame(self::JETZT, $zeile['bewerbungsadresse_geaendert_am']);
+    }
+
+    public function testEntfernenGehtVor(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        $this->client->submit($crawler->filter('form.bewerbungsadresse-entfernen')->form());
+
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#bewerbungsadresse', 303);
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', 'Die Bewerbungsadresse ist entfernt.');
+        self::assertStringContainsString('Du hast die Bewerbungsadresse entfernt', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertCount(0, $crawler->filter('#bewerbungsadresse-wirksam a'));
+        self::assertSame(['bewerbungsadresse' => null, 'bewerbungsadresse_geaendert_am' => self::JETZT], $this->db()->fetchAssociative('SELECT bewerbungsadresse, bewerbungsadresse_geaendert_am FROM sichtung WHERE id = ?', [$treffer->getId()]));
+    }
+
+    public function testZuruecksetzenNimmtWiederDieErkannte(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+        $this->aendern($treffer, 'personal@example.net');
+        $crawler = $this->client->followRedirect();
+
+        $this->client->submit($crawler->filter('form.bewerbungsadresse-zuruecksetzen')->form());
+
+        $crawler = $this->client->followRedirect();
+        self::assertSame('bewerbung@example.com', trim($crawler->filter('#bewerbungsadresse-wirksam a')->text()));
+        self::assertSame(['bewerbungsadresse' => null, 'bewerbungsadresse_geaendert_am' => null], $this->db()->fetchAssociative('SELECT bewerbungsadresse, bewerbungsadresse_geaendert_am FROM sichtung WHERE id = ?', [$treffer->getId()]));
+    }
+
+    public function testDieErkannteEinzutragenIstKeineEigeneAngabe(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+
+        $this->aendern($treffer, 'bewerbung@example.com');
+
+        $crawler = $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.erfolg', 'es gilt wieder die aus der Anzeige');
+        self::assertStringContainsString('erkannt im Anzeigentext', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertNull($this->db()->fetchOne('SELECT bewerbungsadresse_geaendert_am FROM sichtung WHERE id = ?', [$treffer->getId()]));
+    }
+
+    public function testUngueltigeAdresseAendertNichts(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+
+        $this->aendern($treffer, 'keine adresse');
+
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'keine gültige Mailadresse');
+        self::assertNull($this->db()->fetchOne('SELECT bewerbungsadresse_geaendert_am FROM sichtung WHERE id = ?', [$treffer->getId()]));
+    }
+
+    /**
+     * Nur aus Anzeigen, die der Jobsuchende sehen darf: Die Adresse aus der manuellen Anzeige eines anderen sieht er
+     * nicht, ihr Ersteller schon.
+     */
+    public function testNurAusAnzeigenDieDerJobsuchendeSehenDarf(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $ben = $this->jobsuchendenAnlegen('ben@example.org');
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $privat = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'manuell-ben', new \DateTimeImmutable(self::JETZT), $ben);
+        $privat->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', 'Bewerbung bitte an geheim@example.com');
+        $this->em()->persist($stelle);
+        $this->em()->persist($privat);
+        $trefferAnna = $this->sichtungAnlegen($anna, $stelle);
+        $trefferBen = $this->sichtungAnlegen($ben, $stelle);
+        $this->client->disableReboot();
+
+        $this->client->loginUser($anna);
+        $crawler = $this->client->request('GET', '/treffer/'.$trefferAnna->getId());
+        self::assertResponseIsSuccessful();
+        self::assertStringNotContainsString('geheim@example.com', $crawler->filter('#bewerbungsadresse')->text());
+        self::assertStringContainsString('Keine erkannt', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+
+        $this->client->loginUser($ben);
+        $crawler = $this->client->request('GET', '/treffer/'.$trefferBen->getId());
+        self::assertSame('geheim@example.com', trim($crawler->filter('#bewerbungsadresse-wirksam a')->text()));
+    }
+
+    public function testFremderTrefferErgibt404UndOhneCsrfToken403(): void
+    {
+        $fremd = $this->trefferAnlegen($this->jobsuchendenAnlegen('ben@example.org'), self::TEXT);
+        $eigener = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+
+        foreach (['', '/entfernen', '/zuruecksetzen'] as $aktion) {
+            $this->client->request('POST', '/treffer/'.$fremd->getId().'/bewerbungsadresse'.$aktion, ['adresse' => 'x@example.net', '_token' => 'egal']);
+            self::assertResponseStatusCodeSame(404, $aktion);
+            $this->client->request('POST', '/treffer/'.$eigener->getId().'/bewerbungsadresse'.$aktion, ['adresse' => 'x@example.net', '_token' => 'falsch']);
+            self::assertResponseStatusCodeSame(403, $aktion);
+        }
+        self::assertSame(0, $this->db()->executeQuery('SELECT COUNT(*) FROM sichtung WHERE bewerbungsadresse_geaendert_am IS NOT NULL')->fetchOne());
+    }
+
+    public function testOhneServerSchluesselKeinSpeichern(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+        self::getContainer()->set(ApiKeyVerschluesselung::class, new ApiKeyVerschluesselung(''));
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSelectorTextContains('#bewerbungsadresse-sperre', 'LLM_KEY_SCHLUESSEL fehlt');
+        self::assertCount(0, $crawler->filter('form.bewerbungsadresse-formular'));
+        // Gleiches Token wie am Formular „Entfernen“
+        $token = $crawler->filter('form.bewerbungsadresse-entfernen input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/treffer/'.$treffer->getId().'/bewerbungsadresse', ['adresse' => 'personal@example.net', '_token' => $token]);
+
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.hinweis.fehler', 'lässt sich nicht speichern');
+        self::assertNull($this->db()->fetchOne('SELECT bewerbungsadresse_geaendert_am FROM sichtung WHERE id = ?', [$treffer->getId()]));
+    }
+
+    public function testNichtEntschluesselbarHinweisStattFehler(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
+        $this->aendern($treffer, 'personal@example.net');
+        $this->db()->executeStatement("UPDATE sichtung SET bewerbungsadresse = 'kaputt'");
+        $this->em()->clear();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#bewerbungsadresse-kaputt', 'lässt sich nicht entschlüsseln');
+        self::assertCount(1, $crawler->filter('form.bewerbungsadresse-zuruecksetzen'));
+    }
+
+    private function aendern(Sichtung $treffer, string $adresse): void
+    {
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('form.bewerbungsadresse-formular')->form(), ['adresse' => $adresse]);
+    }
+
+    private function anmelden(string $email): Jobsuchender
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        $this->client->disableReboot();
+        $this->client->loginUser($jobsuchender);
+
+        return $jobsuchender;
+    }
+
+    private function trefferAnlegen(Jobsuchender $jobsuchender, string $beschreibung): Sichtung
+    {
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
+        $stelle->setBeschreibung($beschreibung);
+        $this->em()->persist($stelle);
+
+        return $this->sichtungAnlegen($jobsuchender, $stelle);
+    }
+
+    private function sichtungAnlegen(Jobsuchender $jobsuchender, Stelle $stelle): Sichtung
+    {
+        $sichtung = new Sichtung($jobsuchender, $stelle, new \DateTimeImmutable(self::JETZT));
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($sichtung);
+        $this->em()->flush();
+
+        return $sichtung;
+    }
+
+    private function db(): Connection
+    {
+        return self::getContainer()->get(Connection::class);
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}

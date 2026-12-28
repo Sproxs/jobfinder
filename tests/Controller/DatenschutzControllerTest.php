@@ -611,6 +611,22 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Bewerbungsadresse (#299, Konzept § 4.12): Suche im sichtbaren Anzeigentext nur in der App, ohne KI und ohne
+     * Abruf; die eigene Adresse verschlüsselt als mögliches Datum Dritter, Löschen und Backups; berechtigtes Interesse.
+     */
+    public function testNenntBewerbungsadresse(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $bewerbungsadresse = $crawler->filter('#bewerbungsadresse')->text();
+        foreach (['Bewerbungsadresse:', 'die du sehen darfst', 'ohne KI', 'ohne Abruf fremder Seiten', 'nicht eigens gespeichert', 'verschlüsselt', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $bewerbungsadresse);
+        }
+        self::assertStringContainsString('Bewerbungsadressen, die du an deinen Treffern einträgst', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
      * Anschreiben (#215, Konzept § 4.11): Text verschlüsselt, Musteranschreiben im Kandidatenprofil; beim Entwerfen
      * gehen Lebenslauf, Prioritäten, Musteranschreiben, Stelle und Ansprechpartner (Entscheidung des PO vom 15.12.2026)
      * an Anthropic; Rechtsgrundlage Vertrag. Seit #288 (Entscheidung des PO vom 26.12.2026) auch über eine KI-Freigabe,

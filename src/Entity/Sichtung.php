@@ -103,6 +103,21 @@ class Sichtung
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $stelleGetrenntAm = null;
 
+    /**
+     * Eigene Bewerbungsadresse des Jobsuchenden an diesem Treffer (#299, Konzept § 4.12): geht der im Anzeigentext
+     * erkannten vor. Verschlüsselt wie Ansprechpartner (ADR 0006, ADR 0010 B3); null bei entfernter oder ohne eigene
+     * Angabe. An eine eigene Adresse verschickt der Jobfinder nie.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $bewerbungsadresse = null;
+
+    /**
+     * Wann der Jobsuchende die Bewerbungsadresse zuletzt geändert oder entfernt hat (#299); null = keine eigene Angabe,
+     * es gilt die erkannte. Gesetzt bei leerer `bewerbungsadresse` = entfernt.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $bewerbungsadresseGeaendertAm = null;
+
     /** @var Collection<int, StandVerlauf> */
     #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
     #[ORM\OrderBy(['am' => 'ASC', 'id' => 'ASC'])]
@@ -188,6 +203,35 @@ class Sichtung
     {
         $notizen = null === $notizen ? '' : trim($notizen);
         $this->notizen = '' === $notizen ? null : $notizen;
+    }
+
+    /**
+     * Eigene Bewerbungsadresse setzen (verschlüsselt) oder mit null entfernen; beides geht der erkannten vor (#299).
+     */
+    public function bewerbungsadresseSetzen(?string $verschluesselt, \DateTimeImmutable $am): void
+    {
+        $this->bewerbungsadresse = $verschluesselt;
+        $this->bewerbungsadresseGeaendertAm = $am;
+    }
+
+    /**
+     * Eigene Angabe verwerfen: Es gilt wieder die im Anzeigentext erkannte Bewerbungsadresse (#299).
+     */
+    public function bewerbungsadresseZuruecksetzen(): void
+    {
+        $this->bewerbungsadresse = null;
+        $this->bewerbungsadresseGeaendertAm = null;
+    }
+
+    /** Die eigene Bewerbungsadresse, verschlüsselt; null = entfernt oder keine eigene Angabe */
+    public function getBewerbungsadresse(): ?string
+    {
+        return $this->bewerbungsadresse;
+    }
+
+    public function getBewerbungsadresseGeaendertAm(): ?\DateTimeImmutable
+    {
+        return $this->bewerbungsadresseGeaendertAm;
     }
 
     /**

@@ -1,0 +1,74 @@
+{# Bewerbungsadresse eines Treffers in der Detailansicht (#299, Konzept § 4.12) #}
+{% set erkannt = bewerbungsadresse.erkannt %}
+{% set erkannte = erkannt.bewerbungsadresse %}
+<section class="karte" id="bewerbungsadresse">
+    <h2>Bewerbungsadresse</h2>
+    {% if bewerbungsadresse.nichtEntschluesselbar %}
+        <p class="hinweis fehler" id="bewerbungsadresse-kaputt">Deine eigene Bewerbungsadresse lässt sich nicht entschlüsseln. Trag sie neu ein oder nimm die aus der Anzeige.</p>
+    {% elseif bewerbungsadresse.istEntfernt %}
+        <p id="bewerbungsadresse-wirksam">Keine: Du hast die Bewerbungsadresse entfernt.</p>
+    {% elseif bewerbungsadresse.eigeneAngabe %}
+        <p id="bewerbungsadresse-wirksam"><a class="bewerbungsadresse-adresse" href="mailto:{{ bewerbungsadresse.eigene }}">{{ bewerbungsadresse.eigene }}</a>
+            {% if bewerbungsadresse.istFreemail %}<span class="marke bewerbungsadresse-freemail">Freemail</span>{% endif %}
+            <span class="gedaempft">· von dir eingetragen</span></p>
+    {% elseif erkannte %}
+        <p id="bewerbungsadresse-wirksam"><a class="bewerbungsadresse-adresse" href="mailto:{{ erkannte.adresse }}">{{ erkannte.adresse }}</a>
+            {% if erkannte.freemail %}<span class="marke bewerbungsadresse-freemail">Freemail</span>{% endif %}
+            <span class="gedaempft">· erkannt im Anzeigentext</span></p>
+        <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ erkannte.fundstelle }}</blockquote>
+    {% else %}
+        <p id="bewerbungsadresse-wirksam">Keine erkannt. {{ erkannt.stand.bezeichnung }}.</p>
+    {% endif %}
+
+    {% set uebrige = erkannt.funde|filter(f => erkannte is null or f.adresse != erkannte.adresse or bewerbungsadresse.eigeneAngabe) %}
+    {% if uebrige is not empty %}
+        <details class="bewerbungsadresse-funde"{% if erkannte is null and not bewerbungsadresse.eigeneAngabe %} open{% endif %}>
+            <summary>{{ uebrige|length == 1 ? 'Adresse' : uebrige|length ~ ' Adressen' }} im Anzeigentext</summary>
+            <ul>
+                {% for fund in uebrige %}
+                    <li class="bewerbungsadresse-fund">
+                        <span class="bewerbungsadresse-fund-adresse">{{ fund.adresse }}</span>
+                        <span class="gedaempft">· {{ fund.einordnung.bezeichnung }}{% if fund.freemail %} · Freemail{% endif %}</span>
+                        <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ fund.fundstelle }}</blockquote>
+                    </li>
+                {% endfor %}
+            </ul>
+            {% if erkannt.portalVerlangt %}<p class="gedaempft">Die Anzeige verlangt eine Bewerbung über das Portal oder ein Formular.</p>{% endif %}
+        </details>
+    {% endif %}
+
+    <p class="gedaempft">Hier steht nur, wohin du dich per Mail bewerben kannst; verschickt wird nichts.</p>
+
+    <div class="bewerbungsadresse-aktionen">
+        {% if bewerbungsadressen_eingerichtet %}
+            <details class="bewerbungsadresse-aendern">
+                <summary>{{ bewerbungsadresse.wirksam ? 'Ändern' : 'Eintragen' }}</summary>
+                <form method="post" action="{{ path('bewerbungsadresse_aendern', {id: sichtung.id}) }}" class="formular bewerbungsadresse-formular">
+                    <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ sichtung.id) }}">
+                    <div>
+                        <label for="bewerbungsadresse-eingabe">Mailadresse</label>
+                        <input type="email" id="bewerbungsadresse-eingabe" name="adresse" required maxlength="254" value="{{ bewerbungsadresse.wirksam }}">
+                    </div>
+                    <p class="gedaempft">Die Adresse speichert der Jobfinder verschlüsselt. Deine Angabe geht der erkannten vor.</p>
+                    <div class="aktionen">
+                        <button type="submit">Speichern</button>
+                    </div>
+                </form>
+            </details>
+        {% else %}
+            <p class="hinweis fehler" id="bewerbungsadresse-sperre">Eine eigene Bewerbungsadresse lässt sich gerade nicht speichern: Auf dem Server fehlt der Schlüssel für die Verschlüsselung (LLM_KEY_SCHLUESSEL fehlt). Wende dich an den Admin.</p>
+        {% endif %}
+        {% if bewerbungsadresse.wirksam or (bewerbungsadresse.eigeneAngabe and bewerbungsadresse.nichtEntschluesselbar) %}
+            <form method="post" action="{{ path('bewerbungsadresse_entfernen', {id: sichtung.id}) }}" class="zeile-aktion bewerbungsadresse-entfernen">
+                <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ sichtung.id) }}">
+                <button type="submit" class="link gefaehrlich">Entfernen</button>
+            </form>
+        {% endif %}
+        {% if bewerbungsadresse.eigeneAngabe %}
+            <form method="post" action="{{ path('bewerbungsadresse_zuruecksetzen', {id: sichtung.id}) }}" class="zeile-aktion bewerbungsadresse-zuruecksetzen">
+                <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ sichtung.id) }}">
+                <button type="submit" class="link">{{ erkannte ? 'Adresse aus der Anzeige nehmen (' ~ erkannte.adresse ~ ')' : 'Eigene Angabe verwerfen' }}</button>
+            </form>
+        {% endif %}
+    </div>
+</section>
