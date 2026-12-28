@@ -296,7 +296,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 27. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -420,7 +420,7 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($angabe, $anthropic);
         }
         $nominatim = $crawler->filter('#nominatim')->text();
-        foreach (['OpenStreetMap Foundation (Vereinigtes Königreich)', 'Orte selbst hinzugefügter Anzeigen', 'Angemessenheitsbeschluss'] as $angabe) {
+        foreach (['OpenStreetMap Foundation (Vereinigtes Königreich)', 'auch aus selbst hinzugefügten Anzeigen und aus deinen weitergeleiteten Mails', 'Angemessenheitsbeschluss'] as $angabe) {
             self::assertStringContainsString($angabe, $nominatim);
         }
         $google = $crawler->filter('#google')->text();
@@ -711,7 +711,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $this->client->request('GET', '/datenschutz');
 
         $stellen = $this->client->getCrawler()->filter('#stellen-aus-mails')->text();
-        foreach (['Titel, Firma, Ort', 'nur du siehst', 'LinkedIn', 'gekürzt', 'StepStone', 'Indeed', 'samt der persönlichen Kennungen', 'nur verschlüsselt', 'nicht im Protokoll', 'nicht an Anthropic', 'Gehalt', 'mit deinem Konto'] as $angabe) {
+        foreach (['Titel, Firma, Ort', 'nur du siehst', 'LinkedIn', 'gekürzt', 'StepStone', 'Indeed', 'samt der persönlichen Kennungen', 'nur verschlüsselt', 'nicht im Protokoll', 'nicht an Anthropic', 'Gehalt', 'bis dein Konto gelöscht wird'] as $angabe) {
             self::assertStringContainsString($angabe, $stellen);
         }
     }
@@ -728,7 +728,78 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Titel, Firma, Ort, den Link und, wenn die Mail es nennt, das Arbeitsmodell', 'remote, hybrid, vor Ort oder Homeoffice möglich', 'HTML-Fassung der Mail', 'danach verwirft', 'Das Arbeitsmodell geht in die Bewertung'] as $angabe) {
             self::assertStringContainsString($angabe, $stellen);
         }
-        self::assertStringContainsString('Stand: 27. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
+    }
+
+    /**
+     * Berichtigung zu den Alert-Mails (#296, Wortlaut vom PO am 28.12.2026 freigegeben): teilweise gelesene Mails,
+     * Nominatim, Reste nach dem Löschen, Laufzeit der Anzeigen aus Mails, Protokoll und Angaben Dritter.
+     */
+    public function testBeschreibtTeilweiseGeleseneMails(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $satz = 'Kann die App nur einen Teil der Stellen einer Mail lesen, speichert sie die gelesenen und hebt die Mail zusätzlich wie eine nicht erkannte Mail auf, mit Absender, Betreff und Text; einen Hinweis darauf siehst nur du, auch in der Trefferliste.';
+        self::assertStringContainsString($satz, $crawler->filter('#alert-mails')->text());
+        $stellen = $crawler->filter('#stellen-aus-mails')->text();
+        self::assertStringContainsString($satz, $stellen);
+        // „der Rest der Mail wird nicht gespeichert“ gilt nur noch für vollständig gelesene Mails
+        self::assertStringContainsString('Kann sie alle Stellen einer Mail lesen, wird der Rest der Mail nicht gespeichert.', $stellen);
+        self::assertSame(1, substr_count($stellen, 'Rest der Mail'));
+    }
+
+    public function testNominatimBekommtAuchDieOrteAusMails(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        self::assertStringContainsString(
+            'Der Wohnort (Ort oder PLZ) und die Orte von Stellen, auch aus selbst hinzugefügten Anzeigen und aus deinen weitergeleiteten Mails, gehen zum Geocoding an Nominatim, ohne Bezug zu deinem Konto.',
+            $this->client->getCrawler()->filter('#nominatim')->text(),
+        );
+    }
+
+    public function testNachDemLoeschenBleibenFirmaUndTitelAuchVonStellenAusMails(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        self::assertStringContainsString(
+            'und, wenn eine selbst hinzugefügte Anzeige oder eine Anzeige aus einer deiner Mails eine neue Stelle angelegt hat, deren Firma und Titel.',
+            $this->client->getCrawler()->filter('#nach-dem-loeschen')->text(),
+        );
+    }
+
+    public function testNenntDieLaufzeitDerStellenAusMails(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $stellen = $this->client->getCrawler()->filter('#stellen-aus-mails')->text();
+        self::assertStringContainsString('Nennt 30 Tage lang keine neue Mail eine Stelle, gilt sie für dich als nicht mehr ausgeschrieben; die Anzeige bleibt gespeichert, bis dein Konto gelöscht wird.', $stellen);
+        self::assertStringNotContainsString('Diese Anzeigen löscht die App mit deinem Konto', $stellen);
+    }
+
+    public function testProtokollNenntDenOrtBeiGestoerterOrtssuche(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        self::assertStringContainsString(
+            'Ins Protokoll der App kommen nur Zahlen, keine Adressen und keine Inhalte der Mails; nur wenn die Ortssuche (Nominatim) gestört ist, kann dort der Ort einer Stelle stehen, ohne Bezug zu deinem Konto.',
+            $this->client->getCrawler()->filter('#alert-mails')->text(),
+        );
+    }
+
+    public function testAngabenDritterInWeitergeleitetenMailsBeruhenAufBerechtigtemInteresse(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $text = $this->client->getCrawler()->filter('#berechtigtes-interesse')->text();
+        self::assertStringContainsString('dasselbe gilt für Angaben Dritter in den Mails, die du an deine Alert-Adresse weiterleitest, etwa Namen von Recruitern, ', $text);
+        self::assertStringContainsString('(Art. 6 Abs. 1 lit. f DSGVO)', $text);
+    }
+
+    public function testStandTraegtDasDatumDerBerichtigung(): void
+    {
+        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
     }
 
     /**
@@ -748,7 +819,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 27. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
     }
 
     /**
