@@ -133,7 +133,7 @@ Der Jobsuchende will sich die Stelle merken oder sich bewerben. Hat er das autom
 _Avoid_: Favorit, Merkliste, Vorgemerkt
 
 **Verworfen**:
-Der Jobsuchende will die Stelle nicht (mehr), egal ob vor oder nach der Bewerbung. Kann einen Verwerfgrund haben.
+Der Jobsuchende will die Stelle nicht (mehr), egal ob vor oder nach der Bewerbung. Kann einen Verwerfgrund haben. „Verwerfen“ an einer automatischen oder wartenden Bewerbung meint genau diesen Stand; damit geht keine Bewerbung mehr raus.
 _Avoid_: Abgelehnt, Zurückgezogen, Ignoriert
 
 **Absage**:
@@ -185,9 +185,9 @@ Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von eine
 _Avoid_: Autobewerbung, Massenbewerbung, Bewerbungsversand (als Fachbegriff)
 
 **Probelauf**:
-Der Versandmodus, in dem jede automatische Bewerbung samt Anhang an die eigene Adresse des Jobsuchenden geht, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht nie eine Mail, Bewerbungsstand und 90-Tage-Regel bleiben unberührt. Der Versand steht auf Aus, Probelauf oder Echt. Schaltet der Jobsuchende auf Echt, gehen die nicht verworfenen Bewerbungen aus dem Probelauf nach und nach an die Firmen, solange die Stelle ausgeschrieben ist.
+Der Versandmodus, in dem jede automatische Bewerbung samt Anhang an die eigene Adresse des Jobsuchenden geht, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht nie eine Mail, Bewerbungsstand und 90-Tage-Regel bleiben unberührt. Der Versand steht auf Aus, Probelauf oder Echt. Schaltet der Jobsuchende auf Echt, gehen die Bewerbungen aus dem Probelauf nach und nach an die Firmen, solange die Stelle ausgeschrieben ist und der Treffer nicht verworfen wurde.
 _Avoid_: Testmodus, Trockenlauf, Testlauf (so heißt die Vorschau eines Suchprofils)
 
 **Wartende Bewerbung**:
-Eine Bewerbung, die der Jobfinder vorbereitet, aber nicht automatisch verschickt hat, weil etwas fehlt oder nicht stimmt: keine Bewerbungsadresse, die Prüfung durch die zweite KI nicht bestanden, eine verlangte Angabe fehlt, eine Regel greift (etwa schon eine Bewerbung an diese Firma in 90 Tagen) oder es ist unklar, ob eine Mail ankam. Sie steht mit dem Grund unter „Wartet auf dich“ auf der Seite „Bewerbungen“; der Jobsuchende schickt sie von Hand ab, bearbeitet oder verwirft sie oder bewirbt sich selbst über den Link. Nicht zu verwechseln mit einem wartenden Konto.
+Eine Bewerbung, die der Jobfinder vorbereitet, aber nicht automatisch verschickt hat, weil etwas fehlt oder nicht stimmt: keine Bewerbungsadresse, die Prüfung durch die zweite KI nicht bestanden, eine verlangte Angabe fehlt, eine Regel greift (etwa schon eine Bewerbung an diese Firma in 90 Tagen, oder der Treffer hatte schon ein eigenes Anschreiben) oder es ist unklar, ob eine Mail ankam. Sie steht mit dem Grund unter „Wartet auf dich“ auf der Seite „Bewerbungen“; der Jobsuchende schickt sie von Hand ab, bearbeitet sie, verwirft den Treffer (Stand **Verworfen**; ein Verwerfen nur der Bewerbung gibt es nicht) oder bewirbt sich selbst über den Link. Nicht zu verwechseln mit einem wartenden Konto.
 _Avoid_: offene Bewerbung, Entwurf, liegengebliebene Bewerbung
