@@ -68,6 +68,10 @@ when@test:
         App\Service\AlertMail\AlertPostfachZugang:
             autowire: true
             public: true
+        # Kein Mailserver der Jobsuchenden in den Tests (#301); austauschbar mit getContainer()->set()
+        App\Service\Postfach\Postfachpruefung:
+            class: App\Tests\PostfachpruefungAttrappe
+            public: true
         # Austauschbar in tests/Controller/EinstellungenControllerTest.php (ohne LLM_KEY_SCHLUESSEL)
         App\Service\Llm\ApiKeyVerschluesselung:
             autowire: true

@@ -22,6 +22,8 @@ use App\Service\Konto\Zulassung;
 use App\Service\Llm\ApiKeyHinterlegung;
 use App\Service\Llm\ApiKeyNichtGespeichert;
 use App\Service\Llm\Llm;
+use App\Service\Postfach\PostfachAngaben;
+use App\Service\Postfach\Postfachhinterlegung;
 use App\Service\Registrierung;
 use App\Service\Status\LlmVerbrauchsabfrage;
 use App\Service\Tagesmail\Probemail;
@@ -47,7 +49,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), das Tageslimit für Anschreiben (#215), die KI-Freigabe
  * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
- * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tagesmail ein/aus mit „zuletzt geprüft“ und „letzte Tagesmail am“ (#260), mit Stunde, Wochentagen und Mindest-Score und dem Ausblenden ihres Hinweises in der Trefferliste (#261), die Probemail (#267), die Tage bis zur Funkstille (#214), die Alert-Adresse mit den nicht erkannten Mails (#250, Aktionen im AlertAdresseController), für Admins der Schalter „Registrierung offen/zu“.
+ * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tagesmail ein/aus mit „zuletzt geprüft“ und „letzte Tagesmail am“ (#260), mit Stunde, Wochentagen und Mindest-Score und dem Ausblenden ihres Hinweises in der Trefferliste (#261), die Probemail (#267), die Tage bis zur Funkstille (#214), die Alert-Adresse mit den nicht erkannten Mails (#250, Aktionen im AlertAdresseController), das eigene Postfach für freigegebene Konten (#301, Aktionen im PostfachController), für Admins der Schalter „Registrierung offen/zu“.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
@@ -87,6 +89,7 @@ final class EinstellungenController extends AbstractController
         private readonly RateLimiterFactoryInterface $tagesmailProbemailLimiter,
         private readonly LoggerInterface $logger,
         private readonly SuchprofilRepository $suchprofile,
+        private readonly Postfachhinterlegung $postfachhinterlegung,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -142,6 +145,16 @@ final class EinstellungenController extends AbstractController
             'nicht_erkannte_mails' => null === $alertAn ? [] : $this->nichtErkannteMails->von($jobsuchender),
             'aufbewahrung_tage' => NichtErkannteMails::AUFBEWAHRUNG_TAGE,
             'alert_filtertext' => AlertAdresseController::GMAIL_FILTERTEXT,
+            // Eigenes Postfach (#301) nur für Konten, für die ein Admin das automatische Bewerben freigegeben hat
+            'postfach_freigegeben' => $freigegeben = $jobsuchender->istAutomatischBewerbenFreigegeben(),
+            'postfach' => $freigegeben ? $this->postfachhinterlegung->von($jobsuchender) : null,
+            'postfach_speicherbar' => $this->postfachhinterlegung->istEingerichtet(),
+            'postfach_pruefungen_pro_stunde' => Postfachhinterlegung::PRUEFUNGEN_PRO_STUNDE,
+            'postfach_adresse_hoechstlaenge' => PostfachAngaben::ADRESSE_HOECHSTLAENGE,
+            'postfach_ports' => PostfachAngaben::PORTS,
+            'port_tls' => PostfachAngaben::PORT_TLS,
+            'gmail_server' => PostfachAngaben::GMAIL_SERVER,
+            'gmail_port' => PostfachAngaben::GMAIL_PORT,
         ]);
     }
 

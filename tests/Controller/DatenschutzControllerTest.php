@@ -853,4 +853,25 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('aus Gründen, die sich aus deiner besonderen Situation ergeben, jederzeit widersprechen', $widerspruch);
         self::assertStringContainsString('Bayerische Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach', $crawler->filter('#aufsichtsbehoerde')->text());
     }
+
+    /**
+     * Eigenes Postfach für automatische Bewerbungen (#301, Konzept § 4.12): Zugang, Testmail, Verschlüsselung,
+     * Protokoll, Mailanbieter, Kontenliste und Speicherdauer.
+     */
+    public function testNenntDasEigenePostfach(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $postfach = $crawler->filter('#postfach')->text();
+        self::assertStringContainsString('E-Mail-Adresse, App-Passwort, Server und Port', $postfach);
+        self::assertStringContainsString('nur verschlüsselt, zeigt es nie wieder an und schreibt es in kein Protokoll', $postfach);
+        self::assertStringContainsString('erst, wenn eine Testmail an deine eigene Adresse rausgegangen ist', $postfach);
+        self::assertStringContainsString('nur bei Servern im öffentlichen Internet', $postfach);
+        self::assertStringContainsString('jederzeit löschen', $postfach);
+        self::assertStringContainsString('nach deinem eigenen Vertrag mit ihm', $crawler->filter('#eigener-mailanbieter')->text());
+        self::assertStringContainsString('ob und seit wann ein Admin es für das Konto freigegeben hat', $crawler->filter('#kontenliste')->text());
+        self::assertStringContainsString('dein eigenes Postfach für das automatische Bewerben', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        self::assertStringContainsString('bis du es in den Einstellungen löschst oder dein Konto gelöscht wird', $crawler->filter('#speicherdauer-postfach')->text());
+    }
 }
