@@ -146,7 +146,7 @@ _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben
 
-Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor. Abschicken kann er sie automatisch per Mail aus dem eigenen Postfach des Jobsuchenden, wenn der es eingeschaltet hat und die Anzeige eine Bewerbungsadresse nennt (M8, [ADR 0011](docs/adr/0011-automatisch-bewerben-per-mail.md)); sonst schickt der Jobsuchende selbst ab. Fremde Formulare füllt der Jobfinder nicht aus. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
+Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor; abschicken macht der Jobsuchende selbst. Mit M8 ([ADR 0011](docs/adr/0011-automatisch-bewerben-per-mail.md), noch nicht umgesetzt) verschickt der Jobfinder sie auch automatisch per Mail aus dem eigenen Postfach des Jobsuchenden, wenn der es eingeschaltet hat und die Anzeige eine Bewerbungsadresse nennt; sonst schickt der Jobsuchende weiter selbst ab. Fremde Formulare füllt der Jobfinder nicht aus. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
 
 **Laufende Bewerbung**:
 Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.
@@ -173,11 +173,15 @@ Eine Person auf Seiten der Firma zu einem Treffer, mit Name, Rolle, E-Mail und T
 _Avoid_: Kontakt, Recruiter (als Fachbegriff), Kontaktperson
 
 **Bewerbungsadresse**:
-Die Mailadresse, an die man sich auf eine Stelle bewerben kann. Sie muss wörtlich in der Anzeige oder in der verlinkten Originalanzeige der Firma stehen; Adressen für Datenschutz, Rückfragen oder Barrierefreiheit und info@ aus dem Impressum sind keine Bewerbungsadressen, und eine unklare Adresse zählt nicht. Eine Freemail-Adresse (etwa gmail.com, gmx.de, web.de) kann eine Bewerbungsadresse sein und wird gekennzeichnet. Der Jobsuchende kann sie an seinem Treffer ändern oder entfernen; seine Angabe geht vor. Verlangt die Anzeige ein Portal oder Formular, gibt es keine Bewerbungsadresse, höchstens einen Bewerbungslink.
+Die Mailadresse, an die man sich auf eine Stelle bewerben kann. Sie muss wörtlich in der Anzeige oder in der verlinkten Originalanzeige der Firma stehen; Adressen für Datenschutz, Rückfragen oder Barrierefreiheit und info@ aus dem Impressum sind keine Bewerbungsadressen, und eine unklare Adresse zählt nicht. Eine Freemail-Adresse (etwa gmail.com, gmx.de, web.de) kann eine Bewerbungsadresse sein und wird gekennzeichnet. Der Jobsuchende kann sie an seinem Treffer ändern oder entfernen; seine Angabe geht vor, doch automatisch verschickt wird nur an eine Adresse aus der Anzeige, an eine selbst eingetragene nur von Hand. Verlangt die Anzeige ein Portal oder Formular, gibt es keine Bewerbungsadresse, höchstens einen Bewerbungslink.
 _Avoid_: Kontaktadresse, Empfänger (als Fachbegriff), Bewerbungs-E-Mail
 
+**Bewerbungslink**:
+Der Link zu einem Portal oder Formular, über das man sich auf eine Stelle bewirbt, wenn die Anzeige keine Bewerbungsadresse nennt; gefunden in der Anzeige oder der verlinkten Originalanzeige. Der Jobfinder füllt dort nichts aus, er bietet den Link an der wartenden Bewerbung zum Öffnen an, und der Jobsuchende bewirbt sich selbst. Nicht zu verwechseln mit dem Link der Anzeige selbst (etwa der externen URL der BA), der zur Originalanzeige führt.
+_Avoid_: Bewerbungs-URL, Formularlink, Portal-Link
+
 **Automatische Bewerbung**:
-Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von einer zweiten KI prüfen lässt und per Mail aus dem eigenen Postfach des Jobsuchenden an die Bewerbungsadresse schickt, mit Lebenslauf und Zeugnissen im Anhang. In Frage kommen neue Treffer ab dem Einschalten mit Score ab einer Schwelle (Standard 75) und alle Treffer bei „Interessant“; höchstens eine bestimmte Zahl am Tag (Standard 5), nur von 7 bis 22 Uhr und an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“. Kein eigenes Objekt: Sie hängt am Treffer wie das Anschreiben, das ihr Mailtext ist. Nur für Konten, die der Admin dafür freigegeben hat.
+Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von einer zweiten KI prüfen lässt und per Mail aus dem eigenen Postfach des Jobsuchenden an die Bewerbungsadresse schickt, mit Lebenslauf und Zeugnissen im Anhang. In Frage kommen neue Treffer ab dem Einschalten mit Score ab einer Schwelle (Standard 75) und alle Treffer bei „Interessant“; höchstens eine bestimmte Zahl am Tag (Standard 5), nur von 7 bis 22 Uhr und an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“. Kein eigenes Objekt: Sie hängt am Treffer wie das Anschreiben, das ihr Mailtext ist. Nur für Konten, die dafür freigegeben sind; erst nur das des PO.
 _Avoid_: Autobewerbung, Massenbewerbung, Bewerbungsversand (als Fachbegriff)
 
 **Probelauf**:
@@ -185,5 +189,5 @@ Der Versandmodus, in dem jede automatische Bewerbung samt Anhang an die eigene A
 _Avoid_: Testmodus, Trockenlauf, Testlauf (so heißt die Vorschau eines Suchprofils)
 
 **Wartende Bewerbung**:
-Eine Bewerbung, die der Jobfinder vorbereitet, aber nicht automatisch verschickt hat, weil etwas fehlt oder nicht stimmt: keine Bewerbungsadresse, die Prüfung durch die zweite KI nicht bestanden, eine verlangte Angabe fehlt, eine Regel greift (etwa schon eine Bewerbung an diese Firma in 90 Tagen) oder es ist unklar, ob eine Mail ankam. Sie steht mit dem Grund unter „Wartet auf dich“ auf der Seite „Bewerbungen“; der Jobsuchende schickt sie ab, bearbeitet oder verwirft sie oder bewirbt sich selbst über den Link. Nicht zu verwechseln mit einem wartenden Konto.
+Eine Bewerbung, die der Jobfinder vorbereitet, aber nicht automatisch verschickt hat, weil etwas fehlt oder nicht stimmt: keine Bewerbungsadresse, die Prüfung durch die zweite KI nicht bestanden, eine verlangte Angabe fehlt, eine Regel greift (etwa schon eine Bewerbung an diese Firma in 90 Tagen) oder es ist unklar, ob eine Mail ankam. Sie steht mit dem Grund unter „Wartet auf dich“ auf der Seite „Bewerbungen“; der Jobsuchende schickt sie von Hand ab, bearbeitet oder verwirft sie oder bewirbt sich selbst über den Link. Nicht zu verwechseln mit einem wartenden Konto.
 _Avoid_: offene Bewerbung, Entwurf, liegengebliebene Bewerbung
