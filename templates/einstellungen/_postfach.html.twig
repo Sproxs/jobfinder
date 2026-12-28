@@ -52,10 +52,10 @@
                 <label for="postfach_port">Port</label>
                 <select id="postfach_port" name="port">
                     {% for port in postfach_ports %}
-                        <option value="{{ port }}"{{ (postfach ? postfach.port : gmail_port) == port ? ' selected' }}>{{ port }} ({{ port == port_tls ? 'verschlüsselt von Anfang an' : 'STARTTLS' }})</option>
+                        <option value="{{ port }}"{{ (postfach ? postfach.port : gmail_port) == port ? ' selected' }}>{{ port }} ({{ port == port_tls ? 'SSL/TLS' : 'STARTTLS' }})</option>
                     {% endfor %}
                 </select>
-                <p class="help-text">Der Jobfinder verbindet sich nur verschlüsselt und nur mit öffentlichen Mailservern.</p>
+                <p class="help-text">465 ist von Anfang an verschlüsselt, 587 verschlüsselt mit STARTTLS. Der Jobfinder verbindet sich nur verschlüsselt und nur mit öffentlichen Mailservern.</p>
             </div>
             <p class="help-text">
                 Gespeichert wird erst, wenn die Testmail an deine eigene Adresse rausgegangen ist. Höchstens {{ postfach_pruefungen_pro_stunde }} Testmails pro Stunde.

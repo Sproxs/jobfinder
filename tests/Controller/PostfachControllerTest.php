@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\Jobsuchender;
+use App\Repository\PostfachRepository;
 use App\Service\Postfach\PostfachFehlergrund;
 use App\Service\Postfach\Postfachpruefung;
 use App\Service\StelleHinzufuegen\Namensaufloesung;
@@ -12,7 +13,6 @@ use App\Tests\JobsuchendeAnlegen;
 use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\PostfachpruefungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
-use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -170,7 +170,7 @@ final class PostfachControllerTest extends WebTestCase
 
     private function anzahlPostfaecher(Jobsuchender $jobsuchender): int
     {
-        return (int) self::getContainer()->get(Connection::class)->fetchOne('SELECT COUNT(*) FROM postfach WHERE jobsuchender_id = ?', [$jobsuchender->getId()]);
+        return self::getContainer()->get(PostfachRepository::class)->count(['jobsuchender' => $jobsuchender->getId()]);
     }
 
     /**

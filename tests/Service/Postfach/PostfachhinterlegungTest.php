@@ -101,7 +101,7 @@ final class PostfachhinterlegungTest extends KernelTestCase
 
         $this->hinterlegung()->hinterlegen($this->jobsuchender, 'anna@example.org', 'anderes-passwort', 'smtp.example.org', '587');
 
-        self::assertSame(1, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM postfach'));
+        self::assertSame(1, self::getContainer()->get(PostfachRepository::class)->count([]));
         $zeile = $this->zeile();
         self::assertIsArray($zeile);
         self::assertSame(['anna@example.org', 'smtp.example.org', 587], [$zeile['adresse'], $zeile['server'], $zeile['port']]);

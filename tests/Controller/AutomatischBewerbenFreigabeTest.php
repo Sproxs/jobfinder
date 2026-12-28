@@ -107,7 +107,7 @@ final class AutomatischBewerbenFreigabeTest extends WebTestCase
     private function tokenFuer(int $id): string
     {
         $tokenManager = self::getContainer()->get('security.csrf.token_manager');
-        \assert($tokenManager instanceof CsrfTokenManagerInterface);
+        self::assertInstanceOf(CsrfTokenManagerInterface::class, $tokenManager);
         $session = $this->client->getRequest()->getSession();
         $anfrage = new Request();
         $anfrage->setSession($session);
