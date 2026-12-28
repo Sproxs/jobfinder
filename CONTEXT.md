@@ -186,7 +186,7 @@ _Avoid_: Autobewerbung, Massenbewerbung, Bewerbungsversand (als Fachbegriff)
 
 **Probelauf**:
 Der Versandmodus, in dem jede automatische Bewerbung samt Anhang an die eigene Adresse des Jobsuchenden geht, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht nie eine Mail, Bewerbungsstand und 90-Tage-Regel bleiben unberührt. Der Versand steht auf Aus, Probelauf oder Echt. Schaltet der Jobsuchende auf Echt, gehen die Bewerbungen aus dem Probelauf nach und nach an die Firmen, im Rahmen der Tagesgrenze und nur, solange die Stelle ausgeschrieben ist und der Treffer noch auf „Neu“ oder „Interessant“ steht. Das gilt auch für Bewerbungen, die der Jobsuchende im Probelauf mit „Abschicken“ freigegeben hat.
-_Avoid_: Testmodus, Trockenlauf, Testlauf (so heißt die Vorschau eines Suchprofils)
+_Avoid_: Testmodus, Trockenlauf, Testlauf (so heißt im Konzept die Vorschau eines Suchprofils, § 4.2)
 
 **Wartende Bewerbung**:
 Eine Bewerbung, die der Jobfinder vorbereitet, aber nicht automatisch verschickt hat, weil etwas fehlt oder nicht stimmt: keine Bewerbungsadresse, die Prüfung durch die zweite KI nicht bestanden, eine verlangte Angabe fehlt, eine Regel greift (etwa schon eine Bewerbung an diese Firma in 90 Tagen, oder der Treffer hatte schon ein eigenes Anschreiben) oder es ist unklar, ob eine Mail ankam. Sie steht mit dem Grund unter „Wartet auf dich“ auf der Seite „Bewerbungen“; der Jobsuchende gibt sie mit „Abschicken“ frei (dann geht sie den Weg einer automatischen Bewerbung mit allen Regeln vor dem Versand), bearbeitet sie, verwirft den Treffer (Stand **Verworfen**; ein Verwerfen nur der Bewerbung gibt es nicht) oder bewirbt sich selbst über den Link. Nicht zu verwechseln mit einem wartenden Konto.
