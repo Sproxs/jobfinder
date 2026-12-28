@@ -2,7 +2,7 @@
 
 Phase 1 schloss das Bewerben aus: Der Jobfinder sollte Stellen finden, prüfen und bewerten, Anschreiben und Bewerbungsmappe standen ausdrücklich unter „Nicht in Phase 1“ (Konzept § 1). Ab „Beworben“ endete die Hilfe beim Bewerbungsstand und den Notizen; Unterlagen, Termine und Ansprechpartner lagen außerhalb. Der PO will die Bewerbung selbst im Jobfinder vorbereiten und verwalten. Vom PO am 15.12.2026 per Grilling entschieden und mit dem Entwurf von #210 freigegeben:
 
-- **B1 Umfang:** Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor. **Abschicken bleibt beim Menschen:** kein Versand an Firmen, kein Ausfüllen fremder Formulare.
+- **B1 Umfang:** Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor. **Abschicken bleibt beim Menschen:** kein Versand an Firmen, kein Ausfüllen fremder Formulare. *Abgelöst am 28.12.2026 durch [ADR 0011](0011-automatisch-bewerben-per-mail.md) (#298):* Der Jobfinder verschickt Bewerbungen jetzt automatisch per Mail aus dem eigenen Postfach des Jobsuchenden; fremde Formulare füllt er weiterhin nicht aus.
 - **B2 Kein Objekt „Bewerbung“:** Alles hängt am Treffer (technisch an der `Sichtung`), wie Bewerbungsstand und Notizen. „Bewerbung“ bleibt ein Wort der Oberfläche; neue Begriffe im Glossar sind Dokument, Bewerbungsmappe, Anschreiben, Termin, Ansprechpartner und Laufende Bewerbung. Funkstille bleibt ein Hinweis, kein Stand.
 - **B3 Dateien in der Datenbank:** Dokumente (PDF, JPG, PNG; höchstens 10 MB je Datei und 50 MB je Konto) stehen samt Name und Dateiname verschlüsselt in der Datenbank, ebenso die Namen der Dokumente in jeder festgehaltenen Mappe, mit Verfahren und Schlüssel des Lebenslaufs (`LLM_KEY_SCHLUESSEL`, ADR 0006), nicht in einem Volume. So sind sie ohne Weiteres in Backup, Wiederherstellung und Kontolöschung enthalten. Ansprechpartner (Daten Dritter) und Anschreiben sind ebenso verschlüsselt.
 - **B4 Anschreiben mit KI:** Entwurf je Treffer aus Kandidatenprofil, Stelle, den Ansprechpartnern des Treffers (falls vorhanden) und optionalem Musteranschreiben, frei bearbeitbar, „neu entwerfen“ mit Rückfrage und „überarbeiten per Anweisung“, je ein LLM-Call. Kein PDF-Layout: Der Text wird kopiert, das fertige Anschreiben als PDF-Dokument hochgeladen. Ergänzung vom 15.12.2026 (Entscheidung des PO zu #215, Option C): Die Ansprechpartner gehen mit allen Angaben (Name, Rolle, E-Mail, Telefon) in den Prompt und damit als Daten Dritter an Anthropic, aber nur beim Entwurf eines Anschreibens zu ihrem Treffer; die Datenschutzerklärung nennt das.
@@ -14,12 +14,12 @@ Phase 1 schloss das Bewerben aus: Der Jobfinder sollte Stellen finden, prüfen u
 
 Einzelheiten stehen im Konzept, § 4.11.
 
-Der Grund: Der Jobsuchende soll nicht für jede Bewerbung zwischen Jobfinder, Dateiablage, Kalender und Textverarbeitung wechseln. Was er für eine Bewerbung braucht (Anzeige, Bewertung, Unterlagen, Termine, Kontakte), liegt dann an einer Stelle. Das Abschicken bleibt beim Menschen, weil jede Firma andere Wege hat (Portal, Formular, Mail) und eine automatisch verschickte Bewerbung im Namen des Jobsuchenden nicht zurückzuholen ist.
+Der Grund: Der Jobsuchende soll nicht für jede Bewerbung zwischen Jobfinder, Dateiablage, Kalender und Textverarbeitung wechseln. Was er für eine Bewerbung braucht (Anzeige, Bewertung, Unterlagen, Termine, Kontakte), liegt dann an einer Stelle. Das Abschicken bleibt beim Menschen, weil jede Firma andere Wege hat (Portal, Formular, Mail) und eine automatisch verschickte Bewerbung im Namen des Jobsuchenden nicht zurückzuholen ist. (Für Mails seit dem 28.12.2026 durch ADR 0011 abgelöst.)
 
 ## Considered Options
 
 - **Weiter ohne Bewerben (Phase 1 wie bisher):** am einfachsten, aber die Unterlagen liegen weiter verstreut. Vom PO verworfen.
-- **Bewerbungen auch abschicken (Mail, Formulare):** spart den letzten Schritt. Vom PO verworfen: fremde Formulare ändern sich, und eine verschickte Bewerbung lässt sich nicht zurückholen.
+- **Bewerbungen auch abschicken (Mail, Formulare):** spart den letzten Schritt. Vom PO verworfen: fremde Formulare ändern sich, und eine verschickte Bewerbung lässt sich nicht zurückholen. Am 28.12.2026 hat der PO das für Mails geändert ([ADR 0011](0011-automatisch-bewerben-per-mail.md)); Formulare bleiben verworfen.
 - **Dateien in einem Volume statt in der Datenbank:** kleinere Dumps. Verworfen, weil Backup, Wiederherstellung und Kontolöschung die Dateien dann eigens mitnehmen müssten.
 - **Eigenes Objekt „Bewerbung“:** Verworfen; der Treffer trägt schon Bewerbungsstand, Verlauf und Notizen, ein zweites Objekt verdoppelte das.
 - **Anschreiben mit dem Bewertungsmodell und im selben Tageslimit:** einfacher. Verworfen: Haiku schreibt schwächer, und Anschreiben-Calls würden das Bewerten verdrängen.

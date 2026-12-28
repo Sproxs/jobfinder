@@ -126,7 +126,11 @@ _Avoid_: Digest, Newsletter, Benachrichtigung
 
 ### Bewerbungsstand
 
-Der Stand, den der Jobsuchende einem Treffer gibt: **Neu**, **Interessant**, **Beworben**, **Gespräch**, **Angebot**, **Verworfen** oder **Absage**. Der Jobsuchende kann frei zwischen allen Ständen wechseln. Jeder Wechsel wird festgehalten.
+Der Stand, den der Jobsuchende einem Treffer gibt: **Neu**, **Interessant**, **Beworben**, **Gespräch**, **Angebot**, **Verworfen** oder **Absage**. Der Jobsuchende kann frei zwischen allen Ständen wechseln. Jeder Wechsel wird festgehalten. Eine automatisch verschickte Bewerbung setzt den Stand auf „Beworben“.
+
+**Interessant**:
+Der Jobsuchende will sich die Stelle merken oder sich bewerben. Hat er das automatische Bewerben eingeschaltet, heißt „Interessant“ „bitte bewerben“: Der Wechsel stößt eine automatische Bewerbung an, ohne Mindest-Score (Konzept § 4.12).
+_Avoid_: Favorit, Merkliste, Vorgemerkt
 
 **Verworfen**:
 Der Jobsuchende will die Stelle nicht (mehr), egal ob vor oder nach der Bewerbung. Kann einen Verwerfgrund haben.
@@ -142,7 +146,7 @@ _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben
 
-Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor; abschicken macht der Jobsuchende selbst. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
+Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor. Abschicken kann er sie automatisch per Mail aus dem eigenen Postfach des Jobsuchenden, wenn der es eingeschaltet hat und die Anzeige eine Bewerbungsadresse nennt (M8, [ADR 0011](docs/adr/0011-automatisch-bewerben-per-mail.md)); sonst schickt der Jobsuchende selbst ab. Fremde Formulare füllt der Jobfinder nicht aus. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
 
 **Laufende Bewerbung**:
 Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.
@@ -167,3 +171,19 @@ _Avoid_: Ereignis, Erinnerung, Event
 **Ansprechpartner**:
 Eine Person auf Seiten der Firma zu einem Treffer, mit Name, Rolle, E-Mail und Telefon. Daten Dritter: nur verschlüsselt im Jobfinder; an das LLM gehen sie nur beim Entwurf eines Anschreibens zu ihrem Treffer.
 _Avoid_: Kontakt, Recruiter (als Fachbegriff), Kontaktperson
+
+**Bewerbungsadresse**:
+Die Mailadresse, an die man sich auf eine Stelle bewerben kann. Sie muss wörtlich in der Anzeige oder in der verlinkten Originalanzeige der Firma stehen; Adressen für Datenschutz, Rückfragen oder Barrierefreiheit und info@ aus dem Impressum sind keine Bewerbungsadressen, und eine unklare Adresse zählt nicht. Eine Freemail-Adresse (etwa gmail.com, gmx.de, web.de) kann eine Bewerbungsadresse sein und wird gekennzeichnet. Der Jobsuchende kann sie an seinem Treffer ändern oder entfernen; seine Angabe geht vor. Verlangt die Anzeige ein Portal oder Formular, gibt es keine Bewerbungsadresse, höchstens einen Bewerbungslink.
+_Avoid_: Kontaktadresse, Empfänger (als Fachbegriff), Bewerbungs-E-Mail
+
+**Automatische Bewerbung**:
+Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von einer zweiten KI prüfen lässt und per Mail aus dem eigenen Postfach des Jobsuchenden an die Bewerbungsadresse schickt, mit Lebenslauf und Zeugnissen im Anhang. In Frage kommen neue Treffer ab dem Einschalten mit Score ab einer Schwelle (Standard 75) und alle Treffer bei „Interessant“; höchstens eine bestimmte Zahl am Tag (Standard 5), nur von 7 bis 22 Uhr und an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“. Kein eigenes Objekt: Sie hängt am Treffer wie das Anschreiben, das ihr Mailtext ist. Nur für Konten, die der Admin dafür freigegeben hat.
+_Avoid_: Autobewerbung, Massenbewerbung, Bewerbungsversand (als Fachbegriff)
+
+**Probelauf**:
+Der Versandmodus, in dem jede automatische Bewerbung samt Anhang an die eigene Adresse des Jobsuchenden geht, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht nie eine Mail, Bewerbungsstand und 90-Tage-Regel bleiben unberührt. Der Versand steht auf Aus, Probelauf oder Echt. Schaltet der Jobsuchende auf Echt, gehen die nicht verworfenen Bewerbungen aus dem Probelauf nach und nach an die Firmen, solange die Stelle ausgeschrieben ist.
+_Avoid_: Testmodus, Trockenlauf, Testlauf (so heißt die Vorschau eines Suchprofils)
+
+**Wartende Bewerbung**:
+Eine Bewerbung, die der Jobfinder vorbereitet, aber nicht automatisch verschickt hat, weil etwas fehlt oder nicht stimmt: keine Bewerbungsadresse, die Prüfung durch die zweite KI nicht bestanden, eine verlangte Angabe fehlt, eine Regel greift (etwa schon eine Bewerbung an diese Firma in 90 Tagen) oder es ist unklar, ob eine Mail ankam. Sie steht mit dem Grund unter „Wartet auf dich“ auf der Seite „Bewerbungen“; der Jobsuchende schickt sie ab, bearbeitet oder verwirft sie oder bewirbt sich selbst über den Link. Nicht zu verwechseln mit einem wartenden Konto.
+_Avoid_: offene Bewerbung, Entwurf, liegengebliebene Bewerbung
