@@ -178,6 +178,10 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'info@ aus dem Impressum' => ["Muster GmbH\nGeschäftsführer: Erika Muster, Amtsgericht München HRB 000000\nE-Mail: info@example.com"];
         yield 'Impressum als Überschrift' => ["## Impressum\nMuster GmbH, Musterstraße 1, 80000 München\ninfo@example.com"];
         yield 'Link zum Teilen' => ['[Stelle per E-Mail teilen](mailto:freund@example.com?subject=Job&body=Schau%20mal)'];
+        // Ein bloßes „per E-Mail“ ist keine Aufforderung, die Bewerbung dorthin zu schicken (Prüfung von PR #309, Mangel 1)
+        yield 'Datenschutz per E-Mail' => ['Hinweise zum Datenschutz erhalten Sie per E-Mail unter kontakt@example.com.'];
+        yield 'Barrierefreiheit per E-Mail' => ['Informationen zur Barrierefreiheit per E-Mail: sbv@example.com'];
+        yield 'Impressum mit Kontakt per E-Mail' => ["## Impressum\nMuster GmbH, Amtsgericht München HRB 1\nKontakt per E-Mail: info@example.com"];
     }
 
     #[DataProvider('andererZweck')]
@@ -207,6 +211,8 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'Fragen und Bewerbungen' => ['Für Fragen und Bewerbungen: jobs@example.com'];
         yield 'Bewerbung und Fragen' => ['Deine Bewerbung und Fragen an jobs@example.com'];
         yield 'Bewerbung oder Rückfragen' => ['Für deine Bewerbung oder Rückfragen erreichst du uns unter jobs@example.com'];
+        yield 'Bewerbung per E-Mail an, neben Schwerbehinderung' => ['Schwerbehinderte werden bevorzugt, Ihre Bewerbung per E-Mail an jobs@example.com'];
+        yield 'nicht per Post, sondern per Mail' => ['Bitte sende deine Bewerbung nicht per Post, sondern per Mail an jobs@example.com'];
     }
 
     #[DataProvider('zumBewerben')]
@@ -274,6 +280,9 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'ausschließlich online' => ['Bitte bewerben Sie sich ausschließlich online. Ihre Bewerbung an jobs@example.com'];
         yield 'nur online bewerben' => ['Du kannst dich nur online bewerben. Fragen an jobs@example.com'];
         yield 'Bewerbungen nur online' => ['Bewerbungen nur online. Kontakt: jobs@example.com'];
+        yield 'Bewerbung bitte nicht per Mail' => ['Wir freuen uns auf deine Bewerbung über unser Portal. Bewerbung bitte nicht per Mail an jobs@example.com'];
+        yield 'Unterlagen nicht per E-Mail' => ['Deine Unterlagen bitte nicht per E-Mail schicken. Fragen an jobs@example.com'];
+        yield 'nicht per Mail bewerben' => ['Bitte nicht per E-Mail bewerben, Fragen an jobs@example.com'];
         yield 'englisch' => ['Please apply only via our career portal. Applications to jobs@example.com'];
     }
 

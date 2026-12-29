@@ -15,22 +15,23 @@ namespace App\Service\Bewerbungsadresse;
  * 1. Links zum Teilen der Stelle (`mailto:…?body=…`, „teilen“) dienen einem anderen Zweck.
  * 2. Datenschutz-Adressen (Lokalteil `datenschutz@`, `dsb@`, `privacy@` …) dienen einem anderen Zweck.
  * 3. Steht die Adresse bei Datenschutz oder Barrierefreiheit (Schwerbehinderung, Inklusion), ohne dass dort steht,
- *    man solle die Bewerbung dorthin schicken: anderer Zweck.
+ *    man solle die Bewerbung dorthin schicken (ein bloßes „per E-Mail“ genügt nicht): anderer Zweck.
  * 4. Im Impressum (Überschrift „Impressum“, Handelsregister, Amtsgericht, Geschäftsführer …) ohne jeden Hinweis
- *    auf eine Bewerbung: info@, kontakt@ und Ähnliche dienen einem anderen Zweck, andere sind unklar.
+ *    auf eine Bewerbung (ein bloßes „per E-Mail“ ist keiner): info@, kontakt@ und Ähnliche dienen einem anderen
+ *    Zweck, andere sind unklar.
  * 5. Bei Rückfragen („Fragen“, „Auskunft“, „wende dich an“) ohne Aufforderung, etwas dorthin zu schicken („senden“,
  *    „schicken“, „richten“, „Bewerbung an“; ein bloßes „per E-Mail“ genügt nicht): anderer Zweck. Nennt der Satz
  *    Bewerbung und Fragen in einem Atemzug („Bewerbungen und Anfragen bitte an“, „Für Fragen und Bewerbungen:“), gilt
  *    die Adresse dagegen als zum Bewerben; „Anfragen“ allein ist keine Rückfrage.
- * 6. Mit Hinweis auf eine Bewerbung („Bewerbung“, „Unterlagen“, „Lebenslauf“, „senden Sie“, „per E-Mail“ …): zum
- *    Bewerben; ebenso mit einem Lokalteil wie `bewerbung@`, `jobs@`, `karriere@`, wenn die Adresse im Satz steht.
+ * 6. Mit Hinweis auf eine Bewerbung („Bewerbung“, „Unterlagen“, „Lebenslauf“, „senden Sie“ …) oder, wo keine der
+ *    Regeln 3 bis 5 greift, einem bloßen „per E-Mail“: zum Bewerben; ebenso mit einem Lokalteil wie `bewerbung@`, `jobs@`, `karriere@`, wenn die Adresse im Satz steht.
  *    Steht sie allein in ihrer Zeile (höchstens mit „E-Mail:“ o. Ä. davor), etwa im Firmenblock unter Anschrift und
  *    Telefon, zählt der Lokalteil allein nicht.
  * 7. Sonst unklar.
  * Nach der Adresse zählt nur der Rest ihres Satzes. Dieselbe Adresse an mehreren Stellen zählt einmal, mit der besten
  * Einordnung. Nennt der Text eine Adresse zum Bewerben, dienen unklare info@, kontakt@ und Ähnliche einem anderen
  * Zweck. Verlangt die Anzeige ausdrücklich das Portal oder ein Formular („ausschließlich über unser Bewerberportal“,
- * „nur noch über unser Bewerberportal“, „keine Bewerbungen per E-Mail“, „bewerben Sie sich ausschließlich online“;
+ * „nur noch über unser Bewerberportal“, „keine Bewerbungen per E-Mail“, „Bewerbung bitte nicht per Mail“, „bewerben Sie sich ausschließlich online“;
  * „nur online“ ohne Bewerben im selben Satz zählt nicht), gilt keine Adresse als Bewerbungsadresse.
  */
 final readonly class Bewerbungsadresssuche
@@ -51,6 +52,9 @@ final readonly class Bewerbungsadresssuche
         '/\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b[^.!?]{0,40}?\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b/u',
         '/\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b[^.!?]{0,40}?\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b/u',
         '/\bkeine\s+bewerbung(?:en)?\s+(?:per|via|über|ueber)\s+(?:e-?mail|mail)\b/u',
+        // „Bewerbung bitte nicht per Mail“, „Unterlagen nicht per E-Mail schicken“, „bitte nicht per E-Mail bewerben“
+        '/\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb|unterlagen)\b[^.!?]{0,40}?\bnicht\s+(?:per|via|über|ueber)\s+(?:e-?mail|mail)\b/u',
+        '/\bnicht\s+(?:per|via)\s+(?:e-?mail|mail)\s+(?:zu\s+)?(?:bewerb|schick|send)/u',
         '/\bnicht\s+mehr\s+(?:per|via|über|ueber)\s+(?:post\s*(?:\/|oder|und)\s*)?(?:e-?mail|mail)\b/u',
         '/\bbewerbung(?:en)?\s+(?:per|via)\s+(?:e-?mail|mail)\s+(?:können|koennen|werden|nehmen)\s+(?:wir\s+)?(?:leider\s+)?(?:nicht|keine)\b/u',
         '/\bonly\s+(?:via|through|using|on)\s+(?:our|the)\s+[\w\s-]{0,30}?(?:portal|form|website)\b/u',
@@ -66,8 +70,8 @@ final readonly class Bewerbungsadresssuche
     private const string BEWERBUNG_UND_FRAGEN = '/\b(?:bewerbung(?:en)?|unterlagen)\s+(?:und|oder|sowie|&|\/)\s+(?:an|rück|rueck)?fragen\b|\b(?:an|rück|rueck)?fragen\s+(?:und|oder|sowie|&|\/)\s+(?:\w+\s+)?(?:bewerbung(?:en)?|unterlagen)\b/u';
     private const string BEWERBEN = '/bewerb|unterlagen|lebenslauf|\bcv\b|anschreiben|\bapply\b|application|résumé|\bresume\b/u';
     /** Aufforderung, etwas an die Adresse zu schicken */
-    private const string SENDEN_AUFFORDERUNG = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|\bbewerbung(?:en)?\s+(?:bitte\s+)?an\b|unterlagen\s+(?:bitte\s+)?an\b/u';
-    /** Dazu der bloße Weg per Mail */
+    private const string SENDEN_AUFFORDERUNG = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|\bbewerbung(?:en)?\s+(?:bitte\s+)?(?:per\s+e-?mail\s+|per\s+mail\s+)?an\b|unterlagen\s+(?:bitte\s+)?(?:per\s+e-?mail\s+|per\s+mail\s+)?an\b/u';
+    /** Dazu der bloße Weg per Mail; er zählt nur als Hinweis auf eine Bewerbung, wo nichts auf einen anderen Zweck deutet (Regel 6) */
     private const string SENDEN = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|per e-?mail|per mail|via e-?mail|by e-?mail|\bbewerbung(?:en)?\s+(?:bitte\s+)?an\b|unterlagen\s+(?:bitte\s+)?an\b/u';
 
     /** Lokalteile, die nach Datenschutz klingen */
@@ -176,14 +180,15 @@ final readonly class Bewerbungsadresssuche
         $umfeld = $this->umfeld($zeilen, $nr, $zeile, $byteOffset, $laenge);
         $senden = 1 === preg_match(self::SENDEN, $umfeld);
         $aufforderung = 1 === preg_match(self::SENDEN_AUFFORDERUNG, $umfeld);
-        $bewerben = $senden || 1 === preg_match(self::BEWERBEN, $umfeld);
+        $bewerbungErwaehnt = $aufforderung || 1 === preg_match(self::BEWERBEN, $umfeld);
+        $bewerben = $senden || $bewerbungErwaehnt;
 
-        // 3. Datenschutz oder Barrierefreiheit, ohne Aufforderung zum Schicken
-        if (!$senden && (1 === preg_match(self::DATENSCHUTZ, $umfeld) || 1 === preg_match(self::BARRIERE, $umfeld))) {
+        // 3. Datenschutz oder Barrierefreiheit, ohne Aufforderung zum Schicken (ein bloßes „per E-Mail“ genügt nicht)
+        if (!$aufforderung && (1 === preg_match(self::DATENSCHUTZ, $umfeld) || 1 === preg_match(self::BARRIERE, $umfeld))) {
             return Adresseinordnung::AndererZweck;
         }
-        // 4. Impressum ohne Hinweis auf eine Bewerbung
-        if (!$bewerben && 1 === preg_match(self::IMPRESSUM, $this->absatz($zeilen, $nr))) {
+        // 4. Impressum ohne Hinweis auf eine Bewerbung (ein bloßes „per E-Mail“ ist keiner)
+        if (!$bewerbungErwaehnt && 1 === preg_match(self::IMPRESSUM, $this->absatz($zeilen, $nr))) {
             return 1 === preg_match(self::LOKAL_ALLGEMEIN, $lokal) ? Adresseinordnung::AndererZweck : Adresseinordnung::Unklar;
         }
         // 5. Rückfragen ohne Aufforderung zum Schicken und ohne Bewerbung im selben Atemzug
