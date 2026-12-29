@@ -109,6 +109,7 @@ final class BewerbungsversandTest extends KernelTestCase
         self::assertStringContainsString(self::MAILTEXT, $text);
         self::assertSame([Bewerbungsanhang::DATEI_LEBENSLAUF, Bewerbungsanhang::DATEI_ZEUGNISSE], self::anhaenge($mail));
         $seitenJeDokument = self::seiten($this->pdf());
+        self::assertGreaterThan(0, $seitenJeDokument);
         $dateien = $mail->getAttachments();
         self::assertSame($seitenJeDokument, self::seiten($dateien[0]->getBody()), 'Lebenslauf.pdf enthält nur den Lebenslauf');
         self::assertSame(2 * $seitenJeDokument, self::seiten($dateien[1]->getBody()), 'Zeugnisse.pdf enthält Zeugnis und Sonstiges, nicht das Zeugnis ohne Standard');
@@ -787,17 +788,29 @@ final class BewerbungsversandTest extends KernelTestCase
     }
 
     /**
-     * Seitenzahl einer PDF, gezählt von qpdf (wie beim Zusammenfügen des Anhangs).
+     * Seitenzahl einer PDF: Seite für Seite mit qpdf herausgelöst wie in QpdfTest, bis es keine weitere gibt.
      */
     private static function seiten(string $pdf): int
     {
-        $datei = (string) tempnam(sys_get_temp_dir(), 'anhang');
+        $verzeichnis = sys_get_temp_dir().'/anhang-test-'.bin2hex(random_bytes(4));
+        mkdir($verzeichnis);
         try {
-            file_put_contents($datei, $pdf);
+            file_put_contents($verzeichnis.'/anhang.pdf', $pdf);
+            $seiten = 0;
+            while ($seiten < 20) {
+                $qpdf = new Process(['qpdf', '--empty', '--pages', $verzeichnis.'/anhang.pdf', (string) ($seiten + 1), '--', $verzeichnis.'/seite.pdf']);
+                $qpdf->run();
+                // Exit 3: fertig, aber mit Warnungen
+                if (!\in_array($qpdf->getExitCode(), [0, 3], true)) {
+                    break;
+                }
+                ++$seiten;
+            }
 
-            return (int) trim(new Process(['qpdf', '--show-npages', $datei])->mustRun()->getOutput());
+            return $seiten;
         } finally {
-            unlink($datei);
+            array_map(unlink(...), glob($verzeichnis.'/*') ?: []);
+            rmdir($verzeichnis);
         }
     }
 
