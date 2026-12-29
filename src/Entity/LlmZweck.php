@@ -21,25 +21,39 @@ enum LlmZweck: string
     case Anschreiben = 'anschreiben';
     /** Ein Anschreiben per Anweisung überarbeiten (Konzept § 4.11, #216) */
     case Ueberarbeiten = 'ueberarbeiten';
+    /** Den Mailtext einer automatischen Bewerbung schreiben (Konzept § 4.12, #302) */
+    case BewerbungSchreiben = 'bewerbung_schreiben';
+    /** Den Mailtext einer automatischen Bewerbung durch eine zweite KI prüfen lassen (Konzept § 4.12, #302) */
+    case BewerbungPruefen = 'bewerbung_pruefen';
 
     /**
      * Zwecke mit eigenem Tageslimit: mit dem eigenen API-Key LLM_TAGESLIMIT_ANSCHREIBEN bzw. der eigene Wert, über die
-     * KI-Freigabe das Tageslimit für Anschreiben der Freigabe (Konzept § 4.11, #288).
+     * KI-Freigabe das Tageslimit für Anschreiben der Freigabe (Konzept § 4.11, #288). Schreiben und Prüfen der
+     * automatischen Bewerbung zählen mit in dieses Tageslimit (#302), laufen aber nie über die KI-Freigabe.
      *
      * @return list<self>
      */
     public static function fuerAnschreiben(): array
     {
-        return [self::Anschreiben, self::Ueberarbeiten];
+        return [self::Anschreiben, self::Ueberarbeiten, self::BewerbungSchreiben, self::BewerbungPruefen];
+    }
+
+    /**
+     * Zwecke, die nur über den eigenen API-Key laufen, nie über die KI-Freigabe (ADR 0011 A10, Konzept § 4.12).
+     */
+    public function nurEigenerKey(): bool
+    {
+        return \in_array($this, [self::BewerbungSchreiben, self::BewerbungPruefen], true);
     }
 
     /**
      * Zwecke, die der Jobsuchende selbst anstößt und die deshalb auch während der Pause nach aufgebrauchtem Guthaben bei
      * Anthropic anfragen (Entscheidungen des PO vom 26.12.2026, #285): Wer gerade aufgeladen hat, soll es sofort merken.
+     * Dazu gehören Schreiben und Prüfen der automatischen Bewerbung, die auf Knopfdruck laufen (#302).
      */
     public function fragtTrotzGuthabenpauseAn(): bool
     {
-        return \in_array($this, [self::Anschreiben, self::Ueberarbeiten, self::Vorausfuellen], true);
+        return \in_array($this, [self::Anschreiben, self::Ueberarbeiten, self::Vorausfuellen, self::BewerbungSchreiben, self::BewerbungPruefen], true);
     }
 
     public function istFuerAnschreiben(): bool
@@ -55,6 +69,8 @@ enum LlmZweck: string
             self::Probe => 'Testanfrage',
             self::Anschreiben => 'Anschreiben',
             self::Ueberarbeiten => 'Anschreiben überarbeiten',
+            self::BewerbungSchreiben => 'Automatische Bewerbung schreiben',
+            self::BewerbungPruefen => 'Automatische Bewerbung prüfen',
         };
     }
 }

@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\AutomatischeBewerbung;
+
+use App\Entity\AutomatischeBewerbung;
+
+/**
+ * Was die Detailansicht im Abschnitt „Automatische Bewerbung“ zeigt (#302).
+ */
+final readonly class AutomatischeBewerbungAnsicht
+{
+    /**
+     * @param list<string>|null $maengel null = nicht entschlüsselbar
+     */
+    public function __construct(
+        /** null = noch nie angestoßen */
+        public ?AutomatischeBewerbung $bewerbung,
+        public bool $laeuft,
+        public ?array $maengel,
+        /** Warum sich gerade nichts anstoßen lässt; null = Knopf aktiv */
+        public ?string $sperrgrund,
+        /** Ob das Anschreiben seit dem Ende der Vorbereitung geändert wurde; dann gilt die Prüfung nicht mehr für den Text */
+        public bool $anschreibenSeitherGeaendert = false,
+    ) {
+    }
+}

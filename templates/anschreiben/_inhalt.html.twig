@@ -1,10 +1,16 @@
 {#
-    Inhalt des Abschnitts „Anschreiben“ als Turbo-Frame. Während ein Entwurf läuft, lädt der Stimulus-Controller
+    Inhalt des Abschnitts „Anschreiben“ als Turbo-Frame. Während ein Entwurf oder die Vorbereitung einer automatischen Bewerbung läuft, lädt der Stimulus-Controller
     „nachladen“ den Frame alle paar Sekunden neu (AnschreibenController::abschnitt), bis der Text da ist.
     Formulare verlassen den Frame (_top), damit die Hinweise der Seite erscheinen.
 #}
 <turbo-frame id="anschreiben-inhalt" target="_top">
-    {% if anschreiben.entwurfLaeuft %}
+    {% if anschreiben.vorbereitungLaeuft and not anschreiben.entwurfLaeuft %}
+        <div class="hinweis anschreiben-wird-entworfen" role="status"
+             data-controller="nachladen" data-nachladen-url-value="{{ path('anschreiben_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
+            {{ constant('App\\Service\\Anschreiben\\Anschreibenverwaltung::VORBEREITUNG_LAEUFT') }}
+            <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#anschreiben">Seite neu laden</a>
+        </div>
+    {% elseif anschreiben.entwurfLaeuft %}
         <div class="hinweis anschreiben-wird-entworfen" role="status"
              data-controller="nachladen" data-nachladen-url-value="{{ path('anschreiben_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
             Die KI schreibt am Anschreiben (Entwurf oder Überarbeitung) … Das dauert meist unter einer Minute.
@@ -26,7 +32,7 @@
             <div>
                 <label for="anschreiben_text" class="unsichtbar">Text des Anschreibens</label>
                 <textarea name="text" id="anschreiben_text" rows="18" data-kopieren-target="quelle"
-                          {{- anschreiben.entwurfLaeuft or not anschreiben.speicherbar ? ' readonly' }}
+                          {{- anschreiben.kiSchreibt() or not anschreiben.speicherbar ? ' readonly' }}
                           placeholder="Schreib hier dein Anschreiben oder lass es unten entwerfen.">{{ anschreiben.text }}</textarea>
                 {% if anschreiben.geaendertAm %}
                     <p class="help-text anschreiben-stand">
@@ -36,13 +42,13 @@
                 {% endif %}
             </div>
             <div class="aktionen">
-                {% if anschreiben.speicherbar and not anschreiben.entwurfLaeuft %}
+                {% if anschreiben.speicherbar and not anschreiben.kiSchreibt() %}
                     <button type="submit">Anschreiben speichern</button>
                 {% endif %}
                 <button type="button" class="zweitrangig anschreiben-kopieren" data-action="kopieren#kopieren" data-kopieren-target="knopf" hidden>Kopieren</button>
                 <span class="gedaempft" data-kopieren-target="meldung" role="status"></span>
             </div>
-            {% if anschreiben.speicherbar and anschreiben.hatText() and not anschreiben.entwurfLaeuft %}
+            {% if anschreiben.speicherbar and anschreiben.hatText() and not anschreiben.kiSchreibt() %}
                 {# Überarbeiten im selben Formular, damit der Text im Feld mitkommt, auch ungespeichert (#216) #}
                 <div class="anschreiben-ueberarbeiten-feld">
                     <label for="anschreiben_anweisung">Ändere so: …</label>
@@ -60,7 +66,7 @@
                 </div>
             {% endif %}
         </form>
-        {% if anschreiben.speicherbar and anschreiben.hatVorigeFassung and not anschreiben.entwurfLaeuft %}
+        {% if anschreiben.speicherbar and anschreiben.hatVorigeFassung and not anschreiben.kiSchreibt() %}
             <form method="post" action="{{ path('anschreiben_rueckgaengig', {id: sichtung.id}) }}" class="anschreiben-rueckgaengig">
                 <input type="hidden" name="_token" value="{{ csrf_token('anschreiben-speichern-' ~ sichtung.id) }}">
                 <button type="submit" class="zweitrangig">Rückgängig</button>

@@ -343,6 +343,9 @@ final class LlmTest extends KernelTestCase
         yield 'Anschreiben entwerfen' => [LlmZweck::Anschreiben];
         yield 'Überarbeiten' => [LlmZweck::Ueberarbeiten];
         yield 'Vorausfüllen' => [LlmZweck::Vorausfuellen];
+        // Vorläufige Entscheidung (Probewoche, #302): auch die automatische Bewerbung stößt der Jobsuchende an
+        yield 'Automatische Bewerbung schreiben' => [LlmZweck::BewerbungSchreiben];
+        yield 'Automatische Bewerbung prüfen' => [LlmZweck::BewerbungPruefen];
     }
 
     /**

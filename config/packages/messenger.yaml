@@ -57,6 +57,9 @@ framework:
             App\Message\AnschreibenEntwerfen: async
             # Anschreiben per Anweisung überarbeiten (#216)
             App\Message\AnschreibenUeberarbeiten: async
+            # Automatische Bewerbung vorbereiten und nach dem Tageslimit fortsetzen (#302)
+            App\Message\AutomatischeBewerbungVorbereiten: async
+            App\Message\AutomatischeBewerbungenFortsetzen: async
             # Stündliches Löschen abgelaufener Sessions (#141)
             App\Message\SessionsAufraeumen: async
             # Bestätigungsmail: Token und Mail entstehen erst im Worker, die Message trägt nur die ID des Links (#137)

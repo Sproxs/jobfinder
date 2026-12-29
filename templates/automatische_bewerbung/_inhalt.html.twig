@@ -1,0 +1,71 @@
+{#
+    Inhalt des Abschnitts „Automatische Bewerbung“ (#302) als Turbo-Frame. Während die Vorbereitung läuft, lädt der
+    Stimulus-Controller „nachladen“ den Frame alle paar Sekunden neu (AutomatischeBewerbungController::abschnitt).
+    automatische_bewerbung: AutomatischeBewerbungAnsicht
+#}
+{% set ansicht = automatische_bewerbung %}
+{% set bewerbung = ansicht.bewerbung %}
+<turbo-frame id="automatische-bewerbung-inhalt" target="_top">
+    {% if ansicht.laeuft %}
+        <div class="hinweis automatische-bewerbung-laeuft" role="status"
+             data-controller="nachladen" data-nachladen-url-value="{{ path('automatische_bewerbung_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
+            Die Bewerbung wird vorbereitet: Die KI schreibt den Mailtext, eine zweite KI prüft ihn … Das dauert meist ein bis zwei Minuten.
+            <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#automatische-bewerbung">Seite neu laden</a>
+        </div>
+    {% elseif bewerbung is null %}
+        <p class="gedaempft automatische-bewerbung-stand">
+            Die KI schreibt einen Mailtext für die Bewerbung ins Anschreiben, eine zweite KI prüft ihn gegen deinen Lebenslauf, deine Angaben und die Anzeige.
+            Findet sie Mängel, schreibt die KI einmal neu und lässt erneut prüfen.
+            Ein vorhandenes Anschreiben wird nicht überschrieben, nur geprüft.
+        </p>
+    {% elseif bewerbung.zustand.value == 'wird_vorbereitet' %}
+        <p class="hinweis automatische-bewerbung-stand">{{ bewerbung.hinweis ?? 'Die Vorbereitung ist liegengeblieben. Du kannst sie fortsetzen.' }}</p>
+    {% elseif bewerbung.zustand.value == 'gescheitert' %}
+        <p class="hinweis fehler automatische-bewerbung-stand">Die Vorbereitung ist nicht fertig geworden: {{ bewerbung.hinweis }}</p>
+    {% else %}
+        {% set bereit = bewerbung.zustand.value == 'bereit' %}
+        <p class="hinweis {{ bereit ? 'erfolg' : 'warnung' }} automatische-bewerbung-stand">
+            {% if bereit %}Geprüft und versandfertig{% else %}Wartet auf dich{% endif %}
+            <span class="gedaempft">· vorbereitet am {{ bewerbung.vorbereitetAm|date('d.m.Y, H:i') }} Uhr</span>
+        </p>
+        {% if bewerbung.gruende is not empty %}
+            <ul class="automatische-bewerbung-gruende">
+                {% for grund in bewerbung.gruende %}
+                    <li class="automatische-bewerbung-grund" data-grund="{{ grund.value }}">{{ grund.bezeichnung }}
+                        {%- if grund.value in ['gehaltswunsch_fehlt', 'startdatum_fehlt'] %} (<a href="{{ path('einstellungen') }}#bewerbungsangaben">in den Einstellungen hinterlegen</a>){% endif %}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        {% if ansicht.maengel is null %}
+            <p class="hinweis fehler automatische-bewerbung-maengel-kaputt">Die Mängel aus der Prüfung lassen sich nicht entschlüsseln.</p>
+        {% elseif ansicht.maengel is not empty %}
+            <h3>Mängel aus der Prüfung</h3>
+            <ul class="automatische-bewerbung-maengel">
+                {% for mangel in ansicht.maengel %}
+                    <li class="automatische-bewerbung-mangel">{{ mangel }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        {% if bewerbung.betreff %}
+            <p class="automatische-bewerbung-betreff"><span class="gedaempft">Betreff:</span> {{ bewerbung.betreff }}</p>
+        {% endif %}
+        <p class="gedaempft">Der Mailtext steht unten im Abschnitt <a href="#anschreiben">Anschreiben</a>.</p>
+        {% if ansicht.anschreibenSeitherGeaendert %}
+            <p class="hinweis automatische-bewerbung-geaendert">Das Anschreiben hat sich seit der Prüfung geändert. Bereite die Bewerbung erneut vor, damit die zweite KI den neuen Text prüft.</p>
+        {% endif %}
+    {% endif %}
+
+    {% if not ansicht.laeuft %}
+        {% set knopf = bewerbung is null ? 'Bewerbung vorbereiten' : (bewerbung.zustand.value in ['gescheitert', 'wird_vorbereitet'] ? 'Vorbereitung fortsetzen' : 'Erneut vorbereiten') %}
+        <form method="post" action="{{ path('automatische_bewerbung_vorbereiten', {id: sichtung.id}) }}" class="automatische-bewerbung-vorbereiten">
+            <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-' ~ sichtung.id) }}">
+            <button type="submit"{{ ansicht.sperrgrund ? ' disabled aria-describedby="automatische-bewerbung-gesperrt"' }}>{{ knopf }}</button>
+            {% if ansicht.sperrgrund %}
+                <small id="automatische-bewerbung-gesperrt" class="gedaempft">{{ ansicht.sperrgrund }}</small>
+            {% else %}
+                <small class="gedaempft">Über deinen API-Key, mit dem Modell für Anschreiben und in dessen Tageslimit (bis zu vier Calls).</small>
+            {% endif %}
+        </form>
+    {% endif %}
+    <p class="gedaempft">Verschickt wird noch nichts.</p>
+</turbo-frame>

@@ -18,6 +18,7 @@ use App\Repository\TerminRepository;
 use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
+use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\Bewerbung\Bewerbungsuebersicht;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewertung\NeuBewerten;
@@ -65,6 +66,7 @@ final class DetailansichtController extends AbstractController
         private readonly Anschreibenverwaltung $anschreiben,
         private readonly VorschlaegeZumTrennen $vorschlaegeZumTrennen,
         private readonly Bewerbungsadressen $bewerbungsadressen,
+        private readonly Bewerbungsvorbereitung $bewerbungsvorbereitung,
     ) {
     }
 
@@ -128,6 +130,8 @@ final class DetailansichtController extends AbstractController
             // nur für Konten, die für das automatische Bewerben freigegeben sind (Konzept § 4.12)
             'bewerbungsadresse' => $jobsuchender->istAutomatischBewerbenFreigegeben() ? $this->bewerbungsadressen->amTreffer($sichtung) : null,
             'bewerbungsadressen_eingerichtet' => $this->bewerbungsadressen->istEingerichtet(),
+            // Automatische Bewerbung (#302) nur für freigegebene Konten
+            'automatische_bewerbung' => $jobsuchender->istAutomatischBewerbenFreigegeben() ? $this->bewerbungsvorbereitung->ansicht($sichtung) : null,
         ]);
     }
 

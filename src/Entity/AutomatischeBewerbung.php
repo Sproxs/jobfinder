@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use App\Repository\AutomatischeBewerbungRepository;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Der Weg eines Treffers durch das automatische Bewerben (Glossar „Automatische Bewerbung“, Konzept § 4.12, ADR 0011).
+ * Kein eigenes Objekt „Bewerbung“ (ADR 0010 B2): höchstens eine je Treffer, sie hängt an der Sichtung wie das
+ * Anschreiben, dessen Text der Mailtext ist.
+ *
+ * Mit #302 entsteht sie auf Knopfdruck: Die KI schreibt den Mailtext, eine zweite KI prüft ihn, bei Mängeln wird genau
+ * einmal neu geschrieben und erneut geprüft. Danach ist die Bewerbung bereit (versandfertig) oder wartet mit Gründen
+ * und den Mängeln im Klartext. Der Fortschritt (nächster Schritt, Zahl der Schreibversuche) steht hier, damit es nach
+ * einem erreichten Tageslimit am nächsten Tag dort weitergeht, wo es aufgehört hat.
+ *
+ * `mailtextPruefsumme` ist die SHA-256 des Texts, den die KI zuletzt für diese Bewerbung ins Anschreiben geschrieben
+ * hat. Weicht das Anschreiben davon ab (von Hand geschrieben, entworfen oder überarbeitet), ist es ein eigenes
+ * Anschreiben: Es wird nicht überschrieben, sondern nur geprüft (Konzept § 4.12, „Vorhandenes Anschreiben“).
+ *
+ * Mängel stehen nur verschlüsselt in der Tabelle (wie Ansprechpartner); der Betreff nennt nur Stellentitel und
+ * Referenznummer der Anzeige. Mit der Sichtung verschwindet die Bewerbung (ON DELETE CASCADE), mit dem Konto also auch.
+ */
+#[ORM\Entity(repositoryClass: AutomatischeBewerbungRepository::class)]
+class AutomatischeBewerbung
+{
+    /** Nach so vielen Minuten ohne Fortschritt gilt eine laufende Vorbereitung als hängengeblieben und lässt sich neu anstoßen */
+    public const int HOECHSTENS_MINUTEN_OHNE_FORTSCHRITT = 15;
+
+    /** Wie oft die KI den Mailtext höchstens schreibt: einmal und nach Mängeln genau einmal neu (Konzept § 4.12) */
+    public const int HOECHSTENS_SCHREIBVERSUCHE = 2;
+
+    public const string SCHRITT_SCHREIBEN = 'schreiben';
+    public const string SCHRITT_PRUEFEN = 'pruefen';
+
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\OneToOne]
+    #[ORM\JoinColumn(nullable: false, unique: true, onDelete: 'CASCADE')]
+    private Sichtung $sichtung;
+
+    #[ORM\Column(length: 20, enumType: AutomatischeBewerbungZustand::class)]
+    private AutomatischeBewerbungZustand $zustand = AutomatischeBewerbungZustand::WirdVorbereitet;
+
+    /**
+     * Werte von Wartegrund; leer, solange sie nicht wartet.
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: Types::JSON)]
+    private array $gruende = [];
+
+    /** Mängel aus der letzten Prüfung als JSON-Liste von Texten, verschlüsselt; null = keine */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $maengel = null;
+
+    /** Betreff der Mail aus Stellentitel und, falls die Anzeige eine nennt, ihrer Referenznummer; null, solange kein Text geschrieben ist */
+    #[ORM\Column(length: 300, nullable: true)]
+    private ?string $betreff = null;
+
+    /** Was als Nächstes läuft, solange sie vorbereitet wird: schreiben oder prüfen */
+    #[ORM\Column(length: 10)]
+    private string $naechsterSchritt = self::SCHRITT_SCHREIBEN;
+
+    /** Wie oft die KI den Mailtext für diesen Anstoß schon geschrieben hat */
+    #[ORM\Column(type: Types::SMALLINT)]
+    private int $schreibversuche = 0;
+
+    /** SHA-256 des Texts, den die KI zuletzt ins Anschreiben geschrieben hat; null = noch keiner */
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $mailtextPruefsumme = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
+    private \DateTimeImmutable $angestossenAm;
+
+    /** Letzter Fortschritt (Schritt erledigt, Tageslimit erreicht); erkennt eine hängengebliebene Vorbereitung */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
+    private \DateTimeImmutable $geaendertAm;
+
+    /** Wann das Tageslimit die Vorbereitung angehalten hat; am nächsten Tag geht es weiter. null = nicht angehalten */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $tageslimitErreichtAm = null;
+
+    /** Wann die Vorbereitung fertig wurde (bereit oder wartet) */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $vorbereitetAm = null;
+
+    /** Für den Jobsuchenden: warum der letzte Schritt nicht ging (Tageslimit, KI nicht erreichbar …), ohne Angaben aus Profil oder Text */
+    #[ORM\Column(length: 500, nullable: true)]
+    private ?string $hinweis = null;
+
+    public function __construct(Sichtung $sichtung, \DateTimeImmutable $am)
+    {
+        $this->sichtung = $sichtung;
+        $this->angestossenAm = $am;
+        $this->geaendertAm = $am;
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getSichtung(): Sichtung
+    {
+        return $this->sichtung;
+    }
+
+    public function getZustand(): AutomatischeBewerbungZustand
+    {
+        return $this->zustand;
+    }
+
+    /**
+     * @return list<Wartegrund>
+     */
+    public function getGruende(): array
+    {
+        $gruende = [];
+        foreach ($this->gruende as $wert) {
+            $grund = Wartegrund::tryFrom($wert);
+            if (null !== $grund) {
+                $gruende[] = $grund;
+            }
+        }
+
+        return $gruende;
+    }
+
+    /** Verschlüsselt; null = keine Mängel */
+    public function getMaengel(): ?string
+    {
+        return $this->maengel;
+    }
+
+    public function getBetreff(): ?string
+    {
+        return $this->betreff;
+    }
+
+    public function getNaechsterSchritt(): string
+    {
+        return $this->naechsterSchritt;
+    }
+
+    public function getSchreibversuche(): int
+    {
+        return $this->schreibversuche;
+    }
+
+    public function getMailtextPruefsumme(): ?string
+    {
+        return $this->mailtextPruefsumme;
+    }
+
+    public function getAngestossenAm(): \DateTimeImmutable
+    {
+        return $this->angestossenAm;
+    }
+
+    public function getGeaendertAm(): \DateTimeImmutable
+    {
+        return $this->geaendertAm;
+    }
+
+    public function getTageslimitErreichtAm(): ?\DateTimeImmutable
+    {
+        return $this->tageslimitErreichtAm;
+    }
+
+    public function getVorbereitetAm(): ?\DateTimeImmutable
+    {
+        return $this->vorbereitetAm;
+    }
+
+    public function getHinweis(): ?string
+    {
+        return $this->hinweis;
+    }
+
+    /**
+     * Ob die Vorbereitung gerade im Worker läuft: angestoßen, nicht vom Tageslimit angehalten und nicht hängengeblieben.
+     */
+    public function laeuft(\DateTimeImmutable $jetzt): bool
+    {
+        return AutomatischeBewerbungZustand::WirdVorbereitet === $this->zustand
+            && null === $this->tageslimitErreichtAm
+            && $this->geaendertAm > $jetzt->modify(\sprintf('-%d minutes', self::HOECHSTENS_MINUTEN_OHNE_FORTSCHRITT));
+    }
+
+    /**
+     * Stößt die Vorbereitung neu an: von vorn, mit leeren Gründen und Mängeln. Die Prüfsumme des zuletzt geschriebenen
+     * Texts bleibt, damit ein unveränderter Text aus einer früheren Vorbereitung nicht als eigenes Anschreiben gilt.
+     */
+    public function neuAnstossen(\DateTimeImmutable $am): void
+    {
+        $this->zustand = AutomatischeBewerbungZustand::WirdVorbereitet;
+        $this->gruende = [];
+        $this->maengel = null;
+        $this->naechsterSchritt = self::SCHRITT_SCHREIBEN;
+        $this->schreibversuche = 0;
+        $this->angestossenAm = $am;
+        $this->geaendertAm = $am;
+        $this->tageslimitErreichtAm = null;
+        $this->vorbereitetAm = null;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Setzt eine gescheiterte oder vom Tageslimit angehaltene Vorbereitung dort fort, wo sie aufgehört hat.
+     */
+    public function fortsetzen(\DateTimeImmutable $am): void
+    {
+        $this->zustand = AutomatischeBewerbungZustand::WirdVorbereitet;
+        $this->angestossenAm = $am;
+        $this->geaendertAm = $am;
+        $this->tageslimitErreichtAm = null;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Die KI hat den Mailtext geschrieben; als Nächstes wird geprüft.
+     */
+    public function geschrieben(string $pruefsumme, string $betreff, \DateTimeImmutable $am): void
+    {
+        $this->mailtextPruefsumme = $pruefsumme;
+        $this->betreff = mb_substr($betreff, 0, 300);
+        ++$this->schreibversuche;
+        $this->naechsterSchritt = self::SCHRITT_PRUEFEN;
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Ein eigenes Anschreiben wird nicht geschrieben, nur geprüft; der Betreff entsteht trotzdem.
+     */
+    public function ohneSchreibenPruefen(string $betreff, \DateTimeImmutable $am): void
+    {
+        $this->betreff = mb_substr($betreff, 0, 300);
+        $this->naechsterSchritt = self::SCHRITT_PRUEFEN;
+        $this->geaendertAm = $am;
+    }
+
+    /**
+     * Die Prüfung fand Mängel, und es bleibt ein Schreibversuch: Die KI schreibt mit den Mängeln neu.
+     *
+     * @param string $maengel verschlüsselt
+     */
+    public function neuSchreiben(string $maengel, \DateTimeImmutable $am): void
+    {
+        $this->maengel = $maengel;
+        $this->naechsterSchritt = self::SCHRITT_SCHREIBEN;
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Die Vorbereitung ist fertig: ohne Gründe bereit, sonst wartet sie.
+     *
+     * @param list<Wartegrund> $gruende
+     * @param string|null      $maengel verschlüsselt; null = keine
+     */
+    public function abschliessen(array $gruende, ?string $maengel, \DateTimeImmutable $am): void
+    {
+        $this->gruende = array_values(array_unique(array_map(static fn (Wartegrund $grund): string => $grund->value, $gruende)));
+        $this->maengel = $maengel;
+        $this->zustand = [] === $this->gruende ? AutomatischeBewerbungZustand::Bereit : AutomatischeBewerbungZustand::Wartet;
+        $this->vorbereitetAm = $am;
+        $this->geaendertAm = $am;
+        $this->tageslimitErreichtAm = null;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Das Tageslimit für Anschreiben ist erreicht; am nächsten Tag geht es weiter (AutomatischeBewerbungenFortsetzen).
+     */
+    public function tageslimitErreicht(string $hinweis, \DateTimeImmutable $am): void
+    {
+        $this->tageslimitErreichtAm = $am;
+        $this->geaendertAm = $am;
+        $this->hinweis = mb_substr($hinweis, 0, 500);
+    }
+
+    /**
+     * Ein Schritt scheiterte; der Fortschritt bleibt, der Jobsuchende stößt erneut an.
+     */
+    public function scheitern(string $hinweis, \DateTimeImmutable $am): void
+    {
+        $this->zustand = AutomatischeBewerbungZustand::Gescheitert;
+        $this->geaendertAm = $am;
+        $this->tageslimitErreichtAm = null;
+        $this->hinweis = mb_substr($hinweis, 0, 500);
+    }
+}

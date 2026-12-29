@@ -56,7 +56,7 @@ final readonly class Anschreibeneingabe
     /**
      * @return list<string>
      */
-    private static function profilUndStelle(Kandidatenprofil $profil, Stelle $stelle): array
+    public static function profilUndStelle(Kandidatenprofil $profil, Stelle $stelle): array
     {
         // Die Stelle, wie der Jobsuchende sie sieht: mit seinen manuellen Anzeigen, ohne die anderer (ADR 0007, E6)
         $stelle = $stelle->fuer($profil->getJobsuchender());
@@ -87,7 +87,7 @@ final readonly class Anschreibeneingabe
     /**
      * @return list<string>
      */
-    private static function musteranschreiben(Kandidatenprofil $profil): array
+    public static function musteranschreiben(Kandidatenprofil $profil): array
     {
         $musteranschreiben = trim($profil->getMusteranschreiben());
 

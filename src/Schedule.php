@@ -9,6 +9,7 @@ use App\Message\AlertPostfachLesen;
 use App\Message\AnzeigenAusMailLaufzeitPruefen;
 use App\Message\ArbeitnowLaufStarten;
 use App\Message\ArbeitnowLaufzeitPruefen;
+use App\Message\AutomatischeBewerbungenFortsetzen;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
@@ -86,6 +87,9 @@ final readonly class Schedule implements ScheduleProviderInterface
     /** Fehlende Bewertungen holt der Scheduler einmal pro Stunde nach (Konzept § 3) */
     public const string BEWERTUNGEN_NACHHOLEN_INTERVALL = '1 hour';
 
+    /** Vom Tageslimit angehaltene Vorbereitungen automatischer Bewerbungen prüft der Scheduler stündlich (Konzept § 4.12, #302) */
+    public const string AUTOMATISCHE_BEWERBUNGEN_FORTSETZEN_INTERVALL = '1 hour';
+
     /** Abgelaufene Sessions löscht der Scheduler einmal pro Stunde (Konzept § 4.10) */
     public const string SESSIONS_AUFRAEUMEN_INTERVALL = '1 hour';
 
@@ -151,6 +155,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->add(RecurringMessage::every(self::ANZEIGEN_AUS_MAIL_LAUFZEIT_PRUEFEN_INTERVALL, new RedispatchMessage(new AnzeigenAusMailLaufzeitPruefen(), self::WORKER)))
             ->add(RecurringMessage::every(self::ORTE_NACHHOLEN_INTERVALL, new RedispatchMessage(new OrteNachholen(), self::WORKER)))
             ->add(RecurringMessage::every(self::BEWERTUNGEN_NACHHOLEN_INTERVALL, new RedispatchMessage(new BewertungenNachholen(), self::WORKER)))
+            ->add(RecurringMessage::every(self::AUTOMATISCHE_BEWERBUNGEN_FORTSETZEN_INTERVALL, new RedispatchMessage(new AutomatischeBewerbungenFortsetzen(), self::WORKER)))
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
             ->add(RecurringMessage::every(self::UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new UnbestaetigteKontenLoeschen(), self::WORKER)))
             ->add(RecurringMessage::every(self::FAELLIGE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new FaelligeKontenLoeschen(), self::WORKER)))

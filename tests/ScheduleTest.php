@@ -9,6 +9,7 @@ use App\Message\AlertPostfachLesen;
 use App\Message\AnzeigenAusMailLaufzeitPruefen;
 use App\Message\ArbeitnowLaufStarten;
 use App\Message\ArbeitnowLaufzeitPruefen;
+use App\Message\AutomatischeBewerbungenFortsetzen;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
 use App\Message\BewertungenNachholen;
@@ -410,6 +411,23 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(BewertungenNachholen::class, $messages[0]->envelope);
+    }
+
+    /**
+     * Vom Tageslimit angehaltene Vorbereitungen automatischer Bewerbungen gehen am nächsten Tag weiter (#302); geprüft
+     * wird stündlich.
+     */
+    public function testAngehalteneAutomatischeBewerbungenWerdenStuendlichFortgesetzt(): void
+    {
+        $fortsetzen = self::nachricht(AutomatischeBewerbungenFortsetzen::class);
+        self::assertSame('every 1 hour', (string) $fortsetzen->getTrigger());
+
+        $kontext = new MessageContext('default', $fortsetzen->getId(), $fortsetzen->getTrigger(), new \DateTimeImmutable());
+        $messages = [...$fortsetzen->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(AutomatischeBewerbungenFortsetzen::class, $messages[0]->envelope);
     }
 
     /**
