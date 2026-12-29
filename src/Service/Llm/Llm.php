@@ -36,7 +36,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *   jede Funktion (KiFunktion::Anschreiben) und haben ein eigenes Tageslimit: mit dem eigenen Key sein Wert aus den
  *   Einstellungen, sonst LLM_TAGESLIMIT_ANSCHREIBEN, über die Freigabe deren Tageslimit für Anschreiben (oder sein
  *   kleinerer Wert), gezählt nur Anschreiben über den Key eines Admins. Für die Tageslimits oben zählen sie nicht, und
- *   umgekehrt.
+ *   umgekehrt. Schreiben und Prüfen der automatischen Bewerbung (#302) zählen in dasselbe Tageslimit für Anschreiben,
+ *   laufen aber nur über den eigenen Key (LlmZweck::nurEigenerKey()); über die Freigabe findet kein Call statt.
  * - **Guthaben** (K5, #285): Meldet Anthropic aufgebrauchtes Guthaben, steht der Call als abgelehnt im Protokoll (zählt
  *   für kein Tageslimit), und über diesen Key gehen eine Stunde lang keine Calls fürs Bewerten (und die Testanfrage)
  *   mehr raus, auch über Mitternacht: beim Key eines Admins also auch für ihn und alle seine Freigaben. Was der
@@ -49,6 +50,9 @@ final readonly class Llm
 {
     /** So lange gehen nach einer Ablehnung wegen Guthaben über den Key keine Calls fürs Bewerten raus (#285) */
     public const int GUTHABEN_PAUSE_SEKUNDEN = 3600;
+
+    /** Automatisches Bewerben läuft nie über die KI-Freigabe (ADR 0011 A10) */
+    public const string NUR_EIGENER_KEY = 'Automatische Bewerbungen schreibt und prüft die KI nur über deinen eigenen API-Key, nicht über den Betreiber.';
 
     public const string ANSCHREIBEN_NICHT_FREIGEGEBEN = 'Anschreiben sind für dich nicht freigegeben, du brauchst einen eigenen API-Key.';
 
@@ -285,6 +289,9 @@ final readonly class Llm
         $keyInhaber = $weg->keyInhaber;
         if (null === $keyInhaber) {
             throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, $weg->hinweis());
+        }
+        if ($anfrage->zweck->nurEigenerKey() && $weg->istUeberFreigabe()) {
+            throw new LlmFehler(LlmFehlergrund::NichtEingerichtet, self::NUR_EIGENER_KEY);
         }
         $ueberAdmin = $weg->istUeberFreigabe() ? $keyInhaber : null;
         $pauseBis = $anfrage->zweck->fragtTrotzGuthabenpauseAn() ? null : $this->guthabenpauseBis($keyInhaber);

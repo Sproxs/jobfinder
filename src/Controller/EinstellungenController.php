@@ -11,6 +11,7 @@ use App\Repository\SuchprofilRepository;
 use App\Security\PasswortRegeln;
 use App\Service\AlertMail\AlertAdressen;
 use App\Service\AlertMail\NichtErkannteMails;
+use App\Service\AutomatischeBewerbung\Bewerbungsangaben;
 use App\Service\Bewerbung\Funkstille;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
@@ -49,7 +50,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * Einstellungen: für jeden Jobsuchenden der eigene API-Key und das eigene Tageslimit (ADR 0006), das Tageslimit für Anschreiben (#215), die KI-Freigabe
  * mit Zustimmung, Tageslimit und Beenden sowie ihre Anfrage (ADR 0008, #197, Aktionen im KiFreigabeController), „Passwort ändern“
  * (ADR 0007, E3) und die Übersicht zum eigenen Konto mit den eigenen LLM-Calls und den Quellenläufen der eigenen
- * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tagesmail ein/aus mit „zuletzt geprüft“ und „letzte Tagesmail am“ (#260), mit Stunde, Wochentagen und Mindest-Score und dem Ausblenden ihres Hinweises in der Trefferliste (#261), die Probemail (#267), die Tage bis zur Funkstille (#214), die Alert-Adresse mit den nicht erkannten Mails (#250, Aktionen im AlertAdresseController), das eigene Postfach für freigegebene Konten (#301, Aktionen im PostfachController), für Admins der Schalter „Registrierung offen/zu“.
+ * Abfragen (ADR 0007, E4), der Einstieg zu „Konto löschen“ (KontoLoeschenController), die Tagesmail ein/aus mit „zuletzt geprüft“ und „letzte Tagesmail am“ (#260), mit Stunde, Wochentagen und Mindest-Score und dem Ausblenden ihres Hinweises in der Trefferliste (#261), die Probemail (#267), die Tage bis zur Funkstille (#214), die Alert-Adresse mit den nicht erkannten Mails (#250, Aktionen im AlertAdresseController), das eigene Postfach für freigegebene Konten (#301, Aktionen im PostfachController), Gehaltswunsch und Startdatum für freigegebene Konten (#302, Aktionen im BewerbungsangabenController), für Admins der Schalter „Registrierung offen/zu“.
  *
  * Alle Änderungen sind POST mit CSRF-Token; ein ungültiges Token ergibt 403. Geändert wird immer nur der
  * angemeldete Jobsuchende.
@@ -90,6 +91,7 @@ final class EinstellungenController extends AbstractController
         private readonly LoggerInterface $logger,
         private readonly SuchprofilRepository $suchprofile,
         private readonly Postfachhinterlegung $postfachhinterlegung,
+        private readonly Bewerbungsangaben $bewerbungsangaben,
         #[Autowire(env: 'int:LLM_TAGESLIMIT')]
         private readonly int $standardTageslimit,
     ) {
@@ -155,6 +157,10 @@ final class EinstellungenController extends AbstractController
             'port_tls' => PostfachAngaben::PORT_TLS,
             'gmail_server' => PostfachAngaben::GMAIL_SERVER,
             'gmail_port' => PostfachAngaben::GMAIL_PORT,
+            // Gehaltswunsch und Startdatum für automatische Bewerbungen (#302), ebenso nur für freigegebene Konten
+            'bewerbungsangaben' => $freigegeben ? $this->bewerbungsangaben->von($jobsuchender) : null,
+            'bewerbungsangaben_speicherbar' => $this->bewerbungsangaben->istEingerichtet(),
+            'bewerbungsangaben_hoechstlaenge' => Bewerbungsangaben::HOECHSTLAENGE,
         ]);
     }
 

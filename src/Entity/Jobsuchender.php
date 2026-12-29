@@ -213,6 +213,20 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $automatischBewerbenFreigegebenAm = null;
 
+    /**
+     * Gehaltswunsch für automatische Bewerbungen als freier Text, verschlüsselt (Konzept § 4.12, #302); geht nur in den
+     * Mailtext, wenn die Anzeige danach fragt. null = keiner hinterlegt.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $gehaltswunsch = null;
+
+    /**
+     * Startdatum (frühester Eintritt, Kündigungsfrist) für automatische Bewerbungen als freier Text, verschlüsselt
+     * (Konzept § 4.12, #302); geht nur in den Mailtext, wenn die Anzeige danach fragt. null = keins hinterlegt.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $startdatum = null;
+
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
         $this->email = self::normalisiereEmail($email);
@@ -361,6 +375,30 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function automatischBewerbenFreigeben(\DateTimeImmutable $am): void
     {
         $this->automatischBewerbenFreigegebenAm ??= $am;
+    }
+
+    /** Verschlüsselt; null = keiner hinterlegt */
+    public function getGehaltswunsch(): ?string
+    {
+        return $this->gehaltswunsch;
+    }
+
+    /** Verschlüsselt; null = keins hinterlegt */
+    public function getStartdatum(): ?string
+    {
+        return $this->startdatum;
+    }
+
+    /**
+     * Gehaltswunsch und Startdatum für automatische Bewerbungen (#302).
+     *
+     * @param string|null $gehaltswunsch verschlüsselt; null = keiner
+     * @param string|null $startdatum    verschlüsselt; null = keins
+     */
+    public function bewerbungsangabenAendern(?string $gehaltswunsch, ?string $startdatum): void
+    {
+        $this->gehaltswunsch = $gehaltswunsch;
+        $this->startdatum = $startdatum;
     }
 
     /**

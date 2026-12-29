@@ -822,6 +822,26 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('(Art. 6 Abs. 1 lit. f DSGVO)', $text);
     }
 
+    /**
+     * Automatische Bewerbung vorbereiten (#302): Gehaltswunsch und Startdatum, was an Anthropic geht (nur über den
+     * eigenen Key, Angaben nur auf Nachfrage der Anzeige) und wie lange es gespeichert bleibt.
+     */
+    public function testNenntDieVorbereitungAutomatischerBewerbungen(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $absatz = $crawler->filter('#automatische-bewerbung')->text();
+        foreach (['Gehaltswunsch und dein Startdatum', 'nur verschlüsselt', 'Mailtext ins Anschreiben', 'die Mängel nur verschlüsselt', 'Verschickt wird dabei nichts.'] as $angabe) {
+            self::assertStringContainsString($angabe, $absatz);
+        }
+        $anthropic = $crawler->filter('#anthropic-automatische-bewerbung')->text();
+        foreach (['zweiter Aufruf prüft ihn', 'Lebenslauf, deine Prioritäten', 'nur mit, wenn die Anzeige danach fragt', 'nie über eine KI-Freigabe des Betreibers', 'Ansprechpartner, Notizen und Unterlagen gehen dabei nicht an Anthropic'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+        self::assertStringContainsString('bis du sie in den Einstellungen leerst oder dein Konto gelöscht wird', $crawler->filter('#speicherdauer-automatische-bewerbung')->text());
+    }
+
     public function testStandTraegtDasDatumDerBerichtigung(): void
     {
         self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());

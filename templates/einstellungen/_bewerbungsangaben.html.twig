@@ -1,0 +1,31 @@
+{# Gehaltswunsch und Startdatum für automatische Bewerbungen (Konzept § 4.12, #302); nur für freigegebene Konten #}
+<section class="karte" id="bewerbungsangaben">
+    <h2>Angaben für Bewerbungen</h2>
+    <p class="gedaempft">
+        Fragt eine Anzeige nach deinem Gehaltswunsch oder deinem Startdatum, schreibt die KI das, was du hier einträgst, in den Mailtext der Bewerbung.
+        Fragt die Anzeige nicht danach, geht es weder in die Mail noch an Anthropic. Fehlt eine Angabe, nach der die Anzeige fragt, wartet die Bewerbung auf dich.
+        Beides steht nur verschlüsselt im Jobfinder.
+    </p>
+    {% if not bewerbungsangaben.entschluesselbar %}
+        <p class="hinweis fehler bewerbungsangaben-kaputt">Eine hinterlegte Angabe lässt sich nicht entschlüsseln. Trag sie neu ein.</p>
+    {% endif %}
+    {% if bewerbungsangaben_speicherbar %}
+        <form method="post" action="{{ path('bewerbungsangaben_speichern') }}" class="formular bewerbungsangaben-formular">
+            <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsangaben') }}">
+            <div>
+                <label for="bewerbungsangaben-gehaltswunsch">Gehaltswunsch</label>
+                <input type="text" id="bewerbungsangaben-gehaltswunsch" name="gehaltswunsch" maxlength="{{ bewerbungsangaben_hoechstlaenge }}" value="{{ bewerbungsangaben.gehaltswunsch }}" placeholder="z. B. 62.000 € brutto im Jahr">
+            </div>
+            <div>
+                <label for="bewerbungsangaben-startdatum">Startdatum</label>
+                <input type="text" id="bewerbungsangaben-startdatum" name="startdatum" maxlength="{{ bewerbungsangaben_hoechstlaenge }}" value="{{ bewerbungsangaben.startdatum }}" placeholder="z. B. ab 1. April 2027, drei Monate Kündigungsfrist">
+            </div>
+            <p class="help-text">Die KI übernimmt den Text sinngemäß. Leer gelassen heißt: keine Angabe.</p>
+            <div class="aktionen">
+                <button type="submit">Angaben speichern</button>
+            </div>
+        </form>
+    {% else %}
+        <p class="hinweis fehler">Auf diesem Server fehlt <code>LLM_KEY_SCHLUESSEL</code>, deshalb lassen sich keine Angaben speichern.</p>
+    {% endif %}
+</section>

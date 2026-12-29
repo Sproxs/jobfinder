@@ -10,7 +10,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Prüft `prompts/anschreiben.md` und `prompts/anschreiben-ueberarbeiten.md` (Konzept § 4.11):
+ * Prüft `prompts/anschreiben.md`, `prompts/anschreiben-ueberarbeiten.md` (Konzept § 4.11) und den Mailtext der
+ * automatischen Bewerbung `prompts/bewerbung-mail.md` (§ 4.12, #302):
  * Version und der Abschnitt „Klang“, der typische Muster von KI-Texten ausschließt.
  */
 final class AnschreibenPromptTest extends TestCase
@@ -22,6 +23,7 @@ final class AnschreibenPromptTest extends TestCase
     {
         yield 'Entwurf' => ['anschreiben', 3];
         yield 'Überarbeiten' => ['anschreiben-ueberarbeiten', 2];
+        yield 'Mailtext der automatischen Bewerbung' => ['bewerbung-mail', 1];
     }
 
     #[DataProvider('prompts')]
