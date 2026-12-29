@@ -801,8 +801,9 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     }
 
     /**
-     * Im Session-Speicher steht nur ein Hash des Passwort-Hashes (Empfehlung von Symfony 7.3+) und kein API-Key,
-     * auch nicht verschlüsselt; bei jeder Anfrage lädt Symfony den Jobsuchenden ohnehin neu aus der Datenbank.
+     * Im Session-Speicher steht nur ein Hash des Passwort-Hashes (Empfehlung von Symfony 7.3+) und weder API-Key noch
+     * Gehaltswunsch und Startdatum (#302), auch nicht verschlüsselt; bei jeder Anfrage lädt Symfony den Jobsuchenden
+     * ohnehin neu aus der Datenbank.
      *
      * @return array<string, mixed>
      */
@@ -812,6 +813,8 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
         $daten = (array) $this;
         $daten["\0".self::class."\0passwort"] = hash('crc32c', $this->passwort);
         $daten["\0".self::class."\0apiKeyVerschluesselt"] = null;
+        $daten["\0".self::class."\0gehaltswunsch"] = null;
+        $daten["\0".self::class."\0startdatum"] = null;
 
         return $daten;
     }

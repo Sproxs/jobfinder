@@ -853,7 +853,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('oder beim Vorbereiten einer Bewerbung schreiben lässt', $anschreiben);
         self::assertStringContainsString('ein neuer Entwurf und eine Vorbereitung, die neu schreibt, verwerfen auch die vorige Fassung', $anschreiben);
         self::assertStringContainsString('das auch für das Vorbereiten automatischer Bewerbungen gilt', $crawler->filter('#api-key')->text());
-        self::assertStringContainsString('Gehaltswunsch und Startdatum nur verschlüsselt', $crawler->filter('#sitzung')->text());
+        self::assertStringContainsString('ohne Passwort, API-Key, Gehaltswunsch und Startdatum', $crawler->filter('#sitzung')->text());
         self::assertStringContainsString('ob eine vorbereitete Bewerbung versandfertig ist oder auf dich wartet', $crawler->filter('#keine-automatisierte-entscheidung')->text());
     }
 

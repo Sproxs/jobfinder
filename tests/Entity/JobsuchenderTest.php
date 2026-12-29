@@ -75,6 +75,20 @@ final class JobsuchenderTest extends TestCase
         self::assertSame(self::VERSCHLUESSELT, $jobsuchender->getApiKeyVerschluesselt(), 'das Objekt selbst bleibt unverändert');
     }
 
+    /** Gehaltswunsch und Startdatum (#302) stehen wie der API-Key nicht im Session-Speicher, auch nicht verschlüsselt. */
+    public function testImSessionSpeicherStehenKeinGehaltswunschUndKeinStartdatum(): void
+    {
+        $jobsuchender = self::jobsuchender();
+        $jobsuchender->bewerbungsangabenAendern('gehaltswunsch-verschluesselt', 'startdatum-verschluesselt');
+
+        $serialisiert = serialize($jobsuchender);
+
+        self::assertStringNotContainsString('gehaltswunsch-verschluesselt', $serialisiert);
+        self::assertStringNotContainsString('startdatum-verschluesselt', $serialisiert);
+        self::assertSame('gehaltswunsch-verschluesselt', $jobsuchender->getGehaltswunsch(), 'das Objekt selbst bleibt unverändert');
+        self::assertSame('startdatum-verschluesselt', $jobsuchender->getStartdatum());
+    }
+
     public function testTageslimit(): void
     {
         $jobsuchender = self::jobsuchender();
