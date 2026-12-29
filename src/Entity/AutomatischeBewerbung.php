@@ -22,8 +22,17 @@ use Doctrine\ORM\Mapping as ORM;
  * hat. Weicht das Anschreiben davon ab (von Hand geschrieben, entworfen oder überarbeitet), ist es ein eigenes
  * Anschreiben: Es wird nicht überschrieben, sondern nur geprüft (Konzept § 4.12, „Vorhandenes Anschreiben“).
  *
- * Mängel stehen nur verschlüsselt in der Tabelle (wie Ansprechpartner); der Betreff nennt nur Stellentitel und
- * Referenznummer der Anzeige. Mit der Sichtung verschwindet die Bewerbung (ON DELETE CASCADE), mit dem Konto also auch.
+ * Mit #303 wird sie verschickt: Vor dem Versand steht ein Vermerk (`versandVermerktAm`, Zustand „wird verschickt“), damit
+ * nie eine Mail doppelt rausgeht (Festlegung 4). Danach ist festgehalten, was rausging: Empfänger, Zeitpunkt, Text und
+ * Dokumente, wie bei der Bewerbungsmappe. Im Probelauf ging die Mail an die eigene Adresse; `empfaenger` nennt dann, an
+ * wen sie gegangen wäre. Nach dem Umschalten auf „Echt“ wird eine Bewerbung aus dem Probelauf nachgeholt und
+ * überschreibt das Festgehaltene.
+ *
+ * Mängel, Empfänger und Text stehen nur verschlüsselt in der Tabelle (wie Ansprechpartner); der Betreff nennt nur
+ * Stellentitel und Referenznummer der Anzeige. Mit der Sichtung verschwindet die Bewerbung (ON DELETE CASCADE), mit
+ * dem Konto also auch.
+ *
+ * @phpstan-import-type MappenEintrag from Mappe
  */
 #[ORM\Entity(repositoryClass: AutomatischeBewerbungRepository::class)]
 class AutomatischeBewerbung
@@ -95,6 +104,39 @@ class AutomatischeBewerbung
     /** Für den Jobsuchenden: warum der letzte Schritt nicht ging (Tageslimit, KI nicht erreichbar …), ohne Angaben aus Profil oder Text */
     #[ORM\Column(length: 500, nullable: true)]
     private ?string $hinweis = null;
+
+    /** Wann der Versand vermerkt wurde, unmittelbar bevor die Mail rausgeht (Festlegung 4); null = nie */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $versandVermerktAm = null;
+
+    /** Ob der letzte Versand (oder sein Vermerk) im Probelauf war, also an die eigene Adresse ging */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $probelauf = false;
+
+    /** Wann die Mail zuletzt verschickt wurde (im Probelauf an die eigene Adresse); null = nie */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $verschicktAm = null;
+
+    /** Bewerbungsadresse, an die die Mail ging (im Probelauf: gegangen wäre), verschlüsselt; null = noch nicht verschickt */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $empfaenger = null;
+
+    /** Ob der Empfänger eine Freemail-Adresse ist (Festlegung 2) */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $istFreemail = false;
+
+    /** Der verschickte Mailtext, verschlüsselt; null = noch nicht verschickt */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $verschickterText = null;
+
+    /**
+     * Die angehängten Dokumente wie bei der Mappe: je Dokument ID, Art, Name (verschlüsselt) und SHA-256 des Inhalts;
+     * die Dateien selbst werden nicht gespeichert. null = noch nicht verschickt.
+     *
+     * @var list<MappenEintrag>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $verschickteDokumente = null;
 
     public function __construct(Sichtung $sichtung, \DateTimeImmutable $am)
     {
@@ -198,9 +240,19 @@ class AutomatischeBewerbung
     /**
      * Stößt die Vorbereitung neu an: von vorn, mit leeren Gründen und Mängeln. Die Prüfsumme des zuletzt geschriebenen
      * Texts bleibt, damit ein unveränderter Text aus einer früheren Vorbereitung nicht als eigenes Anschreiben gilt.
+     * Was im Probelauf an die eigene Adresse ging, gilt danach nicht mehr (sie wird neu verschickt); eine echt
+     * verschickte Bewerbung stößt niemand neu an (Bewerbungsvorbereitung::sperrgrund()).
      */
     public function neuAnstossen(\DateTimeImmutable $am): void
     {
+        if (null !== $this->verschicktAm && $this->probelauf) {
+            $this->verschicktAm = null;
+            $this->empfaenger = null;
+            $this->istFreemail = false;
+            $this->verschickterText = null;
+            $this->verschickteDokumente = null;
+            $this->probelauf = false;
+        }
         $this->zustand = AutomatischeBewerbungZustand::WirdVorbereitet;
         $this->gruende = [];
         $this->maengel = null;
@@ -297,5 +349,126 @@ class AutomatischeBewerbung
         $this->geaendertAm = $am;
         $this->tageslimitErreichtAm = null;
         $this->hinweis = mb_substr($hinweis, 0, 500);
+    }
+
+    public function getVersandVermerktAm(): ?\DateTimeImmutable
+    {
+        return $this->versandVermerktAm;
+    }
+
+    public function istProbelauf(): bool
+    {
+        return $this->probelauf;
+    }
+
+    public function getVerschicktAm(): ?\DateTimeImmutable
+    {
+        return $this->verschicktAm;
+    }
+
+    /** Verschlüsselt; null = noch nicht verschickt */
+    public function getEmpfaenger(): ?string
+    {
+        return $this->empfaenger;
+    }
+
+    public function istFreemail(): bool
+    {
+        return $this->istFreemail;
+    }
+
+    /** Verschlüsselt; null = noch nicht verschickt */
+    public function getVerschickterText(): ?string
+    {
+        return $this->verschickterText;
+    }
+
+    /**
+     * @return list<MappenEintrag>
+     */
+    public function getVerschickteDokumente(): array
+    {
+        return $this->verschickteDokumente ?? [];
+    }
+
+    /**
+     * Ob die Vorbereitung sich (erneut) anstoßen lässt, ohne die Regel „nie doppelt“ zu verletzen: nicht, solange der
+     * Versand läuft, nach einem echten Versand und wenn nach einem echten Vermerk unklar ist, ob die Mail ankam.
+     */
+    public function istVersandAbgeschlossenOderUnklar(): bool
+    {
+        return match ($this->zustand) {
+            AutomatischeBewerbungZustand::WirdVerschickt, AutomatischeBewerbungZustand::Verschickt => true,
+            AutomatischeBewerbungZustand::Wartet => !$this->probelauf && \in_array(Wartegrund::VersandUnklar->value, $this->gruende, true),
+            default => false,
+        };
+    }
+
+    /**
+     * Die Mail ist raus (#303): festhalten, was verschickt wurde. Im Probelauf ging sie an die eigene Adresse, `empfaenger`
+     * ist die Adresse, an die sie gegangen wäre.
+     *
+     * @param string              $empfaenger verschlüsselt
+     * @param string              $text       verschlüsselt
+     * @param list<MappenEintrag> $dokumente
+     */
+    public function verschickt(bool $probelauf, string $empfaenger, bool $istFreemail, string $text, array $dokumente, \DateTimeImmutable $am): void
+    {
+        $this->zustand = $probelauf ? AutomatischeBewerbungZustand::ProbelaufVerschickt : AutomatischeBewerbungZustand::Verschickt;
+        $this->probelauf = $probelauf;
+        $this->empfaenger = $empfaenger;
+        $this->istFreemail = $istFreemail;
+        $this->verschickterText = $text;
+        $this->verschickteDokumente = $dokumente;
+        $this->verschicktAm = $am;
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Der Versand brach ab, bevor der Mailserver etwas annehmen konnte (keine Verbindung, Anmeldung abgelehnt): Die
+     * Bewerbung geht zurück in den Zustand vor dem Vermerk, versandfertig oder im Probelauf verschickt.
+     */
+    public function versandNichtBegonnen(string $hinweis, \DateTimeImmutable $am): void
+    {
+        if (null !== $this->verschicktAm) {
+            $this->zustand = AutomatischeBewerbungZustand::ProbelaufVerschickt;
+            $this->probelauf = true;
+        } else {
+            $this->zustand = AutomatischeBewerbungZustand::Bereit;
+        }
+        $this->geaendertAm = $am;
+        $this->hinweis = mb_substr($hinweis, 0, 500);
+    }
+
+    /**
+     * Nach dem Vermerk ist unklar, ob die Mail ankam: Sie wartet und wird nie wiederholt (Festlegung 4).
+     */
+    public function versandUnklar(\DateTimeImmutable $am): void
+    {
+        $this->zustand = AutomatischeBewerbungZustand::Wartet;
+        $this->gruende = [Wartegrund::VersandUnklar->value];
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Die letzte Prüfung vor dem Versand fand einen Grund, nicht automatisch zu verschicken (keine Bewerbungsadresse,
+     * Firma in 90 Tagen, Anhang): Die Bewerbung wartet mit diesem Grund; Mängel und Betreff bleiben.
+     */
+    public function vorDemVersandWarten(Wartegrund $grund, \DateTimeImmutable $am): void
+    {
+        $this->zustand = AutomatischeBewerbungZustand::Wartet;
+        $this->gruende = [$grund->value];
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Ein Hinweis, warum gerade nichts rausgeht (etwa pausierter Versand), ohne den Zustand zu ändern.
+     */
+    public function versandHinweis(?string $hinweis): void
+    {
+        $this->hinweis = null === $hinweis ? null : mb_substr($hinweis, 0, 500);
     }
 }

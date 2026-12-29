@@ -6,8 +6,11 @@ namespace App\Repository;
 
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
+use App\Entity\Versandmodus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -42,6 +45,115 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
             ->setParameter('vor', $vor)
             ->orderBy('b.angestossenAm', 'ASC')
             ->addOrderBy('b.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Vermerkt den Versand, bevor die Mail rausgeht (Festlegung 4, #303), aber nur, wenn die Bewerbung noch im erwarteten
+     * Zustand ist. Ein einziges UPDATE mit Bedingung: Laufen zwei Versuche gleichzeitig, gewinnt genau einer.
+     *
+     * @return bool ob vermerkt wurde
+     */
+    public function versandVermerken(AutomatischeBewerbung $bewerbung, AutomatischeBewerbungZustand $erwartet, bool $probelauf, \DateTimeImmutable $am): bool
+    {
+        $geaendert = $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE automatische_bewerbung SET zustand = :wird_verschickt, versand_vermerkt_am = :am, probelauf = :probelauf, geaendert_am = :am
+             WHERE id = :id AND zustand = :erwartet',
+            [
+                'wird_verschickt' => AutomatischeBewerbungZustand::WirdVerschickt->value,
+                'am' => $am->format('Y-m-d H:i:s'),
+                'probelauf' => $probelauf,
+                'id' => $bewerbung->getId(),
+                'erwartet' => $erwartet->value,
+            ],
+            ['probelauf' => ParameterType::BOOLEAN],
+        );
+        if (1 !== $geaendert) {
+            return false;
+        }
+        $this->getEntityManager()->refresh($bewerbung);
+
+        return true;
+    }
+
+    /**
+     * Wie viele Versände eines Kontos seit dem Zeitpunkt vermerkt sind, getrennt nach Probelauf und echt; auch ein
+     * Versand, bei dem unklar blieb, ob die Mail ankam, zählt (Tagesgrenze, #303).
+     */
+    public function vermerkteSeit(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, bool $probelauf): int
+    {
+        return (int) $this->createQueryBuilder('b')
+            ->select('COUNT(b.id)')
+            ->join('b.sichtung', 's')
+            ->andWhere('s.jobsuchender = :jobsuchender')
+            ->andWhere('b.versandVermerktAm >= :seit')
+            ->andWhere('b.probelauf = :probelauf')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setParameter('seit', $seit)
+            ->setParameter('probelauf', $probelauf)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Bewerbungen, die verschickt werden können, je nach Versand des Kontos: versandfertige, bei „Echt“ auch die aus dem
+     * Probelauf. Nur freigegebene Konten mit eingeschaltetem Versand; die übrigen Regeln prüft der Bewerbungsversand.
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function zumVersand(): array
+    {
+        /* @var list<AutomatischeBewerbung> */
+        return $this->createQueryBuilder('b')
+            ->addSelect('s', 'j')
+            ->join('b.sichtung', 's')
+            ->join('s.jobsuchender', 'j')
+            ->andWhere('j.automatischBewerbenFreigegebenAm IS NOT NULL')
+            ->andWhere('(b.zustand = :bereit AND j.versand IN (:eingeschaltet)) OR (b.zustand = :probelauf AND j.versand = :echt)')
+            ->setParameter('bereit', AutomatischeBewerbungZustand::Bereit)
+            ->setParameter('probelauf', AutomatischeBewerbungZustand::ProbelaufVerschickt)
+            ->setParameter('eingeschaltet', [Versandmodus::Probelauf, Versandmodus::Echt])
+            ->setParameter('echt', Versandmodus::Echt)
+            ->orderBy('b.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Im Probelauf verschickte Bewerbungen eines Kontos (Kandidaten fürs Nachholen nach dem Umschalten auf „Echt“).
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function imProbelaufVerschickt(Jobsuchender $jobsuchender): array
+    {
+        /* @var list<AutomatischeBewerbung> */
+        return $this->createQueryBuilder('b')
+            ->addSelect('s')
+            ->join('b.sichtung', 's')
+            ->andWhere('s.jobsuchender = :jobsuchender')
+            ->andWhere('b.zustand = :probelauf')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setParameter('probelauf', AutomatischeBewerbungZustand::ProbelaufVerschickt)
+            ->orderBy('b.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Versände, die vor dem Zeitpunkt vermerkt wurden und nicht abgeschlossen sind (Abbruch zwischen Vermerk und Ende).
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function versandHaengtSeit(\DateTimeImmutable $vor): array
+    {
+        /* @var list<AutomatischeBewerbung> */
+        return $this->createQueryBuilder('b')
+            ->andWhere('b.zustand = :zustand')
+            ->andWhere('b.versandVermerktAm < :vor')
+            ->setParameter('zustand', AutomatischeBewerbungZustand::WirdVerschickt)
+            ->setParameter('vor', $vor)
+            ->orderBy('b.id', 'ASC')
             ->getQuery()
             ->getResult();
     }

@@ -1,0 +1,37 @@
+{# Versand automatischer Bewerbungen (Konzept § 4.12, #303); nur für freigegebene Konten #}
+<section class="karte" id="versand">
+    <h2>Versand der Bewerbungen</h2>
+    <p class="gedaempft">
+        Versandfertige Bewerbungen schickt der Jobfinder aus deinem eigenen Postfach.
+        Im <strong>Probelauf</strong> geht jede Bewerbung samt Anhang an deine eigene Adresse, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht dann nichts, und der Stand deiner Treffer bleibt, wie er ist.
+        Auf <strong>Echt</strong> gehen sie an die Bewerbungsadresse aus der Anzeige, danach steht der Treffer auf „Beworben“.
+        Noch verschickt der Jobfinder nur, wenn der Betreiber den Versand anstößt; bald läuft er von selbst.
+    </p>
+
+    <p class="hinweis versand-stand{{ versand.value == 'echt' ? ' warnung' }}">Versand: <strong>{{ versand.bezeichnung }}</strong>{% if versand_eingeschaltet_am %} <span class="gedaempft">· eingeschaltet am {{ versand_eingeschaltet_am|date('d.m.Y, H:i') }} Uhr</span>{% endif %}</p>
+    {% if versand.value != 'aus' and not postfach %}
+        <p class="hinweis fehler versand-ohne-postfach">Ohne <a href="#postfach">eigenes Postfach</a> geht nichts raus.</p>
+    {% elseif postfach and postfach.istVersandPausiert() %}
+        <p class="hinweis fehler versand-pausiert">Dein Postfach hat die Anmeldung abgelehnt (seit {{ postfach.anmeldungAbgelehntSeit|date('d.m.Y, H:i') }} Uhr). Der Versand pausiert, bis du den Zugang oben mit einer neuen Testmail erneuerst.</p>
+    {% endif %}
+
+    <form method="post" action="{{ path('versand_schalten') }}" class="formular versand-formular">
+        <input type="hidden" name="_token" value="{{ csrf_token('versand') }}">
+        <fieldset>
+            <legend>Versand</legend>
+            {% for modus in versand_modi %}
+                <label class="auswahl">
+                    <input type="radio" name="versand" value="{{ modus.value }}"{{ modus == versand ? ' checked' }}>
+                    <span>{{ modus.bezeichnung }} <small class="gedaempft">–
+                        {%- if modus.value == 'aus' %} nichts geht raus, auch keine schon versandfertige Bewerbung
+                        {%- elseif modus.value == 'probelauf' %} alles an deine eigene Adresse
+                        {%- else %} an die Firmen; fragt vorher nach{% endif -%}
+                    </small></span>
+                </label>
+            {% endfor %}
+        </fieldset>
+        <div class="aktionen">
+            <button type="submit">Versand speichern</button>
+        </div>
+    </form>
+</section>

@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use App\Service\Postfach\BewerbungsmailGescheitert;
+use App\Service\Postfach\Bewerbungsmailversand;
+use App\Service\Postfach\PostfachAngaben;
+use Symfony\Component\Mime\Email;
+
+/**
+ * Mailserver des Jobsuchenden ohne Netz (#303): merkt sich jede Bewerbung und scheitert auf Wunsch, entweder mit einem
+ * Grund (BewerbungsmailGescheitert) oder mit einem beliebigen Fehler, nachdem die Mail schon „raus“ ist (Abbruch
+ * zwischen Versand und Vermerk).
+ */
+final class BewerbungsmailversandAttrappe implements Bewerbungsmailversand
+{
+    /** @var list<array{absender: string, server: string, port: int, passwort: string, ip: string, mail: Email}> */
+    public array $mails = [];
+
+    public ?BewerbungsmailGescheitert $scheitertMit = null;
+
+    /** Nach dem Versand ein unerwarteter Fehler, als bräche der Lauf zwischen Versand und Abschluss ab */
+    public ?\Throwable $danachAbbruch = null;
+
+    public function verschicken(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, Email $mail): void
+    {
+        if (null !== $this->scheitertMit) {
+            throw $this->scheitertMit;
+        }
+        $this->mails[] = ['absender' => $angaben->adresse, 'server' => $angaben->server, 'port' => $angaben->port, 'passwort' => $passwort, 'ip' => $ip, 'mail' => $mail];
+        if (null !== $this->danachAbbruch) {
+            throw $this->danachAbbruch;
+        }
+    }
+}

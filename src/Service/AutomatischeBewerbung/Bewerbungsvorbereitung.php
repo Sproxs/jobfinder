@@ -7,6 +7,8 @@ namespace App\Service\AutomatischeBewerbung;
 use App\Entity\Anschreiben;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Bewerbungsstand;
+use App\Entity\DokumentArt;
 use App\Entity\Kandidatenprofil;
 use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
@@ -29,6 +31,7 @@ use App\Service\Llm\Prompt;
 use App\Service\Llm\Prompts;
 use App\Service\Llm\ServerSchluesselFehlt;
 use App\Service\Llm\TageslimitErreicht;
+use App\Service\Mappe\FestgehaltenesDokument;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -52,7 +55,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Fehler** (KI nicht erreichbar, Antwort unbrauchbar …): Die Vorbereitung scheitert mit Hinweis; erneut angestoßen,
  *   geht sie dort weiter, wo sie aufgehört hat. Nichts wird von selbst wiederholt.
  *
- * Verschickt wird nichts (#303). Ins Log kommen nur IDs und Gründe, nie Texte, Angaben oder Mängel.
+ * Verschickt wird hier nichts, das macht der Bewerbungsversand (#303); eine verschickte Bewerbung oder eine, bei der
+ * unklar ist, ob sie ankam, lässt sich nicht erneut vorbereiten (nie doppelt). Ins Log kommen nur IDs und Gründe, nie Texte, Angaben oder Mängel.
  */
 final readonly class Bewerbungsvorbereitung
 {
@@ -91,6 +95,7 @@ final readonly class Bewerbungsvorbereitung
 
     public const string OHNE_EIGENEN_KEY = 'Automatische Bewerbungen schreibt die KI nur über deinen eigenen API-Key. Hinterlege in den Einstellungen einen gültigen.';
     public const string LAEUFT = 'Die Bewerbung wird gerade vorbereitet.';
+    public const string VERSCHICKT = 'Die Bewerbung ist verschickt oder es ist unklar, ob sie ankam; der Jobfinder bereitet sie nicht noch einmal vor, damit nichts doppelt rausgeht.';
     public const string ANSCHREIBEN_LAEUFT = 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung). Warte, bis es fertig ist.';
     public const string UNBRAUCHBAR = 'Die Antwort von Anthropic war unbrauchbar. Stoß die Vorbereitung noch einmal an.';
 
@@ -118,6 +123,10 @@ final readonly class Bewerbungsvorbereitung
     {
         $jobsuchender = $sichtung->getJobsuchender();
         $jetzt = $this->uhr->now();
+        $bewerbung = $this->bewerbungen->vonSichtung($sichtung);
+        if (true === $bewerbung?->istVersandAbgeschlossenOderUnklar()) {
+            return self::VERSCHICKT;
+        }
         if ($jobsuchender->istInLoeschfrist()) {
             return Anschreibenverwaltung::KONTO_IN_LOESCHFRIST;
         }
@@ -134,7 +143,7 @@ final readonly class Bewerbungsvorbereitung
         if (!$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit()) {
             return self::OHNE_EIGENEN_KEY;
         }
-        if (true === $this->bewerbungen->vonSichtung($sichtung)?->laeuft($jetzt)) {
+        if (true === $bewerbung?->laeuft($jetzt)) {
             return self::LAEUFT;
         }
         if (true === $this->anschreiben->vonSichtung($sichtung)?->entwurfLaeuft($jetzt)) {
@@ -152,7 +161,7 @@ final readonly class Bewerbungsvorbereitung
         $bewerbung = $this->bewerbungen->vonSichtung($sichtung);
         $geaendert = false;
         $vorbereitetAm = $bewerbung?->getVorbereitetAm();
-        if (null !== $bewerbung && null !== $vorbereitetAm && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet], true)) {
+        if (null !== $bewerbung && null !== $vorbereitetAm && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet, AutomatischeBewerbungZustand::ProbelaufVerschickt], true)) {
             $anschreibenGeaendertAm = $this->anschreiben->vonSichtung($sichtung)?->getGeaendertAm();
             $geaendert = null !== $anschreibenGeaendertAm && $anschreibenGeaendertAm->format('Y-m-d H:i:s') > $vorbereitetAm->format('Y-m-d H:i:s');
         }
@@ -163,7 +172,45 @@ final readonly class Bewerbungsvorbereitung
             null === $bewerbung ? [] : $this->maengel($bewerbung),
             $this->sperrgrund($sichtung),
             $geaendert,
+            null === $bewerbung ? null : $this->verschickt($bewerbung),
+            null !== $bewerbung
+                && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet, AutomatischeBewerbungZustand::ProbelaufVerschickt], true)
+                && \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true),
         );
+    }
+
+    private function verschickt(AutomatischeBewerbung $bewerbung): ?VerschickteBewerbung
+    {
+        $am = $bewerbung->getVerschicktAm();
+        if (null === $am) {
+            return null;
+        }
+
+        return new VerschickteBewerbung(
+            $bewerbung->istProbelauf(),
+            $am,
+            $this->entschluesseltOderNull($bewerbung->getEmpfaenger()),
+            $bewerbung->istFreemail(),
+            $this->entschluesseltOderNull($bewerbung->getVerschickterText()),
+            array_map(fn (array $eintrag): FestgehaltenesDokument => new FestgehaltenesDokument(
+                DokumentArt::tryFrom($eintrag['art']) ?? DokumentArt::Sonstiges,
+                $this->entschluesseltOderNull($eintrag['name']),
+                $eintrag['pruefsumme'],
+                null === $eintrag['dokument_id'],
+            ), $bewerbung->getVerschickteDokumente()),
+        );
+    }
+
+    private function entschluesseltOderNull(?string $verschluesselt): ?string
+    {
+        if (null === $verschluesselt) {
+            return null;
+        }
+        try {
+            return $this->verschluesselung->entschluesseln($verschluesselt);
+        } catch (ApiKeyNichtEntschluesselbar) {
+            return null;
+        }
     }
 
     /**

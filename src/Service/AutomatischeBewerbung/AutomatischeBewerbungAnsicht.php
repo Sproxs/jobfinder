@@ -7,7 +7,7 @@ namespace App\Service\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbung;
 
 /**
- * Was die Detailansicht im Abschnitt „Automatische Bewerbung“ zeigt (#302).
+ * Was die Detailansicht im Abschnitt „Automatische Bewerbung“ zeigt (#302, #303).
  */
 final readonly class AutomatischeBewerbungAnsicht
 {
@@ -23,6 +23,10 @@ final readonly class AutomatischeBewerbungAnsicht
         public ?string $sperrgrund,
         /** Ob das Anschreiben seit dem Ende der Vorbereitung geändert wurde; dann gilt die Prüfung nicht mehr für den Text */
         public bool $anschreibenSeitherGeaendert = false,
+        /** Was zuletzt verschickt wurde (#303); null = noch nichts */
+        public ?VerschickteBewerbung $verschickt = null,
+        /** Ob sich der Treffer hier verwerfen lässt (Probelauf, versandfertig oder wartend, #303) */
+        public bool $verwerfbar = false,
     ) {
     }
 }

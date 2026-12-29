@@ -1,0 +1,380 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\AutomatischeBewerbung;
+
+use App\Entity\AutomatischeBewerbung;
+use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Postfach;
+use App\Entity\Sichtung;
+use App\Entity\StandVerlauf;
+use App\Entity\Versandmodus;
+use App\Entity\Wartegrund;
+use App\Repository\AnschreibenRepository;
+use App\Repository\AutomatischeBewerbungRepository;
+use App\Repository\BewertungRepository;
+use App\Service\Anschreiben\Anschreibenverwaltung;
+use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Llm\ApiKeyNichtEntschluesselbar;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Mappe\QpdfGescheitert;
+use App\Service\Postfach\BewerbungsmailGescheitert;
+use App\Service\Postfach\Bewerbungsmailversand;
+use App\Service\Postfach\PostfachAngaben;
+use App\Service\Postfach\PostfachFehlergrund;
+use App\Service\Postfach\Postfachhinterlegung;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Email;
+
+/**
+ * Verschickt versandfertige automatische Bewerbungen über das eigene Postfach des Jobsuchenden (Konzept § 4.12, #303).
+ *
+ * - **Versand** je Konto: Aus (nichts geht raus), Probelauf (an die eigene Adresse, mit dem Hinweis, an wen sie gegangen
+ *   wäre; Bewerbungsstand und 90-Tage-Regel bleiben unberührt) oder Echt (an die Bewerbungsadresse, danach „Beworben“
+ *   mit Verlauf). Nach dem Umschalten auf „Echt“ werden Bewerbungen aus dem Probelauf nachgeholt.
+ * - **Letzte Prüfung direkt vor dem Versand** (Festlegung 5): Konto freigegeben und nicht ruhend, Versand an, Stelle noch
+ *   ausgeschrieben, Stand noch „Neu“ oder „Interessant“, Tagesgrenze (je Kalendertag in Europe/Berlin, Probelauf und
+ *   echt getrennt gezählt), Postfach hinterlegt und nicht pausiert; dann wartet sie, wenn der Text nicht mehr der
+ *   geprüfte ist, keine erkannte Bewerbungsadresse aus der Anzeige gilt (Festlegung 1), an dieselbe Firma in 90 Tagen
+ *   schon eine Bewerbung ging (auch eine von Hand) oder der Anhang nicht geht (Festlegung 7).
+ * - **Nie doppelt** (Festlegung 4): Unmittelbar vor dem Versand wird vermerkt, dass die Mail rausgeht (bedingtes UPDATE,
+ *   nur aus dem erwarteten Zustand). Hat der Mailserver nichts bekommen (nicht erreichbar, Anmeldung abgelehnt), geht
+ *   sie zurück; ist unklar, ob sie ankam, oder bricht der Lauf zwischen Vermerk und Abschluss ab, wartet sie mit
+ *   Hinweis und wird nie wiederholt (versandHaengtAufraeumen()).
+ * - Lehnt das Postfach die Anmeldung ab, pausiert der Versand des Kontos, bis der Jobsuchende den Zugang mit einer
+ *   neuen Testmail erneuert (Festlegung 10).
+ *
+ * Ins Log kommen nur IDs und Gründe, nie Adressen, Texte oder Dokumente.
+ */
+final readonly class Bewerbungsversand
+{
+    /** Höchstens so viele automatisch verschickte Bewerbungen am Tag (Standard; einstellbar erst mit #304) */
+    public const int TAGESGRENZE = 5;
+
+    /** An dieselbe Firma höchstens eine Bewerbung in so vielen Tagen */
+    public const int TAGE_JE_FIRMA = 90;
+
+    /** Nach so vielen Minuten gilt ein vermerkter, nicht abgeschlossener Versand als abgebrochen: unklar */
+    public const int MINUTEN_BIS_UNKLAR = 15;
+
+    public const string HINWEIS_PAUSIERT = 'Dein Postfach hat die Anmeldung abgelehnt; der Versand pausiert, bis du den Zugang in den Einstellungen mit einer neuen Testmail erneuerst.';
+    public const string HINWEIS_NICHT_ERREICHBAR = 'Dein Mailserver war nicht erreichbar; der Jobfinder versucht es später noch einmal.';
+    public const string HINWEIS_KEIN_POSTFACH = 'Für den Versand fehlt dein eigenes Postfach; hinterlege es in den Einstellungen.';
+
+    public function __construct(
+        private AutomatischeBewerbungRepository $bewerbungen,
+        private AnschreibenRepository $anschreiben,
+        private BewertungRepository $bewertungen,
+        private Bewerbungsadressen $adressen,
+        private Bewerbungsanhang $anhang,
+        private Postfachhinterlegung $postfaecher,
+        private Bewerbungsmailversand $mailversand,
+        private ApiKeyVerschluesselung $verschluesselung,
+        private EntityManagerInterface $entityManager,
+        private ClockInterface $uhr,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
+     * (Festlegung 6). Vorher werden abgebrochene Versände als unklar markiert.
+     *
+     * @return array<string, int> Zahl je Versandausgang
+     */
+    public function offeneVerschicken(): array
+    {
+        $this->versandHaengtAufraeumen();
+        $zahlen = array_fill_keys(array_map(static fn (Versandausgang $ausgang): string => $ausgang->value, Versandausgang::cases()), 0);
+        foreach ($this->inReihenfolge($this->bewerbungen->zumVersand()) as $bewerbung) {
+            ++$zahlen[$this->verschicken($bewerbung)->value];
+        }
+
+        return $zahlen;
+    }
+
+    /**
+     * Ein vermerkter Versand, der seit MINUTEN_BIS_UNKLAR nicht abgeschlossen ist, brach zwischen Vermerk und Abschluss
+     * ab: Ob die Mail ankam, ist unklar. Er wartet mit Hinweis und wird nie wiederholt (Festlegung 4).
+     */
+    public function versandHaengtAufraeumen(): int
+    {
+        $jetzt = $this->uhr->now();
+        $haengend = $this->bewerbungen->versandHaengtSeit($jetzt->modify(\sprintf('-%d minutes', self::MINUTEN_BIS_UNKLAR)));
+        foreach ($haengend as $bewerbung) {
+            $bewerbung->versandUnklar($jetzt);
+            $this->logger->warning('Automatische Bewerbung {bewerbung}: Versand brach nach dem Vermerk ab, ob die Mail ankam, ist unklar', ['bewerbung' => $bewerbung->getId()]);
+        }
+        $this->entityManager->flush();
+
+        return \count($haengend);
+    }
+
+    /**
+     * Wie viele Bewerbungen aus dem Probelauf nach dem Umschalten auf „Echt“ nachgeholt würden: im Probelauf verschickt,
+     * Treffer noch auf „Neu“ oder „Interessant“ und die Stelle noch ausgeschrieben (Festlegung 5; die übrigen Regeln
+     * prüft erst die letzte Prüfung vor dem Versand).
+     */
+    public function nachzuholende(Jobsuchender $jobsuchender): int
+    {
+        return \count(array_filter(
+            $this->bewerbungen->imProbelaufVerschickt($jobsuchender),
+            static fn (AutomatischeBewerbung $bewerbung): bool => self::standUndStelleErlauben($bewerbung->getSichtung()),
+        ));
+    }
+
+    public function verschicken(AutomatischeBewerbung $bewerbung): Versandausgang
+    {
+        $sichtung = $bewerbung->getSichtung();
+        $jobsuchender = $sichtung->getJobsuchender();
+        $versand = $jobsuchender->getVersand();
+        $zustand = $bewerbung->getZustand();
+        $jetzt = $this->uhr->now();
+
+        if (!$jobsuchender->istAutomatischBewerbenFreigegeben() || $jobsuchender->ruht() || !$versand->istEingeschaltet()) {
+            return Versandausgang::Uebersprungen;
+        }
+        if (!(AutomatischeBewerbungZustand::Bereit === $zustand || (AutomatischeBewerbungZustand::ProbelaufVerschickt === $zustand && Versandmodus::Echt === $versand))) {
+            return Versandausgang::Uebersprungen;
+        }
+        if (!self::standUndStelleErlauben($sichtung)) {
+            return Versandausgang::Uebersprungen;
+        }
+        $probelauf = Versandmodus::Probelauf === $versand;
+        if ($this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) >= self::TAGESGRENZE) {
+            return Versandausgang::Uebersprungen;
+        }
+        $postfach = $this->postfaecher->von($jobsuchender);
+        if (null === $postfach) {
+            return $this->hinweisen($bewerbung, self::HINWEIS_KEIN_POSTFACH);
+        }
+        if ($postfach->istVersandPausiert()) {
+            return $this->hinweisen($bewerbung, self::HINWEIS_PAUSIERT);
+        }
+
+        $text = $this->gepruefterText($bewerbung);
+        if (null === $text) {
+            return $this->warten($bewerbung, Wartegrund::EigenesAnschreiben);
+        }
+        $empfaenger = $this->erkannteAdresse($sichtung);
+        if (null === $empfaenger) {
+            return $this->warten($bewerbung, Wartegrund::KeineBewerbungsadresse);
+        }
+        if ($this->firmaSchonBeworben($sichtung, $jetzt)) {
+            return $this->warten($bewerbung, Wartegrund::FirmaInNeunzigTagen);
+        }
+        try {
+            $anhang = $this->anhang->bilden($sichtung);
+        } catch (AnhangNichtMoeglich $e) {
+            return $this->warten($bewerbung, $e->grund);
+        } catch (QpdfGescheitert $e) {
+            $this->logger->error('Automatische Bewerbung {bewerbung}: qpdf ist gestört, der Anhang lässt sich gerade nicht bilden. {meldung}', ['bewerbung' => $bewerbung->getId(), 'meldung' => $e->getMessage(), 'exception' => $e]);
+
+            return $this->hinweisen($bewerbung, 'Der Anhang ließ sich gerade nicht bilden; der Jobfinder versucht es später noch einmal.');
+        }
+
+        try {
+            $passwort = $this->verschluesselung->entschluesseln($postfach->getPasswortVerschluesselt());
+        } catch (ApiKeyNichtEntschluesselbar) {
+            return $this->hinweisen($bewerbung, 'Das App-Passwort deines Postfachs lässt sich nicht entschlüsseln; hinterlege das Postfach in den Einstellungen neu.');
+        }
+        $ip = $this->postfaecher->oeffentlicheIp($postfach->getServer());
+        if (null === $ip) {
+            return $this->hinweisen($bewerbung, self::HINWEIS_NICHT_ERREICHBAR);
+        }
+        $mail = $this->mail($bewerbung, $postfach, $empfaenger, $text, $anhang, $probelauf);
+
+        // Nie doppelt: erst vermerken, dann verschicken. Gelingt der Vermerk nicht, hat ein anderer Lauf sie schon.
+        if (!$this->bewerbungen->versandVermerken($bewerbung, $zustand, $probelauf, $jetzt)) {
+            return Versandausgang::Uebersprungen;
+        }
+
+        try {
+            $this->mailversand->verschicken(PostfachAngaben::aus($postfach->getAdresse(), $postfach->getServer(), (string) $postfach->getPort()), $passwort, $ip, $mail);
+        } catch (BewerbungsmailGescheitert $e) {
+            return $this->gescheitert($bewerbung, $postfach, $e);
+        }
+
+        $jetzt = $this->uhr->now();
+        $bewerbung->verschickt(
+            $probelauf,
+            $this->verschluesselung->verschluesseln($empfaenger),
+            Bewerbungsadresssuche::istFreemail($empfaenger),
+            $this->verschluesselung->verschluesseln($text),
+            $anhang->eintraege,
+            $jetzt,
+        );
+        if (!$probelauf) {
+            $sichtung->standWechseln(Bewerbungsstand::Beworben, $jetzt);
+        }
+        $this->entityManager->flush();
+        $this->logger->info('Automatische Bewerbung {bewerbung} von Jobsuchendem {jobsuchender} verschickt ({versand})', [
+            'bewerbung' => $bewerbung->getId(),
+            'jobsuchender' => $jobsuchender->getId(),
+            'versand' => $versand->value,
+        ]);
+
+        return $probelauf ? Versandausgang::ProbelaufVerschickt : Versandausgang::Verschickt;
+    }
+
+    /**
+     * Die erkannte Bewerbungsadresse aus der Anzeige; null, wenn keine erkannt ist oder der Jobsuchende sie geändert,
+     * selbst eingetragen oder entfernt hat (dorthin verschickt der Jobfinder nie, Festlegung 1).
+     */
+    public function erkannteAdresse(Sichtung $sichtung): ?string
+    {
+        $adresse = $this->adressen->amTreffer($sichtung);
+        if ($adresse->eigeneAngabe) {
+            return null;
+        }
+
+        return $adresse->erkannt->bewerbungsadresse()?->adresse;
+    }
+
+    /**
+     * Der Mailtext, wenn er noch der ist, den die Vorbereitung geschrieben und die zweite KI geprüft hat; sonst null.
+     */
+    private function gepruefterText(AutomatischeBewerbung $bewerbung): ?string
+    {
+        $verschluesselt = $this->anschreiben->vonSichtung($bewerbung->getSichtung())?->getText();
+        if (null === $verschluesselt) {
+            return null;
+        }
+        try {
+            $text = Anschreibenverwaltung::normalisiert($this->verschluesselung->entschluesseln($verschluesselt));
+        } catch (ApiKeyNichtEntschluesselbar) {
+            return null;
+        }
+        if ('' === $text || Bewerbungsvorbereitung::pruefsumme($text) !== $bewerbung->getMailtextPruefsumme()) {
+            return null;
+        }
+
+        return $text;
+    }
+
+    /**
+     * Ob an dieselbe Firma (normalisiert, wie der Jobsuchende sie sieht) in den letzten 90 Tagen schon ein anderer
+     * Treffer auf „Beworben“ wechselte, automatisch oder von Hand, gleich in welchem Stand er heute ist (§ 4.12).
+     */
+    private function firmaSchonBeworben(Sichtung $sichtung, \DateTimeImmutable $jetzt): bool
+    {
+        $firma = $sichtung->getStellenansicht()->getFirmaNormalisiert();
+        /** @var list<StandVerlauf> $wechsel */
+        $wechsel = $this->entityManager->createQuery(
+            'SELECT v, s FROM '.StandVerlauf::class.' v JOIN v.sichtung s
+             WHERE s.jobsuchender = :jobsuchender AND s.id <> :sichtung AND v.nach = :beworben AND v.am >= :seit',
+        )
+            ->setParameter('jobsuchender', $sichtung->getJobsuchender())
+            ->setParameter('sichtung', $sichtung->getId())
+            ->setParameter('beworben', Bewerbungsstand::Beworben)
+            ->setParameter('seit', $jetzt->modify(\sprintf('-%d days', self::TAGE_JE_FIRMA)))
+            ->getResult();
+        foreach ($wechsel as $eintrag) {
+            if ($eintrag->getSichtung()->getStellenansicht()->getFirmaNormalisiert() === $firma) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function mail(AutomatischeBewerbung $bewerbung, Postfach $postfach, string $empfaenger, string $text, Anhang $anhang, bool $probelauf): Email
+    {
+        $betreff = $bewerbung->getBetreff() ?? 'Bewerbung als '.$bewerbung->getSichtung()->getStellenansicht()->getTitel();
+        $mail = (new Email())
+            ->from(new Address($postfach->getAdresse()))
+            ->to(new Address($probelauf ? $postfach->getAdresse() : $empfaenger))
+            ->subject($probelauf ? '[Probelauf] '.$betreff : $betreff)
+            ->text($probelauf ? self::probelaufHinweis($empfaenger)."\n\n".$text."\n" : $text."\n");
+        foreach ($anhang->dateien as $datei) {
+            $mail->attach($datei->inhalt, $datei->dateiname, 'application/pdf');
+        }
+
+        return $mail;
+    }
+
+    public static function probelaufHinweis(string $empfaenger): string
+    {
+        return \sprintf("Probelauf des Jobfinders: Diese Bewerbung wäre an %s gegangen. An die Firma ging nichts.\nSchaltest du den Versand auf „Echt“, holt der Jobfinder sie nach, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht.\n\n----------", $empfaenger);
+    }
+
+    private function gescheitert(AutomatischeBewerbung $bewerbung, Postfach $postfach, BewerbungsmailGescheitert $e): Versandausgang
+    {
+        $jetzt = $this->uhr->now();
+        $kontext = ['bewerbung' => $bewerbung->getId(), 'grund' => $e->grund->value];
+        if ($e->vielleichtAngekommen) {
+            $bewerbung->versandUnklar($jetzt);
+            $this->entityManager->flush();
+            $this->logger->warning('Automatische Bewerbung {bewerbung}: Versand gescheitert ({grund}), ob die Mail ankam, ist unklar', $kontext);
+
+            return Versandausgang::Unklar;
+        }
+        if (PostfachFehlergrund::AnmeldungAbgelehnt === $e->grund) {
+            $postfach->anmeldungAbgelehnt($jetzt);
+            $bewerbung->versandNichtBegonnen(self::HINWEIS_PAUSIERT, $jetzt);
+        } else {
+            $bewerbung->versandNichtBegonnen(self::HINWEIS_NICHT_ERREICHBAR, $jetzt);
+        }
+        $this->entityManager->flush();
+        $this->logger->notice('Automatische Bewerbung {bewerbung}: Versand nicht begonnen ({grund})', $kontext);
+
+        return Versandausgang::NichtBegonnen;
+    }
+
+    private function warten(AutomatischeBewerbung $bewerbung, Wartegrund $grund): Versandausgang
+    {
+        $bewerbung->vorDemVersandWarten($grund, $this->uhr->now());
+        $this->entityManager->flush();
+        $this->logger->info('Automatische Bewerbung {bewerbung} wartet vor dem Versand: {grund}', ['bewerbung' => $bewerbung->getId(), 'grund' => $grund->value]);
+
+        return Versandausgang::Wartet;
+    }
+
+    private function hinweisen(AutomatischeBewerbung $bewerbung, string $hinweis): Versandausgang
+    {
+        $bewerbung->versandHinweis($hinweis);
+        $this->entityManager->flush();
+
+        return Versandausgang::Uebersprungen;
+    }
+
+    private static function standUndStelleErlauben(Sichtung $sichtung): bool
+    {
+        return \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)
+            && $sichtung->getStellenansicht()->istAusgeschrieben();
+    }
+
+    private static function tagesbeginn(\DateTimeImmutable $jetzt): \DateTimeImmutable
+    {
+        return $jetzt->setTimezone(new \DateTimeZone('Europe/Berlin'))->setTime(0, 0);
+    }
+
+    /**
+     * @param list<AutomatischeBewerbung> $bewerbungen
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    private function inReihenfolge(array $bewerbungen): array
+    {
+        $scores = [];
+        foreach ($this->bewertungen->aktuelleVonSichtungen(array_map(static fn (AutomatischeBewerbung $b): int => (int) $b->getSichtung()->getId(), $bewerbungen)) as $sichtungId => $bewertung) {
+            $scores[$sichtungId] = $bewertung->getScore();
+        }
+        usort($bewerbungen, static function (AutomatischeBewerbung $a, AutomatischeBewerbung $b) use ($scores): int {
+            $sa = $a->getSichtung();
+            $sb = $b->getSichtung();
+
+            return [Bewerbungsstand::Interessant === $sb->getBewerbungsstand(), $scores[(int) $sb->getId()] ?? -1, (int) $sa->getId()]
+                <=> [Bewerbungsstand::Interessant === $sa->getBewerbungsstand(), $scores[(int) $sa->getId()] ?? -1, (int) $sb->getId()];
+        });
+
+        return $bewerbungen;
+    }
+}
