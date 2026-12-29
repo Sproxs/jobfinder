@@ -182,6 +182,28 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'Datenschutz per E-Mail' => ['Hinweise zum Datenschutz erhalten Sie per E-Mail unter kontakt@example.com.'];
         yield 'Barrierefreiheit per E-Mail' => ['Informationen zur Barrierefreiheit per E-Mail: sbv@example.com'];
         yield 'Impressum mit Kontakt per E-Mail' => ["## Impressum\nMuster GmbH, Amtsgericht München HRB 1\nKontakt per E-Mail: info@example.com"];
+        // Schicken allein macht eine Adresse nicht zum Bewerben, wenn das Geschickte Fragen sind (Prüfung von PR #309, Stand 28b6da7, Mangel 1)
+        yield 'Fragen zur Stelle richten' => ['Fragen zur Stelle richten Sie bitte an Frau Muster, muster@example.com'];
+        yield 'Rückfragen richten' => ['Für Rückfragen richten Sie sich bitte an hr@example.com'];
+        yield 'bei Fragen eine E-Mail schicken' => ['Bei Fragen schicken Sie uns gerne eine E-Mail an hr@example.com'];
+        yield 'Fragen? mailen' => ['Sie haben Fragen? Rufen Sie an oder mailen Sie an hr@example.com'];
+        yield 'Fragen zum Datenschutz senden' => ['Bei Fragen zum Datenschutz senden Sie eine Mail an kontakt@example.com'];
+        yield 'Fragen zur Barrierefreiheit richten' => ['Ihre Fragen zur Barrierefreiheit richten Sie an sbv@example.com'];
+        yield 'Formular, dann Rückfragen in derselben Zeile' => ['Senden Sie uns Ihre Bewerbung über das Formular auf unserer Website. Bei Rückfragen steht Ihnen Frau Muster unter muster@example.com zur Verfügung.'];
+        yield 'Online-Formular, dann Fragen in derselben Zeile' => ['Bitte senden Sie Ihre Bewerbung über unser Online-Formular. Bei Fragen: jobs@example.com'];
+        // Eigene Gegenbeispiele
+        yield 'Fragen zur Bewerbung richten' => ['Fragen zu Ihrer Bewerbung richten Sie bitte an hr@example.com'];
+        yield 'Fragen zur Bewerbung? schreiben' => ['Noch Fragen zur Bewerbung? Schreib uns an hr@example.com'];
+        yield 'Kontakt für Rückfragen' => ['Kontakt für Rückfragen: Frau Muster, muster@example.com'];
+        yield 'Auskunft erteilt' => ['Auskunft erteilt Ihnen gerne Herr Muster unter muster@example.com.'];
+        yield 'Datenschutz im Bewerbungsverfahren' => ['Informationen zum Datenschutz im Bewerbungsverfahren erhalten Sie unter kontakt@example.com'];
+        yield 'Datenschutz-Anfrage schicken' => ['Bei Fragen zum Datenschutz im Bewerbungsverfahren schicken Sie Ihre Anfrage an kontakt@example.com'];
+        yield 'Unterstützung wegen Schwerbehinderung' => ['Wenn Sie im Bewerbungsverfahren wegen einer Schwerbehinderung Unterstützung brauchen, senden Sie eine Mail an sbv@example.com'];
+        yield 'Barrierefreiheit, Bewerbung im Satz davor' => ['Bitte bewerben Sie sich über unser Portal. Fragen zur Barrierefreiheit beantwortet sbv@example.com'];
+        yield 'Portal, dann Fragen mit Telefon und Mail' => ['Bitte bewerben Sie sich über unser Portal. Bei Fragen zur Stelle: Frau Muster (Tel. 0000 000000, muster@example.com)'];
+        yield 'Fragen nach Satzende mit Ausrufezeichen' => ['Bewirb dich über den Button! Fragen beantwortet team@example.com'];
+        yield 'Fragen in der Zeile davor' => ["Du hast Fragen?\nE-Mail: team@example.com"];
+        yield 'Fragen nach der Adresse im selben Satz' => ['Schreiben Sie an hr@example.com, wenn Sie Fragen haben.'];
     }
 
     #[DataProvider('andererZweck')]
@@ -204,7 +226,6 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'Bewerbung und Rückfragen an dieselbe Adresse' => ['Ihre Bewerbung und Rückfragen richten Sie bitte an personal@example.com'];
         yield 'Adresse in der Zeile nach dem Hinweis' => ["Wir freuen uns auf Ihre Bewerbung per E-Mail an:\n\njobs@example.com"];
         yield 'englisch' => ['Please send your application including your CV to jobs@example.com'];
-        yield 'Lokalteil karriere@ im Satz ohne weiteren Hinweis' => ['Du erreichst uns unter karriere@example.com'];
         yield 'info@ ausdrücklich zum Bewerben' => ['Bewerbungen bitte an info@example.com'];
         yield 'Schwerbehinderte werden bevorzugt, Bewerbung per Mail' => ["Schwerbehinderte Menschen werden bei gleicher Eignung bevorzugt.\nBitte sende deine Bewerbung an jobs@example.com"];
         yield 'Bewerbungen und Anfragen' => ['Bewerbungen und Anfragen bitte an jobs@example.com'];
@@ -213,6 +234,13 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'Bewerbung oder Rückfragen' => ['Für deine Bewerbung oder Rückfragen erreichst du uns unter jobs@example.com'];
         yield 'Bewerbung per E-Mail an, neben Schwerbehinderung' => ['Schwerbehinderte werden bevorzugt, Ihre Bewerbung per E-Mail an jobs@example.com'];
         yield 'nicht per Post, sondern per Mail' => ['Bitte sende deine Bewerbung nicht per Post, sondern per Mail an jobs@example.com'];
+        yield 'Fragen? Dann Bewerbung schicken' => ['Noch Fragen? Dann schick uns einfach deine Bewerbung an jobs@example.com'];
+        yield 'Fragen im Satz davor, Bewerbung im Satz der Adresse' => ['Bei Fragen ruf uns gerne an. Deine Bewerbung schickst du an jobs@example.com'];
+        yield 'Abkürzung im Satz' => ['Sende deine Unterlagen bitte an Frau Dr. Muster, muster@example.com'];
+        yield 'z. B. im Satz' => ['Senden Sie Ihre Unterlagen (z. B. Lebenslauf, Zeugnisse) an jobs@example.com'];
+        yield 'online oder per Mail' => ['Bewerben Sie sich online oder per Mail an jobs@example.com'];
+        yield 'Bewerbungen bitte unter' => ['Ihre Bewerbung bitte per E-Mail unter jobs@example.com'];
+        yield 'Fragen oder Bewerbung in einem Atemzug' => ['Bei Fragen oder für deine Bewerbung schreib an jobs@example.com'];
     }
 
     #[DataProvider('zumBewerben')]
@@ -223,6 +251,69 @@ final class BewerbungsadresssucheTest extends TestCase
         self::assertCount(1, $ergebnis->funde);
         self::assertSame(Adresseinordnung::ZumBewerben, $ergebnis->funde[0]->einordnung);
         self::assertNotNull($ergebnis->bewerbungsadresse());
+    }
+
+    /**
+     * Ohne klaren Bezug auf Bewerbung oder Unterlagen im Satz der Adresse ist sie unklar: Kontakt, bloßes „per E-Mail“,
+     * ein Lokalteil wie karriere@, ein anderer Weg zum Bewerben im selben Satz (Prüfung von PR #309, Mangel 3).
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function unklar(): iterable
+    {
+        yield 'Kontakt per E-Mail' => ['Kontaktieren Sie uns gerne per E-Mail unter info@example.com'];
+        yield 'Interesse? Melden per E-Mail' => ['Interesse? Melden Sie sich per E-Mail bei muster@example.com'];
+        yield 'Lokalteil karriere@ im Satz' => ['Du erreichst uns unter karriere@example.com'];
+        yield 'Lokalteil bewerbung@ ohne Bezug' => ['Unser Team erreichst du unter bewerbung@example.com'];
+        yield 'Bewerbungsprozess ist keine Bewerbung' => ['Mehr zum Bewerbungsprozess erfährst du bei hr@example.com'];
+        yield 'Bewerbung im Satz davor' => ['Wir freuen uns auf Ihre Bewerbung! Ihre Ansprechpartnerin ist Frau Muster, muster@example.com'];
+        yield 'Bewerbung in der Zeile davor mit Satzende' => ["Wir freuen uns auf Ihre Bewerbung!\nE-Mail: jobs@example.com"];
+        yield 'Bewerbung bearbeitet' => ['Ihre Bewerbung bearbeitet Frau Muster, muster@example.com'];
+        yield 'Button im selben Satz' => ['Bewerben Sie sich über den Button unten, Ansprechpartnerin ist Frau Muster, muster@example.com'];
+        yield 'Schreib uns' => ['Unser Team freut sich auf dich. Schreib uns: team@example.com'];
+        yield 'Info mit Ausrufezeichen davor' => ['Jetzt bewerben! Infos: info@example.com'];
+    }
+
+    #[DataProvider('unklar')]
+    public function testUnklar(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertCount(1, $ergebnis->funde);
+        self::assertSame(Adresseinordnung::Unklar, $ergebnis->funde[0]->einordnung);
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    /**
+     * Zwei Adressen in einem Satz: Jede hat ihren eigenen Teil des Satzes.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function zweiAdressenInEinemSatz(): iterable
+    {
+        yield 'Bewerbung zuerst' => ['Bewerbungen an jobs@example.com, Fragen an hr@example.com'];
+        yield 'Fragen zuerst' => ['Fragen an hr@example.com, Bewerbungen bitte an jobs@example.com'];
+        yield 'Fragen zuerst, mehrere Sätze in einer Zeile' => ['Wir freuen uns auf dich. Fragen beantwortet hr@example.com, deine Unterlagen sendest du an jobs@example.com. Bis bald!'];
+    }
+
+    #[DataProvider('zweiAdressenInEinemSatz')]
+    public function testZweiAdressenInEinemSatz(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertSame('jobs@example.com', $ergebnis->bewerbungsadresse()?->adresse);
+        foreach ($ergebnis->funde as $fund) {
+            self::assertSame('hr@example.com' === $fund->adresse ? Adresseinordnung::AndererZweck : Adresseinordnung::ZumBewerben, $fund->einordnung);
+        }
+    }
+
+    public function testFragenNachDerAdresseImSelbenSatzMachenSieZumAnderenZweck(): void
+    {
+        // Im Zweifel nicht zum Bewerben: Der Satz nennt Bewerbung und Fragen, aber nicht in einem Atemzug.
+        $ergebnis = $this->suche->imText('Bitte senden Sie Ihre Bewerbung an jobs@example.com, bei Fragen steht Ihnen Frau Muster dort gerne zur Verfügung.');
+
+        self::assertSame(Adresseinordnung::AndererZweck, $ergebnis->funde[0]->einordnung);
+        self::assertNull($ergebnis->bewerbungsadresse());
     }
 
     public function testLokalteilAlleinInDerZeileGenuegtNicht(): void

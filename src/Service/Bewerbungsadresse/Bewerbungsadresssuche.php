@@ -9,30 +9,35 @@ namespace App\Service\Bewerbungsadresse;
  * und 2), ohne LLM und ohne Netz.
  *
  * Gefunden werden gewöhnliche Adressen, Adressen in Markdown-Links (`mailto:`) und verschleierte Schreibweisen wie
- * „name (at) firma.de“, „name[at]firma[dot]de“ oder „name (ät) firma (punkt) de“. Eingeordnet wird nach festen
- * Regeln über die Zeile der Adresse (bei einer Adresse, vor der in ihrer Zeile nur „E-Mail:“ o. Ä. steht, auch über
- * die Zeile davor) und den Absatz:
+ * „name (at) firma.de“, „name[at]firma[dot]de“ oder „name (ät) firma (punkt) de“.
+ *
+ * Eingeordnet wird vorsichtig: Im Zweifel ist eine Adresse unklar oder dient einem anderen Zweck. Maßgeblich ist ihr
+ * **Satz**: in ihrer Zeile vom letzten Satzende („.“, „!“, „?“; nicht nach Abkürzungen wie „Dr.“ oder „z. B.“) bis
+ * zum nächsten. Steht vor ihr im selben Satz schon eine andere Adresse, beginnt ihr Teil erst danach; folgt eine,
+ * endet er am nächsten Komma davor. Steht vor der Adresse in ihrer Zeile nur „E-Mail:“ o. Ä., gehört der letzte
+ * Satz der Zeile davor dazu, sofern diese nicht mit einem Satzende schließt.
  * 1. Links zum Teilen der Stelle (`mailto:…?body=…`, „teilen“) dienen einem anderen Zweck.
  * 2. Datenschutz-Adressen (Lokalteil `datenschutz@`, `dsb@`, `privacy@` …) dienen einem anderen Zweck.
- * 3. Steht die Adresse bei Datenschutz oder Barrierefreiheit (Schwerbehinderung, Inklusion), ohne dass dort steht,
- *    man solle die Bewerbung dorthin schicken (ein bloßes „per E-Mail“ genügt nicht): anderer Zweck.
- * 4. Im Impressum (Überschrift „Impressum“, Handelsregister, Amtsgericht, Geschäftsführer …) ohne jeden Hinweis
- *    auf eine Bewerbung (ein bloßes „per E-Mail“ ist keiner): info@, kontakt@ und Ähnliche dienen einem anderen
- *    Zweck, andere sind unklar.
- * 5. Bei Rückfragen („Fragen“, „Auskunft“, „wende dich an“) ohne Aufforderung, etwas dorthin zu schicken („senden“,
- *    „schicken“, „richten“, „Bewerbung an“; ein bloßes „per E-Mail“ genügt nicht): anderer Zweck. Nennt der Satz
- *    Bewerbung und Fragen in einem Atemzug („Bewerbungen und Anfragen bitte an“, „Für Fragen und Bewerbungen:“), gilt
- *    die Adresse dagegen als zum Bewerben; „Anfragen“ allein ist keine Rückfrage.
- * 6. Mit Hinweis auf eine Bewerbung („Bewerbung“, „Unterlagen“, „Lebenslauf“, „senden Sie“ …) oder, wo keine der
- *    Regeln 3 bis 5 greift, einem bloßen „per E-Mail“: zum Bewerben; ebenso mit einem Lokalteil wie `bewerbung@`, `jobs@`, `karriere@`, wenn die Adresse im Satz steht.
- *    Steht sie allein in ihrer Zeile (höchstens mit „E-Mail:“ o. Ä. davor), etwa im Firmenblock unter Anschrift und
- *    Telefon, zählt der Lokalteil allein nicht.
+ * 3. Zum Bewerben ist eine Adresse nur, wenn ihr Satz klar sagt, dass die Bewerbung oder die Unterlagen dorthin
+ *    gehen: „Bewerbung“, „Unterlagen“, „Lebenslauf“ zusammen mit „senden“, „schicken“, „richten“ …; „Bewerbung …
+ *    an“ oder „Bewerbung:“ direkt vor der Adresse; „bewirb dich“, „bewerben Sie sich“, „jetzt bewerben“; oder
+ *    Bewerbung und Fragen in einem Atemzug („Bewerbungen und Anfragen bitte an“, „Für Fragen und Bewerbungen:“).
+ *    Ein bloßes „per E-Mail“, „Kontakt“, ein Lokalteil wie `bewerbung@` oder ein Wort wie „Bewerbungsprozess“
+ *    genügen nicht. Auch dann nicht zum Bewerben, wenn der Satz Rückfragen („Fragen“, „Auskunft“, „wende dich an“;
+ *    „Anfragen“ allein zählt nicht) oder Datenschutz nennt, Barrierefreiheit (außer bei „Bewerbung … an“ direkt vor
+ *    der Adresse) oder einen anderen Weg (Portal, Formular, online, Button, Website …), außer mit „oder“, „sondern“,
+ *    „alternativ“, „auch“.
+ * 4. Nennt ihr Satz Rückfragen, Datenschutz oder Barrierefreiheit: anderer Zweck.
+ * 5. Im Impressum (Überschrift „Impressum“, Handelsregister, Amtsgericht, Geschäftsführer …): info@, kontakt@ und
+ *    Ähnliche dienen einem anderen Zweck, andere sind unklar.
+ * 6. Nennt das Umfeld (die Zeile bis zu 200 Zeichen vor der Adresse, bei „E-Mail:“ auch die Zeile davor)
+ *    Rückfragen, Datenschutz oder Barrierefreiheit: anderer Zweck.
  * 7. Sonst unklar.
- * Nach der Adresse zählt nur der Rest ihres Satzes. Dieselbe Adresse an mehreren Stellen zählt einmal, mit der besten
- * Einordnung. Nennt der Text eine Adresse zum Bewerben, dienen unklare info@, kontakt@ und Ähnliche einem anderen
- * Zweck. Verlangt die Anzeige ausdrücklich das Portal oder ein Formular („ausschließlich über unser Bewerberportal“,
- * „nur noch über unser Bewerberportal“, „keine Bewerbungen per E-Mail“, „Bewerbung bitte nicht per Mail“, „bewerben Sie sich ausschließlich online“;
- * „nur online“ ohne Bewerben im selben Satz zählt nicht), gilt keine Adresse als Bewerbungsadresse.
+ * Dieselbe Adresse an mehreren Stellen zählt einmal, mit der besten Einordnung. Nennt der Text eine Adresse zum
+ * Bewerben, dienen unklare info@, kontakt@ und Ähnliche einem anderen Zweck. Verlangt die Anzeige ausdrücklich das
+ * Portal oder ein Formular („ausschließlich über unser Bewerberportal“, „nur noch über unser Bewerberportal“, „keine
+ * Bewerbungen per E-Mail“, „Bewerbung bitte nicht per Mail“, „bewerben Sie sich ausschließlich online“; „nur online“
+ * ohne Bewerben im selben Satz zählt nicht), gilt keine Adresse als Bewerbungsadresse.
  */
 final readonly class Bewerbungsadresssuche
 {
@@ -65,19 +70,30 @@ final readonly class Bewerbungsadresssuche
     private const string DATENSCHUTZ = '/datenschutz|privacy|dsgvo|\bgdpr\b/u';
     private const string BARRIERE = '/barrierefrei|schwerbehind|behinderung|inklusion|accessibility/u';
     private const string IMPRESSUM = '/impressum|handelsregister|registergericht|amtsgericht|\bhrb\b|\bhra\b|ust\.?-?id|umsatzsteuer|geschäftsführ|geschaeftsfuehr|sitz der gesellschaft|vertretungsberechtigt/u';
-    private const string RUECKFRAGE = '/\bfragen\b|fragen\?|\bfrage\b|rückfrage|rueckfrage|auskunft|auskünfte|auskuenfte|question|wende dich|wenden sie sich|wendet euch/u';
+    private const string RUECKFRAGE = '/\bfragen\b|\bfrage\b|rückfrage|rueckfrage|auskunft|auskünfte|auskuenfte|question|wende dich|wenden sie sich|wendet euch/u';
     /** Bewerbung und Fragen in einem Atemzug („Bewerbungen und Anfragen bitte an“, „Für Fragen und Bewerbungen:“) */
-    private const string BEWERBUNG_UND_FRAGEN = '/\b(?:bewerbung(?:en)?|unterlagen)\s+(?:und|oder|sowie|&|\/)\s+(?:an|rück|rueck)?fragen\b|\b(?:an|rück|rueck)?fragen\s+(?:und|oder|sowie|&|\/)\s+(?:\w+\s+)?(?:bewerbung(?:en)?|unterlagen)\b/u';
-    private const string BEWERBEN = '/bewerb|unterlagen|lebenslauf|\bcv\b|anschreiben|\bapply\b|application|résumé|\bresume\b/u';
-    /** Aufforderung, etwas an die Adresse zu schicken */
-    private const string SENDEN_AUFFORDERUNG = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|\bbewerbung(?:en)?\s+(?:bitte\s+)?(?:per\s+e-?mail\s+|per\s+mail\s+)?an\b|unterlagen\s+(?:bitte\s+)?(?:per\s+e-?mail\s+|per\s+mail\s+)?an\b/u';
-    /** Dazu der bloße Weg per Mail; er zählt nur als Hinweis auf eine Bewerbung, wo nichts auf einen anderen Zweck deutet (Regel 6) */
-    private const string SENDEN = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|per e-?mail|per mail|via e-?mail|by e-?mail|\bbewerbung(?:en)?\s+(?:bitte\s+)?an\b|unterlagen\s+(?:bitte\s+)?an\b/u';
+    private const string BEWERBUNG_UND_FRAGEN = '/\b(?:bewerbung(?:en)?|unterlagen)\s+(?:und|oder|sowie|&|\/)\s+(?:\w+\s+){0,2}(?:an|rück|rueck)?fragen\b|\b(?:an|rück|rueck)?fragen\s+(?:und|oder|sowie|&|\/)\s+(?:\w+\s+){0,2}(?:bewerbung(?:en)?|unterlagen)\b/u';
+    /** Was geschickt wird: die Bewerbung selbst, nicht „Bewerbungsprozess“ oder „Bewerbungsverfahren“ */
+    private const string BEWERBUNG = '/\b(?:bewerbung(?:en)?|bewerbungsunterlagen|unterlagen|bewerbungsmappe|lebenslauf|cv|applications?|résumé|resume)\b/u';
+    /** Aufforderung zum Schicken */
+    private const string SENDEN = '/\b(?:send\w*|schick\w*|richte|richten|richtet|übermittel\w*|uebermittel\w*|zukommen|mailen|mailt|maile|e-?mailen|einreichen|reichen\s+sie|reiche)\b/u';
+    /** „Bewerbung … an“ oder „Bewerbung:“ direkt vor der Adresse */
+    private const string BEWERBUNG_AN = '/\b(?:bewerbung(?:en)?|bewerbungsunterlagen|unterlagen|bewerbungsmappe|lebenslauf|cv|applications?)\b[^.!?]{0,50}?(?:\san|\sto|:)\s*[\[*<(_\s]*$/u';
+    /** „Bewerbung bitte per E-Mail unter“ direkt vor der Adresse */
+    private const string BEWERBUNG_UNTER = '/\b(?:bewerbung(?:en)?|bewerbungsunterlagen|unterlagen)\s+(?:(?:bitte|gerne|gern|per|via|e-?mail|mail)\s+)*(?:unter|bei)\s*:?\s*[\[*<(_\s]*$/u';
+    /** Aufforderung, sich zu bewerben */
+    private const string BEWERBEN = '/\bbewirb\b|\bbewirbst\b|\bbewerbt\s+euch\b|\bbewerben\s+sie\b|\bsie\s+sich\s+(?:\w+\s+){0,4}bewerben\b|\bdich\s+(?:\w+\s+){0,4}bewerben\b|\bjetzt\s+bewerben\b|\bbewerben\s*:|\bbewerben\s+(?:per|via|unter|bei)\b|\bapply\b/u';
+    /** Ein anderer Weg zum Bewerben im selben Satz */
+    private const string ANDERER_WEG = '/\b(?:\w*portal\w*|\w*formular\w*|online|button|schaltfläche|website|webseite|homepage|karriereseite|plattform|link|xing|linkedin|form)\b/u';
+    /** … außer die Mail ist ausdrücklich ein weiterer Weg */
+    private const string AUCH_MAIL = '/\b(?:oder|sondern|alternativ|wahlweise|auch)\b/u';
+    /** Abkürzungen, nach denen ein Punkt kein Satzende ist */
+    private const string ABKUERZUNG = '/(?:^|[^\p{L}])(?:\p{L}|dr|fr|frl|hr|hrn|prof|bzw|ggf|inkl|ca|nr|tel|evtl|str|st|vgl|zzgl|bspw|mind|max|min|abs|mobil)$/iu';
+    /** Zwischen einer Adresse und der nächsten nur das Linkziel eines Markdown-Links */
+    private const string LINKZIEL = '/^[*_]*\]\s*\(\s*<?\s*(?:mailto:|https?:\/\/(?:mailto:)?)?\s*$/iu';
 
     /** Lokalteile, die nach Datenschutz klingen */
     private const string LOKAL_DATENSCHUTZ = '/^(?:datenschutz|dsb|privacy|dataprotection|data-protection|data\.protection|gdpr|dsgvo)/u';
-    /** Lokalteile, die nach Bewerbung klingen */
-    private const string LOKAL_BEWERBEN = '/^(?:bewerbung|bewerbungen|bewerber|jobs?|karriere|career|careers|recruiting|recruitment|recruiter|hr|personal|personalabteilung|talent|talents|apply|application|applications|stellen|stellenangebote|ausbildung)(?:[._+-]|$)/u';
     /** Allgemeine Lokalteile, die im Impressum nicht zum Bewerben gedacht sind */
     private const string LOKAL_ALLGEMEIN = '/^(?:info|kontakt|contact|office|mail|post|service|hello|hallo|zentrale|empfang|team)(?:[._+-]|$)/u';
     /** Was vor der Adresse in ihrer Zeile stehen darf, damit die Zeile davor mitzählt */
@@ -177,31 +193,114 @@ final readonly class Bewerbungsadresssuche
             return Adresseinordnung::AndererZweck;
         }
 
-        $umfeld = $this->umfeld($zeilen, $nr, $zeile, $byteOffset, $laenge);
-        $senden = 1 === preg_match(self::SENDEN, $umfeld);
-        $aufforderung = 1 === preg_match(self::SENDEN_AUFFORDERUNG, $umfeld);
-        $bewerbungErwaehnt = $aufforderung || 1 === preg_match(self::BEWERBEN, $umfeld);
-        $bewerben = $senden || $bewerbungErwaehnt;
+        [$satzVorher, $satz] = $this->satz($zeilen, $nr, $zeile, $byteOffset, $laenge);
+        $atemzug = 1 === preg_match(self::BEWERBUNG_UND_FRAGEN, $satz);
+        $rueckfrage = !$atemzug && 1 === preg_match(self::RUECKFRAGE, $satz);
+        $datenschutz = 1 === preg_match(self::DATENSCHUTZ, $satz);
+        $barriere = 1 === preg_match(self::BARRIERE, $satz);
+        $bewerbungAn = 1 === preg_match(self::BEWERBUNG_AN, $satzVorher) || 1 === preg_match(self::BEWERBUNG_UNTER, $satzVorher);
 
-        // 3. Datenschutz oder Barrierefreiheit, ohne Aufforderung zum Schicken (ein bloßes „per E-Mail“ genügt nicht)
-        if (!$aufforderung && (1 === preg_match(self::DATENSCHUTZ, $umfeld) || 1 === preg_match(self::BARRIERE, $umfeld))) {
+        // 3. Klarer Bezug auf Bewerbung oder Unterlagen im Satz, ohne Hinweis auf einen anderen Zweck oder Weg
+        $aufforderung = $atemzug || $bewerbungAn || 1 === preg_match(self::BEWERBEN, $satz)
+            || (1 === preg_match(self::BEWERBUNG, $satz) && 1 === preg_match(self::SENDEN, $satz));
+        $andererWeg = 1 === preg_match(self::ANDERER_WEG, $satz) && 1 !== preg_match(self::AUCH_MAIL, $satz);
+        if ($aufforderung && !$rueckfrage && !$datenschutz && (!$barriere || $bewerbungAn) && !$andererWeg) {
+            return Adresseinordnung::ZumBewerben;
+        }
+        // 4. Rückfragen, Datenschutz oder Barrierefreiheit im Satz
+        if ($rueckfrage || $datenschutz || $barriere) {
             return Adresseinordnung::AndererZweck;
         }
-        // 4. Impressum ohne Hinweis auf eine Bewerbung (ein bloßes „per E-Mail“ ist keiner)
-        if (!$bewerbungErwaehnt && 1 === preg_match(self::IMPRESSUM, $this->absatz($zeilen, $nr))) {
+        // 5. Impressum
+        if (1 === preg_match(self::IMPRESSUM, $this->absatz($zeilen, $nr))) {
             return 1 === preg_match(self::LOKAL_ALLGEMEIN, $lokal) ? Adresseinordnung::AndererZweck : Adresseinordnung::Unklar;
         }
-        // 5. Rückfragen ohne Aufforderung zum Schicken und ohne Bewerbung im selben Atemzug
-        if (!$aufforderung && 1 !== preg_match(self::BEWERBUNG_UND_FRAGEN, $umfeld) && 1 === preg_match(self::RUECKFRAGE, $umfeld)) {
+        // 6. Rückfragen, Datenschutz oder Barrierefreiheit im Umfeld (etwa „Fragen?“ im Satz davor)
+        $umfeld = $this->umfeld($zeilen, $nr, $zeile, $byteOffset, $laenge);
+        if (1 === preg_match(self::RUECKFRAGE, $umfeld) || 1 === preg_match(self::DATENSCHUTZ, $umfeld) || 1 === preg_match(self::BARRIERE, $umfeld)) {
             return Adresseinordnung::AndererZweck;
-        }
-        // 6. Hinweis auf eine Bewerbung oder Lokalteil wie bewerbung@, wenn die Adresse im Satz steht
-        $alleinInZeile = 1 === preg_match(self::NUR_BEZEICHNUNG, str_ireplace('mailto:', '', substr($zeile, 0, $byteOffset)));
-        if ($bewerben || (!$alleinInZeile && 1 === preg_match(self::LOKAL_BEWERBEN, $lokal))) {
-            return Adresseinordnung::ZumBewerben;
         }
 
         return Adresseinordnung::Unklar;
+    }
+
+    /**
+     * Der Satz der Adresse in Kleinbuchstaben, als Paar aus dem Teil vor der Adresse und dem ganzen Satz (die Adresse
+     * selbst durch ein Leerzeichen ersetzt). Er reicht in ihrer Zeile vom letzten Satzende bis zum nächsten; steht im
+     * selben Satz davor eine andere Adresse, beginnt er hinter ihr, folgt eine, endet er am Komma davor. Steht vor der
+     * Adresse in ihrer Zeile nur eine Bezeichnung wie „E-Mail:“, kommt der letzte Satz der letzten nicht leeren Zeile
+     * davor hinzu, sofern diese nicht mit einem Satzende schließt.
+     *
+     * @param list<string> $zeilen
+     *
+     * @return array{string, string}
+     */
+    private function satz(array $zeilen, int $nr, string $zeile, int $byteOffset, int $laenge): array
+    {
+        $vorher = substr($zeile, 0, $byteOffset);
+        $nachher = substr($zeile, $byteOffset + $laenge);
+
+        // Vorher: ab dem letzten Satzende, ab einer anderen Adresse davor (außer sie ist nur das Linkziel dieser)
+        $ende = self::satzenden($vorher);
+        $start = [] === $ende ? 0 : max($ende);
+        if (false !== preg_match_all(self::ADRESSE, $vorher, $davor, \PREG_OFFSET_CAPTURE)) {
+            foreach (array_reverse($davor[0]) as [$andere, $offset]) {
+                $bis = $offset + \strlen($andere);
+                if ($bis > $start && 1 !== preg_match(self::LINKZIEL, substr($vorher, $bis))) {
+                    $start = $bis;
+                    break;
+                }
+            }
+        }
+        $teilVorher = substr($vorher, $start);
+
+        // Nachher: bis zum nächsten Satzende, vor einer weiteren Adresse schon am Komma davor
+        $ende = self::satzenden($nachher);
+        $teilNachher = [] === $ende ? $nachher : substr($nachher, 0, min($ende));
+        if (1 === preg_match(self::ADRESSE, $teilNachher, $danach, \PREG_OFFSET_CAPTURE)
+            && 1 !== preg_match(self::LINKZIEL, substr($teilNachher, 0, $danach[0][1]))) {
+            $bisAdresse = substr($teilNachher, 0, $danach[0][1]);
+            $komma = strcspn($bisAdresse, ',;');
+            $teilNachher = substr($bisAdresse, 0, $komma);
+        }
+
+        if (1 === preg_match(self::NUR_BEZEICHNUNG, str_ireplace('mailto:', '', $vorher))) {
+            for ($i = $nr - 1; $i >= 0; --$i) {
+                $davorZeile = rtrim(self::entschleiern($zeilen[$i]));
+                if ('' === $davorZeile) {
+                    continue;
+                }
+                if (1 !== preg_match('/[.!?…][*_)\]"“”]*$/u', $davorZeile)) {
+                    $ende = self::satzenden($davorZeile);
+                    $teilVorher = substr($davorZeile, [] === $ende ? 0 : max($ende)).' '.$teilVorher;
+                }
+                break;
+            }
+        }
+
+        return [mb_strtolower($teilVorher), mb_strtolower($teilVorher.' '.$teilNachher)];
+    }
+
+    /**
+     * Byte-Positionen direkt hinter jedem Satzende („.“, „!“, „?“, „…“ vor Leerraum oder dem Ende), ohne Punkte nach
+     * Abkürzungen wie „Dr.“, „Tel.“ oder „z. B.“.
+     *
+     * @return list<int>
+     */
+    private static function satzenden(string $text): array
+    {
+        if (false === preg_match_all('/[.!?…]+[*_)\]"“”]*(?=\s|$)/u', $text, $treffer, \PREG_OFFSET_CAPTURE)) {
+            return [];
+        }
+        $enden = [];
+        foreach ($treffer[0] as [$zeichen, $offset]) {
+            if (str_starts_with($zeichen, '.') && !str_starts_with($zeichen, '..') && 1 === preg_match(self::ABKUERZUNG, substr($text, 0, $offset))) {
+                continue;
+            }
+            $enden[] = $offset + \strlen($zeichen);
+        }
+
+        return $enden;
     }
 
     /**
