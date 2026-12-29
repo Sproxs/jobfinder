@@ -62,7 +62,7 @@ final class PostfachNichtGespeichert extends \RuntimeException
     public static function pruefungGescheitert(PostfachFehlergrund $grund): self
     {
         return new self(match ($grund) {
-            PostfachFehlergrund::AnmeldungAbgelehnt => 'Der Mailserver hat die Anmeldung abgelehnt. Bitte Adresse und App-Passwort prüfen. Nichts gespeichert.',
+            PostfachFehlergrund::AnmeldungAbgelehnt => 'Der Mailserver hat die Anmeldung abgelehnt oder bietet keine an. Bitte Adresse, App-Passwort und Server prüfen. Nichts gespeichert.',
             PostfachFehlergrund::NichtVerschluesselt => 'Der Mailserver bietet keine verschlüsselte Verbindung an, oder sein Zertifikat passt nicht zum Namen. Nichts gespeichert.',
             PostfachFehlergrund::NichtErreichbar => 'Der Mailserver ist unter diesem Namen und Port nicht erreichbar. Bitte Server und Port prüfen. Nichts gespeichert.',
             PostfachFehlergrund::MailAbgelehnt => 'Die Anmeldung hat geklappt, aber der Mailserver hat die Testmail nicht angenommen. Nichts gespeichert.',

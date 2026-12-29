@@ -20,6 +20,8 @@ use Symfony\Component\Mime\Email;
  * - Port 465 spricht TLS von Anfang an, auf 587 ist STARTTLS Pflicht (`requireTls`): Unverschlüsselt geht nichts
  *   raus, auch nicht die Anmeldung;
  * - angemeldet wird nur mit LOGIN oder PLAIN, also über die verschlüsselte Verbindung, mit der Adresse als Benutzername;
+ *   ohne gelungene Anmeldung geht keine Mail raus: Bietet der Server nach TLS kein AUTH an, würde Symfony unangemeldet
+ *   schicken; das fängt MitgezaehlteAnmeldung ab (AnmeldungAbgelehnt);
  * - ohne Logger und ohne Event-Dispatcher: Das Gespräch mit dem Server (darin steht das App-Passwort in base64) und
  *   seine Meldungen landen nirgends; nach außen geht nur der Grund (PostfachFehlergrund).
  */
@@ -27,6 +29,14 @@ use Symfony\Component\Mime\Email;
 final readonly class SmtpPostfachpruefung implements Postfachpruefung
 {
     public const float ZEITLIMIT_SEKUNDEN = 10.0;
+
+    /**
+     * @param string|null $zertifizierungsstellen PEM-Datei mit den vertrauten Zertifizierungsstellen; null heißt die des
+     *                                            Systems. Nur Tests geben eine eigene an, für ihren Mailserver-Ersatz mit TLS.
+     */
+    public function __construct(private ?string $zertifizierungsstellen = null)
+    {
+    }
 
     public function testmailSchicken(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip): void
     {
@@ -41,11 +51,12 @@ final readonly class SmtpPostfachpruefung implements Postfachpruefung
      */
     public function testmailUeber(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, int $port): void
     {
+        $anmeldungen = [new MitgezaehlteAnmeldung(new LoginAuthenticator()), new MitgezaehlteAnmeldung(new PlainAuthenticator())];
         $transport = new EsmtpTransport(
             str_contains($ip, ':') ? '['.$ip.']' : $ip,
             $port,
             $angaben->tlsVonAnfangAn(),
-            authenticators: [new LoginAuthenticator(), new PlainAuthenticator()],
+            authenticators: $anmeldungen,
         );
         $transport->setRequireTls(true);
         $transport->setAutoTls(true);
@@ -60,7 +71,7 @@ final readonly class SmtpPostfachpruefung implements Postfachpruefung
             'verify_peer_name' => true,
             'allow_self_signed' => false,
             'SNI_enabled' => true,
-        ]]);
+        ] + (null === $this->zertifizierungsstellen ? [] : ['cafile' => $this->zertifizierungsstellen])]);
 
         try {
             $transport->start();
@@ -69,6 +80,10 @@ final readonly class SmtpPostfachpruefung implements Postfachpruefung
         }
 
         try {
+            if ([] === array_filter($anmeldungen, static fn (MitgezaehlteAnmeldung $a): bool => $a->istAngemeldet())) {
+                // Der Server hat nach TLS kein AUTH angeboten: Eine angenommene Mail bewiese nichts über das App-Passwort
+                throw new PostfachPruefungGescheitert(PostfachFehlergrund::AnmeldungAbgelehnt);
+            }
             $transport->send(self::testmail($angaben->adresse));
         } catch (TransportExceptionInterface) {
             throw new PostfachPruefungGescheitert(PostfachFehlergrund::MailAbgelehnt);

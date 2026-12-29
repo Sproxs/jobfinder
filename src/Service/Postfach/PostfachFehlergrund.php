@@ -9,7 +9,7 @@ namespace App\Service\Postfach;
  */
 enum PostfachFehlergrund: string
 {
-    /** Adresse oder App-Passwort falsch (SMTP 535 und ähnliche) */
+    /** Adresse oder App-Passwort falsch (SMTP 535 und ähnliche) oder der Server bietet nach TLS keine Anmeldung an */
     case AnmeldungAbgelehnt = 'anmeldung_abgelehnt';
 
     /** Kein TLS, kein STARTTLS oder das Zertifikat passt nicht */
