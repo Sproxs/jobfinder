@@ -24,12 +24,23 @@ final class BewerbungsmailversandAttrappe implements Bewerbungsmailversand
     /** Nach dem Versand ein unerwarteter Fehler, als bräche der Lauf zwischen Versand und Abschluss ab */
     public ?\Throwable $danachAbbruch = null;
 
+    /**
+     * Läuft nach jeder angenommenen Mail, bevor der Versand weitergeht: ändert etwa die Datenbank an den Objekten im
+     * Speicher vorbei, als schalte der Jobsuchende während eines Laufs um oder verwerfe einen Treffer.
+     *
+     * @var (\Closure(Email): void)|null
+     */
+    public ?\Closure $nachJederMail = null;
+
     public function verschicken(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, Email $mail): void
     {
         if (null !== $this->scheitertMit) {
             throw $this->scheitertMit;
         }
         $this->mails[] = ['absender' => $angaben->adresse, 'server' => $angaben->server, 'port' => $angaben->port, 'passwort' => $passwort, 'ip' => $ip, 'mail' => $mail];
+        if (null !== $this->nachJederMail) {
+            ($this->nachJederMail)($mail);
+        }
         if (null !== $this->danachAbbruch) {
             throw $this->danachAbbruch;
         }

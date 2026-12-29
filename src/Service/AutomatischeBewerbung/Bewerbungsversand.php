@@ -27,6 +27,7 @@ use App\Service\Postfach\Bewerbungsmailversand;
 use App\Service\Postfach\PostfachAngaben;
 use App\Service\Postfach\PostfachFehlergrund;
 use App\Service\Postfach\Postfachhinterlegung;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -43,7 +44,9 @@ use Symfony\Component\Mime\Email;
  *   ausgeschrieben, Stand noch „Neu“ oder „Interessant“, Tagesgrenze (je Kalendertag in Europe/Berlin, Probelauf und
  *   echt getrennt gezählt), Postfach hinterlegt und nicht pausiert; dann wartet sie, wenn der Text nicht mehr der
  *   geprüfte ist, keine erkannte Bewerbungsadresse aus der Anzeige gilt (Festlegung 1), an dieselbe Firma in 90 Tagen
- *   schon eine Bewerbung ging (auch eine von Hand) oder der Anhang nicht geht (Festlegung 7).
+ *   schon eine Bewerbung ging (auch eine von Hand) oder der Anhang nicht geht (Festlegung 7). Konto, Stand, Stelle und
+ *   Tagesgrenze prüft sie direkt vor dem Vermerk noch einmal auf gesperrt neu geladenen Daten (vermerken()), damit
+ *   Umschalten oder Verwerfen mitten in einem Lauf sofort wirkt.
  * - **Nie doppelt** (Festlegung 4): Unmittelbar vor dem Versand wird vermerkt, dass die Mail rausgeht (bedingtes UPDATE,
  *   nur aus dem erwarteten Zustand). Hat der Mailserver nichts bekommen (nicht erreichbar, Anmeldung abgelehnt), geht
  *   sie zurück; ist unklar, ob sie ankam, oder bricht der Lauf zwischen Vermerk und Abschluss ab, wartet sie mit
@@ -119,15 +122,38 @@ final readonly class Bewerbungsversand
 
     /**
      * Wie viele Bewerbungen aus dem Probelauf nach dem Umschalten auf „Echt“ nachgeholt würden: im Probelauf verschickt,
-     * Treffer noch auf „Neu“ oder „Interessant“ und die Stelle noch ausgeschrieben (Festlegung 5; die übrigen Regeln
-     * prüft erst die letzte Prüfung vor dem Versand).
+     * Treffer noch auf „Neu“ oder „Interessant“, die Stelle noch ausgeschrieben (Festlegung 5) und nicht bearbeitet
+     * (imProbelaufBearbeitete()). Die übrigen Regeln prüft erst die letzte Prüfung vor dem Versand.
      */
     public function nachzuholende(Jobsuchender $jobsuchender): int
     {
-        return \count(array_filter(
+        return \count(array_filter($this->offeneAusDemProbelauf($jobsuchender), fn (AutomatischeBewerbung $bewerbung): bool => !$this->bearbeitet($bewerbung)));
+    }
+
+    /**
+     * Wie viele Bewerbungen aus dem Probelauf der Jobsuchende danach bearbeitet hat (Anschreiben geändert, Bewerbungsadresse
+     * geändert, eingetragen oder entfernt), deren Treffer sonst nachgeholt würde. Sie gehen nach dem Umschalten nicht
+     * automatisch raus, sondern warten auf ihn (eigenes Anschreiben, keine Bewerbungsadresse).
+     */
+    public function imProbelaufBearbeitete(Jobsuchender $jobsuchender): int
+    {
+        return \count(array_filter($this->offeneAusDemProbelauf($jobsuchender), $this->bearbeitet(...)));
+    }
+
+    /**
+     * @return list<AutomatischeBewerbung>
+     */
+    private function offeneAusDemProbelauf(Jobsuchender $jobsuchender): array
+    {
+        return array_values(array_filter(
             $this->bewerbungen->imProbelaufVerschickt($jobsuchender),
             static fn (AutomatischeBewerbung $bewerbung): bool => self::standUndStelleErlauben($bewerbung->getSichtung()),
         ));
+    }
+
+    private function bearbeitet(AutomatischeBewerbung $bewerbung): bool
+    {
+        return null === $this->gepruefterText($bewerbung) || null === $this->erkannteAdresse($bewerbung->getSichtung());
     }
 
     public function verschicken(AutomatischeBewerbung $bewerbung): Versandausgang
@@ -138,7 +164,7 @@ final readonly class Bewerbungsversand
         $zustand = $bewerbung->getZustand();
         $jetzt = $this->uhr->now();
 
-        if (!$jobsuchender->istAutomatischBewerbenFreigegeben() || $jobsuchender->ruht() || !$versand->istEingeschaltet()) {
+        if (!self::kontoVerschickt($jobsuchender)) {
             return Versandausgang::Uebersprungen;
         }
         if (!(AutomatischeBewerbungZustand::Bereit === $zustand || (AutomatischeBewerbungZustand::ProbelaufVerschickt === $zustand && Versandmodus::Echt === $versand))) {
@@ -191,8 +217,9 @@ final readonly class Bewerbungsversand
         }
         $mail = $this->mail($bewerbung, $postfach, $empfaenger, $text, $anhang, $probelauf);
 
-        // Nie doppelt: erst vermerken, dann verschicken. Gelingt der Vermerk nicht, hat ein anderer Lauf sie schon.
-        if (!$this->bewerbungen->versandVermerken($bewerbung, $zustand, $probelauf, $jetzt)) {
+        // Nie doppelt: erst vermerken, dann verschicken. Gelingt der Vermerk nicht, hat ein anderer Lauf sie schon, oder
+        // die letzte Prüfung auf frischen Daten lässt sie nicht mehr zu.
+        if (!$this->vermerken($bewerbung, $zustand, $versand, $jetzt)) {
             return Versandausgang::Uebersprungen;
         }
 
@@ -222,6 +249,41 @@ final readonly class Bewerbungsversand
         ]);
 
         return $probelauf ? Versandausgang::ProbelaufVerschickt : Versandausgang::Verschickt;
+    }
+
+    /**
+     * Letzte Prüfung und Vermerk in einer Transaktion, auf frisch geladenen Daten (Festlegung 4 und 5): Das Konto und der
+     * Treffer werden gesperrt neu geladen (SELECT … FOR UPDATE), die Stelle neu gelesen. Erst dann wird geprüft, ob das
+     * Konto noch verschickt, der Versand noch derselbe ist, mit dem die Mail gebaut wurde (nach einem Wechsel von „Echt“
+     * auf „Probelauf“ geht also nichts mehr an eine Firma), der Stand noch „Neu“ oder „Interessant“, die Stelle noch
+     * ausgeschrieben und die Tagesgrenze nicht erreicht, und dann vermerkt. Die Sperre auf dem Konto lässt einen
+     * gleichzeitigen Lauf erst zählen, wenn dieser Vermerk steht, und hält Umschalten und Verwerfen so lange an; so
+     * kommen auch zwei Läufe zusammen nicht über die Tagesgrenze.
+     */
+    private function vermerken(AutomatischeBewerbung $bewerbung, AutomatischeBewerbungZustand $zustand, Versandmodus $versand, \DateTimeImmutable $jetzt): bool
+    {
+        $sichtung = $bewerbung->getSichtung();
+        $jobsuchender = $sichtung->getJobsuchender();
+        $probelauf = Versandmodus::Probelauf === $versand;
+        $verbindung = $this->entityManager->getConnection();
+        $verbindung->beginTransaction();
+        try {
+            $this->entityManager->refresh($jobsuchender, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($sichtung, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($sichtung->getStelle());
+            $vermerkt = self::kontoVerschickt($jobsuchender)
+                && $versand === $jobsuchender->getVersand()
+                && self::standUndStelleErlauben($sichtung)
+                && $this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) < self::TAGESGRENZE
+                && $this->bewerbungen->versandVermerken($bewerbung, $zustand, $probelauf, $jetzt);
+            $verbindung->commit();
+        } catch (\Throwable $e) {
+            $verbindung->rollBack();
+
+            throw $e;
+        }
+
+        return $vermerkt;
     }
 
     /**
@@ -343,6 +405,11 @@ final readonly class Bewerbungsversand
         $this->entityManager->flush();
 
         return Versandausgang::Uebersprungen;
+    }
+
+    private static function kontoVerschickt(Jobsuchender $jobsuchender): bool
+    {
+        return $jobsuchender->istAutomatischBewerbenFreigegeben() && !$jobsuchender->ruht() && $jobsuchender->getVersand()->istEingeschaltet();
     }
 
     private static function standUndStelleErlauben(Sichtung $sichtung): bool

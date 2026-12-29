@@ -109,7 +109,7 @@ class AutomatischeBewerbung
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $versandVermerktAm = null;
 
-    /** Ob der letzte Versand (oder sein Vermerk) im Probelauf war, also an die eigene Adresse ging */
+    /** Ob der letzte Vermerk im Probelauf war, also an die eigene Adresse ging; bleibt nach „Erneut vorbereiten“ stehen */
     #[ORM\Column(options: ['default' => false])]
     private bool $probelauf = false;
 
@@ -240,8 +240,9 @@ class AutomatischeBewerbung
     /**
      * Stößt die Vorbereitung neu an: von vorn, mit leeren Gründen und Mängeln. Die Prüfsumme des zuletzt geschriebenen
      * Texts bleibt, damit ein unveränderter Text aus einer früheren Vorbereitung nicht als eigenes Anschreiben gilt.
-     * Was im Probelauf an die eigene Adresse ging, gilt danach nicht mehr (sie wird neu verschickt); eine echt
-     * verschickte Bewerbung stößt niemand neu an (Bewerbungsvorbereitung::sperrgrund()).
+     * Was im Probelauf an die eigene Adresse ging, gilt danach nicht mehr (sie wird neu verschickt), sein Vermerk zählt
+     * aber weiter als Probelauf für die Tagesgrenze; eine echt verschickte Bewerbung stößt niemand neu an
+     * (Bewerbungsvorbereitung::sperrgrund()).
      */
     public function neuAnstossen(\DateTimeImmutable $am): void
     {
@@ -251,7 +252,7 @@ class AutomatischeBewerbung
             $this->istFreemail = false;
             $this->verschickterText = null;
             $this->verschickteDokumente = null;
-            $this->probelauf = false;
+            // Vermerk und `probelauf` bleiben: Die Mail ging im Probelauf raus und zählt dort für die Tagesgrenze, nicht als echter Versand
         }
         $this->zustand = AutomatischeBewerbungZustand::WirdVorbereitet;
         $this->gruende = [];
@@ -427,15 +428,20 @@ class AutomatischeBewerbung
 
     /**
      * Der Versand brach ab, bevor der Mailserver etwas annehmen konnte (keine Verbindung, Anmeldung abgelehnt): Die
-     * Bewerbung geht zurück in den Zustand vor dem Vermerk, versandfertig oder im Probelauf verschickt.
+     * Bewerbung geht zurück in den Zustand vor dem Vermerk, versandfertig oder im Probelauf verschickt. Der Vermerk
+     * zählt nicht für die Tagesgrenze, denn es ging sicher nichts raus: Er wird gelöscht, nach einem Probelauf steht
+     * wieder der Zeitpunkt der Mail im Probelauf da.
      */
     public function versandNichtBegonnen(string $hinweis, \DateTimeImmutable $am): void
     {
         if (null !== $this->verschicktAm) {
             $this->zustand = AutomatischeBewerbungZustand::ProbelaufVerschickt;
             $this->probelauf = true;
+            $this->versandVermerktAm = $this->verschicktAm;
         } else {
             $this->zustand = AutomatischeBewerbungZustand::Bereit;
+            $this->probelauf = false;
+            $this->versandVermerktAm = null;
         }
         $this->geaendertAm = $am;
         $this->hinweis = mb_substr($hinweis, 0, 500);

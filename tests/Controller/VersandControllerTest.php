@@ -124,6 +124,23 @@ final class VersandControllerTest extends WebTestCase
         self::assertStringContainsString('auch 2 aus dem Probelauf', $crawler->filter('.hinweis.erfolg')->text());
     }
 
+    public function testRueckfrageZaehltImProbelaufBearbeiteteNichtMitUndNenntSieGesondert(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $this->probelaufBewerbung($anna, 'Muster GmbH');
+        $bearbeitet = $this->probelaufBewerbung($anna, 'Zweite GmbH');
+        $anschreiben = $this->em()->getRepository(Anschreiben::class)->findOneBy(['sichtung' => $bearbeitet->getSichtung()]) ?? self::fail();
+        $anschreiben->textAendern(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('Sehr geehrte Damen und Herren, ich bewerbe mich gern.'), new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/einstellungen/versand/echt');
+
+        self::assertResponseIsSuccessful();
+        $text = $crawler->filter('#versand-echt .versand-echt-nachholen')->text();
+        self::assertStringContainsString('1 Bewerbung aus dem Probelauf wird nachgeholt', $text);
+        self::assertStringContainsString('1 Bewerbung hast du im Probelauf bearbeitet', $crawler->filter('#versand-echt .versand-echt-bearbeitet')->text());
+    }
+
     public function testHinweisOhnePostfachUndBeiPausiertemVersand(): void
     {
         $anna = $this->anmelden(Versandmodus::Probelauf);

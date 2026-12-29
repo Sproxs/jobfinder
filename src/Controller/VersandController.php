@@ -18,7 +18,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Schalter für den Versand automatischer Bewerbungen in den Einstellungen (Konzept § 4.12, #303): Aus (Standard),
  * Probelauf, Echt. „Echt“ fragt vorher auf einer eigenen Seite nach (auch ohne JavaScript) und nennt, wie viele
- * Bewerbungen aus dem Probelauf nachgeholt werden. „Aus“ wirkt sofort, auch auf schon versandfertige Bewerbungen.
+ * Bewerbungen aus dem Probelauf nachgeholt werden und, gesondert, wie viele im Probelauf bearbeitete stattdessen warten.
+ * „Aus“ wirkt sofort, auch auf schon versandfertige Bewerbungen und mitten in einem Lauf.
  *
  * Nur für Konten, für die ein Admin das automatische Bewerben freigegeben hat; sonst 404.
  */
@@ -70,6 +71,7 @@ final class VersandController extends AbstractController
 
         return $this->render('einstellungen/versand_echt.html.twig', [
             'nachzuholende' => $this->versand->nachzuholende($jobsuchender),
+            'bearbeitete' => $this->versand->imProbelaufBearbeitete($jobsuchender),
             'tagesgrenze' => Bewerbungsversand::TAGESGRENZE,
             'versand' => $jobsuchender->getVersand(),
         ]);

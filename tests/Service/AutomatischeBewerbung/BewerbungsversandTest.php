@@ -33,6 +33,8 @@ use App\Tests\BewerbungsmailversandAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -40,6 +42,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Part\DataPart;
+use Symfony\Component\Process\Process;
 
 /**
  * Bewerbungen verschicken (Konzept § 4.12, #303): Probelauf an die eigene Adresse, echt an die Bewerbungsadresse mit
@@ -105,6 +108,10 @@ final class BewerbungsversandTest extends KernelTestCase
         self::assertStringContainsString('Diese Bewerbung wäre an '.self::FIRMA_ADRESSE.' gegangen', $text);
         self::assertStringContainsString(self::MAILTEXT, $text);
         self::assertSame([Bewerbungsanhang::DATEI_LEBENSLAUF, Bewerbungsanhang::DATEI_ZEUGNISSE], self::anhaenge($mail));
+        $seitenJeDokument = self::seiten($this->pdf());
+        $dateien = $mail->getAttachments();
+        self::assertSame($seitenJeDokument, self::seiten($dateien[0]->getBody()), 'Lebenslauf.pdf enthält nur den Lebenslauf');
+        self::assertSame(2 * $seitenJeDokument, self::seiten($dateien[1]->getBody()), 'Zeugnisse.pdf enthält Zeugnis und Sonstiges, nicht das Zeugnis ohne Standard');
 
         $bewerbung = $this->neu($bewerbung);
         self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $bewerbung->getZustand());
@@ -474,6 +481,198 @@ final class BewerbungsversandTest extends KernelTestCase
         self::assertSame('Lebenslauf Erika', $this->entschluesselt($eintrag['name']));
     }
 
+    public function testAusschaltenWaehrendDesLaufsStopptDieRestlichenMails(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $erste = $this->bereiteBewerbung($anna);
+        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
+        // Während die erste Mail rausgeht, schaltet der Jobsuchende in einer anderen Anfrage auf „Aus“
+        $this->mailserver->nachJederMail = function () use ($anna): void {
+            $this->em()->getConnection()->executeStatement("UPDATE jobsuchender SET versand = 'aus' WHERE id = ?", [$anna->getId()]);
+        };
+
+        $zahlen = $this->versand()->offeneVerschicken();
+
+        self::assertCount(1, $this->mailserver->mails, '„Aus“ wirkt sofort, auch mitten im Lauf');
+        self::assertSame(1, $zahlen[Versandausgang::Verschickt->value]);
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($erste)->getZustand());
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($zweite)->getZustand());
+        self::assertNull($this->neu($zweite)->getVersandVermerktAm());
+    }
+
+    public function testUmschaltenVonEchtAufProbelaufWaehrendDesLaufsSchicktNieAnEineFirma(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna);
+        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
+        $this->mailserver->nachJederMail = function () use ($anna): void {
+            $this->em()->getConnection()->executeStatement("UPDATE jobsuchender SET versand = 'probelauf' WHERE id = ?", [$anna->getId()]);
+        };
+
+        $this->versand()->offeneVerschicken();
+
+        self::assertSame([[self::FIRMA_ADRESSE]], array_map(static fn (array $m): array => self::empfaenger($m['mail']), $this->mailserver->mails), 'nach dem Umschalten geht keine Mail mehr an eine Firma');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($zweite)->getZustand());
+        self::assertSame(Bewerbungsstand::Neu, $this->neu($zweite)->getSichtung()->getBewerbungsstand());
+
+        // Der nächste Lauf schickt sie im Probelauf an die eigene Adresse
+        $this->mailserver->nachJederMail = null;
+        $this->versand()->offeneVerschicken();
+        self::assertSame([self::POSTFACH], self::empfaenger($this->mailserver->mails[1]['mail']));
+        self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($zweite)->getZustand());
+    }
+
+    public function testVerwerfenWaehrendDesLaufsHaeltDieBewerbungZurueck(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna);
+        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
+        $sichtungId = $zweite->getSichtung()->getId();
+        $this->mailserver->nachJederMail = function () use ($sichtungId): void {
+            $this->em()->getConnection()->executeStatement("UPDATE sichtung SET bewerbungsstand = 'verworfen' WHERE id = ?", [$sichtungId]);
+        };
+
+        $this->versand()->offeneVerschicken();
+
+        self::assertCount(1, $this->mailserver->mails, 'ein mitten im Lauf verworfener Treffer geht nicht mehr raus');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($zweite)->getZustand());
+        self::assertSame(Bewerbungsstand::Verworfen, $this->neu($zweite)->getSichtung()->getBewerbungsstand());
+        self::assertSame(1, $this->beworbenWechsel(), 'nur die erste steht auf „Beworben“');
+    }
+
+    public function testDerVermerkSperrtDasKontoSodassGleichzeitigeLaeufeDieTagesgrenzeNichtUeberschreiten(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $verbindung = $this->em()->getConnection();
+        // Ein zweiter Lauf hält gerade das Konto, um zu zählen und zu vermerken
+        $parameter = $verbindung->getParams();
+        $wert = static fn (string $name): string => \is_scalar($parameter[$name] ?? null) ? (string) $parameter[$name] : '';
+        $zweiterLauf = DriverManager::getConnection(['driver' => 'pdo_pgsql', 'host' => $wert('host'), 'port' => (int) $wert('port'), 'user' => $wert('user'), 'password' => $wert('password'), 'dbname' => $wert('dbname')]);
+        $zweiterLauf->beginTransaction();
+        $zweiterLauf->executeQuery('SELECT id FROM jobsuchender WHERE id = ? FOR UPDATE', [$anna->getId()]);
+        $verbindung->executeStatement("SET lock_timeout = '300ms'");
+
+        try {
+            $this->versand()->verschicken($bewerbung);
+            self::fail('Der Vermerk muss auf die Sperre des Kontos warten.');
+        } catch (DriverException $e) {
+            // erwartet: gezählt und vermerkt wird erst, wenn der andere Lauf fertig ist
+            self::assertSame('55P03', $e->getSQLState(), 'Lock-Timeout');
+        } finally {
+            $verbindung->executeStatement('RESET lock_timeout');
+            $zweiterLauf->rollBack();
+            $zweiterLauf->close();
+        }
+
+        self::assertSame([], $this->mailserver->mails);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($bewerbung)->getZustand());
+        self::assertFalse($verbindung->isTransactionActive());
+
+        // Ist das Konto wieder frei, geht sie raus
+        self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($this->neu($bewerbung)));
+    }
+
+    public function testNichtBegonneneVersaendeZaehlenNichtFuerDieTagesgrenze(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        for ($i = 1; $i <= Bewerbungsversand::TAGESGRENZE + 1; ++$i) {
+            $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
+        }
+        $this->mailserver->scheitertMit = new BewerbungsmailGescheitert(PostfachFehlergrund::NichtErreichbar, false);
+
+        $zahlen = $this->versand()->offeneVerschicken();
+
+        self::assertSame(Bewerbungsversand::TAGESGRENZE + 1, $zahlen[Versandausgang::NichtBegonnen->value], 'jede wird versucht, keine verbraucht die Tagesgrenze');
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        self::assertSame(0, $this->repository()->vermerkteSeit($konto, new \DateTimeImmutable('2026-12-29 00:00:00'), false));
+
+        $this->mailserver->scheitertMit = null;
+        $zahlen = $this->versand()->offeneVerschicken();
+        self::assertSame(Bewerbungsversand::TAGESGRENZE, $zahlen[Versandausgang::Verschickt->value]);
+    }
+
+    public function testNichtBegonnenesNachholenZaehltWeiterAlsProbelaufNichtAlsEchterVersand(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $this->versand()->offeneVerschicken();
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->mailserver->scheitertMit = new BewerbungsmailGescheitert(PostfachFehlergrund::AnmeldungAbgelehnt, false);
+
+        self::assertSame(Versandausgang::NichtBegonnen, $this->versand()->verschicken($this->neu($bewerbung)));
+
+        $gespeichert = $this->neu($bewerbung);
+        self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $gespeichert->getZustand());
+        self::assertTrue($gespeichert->istProbelauf());
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $heute = new \DateTimeImmutable('2026-12-29 00:00:00');
+        self::assertSame(0, $this->repository()->vermerkteSeit($konto, $heute, false), 'echt ging nichts raus');
+        self::assertSame(1, $this->repository()->vermerkteSeit($konto, $heute, true), 'die Mail im Probelauf ging raus');
+    }
+
+    public function testNeuVorbereiteteBewerbungAusDemProbelaufZaehltNichtAlsEchterVersand(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $this->versand()->offeneVerschicken();
+        self::assertCount(1, $this->mailserver->mails);
+
+        // Der Jobsuchende bereitet sie am selben Tag neu vor
+        $gespeichert = $this->neu($bewerbung);
+        $gespeichert->neuAnstossen(new \DateTimeImmutable(self::JETZT));
+        $gespeichert->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 'Bewerbung als PHP-Entwickler (m/w/d)', new \DateTimeImmutable(self::JETZT));
+        $gespeichert->abschliessen([], null, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $heute = new \DateTimeImmutable('2026-12-29 00:00:00');
+        self::assertSame(0, $this->repository()->vermerkteSeit($konto, $heute, false), 'zählt nicht als echter Versand');
+        self::assertSame(1, $this->repository()->vermerkteSeit($konto, $heute, true));
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($bewerbung)->getZustand());
+        self::assertNull($this->neu($bewerbung)->getVerschicktAm(), 'der frühere Probelauf gilt nicht mehr');
+    }
+
+    public function testImProbelaufBearbeiteteBewerbungZaehltNichtZuDenNachzuholendenUndWartet(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bleibt = $this->bereiteBewerbung($anna);
+        $bearbeitet = $this->bereiteBewerbung($anna, firma: 'Andere AG', titel: 'PHP-Entwickler', beschreibung: 'Bitte senden Sie Ihre Bewerbung an karriere@andere-ag.example.');
+        $this->versand()->offeneVerschicken();
+        self::assertCount(2, $this->mailserver->mails);
+
+        // Im Probelauf bearbeitet der Jobsuchende das Anschreiben
+        $anschreiben = $this->em()->getRepository(Anschreiben::class)->findOneBy(['sichtung' => $this->neu($bearbeitet)->getSichtung()]) ?? self::fail();
+        $anschreiben->textAendern($this->verschluesselung()->verschluesseln(self::MAILTEXT."\n\nPS: Ich freue mich auf Ihre Antwort."), new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        self::assertSame(1, $this->versand()->nachzuholende($konto), 'die bearbeitete wird nicht nachgeholt');
+        self::assertSame(1, $this->versand()->imProbelaufBearbeitete($konto));
+
+        $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $zahlen = $this->versand()->offeneVerschicken();
+
+        self::assertSame(1, $zahlen[Versandausgang::Verschickt->value]);
+        self::assertSame(1, $zahlen[Versandausgang::Wartet->value]);
+        self::assertCount(3, $this->mailserver->mails);
+        self::assertSame([self::FIRMA_ADRESSE], self::empfaenger($this->mailserver->mails[2]['mail']));
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($bleibt)->getZustand());
+        self::assertSame([Wartegrund::EigenesAnschreiben], $this->neu($bearbeitet)->getGruende());
+        self::assertSame(Bewerbungsstand::Neu, $this->neu($bearbeitet)->getSichtung()->getBewerbungsstand());
+    }
+
     private function versand(): Bewerbungsversand
     {
         return self::getContainer()->get(Bewerbungsversand::class);
@@ -556,6 +755,11 @@ final class BewerbungsversandTest extends KernelTestCase
         return self::getContainer()->get(AutomatischeBewerbungRepository::class)->find($bewerbung->getId()) ?? self::fail();
     }
 
+    private function repository(): AutomatischeBewerbungRepository
+    {
+        return self::getContainer()->get(AutomatischeBewerbungRepository::class);
+    }
+
     private function beworbenWechsel(): int
     {
         return \count($this->em()->getRepository(StandVerlauf::class)->findBy(['nach' => Bewerbungsstand::Beworben]));
@@ -580,6 +784,21 @@ final class BewerbungsversandTest extends KernelTestCase
     private static function anhaenge(Email $mail): array
     {
         return array_values(array_map(static fn (DataPart $teil): string => (string) $teil->getFilename(), $mail->getAttachments()));
+    }
+
+    /**
+     * Seitenzahl einer PDF, gezählt von qpdf (wie beim Zusammenfügen des Anhangs).
+     */
+    private static function seiten(string $pdf): int
+    {
+        $datei = (string) tempnam(sys_get_temp_dir(), 'anhang');
+        try {
+            file_put_contents($datei, $pdf);
+
+            return (int) trim(new Process(['qpdf', '--show-npages', $datei])->mustRun()->getOutput());
+        } finally {
+            unlink($datei);
+        }
     }
 
     private function verschluesselung(): ApiKeyVerschluesselung

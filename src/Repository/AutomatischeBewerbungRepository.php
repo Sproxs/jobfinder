@@ -51,7 +51,8 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
 
     /**
      * Vermerkt den Versand, bevor die Mail rausgeht (Festlegung 4, #303), aber nur, wenn die Bewerbung noch im erwarteten
-     * Zustand ist. Ein einziges UPDATE mit Bedingung: Laufen zwei Versuche gleichzeitig, gewinnt genau einer.
+     * Zustand ist. Ein einziges UPDATE mit Bedingung: Laufen zwei Versuche gleichzeitig, gewinnt genau einer. Versand,
+     * Stand und Tagesgrenze prüft der Bewerbungsversand vorher in derselben Transaktion, mit gesperrtem Konto.
      *
      * @return bool ob vermerkt wurde
      */
@@ -79,7 +80,9 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
 
     /**
      * Wie viele Versände eines Kontos seit dem Zeitpunkt vermerkt sind, getrennt nach Probelauf und echt; auch ein
-     * Versand, bei dem unklar blieb, ob die Mail ankam, zählt (Tagesgrenze, #303).
+     * Versand, bei dem unklar blieb, ob die Mail ankam, zählt (Tagesgrenze, #303). Ein nicht begonnener Versand zählt
+     * nicht, sein Vermerk wird zurückgenommen (AutomatischeBewerbung::versandNichtBegonnen()). Der Bewerbungsversand
+     * zählt nur, während er das Konto gesperrt hat.
      */
     public function vermerkteSeit(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, bool $probelauf): int
     {

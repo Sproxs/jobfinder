@@ -18,6 +18,11 @@
                 {% endif %}
                 Nachgeholt wird nur, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht; einen verworfenen Treffer holt der Jobfinder nicht nach.
             </li>
+            {% if bearbeitete > 0 %}
+                <li class="versand-echt-bearbeitet">
+                    <strong>{{ bearbeitete }} {{ bearbeitete == 1 ? 'Bewerbung' : 'Bewerbungen' }}</strong> hast du im Probelauf bearbeitet (Anschreiben oder Bewerbungsadresse geändert). {{ bearbeitete == 1 ? 'Sie geht' : 'Sie gehen' }} nicht automatisch raus, sondern {{ bearbeitete == 1 ? 'wartet' : 'warten' }} auf dich.
+                </li>
+            {% endif %}
             <li>Höchstens {{ tagesgrenze }} Bewerbungen am Tag, an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“.</li>
             <li>Bewerbungen gehen nur an eine Bewerbungsadresse, die wörtlich in der Anzeige steht, mit deinem Lebenslauf und deinen Zeugnissen im Anhang.</li>
             <li>Zurück auf „Aus“ oder „Probelauf“ schaltest du jederzeit in den Einstellungen; das wirkt sofort. Was schon verschickt ist, lässt sich nicht zurückholen.</li>
