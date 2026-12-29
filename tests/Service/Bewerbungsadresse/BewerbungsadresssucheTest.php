@@ -203,6 +203,10 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'Lokalteil karriere@ im Satz ohne weiteren Hinweis' => ['Du erreichst uns unter karriere@example.com'];
         yield 'info@ ausdrücklich zum Bewerben' => ['Bewerbungen bitte an info@example.com'];
         yield 'Schwerbehinderte werden bevorzugt, Bewerbung per Mail' => ["Schwerbehinderte Menschen werden bei gleicher Eignung bevorzugt.\nBitte sende deine Bewerbung an jobs@example.com"];
+        yield 'Bewerbungen und Anfragen' => ['Bewerbungen und Anfragen bitte an jobs@example.com'];
+        yield 'Fragen und Bewerbungen' => ['Für Fragen und Bewerbungen: jobs@example.com'];
+        yield 'Bewerbung und Fragen' => ['Deine Bewerbung und Fragen an jobs@example.com'];
+        yield 'Bewerbung oder Rückfragen' => ['Für deine Bewerbung oder Rückfragen erreichst du uns unter jobs@example.com'];
     }
 
     #[DataProvider('zumBewerben')]
@@ -268,6 +272,8 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'keine Bewerbungen per E-Mail' => ['Bitte keine Bewerbungen per E-Mail an jobs@example.com, sondern über den Button unten.'];
         yield 'per E-Mail nicht berücksichtigt' => ['Bewerbungen per E-Mail können wir leider nicht berücksichtigen. Bewerbung an jobs@example.com'];
         yield 'ausschließlich online' => ['Bitte bewerben Sie sich ausschließlich online. Ihre Bewerbung an jobs@example.com'];
+        yield 'nur online bewerben' => ['Du kannst dich nur online bewerben. Fragen an jobs@example.com'];
+        yield 'Bewerbungen nur online' => ['Bewerbungen nur online. Kontakt: jobs@example.com'];
         yield 'englisch' => ['Please apply only via our career portal. Applications to jobs@example.com'];
     }
 
@@ -279,6 +285,27 @@ final class BewerbungsadresssucheTest extends TestCase
         self::assertTrue($ergebnis->portalVerlangt);
         self::assertSame(Adressstand::PortalVerlangt, $ergebnis->stand());
         self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    /**
+     * „nur online“ zählt nur im Zusammenhang mit dem Bewerben.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function onlineOhneBewerben(): iterable
+    {
+        yield 'Team arbeitet nur online' => ["Unser Team arbeitet nur online zusammen.\nBitte senden Sie Ihre Bewerbung an jobs@example.com"];
+        yield 'Gespräche nur online' => ["Bewerbungsgespräche finden ausschließlich online statt.\nBitte senden Sie Ihre Bewerbung an jobs@example.com"];
+    }
+
+    #[DataProvider('onlineOhneBewerben')]
+    public function testOnlineOhneBewerbenVerlangtKeinPortal(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertFalse($ergebnis->portalVerlangt);
+        self::assertSame(Adressstand::Bewerbungsadresse, $ergebnis->stand());
+        self::assertSame('jobs@example.com', $ergebnis->bewerbungsadresse()?->adresse);
     }
 
     public function testPortalOhneAdresse(): void

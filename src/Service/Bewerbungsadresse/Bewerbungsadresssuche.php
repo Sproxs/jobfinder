@@ -19,7 +19,9 @@ namespace App\Service\Bewerbungsadresse;
  * 4. Im Impressum (Überschrift „Impressum“, Handelsregister, Amtsgericht, Geschäftsführer …) ohne jeden Hinweis
  *    auf eine Bewerbung: info@, kontakt@ und Ähnliche dienen einem anderen Zweck, andere sind unklar.
  * 5. Bei Rückfragen („Fragen“, „Auskunft“, „wende dich an“) ohne Aufforderung, etwas dorthin zu schicken („senden“,
- *    „schicken“, „richten“, „Bewerbung an“; ein bloßes „per E-Mail“ genügt nicht): anderer Zweck.
+ *    „schicken“, „richten“, „Bewerbung an“; ein bloßes „per E-Mail“ genügt nicht): anderer Zweck. Nennt der Satz
+ *    Bewerbung und Fragen in einem Atemzug („Bewerbungen und Anfragen bitte an“, „Für Fragen und Bewerbungen:“), gilt
+ *    die Adresse dagegen als zum Bewerben; „Anfragen“ allein ist keine Rückfrage.
  * 6. Mit Hinweis auf eine Bewerbung („Bewerbung“, „Unterlagen“, „Lebenslauf“, „senden Sie“, „per E-Mail“ …): zum
  *    Bewerben; ebenso mit einem Lokalteil wie `bewerbung@`, `jobs@`, `karriere@`, wenn die Adresse im Satz steht.
  *    Steht sie allein in ihrer Zeile (höchstens mit „E-Mail:“ o. Ä. davor), etwa im Firmenblock unter Anschrift und
@@ -28,7 +30,8 @@ namespace App\Service\Bewerbungsadresse;
  * Nach der Adresse zählt nur der Rest ihres Satzes. Dieselbe Adresse an mehreren Stellen zählt einmal, mit der besten
  * Einordnung. Nennt der Text eine Adresse zum Bewerben, dienen unklare info@, kontakt@ und Ähnliche einem anderen
  * Zweck. Verlangt die Anzeige ausdrücklich das Portal oder ein Formular („ausschließlich über unser Bewerberportal“,
- * „nur noch über unser Bewerberportal“, „keine Bewerbungen per E-Mail“), gilt keine Adresse als Bewerbungsadresse.
+ * „nur noch über unser Bewerberportal“, „keine Bewerbungen per E-Mail“, „bewerben Sie sich ausschließlich online“;
+ * „nur online“ ohne Bewerben im selben Satz zählt nicht), gilt keine Adresse als Bewerbungsadresse.
  */
 final readonly class Bewerbungsadresssuche
 {
@@ -44,7 +47,9 @@ final readonly class Bewerbungsadresssuche
     /** @var list<string> */
     private const array PORTAL = [
         '/\b(?:ausschlie(?:ß|ss)lich|nur(?:\s+noch)?)\s+(?:über|ueber|via|per|mit)\s+(?:unser\w*\s+|das\s+|den\s+|die\s+)?(?:online[- ]?)?\w*(?:portal|formular|plattform|karriereseite|button)\b/u',
-        '/\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b/u',
+        // „nur online“ nur beim Bewerben, nicht „Unser Team arbeitet nur online“ oder „Bewerbungsgespräche nur online“
+        '/\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b[^.!?]{0,40}?\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b/u',
+        '/\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b[^.!?]{0,40}?\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b/u',
         '/\bkeine\s+bewerbung(?:en)?\s+(?:per|via|über|ueber)\s+(?:e-?mail|mail)\b/u',
         '/\bnicht\s+mehr\s+(?:per|via|über|ueber)\s+(?:post\s*(?:\/|oder|und)\s*)?(?:e-?mail|mail)\b/u',
         '/\bbewerbung(?:en)?\s+(?:per|via)\s+(?:e-?mail|mail)\s+(?:können|koennen|werden|nehmen)\s+(?:wir\s+)?(?:leider\s+)?(?:nicht|keine)\b/u',
@@ -56,7 +61,9 @@ final readonly class Bewerbungsadresssuche
     private const string DATENSCHUTZ = '/datenschutz|privacy|dsgvo|\bgdpr\b/u';
     private const string BARRIERE = '/barrierefrei|schwerbehind|behinderung|inklusion|accessibility/u';
     private const string IMPRESSUM = '/impressum|handelsregister|registergericht|amtsgericht|\bhrb\b|\bhra\b|ust\.?-?id|umsatzsteuer|geschäftsführ|geschaeftsfuehr|sitz der gesellschaft|vertretungsberechtigt/u';
-    private const string RUECKFRAGE = '/fragen\b|fragen\?|\bfrage\b|rückfrage|rueckfrage|auskunft|auskünfte|auskuenfte|question|wende dich|wenden sie sich|wendet euch/u';
+    private const string RUECKFRAGE = '/\bfragen\b|fragen\?|\bfrage\b|rückfrage|rueckfrage|auskunft|auskünfte|auskuenfte|question|wende dich|wenden sie sich|wendet euch/u';
+    /** Bewerbung und Fragen in einem Atemzug („Bewerbungen und Anfragen bitte an“, „Für Fragen und Bewerbungen:“) */
+    private const string BEWERBUNG_UND_FRAGEN = '/\b(?:bewerbung(?:en)?|unterlagen)\s+(?:und|oder|sowie|&|\/)\s+(?:an|rück|rueck)?fragen\b|\b(?:an|rück|rueck)?fragen\s+(?:und|oder|sowie|&|\/)\s+(?:\w+\s+)?(?:bewerbung(?:en)?|unterlagen)\b/u';
     private const string BEWERBEN = '/bewerb|unterlagen|lebenslauf|\bcv\b|anschreiben|\bapply\b|application|résumé|\bresume\b/u';
     /** Aufforderung, etwas an die Adresse zu schicken */
     private const string SENDEN_AUFFORDERUNG = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|\bbewerbung(?:en)?\s+(?:bitte\s+)?an\b|unterlagen\s+(?:bitte\s+)?an\b/u';
@@ -179,8 +186,8 @@ final readonly class Bewerbungsadresssuche
         if (!$bewerben && 1 === preg_match(self::IMPRESSUM, $this->absatz($zeilen, $nr))) {
             return 1 === preg_match(self::LOKAL_ALLGEMEIN, $lokal) ? Adresseinordnung::AndererZweck : Adresseinordnung::Unklar;
         }
-        // 5. Rückfragen ohne Aufforderung zum Schicken
-        if (!$aufforderung && 1 === preg_match(self::RUECKFRAGE, $umfeld)) {
+        // 5. Rückfragen ohne Aufforderung zum Schicken und ohne Bewerbung im selben Atemzug
+        if (!$aufforderung && 1 !== preg_match(self::BEWERBUNG_UND_FRAGEN, $umfeld) && 1 === preg_match(self::RUECKFRAGE, $umfeld)) {
             return Adresseinordnung::AndererZweck;
         }
         // 6. Hinweis auf eine Bewerbung oder Lokalteil wie bewerbung@, wenn die Adresse im Satz steht

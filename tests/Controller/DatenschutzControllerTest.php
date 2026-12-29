@@ -612,7 +612,8 @@ final class DatenschutzControllerTest extends WebTestCase
 
     /**
      * Bewerbungsadresse (#299, Konzept § 4.12): Suche im sichtbaren Anzeigentext nur in der App, ohne KI und ohne
-     * Abruf; die eigene Adresse verschlüsselt als mögliches Datum Dritter, Löschen und Backups; berechtigtes Interesse.
+     * Abruf; die Zählung über alle Treffer nur als Zahlen ohne Adressen und ohne Konto; die eigene Adresse verschlüsselt
+     * als mögliches Datum Dritter, Löschen und Backups; berechtigtes Interesse.
      */
     public function testNenntBewerbungsadresse(): void
     {
@@ -620,7 +621,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $bewerbungsadresse = $crawler->filter('#bewerbungsadresse')->text();
-        foreach (['Bewerbungsadresse:', 'die du sehen darfst', 'ohne KI', 'ohne Abruf fremder Seiten', 'nicht eigens gespeichert', 'verschlüsselt', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
+        foreach (['Bewerbungsadresse:', 'die du sehen darfst', 'ohne KI', 'ohne Abruf fremder Seiten', 'nicht eigens gespeichert', 'Texte aller Treffer aller Konten', 'auch bei Konten ohne Freigabe', 'nur eine Zählung ohne Adressen und ohne Bezug auf ein Konto', 'gespeichert wird nichts', 'verschlüsselt', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
             self::assertStringContainsString($angabe, $bewerbungsadresse);
         }
         self::assertStringContainsString('Bewerbungsadressen, die du an deinen Treffern einträgst', $crawler->filter('#berechtigtes-interesse')->text());
