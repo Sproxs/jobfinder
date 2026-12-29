@@ -8,7 +8,11 @@ use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
@@ -21,7 +25,8 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /**
  * Bewerbungsadresse in der Detailansicht (#299, Konzept § 4.12): Adresse und Fundstelle aus dem Anzeigentext, den der
- * Jobsuchende sehen darf; er kann sie ändern oder entfernen, seine Angabe geht vor.
+ * Jobsuchende sehen darf, sonst aus der abgerufenen Originalanzeige der Firma (#300); er kann sie ändern oder entfernen,
+ * seine Angabe geht vor.
  */
 final class BewerbungsadresseControllerTest extends WebTestCase
 {
@@ -60,6 +65,44 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         self::assertStringContainsString('anderer Zweck', $fund->text());
         self::assertCount(1, $abschnitt->filter('form.bewerbungsadresse-entfernen'));
         self::assertCount(0, $abschnitt->filter('form.bewerbungsadresse-zuruecksetzen'));
+    }
+
+    public function testZeigtAdresseAusDerOriginalanzeigeMitFundstelle(): void
+    {
+        // #300: Nennt der Anzeigentext keine Bewerbungsadresse, gilt die aus der Originalanzeige der Firma.
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), 'Wir freuen uns auf dich. Fragen an team@example.com');
+        $this->originalanzeigeSpeichern($treffer, 'Bitte senden Sie Ihre Bewerbung an jobs@example.com.', Abrufergebnis::Gelesen);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        $abschnitt = $crawler->filter('#bewerbungsadresse');
+        self::assertSame('jobs@example.com', trim($abschnitt->filter('#bewerbungsadresse-wirksam a.bewerbungsadresse-adresse')->text()));
+        self::assertStringContainsString('erkannt in der Originalanzeige der Firma', $abschnitt->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertSame('Bitte senden Sie Ihre Bewerbung an jobs@example.com.', trim($abschnitt->filter('blockquote.bewerbungsadresse-fundstelle')->first()->text()));
+        self::assertStringContainsString('team@example.com', $abschnitt->filter('.bewerbungsadresse-fund')->text());
+        self::assertStringContainsString('Adresse im Anzeigentext', $abschnitt->filter('.bewerbungsadresse-funde summary')->text());
+        self::assertStringNotContainsString('Originalanzeige', $abschnitt->filter('.bewerbungsadresse-funde summary')->text());
+        $hinweis = $abschnitt->filter('#originalanzeige');
+        self::assertStringContainsString('karriere.example.com', $hinweis->text());
+        self::assertStringContainsString('abgerufen und durchsucht, am 28.12.2026', $hinweis->text());
+        self::assertSame('https://karriere.example.com/jobs/4711', $hinweis->filter('a')->attr('href'));
+        self::assertCount(0, $abschnitt->filter('#bewerbungslink'));
+    }
+
+    public function testZeigtBewerbungslinkUndGescheitertenAbruf(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), 'Wir freuen uns auf dich.');
+        $this->originalanzeigeSpeichern($treffer, 'Kein Kontakt.', Abrufergebnis::Gelesen, 'https://karriere.example.com/jobs/4711');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        self::assertSame('https://karriere.example.com/jobs/4711', $crawler->filter('#bewerbungslink a')->attr('href'));
+        self::assertStringContainsString('Keine erkannt. Keine Mailadresse im Anzeigentext und in der Originalanzeige der Firma.', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+
+        $treffer = $this->trefferAnlegen($this->em()->find(Jobsuchender::class, $treffer->getJobsuchender()->getId()) ?? self::fail(), 'Noch eine Stelle.');
+        $this->originalanzeigeSpeichern($treffer, null, Abrufergebnis::RobotsVerboten);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertStringContainsString('die robots.txt der Seite verbietet es', $crawler->filter('#originalanzeige')->text());
     }
 
     public function testFreemailIstGekennzeichnet(): void
@@ -307,6 +350,16 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         $this->em()->flush();
 
         return $sichtung;
+    }
+
+    private function originalanzeigeSpeichern(Sichtung $treffer, ?string $seitentext, Abrufergebnis $ergebnis, ?string $bewerbungslink = null): void
+    {
+        $anzeige = new Anzeige($treffer->getStelle(), 'ba', uniqid('ba-'), new \DateTimeImmutable(self::JETZT));
+        $anzeige->setUrl('https://karriere.example.com/jobs/4711');
+        $adressen = (new Bewerbungsadresssuche())->imText($seitentext)->ausOriginalanzeige($bewerbungslink);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://karriere.example.com/jobs/4711', new \DateTimeImmutable(self::JETZT), $ergebnis, $adressen));
+        $this->em()->persist($anzeige);
+        $this->em()->flush();
     }
 
     private function db(): Connection

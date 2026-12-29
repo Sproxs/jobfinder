@@ -20,9 +20,10 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *   bricht ab, wenn die Verbindung doch an einer privaten IP landet. Weiterleitungen folgt dieser Abruf selbst, jede
  *   ist eine neue, ebenso geprüfte Anfrage;
  * - höchstens 2 MB (laut Header und beim Lesen gezählt) und 10 s für alles zusammen, Namensauflösung und
- *   Weiterleitungen eingeschlossen. Den Namen löst deshalb dieser Abruf vor jeder Anfrage selbst mit Zeitlimit auf
- *   (Namensaufloesung) und gibt die Adresse dem Client mit („resolve“): Der prüft sie wie eine selbst aufgelöste und
- *   fragt das DNS nicht noch einmal, denn seine eigene Auflösung blockiert ohne Zeitlimit.
+ *   Weiterleitungen eingeschlossen, ohne die Zeit, die eine Prüfung des Ziels durch den Aufrufer dauert. Den Namen
+ *   löst deshalb dieser Abruf vor jeder Anfrage selbst mit Zeitlimit auf (Namensaufloesung) und gibt die Adresse dem
+ *   Client mit („resolve“): Der prüft sie wie eine selbst aufgelöste und fragt das DNS nicht noch einmal, denn seine
+ *   eigene Auflösung blockiert ohne Zeitlimit.
  *
  * Erlaubt sind HTML, XHTML und einfacher Text; ohne Content-Type wird der Inhalt als HTML gelesen.
  */
@@ -52,7 +53,7 @@ final readonly class HttpSeitenabruf implements Seitenabruf
     ) {
     }
 
-    public function abrufen(string $url): AbgerufeneSeite
+    public function abrufen(string $url, ?\Closure $zielPruefen = null): AbgerufeneSeite
     {
         if (!HttpUrl::istGueltig($url)) {
             throw SeitenabrufFehlgeschlagen::ungueltigeUrl();
@@ -60,7 +61,7 @@ final readonly class HttpSeitenabruf implements Seitenabruf
 
         $start = hrtime(true);
         try {
-            return $this->abrufenAb($url, $start);
+            return $this->abrufenAb($url, $start, $zielPruefen);
         } catch (NamensaufloesungZeitUeberschritten) {
             $fehler = SeitenabrufFehlgeschlagen::zeitUeberschritten(self::MAX_SEKUNDEN);
         } catch (TransportExceptionInterface $e) {
@@ -75,19 +76,31 @@ final readonly class HttpSeitenabruf implements Seitenabruf
 
         // Nur der Host, und nicht die Meldung des Clients (die nennt die ganze URL): Pfad, Query-String und Fragment
         // des Links können personenbezogene Angaben oder Tokens enthalten.
-        $this->logger->info('Abruf von {host} für „Stelle per URL“ gescheitert: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $fehler->getMessage()]);
+        $this->logger->info('Abruf von {host} gescheitert: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $fehler->getMessage()]);
 
         throw $fehler;
     }
 
     /**
+     * @param ?\Closure(string): bool $zielPruefen
+     *
      * @throws TransportExceptionInterface
      * @throws SeitenabrufFehlgeschlagen
      * @throws NamensaufloesungZeitUeberschritten
      */
-    private function abrufenAb(string $url, int $start): AbgerufeneSeite
+    private function abrufenAb(string $url, int $start, ?\Closure $zielPruefen): AbgerufeneSeite
     {
         for ($weiterleitungen = 0;; ++$weiterleitungen) {
+            if (null !== $zielPruefen) {
+                $vorher = hrtime(true);
+                $erlaubt = $zielPruefen($url);
+                // Die Prüfung des Aufrufers (beim Abruf der Originalanzeige robots.txt und Drossel) zählt nicht zu den
+                // 10 s: Sie gelten nur für Namensauflösung und Anfragen.
+                $start += hrtime(true) - $vorher;
+                if (!$erlaubt) {
+                    throw SeitenabrufFehlgeschlagen::zielAbgelehnt();
+                }
+            }
             // Erst auflösen, dann die Restzeit für die Anfrage berechnen
             $adressen = $this->adressen($url, $start);
             $antwort = $this->client->request('GET', $url, [

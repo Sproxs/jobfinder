@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Service\Bewerbungsadresse\Abrufausgang;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadresszaehlung;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -13,10 +15,10 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Zählt über den Bestand, wie viele Treffer eine Bewerbungsadresse im Anzeigentext haben (#299, Konzept § 4.12), ohne
- * Adressen auszugeben. Ändert nichts.
+ * Zählt über den Bestand, wie viele Treffer eine Bewerbungsadresse im Anzeigentext (#299) und in der Originalanzeige der
+ * Firma (#300) haben (Konzept § 4.12), ohne Adressen oder Links auszugeben. Ändert nichts.
  */
-#[AsCommand(name: 'app:bewerbungsadressen:zaehlen', description: 'Zählt Treffer mit Bewerbungsadresse im Anzeigentext, ohne Adressen auszugeben')]
+#[AsCommand(name: 'app:bewerbungsadressen:zaehlen', description: 'Zählt Treffer mit Bewerbungsadresse im Anzeigentext und in der Originalanzeige, ohne Adressen auszugeben')]
 final class BewerbungsadressenZaehlenCommand extends Command
 {
     public function __construct(
@@ -39,6 +41,22 @@ final class BewerbungsadressenZaehlenCommand extends Command
         }
         $zeilen[] = ['Treffer gesamt', $zahlen->treffer, ''];
         $io->table(['Anzeigentext', 'Treffer', 'Anteil'], $zeilen);
+        $gesamt = $zahlen->treffer;
+        $io->table(['Originalanzeige der Firma', 'Treffer', 'Anteil'], [
+            [Abrufausgang::Gelesen->bezeichnung(), $zahlen->abgerufen(Abrufergebnis::Gelesen), self::anteil($zahlen->abgerufen(Abrufergebnis::Gelesen), $gesamt)],
+            [Abrufausgang::RobotsVerboten->bezeichnung(), $zahlen->abgerufen(Abrufergebnis::RobotsVerboten), self::anteil($zahlen->abgerufen(Abrufergebnis::RobotsVerboten), $gesamt)],
+            [Abrufausgang::Fehlgeschlagen->bezeichnung(), $zahlen->abgerufen(Abrufergebnis::Fehlgeschlagen), self::anteil($zahlen->abgerufen(Abrufergebnis::Fehlgeschlagen), $gesamt)],
+            ['Nicht abgerufen', $zahlen->nichtAbgerufen(), self::anteil($zahlen->nichtAbgerufen(), $gesamt)],
+            ['Bewerbungsadresse in der Originalanzeige', $zahlen->adresseOriginal, self::anteil($zahlen->adresseOriginal, $gesamt)],
+            ['  davon Freemail (Originalanzeige)', $zahlen->freemailOriginal, self::anteil($zahlen->freemailOriginal, $gesamt)],
+            ['Bewerbungslink (Formular)', $zahlen->bewerbungslink, self::anteil($zahlen->bewerbungslink, $gesamt)],
+        ]);
+        $keine = $gesamt - $zahlen->insgesamtText - $zahlen->insgesamtOriginal;
+        $io->table(['Bewerbungsadresse insgesamt', 'Treffer', 'Anteil'], [
+            ['aus dem Anzeigentext', $zahlen->insgesamtText, self::anteil($zahlen->insgesamtText, $gesamt)],
+            ['aus der Originalanzeige der Firma', $zahlen->insgesamtOriginal, self::anteil($zahlen->insgesamtOriginal, $gesamt)],
+            ['keine Bewerbungsadresse', $keine, self::anteil($keine, $gesamt)],
+        ]);
         $io->table(['Eigene Angabe des Jobsuchenden', 'Treffer'], [
             ['Bewerbungsadresse geändert oder eingetragen', $zahlen->geaendert],
             ['Bewerbungsadresse entfernt', $zahlen->entfernt],

@@ -8,9 +8,10 @@ use App\Entity\Sichtung;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Zählt über alle Treffer, wie viele eine Bewerbungsadresse haben (#299, `app:bewerbungsadressen:zaehlen`). Gibt
- * keine Adressen aus, nur Zahlen. Je Treffer zählt der Text, den sein Jobsuchender sehen darf, mit den an der Anzeige
- * gespeicherten Adressen (Bewerbungsadressenablage). Speichert nichts.
+ * Zählt über alle Treffer, wie viele eine Bewerbungsadresse haben (#299, `app:bewerbungsadressen:zaehlen`), getrennt
+ * nach Anzeigentext und Originalanzeige der Firma (#300). Gibt keine Adressen aus, nur Zahlen. Je Treffer zählt der
+ * Text, den sein Jobsuchender sehen darf, mit den an der Anzeige gespeicherten Adressen (Bewerbungsadressenablage), und
+ * der Abruf der Originalanzeige an einer seiner Anzeigen (Originalanzeigenablage). Speichert nichts.
  */
 final readonly class Bewerbungsadresszaehlung
 {
@@ -18,6 +19,7 @@ final readonly class Bewerbungsadresszaehlung
 
     public function __construct(
         private Bewerbungsadressenablage $ablage,
+        private Originalanzeigenablage $originalanzeigen,
         private EntityManagerInterface $entityManager,
     ) {
     }
@@ -32,14 +34,38 @@ final readonly class Bewerbungsadresszaehlung
         $freemail = 0;
         $geaendert = 0;
         $entfernt = 0;
+        $abrufe = [];
+        $adresseOriginal = 0;
+        $freemailOriginal = 0;
+        $bewerbungslink = 0;
+        $insgesamt = array_fill_keys(array_map(static fn (Fundort $fundort): string => $fundort->value, Fundort::cases()), 0);
         foreach (array_chunk($ids, self::STAPEL) as $stapel) {
             /** @var list<Sichtung> $sichtungen */
             $sichtungen = $this->entityManager->getRepository(Sichtung::class)->findBy(['id' => $stapel]);
             foreach ($sichtungen as $sichtung) {
-                $ergebnis = $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
+                $ansicht = $sichtung->getStellenansicht();
+                $ergebnis = $this->ablage->fuerAnsicht($ansicht);
                 ++$nachStand[$ergebnis->stand()->value];
                 if (true === $ergebnis->bewerbungsadresse()?->freemail) {
                     ++$freemail;
+                }
+                $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
+                $zusammen = $ergebnis;
+                if (null !== $originalanzeige) {
+                    $abrufe[$originalanzeige->ergebnis->value] = ($abrufe[$originalanzeige->ergebnis->value] ?? 0) + 1;
+                    $firma = $originalanzeige->adressen->bewerbungsadresse();
+                    if (null !== $firma) {
+                        ++$adresseOriginal;
+                        $freemailOriginal += $firma->freemail ? 1 : 0;
+                    }
+                    $zusammen = $ergebnis->mitOriginalanzeige($originalanzeige->adressen);
+                }
+                if (null !== $zusammen->bewerbungslink) {
+                    ++$bewerbungslink;
+                }
+                $fundort = $zusammen->bewerbungsadresse()?->fundort;
+                if (null !== $fundort) {
+                    ++$insgesamt[$fundort->value];
                 }
                 if (null !== $sichtung->getBewerbungsadresseGeaendertAm()) {
                     null === $sichtung->getBewerbungsadresse() ? ++$entfernt : ++$geaendert;
@@ -48,6 +74,10 @@ final readonly class Bewerbungsadresszaehlung
             $this->entityManager->clear();
         }
 
-        return new Bewerbungsadresszahlen(\count($ids), $nachStand, $freemail, $geaendert, $entfernt);
+        return new Bewerbungsadresszahlen(
+            \count($ids), $nachStand, $freemail, $geaendert, $entfernt,
+            $abrufe, $adresseOriginal, $freemailOriginal, $bewerbungslink,
+            $insgesamt[Fundort::Anzeigentext->value], $insgesamt[Fundort::Originalanzeige->value],
+        );
     }
 }

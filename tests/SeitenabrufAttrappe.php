@@ -10,7 +10,8 @@ use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 
 /**
  * Seitenabruf ohne Netz: liefert eine gespeicherte Seite aus tests/Fixtures/manuell/ oder scheitert mit einem
- * vorgegebenen Fehler und merkt sich die abgerufenen URLs.
+ * vorgegebenen Fehler und merkt sich die abgerufenen URLs. Für den Abruf der Originalanzeige (#300) auch je URL eine
+ * eigene Antwort und Weiterleitungen, deren Ziel wie beim echten Abruf vorher geprüft wird.
  */
 final class SeitenabrufAttrappe implements Seitenabruf
 {
@@ -22,6 +23,12 @@ final class SeitenabrufAttrappe implements Seitenabruf
     public ?AbgerufeneSeite $seite = null;
 
     public ?SeitenabrufFehlgeschlagen $fehler = null;
+
+    /** @var array<string, AbgerufeneSeite|SeitenabrufFehlgeschlagen> Antwort je URL; geht und vor */
+    public array $proUrl = [];
+
+    /** @var array<string, string> URL => Ziel der Weiterleitung */
+    public array $weiterleitungen = [];
 
     public static function mitFixture(string $datei, string $inhaltstyp = 'text/html', ?string $zeichensatz = null): self
     {
@@ -44,10 +51,26 @@ final class SeitenabrufAttrappe implements Seitenabruf
         return $attrappe;
     }
 
-    public function abrufen(string $url): AbgerufeneSeite
+    public function abrufen(string $url, ?\Closure $zielPruefen = null): AbgerufeneSeite
     {
-        $this->urls[] = $url;
+        for ($weiterleitungen = 0; $weiterleitungen <= 5; ++$weiterleitungen) {
+            if (null !== $zielPruefen && !$zielPruefen($url)) {
+                throw SeitenabrufFehlgeschlagen::zielAbgelehnt();
+            }
+            $this->urls[] = $url;
+            if (!isset($this->weiterleitungen[$url])) {
+                break;
+            }
+            $url = $this->weiterleitungen[$url];
+        }
 
+        $antwort = $this->proUrl[$url] ?? null;
+        if ($antwort instanceof SeitenabrufFehlgeschlagen) {
+            throw $antwort;
+        }
+        if ($antwort instanceof AbgerufeneSeite) {
+            return $antwort;
+        }
         if (null !== $this->fehler) {
             throw $this->fehler;
         }

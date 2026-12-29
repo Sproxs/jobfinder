@@ -13,13 +13,15 @@ use Psr\Clock\ClockInterface;
 
 /**
  * Bewerbungsadresse an Treffern (#299, Konzept § 4.12): die erkannte aus dem Anzeigentext, den der Jobsuchende sehen
- * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage), und seine eigene Angabe, die
- * vorgeht, verschlüsselt wie Ansprechpartner. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
+ * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage), nennt der keine, auch aus der
+ * schon abgerufenen Originalanzeige der Firma (#300, Originalanzeigenablage), und seine eigene Angabe, die vorgeht,
+ * verschlüsselt wie Ansprechpartner. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  */
 final readonly class Bewerbungsadressen
 {
     public function __construct(
         private Bewerbungsadressenablage $ablage,
+        private Originalanzeigenablage $originalanzeigen,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -27,28 +29,36 @@ final readonly class Bewerbungsadressen
     }
 
     /**
-     * Nur aus dem Text, den der Jobsuchende des Treffers sehen darf.
+     * Nur aus dem Text und der Originalanzeige, die der Jobsuchende des Treffers sehen darf.
      */
     public function erkannt(Sichtung $sichtung): Adressergebnis
     {
-        return $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
+        return $this->erkanntMit($sichtung, $this->originalanzeigen->fuerAnsicht($sichtung->getStellenansicht()));
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse
     {
-        $erkannt = $this->erkannt($sichtung);
+        $originalanzeige = $this->originalanzeigen->fuerAnsicht($sichtung->getStellenansicht());
+        $erkannt = $this->erkanntMit($sichtung, $originalanzeige);
         if (null === $sichtung->getBewerbungsadresseGeaendertAm()) {
-            return new TrefferAdresse($erkannt, null, false);
+            return new TrefferAdresse($erkannt, null, false, originalanzeige: $originalanzeige);
         }
         $verschluesselt = $sichtung->getBewerbungsadresse();
         if (null === $verschluesselt) {
-            return new TrefferAdresse($erkannt, null, true);
+            return new TrefferAdresse($erkannt, null, true, originalanzeige: $originalanzeige);
         }
         try {
-            return new TrefferAdresse($erkannt, $this->verschluesselung->entschluesseln($verschluesselt), true);
+            return new TrefferAdresse($erkannt, $this->verschluesselung->entschluesseln($verschluesselt), true, originalanzeige: $originalanzeige);
         } catch (ApiKeyNichtEntschluesselbar) {
-            return new TrefferAdresse($erkannt, null, true, true);
+            return new TrefferAdresse($erkannt, null, true, true, $originalanzeige);
         }
+    }
+
+    private function erkanntMit(Sichtung $sichtung, ?Originalanzeige $originalanzeige): Adressergebnis
+    {
+        $text = $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
+
+        return null === $originalanzeige ? $text : $text->mitOriginalanzeige($originalanzeige->adressen);
     }
 
     /**
