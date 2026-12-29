@@ -10,6 +10,7 @@ use App\Entity\Sichtung;
 use App\Message\AnschreibenEntwerfen;
 use App\Message\AnschreibenUeberarbeiten;
 use App\Repository\AnschreibenRepository;
+use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -30,7 +31,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * sich nichts speichern und nichts entwerfen. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  *
  * „Anschreiben entwerfen“ ist aus, solange einer dieser Gründe gilt (sperrgrund()): kein Server-Schlüssel, ein Entwurf
- * läuft schon, wartendes Konto oder Konto in der Löschfrist, kein Kandidatenprofil mit Lebenslauf, weder ein gültiger
+ * läuft schon, eine automatische Bewerbung wird vorbereitet (§ 4.12, #302), wartendes Konto oder Konto in der Löschfrist, kein Kandidatenprofil mit Lebenslauf, weder ein gültiger
  * eigener API-Key noch eine aktive KI-Freigabe für Anschreiben (#288), Tageslimit für Anschreiben des Wegs erreicht. Aufgebrauchtes Guthaben sperrt nicht: Der
  * Entwurf fragt immer neu bei Anthropic an, wer gerade aufgeladen hat, merkt es sofort (#285). Ein POST am Knopf
  * vorbei schickt dann nichts an den Worker. Dieselben Gründe sperren „Überarbeiten“ (#216); dafür braucht es außerdem
@@ -42,6 +43,8 @@ final readonly class Anschreibenverwaltung
     public const string OHNE_TEXT = 'Es gibt noch kein Anschreiben, also kein Text zum Überarbeiten.';
     public const string OHNE_KANDIDATENPROFIL = 'Für einen Entwurf braucht es ein Kandidatenprofil mit Lebenslauf.';
     public const string ENTWURF_LAEUFT = 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung).';
+    /** Konzept § 4.12 (#302): Solange die Vorbereitung läuft, schreibt sie den Text; bis dahin bleibt er, wie er ist */
+    public const string VORBEREITUNG_LAEUFT = 'Die Bewerbung wird gerade vorbereitet; bis sie fertig ist, lässt sich das Anschreiben nicht ändern.';
     public const string KONTO_WARTET = 'Dein Konto wartet auf die Zulassung; bis dahin finden keine LLM-Calls statt.';
     public const string KONTO_IN_LOESCHFRIST = 'Dein Konto ist in der Löschfrist; es finden keine LLM-Calls statt.';
     public const string OHNE_API_KEY = 'Anschreiben brauchen einen eigenen API-Key. Hinterlege ihn in den Einstellungen.';
@@ -52,6 +55,7 @@ final readonly class Anschreibenverwaltung
 
     public function __construct(
         private AnschreibenRepository $anschreiben,
+        private AutomatischeBewerbungRepository $bewerbungen,
         private KandidatenprofilRepository $kandidatenprofile,
         private ApiKeyVerschluesselung $verschluesselung,
         private Llm $llm,
@@ -108,6 +112,7 @@ final readonly class Anschreibenverwaltung
             $this->llm->tageslimitAnschreiben($jobsuchender),
             $vorigeFassung,
             $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->istUeberFreigabe(),
+            $this->vorbereitungLaeuft($sichtung),
         );
     }
 
@@ -228,6 +233,17 @@ final readonly class Anschreibenverwaltung
     }
 
     /**
+     * Ob für den Treffer gerade eine automatische Bewerbung vorbereitet wird (Konzept § 4.12, #302). Solange ist das
+     * Anschreiben gesperrt: kein Speichern, Entwerfen, Überarbeiten und Rückgängig. Eine vom Tageslimit angehaltene oder
+     * hängengebliebene Vorbereitung läuft nicht; ein Text, den der Jobsuchende dann ändert, gilt ihr als eigenes
+     * Anschreiben und wird nur noch geprüft.
+     */
+    private function vorbereitungLaeuft(Sichtung $sichtung): bool
+    {
+        return true === $this->bewerbungen->vonSichtung($sichtung)?->laeuft($this->uhr->now());
+    }
+
+    /**
      * @return array{?string, bool} Sperrgrund und ob er sich in den Einstellungen beheben lässt
      */
     private function sperre(Sichtung $sichtung, ?Anschreiben $anschreiben): array
@@ -238,6 +254,9 @@ final readonly class Anschreibenverwaltung
         }
         if (true === $anschreiben?->entwurfLaeuft($this->uhr->now())) {
             return [self::ENTWURF_LAEUFT, false];
+        }
+        if ($this->vorbereitungLaeuft($sichtung)) {
+            return [self::VORBEREITUNG_LAEUFT, false];
         }
         if ($jobsuchender->istInLoeschfrist()) {
             return [self::KONTO_IN_LOESCHFRIST, false];

@@ -57,7 +57,11 @@ class Anschreiben
     #[ORM\Column(length: 100, nullable: true)]
     private ?string $modell = null;
 
-    /** Prompt-Version des letzten KI-Schritts */
+    /**
+     * `prompt_version` des letzten KI-Schritts, ohne den Namen des Prompts: `prompts/anschreiben.md` (Entwurf),
+     * `prompts/anschreiben-ueberarbeiten.md` (Überarbeitung) oder `prompts/bewerbung-mail.md` (automatische Bewerbung,
+     * #302; dann steht die Prüfsumme dieses Texts als `mailtext_pruefsumme` an der AutomatischeBewerbung).
+     */
     #[ORM\Column(nullable: true)]
     private ?int $promptVersion = null;
 

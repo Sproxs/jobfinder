@@ -15,12 +15,15 @@ use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Wartegrund;
+use App\Message\AnschreibenEntwerfen;
+use App\Message\AnschreibenUeberarbeiten;
 use App\Message\AutomatischeBewerbungenFortsetzen;
 use App\Message\AutomatischeBewerbungVorbereiten;
 use App\MessageHandler\AutomatischeBewerbungenFortsetzenMessageHandler;
 use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
+use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\AutomatischeBewerbung\Bewerbungsangaben;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\AutomatischeBewerbung\VerlangteAngaben;
@@ -40,7 +43,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 /**
  * Automatische Bewerbung vorbereiten (Konzept § 4.12, #302): Knopf in der Detailansicht, Mailtext schreiben und von
@@ -552,6 +558,46 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertSame(['gehaltswunsch' => null, 'startdatum' => null], $roh);
     }
 
+    /**
+     * Konzept § 4.12: Solange die Vorbereitung läuft, ist das Anschreiben gesperrt, wie umgekehrt „Bewerbung
+     * vorbereiten“ während eines Anschreiben-Entwurfs. Sonst verwürfe oder überschriebe der Text der Vorbereitung
+     * einen angeforderten Entwurf, eine Überarbeitung oder einen von Hand gespeicherten Text.
+     */
+    public function testWaehrendDieVorbereitungLaeuftLaesstSichDasAnschreibenNichtAendern(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->anschreibenAnlegen($treffer, 'Mein eigener Text.');
+        $this->vorbereiten($treffer);
+        self::assertTrue($this->bewerbung($treffer)->laeuft(new \DateTimeImmutable(self::JETZT)));
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertNotNull($crawler->filter('#anschreiben textarea#anschreiben_text')->attr('readonly'));
+        self::assertCount(0, $crawler->filter('#anschreiben button:not([disabled]):not(.anschreiben-kopieren)'), 'kein Knopf zum Speichern, Entwerfen, Überarbeiten oder Zurücknehmen');
+        self::assertStringContainsString(Anschreibenverwaltung::VORBEREITUNG_LAEUFT, $crawler->filter('#anschreiben')->text());
+        self::assertCount(1, $crawler->filter('#anschreiben .anschreiben-wird-entworfen[data-controller="nachladen"]'), 'der Abschnitt lädt nach, bis die Vorbereitung fertig ist');
+
+        // POSTs am Knopf vorbei ändern nichts und schicken nichts an den Worker
+        $speichern = $this->csrfToken('anschreiben-speichern-'.$treffer->getId());
+        $entwerfen = $this->csrfToken('anschreiben-entwerfen-'.$treffer->getId());
+        $anfragen = [
+            ['/anschreiben', ['_token' => $speichern, 'text' => 'Von Hand geändert.']],
+            ['/anschreiben/entwerfen', ['_token' => $entwerfen, 'ersetzen' => '1']],
+            ['/anschreiben/ueberarbeiten', ['_token' => $speichern, 'text' => 'Von Hand geändert.', 'anweisung' => 'kürzer']],
+            ['/anschreiben/rueckgaengig', ['_token' => $speichern]],
+        ];
+        foreach ($anfragen as [$pfad, $daten]) {
+            $this->client->request('POST', '/treffer/'.$treffer->getId().$pfad, $daten);
+            self::assertResponseRedirects();
+            $this->client->followRedirect();
+            self::assertSelectorTextContains('.hinweis.fehler', Anschreibenverwaltung::VORBEREITUNG_LAEUFT, $pfad);
+        }
+        self::assertSame([], $this->asyncNachrichten(AnschreibenEntwerfen::class));
+        self::assertSame([], $this->asyncNachrichten(AnschreibenUeberarbeiten::class));
+        self::assertSame('Mein eigener Text.', $this->anschreibenText($treffer));
+    }
+
     public function testAngabenNurFuerFreigegebeneKonten(): void
     {
         $this->llmEinsetzen();
@@ -676,6 +722,25 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $this->em()->flush();
 
         return $sichtung;
+    }
+
+    private function csrfToken(string $id): string
+    {
+        $session = $this->client->getRequest()->getSession();
+        $anfrage = new Request();
+        $anfrage->setSession($session);
+        $stapel = self::getContainer()->get(RequestStack::class);
+        $stapel->push($anfrage);
+        try {
+            $tokenManager = self::getContainer()->get('security.csrf.token_manager');
+            self::assertInstanceOf(CsrfTokenManagerInterface::class, $tokenManager);
+            $token = $tokenManager->getToken($id)->getValue();
+        } finally {
+            $stapel->pop();
+        }
+        $session->save();
+
+        return $token;
     }
 
     private function em(): EntityManagerInterface

@@ -24,7 +24,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * „wird entworfen“ nachlädt.
  *
  * Fremde und unbekannte Treffer ergeben 404. Gilt ein Sperrgrund (Anschreibenverwaltung::sperrgrund()), schickt ein
- * POST am Knopf vorbei nichts an den Worker.
+ * POST am Knopf vorbei nichts an den Worker. Solange eine automatische Bewerbung vorbereitet wird (§ 4.12, #302),
+ * ändert auch Speichern und „Rückgängig“ nichts.
  */
 final class AnschreibenController extends AbstractController
 {
@@ -61,6 +62,8 @@ final class AnschreibenController extends AbstractController
         $text = $request->request->getString('text');
         if (!$stand->speicherbar) {
             $this->addFlash('fehler', $stand->entschluesselbar ? Anschreibenverwaltung::OHNE_SERVER_SCHLUESSEL : 'Das gespeicherte Anschreiben lässt sich nicht entschlüsseln; es bleibt, wie es ist.');
+        } elseif ($stand->vorbereitungLaeuft) {
+            $this->addFlash('fehler', Anschreibenverwaltung::VORBEREITUNG_LAEUFT);
         } elseif ($stand->entwurfLaeuft) {
             $this->addFlash('fehler', 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung); das Ergebnis ersetzt den Text. Speichere danach noch einmal.');
         } elseif (mb_strlen($text) > self::MAX_ZEICHEN) {
@@ -160,7 +163,9 @@ final class AnschreibenController extends AbstractController
         $this->csrfPruefen('anschreiben-speichern-'.$id, $request);
 
         $stand = $this->verwaltung->stand($sichtung);
-        if ($stand->entwurfLaeuft) {
+        if ($stand->vorbereitungLaeuft) {
+            $this->addFlash('fehler', Anschreibenverwaltung::VORBEREITUNG_LAEUFT);
+        } elseif ($stand->entwurfLaeuft) {
             $this->addFlash('fehler', Anschreibenverwaltung::ENTWURF_LAEUFT);
         } elseif (!$stand->speicherbar || !$stand->hatVorigeFassung) {
             $this->addFlash('fehler', 'Es gibt keine vorige Fassung, die sich wiederherstellen ließe.');

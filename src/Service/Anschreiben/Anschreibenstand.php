@@ -35,7 +35,17 @@ final readonly class Anschreibenstand
         public bool $hatVorigeFassung = false,
         /** Ob Entwurf und Überarbeitung über das Anthropic-Konto des Betreibers laufen (KI-Freigabe, #288) */
         public bool $ueberBetreiber = false,
+        /** Ob gerade eine automatische Bewerbung vorbereitet wird; solange ist der Text gesperrt (§ 4.12, #302) */
+        public bool $vorbereitungLaeuft = false,
     ) {
+    }
+
+    /**
+     * Ob der Text gerade nicht zu ändern ist, weil die KI daran schreibt: Entwurf, Überarbeitung oder Vorbereitung.
+     */
+    public function kiSchreibt(): bool
+    {
+        return $this->entwurfLaeuft || $this->vorbereitungLaeuft;
     }
 
     public function hatText(): bool
