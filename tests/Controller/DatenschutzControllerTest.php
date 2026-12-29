@@ -624,7 +624,11 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Bewerbungsadresse:', 'die du sehen darfst', 'ohne KI', 'ohne Abruf fremder Seiten', 'nicht eigens gespeichert', 'Texte aller Treffer aller Konten', 'auch bei Konten ohne Freigabe', 'nur eine Zählung ohne Adressen und ohne Bezug auf ein Konto', 'gespeichert wird nichts', 'verschlüsselt', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
             self::assertStringContainsString($angabe, $bewerbungsadresse);
         }
-        self::assertStringContainsString('Bewerbungsadressen, die du an deinen Treffern einträgst', $crawler->filter('#berechtigtes-interesse')->text());
+        $berechtigtesInteresse = $crawler->filter('#berechtigtes-interesse')->text();
+        self::assertStringContainsString('Bewerbungsadressen, die du an deinen Treffern einträgst', $berechtigtesInteresse);
+        // Die Zählung über alle Konten dient dem Betreiber, nicht dem Vertrag mit dem Jobsuchenden (Mangel 4 der Prüfung von PR #309).
+        self::assertStringContainsString('Die Zählung der Bewerbungsadressen über die Texte aller Treffer aller Konten beruht auf dem berechtigten Interesse des Betreibers', $berechtigtesInteresse);
+        self::assertStringNotContainsString('Zählung der Bewerbungsadressen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
     }
 
     /**
