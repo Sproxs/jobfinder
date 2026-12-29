@@ -1189,11 +1189,20 @@ a.zurueck {
 
 .detail-seite select,
 .termin-formular select,
-.tagesmail-zeitplan select {
+.tagesmail-zeitplan select,
+.postfach-speichern select {
     font: inherit;
     padding: 0.4rem 0.5rem;
     border: 1px solid var(--rand);
     border-radius: 6px;
+}
+
+.postfach-speichern fieldset {
+    min-width: 0;
+}
+
+.postfach-speichern select {
+    max-width: 100%;
 }
 
 /* Fuß jeder Seite: Link zur Datenschutzerklärung (#107) */

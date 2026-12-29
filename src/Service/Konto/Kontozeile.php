@@ -56,6 +56,8 @@ final readonly class Kontozeile
         public int $callsAnschreibenUeberAdminHeute = 0,
         /** Anschreiben-Calls über den Key eines Admins heute und an den 29 Kalendertagen davor */
         public int $callsAnschreibenUeberAdminDreissigTage = 0,
+        /** Seit wann das automatische Bewerben für das Konto freigegeben ist (#301); null = nicht freigegeben */
+        public ?\DateTimeImmutable $automatischBewerbenFreigegebenAm = null,
     ) {
     }
 

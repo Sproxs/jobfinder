@@ -89,6 +89,7 @@ final readonly class KontenlisteAbfrage
                 $freigabe?->getTageslimitAnschreibenJobsuchender(),
                 $adminAnschreibenHeute[$id] ?? 0,
                 $adminAnschreibenDreissig[$id] ?? 0,
+                $jobsuchender->getAutomatischBewerbenFreigegebenAm(),
             );
         }
 

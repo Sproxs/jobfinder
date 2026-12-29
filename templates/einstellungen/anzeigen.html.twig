@@ -223,6 +223,10 @@
         </form>
     </section>
 
+    {% if postfach_freigegeben %}
+        {{ include('einstellungen/_postfach.html.twig') }}
+    {% endif %}
+
     {% if alert_adresse %}
         {{ include('einstellungen/_alert_adresse.html.twig') }}
     {% endif %}

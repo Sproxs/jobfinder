@@ -19,6 +19,7 @@ use App\Entity\KontoLink;
 use App\Entity\KontoLinkZweck;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
+use App\Entity\Postfach;
 use App\Entity\QuellenLauf;
 use App\Entity\QuellenLaufArt;
 use App\Entity\Sichtung;
@@ -404,6 +405,32 @@ final class KontoloeschungTest extends KernelTestCase
         $uebrig = $this->em()->getRepository(Dokument::class)->findAll();
         self::assertCount(1, $uebrig);
         self::assertSame($bertsDokument, $uebrig[0]->getId());
+    }
+
+    /**
+     * Eigenes Postfach (#301, Konzept § 4.12): In der Löschfrist bleibt es, die endgültige Löschung entfernt den Zugang
+     * samt App-Passwort; das Postfach eines anderen Kontos bleibt.
+     */
+    public function testDieEndgueltigeLoeschungEntferntDasPostfachDesKontos(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $bert = $this->jobsuchendenAnlegen('bert@example.org');
+        $this->em()->persist(new Postfach($anna, 'anna@gmail.com', 'verschluesselt-a', 'smtp.gmail.com', 465, new \DateTimeImmutable(self::JETZT)));
+        $this->em()->persist(new Postfach($bert, 'bert@gmail.com', 'verschluesselt-b', 'smtp.gmail.com', 465, new \DateTimeImmutable(self::JETZT)));
+        $this->em()->flush();
+
+        $this->loeschung()->beantragen($anna, self::TEST_PASSWORT);
+        self::mockTime(new \DateTimeImmutable('2026-12-19 09:59:00'));
+        self::assertSame(0, $this->loeschung()->faelligeLoeschen());
+        self::assertSame(2, $this->anzahl(Postfach::class), 'in der Löschfrist bleibt das Postfach');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-19 10:00:00'));
+        self::assertSame(1, $this->loeschung()->faelligeLoeschen());
+
+        $this->em()->clear();
+        $uebrig = $this->em()->getRepository(Postfach::class)->findAll();
+        self::assertCount(1, $uebrig);
+        self::assertSame('bert@gmail.com', $uebrig[0]->getAdresse());
     }
 
     /**

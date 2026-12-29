@@ -206,6 +206,13 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $bewertungsausfallGemeldetAm = null;
 
+    /**
+     * Seit wann ein Admin das automatische Bewerben für dieses Konto freigegeben hat (Konzept § 4.12, #301); null =
+     * nicht freigegeben, dann ergeben die Seiten dazu 404.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $automatischBewerbenFreigegebenAm = null;
+
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
         $this->email = self::normalisiereEmail($email);
@@ -336,6 +343,24 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function zulassen(\DateTimeImmutable $am): void
     {
         $this->zugelassenAm ??= $am;
+    }
+
+    public function getAutomatischBewerbenFreigegebenAm(): ?\DateTimeImmutable
+    {
+        return $this->automatischBewerbenFreigegebenAm;
+    }
+
+    public function istAutomatischBewerbenFreigegeben(): bool
+    {
+        return null !== $this->automatischBewerbenFreigegebenAm;
+    }
+
+    /**
+     * Gibt das automatische Bewerben frei (Konzept § 4.12, #301). Ein früherer Zeitpunkt bleibt stehen.
+     */
+    public function automatischBewerbenFreigeben(\DateTimeImmutable $am): void
+    {
+        $this->automatischBewerbenFreigegebenAm ??= $am;
     }
 
     /**
