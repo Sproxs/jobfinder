@@ -10,8 +10,9 @@ use App\Service\Ba\BaNormalisierung;
 
 /**
  * Der Link, unter dem der Jobfinder die Originalanzeige der Firma abruft (#300, Konzept § 4.12): nur der Link der
- * Anzeige selbst (die externe URL der BA, der Link einer manuellen Anzeige) oder ein Link im Anzeigentext, und nur aus
- * aktiven Anzeigen, die der Jobsuchende sehen darf (Stellenansicht). Abgerufen werden nur Anzeigen der BA und manuelle
+ * Anzeige selbst (die externe URL der BA, der Link einer manuellen Anzeige) oder ein Link im eigenen Text genau dieser
+ * Anzeige, und nur aus aktiven Anzeigen, die der Jobsuchende sehen darf (Stellenansicht). Das Ergebnis steht an der
+ * Anzeige, aus der der Link stammt: So sieht es nur, wer diese Anzeige sehen darf. Abgerufen werden nur Anzeigen der BA und manuelle
  * Anzeigen; LinkedIn, StepStone, Indeed und Arbeitnow nie, auch nicht als Link im Text, ebenso wenig die Jobbörse der
  * BA (sie ist nicht die Seite der Firma).
  */
@@ -45,8 +46,8 @@ final readonly class Originalanzeigenlink
     }
 
     /**
-     * Der Link für den Treffer: erst der Link einer Anzeige, sonst ein Link im sichtbaren Anzeigentext (gespeichert an
-     * der ersten Anzeige, die eine Originalanzeige haben kann); null, wenn es keinen gibt.
+     * Der Link für den Treffer: erst der Link einer Anzeige, sonst ein Link im eigenen Text einer Anzeige (gespeichert an
+     * genau dieser Anzeige); null, wenn es keinen gibt.
      */
     public static function fuer(Stellenansicht $ansicht): ?self
     {
@@ -65,9 +66,30 @@ final readonly class Originalanzeigenlink
             }
         }
 
-        $url = self::imText($ansicht->getBeschreibung());
+        foreach ($anzeigen as $anzeige) {
+            $url = self::imText(self::eigenerText($anzeige));
+            if (null !== $url) {
+                return new self($anzeige, $url);
+            }
+        }
 
-        return null === $url ? null : new self($anzeigen[0], $url);
+        return null;
+    }
+
+    /**
+     * Der Text, den die Anzeige selbst geliefert hat: bei einer manuellen Anzeige ihr eigener, bei der BA die
+     * Beschreibung aus ihren Details. Nicht die Beschreibung der Stelle, denn die kann aus einer anderen Anzeige stammen
+     * (Arbeitnow, eine private Anzeige; Stelle::fuer()).
+     */
+    private static function eigenerText(Anzeige $anzeige): ?string
+    {
+        if ($anzeige->istPrivat()) {
+            return $anzeige->getBeschreibung();
+        }
+        $details = $anzeige->getRohdaten()['details'] ?? null;
+        $text = \is_array($details) ? ($details['stellenangebotsBeschreibung'] ?? null) : null;
+
+        return \is_string($text) ? $text : null;
     }
 
     /**

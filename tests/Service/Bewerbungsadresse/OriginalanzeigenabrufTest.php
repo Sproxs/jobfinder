@@ -238,6 +238,41 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertEqualsWithDelta(2.0, $nachDrittem - $nachZweitem, 0.001);
     }
 
+    /**
+     * Mangel 4 der Prüfung von PR #311: Auch jedes Ziel einer Weiterleitung wird gedrosselt, samt seiner robots.txt.
+     */
+    public function testWeiterleitungenSindGedrosselt(): void
+    {
+        $portal = 'https://bewerber.portal.example/stelle/4711';
+        $this->seiten->weiterleitungen[self::LINK] = $portal;
+        $this->seiten->proUrl['https://bewerber.portal.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $this->seiten->proUrl[$portal] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
+        $this->seiten->proUrl['https://bewerber.portal.example/stelle/4712'] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
+        $abruf = $this->abruf();
+        $start = (float) $this->uhr->now()->format('U.u');
+
+        self::assertSame(Abrufausgang::Gelesen, $abruf->fuerTreffer(self::treffer('Text', self::LINK)[0]));
+        $nachErstem = (float) $this->uhr->now()->format('U.u');
+
+        // robots.txt, Link, robots.txt des Ziels, Ziel: je eine Sekunde Abstand
+        self::assertSame([self::ROBOTS, self::LINK, 'https://bewerber.portal.example/robots.txt', $portal], $this->seiten->urls);
+        self::assertEqualsWithDelta(3.0, $nachErstem - $start, 0.001);
+
+        // Der nächste Abruf direkt auf das Portal wartet die 10 s je Host ab dem Ziel der Weiterleitung ab.
+        $abruf->fuerTreffer(self::treffer('Text', 'https://bewerber.portal.example/stelle/4712')[0]);
+        self::assertEqualsWithDelta(10.0, (float) $this->uhr->now()->format('U.u') - $nachErstem, 0.001);
+
+        // Eine Weiterleitung auf denselben Host zählt wie jede Anfrage an ihn.
+        $this->seiten->urls = [];
+        $this->seiten->weiterleitungen['https://karriere.firma.example/jobs/4713'] = 'https://karriere.firma.example/jobs/4713/';
+        $this->seiten->proUrl['https://karriere.firma.example/jobs/4713/'] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
+        $vorher = (float) $this->uhr->now()->format('U.u');
+        $abruf->fuerTreffer(self::treffer('Text', 'https://karriere.firma.example/jobs/4713')[0]);
+        self::assertSame(['https://karriere.firma.example/jobs/4713', 'https://karriere.firma.example/jobs/4713/'], $this->seiten->urls);
+        // Der Link nach 1 s Abstand insgesamt (die letzte Anfrage an diesen Host ist lange her), sein Ziel 10 s danach.
+        self::assertEqualsWithDelta(11.0, (float) $this->uhr->now()->format('U.u') - $vorher, 0.001);
+    }
+
     public function testOhneServerSchluesselWirdNichtsAbgerufen(): void
     {
         [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
@@ -324,6 +359,7 @@ final class OriginalanzeigenabrufTest extends TestCase
         $stelle->setBeschreibung($text, new \DateTimeImmutable('2026-12-29'));
         $ba = new Anzeige($stelle, 'ba', '10000-1', new \DateTimeImmutable('2026-12-29'));
         $ba->setUrl($url);
+        $ba->setRohdaten(['suche' => [], 'details' => ['stellenangebotsBeschreibung' => $text]]);
         $sichtung = new Sichtung(self::jobsuchender('anna@example.org'), $stelle, new \DateTimeImmutable('2026-12-29'));
         $sichtung->manuellAufnehmen(new \DateTimeImmutable('2026-12-29'));
 

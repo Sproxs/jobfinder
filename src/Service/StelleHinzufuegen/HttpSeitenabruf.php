@@ -20,7 +20,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *   bricht ab, wenn die Verbindung doch an einer privaten IP landet. Weiterleitungen folgt dieser Abruf selbst, jede
  *   ist eine neue, ebenso geprüfte Anfrage;
  * - höchstens 2 MB (laut Header und beim Lesen gezählt) und 10 s für alles zusammen, Namensauflösung und
- *   Weiterleitungen eingeschlossen. Den Namen löst deshalb dieser Abruf vor jeder Anfrage selbst mit Zeitlimit auf
+ *   Weiterleitungen eingeschlossen, ohne die Zeit, die eine Prüfung des Ziels durch den Aufrufer dauert. Den Namen löst deshalb dieser Abruf vor jeder Anfrage selbst mit Zeitlimit auf
  *   (Namensaufloesung) und gibt die Adresse dem Client mit („resolve“): Der prüft sie wie eine selbst aufgelöste und
  *   fragt das DNS nicht noch einmal, denn seine eigene Auflösung blockiert ohne Zeitlimit.
  *
@@ -90,8 +90,15 @@ final readonly class HttpSeitenabruf implements Seitenabruf
     private function abrufenAb(string $url, int $start, ?\Closure $zielPruefen): AbgerufeneSeite
     {
         for ($weiterleitungen = 0;; ++$weiterleitungen) {
-            if (null !== $zielPruefen && !$zielPruefen($url)) {
-                throw SeitenabrufFehlgeschlagen::zielAbgelehnt();
+            if (null !== $zielPruefen) {
+                $vorher = hrtime(true);
+                $erlaubt = $zielPruefen($url);
+                // Die Prüfung des Aufrufers (beim Abruf der Originalanzeige robots.txt und Drossel) zählt nicht zu den
+                // 10 s: Sie gelten nur für Namensauflösung und Anfragen.
+                $start += hrtime(true) - $vorher;
+                if (!$erlaubt) {
+                    throw SeitenabrufFehlgeschlagen::zielAbgelehnt();
+                }
             }
             // Erst auflösen, dann die Restzeit für die Anfrage berechnen
             $adressen = $this->adressen($url, $start);

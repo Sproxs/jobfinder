@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Welcher Link als Originalanzeige der Firma abgerufen wird (#300, Konzept § 4.12): nur der Link der Anzeige selbst
- * (die externe URL der BA oder der Link einer manuellen Anzeige) oder ein Link im Anzeigentext, und nur aus Anzeigen,
+ * (die externe URL der BA oder der Link einer manuellen Anzeige) oder ein Link in ihrem eigenen Text, und nur aus Anzeigen,
  * die der Jobsuchende sehen darf. LinkedIn, StepStone, Indeed und Arbeitnow werden nie abgerufen, die Jobbörse der BA
  * auch nicht.
  */
@@ -33,8 +33,9 @@ final class OriginalanzeigenlinkTest extends TestCase
 
     public function testOhneExterneUrlEinLinkImText(): void
     {
-        $stelle = self::stelle("Mehr über uns: https://www.firma.example/ueber-uns\n\nJetzt bewerben: https://karriere.firma.example/stelle/4711.");
-        $ba = self::ba($stelle, 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1');
+        $text = "Mehr über uns: https://www.firma.example/ueber-uns\n\nJetzt bewerben: https://karriere.firma.example/stelle/4711.";
+        $stelle = self::stelle($text);
+        $ba = self::ba($stelle, 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1', $text);
 
         $link = Originalanzeigenlink::fuer($stelle->fuerAlle());
 
@@ -46,8 +47,9 @@ final class OriginalanzeigenlinkTest extends TestCase
 
     public function testSonstDerErsteLinkImText(): void
     {
-        $stelle = self::stelle('Wer wir sind: [Firma](https://www.firma.example/), dazu https://www.firma.example/team');
-        self::ba($stelle, null);
+        $text = 'Wer wir sind: [Firma](https://www.firma.example/), dazu https://www.firma.example/team';
+        $stelle = self::stelle($text);
+        self::ba($stelle, null, $text);
 
         self::assertSame('https://www.firma.example/', Originalanzeigenlink::fuer($stelle->fuerAlle())?->url);
     }
@@ -84,7 +86,7 @@ final class OriginalanzeigenlinkTest extends TestCase
         self::assertFalse(Originalanzeigenlink::istErlaubt($url));
 
         $stelle = self::stelle('Bewirb dich hier: '.$url);
-        self::ba($stelle, $url);
+        self::ba($stelle, $url, 'Bewirb dich hier: '.$url);
         self::assertNull(Originalanzeigenlink::fuer($stelle->fuerAlle()));
     }
 
@@ -122,6 +124,56 @@ final class OriginalanzeigenlinkTest extends TestCase
         self::assertNull(Originalanzeigenlink::fuer($stelle->fuer($anna)));
     }
 
+    /**
+     * Mangel 1 der Prüfung von PR #311: Der Link im Text stammt aus dem Text genau der Anzeige, an der das Ergebnis
+     * gespeichert wird. Sonst landete ein Link aus Annas privatem Text als Ergebnis an der öffentlichen BA-Anzeige, und
+     * Ben sähe ihn samt Adressen.
+     */
+    public function testLinkImTextNurAusDemTextDerAnzeigeAnDerGespeichertWird(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable('2026-12-01'));
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable('2026-12-01'));
+        $stelle = self::stelle(null);
+        self::ba($stelle, 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1');
+        $manuell = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'manuell-anna', new \DateTimeImmutable('2026-12-29'), $anna);
+        $manuell->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', 'Bewerbung: https://karriere.firma.example/jobs/anna');
+
+        $link = Originalanzeigenlink::fuer($stelle->fuer($anna));
+        self::assertNotNull($link);
+        self::assertSame($manuell, $link->anzeige, 'nicht an der BA-Anzeige, die alle sehen');
+        self::assertSame('https://karriere.firma.example/jobs/anna', $link->url);
+        self::assertNull(Originalanzeigenlink::fuer($stelle->fuer($ben)));
+    }
+
+    public function testEinLinkImEigenenTextDerBaAnzeigeGiltFuerAlleUndStehtAnIhr(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable('2026-12-01'));
+        $stelle = self::stelle(null);
+        $ba = self::ba($stelle, 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1', 'Jetzt bewerben: https://karriere.firma.example/jobs/ba');
+        $manuell = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'manuell-anna', new \DateTimeImmutable('2026-12-29'), $anna);
+        $manuell->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', 'Bewerbung: https://karriere.firma.example/jobs/anna');
+
+        $link = Originalanzeigenlink::fuer($stelle->fuer($anna));
+        self::assertNotNull($link);
+        self::assertSame($ba, $link->anzeige);
+        self::assertSame('https://karriere.firma.example/jobs/ba', $link->url);
+    }
+
+    public function testKeinLinkAusDemTextEinerAnderenQuelle(): void
+    {
+        $anna = new Jobsuchender('anna@example.org', new \DateTimeImmutable('2026-12-01'));
+        // Die Beschreibung der Stelle stammt von Arbeitnow, die BA-Anzeige hat keinen eigenen Text.
+        $stelle = self::stelle('Bewirb dich: https://karriere.firma.example/jobs/4711');
+        self::ba($stelle, null);
+        new Anzeige($stelle, Anzeige::QUELLE_ARBEITNOW, 'arbeitnow-1', new \DateTimeImmutable('2026-12-29'));
+        // Annas Anzeige aus einer Mail: Ihr Ausschnitt zählt auch nicht.
+        $mail = new Anzeige($stelle, Anzeige::QUELLE_LINKEDIN, 'linkedin-1', new \DateTimeImmutable('2026-12-29'), $anna);
+        $mail->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', 'Mehr: https://karriere.firma.example/jobs/mail');
+
+        self::assertNull(Originalanzeigenlink::fuer($stelle->fuerAlle()));
+        self::assertNull(Originalanzeigenlink::fuer($stelle->fuer($anna)));
+    }
+
     public function testVerschwundeneAnzeigeZaehltNicht(): void
     {
         $stelle = self::stelle('Text');
@@ -141,10 +193,16 @@ final class OriginalanzeigenlinkTest extends TestCase
         return $stelle;
     }
 
-    private static function ba(Stelle $stelle, ?string $url): Anzeige
+    /**
+     * Eine Anzeige der BA; ihr eigener Text steht wie beim Abruf in den Details der Rohdaten.
+     */
+    private static function ba(Stelle $stelle, ?string $url, ?string $text = null): Anzeige
     {
         $anzeige = new Anzeige($stelle, 'ba', '10000-1', new \DateTimeImmutable('2026-12-29'));
         $anzeige->setUrl($url);
+        if (null !== $text) {
+            $anzeige->setRohdaten(['suche' => [], 'details' => ['stellenangebotsBeschreibung' => $text]]);
+        }
 
         return $anzeige;
     }

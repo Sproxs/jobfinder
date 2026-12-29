@@ -322,6 +322,24 @@ final class HttpSeitenabrufTest extends TestCase
         self::assertSame(['http://www.firma.example/s/4711', 'https://jobs.firma.example/stelle/4711'], $geprueft);
     }
 
+    public function testDiePruefungDesZielsZaehltNichtZuDenZehnSekunden(): void
+    {
+        // Beim Abruf der Originalanzeige (#300) wartet die Prüfung auf die Drossel, auch vor dem Ziel einer Weiterleitung.
+        $ziel = self::html('<h1>Stelle</h1>');
+        $client = $this->client([self::weiterleitung('https://jobs.firma.example/stelle/4711'), $ziel]);
+
+        $this->abruf($client)->abrufen(self::URL, static function (string $url): bool {
+            if ('https://jobs.firma.example/stelle/4711' === $url) {
+                usleep(500_000);
+            }
+
+            return true;
+        });
+
+        self::assertGreaterThan(9.5, $ziel->getRequestOptions()['timeout']);
+        self::assertGreaterThan(9.5, $ziel->getRequestOptions()['max_duration']);
+    }
+
     public function testEinAbgelehntesZielWirdNichtAngefragt(): void
     {
         $client = $this->client([self::weiterleitung('https://jobs.firma.example/stelle/4711', 301), self::html('<h1>Stelle</h1>')]);

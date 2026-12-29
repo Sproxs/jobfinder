@@ -8,8 +8,9 @@ use App\Service\Warten;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * Drosselt den Abruf von Originalanzeigen (#300, Konzept § 4.12): höchstens eine Anfrage pro Sekunde insgesamt und an
- * denselben Host höchstens eine Originalanzeige alle 10 Sekunden. Gilt innerhalb eines Prozesses; abgerufen wird nur
+ * Drosselt den Abruf von Originalanzeigen (#300, Konzept § 4.12): höchstens eine Anfrage pro Sekunde insgesamt
+ * (robots.txt und Weiterleitungen eingeschlossen) und an denselben Host höchstens eine Anfrage nach einer Seite alle
+ * 10 Sekunden (jedes Ziel einer Weiterleitung eingeschlossen, die robots.txt nicht). Gilt innerhalb eines Prozesses; abgerufen wird nur
  * nacheinander im Befehl `app:originalanzeigen:abrufen`.
  */
 final class Hostdrossel
@@ -19,7 +20,7 @@ final class Hostdrossel
 
     private ?float $letzte = null;
 
-    /** @var array<string, float> Host => Zeitpunkt der letzten Originalanzeige */
+    /** @var array<string, float> Host => Zeitpunkt der letzten Anfrage nach einer Seite */
     private array $proHost = [];
 
     public function __construct(
@@ -28,8 +29,8 @@ final class Hostdrossel
     }
 
     /**
-     * Wartet vor einer Anfrage. Mit $host zählt sie als Abruf einer Originalanzeige auf diesem Host; ohne (robots.txt)
-     * gilt nur der Abstand insgesamt.
+     * Wartet vor einer Anfrage. Mit $host zählt sie als Anfrage nach einer Seite auf diesem Host (die Originalanzeige
+     * oder ein Ziel ihrer Weiterleitung); ohne (robots.txt) gilt nur der Abstand insgesamt.
      */
     public function warten(?string $host = null): void
     {

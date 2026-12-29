@@ -15,14 +15,14 @@ use Psr\Log\LoggerInterface;
  * Sucht die Bewerbungsadresse in der verlinkten Originalanzeige der Firma (#300, Konzept § 4.12, Ablauf 2), wenn der
  * Anzeigentext keine nennt:
  *
- * - nur der Link der Anzeige selbst oder ein Link im Anzeigentext, nur aus Anzeigen, die der Jobsuchende sehen darf, nie
- *   LinkedIn, StepStone, Indeed, Arbeitnow oder die Jobbörse der BA (Originalanzeigenlink), auch nicht als Ziel einer
- *   Weiterleitung;
+ * - nur der Link der Anzeige selbst oder ein Link in ihrem eigenen Text, nur aus Anzeigen, die der Jobsuchende sehen
+ *   darf, nie LinkedIn, StepStone, Indeed, Arbeitnow oder die Jobbörse der BA (Originalanzeigenlink), auch nicht als
+ *   Ziel einer Weiterleitung; das Ergebnis steht an dieser Anzeige;
  * - höchstens einmal je Treffer und damit je Anzeige: Das Ergebnis steht an der Anzeige, auch wenn der Abruf scheiterte
  *   oder die robots.txt ihn verbot, und wird nie wiederholt;
  * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf: http/https, keine internen Adressen, 2 MB, 10 s),
- *   gedrosselt (Hostdrossel) und nur, wenn die robots.txt es erlaubt (RobotsPruefung), auch für jedes Ziel einer
- *   Weiterleitung;
+ *   gedrosselt (Hostdrossel) und nur, wenn die robots.txt es erlaubt (RobotsPruefung), beides auch für jedes Ziel
+ *   einer Weiterleitung;
  * - durchsucht nach den Regeln aus #299 (Bewerbungsadresssuche); enthält die Seite ein Formular zum Bewerben, wird ihr
  *   Link Bewerbungslink.
  *
@@ -67,12 +67,8 @@ final readonly class Originalanzeigenabruf
             return Abrufausgang::RobotsVerboten;
         }
 
-        $this->drossel->warten(HttpUrl::host($url));
         try {
-            $seite = $this->seitenabruf->abrufen(
-                $url,
-                fn (string $ziel): bool => Originalanzeigenlink::istErlaubt($ziel) && $this->robots->erlaubt($ziel),
-            );
+            $seite = $this->seitenabruf->abrufen($url, $this->zielPruefen(...));
         } catch (SeitenabrufFehlgeschlagen $e) {
             $this->logger->info('Originalanzeige auf {host} nicht abgerufen: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $e->getMessage()]);
             $this->speichern($link, Abrufergebnis::Fehlgeschlagen, new Adressergebnis([], false));
@@ -84,6 +80,20 @@ final readonly class Originalanzeigenabruf
         $this->speichern($link, Abrufergebnis::Gelesen, $this->suche->imText($seite->text())->ausOriginalanzeige($formular ? $url : null));
 
         return Abrufausgang::Gelesen;
+    }
+
+    /**
+     * Vor jeder Anfrage, auch vor jedem Ziel einer Weiterleitung: Host nicht gesperrt, robots.txt erlaubt (holt sie bei
+     * Bedarf, gedrosselt), dann die Drossel für diesen Host. Die Wartezeit zählt nicht zu den 10 s des Abrufs.
+     */
+    private function zielPruefen(string $ziel): bool
+    {
+        if (!Originalanzeigenlink::istErlaubt($ziel) || !$this->robots->erlaubt($ziel)) {
+            return false;
+        }
+        $this->drossel->warten(HttpUrl::host($ziel));
+
+        return true;
     }
 
     private function speichern(Originalanzeigenlink $link, Abrufergebnis $ergebnis, Adressergebnis $adressen): void
