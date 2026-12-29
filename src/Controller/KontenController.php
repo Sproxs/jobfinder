@@ -17,6 +17,8 @@ use App\Service\Konto\KontenlisteAbfrage;
 use App\Service\Konto\Zulassung;
 use App\Service\Llm\Llm;
 use App\Service\Status\LlmVerbrauchsabfrage;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,7 +33,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * je Funktion, dem gemeinsamen Tageslimit für Bewerten und Vorausfüllen und dem für Anschreiben (#196, #287, #288,
  * ADR 0008): POST mit CSRF-Token (ungültig → 403). Für das eigene Konto gibt es keinen Schalter, und
  * ein Admin ändert nur seine eigenen Freigaben. Offene Anfragen der KI-Freigabe stehen oben (#197); ein Admin gibt
- * sie mit dem Schalter frei oder lehnt sie ab (POST mit CSRF-Token, ohne Mail).
+ * sie mit dem Schalter frei oder lehnt sie ab (POST mit CSRF-Token, ohne Mail). Seit #301 gibt jeder Admin hier das
+ * automatische Bewerben je Konto frei, auch für das eigene (POST mit CSRF-Token).
  */
 #[IsGranted('ROLE_ADMIN')]
 final class KontenController extends AbstractController
@@ -46,6 +49,8 @@ final class KontenController extends AbstractController
         private readonly Zulassung $zulassung,
         private readonly KiFreigabeAnfragen $anfragen,
         private readonly Llm $llm,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $uhr,
     ) {
     }
 
@@ -239,6 +244,33 @@ final class KontenController extends AbstractController
             $this->addFlash('erfolg', \sprintf('Anfrage der KI-Freigabe von %s abgelehnt; der Jobsuchende bekommt keine Mail und kann frühestens in %d Tagen erneut anfragen.', $jobsuchender->getEmail(), KiFreigabeAnfrage::SPERRE_TAGE));
         } else {
             $this->addFlash('fehler', \sprintf('Von %s gibt es keine offene Anfrage (mehr); nichts geändert.', $jobsuchender->getEmail()));
+        }
+
+        return $this->zurListe($id);
+    }
+
+    /**
+     * Gibt das automatische Bewerben für ein Konto frei (Konzept § 4.12, #301; jeder Admin, Entscheidung des PO vom
+     * 28.12.2026), auch für das eigene. Danach sieht das Konto den Abschnitt „Eigenes Postfach“ in seinen
+     * Einstellungen. Eine schon erteilte Freigabe bleibt mit ihrem Zeitpunkt; zurücknehmen gibt es nicht.
+     */
+    #[Route('/konten/{id}/automatisch-bewerben', name: 'konten_automatisch_bewerben', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function automatischBewerbenFreigeben(int $id, Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('automatisch-bewerben-'.$id, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+        $jobsuchender = $this->jobsuchende->find($id);
+        if (null === $jobsuchender || !$jobsuchender->istZugelassen() || $jobsuchender->istInLoeschfrist()) {
+            throw $this->createNotFoundException('Dieses Konto gibt es nicht.');
+        }
+
+        if ($jobsuchender->istAutomatischBewerbenFreigegeben()) {
+            $this->addFlash('fehler', \sprintf('Für %s ist das automatische Bewerben schon freigegeben; nichts geändert.', $jobsuchender->getEmail()));
+        } else {
+            $jobsuchender->automatischBewerbenFreigeben($this->uhr->now());
+            $this->entityManager->flush();
+            $this->addFlash('erfolg', \sprintf('Automatisches Bewerben für %s freigegeben. Das Konto sieht jetzt in seinen Einstellungen den Abschnitt „Eigenes Postfach“; eine Mail geht nicht raus.', $jobsuchender->getEmail()));
         }
 
         return $this->zurListe($id);

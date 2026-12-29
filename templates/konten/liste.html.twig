@@ -69,6 +69,7 @@
                         <th class="zahlspalte">Tageslimits der Freigabe</th>
                         <th class="zahlspalte">Calls über Admin-Key heute</th>
                         <th class="zahlspalte">Calls über Admin-Key {{ llm_tage }} Tage</th>
+                        <th>Automatisch bewerben</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -135,6 +136,17 @@
                                 <span class="calls-bewerten">Bewerten und Vorausfüllen: {{ konto.callsUeberAdminDreissigTage }}</span><br>
                                 <span class="calls-anschreiben">Anschreiben: {{ konto.callsAnschreibenUeberAdminDreissigTage }}</span>
                             </td>
+                            <td class="automatisch-bewerben" data-spalte="Automatisch bewerben">
+                                {%- if konto.automatischBewerbenFreigegebenAm -%}
+                                    <span class="automatisch-bewerben-freigegeben">freigegeben am {{ konto.automatischBewerbenFreigegebenAm|date('d.m.Y') }}</span>
+                                {%- else -%}
+                                    <form method="post" action="{{ path('konten_automatisch_bewerben', {id: konto.id}) }}" class="automatisch-bewerben-freigeben"
+                                          data-turbo-confirm="Automatisches Bewerben für {{ konto.email }} freigeben? Das Konto kann dann sein eigenes Postfach hinterlegen. Zurücknehmen lässt sich die Freigabe hier nicht.">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('automatisch-bewerben-' ~ konto.id) }}">
+                                        <button type="submit" class="zweitrangig">Freigeben</button>
+                                    </form>
+                                {%- endif -%}
+                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -148,6 +160,9 @@
             KI-Freigabe: Mit den Schaltern gibst du einem Jobsuchenden deinen eigenen API-Key aus deinen Einstellungen frei, für jede Funktion einzeln; beim ersten Freigeben ist keiner angehakt. Er bekommt eine Mail und muss zustimmen („wartet auf Zustimmung“); danach laufen die zugestimmten Funktionen über deinen Key, solange er keinen gültigen eigenen hat: Bewerten und Vorausfüllen zusammen höchstens so viele Calls pro Tag wie das Tageslimit der Freigabe, Anschreiben (Entwerfen und Überarbeiten, mit dem teureren Modell) getrennt davon höchstens so viele wie das Tageslimit Anschreiben (vorbelegt mit {{ standard_tageslimit_anschreiben }}). Beide kann er nur senken.
             Eine Funktion, die du später dazuschaltest, wartet auf seine erneute Zustimmung; die übrigen laufen weiter. Einzelne Funktionen umschalten schickt keine Mail, der Jobsuchende sieht es in der App.
             „Ruht“ heißt: Dein Key fehlt oder ist ungültig, dann findet über die Freigabe kein Call statt. Speichern ohne Haken beendet die Freigabe sofort und schickt eine kurze Mail. Freigaben anderer Admins siehst du mit dem freigebenden Admin, ändern kann sie nur er; für dein eigenes Konto gibt es keinen Schalter.
+        </p>
+        <p class="gedaempft">
+            Automatisch bewerben: Mit „Freigeben“ darf ein Konto das automatische Bewerben nutzen und dafür in seinen Einstellungen sein eigenes Postfach hinterlegen; vorher sieht es nichts davon. Das gilt auch für dein eigenes Konto. Eine Mail geht dabei nicht raus, und zurücknehmen lässt sich die Freigabe hier nicht.
         </p>
     </section>
 {% endblock %}

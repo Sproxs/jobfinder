@@ -57,6 +57,12 @@ framework:
             policy: fixed_window
             limit: 5
             interval: '1 hour'
+        # Testmails an das eigene Postfach (#301): 5 pro Stunde je Konto, damit der Server nicht als Werkzeug zum
+        # Durchprobieren fremder Zugangsdaten taugt; autowirebar als $postfachPruefungLimiter
+        postfach_pruefung:
+            policy: fixed_window
+            limit: 5
+            interval: '1 hour'
         # Probemail der Tagesmail aus den Einstellungen: 3 pro Stunde je Konto (#267); autowirebar als
         # $tagesmailProbemailLimiter
         tagesmail_probemail:

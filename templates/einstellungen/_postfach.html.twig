@@ -1,0 +1,74 @@
+{# Eigenes Postfach für automatische Bewerbungen (Konzept § 4.12, #301); nur für freigegebene Konten #}
+<section class="karte" id="postfach">
+    <h2>Eigenes Postfach</h2>
+    <p class="gedaempft">
+        Über dieses Postfach verschickt der Jobfinder später deine automatischen Bewerbungen, in deinem Namen und von deiner Adresse.
+        Antworten der Firmen landen dort; der Jobfinder liest das Postfach nicht.
+        Das App-Passwort steht hier nur verschlüsselt und wird nie wieder angezeigt.
+    </p>
+
+    {% if postfach %}
+        <p class="hinweis erfolg postfach-stand">
+            Postfach <strong>{{ postfach.adresse }}</strong> über {{ postfach.server }}:{{ postfach.port }},
+            zuletzt geprüft am {{ postfach.geprueftAm|date('d.m.Y, H:i') }} Uhr.
+        </p>
+    {% else %}
+        <p class="hinweis postfach-stand">Kein Postfach hinterlegt.</p>
+    {% endif %}
+
+    {% if not postfach_speicherbar %}
+        <p class="hinweis fehler">Auf diesem Server fehlt <code>LLM_KEY_SCHLUESSEL</code>, deshalb lässt sich kein Postfach speichern. Der Betreiber ergänzt ihn mit <code>bin/wizard-server.sh</code> (README).</p>
+    {% endif %}
+
+    <details class="postfach-anleitung">
+        <summary>Anleitung für Gmail</summary>
+        <ol>
+            <li>Schalte in deinem Google-Konto die Bestätigung in zwei Schritten ein, falls sie noch aus ist (<a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener noreferrer">Google-Konto, Sicherheit</a>). Ohne sie bietet Google keine App-Passwörter an.</li>
+            <li>Öffne die <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">App-Passwörter</a>, gib einen Namen ein, etwa „Jobfinder“, und wähle „Erstellen“.</li>
+            <li>Kopiere das angezeigte Passwort aus 16 Buchstaben ins Feld „App-Passwort“; die Leerzeichen dazwischen sind egal.</li>
+            <li>Server und Port sind für Gmail schon ausgefüllt. Wähle „Testmail schicken und speichern“ und sieh in deinem Postfach nach, ob die Testmail angekommen ist.</li>
+        </ol>
+        <p class="gedaempft">Andere Anbieter nennen das App-Passwort manchmal anders, etwa „Anwendungspasswort“; Server und Port für den Versand (SMTP) stehen in ihrer Hilfe. Widerrufen kannst du ein App-Passwort jederzeit beim Anbieter, dann kann der Jobfinder nichts mehr verschicken.</p>
+    </details>
+
+    <form method="post" action="{{ path('postfach_speichern') }}" class="formular postfach-speichern" autocomplete="off">
+        <input type="hidden" name="_token" value="{{ csrf_token('postfach-speichern') }}">
+        <fieldset{% if not postfach_speicherbar %} disabled{% endif %}>
+            <div>
+                <label for="postfach_adresse">E-Mail-Adresse</label>
+                <input type="email" id="postfach_adresse" name="adresse" value="{{ postfach ? postfach.adresse : '' }}" maxlength="{{ postfach_adresse_hoechstlaenge }}" autocomplete="email" spellcheck="false" required>
+                <p class="help-text">Mit ihr meldet sich der Jobfinder an, und von ihr gehen die Bewerbungen raus.</p>
+            </div>
+            <div>
+                <label for="postfach_passwort">{{ postfach ? 'Neues App-Passwort' : 'App-Passwort' }}</label>
+                <input type="password" id="postfach_passwort" name="passwort" value="" autocomplete="off" spellcheck="false" required>
+                <p class="help-text">Nicht dein normales Passwort, sondern ein App-Passwort nur für den Jobfinder. {% if postfach %}Zum Ändern von Adresse, Server oder Port brauchst du es erneut.{% endif %}</p>
+            </div>
+            <div>
+                <label for="postfach_server">Server (SMTP)</label>
+                <input type="text" id="postfach_server" name="server" value="{{ postfach ? postfach.server : gmail_server }}" autocomplete="off" spellcheck="false" required>
+            </div>
+            <div>
+                <label for="postfach_port">Port</label>
+                <select id="postfach_port" name="port">
+                    {% for port in postfach_ports %}
+                        <option value="{{ port }}"{{ (postfach ? postfach.port : gmail_port) == port ? ' selected' }}>{{ port }} ({{ port == port_tls ? 'SSL/TLS' : 'STARTTLS' }})</option>
+                    {% endfor %}
+                </select>
+                <p class="help-text">465 ist von Anfang an verschlüsselt, 587 verschlüsselt mit STARTTLS. Der Jobfinder verbindet sich nur verschlüsselt und nur mit öffentlichen Mailservern.</p>
+            </div>
+            <p class="help-text">
+                Gespeichert wird erst, wenn die Testmail an deine eigene Adresse rausgegangen ist. Höchstens {{ postfach_pruefungen_pro_stunde }} Testmails pro Stunde.
+            </p>
+            <button type="submit">Testmail schicken und speichern</button>
+        </fieldset>
+    </form>
+
+    {% if postfach %}
+        <form method="post" action="{{ path('postfach_loeschen') }}" class="postfach-loeschen"
+              data-turbo-confirm="Postfach löschen? Der Jobfinder vergisst Adresse und App-Passwort und kann keine Bewerbungen mehr verschicken.">
+            <input type="hidden" name="_token" value="{{ csrf_token('postfach-loeschen') }}">
+            <button type="submit" class="zweitrangig">Postfach löschen</button>
+        </form>
+    {% endif %}
+</section>
