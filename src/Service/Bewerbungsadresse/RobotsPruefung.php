@@ -9,7 +9,9 @@ use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 
 /**
  * Prüft vor dem Abruf einer Originalanzeige die robots.txt ihres Hosts (#300, Konzept § 4.12; RFC 9309). Die robots.txt
- * holt derselbe abgesicherte Abruf wie „Stelle per URL“, einmal je Host und Prozess.
+ * holt derselbe abgesicherte Abruf wie „Stelle per URL“, einmal je Host und Prozess. Vor jeder Anfrage, auch vor jedem
+ * Ziel einer Weiterleitung, prüft sie den Host gegen die Sperrliste (Originalanzeigenlink::istErlaubt()) und wartet die
+ * Drossel ab (Abstand insgesamt).
  *
  * - Lesbar: Es gelten ihre Regeln für den Jobfinder (Produktname aus dem User-Agent), sonst für „*“.
  * - HTTP 4xx (meist 404, keine robots.txt): alles erlaubt.
@@ -45,13 +47,26 @@ final class RobotsPruefung
 
     private function holen(string $adresse): ?string
     {
-        $this->drossel->warten();
         try {
-            $seite = $this->seitenabruf->abrufen($adresse);
+            $seite = $this->seitenabruf->abrufen($adresse, $this->zielPruefen(...));
         } catch (SeitenabrufFehlgeschlagen $e) {
             return null !== $e->status && $e->status >= 400 && $e->status < 500 ? '' : null;
         }
 
         return $seite->inhalt;
+    }
+
+    /**
+     * Vor jeder Anfrage nach der robots.txt, auch vor jedem Ziel einer Weiterleitung: Host nicht gesperrt, dann die
+     * Drossel. Ein abgelehntes Ziel lässt den Abruf scheitern (ohne Status), damit ist nichts erlaubt.
+     */
+    private function zielPruefen(string $ziel): bool
+    {
+        if (!Originalanzeigenlink::istErlaubt($ziel)) {
+            return false;
+        }
+        $this->drossel->warten();
+
+        return true;
     }
 }

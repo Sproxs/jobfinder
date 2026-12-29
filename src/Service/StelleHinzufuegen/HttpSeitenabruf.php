@@ -20,9 +20,10 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *   bricht ab, wenn die Verbindung doch an einer privaten IP landet. Weiterleitungen folgt dieser Abruf selbst, jede
  *   ist eine neue, ebenso geprüfte Anfrage;
  * - höchstens 2 MB (laut Header und beim Lesen gezählt) und 10 s für alles zusammen, Namensauflösung und
- *   Weiterleitungen eingeschlossen, ohne die Zeit, die eine Prüfung des Ziels durch den Aufrufer dauert. Den Namen löst deshalb dieser Abruf vor jeder Anfrage selbst mit Zeitlimit auf
- *   (Namensaufloesung) und gibt die Adresse dem Client mit („resolve“): Der prüft sie wie eine selbst aufgelöste und
- *   fragt das DNS nicht noch einmal, denn seine eigene Auflösung blockiert ohne Zeitlimit.
+ *   Weiterleitungen eingeschlossen, ohne die Zeit, die eine Prüfung des Ziels durch den Aufrufer dauert. Den Namen
+ *   löst deshalb dieser Abruf vor jeder Anfrage selbst mit Zeitlimit auf (Namensaufloesung) und gibt die Adresse dem
+ *   Client mit („resolve“): Der prüft sie wie eine selbst aufgelöste und fragt das DNS nicht noch einmal, denn seine
+ *   eigene Auflösung blockiert ohne Zeitlimit.
  *
  * Erlaubt sind HTML, XHTML und einfacher Text; ohne Content-Type wird der Inhalt als HTML gelesen.
  */

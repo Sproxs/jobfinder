@@ -187,6 +187,40 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertSame([self::ROBOTS, self::LINK, 'https://bewerber.portal.example/robots.txt'], $this->seiten->urls);
     }
 
+    /**
+     * Mangel 1 der zweiten Prüfung von PR #311: Auch die robots.txt folgt keiner Weiterleitung auf einen gesperrten Host.
+     * Ohne lesbare robots.txt ist nichts erlaubt.
+     */
+    public function testWeiterleitungDerRobotsTxtAufGesperrtenHostWirdNichtAbgerufen(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->weiterleitungen[self::ROBOTS] = 'https://www.linkedin.com/robots.txt';
+        $this->seiten->proUrl['https://www.linkedin.com/robots.txt'] = new AbgerufeneSeite('', 'text/plain', null);
+
+        self::assertSame(Abrufausgang::RobotsVerboten, $this->abruf()->fuerTreffer($sichtung));
+
+        self::assertSame([self::ROBOTS], $this->seiten->urls, 'weder LinkedIn noch die Seite selbst');
+        self::assertSame(Abrufergebnis::RobotsVerboten, self::ablage()->lesen($ba)?->ergebnis);
+    }
+
+    /**
+     * Mangel 1 der zweiten Prüfung von PR #311: Jedes Ziel einer Weiterleitung der robots.txt wird gedrosselt.
+     */
+    public function testWeiterleitungDerRobotsTxtIstGedrosselt(): void
+    {
+        [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $ziel = 'https://robots.andere.example/robots.txt';
+        $this->seiten->weiterleitungen[self::ROBOTS] = $ziel;
+        $this->seiten->proUrl[$ziel] = new AbgerufeneSeite("User-agent: *\nAllow: /", 'text/plain', null);
+        $start = (float) $this->uhr->now()->format('U.u');
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        self::assertSame([self::ROBOTS, $ziel, self::LINK], $this->seiten->urls);
+        // robots.txt, ihr Ziel, Seite: je eine Sekunde Abstand
+        self::assertEqualsWithDelta(2.0, (float) $this->uhr->now()->format('U.u') - $start, 0.001);
+    }
+
     public function testFormularErgibtDenBewerbungslink(): void
     {
         [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
