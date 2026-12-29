@@ -11,6 +11,7 @@ use App\Entity\Stelle;
 use App\Service\Bewerbungsadresse\Abrufausgang;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressstand;
+use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Fundort;
@@ -22,6 +23,7 @@ use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 use App\Tests\SeitenabrufAttrappe;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Symfony\Component\Clock\MockClock;
@@ -88,6 +90,39 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertSame(Abrufausgang::SchonAbgerufen, $abruf->fuerTreffer($sichtung));
         self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($sichtung));
         self::assertSame([], $this->seiten->urls);
+    }
+
+    /**
+     * PO-Entscheidung 2 (29.12.2026): Ein Ergebnis zur Originalanzeige gilt für alle freigegebenen Konten, die die
+     * Anzeige sehen. Ruft Konto A ab, kommt für Konto B ohne weitere Anfrage SchonAbgerufen heraus, und B sieht die Adresse.
+     */
+    public function testHoechstensEinmalJeAnzeigeAuchUeberKontenHinweg(): void
+    {
+        [$annasTreffer, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $stelle = $annasTreffer->getStelle();
+        $bensTreffer = new Sichtung(self::jobsuchender('ben@example.org'), $stelle, new \DateTimeImmutable('2026-12-29'));
+        $bensTreffer->manuellAufnehmen(new \DateTimeImmutable('2026-12-29'));
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($annasTreffer));
+        $this->seiten->urls = [];
+
+        self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($bensTreffer));
+        self::assertSame([], $this->seiten->urls);
+
+        $verschluesselung = new ApiKeyVerschluesselung(self::SCHLUESSEL);
+        $adressen = new Bewerbungsadressen(
+            new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
+            new Originalanzeigenablage($verschluesselung),
+            $verschluesselung,
+            self::createStub(EntityManagerInterface::class),
+            $this->uhr,
+        );
+        foreach ([$annasTreffer, $bensTreffer] as $sichtung) {
+            $adresse = $adressen->erkannt($sichtung)->bewerbungsadresse();
+            self::assertSame('jobs@firma.example', $adresse?->adresse);
+            self::assertSame(Fundort::Originalanzeige, $adresse->fundort);
+        }
+        self::assertNotNull($ba->getOriginalanzeigeAbgerufenAm());
     }
 
     public function testAuchEinGescheiterterAbrufWirdNichtWiederholt(): void

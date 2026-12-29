@@ -73,6 +73,18 @@ final class OriginalanzeigenlinkTest extends TestCase
         yield 'StepStone-Weiterleitung' => ['https://click.stepstone.de/abc'];
         yield 'Indeed' => ['https://de.indeed.com/viewjob?jk=4711'];
         yield 'Indeed.de' => ['https://www.indeed.de/job/4711'];
+        // Die Marken unabhängig von der Länderdomain
+        yield 'StepStone Belgien' => ['https://www.stepstone.be/stellenangebote--4711.html'];
+        yield 'StepStone Niederlande' => ['https://www.stepstone.nl/vacature--4711.html'];
+        yield 'StepStone Frankreich' => ['https://www.stepstone.fr/offres-emploi--4711.html'];
+        yield 'Indeed Großbritannien' => ['https://uk.indeed.co.uk/viewjob?jk=4711'];
+        yield 'Indeed ohne Subdomain' => ['https://indeed.co.uk/viewjob?jk=4711'];
+        yield 'Indeed Frankreich' => ['https://fr.indeed.fr/viewjob?jk=4711'];
+        yield 'Indeed Schweiz' => ['https://ch.indeed.ch/viewjob?jk=4711'];
+        yield 'Indeed Niederlande' => ['https://www.indeed.nl/viewjob?jk=4711'];
+        yield 'Indeed Australien' => ['https://au.indeed.com.au/viewjob?jk=4711'];
+        yield 'LinkedIn China' => ['https://www.linkedin.cn/jobs/view/4711/'];
+        yield 'Arbeitnow andere Domain' => ['https://www.arbeitnow.de/jobs/4711'];
         yield 'Arbeitnow' => ['https://www.arbeitnow.com/jobs/companies/firma/4711'];
         yield 'Jobbörse der BA' => ['https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1'];
         yield 'Großschreibung' => ['https://WWW.LinkedIn.COM/jobs/view/4711/'];
@@ -96,6 +108,9 @@ final class OriginalanzeigenlinkTest extends TestCase
         // Nur ganze Domains: Ein Host, der nur so endet, ist nicht gesperrt.
         self::assertTrue(Originalanzeigenlink::istErlaubt('https://www.meinlinkedin.com.example/jobs'));
         self::assertTrue(Originalanzeigenlink::istErlaubt('https://notindeed.com/jobs'));
+        // Die Marke als Subdomain einer fremden Domain ist nicht gesperrt.
+        self::assertTrue(Originalanzeigenlink::istErlaubt('https://indeed.firma.example/jobs'));
+        self::assertTrue(Originalanzeigenlink::istErlaubt('https://stepstone.karriere-portal.de/jobs'));
     }
 
     public function testAnzeigenAusMailsUndArbeitnowWerdenNieAbgerufen(): void
@@ -157,6 +172,13 @@ final class OriginalanzeigenlinkTest extends TestCase
         self::assertNotNull($link);
         self::assertSame($ba, $link->anzeige);
         self::assertSame('https://karriere.firma.example/jobs/ba', $link->url);
+
+        // Ein zweites Konto ohne eigene Anzeige bekommt denselben Link an derselben Anzeige: höchstens ein Abruf.
+        $ben = new Jobsuchender('ben@example.org', new \DateTimeImmutable('2026-12-01'));
+        $fuerBen = Originalanzeigenlink::fuer($stelle->fuer($ben));
+        self::assertNotNull($fuerBen);
+        self::assertSame($ba, $fuerBen->anzeige);
+        self::assertSame('https://karriere.firma.example/jobs/ba', $fuerBen->url);
     }
 
     public function testKeinLinkAusDemTextEinerAnderenQuelle(): void

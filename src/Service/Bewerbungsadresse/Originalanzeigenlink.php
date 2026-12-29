@@ -22,13 +22,14 @@ final readonly class Originalanzeigenlink
     private const array QUELLEN = [BaNormalisierung::QUELLE, Anzeige::QUELLE_MANUELL];
 
     /** Domains, die nie abgerufen werden, samt ihren Subdomains */
-    private const array GESPERRT = [
-        'linkedin.com', 'lnkd.in',
-        'stepstone.de', 'stepstone.at', 'stepstone.com',
-        'indeed.com', 'indeed.de',
-        'arbeitnow.com',
-        'arbeitsagentur.de',
-    ];
+    private const array GESPERRT = ['lnkd.in', 'arbeitsagentur.de'];
+
+    /**
+     * Marken, die nie abgerufen werden, unter jeder Länderdomain samt Subdomains: die Marke als Label der registrierbaren
+     * Domain, gefolgt von einer Länder- oder Top-Level-Domain mit höchstens zwei kurzen Labels (indeed.com, indeed.co.uk,
+     * indeed.com.au, stepstone.be). Die Marke als Subdomain einer fremden Domain (indeed.firma.example) ist nicht gemeint.
+     */
+    private const string GESPERRTE_MARKE = '/(^|\.)(linkedin|stepstone|indeed|arbeitnow)(\.[a-z]{2,3}){1,2}$/';
 
     /** Links auf Dateien statt Seiten */
     private const string DATEI = '/\.(pdf|docx?|jpe?g|png|gif|svg|zip)$/i';
@@ -103,6 +104,9 @@ final readonly class Originalanzeigenlink
             return false;
         }
         $host = rtrim(strtolower($host), '.');
+        if (1 === preg_match(self::GESPERRTE_MARKE, $host)) {
+            return false;
+        }
         foreach (self::GESPERRT as $domain) {
             if ($host === $domain || str_ends_with($host, '.'.$domain)) {
                 return false;
