@@ -636,6 +636,24 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Originalanzeige der Firma (#300, Konzept § 4.12): Abruf nur für passende Treffer freigegebener Konten, höchstens
+     * einmal je Anzeige, mit robots.txt, nie LinkedIn, StepStone, Indeed oder Arbeitnow; Ergebnis verschlüsselt an der
+     * Anzeige, die Seite selbst nicht.
+     */
+    public function testNenntDenAbrufDerOriginalanzeige(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $abschnitt = $crawler->filter('#originalanzeige')->text();
+        foreach (['Originalanzeige der Firma:', 'keine Bewerbungsadresse', 'nur bei Konten mit Freigabe', 'Interessant', 'höchstens einmal je Anzeige', 'robots.txt', 'nie bei LinkedIn, StepStone, Indeed, Arbeitnow', 'ohne KI', 'verschlüsselt an der Anzeige', 'Bewerbungslink', 'Zeitpunkt des Abrufs', 'Die Seite selbst wird nicht gespeichert', 'Daten Dritter', 'mit ihrer Anzeige', 'Backups'] as $angabe) {
+            self::assertStringContainsString($angabe, $abschnitt);
+        }
+        self::assertStringContainsString('nur die Adresse des Servers', $crawler->filter('#originalanzeige-abruf')->text());
+        self::assertStringContainsString('die, die sie in der Originalanzeige der Firma findet', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
      * Anschreiben (#215, Konzept § 4.11): Text verschlüsselt, Musteranschreiben im Kandidatenprofil; beim Entwerfen
      * gehen Lebenslauf, Prioritäten, Musteranschreiben, Stelle und Ansprechpartner (Entscheidung des PO vom 15.12.2026)
      * an Anthropic; Rechtsgrundlage Vertrag. Seit #288 (Entscheidung des PO vom 26.12.2026) auch über eine KI-Freigabe,

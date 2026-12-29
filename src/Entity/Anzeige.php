@@ -141,6 +141,18 @@ class Anzeige
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $bewerbungsadressen = null;
 
+    /**
+     * Ergebnis des Abrufs der verlinkten Originalanzeige der Firma (#300, Konzept § 4.12, § 5): Link, Ergebnis, die
+     * darin erkannten Adressen mit Einordnung und der Bewerbungslink, als JSON verschlüsselt wie die Bewerbungsadressen
+     * (Originalanzeigenablage). null = nicht abgerufen. Gelöscht mit der Anzeige.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $originalanzeige = null;
+
+    /** Wann die Originalanzeige abgerufen wurde (#300); gesetzt = abgerufen, nie ein zweites Mal. null = nicht abgerufen */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $originalanzeigeAbgerufenAm = null;
+
     public function __construct(
         Stelle $stelle,
         /** Kennung der Quelle, z. B. `ba` (wie in QuellenLauf) */
@@ -276,6 +288,28 @@ class Anzeige
     public function bewerbungsadressenSetzen(?string $verschluesselt): void
     {
         $this->bewerbungsadressen = $verschluesselt;
+    }
+
+    public function getOriginalanzeige(): ?string
+    {
+        return $this->originalanzeige;
+    }
+
+    public function getOriginalanzeigeAbgerufenAm(): ?\DateTimeImmutable
+    {
+        return $this->originalanzeigeAbgerufenAm;
+    }
+
+    /**
+     * @param string $verschluesselt aus Originalanzeigenablage
+     */
+    public function originalanzeigeSetzen(string $verschluesselt, \DateTimeImmutable $abgerufenAm): void
+    {
+        if (null !== $this->originalanzeigeAbgerufenAm) {
+            throw new \LogicException('Die Originalanzeige einer Anzeige wird höchstens einmal abgerufen.');
+        }
+        $this->originalanzeige = $verschluesselt;
+        $this->originalanzeigeAbgerufenAm = $abgerufenAm;
     }
 
     /**

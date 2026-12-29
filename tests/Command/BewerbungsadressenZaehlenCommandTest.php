@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Command;
 
+use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressergebnis;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
@@ -18,7 +24,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * `app:bewerbungsadressen:zaehlen` (#299): zählt über den Bestand, wie viele Treffer eine Bewerbungsadresse haben,
- * ohne Adressen auszugeben.
+ * ohne Adressen auszugeben; seit #300 getrennt nach Anzeigentext und Originalanzeige der Firma.
  */
 final class BewerbungsadressenZaehlenCommandTest extends KernelTestCase
 {
@@ -63,12 +69,57 @@ final class BewerbungsadressenZaehlenCommandTest extends KernelTestCase
         self::assertStringContainsString('Bewerbungsadresse entfernt 1', $ausgabe);
     }
 
-    private function sichtung(Jobsuchender $jobsuchender, ?string $beschreibung, bool $treffer = true): Sichtung
+    public function testZaehltFundeGetrenntNachTextUndOriginalanzeige(): void
+    {
+        self::bootKernel();
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $suche = new Bewerbungsadresssuche();
+        // Adresse im Text, nicht abgerufen
+        $this->sichtung($anna, 'Bewerbung bitte an bewerbung@example.com');
+        // Adresse nur in der Originalanzeige
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', $suche->imText('Bitte senden Sie Ihre Bewerbung an jobs@example.com.')->ausOriginalanzeige(null));
+        // Freemail-Adresse nur in der Originalanzeige
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', $suche->imText('Bitte senden Sie Ihre Bewerbung an muster.jobs@gmx.de.')->ausOriginalanzeige(null));
+        // Formular in der Originalanzeige
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', $suche->imText('Kein Kontakt.')->ausOriginalanzeige('https://karriere.example.com/jobs/1'));
+        // robots.txt verbietet, Abruf gescheitert
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', null, Abrufergebnis::RobotsVerboten);
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', null, Abrufergebnis::Fehlgeschlagen);
+        $this->em()->flush();
+
+        $tester = new CommandTester((new Application(self::$kernel ?? self::fail()))->find('app:bewerbungsadressen:zaehlen'));
+        $tester->execute([]);
+
+        $ausgabe = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
+        self::assertStringNotContainsString('@', $ausgabe);
+        self::assertStringNotContainsString('karriere.example.com', $ausgabe);
+        // Anzeigentext wie bisher
+        self::assertStringContainsString('Bewerbungsadresse erkannt 1 17 %', $ausgabe);
+        // Originalanzeige der Firma
+        self::assertStringContainsString('Originalanzeige abgerufen und durchsucht 3 50 %', $ausgabe);
+        self::assertStringContainsString('robots.txt verbietet den Abruf 1 17 %', $ausgabe);
+        self::assertStringContainsString('Abruf gescheitert 1 17 %', $ausgabe);
+        self::assertStringContainsString('Nicht abgerufen 1 17 %', $ausgabe);
+        self::assertStringContainsString('Bewerbungsadresse in der Originalanzeige 2 33 %', $ausgabe);
+        self::assertStringContainsString('davon Freemail (Originalanzeige) 1 17 %', $ausgabe);
+        self::assertStringContainsString('Bewerbungslink (Formular) 1 17 %', $ausgabe);
+        // Zusammen, je Fundort
+        self::assertStringContainsString('aus dem Anzeigentext 1 17 %', $ausgabe);
+        self::assertStringContainsString('aus der Originalanzeige der Firma 2 33 %', $ausgabe);
+        self::assertStringContainsString('keine Bewerbungsadresse 3 50 %', $ausgabe);
+    }
+
+    private function sichtung(Jobsuchender $jobsuchender, ?string $beschreibung, ?Adressergebnis $originalanzeige = null, Abrufergebnis $ergebnis = Abrufergebnis::Gelesen, bool $treffer = true): Sichtung
     {
         $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler '.uniqid(), new \DateTimeImmutable(self::JETZT));
         $stelle->setBeschreibung($beschreibung);
         $sichtung = new Sichtung($jobsuchender, $stelle, new \DateTimeImmutable(self::JETZT));
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis($treffer ? [1] : [], []), new \DateTimeImmutable(self::JETZT));
+        if (null !== $originalanzeige || Abrufergebnis::Gelesen !== $ergebnis) {
+            $anzeige = new Anzeige($stelle, 'ba', uniqid('ba-'), new \DateTimeImmutable(self::JETZT));
+            self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://karriere.example.com/jobs/1', new \DateTimeImmutable(self::JETZT), $ergebnis, $originalanzeige ?? new Adressergebnis([], false)));
+            $this->em()->persist($anzeige);
+        }
         $this->em()->persist($stelle);
         $this->em()->persist($sichtung);
         $this->em()->flush();
