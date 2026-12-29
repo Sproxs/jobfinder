@@ -695,8 +695,8 @@ final class DatenschutzControllerTest extends WebTestCase
         $anschreiben = $crawler->filter('#anschreiben')->text();
         self::assertStringNotContainsString('frühere Fassungen hebt sie nicht auf', $anschreiben);
         self::assertStringNotContainsString('Zeitpunkt des Entwurfs', $anschreiben);
-        self::assertStringContainsString('bei einem Entwurf oder einer Überarbeitung, Modell und Zeitpunkt des letzten KI-Schritts', $anschreiben);
-        foreach (['Fassung vor der letzten Überarbeitung', '„Rückgängig“', 'Ältere Fassungen hebt sie nicht auf', 'ein neuer Entwurf verwirft auch die vorige Fassung', 'mit dem Konto Text und vorige Fassung gelöscht', 'leerst und speicherst; das löscht auch die vorige Fassung', 'und deine Anweisung zum Überarbeiten, bis die Überarbeitung abgeschlossen ist'] as $angabe) {
+        self::assertStringContainsString('bei einem Entwurf, einer Überarbeitung oder einer Vorbereitung, Modell und Zeitpunkt des letzten KI-Schritts', $anschreiben);
+        foreach (['Fassung vor der letzten Überarbeitung', '„Rückgängig“', 'Ältere Fassungen hebt sie nicht auf', 'ein neuer Entwurf und eine Vorbereitung, die neu schreibt, verwerfen auch die vorige Fassung', 'mit dem Konto Text und vorige Fassung gelöscht', 'leerst und speicherst; das löscht auch die vorige Fassung', 'und deine Anweisung zum Überarbeiten, bis die Überarbeitung abgeschlossen ist'] as $angabe) {
             self::assertStringContainsString($angabe, $anschreiben);
         }
 
@@ -840,6 +840,21 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($angabe, $anthropic);
         }
         self::assertStringContainsString('bis du sie in den Einstellungen leerst oder dein Konto gelöscht wird', $crawler->filter('#speicherdauer-automatische-bewerbung')->text());
+
+        // Vollständig über alle Abschnitte (dritte Prüfung): Rechtsgrundlage, Daten der Vorbereitung, Protokoll,
+        // besondere Kategorien, Anschreiben, Tageslimit, Sitzung und keine automatisierte Entscheidung
+        self::assertStringContainsString('die Vorbereitung automatischer Bewerbungen samt Gehaltswunsch und Startdatum, der vorbereiteten Bewerbung mit Betreff und Mängeln und dem Schreiben und Prüfen mit deinem eigenen API-Key', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        foreach (['eine Prüfsumme des zuletzt geschriebenen Texts', 'wie oft geschrieben wurde', 'Ins Protokoll kommen dabei nur die Nummer des Treffers'] as $angabe) {
+            self::assertStringContainsString($angabe, $absatz);
+        }
+        self::assertStringContainsString('in Gehaltswunsch und Startdatum', $crawler->filter('#besondere-kategorien')->text());
+        self::assertStringContainsString('beim Vorbereiten einer Bewerbung', $crawler->filter('#besondere-kategorien')->text());
+        $anschreiben = $crawler->filter('#anschreiben')->text();
+        self::assertStringContainsString('oder beim Vorbereiten einer Bewerbung schreiben lässt', $anschreiben);
+        self::assertStringContainsString('ein neuer Entwurf und eine Vorbereitung, die neu schreibt, verwerfen auch die vorige Fassung', $anschreiben);
+        self::assertStringContainsString('das auch für das Vorbereiten automatischer Bewerbungen gilt', $crawler->filter('#api-key')->text());
+        self::assertStringContainsString('Gehaltswunsch und Startdatum nur verschlüsselt', $crawler->filter('#sitzung')->text());
+        self::assertStringContainsString('ob eine vorbereitete Bewerbung versandfertig ist oder auf dich wartet', $crawler->filter('#keine-automatisierte-entscheidung')->text());
     }
 
     public function testStandTraegtDasDatumDerBerichtigung(): void

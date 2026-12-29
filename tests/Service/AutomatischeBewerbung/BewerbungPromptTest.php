@@ -19,7 +19,7 @@ final class BewerbungPromptTest extends TestCase
     {
         $prompt = $this->prompt(Bewerbungsvorbereitung::PROMPT_PRUEFEN);
 
-        self::assertSame(2, $prompt->version);
+        self::assertSame(1, $prompt->version);
         foreach (array_keys(Bewerbungsvorbereitung::MANGELARTEN) as $art) {
             self::assertMatchesRegularExpression('/^- `'.$art.'`: /mu', $prompt->text, $art);
         }
