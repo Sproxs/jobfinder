@@ -49,10 +49,11 @@ enum LlmZweck: string
     /**
      * Zwecke, die der Jobsuchende selbst anstößt und die deshalb auch während der Pause nach aufgebrauchtem Guthaben bei
      * Anthropic anfragen (Entscheidungen des PO vom 26.12.2026, #285): Wer gerade aufgeladen hat, soll es sofort merken.
+     * Dazu gehören Schreiben und Prüfen der automatischen Bewerbung, die auf Knopfdruck laufen (#302).
      */
     public function fragtTrotzGuthabenpauseAn(): bool
     {
-        return \in_array($this, [self::Anschreiben, self::Ueberarbeiten, self::Vorausfuellen], true);
+        return \in_array($this, [self::Anschreiben, self::Ueberarbeiten, self::Vorausfuellen, self::BewerbungSchreiben, self::BewerbungPruefen], true);
     }
 
     public function istFuerAnschreiben(): bool
