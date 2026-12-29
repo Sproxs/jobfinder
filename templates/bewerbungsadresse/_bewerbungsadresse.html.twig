@@ -19,13 +19,13 @@
             <span class="gedaempft">· erkannt {{ erkannte.fundort.bezeichnung }}</span></p>
         <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ erkannte.fundstelle }}</blockquote>
     {% else %}
-        <p id="bewerbungsadresse-wirksam">Keine erkannt. {{ erkannt.stand.bezeichnung }}.</p>
+        <p id="bewerbungsadresse-wirksam">Keine erkannt. {{ originalanzeige and originalanzeige.ergebnis.value == 'gelesen' and erkannt.stand.value == 'keine' ? 'Keine Mailadresse im Anzeigentext und in der Originalanzeige der Firma' : erkannt.stand.bezeichnung }}.</p>
     {% endif %}
 
     {% set uebrige = erkannt.funde|filter(f => erkannte is null or f.adresse != erkannte.adresse or bewerbungsadresse.eigeneAngabe) %}
     {% if uebrige is not empty %}
         <details class="bewerbungsadresse-funde"{% if erkannte is null and not bewerbungsadresse.eigeneAngabe %} open{% endif %}>
-            <summary>{{ uebrige|length == 1 ? 'Adresse' : uebrige|length ~ ' Adressen' }} {{ originalanzeige and originalanzeige.adressen.funde is not empty ? 'im Anzeigentext und in der Originalanzeige' : 'im Anzeigentext' }}</summary>
+            <summary>{{ uebrige|length == 1 ? 'Adresse' : uebrige|length ~ ' Adressen' }} {{ uebrige|filter(f => f.fundort.value == 'originalanzeige') is empty ? 'im Anzeigentext' : (uebrige|filter(f => f.fundort.value == 'anzeigentext') is empty ? 'in der Originalanzeige' : 'im Anzeigentext und in der Originalanzeige') }}</summary>
             <ul>
                 {% for fund in uebrige %}
                     <li class="bewerbungsadresse-fund">

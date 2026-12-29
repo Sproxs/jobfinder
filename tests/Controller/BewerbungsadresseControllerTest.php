@@ -80,6 +80,8 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         self::assertStringContainsString('erkannt in der Originalanzeige der Firma', $abschnitt->filter('#bewerbungsadresse-wirksam')->text());
         self::assertSame('Bitte senden Sie Ihre Bewerbung an jobs@example.com.', trim($abschnitt->filter('blockquote.bewerbungsadresse-fundstelle')->first()->text()));
         self::assertStringContainsString('team@example.com', $abschnitt->filter('.bewerbungsadresse-fund')->text());
+        self::assertStringContainsString('Adresse im Anzeigentext', $abschnitt->filter('.bewerbungsadresse-funde summary')->text());
+        self::assertStringNotContainsString('Originalanzeige', $abschnitt->filter('.bewerbungsadresse-funde summary')->text());
         $hinweis = $abschnitt->filter('#originalanzeige');
         self::assertStringContainsString('karriere.example.com', $hinweis->text());
         self::assertStringContainsString('abgerufen und durchsucht, am 28.12.2026', $hinweis->text());
@@ -95,7 +97,7 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
 
         self::assertSame('https://karriere.example.com/jobs/4711', $crawler->filter('#bewerbungslink a')->attr('href'));
-        self::assertStringContainsString('Keine erkannt', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertStringContainsString('Keine erkannt. Keine Mailadresse im Anzeigentext und in der Originalanzeige der Firma.', $crawler->filter('#bewerbungsadresse-wirksam')->text());
 
         $treffer = $this->trefferAnlegen($this->em()->find(Jobsuchender::class, $treffer->getJobsuchender()->getId()) ?? self::fail(), 'Noch eine Stelle.');
         $this->originalanzeigeSpeichern($treffer, null, Abrufergebnis::RobotsVerboten);
