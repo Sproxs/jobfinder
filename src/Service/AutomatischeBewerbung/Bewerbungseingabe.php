@@ -61,7 +61,8 @@ final readonly class Bewerbungseingabe
 
     /**
      * Gehaltswunsch und Startdatum nur, wenn die Anzeige danach fragt; sonst steht dort nur, dass sie nicht in die Mail
-     * gehören. Fragt die Anzeige, und der Jobsuchende hat nichts hinterlegt, steht „(nicht angegeben)“.
+     * gehören (beim Prüfen „(nicht gefragt)“; fragt die Anzeige doch, wertet der Prüf-Prompt das als Mangel). Fragt die
+     * Anzeige, und der Jobsuchende hat nichts hinterlegt, steht „(nicht angegeben)“.
      *
      * @return list<string>
      */

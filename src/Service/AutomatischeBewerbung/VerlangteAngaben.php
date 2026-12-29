@@ -18,8 +18,9 @@ namespace App\Service\AutomatischeBewerbung;
  *   Bitte nennt die Anzeige meist nur ihren eigenen Termin („Starttermin: 01.03.“) oder meint etwas anderes
  *   („hohe Verfügbarkeit der Systeme“).
  *
- * Im Zweifel fragt die Anzeige nicht: Dann geht die Angabe nicht in den Mailtext. Fragt die Anzeige doch, merkt das
- * meist die zweite KI („Verlangtes fehlt“), und die Bewerbung wartet.
+ * Im Zweifel fragt die Anzeige nicht: Dann geht die Angabe nicht in den Mailtext, und die zweite KI bekommt
+ * „(nicht gefragt)“. Fragt die Anzeige doch, soll die zweite KI das als „Verlangtes fehlt“ melden
+ * (prompts/bewerbung-pruefen.md), und die Bewerbung wartet; ob sie das zuverlässig tut, zeigt erst der Probelauf.
  */
 final readonly class VerlangteAngaben
 {

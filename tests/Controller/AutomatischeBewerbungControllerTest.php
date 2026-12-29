@@ -23,6 +23,7 @@ use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\Bewerbungsangaben;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\AutomatischeBewerbung\VerlangteAngaben;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
@@ -135,6 +136,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertCount(2, $this->anbieter->anfragen);
         [$schreiben, $pruefen] = $this->anbieter->anfragen;
         self::assertSame(LlmZweck::BewerbungSchreiben, $schreiben->zweck);
+        self::assertSame(Bewerbungsvorbereitung::SCHEMA_SCHREIBEN, $schreiben->schema);
         self::assertSame('claude-sonnet-5-5', $schreiben->modell);
         self::assertStringContainsString('Bewerbungsmail', $schreiben->systemprompt);
         self::assertStringContainsString('Erika Musterfrau, PHP seit 2015', $schreiben->eingabe);
@@ -145,6 +147,9 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertStringContainsString('<gehaltswunsch>(nicht in die Mail)</gehaltswunsch>', $schreiben->eingabe);
         self::assertStringNotContainsString('<maengel>', $schreiben->eingabe);
         self::assertSame(LlmZweck::BewerbungPruefen, $pruefen->zweck);
+        self::assertSame(Bewerbungsvorbereitung::schemaPruefen(), $pruefen->schema);
+        self::assertNotSame($schreiben->schema, $pruefen->schema);
+        self::assertSame('claude-sonnet-5-5', $pruefen->modell);
         self::assertStringContainsString('prüfst', $pruefen->systemprompt);
         self::assertStringContainsString("<mailtext>\n".self::MAILTEXT."\n</mailtext>", $pruefen->eingabe);
         self::assertStringNotContainsString('62.000', $pruefen->eingabe);
@@ -320,6 +325,86 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         $grund = $crawler->filter('#automatische-bewerbung .automatische-bewerbung-grund');
         self::assertStringContainsString('Startdatum', $grund->text());
+        self::assertSame('/einstellungen#bewerbungsangaben', $grund->filter('a')->attr('href'));
+    }
+
+    /**
+     * Erkennen die festen Regeln eine Nachfrage nicht, bekommt die zweite KI „(nicht gefragt)“ und soll das als
+     * „Verlangtes fehlt“ melden (prompts/bewerbung-pruefen.md, BewerbungPromptTest); dann wartet die Bewerbung, auch
+     * nach dem einen Neuschreiben, bei dem die Angaben weiterhin nicht mitgehen.
+     */
+    public function testNichtErkannteNachfrageGehtAlsNichtGefragtAnDiePruefungUndDieBewerbungWartet(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $this->angabenSpeichern($anna, '62.000 € brutto im Jahr', 'ab 1. April 2027');
+        $beschreibung = "Wir suchen Symfony-Erfahrung.\nSchreib uns, was du verdienen möchtest und wann du anfangen kannst.";
+        self::assertEquals(new VerlangteAngaben(false, false), VerlangteAngaben::ausText($beschreibung), 'die Regeln erkennen diese Wortwahl nicht');
+        $treffer = $this->trefferAnlegen($anna, beschreibung: $beschreibung);
+        $fehlt = ['bestanden' => false, 'maengel' => [['art' => 'verlangtes_fehlt', 'beschreibung' => 'Die Anzeige fragt nach Gehaltswunsch und Starttermin, der Text nennt beides nicht.']]];
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => ''], ['anschreiben' => self::MAILTEXT_NEU, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [$fehlt, $fehlt],
+        ];
+
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(4, $this->anbieter->anfragen);
+        foreach ([$this->anbieter->anfragen[1], $this->anbieter->anfragen[3]] as $pruefen) {
+            self::assertSame(LlmZweck::BewerbungPruefen, $pruefen->zweck);
+            self::assertStringContainsString('<gehaltswunsch>(nicht gefragt)</gehaltswunsch>', $pruefen->eingabe);
+            self::assertStringContainsString('<startdatum>(nicht gefragt)</startdatum>', $pruefen->eingabe);
+            self::assertStringContainsString('was du verdienen möchtest', $pruefen->eingabe, 'die Prüfung sieht die Frage der Anzeige');
+            self::assertStringContainsString('„(nicht gefragt)“, obwohl die Anzeige ausdrücklich', $pruefen->systemprompt);
+        }
+        foreach ($this->anbieter->anfragen as $anfrage) {
+            self::assertStringNotContainsString('62.000', $anfrage->eingabe);
+            self::assertStringNotContainsString('April 2027', $anfrage->eingabe);
+        }
+
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
+        self::assertSame([Wartegrund::PruefungNichtBestanden], $bewerbung->getGruende());
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame(['Verlangtes fehlt: Die Anzeige fragt nach Gehaltswunsch und Starttermin, der Text nennt beides nicht.'], $crawler->filter('#automatische-bewerbung .automatische-bewerbung-mangel')->each(static fn ($li): string => trim($li->text())));
+    }
+
+    /**
+     * Lässt sich ein hinterlegter Gehaltswunsch nicht entschlüsseln (etwa nach einem neuen LLM_KEY_SCHLUESSEL), zählt
+     * er als fehlend; der Grund behauptet dann nicht, es sei keiner hinterlegt.
+     */
+    public function testFehltDerGehaltswunschOderIstUnlesbarWartetSieMitDiesemGrund(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $this->angabenSpeichern($anna, '', 'ab 1. April 2027');
+        $verwaltet = $this->em()->find(Jobsuchender::class, $anna->getId());
+        self::assertNotNull($verwaltet);
+        $verwaltet->bewerbungsangabenAendern('nicht-entschluesselbar', $verwaltet->getStartdatum());
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen($anna, beschreibung: "Wir suchen Symfony-Erfahrung.\nBitte nenne uns deine Gehaltsvorstellung und deinen frühestmöglichen Eintrittstermin.");
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [self::BESTANDEN],
+        ];
+
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        [$schreiben, $pruefen] = $this->anbieter->anfragen;
+        self::assertStringContainsString('<gehaltswunsch>(nicht angegeben)</gehaltswunsch>', $schreiben->eingabe);
+        self::assertStringContainsString('<startdatum>ab 1. April 2027</startdatum>', $schreiben->eingabe);
+        self::assertStringContainsString('<gehaltswunsch>(nicht angegeben)</gehaltswunsch>', $pruefen->eingabe);
+
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
+        self::assertSame([Wartegrund::GehaltswunschFehlt], $bewerbung->getGruende());
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $grund = $crawler->filter('#automatische-bewerbung .automatische-bewerbung-grund');
+        self::assertStringStartsWith(Wartegrund::GehaltswunschFehlt->bezeichnung().' (', trim($grund->text()));
+        self::assertStringContainsString('lässt sich nicht lesen', $grund->text());
         self::assertSame('/einstellungen#bewerbungsangaben', $grund->filter('a')->attr('href'));
     }
 

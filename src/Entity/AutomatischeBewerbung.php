@@ -28,7 +28,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: AutomatischeBewerbungRepository::class)]
 class AutomatischeBewerbung
 {
-    /** Nach so vielen Minuten ohne Fortschritt gilt eine laufende Vorbereitung als liegengeblieben und lässt sich neu anstoßen */
+    /** Nach so vielen Minuten ohne Fortschritt gilt eine laufende Vorbereitung als hängengeblieben und lässt sich neu anstoßen */
     public const int HOECHSTENS_MINUTEN_OHNE_FORTSCHRITT = 15;
 
     /** Wie oft die KI den Mailtext höchstens schreibt: einmal und nach Mängeln genau einmal neu (Konzept § 4.12) */
@@ -80,7 +80,7 @@ class AutomatischeBewerbung
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $angestossenAm;
 
-    /** Letzter Fortschritt (Schritt erledigt, Tageslimit erreicht); erkennt eine liegengebliebene Vorbereitung */
+    /** Letzter Fortschritt (Schritt erledigt, Tageslimit erreicht); erkennt eine hängengebliebene Vorbereitung */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $geaendertAm;
 
@@ -186,7 +186,7 @@ class AutomatischeBewerbung
     }
 
     /**
-     * Ob die Vorbereitung gerade im Worker läuft: angestoßen, nicht vom Tageslimit angehalten und nicht liegengeblieben.
+     * Ob die Vorbereitung gerade im Worker läuft: angestoßen, nicht vom Tageslimit angehalten und nicht hängengeblieben.
      */
     public function laeuft(\DateTimeImmutable $jetzt): bool
     {
