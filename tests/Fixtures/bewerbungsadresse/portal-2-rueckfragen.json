@@ -1,0 +1,48 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "IT Linux Specialist (m/w/d), Musterstadt",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Die Muster Raumfahrt GmbH bietet zuverlässige und sichere Services. DEINE MISSION Als Teil unserer IT-Abteilung gewährleistest Du die Sicherheit unserer Systeme. Wir verwalten dabei eine Vielzahl moderner Lösungen. Werde Teil des IT-Teams und übernimm Verantwortung für die Systeme. Mit Deinem Know-how trägst Du zur Weiterentwicklung unserer Lösungen bei und behältst stets die neuesten Entwicklungen und Möglichkeiten im Blick. Ein sympathisches und engagiertes Team freut sich auf Deine Unterstützung in diesen Kernbereichen: Betrieb, Administration und Weiterentwicklung von Linux-Systemen (verschiedene Distributionen) in produktiven und sicherheitskritischen Umgebungen Administration und Pflege von zentralen Orchestrierungs-, Management- und Steuerungsplattformen sowie der zugehörigen Infrastruktur Betrieb und Weiterentwicklung von DNS- und Namensauflösungsdiensten Automatisierung von Systemkonfigurationen, Deployments und Administrationsaufgaben mit Tools wie Puppet, Ansible sowie Skripting (Bash, Python) Aufbau, Betrieb und Weiterentwicklung von Monitoring-, Alerting- und Observability-Lösungen (z. B. Grafana, Prometheus, Alertmanager) Administration grundlegender Webdienste und Infrastrukturkomponenten (z. B. Apache, Nginx, Zertifikatsmanagement) DAS BRINGST DU MIT Erfolgreich absolviertes Studium in einem IT-bezogenen Fachbereich oder eine vergleichbare Qualifikation mit relevanter Berufserfahrung Verhandlungssichere Deutschkenntnisse sowie gute bis sehr gute Englischkenntnisse Sehr gute Kenntnisse in der Administration von Linux-Betriebssystemen (z. B. Red Hat, Ubuntu, Debian, SUSE) Erfahrung im Betrieb von Linux-Serverinfrastrukturen in produktiven Umgebungen Kenntnisse in Automatisierungs- und Konfigurationsmanagement-Tools (z. B. Ansible, Puppet) Erfahrung mit Monitoring- und Observability-Tools (z. B. Prometheus, Grafana) Kenntnisse im Betrieb von Netzwerkdiensten wie DNS, Webservern und Zertifikatsmanagement Erfahrung mit Programmierung, Skripting und Automatisierung (z. B. Bash, Python, etc.) Idealerweise Erfahrung mit Container-, Virtualisierungs- oder Cloud-Technologien Linux-Zertifizierungen (z. B. LPIC, RHCSA, RHCE) sind von Vorteil KONTAKT Wir haben dein Interesse geweckt aber du hast noch Rückfragen zur Position? Dann kontaktiere uns gerne unter recruiting@example.org! Bitte bewirb dich ausschließlich über unser Jobportal unter \"Jetzt bewerben!\".",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": false,
+    "eintrittszeitraum": {
+        "von": "2026-12-21"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BAYERN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-21"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-21",
+    "aenderungsdatum": "2026-12-21T10:24:07.625",
+    "externeURL": "https://www.example.net/stellenanzeige/muster?cp=BA",
+    "istBetreut": false,
+    "hauptberuf": "Softwareentwickler/in",
+    "hauptberufId": 15260,
+    "firma": "Muster Raumfahrt GmbH",
+    "allianzpartnerUrl": "www.example.net",
+    "allianzpartnerName": "example.net",
+    "referenznummer": "10001-1000000016-S"
+}

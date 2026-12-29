@@ -1,0 +1,40 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Musterstadt - Webdesigner / Webentwickler – E-Commerce und Onlineshops (m/w/d)",
+    "stellenangebotsBeschreibung": "Zur Verstärkung unseres Teams suchen wir ab sofort einen erfahrenen Webdesigner / Webentwickler mit fundierten Kenntnissen in der Erstellung, Gestaltung und Betreuung von Onlineshops.\n\n**Ihre Aufgaben:**\n\n- Erstellung und Weiterentwicklung von Onlineshops\n- Gestaltung und Optimierung von Webseiten\n- Technische Betreuung des Shopsystems\n- Integration von Produkten, Kategorien und Funktionen\n- Optimierung der Benutzerfreundlichkeit und mobilen Darstellung\n- Umsetzung von technischen und gestalterischen Anforderungen\n- Pflege und Aktualisierung bestehender Onlineauftritte\n\n**Ihr Profil:**\n\n- Nachweisbare praktische Erfahrung in der Erstellung von Onlineshops zwingend erforderlich\n- Erfahrung mit gängigen Shopsystemen \n- Verständnis für E-Commerce, Webdesign und Benutzerfreundlichkeit\n- Selbstständige, strukturierte und zuverlässige Arbeitsweise\n\n**Wichtiger Hinweis zum Arbeitsort:**\n\nDie regelmäßige persönliche Anwesenheit an unserem Unternehmensstandort ist zwingend erforderlich.\n\nEs handelt sich ausdrücklich NICHT um eine reine Homeoffice- oder Remote-Stelle. Bewerbungen von Personen, die ausschließlich aus dem Homeoffice arbeiten möchten, können nicht berücksichtigt werden.\n\n**Wir bieten:**\n\n- Beschäftigung in Vollzeit oder Teilzeit\n\n**Interesse geweckt?**\n\nBitte senden Sie uns Ihre Bewerbung per Mail an bewerbung@example.org",
+    "arbeitszeitTeilzeitNachmittag": true,
+    "arbeitszeitTeilzeitVormittag": true,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-11-27"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": true,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-27"
+    },
+    "datumErsteVeroeffentlichung": "2026-11-27",
+    "aenderungsdatum": "2026-11-27T11:05:46.129",
+    "istBetreut": false,
+    "hauptberuf": "Webdesigner/in",
+    "hauptberufId": 15124,
+    "alternativBeruf1": "Entwickler/in Digitale Medien",
+    "alternativBeruf1Id": 89994,
+    "firma": "Muster Sicherheit",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000001-S"
+}

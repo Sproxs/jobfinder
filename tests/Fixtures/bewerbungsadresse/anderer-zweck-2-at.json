@@ -1,0 +1,43 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Elektroniker (m/w/d)",
+    "stellenangebotsBeschreibung": "Sie sind leidenschaftlicher Elektroniker (m/w/d) und suchen eine neue Herausforderung? Dann werden Sie Teil unseres Teams und bringen Ihr Fachwissen in ein innovatives Unternehmen ein, das Wert auf Qualität, Teamgeist und Zukunftstechnologien legt!\n\nStarten Sie mit der Muster Elektroanlagen GmbH in Ihre Zukunft! Mit Komplettlösungen im Bereich Energieverteilung auf Bahnhöfen und im Gleisbereich als auch der Installation von Beleuchtungsanlagen und Verbrauchernetzen versuchen wir den Deutschen Bahnverkehr täglich attraktiver und sicherer zu gestalten.\n\n**Wir bieten:**\n\n- Unbefristeter Arbeitsvertrag\n- 30 Tage Urlaub\n- Persönliche Weiterentwicklungsmöglichkeiten\n- Corporate Benefits\n- Zuschuss zur EGYM Wellpass-Mitgliedschaft\n- Unterstützungsangebote für die Pflege und Betreuung von jungen und älteren\nFamilienangehörigen\n- Kitazuschuss\n- Firmenfahrrad (auch E-Bikes)\n\n**Ihre Aufgaben:**\n\n- Verlegen und Aufschalten von Elektrokabeln \n- Installation und Inbetriebnahme von Beleuchtungsanlagen \n- Montage bzw. Herstellung von Kabeltrassen \n- Aufstellen und Anschließen von Verteileranlagen \n- Errichten von Weichenheizungs- und Fahrstromanlagen \n- Errichtung und Wartung von Stromversorgungsanlagen \n\n**Ihre Qualifikationen:**\n\n- Abgeschlossene Berufsausbildung als Elektroniker für Betriebstechnik, Elektroanlagenmonteur, Elektriker, Mechatroniker, Elektrofachkraft, Elektroinstallateur \n- Erste Berufserfahrungen wären wünschenswert\n- Zuverlässige Arbeitsweise, Teamorientierung und Einsatzbereitschaft, Sicherheitsbewusstes Handeln \n- Bereitschaft für gelegentliche Montagetätigkeiten \n- Führerschein Klasse B \n\nWenn Sie sich gerne in einem zukunftsorientierten Unternehmen mit flachen Hierarchien einbringen möchten, freuen wir uns auf Sie! Wir bevorzugen Online-Bewerbungen oder Bewerbungen an folgende E-Mailadresse: [bewerbung@example.org](https://mailto:bewerbung@example.org). Das geht einfach und ist sowohl für Sie als auch für uns der schnellste Weg zum Erfolg. \n\nMuster Elektroanlagen GmbH\n\nMusterstraße 1 / Haus M\n00000 Musterstadt\n\nTelefon: +49 000 0000000\nTelefax: +49 000 0000000\nE-Mail: [info(at)example.org](https:// \"Anfrage über Webseite\")\nInternet: [www.example.org](https://www.example.org/)",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2027-02-01"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "region": "BERLIN",
+                "land": "DEUTSCHLAND"
+            }
+        },
+        {
+            "adresse": {
+                "region": "BRANDENBURG",
+                "land": "DEUTSCHLAND"
+            }
+        }
+    ],
+    "veroeffentlichungszeitraum": {
+        "von": "2026-08-14"
+    },
+    "datumErsteVeroeffentlichung": "2026-08-14",
+    "aenderungsdatum": "2026-12-21T13:18:29.057",
+    "istBetreut": false,
+    "hauptberuf": "Elektroniker/in - Betriebstechnik",
+    "hauptberufId": 15624,
+    "firma": "Muster Verkehrsbau SE",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000006-S"
+}

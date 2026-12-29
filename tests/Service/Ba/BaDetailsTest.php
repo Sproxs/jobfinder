@@ -12,6 +12,7 @@ use App\Service\Ba\BaGehalt;
 use App\Service\Ba\BaJobsuche;
 use App\Service\Ba\BaNormalisierung;
 use App\Service\Ba\HttpBaJobsuche;
+use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\Zuordnung;
 use App\Tests\BaJobsucheAttrappe;
@@ -211,6 +212,7 @@ final class BaDetailsTest extends KernelTestCase
             self::getContainer()->get(AnzeigeRepository::class),
             self::getContainer()->get(StelleRepository::class),
             new MockClock('2026-11-25 08:00:00'),
+            self::getContainer()->get(Bewerbungsadressenablage::class),
         );
         $zuordnung->zuordnen(new NormalisierteAnzeige($quelle, $externeId, 'Muster GmbH', 'Entwickler '.$externeId));
     }

@@ -1,0 +1,50 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "PHP Entwickler (m/w/d)",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "## PHP Entwickler (m/w/d)\n\n**Vollzeit, unbefristet**\n\nDu liebst sauberen Code, denkst objektorientiert und entwickelst mit Leidenschaft Webanwendungen, die im Alltag zuverlässig laufen. Dann passt du zu uns.\n\n### \nÜber uns\n\nMuster Software entwickelt individuelle Softwarelösungen und betreibt IT-Plattformen für Unternehmen jeder Größe. Unser Alltag ist praxisnah, technikverliebt und gleichzeitig sehr menschlich. Damit wir für unsere Kunden skalierbare Anwendungen, stabile Portale und integrierte Systeme liefern, verstärken wir unser Team in der PHP-Entwicklung.\n\n### \nDeine Aufgaben\n\nIn dieser Rolle arbeitest du an modernen Webanwendungen und gestaltest leistungsfähige digitale Lösungen für unsere Kunden:\n\n- Weiterentwicklung und Pflege bestehender Anwendungen und Plattformen\n- Mitarbeit an der Planung und Umsetzung neuer Softwareprojekte\n- Entwicklung individueller Funktionen und Schnittstellen auf Basis solider Architekturprinzipien wie MVC und sauberer OOP, mit strukturiertem Datenzugriff über ORM\n- Optimierung bestehender Anwendungen im Hinblick auf Leistung, Stabilität und Benutzerfreundlichkeit\n- Arbeit mit relationalen Datenbanken sowie Umsetzung effizienter Datenstrukturen\n- Zusammenarbeit im Team zur Sicherung hoher Codequalität und reibungsloser Abläufe\n- Beitrag zur kontinuierlichen Verbesserung von Entwicklungsprozessen und Technologien\n\n### \nDein Profil\n\n- Abgeschlossenes Studium der Informatik oder eine vergleichbare Ausbildung im IT-Bereich\n- Fundierte Kenntnisse in PHP und objektorientierter Programmierung\n- Praxis in Architekturmustern wie MVC sowie Erfahrung im Umgang mit ORM\n- Gute Kenntnisse in relationalen Datenbanksystemen wie MariaDB\n- Fundiertes Verständnis von HTML, (S)CSS und JavaScript\n- Erfahrung mit Versionsverwaltungssystemen, wünschenswert sind Kenntnisse in Git\n- Analytisches Denken, Eigeninitiative und eine strukturierte, qualitätsbewusste Arbeitsweise\n- Du entwickelst mit Freude und teilst deine Begeisterung gerne im Team\n- Deine Freunde nennen dich liebevoll „Nerd“ und du nimmst es als Kompliment\n- Gute Deutschkenntnisse und solide Englischkenntnisse\n\n### \nDarauf kannst du dich freuen\n\n- Abwechslungsreiche Aufgaben mit direktem Einfluss auf den Arbeitsalltag unserer Kunden\n- Flexible Arbeitszeiten und echte Gestaltungsspielräume\n- Betriebliche Weiterbildungen und persönliche Entwicklung\n- Moderne Arbeitsumgebung, kurze Entscheidungswege und ein hilfsbereites Team\n- Auf Wunsch Hansefit-Mitgliedschaft sowie weitere Benefits\n- Team-Events vom Escape Room bis zur Weihnachtsfeier\n- Eine wertschätzende Teamkultur mit gemeinsamen Aktivitäten\n\n### \nSo bewirbst du dich\n\nKlingt nach dir? Dann sende deine Unterlagen an [bewerbung@example.org](mailto:bewerbung@example.org).\n\nWir melden uns am nächsten Arbeitstag (Mo-Fr) bei dir.\n\n**Muster Software GmbH & Co. KG**\nMusterstraße 1\n00000 Musterstadt\n+49 000 0000000\n+49 000 0000000\n[info@example.org](mailto:info@example.org)\n[www.example.org](https://www.example.org/)",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-11-23"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-11"
+    },
+    "datumErsteVeroeffentlichung": "2026-11-11",
+    "aenderungsdatum": "2026-12-12T02:06:35.387",
+    "istBetreut": true,
+    "hauptberuf": "Softwareentwickler/in",
+    "hauptberufId": 15260,
+    "alternativBeruf1": "Softwareentwickler/in",
+    "alternativBeruf1Id": 15260,
+    "firma": "Muster Software GmbH & Co. KG",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000005-S"
+}

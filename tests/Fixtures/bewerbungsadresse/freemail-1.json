@@ -1,0 +1,45 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Friseur/in",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "mit Berufserfahrung.\n\n\nWir bieten:\n- Ein kreatives Team\n- Ein angenehmes Klientel\n- Individuelle Entfaltungsmöglichkeiten\n- Eine Vollzeitbeschäftigung im Ausmaß von 40 Wochenstunden\n\nÖffnungszeiten:\n- Dienstag bis Donnerstag 9 bis 18 Uhr\n- Freitag 8 bis 18 Uhr\n- Samstag 8 bis 13 Uhr\n\nAnforderungen:\n- Interesse und Freude am Beruf\n- gepflegtes modisches Styling\n- Kommunikationssichere Deutschkenntnisse in Wort und Schrift abb Level B1\n\nArbeitsort:\n00000 Musterstadt\n\nEntlohnung:\nJe nach Erfahrung und Zusatzqualifikation ausdrückliche Bereitschaft zur Überbezahlung!\n\nBewerbung: \nBitte senden Sie Ihre ausführlichen Bewerbungsunterlagen inkl. Lebenslauf mit Foto per Mail an:\nerika.muster.nicht-echt@outlook.at\n\nDienstgeberin:\nFriseursalon Muster\n00000 Musterstadt\nhttps://www.example.org",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-23"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "WIEN",
+                "land": "OESTERREICH"
+            }
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-01"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-01",
+    "aenderungsdatum": "2026-12-22T17:07:54.872",
+    "externeURL": "https://jobs.ams.at/public/emps/jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "istBetreut": false,
+    "hauptberuf": "Friseur/in",
+    "hauptberufId": 9907,
+    "firma": "Friseur Muster",
+    "allianzpartnerUrl": "www.ams.at",
+    "allianzpartnerName": "arbeitsmarktservice.at",
+    "referenznummer": "10001-1000000011-S"
+}

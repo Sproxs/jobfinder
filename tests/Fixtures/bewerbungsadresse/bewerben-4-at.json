@@ -1,0 +1,45 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Elektroniker (m/w/d)",
+    "stellenangebotsBeschreibung": "Wir suchen einen Elektroniker / Elektriker (m/w/d) für Betriebstechnik oder Automatisierungstechnik mit mehrjähriger Erfahrung oder gerne auch als Berufseinsteiger zur Verstärkung unseres Teams in unserer werkseigenen Instandhaltung.\n\nWir freuen uns darauf, Sie kennenzulernen!\n\nDarauf können Sie sich freuen!\n\n-Eine attraktive Vergütung\n-30 Urlaubstage\n-Freischichten (Möglichkeit für entgeltlosen Urlaub)\n-Weihnachts- und Urlaubsgeld\n-Vergünstige Arbeitskleidung\n-Kostenloser Mitarbeiterparkplatz\n-Sehr gute ÖPNV Anbindung\n-Gute Sozialleistungen eines modernen Unternehmens wie z.B. eine betriebliche Altersvorsorge\n-Angebote zur betrieblichen Gesundheitsvorsorge wie z.B. E-Bike-Leasing\n-Eine intensive und nachhaltige Einarbeitung\n-Wertschätzendes Betriebsklima in einem inhabergeführten Familienunternehmen\n-Einen Job mit vielfältigen Aufgaben im gesamten Unternehmen\n-Flache Hierarchien und kurze Entscheidungswege\n\nDas wird Sie erwarten!\n\n-Betrieb, Wartung und Reparatur der Schalt- und Steuerungsanlagen unserer Maschinen (klassische Schützsteuerungen sowie moderne SPS-Systeme)\n-Selbständige Störungserkennung, -analyse und -beseitigung inkl. Prüfung der Betriebssicherheit nach der Instandsetzung\n-Durchführung von Neu-, Um- und Ersatzbaumaßnahmen (z.B. Entwicklung neuer Techniken, Bau neuer Steuerungen, Retrofit)\n-Durchführung von Prüf- und Messarbeiten an den Anlagen nach Norm und DGUV\n\nDas bringen Sie mit!\n\n-Sie haben eine abgeschlossene Berufsausbildung zum Elektroniker / Elektriker (m/w/d) der Fachrichtung Betriebstechnik oder eine vergleichbare Qualifikation\n-Kenntnisse und Erfahrungen im Bereich der SPS-Technik/Programmierung sind wünschenswert\n-Sie verfügen über handwerkliches Geschick und sehr gutes technisches Verständnis\n-Hohes Verantwortungsbewusstsein, Flexibilität und eine strukturierte und selbstständige Arbeitsweise\n\nKlingt spannend? Dann bewerben Sie per Email bei unserem Personalleiter Erika Muster\n\nerika.muster(at)example.org",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-22"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "KEINE_ANGABE",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-17"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-17",
+    "aenderungsdatum": "2026-12-22T09:51:57.415",
+    "istBetreut": true,
+    "hauptberuf": "Elektroniker/in - Betriebstechnik",
+    "hauptberufId": 15624,
+    "alternativBeruf1": "Elektroniker/in - Automatisierungstechnik",
+    "alternativBeruf1Id": 15631,
+    "firma": "Muster Holzwerke GmbH & Co KG",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000004-S"
+}

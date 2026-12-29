@@ -133,6 +133,14 @@ class Anzeige
     #[ORM\Column(length: 20, nullable: true, enumType: Arbeitsmodell::class)]
     private ?Arbeitsmodell $arbeitsmodell = null;
 
+    /**
+     * Die im Text dieser Anzeige erkannten Bewerbungsadressen mit Einordnung und Fundstelle (#299, Konzept § 4.12, § 5),
+     * als JSON verschlüsselt mit LLM_KEY_SCHLUESSEL wie Ansprechpartner (Bewerbungsadressenablage). null = noch nicht
+     * erkannt, kein Text oder kein Server-Schlüssel. Neu bestimmt, wenn sich der Text ändert; gelöscht mit der Anzeige.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $bewerbungsadressen = null;
+
     public function __construct(
         Stelle $stelle,
         /** Kennung der Quelle, z. B. `ba` (wie in QuellenLauf) */
@@ -254,6 +262,20 @@ class Anzeige
     public function getArbeitsmodell(): ?Arbeitsmodell
     {
         return $this->arbeitsmodell;
+    }
+
+    /** Verschlüsselt, siehe Bewerbungsadressenablage */
+    public function getBewerbungsadressen(): ?string
+    {
+        return $this->bewerbungsadressen;
+    }
+
+    /**
+     * @param ?string $verschluesselt aus Bewerbungsadressenablage; null = keine gespeichert
+     */
+    public function bewerbungsadressenSetzen(?string $verschluesselt): void
+    {
+        $this->bewerbungsadressen = $verschluesselt;
     }
 
     /**

@@ -19,6 +19,7 @@ use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Bewerbung\Bewerbungsuebersicht;
+use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
@@ -41,7 +42,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Ansprechpartner (AnsprechpartnerController), Anschreiben (AnschreibenController), Bewerbungsmappe samt Anschreiben als PDF (MappeController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Bewerbungsadresse (BewerbungsadresseController), Ansprechpartner (AnsprechpartnerController), Anschreiben (AnschreibenController), Bewerbungsmappe samt Anschreiben als PDF (MappeController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -63,6 +64,7 @@ final class DetailansichtController extends AbstractController
         private readonly Bewerbungsmappe $mappe,
         private readonly Anschreibenverwaltung $anschreiben,
         private readonly VorschlaegeZumTrennen $vorschlaegeZumTrennen,
+        private readonly Bewerbungsadressen $bewerbungsadressen,
     ) {
     }
 
@@ -122,6 +124,10 @@ final class DetailansichtController extends AbstractController
             'anschreiben' => $this->anschreiben->stand($sichtung),
             // „Ist eigene Stelle?“ und der Stand der eigenen Vorschläge zum Trennen (VorschlagZumTrennenController, #234)
             'vorschlaege_zum_trennen' => $this->vorschlaegeZumTrennen->amTreffer($sichtung),
+            // Bewerbungsadresse aus dem Anzeigentext oder die eigene, mit Ändern und Entfernen (BewerbungsadresseController, #299);
+            // nur für Konten, die für das automatische Bewerben freigegeben sind (Konzept § 4.12)
+            'bewerbungsadresse' => $jobsuchender->istAutomatischBewerbenFreigegeben() ? $this->bewerbungsadressen->amTreffer($sichtung) : null,
+            'bewerbungsadressen_eingerichtet' => $this->bewerbungsadressen->istEingerichtet(),
         ]);
     }
 

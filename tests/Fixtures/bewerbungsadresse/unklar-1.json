@@ -1,0 +1,50 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Pflegefachkraft mit Möglichkeit zur Ausbildung zur Palliativfachkraft in Teilzeit",
+    "stellenangebotsBeschreibung": "# Gemeinsam mehr bewegen!!\n\nWir wachsen weiter und suchen Verstärkung für unser Team in Musterstadt:\n\n### ***Pflegefachkräfte (m/w/d) mit der Option zur Fortbildung zur Palliativfachkraft***\n\nWas dich bei uns erwartet:\n\n- ein familiengeführtes Unternehmen \n- ein herzliches und wertschätzendes Team\n- verschiedene Arbeitsmodelle zur Vereinbarung von Familie und Beruf\n- faire Vergütung & Sonderleistungen nach AVR Caritas\n\n## Melde dich gerne bei uns!\n\n +49 000 0000000\n\n info@example.org\n\n [example.org](https://l.facebook.com/l.php?u=http%3A%2F%2Fexample.org%2F&h=anonymisiert)\n\n Muster Pflege GmbH – Ihre Versorgung liegt uns am Herzen!",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": true,
+    "arbeitszeitTeilzeitNachmittag": true,
+    "arbeitszeitTeilzeitVormittag": true,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": false,
+    "eintrittszeitraum": {
+        "von": "2026-12-07"
+    },
+    "verguetungsangabe": "STUNDENLOHN",
+    "artDerVerguetung": "GEHALTSSPANNE",
+    "gehaltsspanneVon": 20.77,
+    "gehaltsspanneBis": 25.48,
+    "vertragsdauer": "UNBEFRISTET",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-02"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-02",
+    "aenderungsdatum": "2026-12-07T09:05:58.787",
+    "istBetreut": true,
+    "hauptberuf": "Gesundheits- und Krankenpfleger/in",
+    "hauptberufId": 27355,
+    "alternativBeruf1": "Altenpfleger/in",
+    "alternativBeruf1Id": 9054,
+    "alternativBeruf2": "Krankenschwester/-pfleger",
+    "alternativBeruf2Id": 8791,
+    "firma": "Muster Pflege GmbH",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000008-S"
+}

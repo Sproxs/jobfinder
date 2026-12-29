@@ -241,6 +241,10 @@
 
             {{ include('termin/_termine.html.twig') }}
 
+            {% if bewerbungsadresse %}
+                {{ include('bewerbungsadresse/_bewerbungsadresse.html.twig') }}
+            {% endif %}
+
             {{ include('ansprechpartner/_ansprechpartner.html.twig') }}
 
             {{ include('anschreiben/_anschreiben.html.twig') }}

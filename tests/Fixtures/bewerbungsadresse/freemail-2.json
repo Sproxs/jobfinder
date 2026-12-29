@@ -1,0 +1,48 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Friseur/in (m/w/d)",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Besucht man unseren Salon spürt man direkt die Leidenschaft zum Beruf.\n\n### Zur Unterstützung unseres Teams in Musterstadt suchen wir ab sofort einen Friseur (m/w/d)\n\nWir bieten:\n\n- flexible Arbeitszeiten - Vollzeit oder Teilzeit mit einer 3, 4 oder 5 Tage-Woche\n- einen modernen Arbeitsplatz\n- Top Bezahlung - zusätzlich auch Bonuszahlungen & Weihnachtsgeld\n- regelmäßige Fortbildungen\n- eine familiäre Atmosphäre\n\nWenn Du über eine abgeschlossene Ausbildung verfügst, Dir dein Beruf Spaß macht und Zuverlässigkeit für Dich kein Fremdwort ist, dann\n\nbewirb dich bei uns per E-Mail: salon.nicht-echt@gmail.com oder telefonisch unter +49 000 0000000\n\nWir freuen uns auf Dich und Deine Unterstützung!\n\nDu findest uns auch auf Instagram: www.example.org/muster",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": true,
+    "arbeitszeitTeilzeitNachmittag": true,
+    "arbeitszeitTeilzeitVormittag": true,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-14"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "RHEINLAND_PFALZ",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-14"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-14",
+    "aenderungsdatum": "2026-12-14T12:18:27.003",
+    "istBetreut": true,
+    "hauptberuf": "Friseur/in",
+    "hauptberufId": 9907,
+    "firma": "Muster, Erika",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000012-S"
+}

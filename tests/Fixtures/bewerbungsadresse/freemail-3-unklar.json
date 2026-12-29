@@ -1,0 +1,45 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Friseur/in",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Arbeitsort: 00000 Musterstadt\n\nDu bringst\n\n * abgeschlossene Berufsausbildung als FriseurIn mit Praxis\n * Kreativität & Leidenschaft für Deinen tollen Beruf\n * eigenständige Arbeitsweise\n\n\nWir bieten\n\n * Dauerstelle, Voll- oder Teilzeit ab 20 Wochenstunden\n * sicherer Arbeitsplatz\n * Wohlfühl-Team\n * moderner Arbeitsplatz\n * Weiterbildung je nach persönlichen Interessen\n\n\nUnsere Geschäftszeiten sind:\nDienstag - Freitag 8:30 bis 18:00\nSamstag 8:30 - 14:00\n\nDu willst Teil unseres Teams werden?\n\nDann bewirb Dich jetzt bei uns:\n\nhaarstudio bei Erika\nMusterplatz 1\n00000 Musterstadt\n\nTel.: +49 000 0000000\nMobil: +49 000 0000000\nE-Mail: erika.muster.nicht-echt@gmx.at\n\nwww.example.org",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2027-01-11"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "OBEROESTERREICH",
+                "land": "OESTERREICH"
+            }
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-18"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-18",
+    "aenderungsdatum": "2026-12-18T17:04:48.373",
+    "externeURL": "https://jobs.ams.at/public/emps/jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "istBetreut": false,
+    "hauptberuf": "Friseur/in",
+    "hauptberufId": 9907,
+    "firma": "Haarstudio Muster Erika",
+    "allianzpartnerUrl": "www.ams.at",
+    "allianzpartnerName": "arbeitsmarktservice.at",
+    "referenznummer": "10001-1000000013-S"
+}
