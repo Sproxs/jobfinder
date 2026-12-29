@@ -1,0 +1,45 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Softwareentwickler/in",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Als Deployment Engineer (m/w/d) beherrschst du unsere Produkte aus Installations- und Betriebssicht: Desktop- und Serverprodukte, Integrationen in BI- und Visualisierungsplattformen, Datenkonnektoren, Web-Komponenten und Lizenzierung. Du planst und begleitest Deployments gemeinsam mit den IT-Teams unserer Kund:innen und arbeitest eng mit unserem Customer Success Team und unseren Entwickler:innen zusammen.\n\nDein Aufgabenbereich\n * Du unterstützt unser Customer Success Team bei der Vorbereitung und Besprechung bevorstehender Deployments mit Kund:innen\n * Du unterstützt Kund:innen bei Rollouts unserer Desktop-, Server- und Integrationsprodukte in Kundenumgebungen durch\n * Du übernimmst das Troubleshooting bei Installations- und Umgebungsthemen (z.B. Berechtigungen, Authentifizierung, Dienste, Netzwerk, Zertifikate, Lizenzierung)\n * Du unterstützt bei der Beantwortung von IT-Security-Fragebögen und technischen Fragen aus Kund:innen-IT-Abteilungen\n * Du richtest interne Testumgebungen ein und pflegst sie (z.B. Datenbanken, Historians)\n * Du dokumentierst Lösungen für kundenseitige Probleme in unserem internen Wiki, damit das ganze Team von bisherigen Erfahrungen profitiert\n * Du unterstützt Qualitätssicherung unserer Produkte, zB hinsichtlich Deployment- und Datenquellen-orientierter Aspekte\n\nWarum du dich bei Muster Analytics wohlfühlen wirst\n * Inspirierende Start-up-Atmosphäre mit hilfsbereiten und freundlichen Kolleg:innen\n * Zentrale Lage im Herzen der Stadt, gut erreichbar mit öffentlichen Verkehrsmitteln\n * Flexible Arbeitszeiten (24 bis 38,5 Stunden pro Woche möglich) in den Rahmenzeiten 07:00-18:00 Uhr und teilweise Homeoffice\n * Arbeitsort in Österreich, idealerweise in unserem Office\n * Monatliche Team-Events und ein zusätzlich freier Tag an deinem Geburtstag\n * Zusammenarbeit mit renommierten Playern aus Industrie und Energieerzeugung\n * Gesponsertes Mittagessen im Office, frisches Obst und Getränke\n * \"Freaky Friday\": Ein Freitag im Monat für eigene Projekte und Ideen, die dich und Muster Analytics weiterbringen\n * Jahresgehalt ab 50.000 € (Vollzeit). Dein tatsächliches Gehalt vereinbaren wir gemäß deiner Qualifikation.\n\n \n\nDein Profil\n * Fundierte Erfahrung mit Windows und Windows Server Administration\n * Gute Kenntnisse in Active Directory und gängigen Authentifizierungsmethoden (z.B. Kerberos, Service-Accounts, SSO)\n * Verständnis von Netzwerk-Grundlagen (Ports, Firewalls, Proxies) und TLS-Zertifikaten\n * Praktische Erfahrung im Einsatz von AI- / LLM-Tools im Arbeitsalltag\n * gesicherte Englischkenntnisse sowie gute Deutschkenntnisse (Muttersprache nicht erforderlich)\n * Du bleibst ruhig und lösungsorientiert, wenn etwas nicht nach Plan läuft, und kannst technische Probleme für Kund:innen-IT-Teams verständlich erklären\n\nFolgende zusätzliche Kompetenzen sind vorteilhaft\n * Erfahrung mit industriellen Historians (insbesondere AVEVA PI)\n * Citrix, Microsoft Entra ID, Cloud-Umgebungen\n * Model Context Protocol (MCP) oder Microsoft Copilot\n * Erfahrung in eingeschränkten oder segmentierten IT/OT-Umgebungen (z.B. Remote-Zugriff über Jump Hosts, Offline-Installationen)\n * Python\n\nKontakt\nErika Muster\nrecruiting@example.org",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-29"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "WIEN",
+                "land": "OESTERREICH"
+            }
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-19"
+    },
+    "datumErsteVeroeffentlichung": "2026-11-19",
+    "aenderungsdatum": "2026-12-28T17:07:38.593",
+    "externeURL": "https://jobs.ams.at/public/emps/jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "istBetreut": false,
+    "hauptberuf": "Softwareentwickler/in",
+    "hauptberufId": 15260,
+    "firma": "Muster Analytics GmbH",
+    "allianzpartnerUrl": "www.ams.at",
+    "allianzpartnerName": "arbeitsmarktservice.at",
+    "referenznummer": "10001-1000000009-S"
+}

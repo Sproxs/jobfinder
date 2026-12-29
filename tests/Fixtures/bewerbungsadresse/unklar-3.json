@@ -1,0 +1,40 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Heilpädagogische Fachkraft (w/m/d)",
+    "stellenangebotsBeschreibung": "**Die Kindertagesstätte Musterkinder – eine Einrichtung der Muster Sozialwerk e. V. – sucht Dich!** \n\nOffen und integrativ. Zwei Worte, die unsere Einrichtung und die pädagogische Arbeit beschreiben. Wenn auch Du dich für die offene Kindertagesstättenarbeit interessieren und integrativ arbeiten möchten, dann bist Du bei uns genau richtig!\n\nWir suchen **zum nächstmöglichen Zeitpunkt** eine\n\n**Heilpädagogische Fachkraft (w/m/d)**\n\nDie wöchentliche Arbeitszeit beträgt 33,5 Stunden.\n\nDie Stellen sind als Schwangerschafts- und Elternzeitvertretung zunächst auf ein Jahr befristet.\n\n**Deine Voraussetzungen:**\n\n- eine Ausbildung zum staatlich anerkannten Erzieher (w/m/d) mit Zusatzqualifikation, Heilerziehungspfleger (w/m/d) oder ein entsprechendes anerkanntes Studium\n- Engagement und Verantwortungsbereitschaft\n- Freude an der Arbeit mit Kindern\n- Bereitschaft, das evangelische Leitbild unserer Kindertageseinrichtung mitzutragen und im pädagogischen Handeln umzusetzen\n\n**Darauf kannst du dich freuen:**\n\n- angenehmes Arbeitsklima\n- eine attraktive Vergütung nach dem Tarifvertrag Diakonie Niedersachsen (TV DN)\n- betriebliche Altersvorsorge vom Arbeitgeber (EZVK - AG zahlt für dich ein)\n- tarifliche Jahressonderzahlung\n- tarifliche Kinderzulage (max. 135,30€ / Monat je Kind)\n- SuE Zulage max. 130 €\n- 31 Tage Urlaub bei einer 5-Tagewoche (24.12. und 31.12. arbeitsfrei)\n- 25% Arbeitgeberzuschuss zum Jobticket / Deutschlandticket\n- Fahrradleasing (Jobrad)\n- Betriebliche Gesundheitsförderung in Kooperation mit Epassi (vorher Hansefit)\n- Firmenevents, Betriebsfest etc.\n- bedarfsgerechte Fort- und Weiterbildungsmöglichkeiten sowie Unterstützung durch unsere Fachberatung\n\nFragen zu dieser Position beantwortet dir gerne:\n\nErika Muster\n\nEinrichtungsleitung\n\nTelefon: +49 000 0000000\n\n**Haben wir dein Interesse geweckt?**\n\nBewirb dich gerne online unter folgendem Link: \n\n[Bewerbung – Karriere - Muster Sozialwerk](https://www.example.org/karriere/bewerbung.php) \n\nWir freuen uns auf deine Bewerbung - unabhängig von Religion, Weltanschauung, Herkunft, Geschlecht, Alter, sexueller Identität oder Behinderung. Wir wünschen uns Mitarbeitende, die unsere christlich-diakonischen Werte respektieren und unterstützen.\n\nMuster Sozialwerk e. V.\n\nMusterstr. 1a\n\n00000 Musterstadt\n\nbewerbung@example.org\n\nwww.example.org",
+    "arbeitszeitTeilzeitNachmittag": true,
+    "arbeitszeitTeilzeitVormittag": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-22"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "BEFRISTET",
+    "befristetBis": "2027-12-31",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "NIEDERSACHSEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-22"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-22",
+    "aenderungsdatum": "2026-12-22T12:55:23.466",
+    "istBetreut": false,
+    "hauptberuf": "Heilpädagoge/-pädagogin",
+    "hauptberufId": 9121,
+    "firma": "Muster Sozialwerk e.V.",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000010-S"
+}

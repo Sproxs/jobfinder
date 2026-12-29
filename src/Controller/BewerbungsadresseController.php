@@ -19,7 +19,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * Bewerbungsadresse an einem Treffer (#299, Konzept § 4.12): Der Jobsuchende ändert sie, entfernt sie oder nimmt
- * wieder die erkannte. Nur an eigenen Treffern; ein fremder oder unbekannter Treffer ergibt 404.
+ * wieder die erkannte. Nur für Konten, die für das automatische Bewerben freigegeben sind (Entscheidung des PO vom
+ * 29.12.2026), und nur an eigenen Treffern; sonst ergibt jede Aktion 404.
  */
 final class BewerbungsadresseController extends AbstractController
 {
@@ -88,6 +89,10 @@ final class BewerbungsadresseController extends AbstractController
 
     private function eigenerTreffer(int $id, Jobsuchender $jobsuchender): Sichtung
     {
+        if (!$jobsuchender->istAutomatischBewerbenFreigegeben()) {
+            throw $this->createNotFoundException();
+        }
+
         return $this->sichtungen->trefferDes($id, $jobsuchender)
             ?? throw $this->createNotFoundException('Treffer nicht gefunden.');
     }

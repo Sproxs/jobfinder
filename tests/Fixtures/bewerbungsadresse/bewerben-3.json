@@ -1,0 +1,54 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Full-Stack-Webentwickler (m/w/d)",
+    "stellenangebotsBeschreibung": "Wir suchen kompetente Verstärkung\nAls Agentur für digitale Medien konzipieren, gestalten und programmieren wir Internetportale, Websites, E-Commerce-Lösungen, webbasierte Software und mobile Anwendungen. Wir bieten hochwertiges Interface-Design, Online-Strategien, Entwicklung und Implementierung von digitalen Anwendungen aus einer Hand. Als Verstärkung für unser 20-köpfiges Team suchen wir zum nächstmöglichen Termin einen:\n\n**>> Full-Stack-Webentwickler (m/w/d)**\n\nDeine Aufgabe ist die Realisierung von modernen, objektorientierten Webanwendungen und die Mitarbeit an der Entwicklung anspruchsvoller Internetlösungen auf Basis von PHP, JavaScript, HTML und CSS.\n\n**Was wir bieten**\n\n- ein spannendes und kreatives Arbeitsumfeld\n- interessante / wechselnde Projekte und vielseitige Aufgabengebiete\n- Umgang mit modernen Web-Technologien\n- eigenverantwortliches Arbeiten\n- Förderung deiner persönlichen Stärken\n- ein angenehmes und freundschaftliches Arbeitsklima in einem Team aus 20 Mitarbeitern\n- sehr flache Hierarchien\n- gute Verkehrsanbindung\n- jährliche Teamevents und regelmäßige Fortbildungen\n- agile, kleine Entwicklungsteams\n- Homeoffice und flexible Arbeitszeiten\n- faire Vergütung\n- ANC Kopfhörer & Mac Books\n- Monatliche Präventionsmassage\n- Siebträgermaschine für High End Coffee\n\n**Was wir erwarten**\n\n- mindestens 4 Jahre Praxiserfahrung\n- fundierte Kenntnisse und Erfahrung im Umgang mit PHP, HTML5, CSS3, JavaScript (ES6)\n- Erfahrung im Umgang mit gängigen Entwicklungsmethoden und -prinzipien (OOP, Clean Code, Clean Architecture, agile Entwicklung)\n- Erfahrung im Umgang mit gängigen CMS wie TYPO3 und/oder PHP-Frameworks wie Laravel oder Symfony\n- Grundkenntnisse im Umgang mit Linux-Distributionen wie Debian oder Ubuntu\n- Grundkenntnisse im Umgang mit GitHub\n- Spaß an der Umsetzung benutzerfreundlicher Webanwendungen\n- strukturierte Arbeitsweise und schnelle Auffassungsgabe\n- Deutsch ab B2 Niveau oder gute Englischkenntnisse \n- Teamfähigkeit\n- gute Selbstorganisation und hohe Eigenverantwortung\n- Zuverlässigkeit und Sorgfalt\n\nDu hast Interesse? Oder weitere Fragen?\n\nFür Rückfragen zur o. g. Stellenbeschreibung wende dich bitte direkt an Erika Muster – gerne per E-Mail an e.muster@example.org oder Telefon unter +49 000 0000000. Sofern wir dein Interesse geweckt haben, schicke uns deine aussagekräftige Bewerbung bitte direkt an jobs@example.org. Wir freuen uns darauf!",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-10-23"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "KEINE_ANGABE",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BAYERN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "homeofficemoeglich": true,
+    "homeofficetyp": "ANGABE_IN_PROZENT",
+    "homeofficeprozent": 20,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-05-07"
+    },
+    "datumErsteVeroeffentlichung": "2025-10-06",
+    "aenderungsdatum": "2026-12-12T01:30:40.982",
+    "istBetreut": true,
+    "hauptberuf": "Fullstack-Entwickler/in",
+    "hauptberufId": 138321,
+    "alternativBeruf1": "Informatiker/in",
+    "alternativBeruf1Id": 58711,
+    "alternativBeruf2": "Web Developer",
+    "alternativBeruf2Id": 134997,
+    "firma": "Musteragentur GmbH",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000003-S"
+}

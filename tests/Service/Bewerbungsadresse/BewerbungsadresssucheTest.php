@@ -15,9 +15,9 @@ use PHPUnit\Framework\TestCase;
  * Bewerbungsadresse im Anzeigentext (#299, Konzept § 4.12 „Bewerbungsadresse“, Festlegungen 1 und 2): Adressen
  * finden, auch verschleiert, und einordnen: zum Bewerben, anderer Zweck, unklar.
  *
- * Echte Anzeigen: die beiden aus tests/Fixtures/ba/, die eine Adresse nennen (unklar, anderer Zweck). Die übrigen
- * Fälle sind nachgebaute Sätze in der Art echter BA-Anzeigen; echte Anzeigen mit einer Adresse zum Bewerben fehlen noch
- * (die Sitzung erreichte die BA nicht, siehe PR).
+ * Echte Anzeigen: 17 anonymisierte BA-Detailantworten je Fall unter tests/Fixtures/bewerbungsadresse/ (README dort)
+ * und die beiden aus tests/Fixtures/ba/, die eine Adresse nennen. Die übrigen Fälle sind nachgebaute Sätze, darunter
+ * die Datenschutz-Adresse, die in 599 geprüften Anzeigen nicht vorkam.
  */
 final class BewerbungsadresssucheTest extends TestCase
 {
@@ -87,10 +87,65 @@ final class BewerbungsadresssucheTest extends TestCase
         self::assertStringEndsWith('…', $fundstelle);
     }
 
+    /**
+     * Echte, anonymisierte BA-Anzeigen je Fall (tests/Fixtures/bewerbungsadresse/README.md).
+     *
+     * @return iterable<string, array{string, Adressstand, ?string, array<string, Adresseinordnung>}>
+     */
+    public static function echteAnzeigen(): iterable
+    {
+        $zb = Adresseinordnung::ZumBewerben;
+        $az = Adresseinordnung::AndererZweck;
+        $u = Adresseinordnung::Unklar;
+
+        yield 'zum Bewerben: per Mail an bewerbung@' => ['bewerben-1.json', Adressstand::Bewerbungsadresse, 'bewerbung@example.org', ['bewerbung@example.org' => $zb]];
+        yield 'zum Bewerben: fett' => ['bewerben-2.json', Adressstand::Bewerbungsadresse, 'bewerbung@example.org', ['bewerbung@example.org' => $zb]];
+        yield 'zum Bewerben neben Adresse für Rückfragen' => ['bewerben-3.json', Adressstand::Bewerbungsadresse, 'jobs@example.org', ['e.muster@example.org' => $az, 'jobs@example.org' => $zb]];
+        yield 'zum Bewerben: (at) einen Absatz nach dem Hinweis' => ['bewerben-4-at.json', Adressstand::Bewerbungsadresse, 'erika.muster@example.org', ['erika.muster@example.org' => $zb]];
+        yield 'info@ im Firmenblock neben bewerbung@' => ['anderer-zweck-1.json', Adressstand::Bewerbungsadresse, 'bewerbung@example.org', ['bewerbung@example.org' => $zb, 'info@example.org' => $az]];
+        yield 'info(at) im Firmenblock, bewerbung@ mit Linkziel https://mailto:' => ['anderer-zweck-2-at.json', Adressstand::Bewerbungsadresse, 'bewerbung@example.org', ['bewerbung@example.org' => $zb, 'info@example.org' => $az]];
+        yield 'info@ unter „Kontakt“ neben jobs@' => ['anderer-zweck-3.json', Adressstand::Bewerbungsadresse, 'jobs@example.org', ['jobs@example.org' => $zb, 'info@example.org' => $az]];
+        yield 'unklar: „Melde dich“, Telefon und info@' => ['unklar-1.json', Adressstand::Unklar, null, ['info@example.org' => $u]];
+        yield 'unklar: „Kontakt“, Name und recruiting@' => ['unklar-2.json', Adressstand::Unklar, null, ['recruiting@example.org' => $u]];
+        yield 'unklar: online bewerben, bewerbung@ nur im Firmenblock' => ['unklar-3.json', Adressstand::Unklar, null, ['bewerbung@example.org' => $u]];
+        yield 'Freemail zum Bewerben: outlook.at' => ['freemail-1.json', Adressstand::Bewerbungsadresse, 'erika.muster.nicht-echt@outlook.at', ['erika.muster.nicht-echt@outlook.at' => $zb]];
+        yield 'Freemail zum Bewerben: gmail.com' => ['freemail-2.json', Adressstand::Bewerbungsadresse, 'salon.nicht-echt@gmail.com', ['salon.nicht-echt@gmail.com' => $zb]];
+        yield 'Freemail im Firmenblock' => ['freemail-3-unklar.json', Adressstand::Unklar, null, ['erika.muster.nicht-echt@gmx.at' => $u]];
+        yield 'angezeigte Adresse und Linkziel verschieden' => ['freemail-4-linkziel.json', Adressstand::Mehrdeutig, null, ['info@example.org' => $zb, 'muster-karosserie.nicht-echt@gmx.de' => $zb]];
+        yield 'nur Portal, keine Adresse' => ['portal-1.json', Adressstand::PortalVerlangt, null, []];
+        yield 'nur Portal, Adresse für Rückfragen' => ['portal-2-rueckfragen.json', Adressstand::PortalVerlangt, null, ['recruiting@example.org' => $az]];
+        yield 'nur Portal, Adresse für inhaltliche Fragen' => ['portal-3.json', Adressstand::PortalVerlangt, null, ['muster@example.org' => $az]];
+    }
+
+    /**
+     * @param array<string, Adresseinordnung> $einordnungen
+     */
+    #[DataProvider('echteAnzeigen')]
+    public function testEchteAnzeigen(string $datei, Adressstand $stand, ?string $bewerbungsadresse, array $einordnungen): void
+    {
+        $ergebnis = $this->suche->imText(self::beschreibung('bewerbungsadresse/'.$datei));
+
+        $gefunden = [];
+        foreach ($ergebnis->funde as $fund) {
+            $gefunden[$fund->adresse] = $fund->einordnung;
+        }
+        ksort($gefunden);
+        ksort($einordnungen);
+        self::assertSame($einordnungen, $gefunden);
+        self::assertSame($stand, $ergebnis->stand());
+        self::assertSame($bewerbungsadresse, $ergebnis->bewerbungsadresse()?->adresse);
+    }
+
+    public function testEchteFreemailAnzeigeIstGekennzeichnet(): void
+    {
+        self::assertTrue($this->suche->imText(self::beschreibung('bewerbungsadresse/freemail-1.json'))->bewerbungsadresse()?->freemail);
+        self::assertFalse($this->suche->imText(self::beschreibung('bewerbungsadresse/bewerben-1.json'))->bewerbungsadresse()?->freemail);
+    }
+
     public function testEchteBaAnzeigeMitAdresseNurImFirmenblockIstUnklar(): void
     {
         // tests/Fixtures/ba/details-18700-…: „[E-Mail](mailto:…)“ unter der Anschrift, darüber „Jetzt online bewerben“
-        $ergebnis = $this->suche->imText(self::baBeschreibung('details-18700-103790X356472-S.json'));
+        $ergebnis = $this->suche->imText(self::beschreibung('ba/details-18700-103790X356472-S.json'));
 
         self::assertSame(['kontakt@example.org'], self::adressen($ergebnis));
         self::assertSame(Adresseinordnung::Unklar, $ergebnis->funde[0]->einordnung);
@@ -100,7 +155,7 @@ final class BewerbungsadresssucheTest extends TestCase
     public function testEchteBaAnzeigeMitLinkZumTeilenIstAndererZweck(): void
     {
         // tests/Fixtures/ba/details-19157-…: „Stelle teilen: [](<mailto:…?subject&body=Folgenden Job habe ich …>)“
-        $ergebnis = $this->suche->imText(self::baBeschreibung('details-19157-6sa2fhdmcq-S.json'));
+        $ergebnis = $this->suche->imText(self::beschreibung('ba/details-19157-6sa2fhdmcq-S.json'));
 
         self::assertSame(['kontakt@example.org'], self::adressen($ergebnis));
         self::assertSame(Adresseinordnung::AndererZweck, $ergebnis->funde[0]->einordnung);
@@ -145,7 +200,7 @@ final class BewerbungsadresssucheTest extends TestCase
         yield 'Bewerbung und Rückfragen an dieselbe Adresse' => ['Ihre Bewerbung und Rückfragen richten Sie bitte an personal@example.com'];
         yield 'Adresse in der Zeile nach dem Hinweis' => ["Wir freuen uns auf Ihre Bewerbung per E-Mail an:\n\njobs@example.com"];
         yield 'englisch' => ['Please send your application including your CV to jobs@example.com'];
-        yield 'Lokalteil bewerbung@ ohne weiteren Hinweis' => ['Kontakt: bewerbung@example.com'];
+        yield 'Lokalteil karriere@ im Satz ohne weiteren Hinweis' => ['Du erreichst uns unter karriere@example.com'];
         yield 'info@ ausdrücklich zum Bewerben' => ['Bewerbungen bitte an info@example.com'];
         yield 'Schwerbehinderte werden bevorzugt, Bewerbung per Mail' => ["Schwerbehinderte Menschen werden bei gleicher Eignung bevorzugt.\nBitte sende deine Bewerbung an jobs@example.com"];
     }
@@ -158,6 +213,21 @@ final class BewerbungsadresssucheTest extends TestCase
         self::assertCount(1, $ergebnis->funde);
         self::assertSame(Adresseinordnung::ZumBewerben, $ergebnis->funde[0]->einordnung);
         self::assertNotNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testLokalteilAlleinInDerZeileGenuegtNicht(): void
+    {
+        $ergebnis = $this->suche->imText("Muster GmbH\nMusterstraße 1\n80000 München\nKontakt: bewerbung@example.com");
+
+        self::assertSame(Adresseinordnung::Unklar, $ergebnis->funde[0]->einordnung);
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testNachDerAdresseZaehltNurIhrSatz(): void
+    {
+        $ergebnis = $this->suche->imText('Rückfragen? Dann kontaktiere uns unter team@example.com! Bitte sende uns deine Bewerbung über den Button.');
+
+        self::assertSame(Adresseinordnung::AndererZweck, $ergebnis->funde[0]->einordnung);
     }
 
     public function testOhneHinweisUnklar(): void
@@ -253,9 +323,9 @@ final class BewerbungsadresssucheTest extends TestCase
         self::assertSame(Adressstand::Keine, $ergebnis->stand());
     }
 
-    private static function baBeschreibung(string $datei): string
+    private static function beschreibung(string $datei): string
     {
-        $daten = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/ba/'.$datei), true, flags: \JSON_THROW_ON_ERROR);
+        $daten = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/'.$datei), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($daten);
         self::assertIsString($daten['stellenangebotsBeschreibung'] ?? null);
 

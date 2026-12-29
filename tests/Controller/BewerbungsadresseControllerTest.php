@@ -161,8 +161,8 @@ final class BewerbungsadresseControllerTest extends WebTestCase
      */
     public function testNurAusAnzeigenDieDerJobsuchendeSehenDarf(): void
     {
-        $anna = $this->jobsuchendenAnlegen('anna@example.org');
-        $ben = $this->jobsuchendenAnlegen('ben@example.org');
+        $anna = $this->freigegebenAnlegen('anna@example.org');
+        $ben = $this->freigegebenAnlegen('ben@example.org');
         $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
         $privat = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'manuell-ben', new \DateTimeImmutable(self::JETZT), $ben);
         $privat->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', 'Bewerbung bitte an geheim@example.com');
@@ -183,9 +183,39 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         self::assertSame('geheim@example.com', trim($crawler->filter('#bewerbungsadresse-wirksam a')->text()));
     }
 
+    /**
+     * Entscheidung des PO vom 29.12.2026 (Option A): Den Abschnitt und die drei Aktionen gibt es nur für Konten, die
+     * für das automatische Bewerben freigegeben sind; andere sehen ihn nicht und bekommen bei den Aktionen 404.
+     */
+    public function testNurFuerFreigegebeneKonten(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $this->client->disableReboot();
+        $this->client->loginUser($anna);
+        $treffer = $this->trefferAnlegen($anna, self::TEXT);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('#bewerbungsadresse'));
+        self::assertStringNotContainsString('bewerbung@example.com', (string) $this->client->getResponse()->getContent());
+
+        // 404 noch vor der Prüfung des Tokens (sonst wäre es 403)
+        foreach (['', '/entfernen', '/zuruecksetzen'] as $aktion) {
+            $this->client->request('POST', '/treffer/'.$treffer->getId().'/bewerbungsadresse'.$aktion, ['adresse' => 'x@example.net', '_token' => 'egal']);
+            self::assertResponseStatusCodeSame(404, $aktion);
+        }
+        self::assertNull($this->db()->fetchOne('SELECT bewerbungsadresse_geaendert_am FROM sichtung WHERE id = ?', [$treffer->getId()]));
+
+        // Nach der Freigabe in der Kontenliste erscheint der Abschnitt.
+        $this->db()->executeStatement('UPDATE jobsuchender SET automatisch_bewerben_freigegeben_am = ? WHERE id = ?', [self::JETZT, $anna->getId()]);
+        $this->em()->clear();
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('bewerbung@example.com', trim($crawler->filter('#bewerbungsadresse-wirksam a.bewerbungsadresse-adresse')->text()));
+    }
+
     public function testFremderTrefferErgibt404UndOhneCsrfToken403(): void
     {
-        $fremd = $this->trefferAnlegen($this->jobsuchendenAnlegen('ben@example.org'), self::TEXT);
+        $fremd = $this->trefferAnlegen($this->freigegebenAnlegen('ben@example.org'), self::TEXT);
         $eigener = $this->trefferAnlegen($this->anmelden('anna@example.org'), self::TEXT);
 
         foreach (['', '/entfernen', '/zuruecksetzen'] as $aktion) {
@@ -237,9 +267,21 @@ final class BewerbungsadresseControllerTest extends WebTestCase
 
     private function anmelden(string $email): Jobsuchender
     {
-        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        $jobsuchender = $this->freigegebenAnlegen($email);
         $this->client->disableReboot();
         $this->client->loginUser($jobsuchender);
+
+        return $jobsuchender;
+    }
+
+    /**
+     * Konto, das für das automatische Bewerben freigegeben ist (Konzept § 4.12, #301).
+     */
+    private function freigegebenAnlegen(string $email): Jobsuchender
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        $jobsuchender->automatischBewerbenFreigeben(new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
 
         return $jobsuchender;
     }

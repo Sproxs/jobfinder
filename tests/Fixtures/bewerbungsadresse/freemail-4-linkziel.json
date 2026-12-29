@@ -1,0 +1,50 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Bürokraft (m/w/d)",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Unser Unternehmen besteht seit 2009 und unser Team sorgt für zufriedene Kunden.\n\nFür die Reparatur stehen wir gerne mit vielseitigen Dienstleistungen, Services und unserer jahrelangen Erfahrung an der Seite unserer Kunden.\n\nWir möchten unser Team nun durch Sie erweitern.\n\nWir suchen ab sofort eine zuverlässige Bürokraft in Teilzeit oder auf Stundenbasis für allgemeine Büroorganisation, die Bearbeitung von E-Mails, Telefon- und Kundenannahme. Gerne mit einer kaufmännischen Ausbildung oder praktische Büroerfahrung und MS-Office-Kenntnisse. Eine sorgfältige Arbeitsweise und Zuverlässigkeit sind uns wichtig.\n\nDafür bieten wir Flexibilität bei der Arbeitszeit (in Absprache mit unserem Büro-Team), ein wertschätzendes Miteinander und eine faire Vergütung.\n\nWenn Sie auch ein Teil unseres Teams werden möchten, dann bewerben Sie sich bitte unter: [info@example.org](mailto:muster-karosserie.nicht-echt@gmx.de)",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": true,
+    "arbeitszeitTeilzeitVormittag": true,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": false,
+    "eintrittszeitraum": {
+        "von": "2026-12-10"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "KEINE_ANGABE",
+    "istGeringfuegigeBeschaeftigung": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "NORDRHEIN_WESTFALEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-12"
+    },
+    "datumErsteVeroeffentlichung": "2026-11-12",
+    "aenderungsdatum": "2026-12-10T08:41:57.364",
+    "istBetreut": true,
+    "hauptberuf": "Bürokaufmann/-frau",
+    "hauptberufId": 7869,
+    "alternativBeruf1": "Bürogehilf(e/in)",
+    "alternativBeruf1Id": 35082,
+    "firma": "Muster Car - Inh. Erika Muster",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000014-S"
+}

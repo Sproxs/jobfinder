@@ -1,0 +1,130 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Frontend-/Webentwickler (w/m/d)",
+    "weitereBerufe": [
+        "Webentwickler/in"
+    ],
+    "stellenangebotsBeschreibung": "Die Muster Engineering GmbH ist ein Ingenieursdienstleister in einer wunderschönen Region. Leistungsfähige und engagierte Mitarbeiterinnen und Mitarbeiter sind dabei unser zentraler Erfolgsfaktor. Mit Eigeninitiative und Verantwortungsbewusstsein schaffen wir nachhaltig Wert.\n\n*Wichtiger Hinweis: Auf Grund von Vorgaben der Bundesagentur für Arbeit müssen wir das Stellenangebot „gesammelt“ für mehrere Standorte einstellen. Wir suchen die Position tatsächlich an jedem angegeben Ort – bitte geben Sie bei Ihrer Bewerbung Ihren Wunschstandort an (auch mehrere Standorte möglich). Danke für Ihr Verständnis!*\n\nZur Verstärkung unseres Teams suchen wir zum nächstmöglichen Zeitpunkt\n**Frontend-/Webentwickler (w/m/d)**\n\n### Ihre Aufgaben:\n\n- Konzeption und Realisierung moderner Frontend-Architektur\n- Implementierung unter Verwendung folgender Technologien: HTML, CSS, JavaScript, jQuery, Bootstrap u.m.\n- Testing des entwickelten Frontends auf allen relevanten Plattformen und Devices\n\n### Ihr Profil:\n\n- Abgeschlossenes Studium, Abschluss als Fachinformatiker oder vergleichbare Qualifikation\n- Erfahrungen mit responsive Layouting und relevanten Frameworks ( z.B. Bootstrap)\n- Kenntnisse moderner Java, C#, SQL, JavaScript-Programmierung und Frameworks\n\n### Ihr Vorteil:\n\n- Werteorientierte Arbeitskultur\n- Attraktive Vertragsbedingungen\n- Hohe Flexibilität\n- Persönliche Weiterentwicklung\n\nBei Interesse senden Sie uns bitte Ihre Unterlagen (Lebenslauf, Zeugnisse, Lichtbild - als Word oder PDF-Dokument) mit Ihrer Gehaltsvorstellung und Eintrittstermin per E-Mail an **bewerbung@example.org**!\n\nFalls die beschriebenen Tätigkeiten und Anforderungen nicht ganz zu Ihren Fähigkeiten und Vorstellungen passen, senden Sie uns gerne dennoch ganz unbürokratisch Ihren Lebenslauf und Ihre Wunschtätigkeiten zu.\n\nAlle personenbezogenen Formulierungen sind geschlechtsneutral zu betrachten.",
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-11-30"
+    },
+    "verguetungsangabe": "JAHRESGEHALT",
+    "artDerVerguetung": "GEHALTSSPANNE",
+    "gehaltsspanneVon": 50000,
+    "gehaltsspanneBis": 75000,
+    "vertragsdauer": "UNBEFRISTET",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        },
+        {
+            "adresse": {
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "veroeffentlichungszeitraum": {
+        "von": "2026-11-30"
+    },
+    "datumErsteVeroeffentlichung": "2025-01-28",
+    "aenderungsdatum": "2026-11-30T01:00:38.694",
+    "istBetreut": false,
+    "hauptberuf": "Softwareentwickler/in",
+    "hauptberufId": 15260,
+    "alternativBeruf1": "Frontend-Entwickler/in",
+    "alternativBeruf1Id": 135014,
+    "alternativBeruf2": "Web Developer",
+    "alternativBeruf2Id": 134997,
+    "firma": "Muster Engineering GmbH",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000002-S"
+}

@@ -18,14 +18,17 @@ namespace App\Service\Bewerbungsadresse;
  *    man solle die Bewerbung dorthin schicken: anderer Zweck.
  * 4. Im Impressum (Überschrift „Impressum“, Handelsregister, Amtsgericht, Geschäftsführer …) ohne jeden Hinweis
  *    auf eine Bewerbung: info@, kontakt@ und Ähnliche dienen einem anderen Zweck, andere sind unklar.
- * 5. Bei Rückfragen („Fragen“, „Auskunft“, „wende dich an“) ohne Aufforderung, die Bewerbung dorthin zu schicken:
- *    anderer Zweck.
- * 6. Mit Hinweis auf eine Bewerbung („Bewerbung“, „Unterlagen“, „Lebenslauf“, „senden Sie“, „per E-Mail“ …) oder mit
- *    einem Lokalteil wie `bewerbung@`, `jobs@`, `karriere@`: zum Bewerben.
+ * 5. Bei Rückfragen („Fragen“, „Auskunft“, „wende dich an“) ohne Aufforderung, etwas dorthin zu schicken („senden“,
+ *    „schicken“, „richten“, „Bewerbung an“; ein bloßes „per E-Mail“ genügt nicht): anderer Zweck.
+ * 6. Mit Hinweis auf eine Bewerbung („Bewerbung“, „Unterlagen“, „Lebenslauf“, „senden Sie“, „per E-Mail“ …): zum
+ *    Bewerben; ebenso mit einem Lokalteil wie `bewerbung@`, `jobs@`, `karriere@`, wenn die Adresse im Satz steht.
+ *    Steht sie allein in ihrer Zeile (höchstens mit „E-Mail:“ o. Ä. davor), etwa im Firmenblock unter Anschrift und
+ *    Telefon, zählt der Lokalteil allein nicht.
  * 7. Sonst unklar.
- * Dieselbe Adresse an mehreren Stellen zählt einmal, mit der besten Einordnung. Verlangt die Anzeige ausdrücklich das
- * Portal oder ein Formular („ausschließlich über unser Bewerberportal“, „keine Bewerbungen per E-Mail“), gilt keine
- * Adresse als Bewerbungsadresse.
+ * Nach der Adresse zählt nur der Rest ihres Satzes. Dieselbe Adresse an mehreren Stellen zählt einmal, mit der besten
+ * Einordnung. Nennt der Text eine Adresse zum Bewerben, dienen unklare info@, kontakt@ und Ähnliche einem anderen
+ * Zweck. Verlangt die Anzeige ausdrücklich das Portal oder ein Formular („ausschließlich über unser Bewerberportal“,
+ * „nur noch über unser Bewerberportal“, „keine Bewerbungen per E-Mail“), gilt keine Adresse als Bewerbungsadresse.
  */
 final readonly class Bewerbungsadresssuche
 {
@@ -40,9 +43,10 @@ final readonly class Bewerbungsadresssuche
 
     /** @var list<string> */
     private const array PORTAL = [
-        '/\b(?:ausschlie(?:ß|ss)lich|nur)\s+(?:über|ueber|via|per|mit)\s+(?:unser\w*\s+|das\s+|den\s+|die\s+)?(?:online[- ]?)?\w*(?:portal|formular|plattform|karriereseite|button)\b/u',
+        '/\b(?:ausschlie(?:ß|ss)lich|nur(?:\s+noch)?)\s+(?:über|ueber|via|per|mit)\s+(?:unser\w*\s+|das\s+|den\s+|die\s+)?(?:online[- ]?)?\w*(?:portal|formular|plattform|karriereseite|button)\b/u',
         '/\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b/u',
         '/\bkeine\s+bewerbung(?:en)?\s+(?:per|via|über|ueber)\s+(?:e-?mail|mail)\b/u',
+        '/\bnicht\s+mehr\s+(?:per|via|über|ueber)\s+(?:post\s*(?:\/|oder|und)\s*)?(?:e-?mail|mail)\b/u',
         '/\bbewerbung(?:en)?\s+(?:per|via)\s+(?:e-?mail|mail)\s+(?:können|koennen|werden|nehmen)\s+(?:wir\s+)?(?:leider\s+)?(?:nicht|keine)\b/u',
         '/\bonly\s+(?:via|through|using|on)\s+(?:our|the)\s+[\w\s-]{0,30}?(?:portal|form|website)\b/u',
         '/\b(?:we\s+do\s+not|we\s+don\'t|cannot|can\'t)\s+accept\s+applications\s+(?:via|by)\s+e-?mail\b/u',
@@ -54,7 +58,10 @@ final readonly class Bewerbungsadresssuche
     private const string IMPRESSUM = '/impressum|handelsregister|registergericht|amtsgericht|\bhrb\b|\bhra\b|ust\.?-?id|umsatzsteuer|geschäftsführ|geschaeftsfuehr|sitz der gesellschaft|vertretungsberechtigt/u';
     private const string RUECKFRAGE = '/fragen\b|fragen\?|\bfrage\b|rückfrage|rueckfrage|auskunft|auskünfte|auskuenfte|question|wende dich|wenden sie sich|wendet euch/u';
     private const string BEWERBEN = '/bewerb|unterlagen|lebenslauf|\bcv\b|anschreiben|\bapply\b|application|résumé|\bresume\b/u';
-    private const string SENDEN = '/\b(?:send|senden|sende|sendet|schicken|schick|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|per e-?mail|per mail|via e-?mail|by e-?mail|\bbewerbung(?:en)?\s+(?:bitte\s+)?an\b|unterlagen\s+(?:bitte\s+)?an\b/u';
+    /** Aufforderung, etwas an die Adresse zu schicken */
+    private const string SENDEN_AUFFORDERUNG = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|\bbewerbung(?:en)?\s+(?:bitte\s+)?an\b|unterlagen\s+(?:bitte\s+)?an\b/u';
+    /** Dazu der bloße Weg per Mail */
+    private const string SENDEN = '/\b(?:send|senden|sende|sendet|schicken|schick|schicke|schickt|richten|übermitteln|uebermitteln|zukommen|mailen)\b|bewirb dich|bewerben sie sich|bewerbt euch|per e-?mail|per mail|via e-?mail|by e-?mail|\bbewerbung(?:en)?\s+(?:bitte\s+)?an\b|unterlagen\s+(?:bitte\s+)?an\b/u';
 
     /** Lokalteile, die nach Datenschutz klingen */
     private const string LOKAL_DATENSCHUTZ = '/^(?:datenschutz|dsb|privacy|dataprotection|data-protection|data\.protection|gdpr|dsgvo)/u';
@@ -63,14 +70,15 @@ final readonly class Bewerbungsadresssuche
     /** Allgemeine Lokalteile, die im Impressum nicht zum Bewerben gedacht sind */
     private const string LOKAL_ALLGEMEIN = '/^(?:info|kontakt|contact|office|mail|post|service|hello|hallo|zentrale|empfang|team)(?:[._+-]|$)/u';
     /** Was vor der Adresse in ihrer Zeile stehen darf, damit die Zeile davor mitzählt */
-    private const string NUR_BEZEICHNUNG = '/^[\s\-–*•>#|:\[\]()<]*(?:(?:e-?mail|mail|kontakt|contact|adresse|e-?mail-adresse)\s*:?)?[\s\-–*•>#|:\[\]()<]*$/u';
+    private const string NUR_BEZEICHNUNG = '/^[\s\-–*•>#|:\[\]()<]*(?:(?:e-?mail|mail|kontakt|contact|adresse|e-?mail-adresse)\s*:?)?[\s\-–*•>#|:\[\]()<]*$/iu';
 
     /** Freemail-Anbieter (Festlegung 2), nur die ganze Domain */
     private const array FREEMAIL = [
         'gmail.com', 'googlemail.com', 'gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'gmx.com', 'gmx.eu', 'web.de',
-        't-online.de', 'freenet.de', 'outlook.com', 'outlook.de', 'hotmail.com', 'hotmail.de', 'live.com', 'live.de',
-        'msn.com', 'yahoo.com', 'yahoo.de', 'ymail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'aol.de',
-        'posteo.de', 'mailbox.org', 'mail.de', 'arcor.de', 'online.de', 'email.de', 'proton.me', 'protonmail.com',
+        't-online.de', 'freenet.de', 'outlook.com', 'outlook.de', 'outlook.at', 'hotmail.com', 'hotmail.de', 'hotmail.at',
+        'live.com', 'live.de', 'live.at', 'msn.com', 'yahoo.com', 'yahoo.de', 'yahoo.at', 'ymail.com', 'icloud.com',
+        'me.com', 'mac.com', 'aol.com', 'aol.de', 'posteo.de', 'mailbox.org', 'mail.de', 'arcor.de', 'online.de',
+        'email.de', 'proton.me', 'protonmail.com', 'aon.at', 'chello.at', 'bluewin.ch',
     ];
 
     public function imText(?string $text): Adressergebnis
@@ -98,7 +106,28 @@ final readonly class Bewerbungsadresssuche
             }
         }
 
-        return new Adressergebnis(array_values($funde), $portalVerlangt);
+        return new Adressergebnis(self::allgemeineNebenBewerbungsadresse(array_values($funde)), $portalVerlangt);
+    }
+
+    /**
+     * Nennt der Text eine Adresse zum Bewerben, dienen unklare allgemeine Adressen (info@, kontakt@ …) einem anderen
+     * Zweck, etwa info@ im Firmenblock unter der Anschrift.
+     *
+     * @param list<Adressfund> $funde
+     *
+     * @return list<Adressfund>
+     */
+    private static function allgemeineNebenBewerbungsadresse(array $funde): array
+    {
+        $zumBewerben = array_filter($funde, static fn (Adressfund $fund): bool => Adresseinordnung::ZumBewerben === $fund->einordnung);
+        if ([] === $zumBewerben) {
+            return $funde;
+        }
+
+        return array_map(static fn (Adressfund $fund): Adressfund => Adresseinordnung::Unklar === $fund->einordnung
+            && 1 === preg_match(self::LOKAL_ALLGEMEIN, substr($fund->adresse, 0, (int) strpos($fund->adresse, '@')))
+                ? new Adressfund($fund->adresse, Adresseinordnung::AndererZweck, $fund->fundstelle, $fund->freemail)
+                : $fund, $funde);
     }
 
     public static function istFreemail(string $adresse): bool
@@ -110,7 +139,7 @@ final readonly class Bewerbungsadresssuche
 
     private function portalVerlangt(string $text): bool
     {
-        $text = mb_strtolower((string) preg_replace('/\s+/u', ' ', $text));
+        $text = mb_strtolower((string) preg_replace('/\s+/u', ' ', str_replace(['*', '_'], '', $text)));
         foreach (self::PORTAL as $muster) {
             if (1 === preg_match($muster, $text)) {
                 return true;
@@ -139,6 +168,7 @@ final readonly class Bewerbungsadresssuche
 
         $umfeld = $this->umfeld($zeilen, $nr, $zeile, $byteOffset, $laenge);
         $senden = 1 === preg_match(self::SENDEN, $umfeld);
+        $aufforderung = 1 === preg_match(self::SENDEN_AUFFORDERUNG, $umfeld);
         $bewerben = $senden || 1 === preg_match(self::BEWERBEN, $umfeld);
 
         // 3. Datenschutz oder Barrierefreiheit, ohne Aufforderung zum Schicken
@@ -150,11 +180,12 @@ final readonly class Bewerbungsadresssuche
             return 1 === preg_match(self::LOKAL_ALLGEMEIN, $lokal) ? Adresseinordnung::AndererZweck : Adresseinordnung::Unklar;
         }
         // 5. Rückfragen ohne Aufforderung zum Schicken
-        if (!$senden && 1 === preg_match(self::RUECKFRAGE, $umfeld)) {
+        if (!$aufforderung && 1 === preg_match(self::RUECKFRAGE, $umfeld)) {
             return Adresseinordnung::AndererZweck;
         }
-        // 6. Hinweis auf eine Bewerbung oder Lokalteil wie bewerbung@
-        if ($bewerben || 1 === preg_match(self::LOKAL_BEWERBEN, $lokal)) {
+        // 6. Hinweis auf eine Bewerbung oder Lokalteil wie bewerbung@, wenn die Adresse im Satz steht
+        $alleinInZeile = 1 === preg_match(self::NUR_BEZEICHNUNG, str_ireplace('mailto:', '', substr($zeile, 0, $byteOffset)));
+        if ($bewerben || (!$alleinInZeile && 1 === preg_match(self::LOKAL_BEWERBEN, $lokal))) {
             return Adresseinordnung::ZumBewerben;
         }
 
@@ -162,15 +193,17 @@ final readonly class Bewerbungsadresssuche
     }
 
     /**
-     * Text vor und nach der Adresse in ihrer Zeile, in Kleinbuchstaben. Steht vor der Adresse nur eine Bezeichnung
-     * wie „E-Mail:“, zählt die letzte nicht leere Zeile davor mit.
+     * Text vor der Adresse in ihrer Zeile und der Rest ihres Satzes, in Kleinbuchstaben. Steht vor der Adresse nur eine
+     * Bezeichnung wie „E-Mail:“, zählt die letzte nicht leere Zeile davor mit.
      *
      * @param list<string> $zeilen
      */
     private function umfeld(array $zeilen, int $nr, string $zeile, int $byteOffset, int $laenge): string
     {
         $vorher = substr($zeile, 0, $byteOffset);
-        $umfeld = mb_substr($vorher, -self::UMFELD_VORHER).' '.mb_substr(substr($zeile, $byteOffset + $laenge), 0, self::UMFELD_NACHHER);
+        $nachher = mb_substr(substr($zeile, $byteOffset + $laenge), 0, self::UMFELD_NACHHER);
+        $nachher = (string) preg_replace('/[.!?](?:\s.*)?$/su', '', $nachher);
+        $umfeld = mb_substr($vorher, -self::UMFELD_VORHER).' '.$nachher;
         $bezeichnung = str_ireplace('mailto:', '', $vorher);
         if (1 === preg_match(self::NUR_BEZEICHNUNG, $bezeichnung)) {
             for ($i = $nr - 1; $i >= 0; --$i) {

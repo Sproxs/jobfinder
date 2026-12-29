@@ -1,0 +1,51 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Mediengestalter / Webentwickler (m/w/d)",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Mediengestalter / Webentwickler (m/w/d)\nZur Verstärkung unseres Teams suchen wir eine(n) Mediengestalter\\*in für Digital- und Printmedien mit dem Schwerpunkt Screen.\n\nNeugieriger Typ\nDu hast:\nBerufs­erfahrung in der Web-/Software­entwicklung\nsehr gute Kenntnisse in HTML und CSS\nErfahrung in der Umsetzung von dynamischen Websites mittels CMS (z.B. WordPress und Typo3)\nSicherer Umgang mit Photoshop, Indesign und Illustrator\n\nResponsive Thinker\nDu bist:\nneugierig und bleibst bezüglich Web­technologien immer auf dem Laufenden\nteamfähig\nqualitäts­bewusst\nzuverlässig, genau und strukturiert\n\nWeb Experte\nDu bist zuständig:\nfür die Umsetzung von Online­präsenzen und Multimedia­anwendungen wie Websites und Präsentationen nach Layout­vorgaben\nfür die Erstellung von Layouts zur Visualisierung von z.B. Website­entwürfen\nfür die Durch­führung von Schulungen zur Bedienung von CMS\n\nInteressiert?\nDann bewirb dich jetzt – per Mail an jobs@example.org\noder ganz einfach über unser Online-Formular.\njobs@example.org\nhttps://www.example.net/bewerbungsformular/?job=Mediengestalter%20/%20Webentwickler%20(m/w/d)\nKontakt\nWas können wir für Sie tun?\ninfo@example.org\n\n+49 000 0000000\nWir freuen uns darauf, Sie kennenzulernen.\nMit der klassischen Werbeagentur und Werbeproduktion Musterwerbung an unserer Seite unterstützen wir Sie natürlich auch medienübergreifend im Printbereich sowie strategisch und konzeptionell beim Aufbau sowie der Pflege Ihrer Marke.\n|\nVielfalt bedeutet für uns Kreativität und Innovation.  Wir wertschätzen diese und freuen uns über die unterschiedlichen Menschen, Persönlichkeiten  und Talente, aus denen sich unser Team zusammensetzt.  Aus Gründen der besseren Lesbarkeit verzichten wir auf unserer Webseite bei Personenbezeichnungen und personenbezogenen Hauptwörtern auf den gleichzeitigen Einsatz verschiedener geschlechtsbezogener Formulierungen.\n Es ist für uns vollkommen selbstverständlich, dass die hier gewählte Form gleichermaßen für alle Geschlechter (m/w/d) gilt.",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-15"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "HESSEN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "homeofficemoeglich": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-09-16"
+    },
+    "datumErsteVeroeffentlichung": "2026-09-16",
+    "aenderungsdatum": "2026-12-15T12:52:18.708",
+    "istBetreut": true,
+    "hauptberuf": "Mediengestalter/in Digital und Print - Digitalmedien",
+    "hauptberufId": 137678,
+    "alternativBeruf1": "Webdesigner/in",
+    "alternativBeruf1Id": 15124,
+    "alternativBeruf2": "Entwickler/in Digitale Medien",
+    "alternativBeruf2Id": 89994,
+    "firma": "Muster Multimedia Agentur GmbH",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000007-S"
+}

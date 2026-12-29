@@ -124,8 +124,9 @@ final class DetailansichtController extends AbstractController
             'anschreiben' => $this->anschreiben->stand($sichtung),
             // „Ist eigene Stelle?“ und der Stand der eigenen Vorschläge zum Trennen (VorschlagZumTrennenController, #234)
             'vorschlaege_zum_trennen' => $this->vorschlaegeZumTrennen->amTreffer($sichtung),
-            // Bewerbungsadresse aus dem Anzeigentext oder die eigene, mit Ändern und Entfernen (BewerbungsadresseController, #299)
-            'bewerbungsadresse' => $this->bewerbungsadressen->amTreffer($sichtung),
+            // Bewerbungsadresse aus dem Anzeigentext oder die eigene, mit Ändern und Entfernen (BewerbungsadresseController, #299);
+            // nur für Konten, die für das automatische Bewerben freigegeben sind (Konzept § 4.12)
+            'bewerbungsadresse' => $jobsuchender->istAutomatischBewerbenFreigegeben() ? $this->bewerbungsadressen->amTreffer($sichtung) : null,
             'bewerbungsadressen_eingerichtet' => $this->bewerbungsadressen->istEingerichtet(),
         ]);
     }

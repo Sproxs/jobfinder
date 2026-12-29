@@ -1,0 +1,50 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Elektroniker für Gebäudetechnik (m/w/d)",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Wir suchen zur Verstärkung unseres Teams in [Musterstadt](https://example.org/ \"Muster-Automation\") eine/n:\n\n## Elektroniker für Gebäudetechnik (m/w/d)\n\n## Deine Aufgaben:\n\n- echnische Betreuung der gesamten Liegenschaft einschließlich der damit verbundenen administrativen Aufgaben\n- Installation von Beleuchtungs-, Energieversorgungs- und Sicherheitsanlagen\n- Erweiterung und Verdrahtung von Schalt- und Verteilanlagen\n- Wartung, Instandhaltung und Prüfung der Gebäudetechnik und des Maschinenparks, auch in Zusammenarbeit mit Fremdfirmen\n- Durchführung von Prüfungen und Messungen nach geltenden Normen und Vorschriften\n- Analyse und Behebung von Störungen an elektrischen Anlagen\n- Dokumentation der durchgeführten Arbeiten (CAD-Programm)\n\n## Dein Profil:  \n\n- Abgeschlossene Berufsausbildung zum Elektroinstallateur (m/w/d), Elektroniker für Gebäudetechnik (m/w/d), Elektroniker für Energie- und Gebäudetechnik (m/w/d) oder in einem vergleichbaren Beruf\n- Berufserfahrung im Bereich Elektro- und Gebäudetechnik von Vorteil\n- Kenntnisse in Gebäudeautomation und Bussystemen wünschenswert\n- Sicherer Umgang mit technischen Zeichnungen und Schaltplänen\n- Kenntnisse in DDScad zur Erstellung, Bearbeitung und Dokumentation elektrotechnischer Planungen wünschenswert\n- Selbstständige, strukturierte und zuverlässige Arbeitsweise\n- Rufbereitschaft\n- Führerschein der Klasse B\n\n## Deine Benefits bei Muster:\n\nBei Muster fördern wir Deinen Entdeckergeist und leben Kollegialität in einem modernen und innovativen Familienunternehmen im Herzen der Region. Wir bieten Dir u.a. flache Hierarchien, eine betriebliche Altersvorsorge und den womöglich besten Kaffee der Stadt! Flexible Arbeitszeiten sowie ein eigener Waldkindergarten mit regelmäßiger Ferienbetreuung runden Deine Work-Life-Balance ab.\n\nÜberzeuge Dich von unseren vielfältigen [BENEFITS](https://example.org/de/unternehmen/benefits.php) und werde Teil der Muster-Familie!\n\n## Vielfalt und Datenschutz:\n\nSo vielfältig wie unsere Produkte sind auch die Menschen dahinter. Wir legen daher großen Wert auf Diversität und Chancengleichheit und freuen uns über Bewerbungen mit facettenreichen Hintergründen – unabhängig von ethnischer Herkunft, Geschlecht, Behinderung, Religion, Weltanschauung, Alter oder sexueller Identität.\n\nZudem nehmen wir den Schutz von Daten und die Einhaltung der DSGVO und anderer Datenschutzgesetze ernst. Deshalb können wir Bewerbungsunterlagen nur noch über unser Bewerberportal und nicht mehr per Post/E-Mail berücksichtigen.",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-21"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "hausnummer": "1",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BAYERN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-21"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-21",
+    "aenderungsdatum": "2026-12-21T09:09:43.698",
+    "istBetreut": true,
+    "hauptberuf": "Elektroniker/in - Energie- und Gebäudetechnik",
+    "hauptberufId": 15637,
+    "alternativBeruf1": "Elektroinstallateur/in",
+    "alternativBeruf1Id": 2728,
+    "firma": "Muster Automation GmbH",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000015-S"
+}
