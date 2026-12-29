@@ -9,14 +9,15 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Zählt über alle Treffer, wie viele eine Bewerbungsadresse haben (#299, `app:bewerbungsadressen:zaehlen`). Gibt
- * keine Adressen aus, nur Zahlen. Je Treffer zählt der Text, den sein Jobsuchender sehen darf.
+ * keine Adressen aus, nur Zahlen. Je Treffer zählt der Text, den sein Jobsuchender sehen darf, mit den an der Anzeige
+ * gespeicherten Adressen (Bewerbungsadressenablage). Speichert nichts.
  */
 final readonly class Bewerbungsadresszaehlung
 {
     private const int STAPEL = 200;
 
     public function __construct(
-        private Bewerbungsadresssuche $suche,
+        private Bewerbungsadressenablage $ablage,
         private EntityManagerInterface $entityManager,
     ) {
     }
@@ -35,7 +36,7 @@ final readonly class Bewerbungsadresszaehlung
             /** @var list<Sichtung> $sichtungen */
             $sichtungen = $this->entityManager->getRepository(Sichtung::class)->findBy(['id' => $stapel]);
             foreach ($sichtungen as $sichtung) {
-                $ergebnis = $this->suche->imText($sichtung->getStellenansicht()->getBeschreibung());
+                $ergebnis = $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
                 ++$nachStand[$ergebnis->stand()->value];
                 if (true === $ergebnis->bewerbungsadresse()?->freemail) {
                     ++$freemail;

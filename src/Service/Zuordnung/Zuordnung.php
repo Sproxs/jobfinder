@@ -9,6 +9,7 @@ use App\Entity\Arbeitsmodell;
 use App\Entity\Stelle;
 use App\Repository\AnzeigeRepository;
 use App\Repository\StelleRepository;
+use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
@@ -31,6 +32,7 @@ final readonly class Zuordnung
         private AnzeigeRepository $anzeigen,
         private StelleRepository $stellen,
         private ClockInterface $uhr,
+        private Bewerbungsadressenablage $bewerbungsadressen,
     ) {
     }
 
@@ -122,6 +124,11 @@ final readonly class Zuordnung
         // Oberste Ebene ersetzen: Was die neue Antwort nicht enthält (z. B. die BA-Details), bleibt
         $anzeige->setRohdaten(array_replace($anzeige->getRohdaten(), $neu->rohdaten));
         $anzeige->gesehen($jetzt);
+        // Bewerbungsadressen im Text der Anzeige (#299): Eine private Anzeige liefert ihren Text jedes Mal (null = keiner);
+        // eine öffentliche ohne Text (bei der BA eine bekannte Anzeige ohne neue Details) behält die gespeicherten.
+        if ($anzeige->istPrivat() || null !== $neu->beschreibung) {
+            $this->bewerbungsadressen->anAnzeige($anzeige, $neu->beschreibung);
+        }
     }
 
     /**

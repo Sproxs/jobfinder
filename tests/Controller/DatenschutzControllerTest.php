@@ -296,7 +296,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -611,9 +611,10 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
-     * Bewerbungsadresse (#299, Konzept § 4.12): Suche im sichtbaren Anzeigentext nur in der App, ohne KI und ohne
-     * Abruf; die Zählung über alle Treffer nur als Zahlen ohne Adressen und ohne Konto; die eigene Adresse verschlüsselt
-     * als mögliches Datum Dritter, Löschen und Backups; berechtigtes Interesse.
+     * Bewerbungsadresse (#299, Konzept § 4.12): Suche im Text jeder Anzeige nur in der App, ohne KI und ohne Abruf; die
+     * erkannten Adressen verschlüsselt an der Anzeige (Entscheidung des PO vom 29.12.2026), sichtbar nur für freigegebene
+     * Konten, gelöscht mit der Anzeige; die Zählung über alle Treffer nur als Zahlen ohne Adressen und ohne Konto; die
+     * eigene Adresse verschlüsselt als mögliches Datum Dritter, Löschen und Backups; berechtigtes Interesse.
      */
     public function testNenntBewerbungsadresse(): void
     {
@@ -621,11 +622,14 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $bewerbungsadresse = $crawler->filter('#bewerbungsadresse')->text();
-        foreach (['Bewerbungsadresse:', 'die du sehen darfst', 'ohne KI', 'ohne Abruf fremder Seiten', 'nicht eigens gespeichert', 'Texte aller Treffer aller Konten', 'auch bei Konten ohne Freigabe', 'nur eine Zählung ohne Adressen und ohne Bezug auf ein Konto', 'gespeichert wird nichts', 'verschlüsselt', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'Backups'] as $angabe) {
+        foreach (['Bewerbungsadresse:', 'im Text jeder Anzeige', 'ohne KI', 'ohne Abruf fremder Seiten', 'verschlüsselt an der Anzeige', 'auch bei Konten, für die das automatische Bewerben nicht freigegeben ist', 'bestimmt sie sie neu', 'Daten Dritter', 'nur, wenn das automatische Bewerben für dein Konto freigegeben ist', 'die du sehen darfst', 'Gelöscht werden sie mit ihrer Anzeige', 'solange die Anzeige gespeichert ist', 'über die Treffer aller Konten', 'auch bei Konten ohne Freigabe', 'nur eine Zählung ohne Adressen und ohne Bezug auf ein Konto', 'die Zählung selbst wird nicht gespeichert', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'In den Backups bleiben die erkannten Adressen'] as $angabe) {
             self::assertStringContainsString($angabe, $bewerbungsadresse);
         }
+        // Die Entscheidung des PO vom 29.12.2026 (an der Anzeige speichern) hebt „nicht eigens gespeichert“ auf.
+        self::assertStringNotContainsString('nicht eigens gespeichert', $bewerbungsadresse);
         $berechtigtesInteresse = $crawler->filter('#berechtigtes-interesse')->text();
         self::assertStringContainsString('Bewerbungsadressen, die du an deinen Treffern einträgst', $berechtigtesInteresse);
+        self::assertStringContainsString('die Bewerbungsadressen, die die App im Text der Anzeigen erkennt und an ihnen speichert', $berechtigtesInteresse);
         // Die Zählung über alle Konten dient dem Betreiber, nicht dem Vertrag mit dem Jobsuchenden (Mangel 4 der Prüfung von PR #309).
         self::assertStringContainsString('Die Zählung der Bewerbungsadressen über die Texte aller Treffer aller Konten beruht auf dem berechtigten Interesse des Betreibers', $berechtigtesInteresse);
         self::assertStringNotContainsString('Zählung der Bewerbungsadressen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
@@ -749,7 +753,7 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Titel, Firma, Ort, den Link und, wenn die Mail es nennt, das Arbeitsmodell', 'remote, hybrid, vor Ort oder Homeoffice möglich', 'HTML-Fassung der Mail', 'danach verwirft', 'Das Arbeitsmodell geht in die Bewertung'] as $angabe) {
             self::assertStringContainsString($angabe, $stellen);
         }
-        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
     }
 
     /**
@@ -820,7 +824,7 @@ final class DatenschutzControllerTest extends WebTestCase
 
     public function testStandTraegtDasDatumDerBerichtigung(): void
     {
-        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
     }
 
     /**
@@ -840,7 +844,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 28. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
     }
 
     /**

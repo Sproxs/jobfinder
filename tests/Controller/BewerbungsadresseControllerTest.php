@@ -8,6 +8,7 @@ use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
@@ -166,6 +167,9 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable(self::JETZT));
         $privat = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'manuell-ben', new \DateTimeImmutable(self::JETZT), $ben);
         $privat->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', 'Bewerbung bitte an geheim@example.com');
+        // Gespeichert an Bens Anzeige (Entscheidung des PO vom 29.12.2026): Anna sieht sie trotzdem nicht.
+        self::getContainer()->get(Bewerbungsadressenablage::class)->anAnzeige($privat, 'Bewerbung bitte an geheim@example.com');
+        self::assertNotNull($privat->getBewerbungsadressen());
         $this->em()->persist($stelle);
         $this->em()->persist($privat);
         $trefferAnna = $this->sichtungAnlegen($anna, $stelle);

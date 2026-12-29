@@ -12,14 +12,14 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
- * Bewerbungsadresse an Treffern (#299, Konzept § 4.12): erkennen aus dem Anzeigentext, den der Jobsuchende sehen darf
- * (Stellenansicht, ADR 0007), und seine eigene Angabe, die vorgeht. Die erkannte Adresse wird nicht gespeichert; die
- * eigene nur verschlüsselt wie Ansprechpartner. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
+ * Bewerbungsadresse an Treffern (#299, Konzept § 4.12): die erkannte aus dem Anzeigentext, den der Jobsuchende sehen
+ * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage), und seine eigene Angabe, die
+ * vorgeht, verschlüsselt wie Ansprechpartner. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  */
 final readonly class Bewerbungsadressen
 {
     public function __construct(
-        private Bewerbungsadresssuche $suche,
+        private Bewerbungsadressenablage $ablage,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -31,7 +31,7 @@ final readonly class Bewerbungsadressen
      */
     public function erkannt(Sichtung $sichtung): Adressergebnis
     {
-        return $this->suche->imText($sichtung->getStellenansicht()->getBeschreibung());
+        return $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse

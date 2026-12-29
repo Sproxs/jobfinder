@@ -9,8 +9,8 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Eigene Bewerbungsadresse am Treffer (#299, Konzept § 4.12, § 5): `sichtung.bewerbungsadresse` (verschlüsselt) und
- * `sichtung.bewerbungsadresse_geaendert_am`. Ohne eigene Angabe gilt die im Anzeigentext erkannte Adresse; die wird
- * nicht gespeichert, sondern bei Bedarf aus dem Text gelesen.
+ * `sichtung.bewerbungsadresse_geaendert_am`. Ohne eigene Angabe gilt die im Anzeigentext erkannte Adresse (an der
+ * Anzeige gespeichert, Version20261229299000).
  *
  * Mit der Version davor verträglich (Konzept § 4.10): nur neue Spalten, die NULL sein dürfen.
  */

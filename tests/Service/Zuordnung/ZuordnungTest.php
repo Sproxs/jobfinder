@@ -6,9 +6,11 @@ namespace App\Tests\Service\Zuordnung;
 
 use App\Entity\Anzeige;
 use App\Entity\Arbeitsmodell;
+use App\Entity\Jobsuchender;
 use App\Entity\Stelle;
 use App\Repository\AnzeigeRepository;
 use App\Repository\StelleRepository;
+use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Zuordnung\NormalisierteAnzeige;
 use App\Service\Zuordnung\NormalisierterOrt;
 use App\Service\Zuordnung\Zuordnung;
@@ -41,6 +43,7 @@ final class ZuordnungTest extends KernelTestCase
             self::getContainer()->get(AnzeigeRepository::class),
             self::getContainer()->get(StelleRepository::class),
             $this->uhr,
+            self::getContainer()->get(Bewerbungsadressenablage::class),
         );
     }
 
@@ -491,6 +494,62 @@ final class ZuordnungTest extends KernelTestCase
         $this->em->clear();
 
         self::assertSame('verschluesselt-2', $this->einzigeAnzeige()->getOriginalLink());
+    }
+
+    /**
+     * Erkannte Bewerbungsadressen an der Anzeige (#299, Entscheidung des PO vom 29.12.2026): Eine öffentliche Anzeige
+     * bekommt sie aus ihrem Text; eine bekannte BA-Anzeige ohne neue Details behält sie, ein neuer Text bestimmt sie neu.
+     */
+    public function testOeffentlicheAnzeigeSpeichertDieBewerbungsadressenIhresTexts(): void
+    {
+        $text = 'Bitte senden Sie Ihre Bewerbung an jobs@example.com.';
+        $this->zuordnung->zuordnen(self::anzeige(beschreibung: $text));
+        $this->em->clear();
+        $gespeichert = $this->einzigeAnzeige()->getBewerbungsadressen();
+        self::assertNotNull($gespeichert);
+        self::assertStringNotContainsString('jobs@example.com', $gespeichert);
+        self::assertSame('jobs@example.com', $this->ablage()->lesen($gespeichert, $text)?->bewerbungsadresse()?->adresse);
+
+        $this->zuordnung->zuordnen(self::anzeige());
+        $this->em->clear();
+        self::assertSame($gespeichert, $this->einzigeAnzeige()->getBewerbungsadressen());
+
+        $neu = 'Bewerbungen bitte an karriere@example.com.';
+        $this->zuordnung->zuordnen(self::anzeige(beschreibung: $neu));
+        $this->em->clear();
+        self::assertSame('karriere@example.com', $this->ablage()->lesen((string) $this->einzigeAnzeige()->getBewerbungsadressen(), $neu)?->bewerbungsadresse()?->adresse);
+    }
+
+    /**
+     * Eine private Anzeige liefert ihren Text jedes Mal: Ohne Text sind danach keine Bewerbungsadressen gespeichert.
+     */
+    public function testPrivateAnzeigeOhneTextVerliertDieBewerbungsadressen(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $text = 'Bewerbung bitte an anna-firma@example.com';
+        foreach ([$text, null] as $beschreibung) {
+            $this->zuordnung->zuordnen(new NormalisierteAnzeige(
+                quelle: Anzeige::QUELLE_MANUELL,
+                externeId: $anna->getId().':m',
+                firma: 'Muster GmbH',
+                titel: 'PHP-Entwickler (m/w/d)',
+                beschreibung: $beschreibung,
+                hinzugefuegtVon: $anna,
+            ));
+            $this->em->clear();
+            $gespeichert = $this->einzigeAnzeige()->getBewerbungsadressen();
+            if (null !== $beschreibung) {
+                self::assertSame('anna-firma@example.com', $this->ablage()->lesen((string) $gespeichert, $beschreibung)?->bewerbungsadresse()?->adresse);
+            } else {
+                self::assertNull($gespeichert);
+            }
+            $anna = $this->em->find(Jobsuchender::class, $anna->getId()) ?? throw new \LogicException();
+        }
+    }
+
+    private function ablage(): Bewerbungsadressenablage
+    {
+        return self::getContainer()->get(Bewerbungsadressenablage::class);
     }
 
     private function stelleNichtMehrAusgeschrieben(): void
