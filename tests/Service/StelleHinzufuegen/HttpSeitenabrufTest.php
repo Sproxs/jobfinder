@@ -304,6 +304,45 @@ final class HttpSeitenabrufTest extends TestCase
         self::assertLessThan(10.0, $ziel->getRequestOptions()['timeout'], 'die Zeit gilt für alle Weiterleitungen zusammen');
     }
 
+    public function testPrueftJedesZielVorDerAnfrage(): void
+    {
+        // Für den Abruf der Originalanzeige (#300): gesperrte Hosts und robots.txt gelten auch nach Weiterleitungen.
+        $client = $this->client([
+            self::weiterleitung('https://jobs.firma.example/stelle/4711', 301),
+            self::html('<h1>Stelle</h1>'),
+        ]);
+        $geprueft = [];
+
+        $this->abruf($client)->abrufen('http://www.firma.example/s/4711', static function (string $url) use (&$geprueft): bool {
+            $geprueft[] = $url;
+
+            return true;
+        });
+
+        self::assertSame(['http://www.firma.example/s/4711', 'https://jobs.firma.example/stelle/4711'], $geprueft);
+    }
+
+    public function testEinAbgelehntesZielWirdNichtAngefragt(): void
+    {
+        $client = $this->client([self::weiterleitung('https://jobs.firma.example/stelle/4711', 301), self::html('<h1>Stelle</h1>')]);
+
+        try {
+            $this->abruf($client)->abrufen(self::URL, static fn (string $url): bool => self::URL === $url);
+            self::fail('Der Abruf hätte scheitern müssen.');
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            self::assertSame(SeitenabrufFehlgeschlagen::zielAbgelehnt()->getMessage(), $e->getMessage());
+        }
+        self::assertSame(1, $this->anfragen);
+
+        $client = $this->client(self::html('<h1>Stelle</h1>'));
+        try {
+            $this->abruf($client)->abrufen(self::URL, static fn (): bool => false);
+            self::fail('Der Abruf hätte scheitern müssen.');
+        } catch (SeitenabrufFehlgeschlagen) {
+        }
+        self::assertSame(0, $this->anfragen);
+    }
+
     public function testHoechstensFuenfWeiterleitungen(): void
     {
         $client = $this->client(array_map(static fn (): MockResponse => self::weiterleitung('https://jobs.firma.example/weiter'), range(1, 6)));
@@ -361,6 +400,18 @@ final class HttpSeitenabrufTest extends TestCase
 
         $this->fehlschlag($client, self::URL, 'Die Seite antwortet mit HTTP 404.');
         $this->fehlschlag($client, self::URL, 'Die Seite antwortet mit HTTP 503.');
+    }
+
+    public function testHttpFehlerNenntDenStatus(): void
+    {
+        // Die robots.txt (#300) unterscheidet 4xx (alles erlaubt) von 5xx (nichts erlaubt).
+        try {
+            $this->abruf($this->client(new MockResponse('', ['http_code' => 404])))->abrufen(self::URL);
+            self::fail('Der Abruf hätte scheitern müssen.');
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            self::assertSame(404, $e->status);
+        }
+        self::assertNull(SeitenabrufFehlgeschlagen::nichtErreichbar()->status);
     }
 
     public function testKeineWebseite(): void

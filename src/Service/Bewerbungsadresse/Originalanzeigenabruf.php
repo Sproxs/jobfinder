@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Bewerbungsadresse;
+
+use App\Entity\Sichtung;
+use App\Service\StelleHinzufuegen\HttpUrl;
+use App\Service\StelleHinzufuegen\Seitenabruf;
+use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Sucht die Bewerbungsadresse in der verlinkten Originalanzeige der Firma (#300, Konzept § 4.12, Ablauf 2), wenn der
+ * Anzeigentext keine nennt:
+ *
+ * - nur der Link der Anzeige selbst oder ein Link im Anzeigentext, nur aus Anzeigen, die der Jobsuchende sehen darf, nie
+ *   LinkedIn, StepStone, Indeed, Arbeitnow oder die Jobbörse der BA (Originalanzeigenlink), auch nicht als Ziel einer
+ *   Weiterleitung;
+ * - höchstens einmal je Treffer und damit je Anzeige: Das Ergebnis steht an der Anzeige, auch wenn der Abruf scheiterte
+ *   oder die robots.txt ihn verbot, und wird nie wiederholt;
+ * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf: http/https, keine internen Adressen, 2 MB, 10 s),
+ *   gedrosselt (Hostdrossel) und nur, wenn die robots.txt es erlaubt (RobotsPruefung), auch für jedes Ziel einer
+ *   Weiterleitung;
+ * - durchsucht nach den Regeln aus #299 (Bewerbungsadresssuche); enthält die Seite ein Formular zum Bewerben, wird ihr
+ *   Link Bewerbungslink.
+ *
+ * Ob der Treffer in Frage kommt (PassenderTreffer), prüft der Aufrufer. Speichert an der Anzeige, flusht nicht. Ins Log
+ * kommt vom Link nur der Host.
+ */
+final readonly class Originalanzeigenabruf
+{
+    public function __construct(
+        private Seitenabruf $seitenabruf,
+        private RobotsPruefung $robots,
+        private Hostdrossel $drossel,
+        private Bewerbungsadresssuche $suche,
+        private Bewerbungsadressenablage $textablage,
+        private Originalanzeigenablage $ablage,
+        private ClockInterface $uhr,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    public function fuerTreffer(Sichtung $sichtung): Abrufausgang
+    {
+        if (!$this->ablage->istEingerichtet()) {
+            return Abrufausgang::OhneSchluessel;
+        }
+        $ansicht = $sichtung->getStellenansicht();
+        if ($this->ablage->istAbgerufen($ansicht)) {
+            return Abrufausgang::SchonAbgerufen;
+        }
+        if (Adressstand::Bewerbungsadresse === $this->textablage->fuerAnsicht($ansicht)->stand()) {
+            return Abrufausgang::AdresseImText;
+        }
+        $link = Originalanzeigenlink::fuer($ansicht);
+        if (null === $link) {
+            return Abrufausgang::KeinLink;
+        }
+
+        $url = $link->url;
+        if (!$this->robots->erlaubt($url)) {
+            $this->speichern($link, Abrufergebnis::RobotsVerboten, new Adressergebnis([], false));
+
+            return Abrufausgang::RobotsVerboten;
+        }
+
+        $this->drossel->warten(HttpUrl::host($url));
+        try {
+            $seite = $this->seitenabruf->abrufen(
+                $url,
+                fn (string $ziel): bool => Originalanzeigenlink::istErlaubt($ziel) && $this->robots->erlaubt($ziel),
+            );
+        } catch (SeitenabrufFehlgeschlagen $e) {
+            $this->logger->info('Originalanzeige auf {host} nicht abgerufen: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $e->getMessage()]);
+            $this->speichern($link, Abrufergebnis::Fehlgeschlagen, new Adressergebnis([], false));
+
+            return Abrufausgang::Fehlgeschlagen;
+        }
+
+        $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
+        $this->speichern($link, Abrufergebnis::Gelesen, $this->suche->imText($seite->text())->ausOriginalanzeige($formular ? $url : null));
+
+        return Abrufausgang::Gelesen;
+    }
+
+    private function speichern(Originalanzeigenlink $link, Abrufergebnis $ergebnis, Adressergebnis $adressen): void
+    {
+        $this->ablage->speichern($link->anzeige, new Originalanzeige($link->url, $this->uhr->now(), $ergebnis, $adressen));
+    }
+}

@@ -52,7 +52,7 @@ final readonly class HttpSeitenabruf implements Seitenabruf
     ) {
     }
 
-    public function abrufen(string $url): AbgerufeneSeite
+    public function abrufen(string $url, ?\Closure $zielPruefen = null): AbgerufeneSeite
     {
         if (!HttpUrl::istGueltig($url)) {
             throw SeitenabrufFehlgeschlagen::ungueltigeUrl();
@@ -60,7 +60,7 @@ final readonly class HttpSeitenabruf implements Seitenabruf
 
         $start = hrtime(true);
         try {
-            return $this->abrufenAb($url, $start);
+            return $this->abrufenAb($url, $start, $zielPruefen);
         } catch (NamensaufloesungZeitUeberschritten) {
             $fehler = SeitenabrufFehlgeschlagen::zeitUeberschritten(self::MAX_SEKUNDEN);
         } catch (TransportExceptionInterface $e) {
@@ -75,19 +75,24 @@ final readonly class HttpSeitenabruf implements Seitenabruf
 
         // Nur der Host, und nicht die Meldung des Clients (die nennt die ganze URL): Pfad, Query-String und Fragment
         // des Links können personenbezogene Angaben oder Tokens enthalten.
-        $this->logger->info('Abruf von {host} für „Stelle per URL“ gescheitert: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $fehler->getMessage()]);
+        $this->logger->info('Abruf von {host} gescheitert: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $fehler->getMessage()]);
 
         throw $fehler;
     }
 
     /**
+     * @param ?\Closure(string): bool $zielPruefen
+     *
      * @throws TransportExceptionInterface
      * @throws SeitenabrufFehlgeschlagen
      * @throws NamensaufloesungZeitUeberschritten
      */
-    private function abrufenAb(string $url, int $start): AbgerufeneSeite
+    private function abrufenAb(string $url, int $start, ?\Closure $zielPruefen): AbgerufeneSeite
     {
         for ($weiterleitungen = 0;; ++$weiterleitungen) {
+            if (null !== $zielPruefen && !$zielPruefen($url)) {
+                throw SeitenabrufFehlgeschlagen::zielAbgelehnt();
+            }
             // Erst auflösen, dann die Restzeit für die Anfrage berechnen
             $adressen = $this->adressen($url, $start);
             $antwort = $this->client->request('GET', $url, [

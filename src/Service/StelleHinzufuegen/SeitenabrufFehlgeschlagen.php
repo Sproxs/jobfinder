@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Service\StelleHinzufuegen;
 
 /**
- * Der Abruf einer Seite für „Stelle per URL“ ist gescheitert oder hat kaum Text ergeben. Die Meldung ist für den
- * Jobsuchenden gedacht.
+ * Der Abruf einer Seite für „Stelle per URL“ oder der Originalanzeige (#300) ist gescheitert oder hat kaum Text ergeben.
+ * Die Meldung ist für den Jobsuchenden gedacht.
  */
 final class SeitenabrufFehlgeschlagen extends \RuntimeException
 {
+    /** HTTP-Status, wenn die Seite mit einem Fehler antwortete (httpStatus()); sonst null */
+    public private(set) ?int $status = null;
+
     public static function ungueltigeUrl(): self
     {
         return new self('Bitte gib einen vollständigen Link mit http:// oder https:// an.');
@@ -37,7 +40,19 @@ final class SeitenabrufFehlgeschlagen extends \RuntimeException
 
     public static function httpStatus(int $status): self
     {
-        return new self(\sprintf('Die Seite antwortet mit HTTP %d.', $status));
+        $fehler = new self(\sprintf('Die Seite antwortet mit HTTP %d.', $status));
+        $fehler->status = $status;
+
+        return $fehler;
+    }
+
+    /**
+     * Der Aufrufer lehnt das Ziel ab, etwa eine Weiterleitung auf einen gesperrten Host oder einen Pfad, den die
+     * robots.txt verbietet (Abruf der Originalanzeige, #300).
+     */
+    public static function zielAbgelehnt(): self
+    {
+        return new self('Dieses Ziel ruft der Jobfinder nicht ab.');
     }
 
     public static function keineWebseite(string $inhaltstyp): self

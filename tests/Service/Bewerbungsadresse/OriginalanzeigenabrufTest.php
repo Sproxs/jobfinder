@@ -1,0 +1,340 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Bewerbungsadresse;
+
+use App\Entity\Anzeige;
+use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Service\Bewerbungsadresse\Abrufausgang;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressstand;
+use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Fundort;
+use App\Service\Bewerbungsadresse\Hostdrossel;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
+use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
+use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\StelleHinzufuegen\AbgerufeneSeite;
+use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Tests\SeitenabrufAttrappe;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Symfony\Component\Clock\MockClock;
+
+/**
+ * Bewerbungsadresse in der verlinkten Originalanzeige (#300, Konzept § 4.12): nur der Link der Anzeige, höchstens einmal
+ * je Anzeige, mit den Schutzregeln von „Stelle per URL“, gedrosselt und mit Beachtung der robots.txt; gleiche Regeln wie
+ * im Anzeigentext (#299), ein Formular ergibt den Bewerbungslink. Ohne Netz: Der Seitenabruf ist eine Attrappe, die
+ * Uhr eine MockClock.
+ */
+final class OriginalanzeigenabrufTest extends TestCase
+{
+    private const string SCHLUESSEL = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
+
+    private const string LINK = 'https://karriere.firma.example/jobs/4711';
+
+    private const string ROBOTS = 'https://karriere.firma.example/robots.txt';
+
+    private const string SEITE = '<html><body><h1>PHP-Entwickler</h1><p>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p></body></html>';
+
+    private SeitenabrufAttrappe $seiten;
+
+    private MockClock $uhr;
+
+    /** @var \ArrayObject<int, array{string, array<mixed>}> */
+    private \ArrayObject $log;
+
+    protected function setUp(): void
+    {
+        $this->seiten = new SeitenabrufAttrappe();
+        $this->seiten->proUrl[self::ROBOTS] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
+        $this->uhr = new MockClock('2026-12-29 10:00:00');
+        $this->log = new \ArrayObject();
+    }
+
+    public function testFindetDieAdresseInDerOriginalanzeigeUndSpeichertSieAnDerAnzeige(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $ablage = self::ablage();
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        self::assertSame([self::ROBOTS, self::LINK], $this->seiten->urls);
+        // Zeitpunkt des Abrufs, nach einer Sekunde Abstand zur robots.txt
+        self::assertEquals($this->uhr->now(), $ba->getOriginalanzeigeAbgerufenAm());
+        $originalanzeige = $ablage->lesen($ba);
+        self::assertNotNull($originalanzeige);
+        self::assertSame(Abrufergebnis::Gelesen, $originalanzeige->ergebnis);
+        self::assertSame(self::LINK, $originalanzeige->link);
+        self::assertSame('jobs@firma.example', $originalanzeige->adressen->bewerbungsadresse()?->adresse);
+        self::assertSame(Fundort::Originalanzeige, $originalanzeige->adressen->bewerbungsadresse()->fundort);
+        self::assertSame('Bitte senden Sie Ihre Bewerbung an jobs@firma.example.', $originalanzeige->adressen->bewerbungsadresse()->fundstelle);
+        self::assertNull($originalanzeige->adressen->bewerbungslink);
+    }
+
+    public function testHoechstensEinmalJeAnzeige(): void
+    {
+        [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $abruf = $this->abruf();
+        $abruf->fuerTreffer($sichtung);
+        $this->seiten->urls = [];
+
+        self::assertSame(Abrufausgang::SchonAbgerufen, $abruf->fuerTreffer($sichtung));
+        self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    public function testAuchEinGescheiterterAbrufWirdNichtWiederholt(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::LINK] = SeitenabrufFehlgeschlagen::zeitUeberschritten(10.0);
+
+        self::assertSame(Abrufausgang::Fehlgeschlagen, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame(Abrufergebnis::Fehlgeschlagen, self::ablage()->lesen($ba)?->ergebnis);
+
+        $this->seiten->urls = [];
+        self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    public function testNichtWennDerAnzeigentextEineBewerbungsadresseNennt(): void
+    {
+        [$sichtung, $ba] = self::treffer('Bitte senden Sie Ihre Bewerbung an bewerbung@firma.example.', self::LINK);
+
+        self::assertSame(Abrufausgang::AdresseImText, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame([], $this->seiten->urls);
+        self::assertNull($ba->getOriginalanzeigeAbgerufenAm());
+    }
+
+    public function testOhneLinkOderNurMitGesperrtemLinkNichts(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1');
+        self::assertSame(Abrufausgang::KeinLink, $this->abruf()->fuerTreffer($sichtung));
+
+        [$sichtung] = self::treffer('Bewirb dich: https://www.stepstone.de/stellenangebote--4711.html', null);
+        self::assertSame(Abrufausgang::KeinLink, $this->abruf()->fuerTreffer($sichtung));
+
+        self::assertSame([], $this->seiten->urls);
+        self::assertNull($ba->getOriginalanzeigeAbgerufenAm());
+    }
+
+    public function testLinkImAnzeigentext(): void
+    {
+        [$sichtung, $ba] = self::treffer('Alle Details unter '.self::LINK.'.', 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1');
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame([self::ROBOTS, self::LINK], $this->seiten->urls);
+        self::assertSame(self::LINK, self::ablage()->lesen($ba)?->link);
+    }
+
+    public function testRobotsTxtVerbietet(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::ROBOTS] = new AbgerufeneSeite("User-agent: *\nDisallow: /jobs/", 'text/plain', null);
+
+        self::assertSame(Abrufausgang::RobotsVerboten, $this->abruf()->fuerTreffer($sichtung));
+
+        self::assertSame([self::ROBOTS], $this->seiten->urls, 'die Seite selbst wird nicht angefragt');
+        self::assertSame(Abrufergebnis::RobotsVerboten, self::ablage()->lesen($ba)?->ergebnis);
+        self::assertNotNull($ba->getOriginalanzeigeAbgerufenAm(), 'auch das wird nicht wiederholt');
+    }
+
+    public function testRobotsTxtMitServerfehlerOderNichtErreichbarVerbietet(): void
+    {
+        foreach ([SeitenabrufFehlgeschlagen::httpStatus(503), SeitenabrufFehlgeschlagen::nichtErreichbar(), SeitenabrufFehlgeschlagen::keineWebseite('application/octet-stream')] as $fehler) {
+            $this->seiten->urls = [];
+            $this->seiten->proUrl[self::ROBOTS] = $fehler;
+            [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+
+            self::assertSame(Abrufausgang::RobotsVerboten, $this->abruf()->fuerTreffer($sichtung), $fehler->getMessage());
+            self::assertSame([self::ROBOTS], $this->seiten->urls);
+        }
+    }
+
+    public function testDieRobotsTxtDesJobfindersGehtVor(): void
+    {
+        [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::ROBOTS] = new AbgerufeneSeite("User-agent: *\nAllow: /\n\nUser-agent: Jobfinder\nDisallow: /", 'text/plain', null);
+
+        self::assertSame(Abrufausgang::RobotsVerboten, $this->abruf()->fuerTreffer($sichtung));
+    }
+
+    public function testWeiterleitungAufGesperrtenHostWirdNichtAbgerufen(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->weiterleitungen[self::LINK] = 'https://www.stepstone.de/stellenangebote--4711.html';
+        $this->seiten->proUrl['https://www.stepstone.de/robots.txt'] = new AbgerufeneSeite('', 'text/plain', null);
+
+        self::assertSame(Abrufausgang::Fehlgeschlagen, $this->abruf()->fuerTreffer($sichtung));
+
+        self::assertSame([self::ROBOTS, self::LINK], $this->seiten->urls, 'weder StepStone noch seine robots.txt');
+        self::assertSame(Abrufergebnis::Fehlgeschlagen, self::ablage()->lesen($ba)?->ergebnis);
+    }
+
+    public function testWeiterleitungBeachtetDieRobotsTxtDesZiels(): void
+    {
+        [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->weiterleitungen[self::LINK] = 'https://bewerber.portal.example/stelle/4711';
+        $this->seiten->proUrl['https://bewerber.portal.example/robots.txt'] = new AbgerufeneSeite("User-agent: *\nDisallow: /", 'text/plain', null);
+
+        self::assertSame(Abrufausgang::Fehlgeschlagen, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame([self::ROBOTS, self::LINK, 'https://bewerber.portal.example/robots.txt'], $this->seiten->urls);
+    }
+
+    public function testFormularErgibtDenBewerbungslink(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<h1>PHP-Entwickler</h1><form method="post"><input name="vorname"><input name="nachname"><input type="email" name="email"><input type="file" name="cv"></form>', 'text/html', 'utf-8');
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        $adressen = self::ablage()->lesen($ba)?->adressen;
+        self::assertSame(self::LINK, $adressen?->bewerbungslink);
+        self::assertSame(Adressstand::Keine, $adressen->stand());
+    }
+
+    public function testGleicheRegelnWieImText(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<h1>Impressum</h1><p>Amtsgericht Musterstadt</p><p>info@firma.example</p><p>Fragen zur Stelle richten Sie an fragen@firma.example.</p><p>Bewerbungen ausschließlich über unser Bewerberportal.</p>', 'text/html', 'utf-8');
+
+        $this->abruf()->fuerTreffer($sichtung);
+
+        $adressen = self::ablage()->lesen($ba)?->adressen;
+        self::assertNotNull($adressen);
+        self::assertEquals((new Bewerbungsadresssuche())->imText((new AbgerufeneSeite((string) $this->seiten->proUrl[self::LINK]->inhalt, 'text/html', 'utf-8'))->text())->ausOriginalanzeige(null), $adressen);
+        self::assertSame(Adressstand::PortalVerlangt, $adressen->stand());
+    }
+
+    public function testGedrosselt(): void
+    {
+        $zweiterLink = 'https://karriere.firma.example/jobs/4712';
+        $andererHost = 'https://jobs.andere.example/stelle/1';
+        $this->seiten->proUrl[$zweiterLink] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
+        $this->seiten->proUrl[$andererHost] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
+        $this->seiten->proUrl['https://jobs.andere.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $abruf = $this->abruf();
+        $start = (float) $this->uhr->now()->format('U.u');
+
+        $abruf->fuerTreffer(self::treffer('Text', self::LINK)[0]);
+        $nachErstem = (float) $this->uhr->now()->format('U.u');
+        $abruf->fuerTreffer(self::treffer('Text', $zweiterLink)[0]);
+        $nachZweitem = (float) $this->uhr->now()->format('U.u');
+        $abruf->fuerTreffer(self::treffer('Text', $andererHost)[0]);
+        $nachDrittem = (float) $this->uhr->now()->format('U.u');
+
+        // robots.txt und Seite: eine Sekunde Abstand
+        self::assertEqualsWithDelta(1.0, $nachErstem - $start, 0.001);
+        // dieselbe robots.txt nur einmal; an denselben Host frühestens 10 s nach der letzten Originalanzeige
+        self::assertSame([self::ROBOTS, self::LINK, $zweiterLink, 'https://jobs.andere.example/robots.txt', $andererHost], $this->seiten->urls);
+        self::assertEqualsWithDelta(10.0, $nachZweitem - $nachErstem, 0.001);
+        // anderer Host: nur der Abstand von einer Sekunde je Anfrage (robots.txt, Seite)
+        self::assertEqualsWithDelta(2.0, $nachDrittem - $nachZweitem, 0.001);
+    }
+
+    public function testOhneServerSchluesselWirdNichtsAbgerufen(): void
+    {
+        [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $verschluesselung = new ApiKeyVerschluesselung('');
+
+        self::assertSame(Abrufausgang::OhneSchluessel, $this->abruf($verschluesselung)->fuerTreffer($sichtung));
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    public function testNurAusAnzeigenDieDerJobsuchendeSehenDarf(): void
+    {
+        $anna = self::jobsuchender('anna@example.org');
+        $ben = self::jobsuchender('ben@example.org');
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable('2026-12-29'));
+        $manuell = new Anzeige($stelle, Anzeige::QUELLE_MANUELL, 'manuell-ben', new \DateTimeImmutable('2026-12-29'), $ben);
+        $manuell->eigeneAngabenSetzen('Beispiel GmbH', 'PHP-Entwickler', 'Text');
+        $manuell->setUrl(self::LINK);
+        $annasTreffer = new Sichtung($anna, $stelle, new \DateTimeImmutable('2026-12-29'));
+        $annasTreffer->manuellAufnehmen(new \DateTimeImmutable('2026-12-29'));
+        $bensTreffer = new Sichtung($ben, $stelle, new \DateTimeImmutable('2026-12-29'));
+        $bensTreffer->manuellAufnehmen(new \DateTimeImmutable('2026-12-29'));
+
+        self::assertSame(Abrufausgang::KeinLink, $this->abruf()->fuerTreffer($annasTreffer));
+        self::assertSame([], $this->seiten->urls);
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($bensTreffer));
+        self::assertNotNull($manuell->getOriginalanzeigeAbgerufenAm());
+    }
+
+    public function testImLogStehtVomLinkNurDerHost(): void
+    {
+        [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK.'?token=geheim');
+        $this->seiten->proUrl[self::LINK.'?token=geheim'] = SeitenabrufFehlgeschlagen::nichtErreichbar();
+
+        $this->abruf()->fuerTreffer($sichtung);
+
+        self::assertCount(1, $this->log);
+        foreach ($this->log as [$meldung, $kontext]) {
+            $alles = $meldung.json_encode($kontext);
+            self::assertStringNotContainsString('jobs/4711', $alles);
+            self::assertStringNotContainsString('geheim', $alles);
+        }
+        self::assertSame('karriere.firma.example', ($this->log[0] ?? self::fail())[1]['host']);
+    }
+
+    private function abruf(?ApiKeyVerschluesselung $verschluesselung = null): Originalanzeigenabruf
+    {
+        $verschluesselung ??= new ApiKeyVerschluesselung(self::SCHLUESSEL);
+        $drossel = new Hostdrossel($this->uhr);
+        $logger = new class($this->log) extends AbstractLogger {
+            /** @param \ArrayObject<int, array{string, array<mixed>}> $log */
+            public function __construct(private readonly \ArrayObject $log)
+            {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->log->append([(string) $message, $context]);
+            }
+        };
+
+        return new Originalanzeigenabruf(
+            $this->seiten,
+            new RobotsPruefung($this->seiten, $drossel),
+            $drossel,
+            new Bewerbungsadresssuche(),
+            new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
+            new Originalanzeigenablage($verschluesselung),
+            $this->uhr,
+            $logger,
+        );
+    }
+
+    private static function ablage(): Originalanzeigenablage
+    {
+        return new Originalanzeigenablage(new ApiKeyVerschluesselung(self::SCHLUESSEL));
+    }
+
+    /**
+     * @return array{Sichtung, Anzeige}
+     */
+    private static function treffer(string $text, ?string $url): array
+    {
+        $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler', new \DateTimeImmutable('2026-12-29'));
+        $stelle->setBeschreibung($text, new \DateTimeImmutable('2026-12-29'));
+        $ba = new Anzeige($stelle, 'ba', '10000-1', new \DateTimeImmutable('2026-12-29'));
+        $ba->setUrl($url);
+        $sichtung = new Sichtung(self::jobsuchender('anna@example.org'), $stelle, new \DateTimeImmutable('2026-12-29'));
+        $sichtung->manuellAufnehmen(new \DateTimeImmutable('2026-12-29'));
+
+        return [$sichtung, $ba];
+    }
+
+    private static function jobsuchender(string $email): Jobsuchender
+    {
+        $jobsuchender = new Jobsuchender($email, new \DateTimeImmutable('2026-12-01'));
+        $jobsuchender->automatischBewerbenFreigeben(new \DateTimeImmutable('2026-12-01'));
+
+        return $jobsuchender;
+    }
+}

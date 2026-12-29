@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Bewerbungsadresse;
 
 /**
- * Alle Adressen eines Anzeigentexts mit Einordnung und ob die Anzeige ausdrücklich das Portal verlangt (#299).
+ * Alle Adressen eines Anzeigentexts mit Einordnung und ob die Anzeige ausdrücklich das Portal verlangt (#299), auch
+ * der Originalanzeige der Firma oder beider zusammen (#300), dann mit dem Bewerbungslink, falls die Originalanzeige ein
+ * Formular zum Bewerben enthält.
  */
 final readonly class Adressergebnis
 {
@@ -15,7 +17,45 @@ final readonly class Adressergebnis
     public function __construct(
         public array $funde,
         public bool $portalVerlangt,
+        /** Link der Originalanzeige, wenn sie ein Formular zum Bewerben enthält (#300); sonst null */
+        public ?string $bewerbungslink = null,
     ) {
+    }
+
+    /**
+     * Dasselbe Ergebnis als Fund in der Originalanzeige der Firma (#300).
+     *
+     * @param ?string $bewerbungslink Link der Originalanzeige, wenn sie ein Formular zum Bewerben enthält
+     */
+    public function ausOriginalanzeige(?string $bewerbungslink): self
+    {
+        return new self(
+            array_map(static fn (Adressfund $fund): Adressfund => new Adressfund($fund->adresse, $fund->einordnung, $fund->fundstelle, $fund->freemail, Fundort::Originalanzeige), $this->funde),
+            $this->portalVerlangt,
+            $bewerbungslink,
+        );
+    }
+
+    /**
+     * Anzeigentext (dieses Ergebnis) und Originalanzeige der Firma zusammen (#300, Konzept § 4.12): Nennt der Text eine
+     * Bewerbungsadresse, bleibt es beim Text. Sonst zählen die Adressen beider (dieselbe Adresse einmal mit der besten
+     * Einordnung, bei gleicher die aus dem Text), und verlangt einer von beiden das Portal, gibt es keine
+     * Bewerbungsadresse. Der Bewerbungslink kommt aus der Originalanzeige.
+     */
+    public function mitOriginalanzeige(self $originalanzeige): self
+    {
+        if (Adressstand::Bewerbungsadresse === $this->stand()) {
+            return $this;
+        }
+        $funde = [];
+        foreach ([...$this->funde, ...$originalanzeige->funde] as $fund) {
+            $bisher = $funde[$fund->adresse] ?? null;
+            if (null === $bisher || $fund->einordnung->rang() > $bisher->einordnung->rang()) {
+                $funde[$fund->adresse] = $fund;
+            }
+        }
+
+        return new self(array_values($funde), $this->portalVerlangt || $originalanzeige->portalVerlangt, $originalanzeige->bewerbungslink ?? $this->bewerbungslink);
     }
 
     public function stand(): Adressstand
