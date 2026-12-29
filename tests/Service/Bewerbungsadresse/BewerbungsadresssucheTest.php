@@ -285,6 +285,103 @@ final class BewerbungsadresssucheTest extends TestCase
     }
 
     /**
+     * Verneint, schränkt ein oder bedingt der Satz der Adresse die Bewerbung dorthin, ist sie nicht zum Bewerben, im
+     * Zweifel unklar (Prüfung von PR #309, Stand acbb264, Mangel 1). Bei „nicht an X, sondern an Y“ ist X unklar, Y
+     * ohne eigenen Bezug auf Bewerbung ebenso.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function verneint(): iterable
+    {
+        yield 'nicht an X, sondern an Y' => ['Bitte schicken Sie Ihre Bewerbung nicht an hr@example.com, sondern an jobs@example.com.'];
+        yield 'Vermittler unerwünscht' => ['Bewerbungen von Personalvermittlern an jobs@example.com sind unerwünscht.'];
+        yield 'nicht möglich' => ['Die Bewerbung an jobs@example.com ist nicht möglich.'];
+        yield 'keine Bewerbungen an' => ['Bitte keine Bewerbungen an jobs@example.com senden.'];
+        yield 'nicht mehr angenommen' => ['Bewerbungen an jobs@example.com werden nicht mehr angenommen.'];
+        yield 'nicht mehr an' => ['Ihre Bewerbung bitte nicht mehr an alt@example.com senden.'];
+        yield 'nicht berücksichtigt' => ['Bewerbungen an jobs@example.com werden leider nicht berücksichtigt.'];
+        yield 'nicht erwünscht' => ['Unterlagen an jobs@example.com sind nicht erwünscht.'];
+        yield 'niemals' => ['Senden Sie Ihre Bewerbung niemals an jobs@example.com.'];
+        yield 'auf keinen Fall' => ['Unterlagen bitte auf keinen Fall an jobs@example.com schicken.'];
+        yield 'anstatt an X an Y' => ['Senden Sie Ihre Bewerbung anstatt an alt@example.com bitte an neu@example.com.'];
+        yield 'statt an' => ['Bewerbungen statt an jobs@example.com bitte über das Portal.'];
+        yield 'Vermittler senden Unterlagen' => ['Personalvermittler senden ihre Unterlagen bitte an vermittler@example.com.'];
+        yield 'Bewerbungen über Agenturen' => ['Bewerbungen über Agenturen bitte an agentur@example.com.'];
+        yield 'nur interne Bewerbungen' => ['Interne Bewerbungen bitte an intern@example.com.'];
+        yield 'Initiativbewerbungen' => ['Für Initiativbewerbungen senden Sie Ihre Unterlagen an jobs@example.com.'];
+        yield 'Bedingung: falls nicht' => ['Falls das Hochladen nicht klappt, senden Sie Ihre Bewerbung an jobs@example.com.'];
+        yield 'sehen Sie ab' => ['Bitte sehen Sie von Bewerbungen per E-Mail an jobs@example.com ab.'];
+        yield 'ausgeschlossen' => ['Bewerbungen an jobs@example.com sind ausgeschlossen.'];
+        yield 'Vermittler ausgeschlossen nach der Adresse' => ['Sende deine Bewerbung an jobs@example.com – Personalvermittler ausgeschlossen.'];
+        yield 'ehemalige Adresse' => ['Ehemals: Bewerbungen an alt@example.com'];
+        yield 'nur nach Absprache' => ['Bewerbungen an jobs@example.com nur nach Absprache.'];
+        yield 'Portal, nicht an' => ['Bewerbungen bitte über unser Portal, nicht an jobs@example.com.'];
+        yield 'nicht mehr X, sondern Portal' => ['Für Bewerbungen nutzen Sie bitte nicht mehr jobs@example.com, sondern unser Portal.'];
+        yield 'englisch: do not send' => ['Please do not send your application to jobs@example.com.'];
+        yield 'englisch: not accepted' => ['Applications to jobs@example.com are not accepted.'];
+        yield 'englisch: agencies' => ['Applications from agencies to jobs@example.com will be ignored.'];
+    }
+
+    #[DataProvider('verneint')]
+    public function testVerneintIstNichtZumBewerben(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertNotSame([], $ergebnis->funde);
+        foreach ($ergebnis->funde as $fund) {
+            self::assertNotSame(Adresseinordnung::ZumBewerben, $fund->einordnung, $fund->adresse);
+        }
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    public function testBeiBewerbungenAnXNichtAnYIstNurXZumBewerben(): void
+    {
+        $ergebnis = $this->suche->imText('Bewerbungen an jobs@example.com, nicht an hr@example.com.');
+
+        self::assertSame('jobs@example.com', $ergebnis->bewerbungsadresse()?->adresse);
+        foreach ($ergebnis->funde as $fund) {
+            self::assertSame('hr@example.com' === $fund->adresse ? Adresseinordnung::Unklar : Adresseinordnung::ZumBewerben, $fund->einordnung);
+        }
+    }
+
+    /**
+     * Was nur nach Verneinung klingt, ändert nichts: „Zögern Sie nicht“, „kein Anschreiben nötig“, „nicht per Post,
+     * sondern per Mail“, eine Verneinung in einem anderen Satz.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function harmloseVerneinung(): iterable
+    {
+        yield 'zögern Sie nicht' => ['Zögern Sie nicht und senden Sie Ihre Bewerbung an jobs@example.com'];
+        yield 'zögere nicht' => ['Zögere nicht, uns deine Bewerbung an jobs@example.com zu schicken!'];
+        yield 'kein Anschreiben nötig' => ['Kein Anschreiben nötig, schick deinen Lebenslauf an jobs@example.com'];
+        yield 'Anschreiben nicht nötig' => ['Ein Anschreiben ist nicht nötig, sende uns einfach deinen Lebenslauf an jobs@example.com'];
+        yield 'vergiss nicht' => ['Vergiss nicht, deinen Lebenslauf an jobs@example.com zu schicken.'];
+        yield 'nicht über das Portal, sondern per Mail' => ['Bewirb dich nicht über das Portal, sondern direkt per Mail an jobs@example.com'];
+        yield 'nicht an Frau Muster, sondern an' => ['Bewerbungen bitte nicht an Frau Muster, sondern an jobs@example.com'];
+        yield 'Verneinung nur in einem Link' => ['Ihre Bewerbung senden Sie an jobs@example.com, Anfahrt unter https://example.com/nie-wieder-stau'];
+        yield 'Agentur als Arbeitgeber im Domainnamen' => ['Senden Sie Ihre Bewerbung an jobs@muster-agentur.example.com'];
+        yield 'Agentur als Arbeitgeber' => ['Bewirb dich bei unserer Agentur per Mail an jobs@example.com'];
+        yield 'kein Problem' => ['Kein Problem, schick deinen Lebenslauf an jobs@example.com'];
+        yield 'keine Anrufe' => ['Bitte keine Anrufe, Bewerbung an jobs@example.com.'];
+        yield 'keine Papierbewerbungen nach der Adresse' => ['Ihre Bewerbung senden Sie bitte an jobs@example.com, keine Papierbewerbungen.'];
+        yield 'statt per Post' => ['Statt einer Bewerbung per Post schicken Sie uns Ihre Unterlagen an jobs@example.com.'];
+        yield 'anstelle eines Anrufs' => ['Bewerben Sie sich anstelle eines Anrufs gern per Mail an jobs@example.com.'];
+        yield 'nicht mehr per Post, sondern nur noch per Mail' => ['Wir nehmen Bewerbungen nicht mehr per Post, sondern nur noch per Mail an jobs@example.com entgegen.'];
+        yield 'Verneinung im Satz davor' => ['Vermittler sind nicht erwünscht. Ihre Bewerbung senden Sie bitte an jobs@example.com'];
+    }
+
+    #[DataProvider('harmloseVerneinung')]
+    public function testHarmloseVerneinungBleibtZumBewerben(string $text): void
+    {
+        $ergebnis = $this->suche->imText($text);
+
+        self::assertCount(1, $ergebnis->funde);
+        self::assertSame(Adresseinordnung::ZumBewerben, $ergebnis->funde[0]->einordnung);
+        self::assertSame($ergebnis->funde[0]->adresse, $ergebnis->bewerbungsadresse()?->adresse);
+    }
+
+    /**
      * Zwei Adressen in einem Satz: Jede hat ihren eigenen Teil des Satzes.
      *
      * @return iterable<string, array{string}>
@@ -388,7 +485,7 @@ final class BewerbungsadresssucheTest extends TestCase
     }
 
     /**
-     * „nur online“ zählt nur im Zusammenhang mit dem Bewerben.
+     * „nur online“ zählt nur im Zusammenhang mit dem Bewerben, „nicht nur“ und „nicht ausschließlich“ nie.
      *
      * @return iterable<string, array{string}>
      */
@@ -396,6 +493,9 @@ final class BewerbungsadresssucheTest extends TestCase
     {
         yield 'Team arbeitet nur online' => ["Unser Team arbeitet nur online zusammen.\nBitte senden Sie Ihre Bewerbung an jobs@example.com"];
         yield 'Gespräche nur online' => ["Bewerbungsgespräche finden ausschließlich online statt.\nBitte senden Sie Ihre Bewerbung an jobs@example.com"];
+        yield 'nicht nur online' => ['Bewerbungen nehmen wir nicht nur online entgegen. Bitte senden Sie Ihre Bewerbung an jobs@example.com'];
+        yield 'nicht nur über das Portal' => ['Sie können sich nicht nur über unser Portal bewerben. Bitte senden Sie Ihre Bewerbung an jobs@example.com'];
+        yield 'nicht ausschließlich über das Portal' => ['Bewerbungen nicht ausschließlich über unser Bewerberportal. Bitte senden Sie Ihre Bewerbung an jobs@example.com'];
     }
 
     #[DataProvider('onlineOhneBewerben')]

@@ -26,7 +26,11 @@ namespace App\Service\Bewerbungsadresse;
  *    genügen nicht. Auch dann nicht zum Bewerben, wenn der Satz Rückfragen („Fragen“, „Auskunft“, „wende dich an“;
  *    „Anfragen“ allein zählt nicht) oder Datenschutz nennt, Barrierefreiheit (außer bei „Bewerbung … an“ direkt vor
  *    der Adresse) oder einen anderen Weg (Portal, Formular, online, Button, Website …), außer mit „oder“, „sondern“,
- *    „alternativ“, „auch“.
+ *    „alternativ“, „auch“. Ebenso nicht, wenn der Satz verneint, ersetzt oder vorbehält („nicht an“, „keine
+ *    Bewerbungen an“, „unerwünscht“, „ausgeschlossen“, „statt“, „ehemals“, „nur nach Absprache“, „do not“) oder
+ *    Bewerbungen von anderen meint (Vermittler, Agenturen, interne, Initiativbewerbungen); steht vor der Adresse
+ *    „sondern“, zählt nur, was danach kommt. Harmlos sind „zögern Sie nicht“, „kein Anschreiben nötig“, „kein
+ *    Problem“, „keine Anrufe“, „statt per Post“, „nicht nur“ und Wörter in Adressen und Links.
  * 4. Nennt ihr Satz Rückfragen, Datenschutz oder Barrierefreiheit: anderer Zweck.
  * 5. Im Impressum (Überschrift „Impressum“, Handelsregister, Amtsgericht, Geschäftsführer …): info@, kontakt@ und
  *    Ähnliche dienen einem anderen Zweck, andere sind unklar.
@@ -37,7 +41,8 @@ namespace App\Service\Bewerbungsadresse;
  * Bewerben, dienen unklare info@, kontakt@ und Ähnliche einem anderen Zweck. Verlangt die Anzeige ausdrücklich das
  * Portal oder ein Formular („ausschließlich über unser Bewerberportal“, „nur noch über unser Bewerberportal“, „keine
  * Bewerbungen per E-Mail“, „Bewerbung bitte nicht per Mail“, „bewerben Sie sich ausschließlich online“; „nur online“
- * ohne Bewerben im selben Satz zählt nicht), gilt keine Adresse als Bewerbungsadresse.
+ * ohne Bewerben im selben Satz zählt nicht, „nicht nur“ und „nicht ausschließlich“ nie), gilt keine Adresse als
+ * Bewerbungsadresse.
  */
 final readonly class Bewerbungsadresssuche
 {
@@ -52,17 +57,17 @@ final readonly class Bewerbungsadresssuche
 
     /** @var list<string> */
     private const array PORTAL = [
-        '/\b(?:ausschlie(?:ß|ss)lich|nur(?:\s+noch)?)\s+(?:über|ueber|via|per|mit)\s+(?:unser\w*\s+|das\s+|den\s+|die\s+)?(?:online[- ]?)?\w*(?:portal|formular|plattform|karriereseite|button)\b/u',
+        '/(?<!nicht\s)\b(?:ausschlie(?:ß|ss)lich|nur(?:\s+noch)?)\s+(?:über|ueber|via|per|mit)\s+(?:unser\w*\s+|das\s+|den\s+|die\s+)?(?:online[- ]?)?\w*(?:portal|formular|plattform|karriereseite|button)\b/u',
         // „nur online“ nur beim Bewerben, nicht „Unser Team arbeitet nur online“ oder „Bewerbungsgespräche nur online“
-        '/\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b[^.!?]{0,40}?\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b/u',
-        '/\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b[^.!?]{0,40}?\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b/u',
+        '/\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b[^.!?]{0,40}?(?<!nicht\s)\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b/u',
+        '/(?<!nicht\s)\b(?:ausschlie(?:ß|ss)lich|nur)\s+online\b[^.!?]{0,40}?\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb)\b/u',
         '/\bkeine\s+bewerbung(?:en)?\s+(?:per|via|über|ueber)\s+(?:e-?mail|mail)\b/u',
         // „Bewerbung bitte nicht per Mail“, „Unterlagen nicht per E-Mail schicken“, „bitte nicht per E-Mail bewerben“
         '/\b(?:bewerb(?:e|en|t|ung|ungen)|bewirb|unterlagen)\b[^.!?]{0,40}?\bnicht\s+(?:per|via|über|ueber)\s+(?:e-?mail|mail)\b/u',
         '/\bnicht\s+(?:per|via)\s+(?:e-?mail|mail)\s+(?:zu\s+)?(?:bewerb|schick|send)/u',
         '/\bnicht\s+mehr\s+(?:per|via|über|ueber)\s+(?:post\s*(?:\/|oder|und)\s*)?(?:e-?mail|mail)\b/u',
         '/\bbewerbung(?:en)?\s+(?:per|via)\s+(?:e-?mail|mail)\s+(?:können|koennen|werden|nehmen)\s+(?:wir\s+)?(?:leider\s+)?(?:nicht|keine)\b/u',
-        '/\bonly\s+(?:via|through|using|on)\s+(?:our|the)\s+[\w\s-]{0,30}?(?:portal|form|website)\b/u',
+        '/(?<!not\s)\bonly\s+(?:via|through|using|on)\s+(?:our|the)\s+[\w\s-]{0,30}?(?:portal|form|website)\b/u',
         '/\b(?:we\s+do\s+not|we\s+don\'t|cannot|can\'t)\s+accept\s+applications\s+(?:via|by)\s+e-?mail\b/u',
     ];
 
@@ -87,6 +92,22 @@ final readonly class Bewerbungsadresssuche
     private const string ANDERER_WEG = '/\b(?:\w*portal\w*|\w*formular\w*|online|button|schaltfläche|website|webseite|homepage|karriereseite|plattform|link|xing|linkedin|form)\b/u';
     /** … außer die Mail ist ausdrücklich ein weiterer Weg */
     private const string AUCH_MAIL = '/\b(?:oder|sondern|alternativ|wahlweise|auch)\b/u';
+    /**
+     * Verneinung, Ersatz oder Vorbehalt im Satz: „nicht an“, „keine … an“, „unerwünscht“, „ausgeschlossen“, „sehen
+     * Sie von … ab“, „statt“, „ehemals“, „nur nach Absprache“, „do not“.
+     */
+    private const string VERNEINUNG = '/\b(?:nicht|kein\w*|nie|niemals|keinesfalls|unerwünscht|unerwuenscht|unzulässig|unzulaessig|ausgeschlossen|abzusehen|absehen|verzicht\w*|statt|anstatt|anstelle|stattdessen|ehemal\w*|veraltet\w*|not|no|never|don\'t|doesn\'t|won\'t|cannot|can\'t|ignored?|excluded)\b|\b(?:sehen\s+sie|sieh|seht)\s+(?:\w+\s+){0,3}von\b|\bins\s+leere\b|\bnur\s+nach\s+(?:vorheriger\s+)?(?:absprache|rücksprache|ruecksprache|aufforderung|vereinbarung)\b/u';
+    /**
+     * … außer sie ist harmlos: „zögern Sie nicht“, „vergiss nicht“, „kein Anschreiben nötig“, „kein Problem“, „keine
+     * Anrufe“, „keine Papierbewerbungen“, „statt per Post“, „nicht nur“.
+     */
+    private const string HARMLOSE_VERNEINUNG = '/\b(?:zöger|zoeger|vergiss|vergesst|vergessen)\w*\s+(?:sie\s+|du\s+|ihr\s+)?nicht\b|\bnicht\s+(?:zu\s+)?(?:zöger|zoeger|vergess)\w*|\bkein\w*\s+(?:\w+\s+)?(?:anschreiben|motivationsschreiben|deckblatt|(?:bewerbungs)?fotos?|lichtbild|zeugnisse?|sorge|angst|scheu|problem|anrufe?|telefon\w*|papierbewerbung\w*|postbewerbung\w*|bewerbungsmappen?|erfahrung|vorkenntnisse)\b|\b(?:anschreiben|motivationsschreiben|deckblatt|foto|lichtbild)\b[^.!?,;]{0,30}?\bnicht\b|\b(?:an)?statt\s+(?:\w+\s+){0,3}(?:per\s+post|post\w*|papier\w*|anruf\w*|telefon\w*|anschreiben\w*)\b|\banstelle\s+(?:\w+\s+){0,3}(?:per\s+post|post\w*|papier\w*|anruf\w*|telefon\w*|anschreiben\w*)\b|\bnicht\s+nur\b/u';
+    /** Was nach „sondern“ kommt, gilt statt des Verneinten davor */
+    private const string SONDERN = '/\bsondern\b/u';
+    /** Bewerbungen von Vermittlern, interne Bewerbungen und Initiativbewerbungen sind nicht die Bewerbung auf die Anzeige */
+    private const string ANDERE_BEWERBER = '/vermittler|personaldienstleister|headhunter|personalagentur|\bagenturen\b|\bagencies\b|\bintern(?:e|en|er|es)\b|initiativ/u';
+    /** Adressen und Links im Satz, die für Verneinung und andere Bewerber nicht zählen („no-reply@…“, „mailto:…“) */
+    private const string ADRESSE_ODER_LINK = '/\S*@\S*|\b(?:https?|mailto):\S*/u';
     /** Abkürzungen, nach denen ein Punkt kein Satzende ist */
     private const string ABKUERZUNG = '/(?:^|[^\p{L}])(?:\p{L}|dr|fr|frl|hr|hrn|prof|bzw|ggf|inkl|ca|nr|tel|evtl|str|st|vgl|zzgl|bspw|mind|max|min|abs|mobil)$/iu';
     /** Zwischen einer Adresse und der nächsten nur das Linkziel eines Markdown-Links */
@@ -204,7 +225,9 @@ final readonly class Bewerbungsadresssuche
         $aufforderung = $atemzug || $bewerbungAn || 1 === preg_match(self::BEWERBEN, $satz)
             || (1 === preg_match(self::BEWERBUNG, $satz) && 1 === preg_match(self::SENDEN, $satz));
         $andererWeg = 1 === preg_match(self::ANDERER_WEG, $satz) && 1 !== preg_match(self::AUCH_MAIL, $satz);
-        if ($aufforderung && !$rueckfrage && !$datenschutz && (!$barriere || $bewerbungAn) && !$andererWeg) {
+        $verneint = self::verneint($satzVorher, $satz)
+            || 1 === preg_match(self::ANDERE_BEWERBER, (string) preg_replace(self::ADRESSE_ODER_LINK, ' ', $satz));
+        if ($aufforderung && !$verneint && !$rueckfrage && !$datenschutz && (!$barriere || $bewerbungAn) && !$andererWeg) {
             return Adresseinordnung::ZumBewerben;
         }
         // 4. Rückfragen, Datenschutz oder Barrierefreiheit im Satz
@@ -222,6 +245,23 @@ final readonly class Bewerbungsadresssuche
         }
 
         return Adresseinordnung::Unklar;
+    }
+
+    /**
+     * Verneint der Satz der Adresse etwas („nicht an“, „keine Bewerbungen an“, „unerwünscht“, „statt“)? Steht vor der
+     * Adresse „sondern“, zählt nur, was danach kommt: Bei „nicht per Post, sondern per Mail an …“ ist die Adresse
+     * gemeint. Harmlose Wendungen wie „zögern Sie nicht“ oder „kein Anschreiben nötig“ zählen nicht.
+     */
+    private static function verneint(string $satzVorher, string $satz): bool
+    {
+        $teil = $satz;
+        if (false !== preg_match_all(self::SONDERN, $satzVorher, $sondern, \PREG_OFFSET_CAPTURE) && [] !== $sondern[0]) {
+            $teil = substr($satz, end($sondern[0])[1]);
+        }
+
+        $teil = (string) preg_replace(self::ADRESSE_ODER_LINK, ' ', $teil);
+
+        return 1 === preg_match(self::VERNEINUNG, (string) preg_replace(self::HARMLOSE_VERNEINUNG, ' ', $teil));
     }
 
     /**
