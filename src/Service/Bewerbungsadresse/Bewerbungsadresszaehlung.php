@@ -53,12 +53,12 @@ final readonly class Bewerbungsadresszaehlung
                 $zusammen = $ergebnis;
                 if (null !== $originalanzeige) {
                     $abrufe[$originalanzeige->ergebnis->value] = ($abrufe[$originalanzeige->ergebnis->value] ?? 0) + 1;
-                    $firma = $originalanzeige->adressen->bewerbungsadresse();
+                    $firma = $originalanzeige->wirksameAdressen()->bewerbungsadresse();
                     if (null !== $firma) {
                         ++$adresseOriginal;
                         $freemailOriginal += $firma->freemail ? 1 : 0;
                     }
-                    $zusammen = $ergebnis->mitOriginalanzeige($originalanzeige->adressen);
+                    $zusammen = $ergebnis->mitOriginalanzeige($originalanzeige->wirksameAdressen());
                 }
                 if (null !== $zusammen->bewerbungslink) {
                     ++$bewerbungslink;

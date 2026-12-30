@@ -58,6 +58,25 @@ final readonly class Adressergebnis
         return new self(array_values($funde), $this->portalVerlangt || $originalanzeige->portalVerlangt, $originalanzeige->bewerbungslink ?? $this->bewerbungslink);
     }
 
+    /**
+     * Nach der Auswahl durch die KI (Korrektur zu #300): Die gewählte Adresse ist die einzige zum Bewerben, andere
+     * Adressen zum Bewerben gelten als unklar. Ohne Auswahl (null) oder mit einer Adresse, die nicht unter den Funden
+     * steht, ist keine Adresse zum Bewerben; eine solche Adresse wird verworfen und nicht aufgenommen. Verlangt die
+     * Anzeige das Portal, bleibt es dabei.
+     */
+    public function nachAuswahl(?string $adresse): self
+    {
+        return new self(
+            array_map(static fn (Adressfund $fund): Adressfund => match (true) {
+                $fund->adresse === $adresse => new Adressfund($fund->adresse, Adresseinordnung::ZumBewerben, $fund->fundstelle, $fund->freemail, $fund->fundort),
+                Adresseinordnung::ZumBewerben === $fund->einordnung => new Adressfund($fund->adresse, Adresseinordnung::Unklar, $fund->fundstelle, $fund->freemail, $fund->fundort),
+                default => $fund,
+            }, $this->funde),
+            $this->portalVerlangt,
+            $this->bewerbungslink,
+        );
+    }
+
     public function stand(): Adressstand
     {
         if ($this->portalVerlangt) {

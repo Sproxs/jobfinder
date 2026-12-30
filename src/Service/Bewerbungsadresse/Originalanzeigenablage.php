@@ -14,10 +14,15 @@ use App\Service\Llm\ApiKeyVerschluesselung;
  * die Anzeigen, die ein Jobsuchender sehen darf (Stellenansicht). Link, Ergebnis, Adressen samt Einordnung, Fundstelle
  * und Freemail, „Portal verlangt“ und Bewerbungslink stehen als JSON verschlüsselt mit LLM_KEY_SCHLUESSEL wie die im
  * Anzeigentext erkannten Adressen (Bewerbungsadressenablage); der Zeitpunkt des Abrufs steht unverschlüsselt daneben.
+ * Seit der Korrektur zu #300 (Format 2) steht dort auch die Auswahl durch die KI; ein Ergebnis im Format 1 (vor der
+ * Korrektur) gilt nach den Regeln.
  */
 final readonly class Originalanzeigenablage
 {
-    private const int FORMAT = 1;
+    private const int FORMAT = 2;
+
+    /** Ohne Auswahl, vor der Korrektur zu #300 geschrieben; gilt nach den Regeln */
+    private const int FORMAT_OHNE_AUSWAHL = 1;
 
     public function __construct(
         private ApiKeyVerschluesselung $verschluesselung,
@@ -34,8 +39,24 @@ final readonly class Originalanzeigenablage
      */
     public function speichern(Anzeige $anzeige, Originalanzeige $originalanzeige): void
     {
+        $anzeige->originalanzeigeSetzen($this->verschluesselt($originalanzeige), $originalanzeige->abgerufenAm);
+    }
+
+    /**
+     * Ersetzt das schon gespeicherte Ergebnis, etwa mit der Auswahl durch die KI; der Zeitpunkt des Abrufs bleibt.
+     *
+     * @throws \App\Service\Llm\ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert
+     */
+    public function aktualisieren(Anzeige $anzeige, Originalanzeige $originalanzeige): void
+    {
+        $anzeige->originalanzeigeAktualisieren($this->verschluesselt($originalanzeige));
+    }
+
+    private function verschluesselt(Originalanzeige $originalanzeige): string
+    {
         $adressen = $originalanzeige->adressen;
-        $anzeige->originalanzeigeSetzen($this->verschluesselung->verschluesseln(json_encode([
+
+        return $this->verschluesselung->verschluesseln(json_encode([
             'format' => self::FORMAT,
             'link' => $originalanzeige->link,
             'ergebnis' => $originalanzeige->ergebnis->value,
@@ -47,7 +68,8 @@ final readonly class Originalanzeigenablage
                 'fundstelle' => $fund->fundstelle,
                 'freemail' => $fund->freemail,
             ], $adressen->funde),
-        ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)), $originalanzeige->abgerufenAm);
+            'auswahl' => self::auswahlAlsDaten($originalanzeige->auswahl),
+        ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
     }
 
     /**
@@ -67,7 +89,12 @@ final readonly class Originalanzeigenablage
             return null;
         }
         $ergebnis = \is_array($daten) && \is_string($daten['ergebnis'] ?? null) ? Abrufergebnis::tryFrom($daten['ergebnis']) : null;
-        if (!\is_array($daten) || self::FORMAT !== ($daten['format'] ?? null) || null === $ergebnis || !\is_string($daten['link'] ?? null)
+        $auswahl = \is_array($daten) ? match ($daten['format'] ?? null) {
+            self::FORMAT_OHNE_AUSWAHL => Adressauswahl::regeln(),
+            self::FORMAT => self::auswahlAusDaten($daten['auswahl'] ?? null),
+            default => null,
+        } : null;
+        if (!\is_array($daten) || null === $auswahl || null === $ergebnis || !\is_string($daten['link'] ?? null)
             || !\is_bool($daten['portal_verlangt'] ?? null) || !\is_array($daten['funde'] ?? null)
             || (null !== ($daten['bewerbungslink'] ?? null) && !\is_string($daten['bewerbungslink']))) {
             return null;
@@ -83,7 +110,40 @@ final readonly class Originalanzeigenablage
         /** @var ?string $bewerbungslink */
         $bewerbungslink = $daten['bewerbungslink'] ?? null;
 
-        return new Originalanzeige($daten['link'], $am, $ergebnis, new Adressergebnis($funde, $daten['portal_verlangt'], $bewerbungslink));
+        return new Originalanzeige($daten['link'], $am, $ergebnis, new Adressergebnis($funde, $daten['portal_verlangt'], $bewerbungslink), $auswahl);
+    }
+
+    /**
+     * @return array<string, string|int|null>
+     */
+    private static function auswahlAlsDaten(Adressauswahl $auswahl): array
+    {
+        return [
+            'stand' => $auswahl->stand->value,
+            'adresse' => $auswahl->adresse,
+            'begruendung' => $auswahl->begruendung,
+            'sichtung' => $auswahl->sichtungId,
+            'seit' => $auswahl->seit?->format(\DateTimeInterface::ATOM),
+        ];
+    }
+
+    private static function auswahlAusDaten(mixed $daten): ?Adressauswahl
+    {
+        $stand = \is_array($daten) && \is_string($daten['stand'] ?? null) ? Auswahlstand::tryFrom($daten['stand']) : null;
+        if (!\is_array($daten) || null === $stand) {
+            return null;
+        }
+        $adresse = $daten['adresse'] ?? null;
+        $begruendung = $daten['begruendung'] ?? null;
+        $sichtung = $daten['sichtung'] ?? null;
+        $seit = \is_string($daten['seit'] ?? null) ? \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $daten['seit']) : null;
+
+        return match ($stand) {
+            Auswahlstand::Regeln => Adressauswahl::regeln(),
+            Auswahlstand::Gescheitert => Adressauswahl::gescheitert(),
+            Auswahlstand::Gewaehlt => (null === $adresse || \is_string($adresse)) && \is_string($begruendung) ? Adressauswahl::gewaehlt($adresse, $begruendung) : null,
+            Auswahlstand::Offen => \is_int($sichtung) && $seit instanceof \DateTimeImmutable ? Adressauswahl::offen($sichtung, $seit) : null,
+        };
     }
 
     /**

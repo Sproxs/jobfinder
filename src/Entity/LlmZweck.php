@@ -25,17 +25,20 @@ enum LlmZweck: string
     case BewerbungSchreiben = 'bewerbung_schreiben';
     /** Den Mailtext einer automatischen Bewerbung durch eine zweite KI prüfen lassen (Konzept § 4.12, #302) */
     case BewerbungPruefen = 'bewerbung_pruefen';
+    /** Die Bewerbungsadresse unter den Adressen der Originalanzeige auswählen (Konzept § 4.12, Korrektur zu #300) */
+    case Bewerbungsadresse = 'bewerbungsadresse';
 
     /**
      * Zwecke mit eigenem Tageslimit: mit dem eigenen API-Key LLM_TAGESLIMIT_ANSCHREIBEN bzw. der eigene Wert, über die
      * KI-Freigabe das Tageslimit für Anschreiben der Freigabe (Konzept § 4.11, #288). Schreiben und Prüfen der
-     * automatischen Bewerbung zählen mit in dieses Tageslimit (#302), laufen aber nie über die KI-Freigabe.
+     * automatischen Bewerbung zählen mit in dieses Tageslimit (#302), ebenso die Auswahl der Bewerbungsadresse in der
+     * Originalanzeige (Korrektur zu #300), die wie sie über den Weg des Anschreibens läuft; nie über die KI-Freigabe.
      *
      * @return list<self>
      */
     public static function fuerAnschreiben(): array
     {
-        return [self::Anschreiben, self::Ueberarbeiten, self::BewerbungSchreiben, self::BewerbungPruefen];
+        return [self::Anschreiben, self::Ueberarbeiten, self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse];
     }
 
     /**
@@ -43,7 +46,7 @@ enum LlmZweck: string
      */
     public function nurEigenerKey(): bool
     {
-        return \in_array($this, [self::BewerbungSchreiben, self::BewerbungPruefen], true);
+        return \in_array($this, [self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse], true);
     }
 
     /**
@@ -71,6 +74,7 @@ enum LlmZweck: string
             self::Ueberarbeiten => 'Anschreiben überarbeiten',
             self::BewerbungSchreiben => 'Automatische Bewerbung schreiben',
             self::BewerbungPruefen => 'Automatische Bewerbung prüfen',
+            self::Bewerbungsadresse => 'Bewerbungsadresse auswählen',
         };
     }
 }

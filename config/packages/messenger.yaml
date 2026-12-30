@@ -61,6 +61,8 @@ framework:
             App\Message\AutomatischeBewerbungVorbereiten: async
             App\Message\AutomatischeBewerbungenFortsetzen: async
             App\Message\AboErsatz: async
+            # Auswahl der Bewerbungsadresse über den API-Key (Korrektur zu #300)
+            App\Message\AdressauswahlErsatz: async
             App\Message\AboAuftraegeErsetzen: async
             # Stündliches Löschen abgelaufener Sessions (#141)
             App\Message\SessionsAufraeumen: async

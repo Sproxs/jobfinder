@@ -646,11 +646,28 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#originalanzeige')->text();
-        foreach (['Originalanzeige der Firma:', 'keine Bewerbungsadresse', 'nur bei Konten mit Freigabe', 'Interessant', 'höchstens einmal je Anzeige', 'robots.txt', 'nie bei LinkedIn, StepStone, Indeed, Arbeitnow', 'ohne KI', 'verschlüsselt an der Anzeige', 'Bewerbungslink', 'Zeitpunkt des Abrufs', 'Die Seite selbst wird nicht gespeichert', 'Daten Dritter', 'mit ihrer Anzeige', 'Backups'] as $angabe) {
+        foreach (['Originalanzeige der Firma:', 'keine Bewerbungsadresse', 'nur bei Konten mit Freigabe', 'Interessant', 'höchstens einmal je Anzeige', 'robots.txt', 'nie bei LinkedIn, StepStone, Indeed, Arbeitnow', 'wählt danach ein KI-Modell von Anthropic unter ihnen die Bewerbungsadresse aus', 'verschlüsselt an der Anzeige', 'Bewerbungslink', 'die Auswahl der KI', 'seit wann sie wartet', 'Zeitpunkt des Abrufs', 'Die Seite selbst wird nicht gespeichert', 'Daten Dritter', 'mit ihrer Anzeige', 'Backups'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         self::assertStringContainsString('nur die Adresse des Servers', $crawler->filter('#originalanzeige-abruf')->text());
         self::assertStringContainsString('die, die sie in der Originalanzeige der Firma findet', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
+     * Auswahl der Bewerbungsadresse per LLM-Call (Korrektur zu #300, Konzept § 4.12): Kontaktdaten Dritter aus der
+     * Originalanzeige gehen an Anthropic, über den eigenen API-Key oder das eigene Claude-Abo, nie über die KI-Freigabe.
+     */
+    public function testNenntDieAuswahlDerBewerbungsadresseDurchDieKi(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $abschnitt = $crawler->filter('#anthropic-bewerbungsadresse')->text();
+        foreach (['Originalanzeige einer Firma', 'Titel und Firma der Stelle', 'je mit der Zeile der Seite', 'nicht die ganze Seite', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', '„Anschreiben schreiben über“', 'eigenen API-Key', 'Claude-Abo', 'nie über eine KI-Freigabe des Betreibers'] as $angabe) {
+            self::assertStringContainsString($angabe, $abschnitt);
+        }
+        self::assertStringContainsString('bei der Auswahl der Bewerbungsadresse', $crawler->filter('#anthropic-claude-abo')->text());
+        self::assertStringContainsString('zur Auswahl der Bewerbungsadresse an Anthropic', $crawler->filter('#berechtigtes-interesse')->text());
     }
 
     /**
