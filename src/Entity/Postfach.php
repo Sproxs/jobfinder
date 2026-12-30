@@ -47,6 +47,13 @@ class Postfach
         $this->jobsuchender = $jobsuchender;
     }
 
+    /**
+     * Seit wann der Mailserver die Anmeldung beim Versand einer Bewerbung ablehnt (#303); solange gesetzt, pausiert der
+     * Versand, bis der Jobsuchende den Zugang mit einer neuen Testmail erneuert. null = keine Pause.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $anmeldungAbgelehntSeit = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -92,5 +99,25 @@ class Postfach
         $this->server = $server;
         $this->port = $port;
         $this->geprueftAm = $geprueftAm;
+        $this->anmeldungAbgelehntSeit = null;
+    }
+
+    public function getAnmeldungAbgelehntSeit(): ?\DateTimeImmutable
+    {
+        return $this->anmeldungAbgelehntSeit;
+    }
+
+    /**
+     * Der Mailserver hat die Anmeldung beim Versand abgelehnt: Der Versand pausiert (#303). Ein früherer Zeitpunkt
+     * bleibt stehen.
+     */
+    public function anmeldungAbgelehnt(\DateTimeImmutable $am): void
+    {
+        $this->anmeldungAbgelehntSeit ??= $am;
+    }
+
+    public function istVersandPausiert(): bool
+    {
+        return null !== $this->anmeldungAbgelehntSeit;
     }
 }

@@ -146,7 +146,7 @@ _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben
 
-Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor; abschicken macht der Jobsuchende selbst. Mit M8 ([ADR 0011](docs/adr/0011-automatisch-bewerben-per-mail.md), noch nicht umgesetzt) verschickt der Jobfinder sie auch automatisch per Mail aus dem eigenen Postfach des Jobsuchenden, wenn der es eingeschaltet hat und der Treffer eine Bewerbungsadresse hat (erkannt oder vom Jobsuchenden selbst eingetragen); sonst schickt der Jobsuchende weiter selbst ab. Fremde Formulare füllt der Jobfinder nicht aus. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
+Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor; abschicken macht der Jobsuchende selbst. Mit M8 ([ADR 0011](docs/adr/0011-automatisch-bewerben-per-mail.md); der Versand ist mit #303 umgesetzt, der automatische Start folgt mit #304) verschickt der Jobfinder sie auch automatisch per Mail aus dem eigenen Postfach des Jobsuchenden, wenn der es eingeschaltet hat und der Treffer eine Bewerbungsadresse hat (erkannt oder vom Jobsuchenden selbst eingetragen); sonst schickt der Jobsuchende weiter selbst ab. Fremde Formulare füllt der Jobfinder nicht aus. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
 
 **Laufende Bewerbung**:
 Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.

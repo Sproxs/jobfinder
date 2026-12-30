@@ -227,6 +227,20 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $startdatum = null;
 
+    /**
+     * Versand automatischer Bewerbungen (Konzept § 4.12, #303): aus (Standard), Probelauf oder echt. Der Standard steht
+     * auch in der Datenbank, damit die Version davor beim Anlegen ebenfalls „aus“ bekommt.
+     */
+    #[ORM\Column(length: 10, enumType: Versandmodus::class, options: ['default' => 'aus'])]
+    private Versandmodus $versand = Versandmodus::Aus;
+
+    /**
+     * Seit wann der Versand eingeschaltet ist (Probelauf oder echt; ein Wechsel zwischen beiden ändert es nicht); null =
+     * aus. Neue Treffer kommen erst ab dann für das automatische Bewerben in Frage (#304).
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $versandEingeschaltetAm = null;
+
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
         $this->email = self::normalisiereEmail($email);
@@ -399,6 +413,30 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     {
         $this->gehaltswunsch = $gehaltswunsch;
         $this->startdatum = $startdatum;
+    }
+
+    public function getVersand(): Versandmodus
+    {
+        return $this->versand;
+    }
+
+    public function getVersandEingeschaltetAm(): ?\DateTimeImmutable
+    {
+        return $this->versandEingeschaltetAm;
+    }
+
+    /**
+     * Schaltet den Versand um (#303). Beim Einschalten aus „Aus“ beginnt versandEingeschaltetAm neu, beim Wechsel
+     * zwischen Probelauf und echt bleibt es, beim Ausschalten wird es null.
+     */
+    public function versandSchalten(Versandmodus $versand, \DateTimeImmutable $am): void
+    {
+        if (!$versand->istEingeschaltet()) {
+            $this->versandEingeschaltetAm = null;
+        } elseif (!$this->versand->istEingeschaltet()) {
+            $this->versandEingeschaltetAm = $am;
+        }
+        $this->versand = $versand;
     }
 
     /**

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Entity;
 
 /**
- * Wie weit eine automatische Bewerbung ist (Glossar „Automatische Bewerbung“, Konzept § 4.12, #302). Verschickt wird mit
- * #302 noch nichts; die Zustände für den Versand (geplant, wird verschickt, verschickt, unklar) kommen mit #303.
+ * Wie weit eine automatische Bewerbung ist (Glossar „Automatische Bewerbung“, Konzept § 4.12): vorbereiten (#302) und
+ * verschicken (#303). Ist unklar, ob eine Mail ankam (auch die eine Wiederholung einer abgebrochenen Übergabe scheiterte,
+ * oder der Lauf brach nach dem Vermerk ab), wartet die Bewerbung mit dem Grund Wartegrund::VersandUnklar und wird nicht
+ * mehr wiederholt.
  */
 enum AutomatischeBewerbungZustand: string
 {
@@ -18,6 +20,12 @@ enum AutomatischeBewerbungZustand: string
     case Wartet = 'wartet';
     /** Ein Schritt scheiterte technisch (KI nicht erreichbar, Antwort unbrauchbar, kein Kandidatenprofil); lässt sich erneut anstoßen */
     case Gescheitert = 'gescheitert';
+    /** Vor dem Versand vermerkt („nie doppelt“, Festlegung 4); die Mail geht gerade raus oder der Versand brach ab */
+    case WirdVerschickt = 'wird_verschickt';
+    /** Im Probelauf an die eigene Adresse verschickt; nach dem Umschalten auf „Echt“ wird sie nachgeholt */
+    case ProbelaufVerschickt = 'probelauf';
+    /** An die Bewerbungsadresse der Firma verschickt; der Treffer steht danach auf „Beworben“ */
+    case Verschickt = 'verschickt';
 
     public function bezeichnung(): string
     {
@@ -26,6 +34,9 @@ enum AutomatischeBewerbungZustand: string
             self::Bereit => 'geprüft und versandfertig',
             self::Wartet => 'wartet auf dich',
             self::Gescheitert => 'nicht fertig geworden',
+            self::WirdVerschickt => 'wird verschickt',
+            self::ProbelaufVerschickt => 'im Probelauf an dich verschickt',
+            self::Verschickt => 'verschickt',
         };
     }
 }
