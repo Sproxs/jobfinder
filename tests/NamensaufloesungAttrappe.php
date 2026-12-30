@@ -17,6 +17,14 @@ final class NamensaufloesungAttrappe implements Namensaufloesung
     public array $aufrufe = [];
 
     /**
+     * Läuft bei jeder Auflösung, bevor sie antwortet: etwa ein Fehler oder eine Änderung an der Datenbank, als liefe
+     * gleichzeitig ein anderer Vorgang.
+     *
+     * @var (\Closure(string): void)|null
+     */
+    public ?\Closure $beiAufloesung = null;
+
+    /**
      * @param array<string> $adressen  Host => IP (reine Zahlen macht PHP zu int-Schlüsseln); alles andere ist nicht auffindbar
      * @param float         $dauer     so viele Sekunden dauert jede Auflösung
      * @param list<string>  $zuLangsam bei diesen Hosts läuft das Zeitlimit ab
@@ -31,6 +39,9 @@ final class NamensaufloesungAttrappe implements Namensaufloesung
     public function aufloesen(string $host, float $sekunden): ?string
     {
         $this->aufrufe[] = ['host' => $host, 'sekunden' => $sekunden];
+        if (null !== $this->beiAufloesung) {
+            ($this->beiAufloesung)($host);
+        }
         if (\in_array($host, $this->zuLangsam, true)) {
             throw new NamensaufloesungZeitUeberschritten($host);
         }

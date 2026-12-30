@@ -106,7 +106,7 @@ class Sichtung
     /**
      * Eigene Bewerbungsadresse des Jobsuchenden an diesem Treffer (#299, Konzept § 4.12): geht der im Anzeigentext
      * erkannten vor. Verschlüsselt wie Ansprechpartner (ADR 0006, ADR 0010 B3); null bei entfernter oder ohne eigene
-     * Angabe. An eine eigene Adresse verschickt der Jobfinder nie.
+     * Angabe. An eine eigene Adresse verschickt der Jobfinder wie an eine erkannte (vom PO am 30.12.2026 entschieden).
      */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $bewerbungsadresse = null;

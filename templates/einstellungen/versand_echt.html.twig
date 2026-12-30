@@ -1,0 +1,44 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Versand auf „Echt“ schalten – Jobfinder{% endblock %}
+
+{% block body %}
+    <section class="karte" id="versand-echt">
+        <h1>Versand auf „Echt“ schalten?</h1>
+
+        <p><strong>Ab dann verschickt der Jobfinder deine Bewerbungen an die Firmen</strong>, aus deinem eigenen Postfach und in deinem Namen, ohne dich vorher zu fragen.</p>
+        <ul>
+            <li class="versand-echt-nachholen">
+                {% if nachzuholende == 0 %}
+                    Aus dem Probelauf wird keine Bewerbung nachgeholt.
+                {% elseif nachzuholende == 1 %}
+                    <strong>1 Bewerbung</strong> aus dem Probelauf wird nachgeholt und geht an die Firma.
+                {% else %}
+                    <strong>{{ nachzuholende }} Bewerbungen</strong> aus dem Probelauf werden nachgeholt und gehen an die Firmen.
+                {% endif %}
+                Nachgeholt wird nur, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht; einen verworfenen Treffer holt der Jobfinder nicht nach. An dieselbe Firma geht auch hier höchstens eine Bewerbung in 90 Tagen; mitgezählt ist je Firma eine.
+            </li>
+            {% if versandfertige > 0 %}
+                <li class="versand-echt-versandfertig">
+                    <strong>{{ versandfertige }} versandfertige {{ versandfertige == 1 ? 'Bewerbung ging' : 'Bewerbungen gingen' }} mit ihrem jetzigen Text noch nicht im Probelauf an dich</strong>, etwa weil die Tagesgrenze erreicht war oder du sie nach dem Probelauf neu vorbereitet hast. {{ versandfertige == 1 ? 'Sie geht' : 'Sie gehen' }} ebenfalls an die {{ versandfertige == 1 ? 'Firma' : 'Firmen' }}, ohne dass du sie im Probelauf gesehen hast, nach denselben Regeln wie oben; mitgezählt ist je Firma eine, die oben nicht schon mitzählt. Ansehen kannst du sie vorher beim Treffer; was nicht rausgehen soll, verwirfst du dort.
+                </li>
+            {% endif %}
+            {% if bearbeitete > 0 %}
+                <li class="versand-echt-bearbeitet">
+                    <strong>{{ bearbeitete }} {{ bearbeitete == 1 ? 'Bewerbung' : 'Bewerbungen' }}</strong> hast du im Probelauf bearbeitet (Anschreiben geändert oder Bewerbungsadresse entfernt). {{ bearbeitete == 1 ? 'Sie geht' : 'Sie gehen' }} nicht ungeprüft raus und {{ bearbeitete == 1 ? 'zählt' : 'zählen' }} oben nicht mit: Ein geändertes Anschreiben prüft der Jobfinder, wenn du in der Bewerbung „Erneut vorbereiten“ drückst, und besteht es die Prüfung, holt er die Bewerbung nach. Ohne Bewerbungsadresse geht sie nicht raus. Eine geänderte oder selbst eingetragene Bewerbungsadresse hält das Nachholen nicht auf; die Bewerbung geht dann an sie.
+                </li>
+            {% endif %}
+            <li>Höchstens {{ tagesgrenze }} Bewerbungen am Tag, an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“.</li>
+            <li>Bewerbungen gehen an die Bewerbungsadresse, die wörtlich in der Anzeige steht, oder an die, die du beim Treffer geändert oder eingetragen hast, mit deinem Lebenslauf und deinen Zeugnissen im Anhang.</li>
+            <li>Zurück auf „Aus“ oder „Probelauf“ schaltest du jederzeit in den Einstellungen; das wirkt sofort. Was schon verschickt ist, lässt sich nicht zurückholen.</li>
+        </ul>
+
+        <form method="post" action="{{ path('versand_echt_bestaetigen') }}" class="formular versand-echt-bestaetigen">
+            <input type="hidden" name="_token" value="{{ csrf_token('versand-echt') }}">
+            <div class="aktionen">
+                <button type="submit">Ja, auf „Echt“ schalten</button>
+                <a class="knopf zweitrangig" href="{{ path('einstellungen') }}#versand">Abbrechen, bei „{{ versand.bezeichnung }}“ bleiben</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

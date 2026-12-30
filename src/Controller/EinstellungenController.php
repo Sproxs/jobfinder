@@ -8,6 +8,7 @@ use App\Entity\AnschreibenUeber;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
 use App\Entity\Suchprofil;
+use App\Entity\Versandmodus;
 use App\Repository\SuchprofilRepository;
 use App\Security\PasswortRegeln;
 use App\Service\AlertMail\AlertAdressen;
@@ -169,6 +170,9 @@ final class EinstellungenController extends AbstractController
             'anschreiben_ueber_werte' => AnschreibenUeber::cases(),
             'abo_schluessel' => $freigegeben ? $this->aboSchluessel->gueltigerVon($jobsuchender) : null,
             'abo_ersatz_stunden' => AnschreibenUeber::ABO_ERSATZ_STUNDEN,
+            'versand' => $jobsuchender->getVersand(),
+            'versand_eingeschaltet_am' => $jobsuchender->getVersandEingeschaltetAm(),
+            'versand_modi' => Versandmodus::cases(),
         ]);
     }
 

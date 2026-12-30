@@ -6,14 +6,10 @@ namespace App\Service\Postfach;
 
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
-use Symfony\Component\Mailer\Transport\Smtp\Auth\LoginAuthenticator;
-use Symfony\Component\Mailer\Transport\Smtp\Auth\PlainAuthenticator;
-use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
-use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mime\Email;
 
 /**
- * Testmail über den Mailserver des Jobsuchenden (#301), mit Symfonys SMTP-Transport, aber abgesichert:
+ * Testmail über den Mailserver des Jobsuchenden (#301), mit Symfonys SMTP-Transport, abgesichert wie in SmtpVerbindung:
  *
  * - verbunden wird genau mit der geprüften öffentlichen IP (kein zweites DNS, kein DNS-Rebinding); das Zertifikat wird
  *   gegen den Servernamen geprüft (`peer_name`), ein falsches oder selbst signiertes bricht ab;
@@ -28,7 +24,7 @@ use Symfony\Component\Mime\Email;
 #[AsAlias(Postfachpruefung::class)]
 final readonly class SmtpPostfachpruefung implements Postfachpruefung
 {
-    public const float ZEITLIMIT_SEKUNDEN = 10.0;
+    public const float ZEITLIMIT_SEKUNDEN = SmtpVerbindung::ZEITLIMIT_SEKUNDEN;
 
     /**
      * @param string|null $zertifizierungsstellen PEM-Datei mit den vertrauten Zertifizierungsstellen; null heißt die des
@@ -51,36 +47,16 @@ final readonly class SmtpPostfachpruefung implements Postfachpruefung
      */
     public function testmailUeber(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, int $port): void
     {
-        $anmeldungen = [new MitgezaehlteAnmeldung(new LoginAuthenticator()), new MitgezaehlteAnmeldung(new PlainAuthenticator())];
-        $transport = new EsmtpTransport(
-            str_contains($ip, ':') ? '['.$ip.']' : $ip,
-            $port,
-            $angaben->tlsVonAnfangAn(),
-            authenticators: $anmeldungen,
-        );
-        $transport->setRequireTls(true);
-        $transport->setAutoTls(true);
-        $transport->setUsername($angaben->adresse);
-        $transport->setPassword($passwort);
-        $stream = $transport->getStream();
-        \assert($stream instanceof SocketStream);
-        $stream->setTimeout(self::ZEITLIMIT_SEKUNDEN);
-        $stream->setStreamOptions(['ssl' => [
-            'peer_name' => $angaben->server,
-            'verify_peer' => true,
-            'verify_peer_name' => true,
-            'allow_self_signed' => false,
-            'SNI_enabled' => true,
-        ] + (null === $this->zertifizierungsstellen ? [] : ['cafile' => $this->zertifizierungsstellen])]);
+        [$transport, $anmeldungen] = SmtpVerbindung::aufbauen($angaben, $passwort, $ip, $port, $this->zertifizierungsstellen);
 
         try {
             $transport->start();
         } catch (TransportExceptionInterface $e) {
-            throw new PostfachPruefungGescheitert(self::grundBeimVerbinden($e));
+            throw new PostfachPruefungGescheitert(SmtpVerbindung::grundBeimVerbinden($e));
         }
 
         try {
-            if ([] === array_filter($anmeldungen, static fn (MitgezaehlteAnmeldung $a): bool => $a->istAngemeldet())) {
+            if (!SmtpVerbindung::istAngemeldet($anmeldungen)) {
                 // Der Server hat nach TLS kein AUTH angeboten: Eine angenommene Mail bewiese nichts über das App-Passwort
                 throw new PostfachPruefungGescheitert(PostfachFehlergrund::AnmeldungAbgelehnt);
             }
@@ -88,11 +64,7 @@ final readonly class SmtpPostfachpruefung implements Postfachpruefung
         } catch (TransportExceptionInterface) {
             throw new PostfachPruefungGescheitert(PostfachFehlergrund::MailAbgelehnt);
         } finally {
-            try {
-                $transport->stop();
-            } catch (TransportExceptionInterface) {
-                // Die Testmail ist schon raus oder gescheitert; ein Fehler beim QUIT ändert daran nichts
-            }
+            SmtpVerbindung::beenden($transport);
         }
     }
 
@@ -103,20 +75,5 @@ final readonly class SmtpPostfachpruefung implements Postfachpruefung
             ->to($adresse)
             ->subject('Testmail vom Jobfinder')
             ->text("Diese Mail hat der Jobfinder über dein eigenes Postfach verschickt, um den Zugang zu prüfen.\n\nKommt sie an, ist das Postfach im Jobfinder gespeichert. Du musst nichts weiter tun.\n");
-    }
-
-    /**
-     * Ordnet Fehler beim Verbinden, beim TLS und bei der Anmeldung ein, nur nach der Art der Meldung von Symfony.
-     */
-    private static function grundBeimVerbinden(TransportExceptionInterface $e): PostfachFehlergrund
-    {
-        $meldung = $e->getMessage();
-
-        return match (true) {
-            str_starts_with($meldung, 'Failed to authenticate'), str_starts_with($meldung, 'Failed to find an authenticator') => PostfachFehlergrund::AnmeldungAbgelehnt,
-            // Nicht nach „ssl“ allein suchen: „ssl://“ steht auch in jeder Meldung über eine fehlende Verbindung auf 465
-            1 === preg_match('/TLS required|STARTTLS|certificate|SSL operation|crypto|handshake/i', $meldung) => PostfachFehlergrund::NichtVerschluesselt,
-            default => PostfachFehlergrund::NichtErreichbar,
-        };
     }
 }

@@ -29,12 +29,42 @@
         <p class="hinweis automatische-bewerbung-stand">{{ bewerbung.hinweis ?? 'Die Vorbereitung ist liegengeblieben. Du kannst sie fortsetzen.' }}</p>
     {% elseif bewerbung.zustand.value == 'gescheitert' %}
         <p class="hinweis fehler automatische-bewerbung-stand">Die Vorbereitung ist nicht fertig geworden: {{ bewerbung.hinweis }}</p>
+    {% elseif bewerbung.zustand.value == 'wird_verschickt' %}
+        <p class="hinweis automatische-bewerbung-stand">Die Bewerbung wird gerade verschickt.</p>
     {% else %}
         {% set bereit = bewerbung.zustand.value == 'bereit' %}
-        <p class="hinweis {{ bereit ? 'erfolg' : 'warnung' }} automatische-bewerbung-stand">
-            {% if bereit %}Geprüft und versandfertig{% else %}Wartet auf dich{% endif %}
-            <span class="gedaempft">· vorbereitet am {{ bewerbung.vorbereitetAm|date('d.m.Y, H:i') }} Uhr</span>
+        <p class="hinweis {{ bewerbung.zustand.value in ['bereit', 'verschickt', 'probelauf'] ? 'erfolg' : 'warnung' }} automatische-bewerbung-stand">
+            {% if bereit %}Geprüft und versandfertig{% elseif bewerbung.zustand.value == 'verschickt' %}Verschickt{% elseif bewerbung.zustand.value == 'probelauf' %}Im Probelauf an dich verschickt{% else %}Wartet auf dich{% endif %}
+            {% if bewerbung.vorbereitetAm %}<span class="gedaempft">· vorbereitet am {{ bewerbung.vorbereitetAm|date('d.m.Y, H:i') }} Uhr</span>{% endif %}
         </p>
+        {% if bereit and bewerbung.hinweis %}
+            <p class="hinweis fehler automatische-bewerbung-versandhinweis">{{ bewerbung.hinweis }}</p>
+        {% endif %}
+        {% for verschickt in ansicht.verschickteMails %}
+            <div class="automatische-bewerbung-verschickt">
+                <p>
+                    {% if verschickt.probelauf %}
+                        Am {{ verschickt.am|date('d.m.Y, H:i') }} Uhr im Probelauf an deine eigene Adresse verschickt. Gegangen wäre sie an
+                    {% else %}
+                        Am {{ verschickt.am|date('d.m.Y, H:i') }} Uhr verschickt an
+                    {% endif %}
+                    <strong class="automatische-bewerbung-empfaenger">{{ verschickt.empfaenger ?? 'eine Adresse, die sich nicht entschlüsseln lässt' }}</strong>
+                    {%- if verschickt.istFreemail %} <span class="etikett freemail">Freemail</span>{% endif %}.
+                </p>
+                {% if verschickt.dokumente is not empty %}
+                    <p class="gedaempft">Im Anhang:</p>
+                    <ul class="automatische-bewerbung-dokumente">
+                        {% for dokument in verschickt.dokumente %}
+                            <li>{{ dokument.name ?? 'Dokument, dessen Name sich nicht entschlüsseln lässt' }} <span class="etikett dokument-art">{{ dokument.art.bezeichnung() }}</span>{% if dokument.geloescht %} <span class="gedaempft">(inzwischen gelöscht)</span>{% endif %}</li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+                <details class="automatische-bewerbung-verschickter-text">
+                    <summary>Verschickter Text</summary>
+                    <pre class="mailtext">{{ verschickt.text ?? 'Der Text lässt sich nicht entschlüsseln.' }}</pre>
+                </details>
+            </div>
+        {% endfor %}
         {% if bewerbung.gruende is not empty %}
             <ul class="automatische-bewerbung-gruende">
                 {% for grund in bewerbung.gruende %}
@@ -56,10 +86,24 @@
         {% if bewerbung.betreff %}
             <p class="automatische-bewerbung-betreff"><span class="gedaempft">Betreff:</span> {{ bewerbung.betreff }}</p>
         {% endif %}
-        <p class="gedaempft">Der Mailtext steht unten im Abschnitt <a href="#anschreiben">Anschreiben</a>.</p>
+        {% if bewerbung.zustand.value != 'verschickt' %}
+            <p class="gedaempft">Der Mailtext steht unten im Abschnitt <a href="#anschreiben">Anschreiben</a>; dort bearbeitest du ihn.</p>
+        {% endif %}
         {% if ansicht.anschreibenSeitherGeaendert %}
             <p class="hinweis automatische-bewerbung-geaendert">Das Anschreiben hat sich seit der Prüfung geändert. Bereite die Bewerbung erneut vor, damit die zweite KI den neuen Text prüft.</p>
         {% endif %}
+    {% endif %}
+
+    {% if ansicht.verwerfbar %}
+        <form method="post" action="{{ path('automatische_bewerbung_verwerfen', {id: sichtung.id}) }}" class="formular automatische-bewerbung-verwerfen">
+            <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-verwerfen-' ~ sichtung.id) }}">
+            <label for="automatische-bewerbung-verwerfgrund">Verwerfgrund <span class="gedaempft">(optional)</span></label>
+            <input type="text" id="automatische-bewerbung-verwerfgrund" name="verwerfgrund" maxlength="500">
+            <div class="aktionen">
+                <button type="submit" class="zweitrangig">Verwerfen</button>
+            </div>
+            <p class="help-text">Setzt den Treffer auf „Verworfen“. Danach geht diese Bewerbung nicht mehr raus, auch nicht nach dem Umschalten auf „Echt“.</p>
+        </form>
     {% endif %}
 
     {% if not ansicht.laeuft %}
@@ -74,5 +118,11 @@
             {% endif %}
         </form>
     {% endif %}
-    <p class="gedaempft">Verschickt wird noch nichts.</p>
+    {% set versand = sichtung.jobsuchender.versand %}
+    <p class="gedaempft automatische-bewerbung-versand">
+        Versand: <a href="{{ path('einstellungen') }}#versand">{{ versand.bezeichnung }}</a>
+        {%- if versand.value == 'aus' %} – verschickt wird nichts.
+        {%- elseif versand.value == 'probelauf' %} – eine versandfertige Bewerbung geht an deine eigene Adresse, an keine Firma.
+        {%- else %} – eine versandfertige Bewerbung geht an die Bewerbungsadresse des Treffers.{% endif %}
+    </p>
 </turbo-frame>

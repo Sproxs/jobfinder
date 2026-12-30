@@ -1669,3 +1669,15 @@ td.ki-freigabe {
     line-height: 1.4;
     resize: vertical;
 }
+
+/* Verschickte automatische Bewerbung in der Detailansicht (#303): Text wie geschrieben, umbrochen */
+.automatische-bewerbung-verschickt pre.mailtext {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: inherit;
+    margin: 0.5rem 0 0;
+}
+
+.versand-formular .auswahl > span {
+    flex: 1 1 0;
+}

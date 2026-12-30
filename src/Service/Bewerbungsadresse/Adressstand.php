@@ -12,7 +12,7 @@ enum Adressstand: string
 {
     /** Genau eine Adresse zum Bewerben, und die Anzeige verlangt kein Portal */
     case Bewerbungsadresse = 'bewerbungsadresse';
-    /** Die Anzeige verlangt ausdrücklich das Portal oder ein Formular (Festlegung 1): nicht mailen */
+    /** Die Anzeige verlangt ausdrücklich das Portal oder ein Formular (Festlegung 1): keine Bewerbungsadresse erkannt */
     case PortalVerlangt = 'portal_verlangt';
     /** Mehrere verschiedene Adressen zum Bewerben: welche gilt, ist unklar */
     case Mehrdeutig = 'mehrdeutig';

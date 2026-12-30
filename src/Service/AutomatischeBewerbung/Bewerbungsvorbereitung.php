@@ -7,10 +7,14 @@ namespace App\Service\AutomatischeBewerbung;
 use App\Entity\Anschreiben;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Bewerbungsstand;
+use App\Entity\DokumentArt;
 use App\Entity\Kandidatenprofil;
 use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
+use App\Entity\Versandmodus;
+use App\Entity\VerschickteMail;
 use App\Entity\Wartegrund;
 use App\Message\AutomatischeBewerbungVorbereiten;
 use App\Repository\AnschreibenRepository;
@@ -30,6 +34,7 @@ use App\Service\Llm\Prompt;
 use App\Service\Llm\Prompts;
 use App\Service\Llm\ServerSchluesselFehlt;
 use App\Service\Llm\TageslimitErreicht;
+use App\Service\Mappe\FestgehaltenesDokument;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -45,6 +50,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Eigenes Anschreiben:** Hat der Treffer schon einen Text, den nicht diese Vorbereitung geschrieben hat
  *   (Prüfsumme weicht ab), wird er nicht überschrieben, sondern nur geprüft; die Bewerbung wartet dann mit dem Grund
  *   „eigenes Anschreiben vorhanden“ und gegebenenfalls den Mängeln (Konzept § 4.12, „Vorhandenes Anschreiben“).
+ *   Ausnahme (#303): Hat der Jobsuchende einen Text der Vorbereitung im Probelauf bearbeitet und besteht er die
+ *   Prüfung, gilt er als geprüft, und die Bewerbung ist versandfertig (imProbelaufBearbeitet()); überschrieben wird er
+ *   auch danach nie, ein weiteres „Erneut vorbereiten“ prüft ihn nur (AutomatischeBewerbung::istMailtextUebernommen()).
  * - **Gehaltswunsch und Startdatum** gehen nur in die Eingabe, wenn die Anzeige danach fragt (VerlangteAngaben); fehlt
  *   eine verlangte Angabe, wartet die Bewerbung mit diesem Grund.
  * - **Modell, Weg und Tageslimit:** LLM_MODELL_ANSCHREIBEN, nur über den eigenen API-Key (nie über die KI-Freigabe), im
@@ -60,7 +68,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   eigener API-Key noch Tageslimit für Anschreiben. Mit `ueberApiKey` (Ersatz nach 4 Stunden, Wechsel der
  *   Einstellung) gehen die übrigen Schritte über den eigenen API-Key.
  *
- * Verschickt wird nichts (#303). Ins Log kommen nur IDs und Gründe, nie Texte, Angaben oder Mängel.
+ * Verschickt wird hier nichts, das macht AutomatischeBewerbungVersand (#303); eine verschickte Bewerbung oder eine, bei der
+ * unklar ist, ob sie ankam, lässt sich nicht erneut vorbereiten (nie doppelt). Ins Log kommen nur IDs und Gründe, nie Texte, Angaben oder Mängel.
  */
 final readonly class Bewerbungsvorbereitung
 {
@@ -99,6 +108,7 @@ final readonly class Bewerbungsvorbereitung
 
     public const string OHNE_EIGENEN_KEY = 'Automatische Bewerbungen schreibt die KI nur über deinen eigenen API-Key. Hinterlege in den Einstellungen einen gültigen.';
     public const string LAEUFT = 'Die Bewerbung wird gerade vorbereitet.';
+    public const string VERSCHICKT = 'Die Bewerbung ist verschickt oder es ist unklar, ob sie ankam; der Jobfinder bereitet sie nicht noch einmal vor, damit nichts doppelt rausgeht.';
     public const string ANSCHREIBEN_LAEUFT = 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung). Warte, bis es fertig ist.';
     public const string UNBRAUCHBAR = 'Die Antwort von Anthropic war unbrauchbar. Stoß die Vorbereitung noch einmal an.';
     public const string UNBRAUCHBAR_ABO = 'Das Ergebnis aus dem Claude-Abo war unbrauchbar. Stoß die Vorbereitung noch einmal an.';
@@ -127,6 +137,10 @@ final readonly class Bewerbungsvorbereitung
     {
         $jobsuchender = $sichtung->getJobsuchender();
         $jetzt = $this->uhr->now();
+        $bewerbung = $this->bewerbungen->vonSichtung($sichtung);
+        if (true === $bewerbung?->istVersandAbgeschlossenOderUnklar()) {
+            return self::VERSCHICKT;
+        }
         if ($jobsuchender->istInLoeschfrist()) {
             return Anschreibenverwaltung::KONTO_IN_LOESCHFRIST;
         }
@@ -144,7 +158,7 @@ final readonly class Bewerbungsvorbereitung
         if (!$ueberAbo && !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit()) {
             return self::OHNE_EIGENEN_KEY;
         }
-        if (true === $this->bewerbungen->vonSichtung($sichtung)?->laeuft($jetzt)) {
+        if (true === $bewerbung?->laeuft($jetzt)) {
             return self::LAEUFT;
         }
         if (true === $this->anschreiben->vonSichtung($sichtung)?->entwurfLaeuft($jetzt)) {
@@ -162,7 +176,7 @@ final readonly class Bewerbungsvorbereitung
         $bewerbung = $this->bewerbungen->vonSichtung($sichtung);
         $geaendert = false;
         $vorbereitetAm = $bewerbung?->getVorbereitetAm();
-        if (null !== $bewerbung && null !== $vorbereitetAm && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet], true)) {
+        if (null !== $bewerbung && null !== $vorbereitetAm && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet, AutomatischeBewerbungZustand::ProbelaufVerschickt], true)) {
             $anschreibenGeaendertAm = $this->anschreiben->vonSichtung($sichtung)?->getGeaendertAm();
             $geaendert = null !== $anschreibenGeaendertAm && $anschreibenGeaendertAm->format('Y-m-d H:i:s') > $vorbereitetAm->format('Y-m-d H:i:s');
         }
@@ -173,8 +187,46 @@ final readonly class Bewerbungsvorbereitung
             null === $bewerbung ? [] : $this->maengel($bewerbung),
             $this->sperrgrund($sichtung),
             $geaendert,
+            null === $bewerbung ? [] : $this->verschickteMails($bewerbung),
+            null !== $bewerbung
+                && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet, AutomatischeBewerbungZustand::ProbelaufVerschickt], true)
+                && \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true),
             true === $bewerbung?->wartetAufAbo(),
         );
+    }
+
+    /**
+     * Jede verschickte Mail, neueste zuerst, entschlüsselt zur Anzeige.
+     *
+     * @return list<VerschickteBewerbung>
+     */
+    private function verschickteMails(AutomatischeBewerbung $bewerbung): array
+    {
+        return array_reverse(array_map(fn (VerschickteMail $mail): VerschickteBewerbung => new VerschickteBewerbung(
+            $mail->istProbelauf(),
+            $mail->getVerschicktAm(),
+            $this->entschluesseltOderNull($mail->getEmpfaenger()),
+            $mail->istFreemail(),
+            $this->entschluesseltOderNull($mail->getText()),
+            array_map(fn (array $eintrag): FestgehaltenesDokument => new FestgehaltenesDokument(
+                DokumentArt::tryFrom($eintrag['art']) ?? DokumentArt::Sonstiges,
+                $this->entschluesseltOderNull($eintrag['name']),
+                $eintrag['pruefsumme'],
+                null === $eintrag['dokument_id'],
+            ), $mail->getDokumente()),
+        ), $bewerbung->getVerschickteMails()));
+    }
+
+    private function entschluesseltOderNull(?string $verschluesselt): ?string
+    {
+        if (null === $verschluesselt) {
+            return null;
+        }
+        try {
+            return $this->verschluesselung->entschluesseln($verschluesselt);
+        } catch (ApiKeyNichtEntschluesselbar) {
+            return null;
+        }
     }
 
     /**
@@ -252,7 +304,7 @@ final readonly class Bewerbungsvorbereitung
                 return;
             }
             $mailtext = Anschreibenverwaltung::normalisiert($mailtext);
-            $eigenes = '' !== $mailtext && self::pruefsumme($mailtext) !== $bewerbung->getMailtextPruefsumme();
+            $eigenes = '' !== $mailtext && !self::vonDerVorbereitungGeschrieben($bewerbung, $mailtext);
 
             if (AutomatischeBewerbung::SCHRITT_SCHREIBEN === $bewerbung->getNaechsterSchritt()) {
                 if ($eigenes) {
@@ -280,7 +332,7 @@ final readonly class Bewerbungsvorbereitung
                 $this->entityManager->flush();
                 continue;
             }
-            $this->abschliessen($bewerbung, $eigenes, $maengel, $verlangt, $angaben);
+            $this->abschliessen($bewerbung, $eigenes, $mailtext, $maengel, $verlangt, $angaben);
 
             return;
         }
@@ -560,8 +612,14 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @param list<string> $maengel
      */
-    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, array $maengel, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben): void
+    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, string $mailtext, array $maengel, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben): void
     {
+        if ($eigenes && [] === $maengel && self::imProbelaufBearbeitet($bewerbung)) {
+            // Besteht ein im Probelauf bearbeiteter Text die Prüfung, ist er der geprüfte Mailtext (§ 4.12, #303); er
+            // bleibt trotzdem sein Text und wird beim nächsten „Erneut vorbereiten“ nur wieder geprüft
+            $bewerbung->geprueftenTextUebernehmen(self::pruefsumme($mailtext));
+            $eigenes = false;
+        }
         $gruende = [];
         if ($eigenes) {
             $gruende[] = Wartegrund::EigenesAnschreiben;
@@ -582,6 +640,28 @@ final readonly class Bewerbungsvorbereitung
             'zustand' => $bewerbung->getZustand()->value,
             'gruende' => array_map(static fn (Wartegrund $grund): string => $grund->value, $gruende),
         ]);
+    }
+
+    /**
+     * Ob der Text im Anschreiben der ist, den diese Vorbereitung zuletzt geschrieben hat (erkannt an der Prüfsumme,
+     * auch wenn er seitdem unverändert gespeichert wurde). Nur dann darf die KI ihn neu schreiben; jeder andere Text ist
+     * ein eigenes Anschreiben und wird nur geprüft. Ein im Probelauf bearbeiteter Text, der die Prüfung bestanden hat,
+     * trägt danach zwar die Prüfsumme (geprueftenTextUebernehmen), bleibt aber der Text des Jobsuchenden.
+     */
+    private static function vonDerVorbereitungGeschrieben(AutomatischeBewerbung $bewerbung, string $mailtext): bool
+    {
+        return self::pruefsumme($mailtext) === $bewerbung->getMailtextPruefsumme() && !$bewerbung->istMailtextUebernommen();
+    }
+
+    /**
+     * Ob ein eigenes Anschreiben ein im Probelauf bearbeiteter Text der Vorbereitung ist: Die Vorbereitung hat schon
+     * einmal einen Text geschrieben (sonst war es ein Anschreiben von vorher, das nie automatisch rausgeht), und die
+     * Bewerbung ging im Probelauf an die eigene Adresse oder der Versand steht auf „Probelauf“.
+     */
+    private static function imProbelaufBearbeitet(AutomatischeBewerbung $bewerbung): bool
+    {
+        return null !== $bewerbung->getMailtextPruefsumme()
+            && ($bewerbung->hatteProbelaufMail() || Versandmodus::Probelauf === $bewerbung->getSichtung()->getJobsuchender()->getVersand());
     }
 
     /**
