@@ -13,7 +13,8 @@ use Doctrine\ORM\EntityManagerInterface;
 /**
  * Gehaltswunsch und Startdatum des Jobsuchenden für automatische Bewerbungen (Konzept § 4.12, #302): einmal in den
  * Einstellungen hinterlegt, als freier Text, nur verschlüsselt gespeichert (Verfahren und Server-Schlüssel wie der
- * Lebenslauf). In den Mailtext gehen sie nur, wenn die Anzeige danach fragt (VerlangteAngaben).
+ * Lebenslauf). Sie gehen immer an die schreibende KI, in den Mailtext nur, wenn die Anzeige danach fragt; das
+ * entscheidet die KI (VerlangteAngaben, Korrektur zu #302).
  */
 final readonly class Bewerbungsangaben
 {

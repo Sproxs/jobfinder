@@ -73,6 +73,17 @@ class AutomatischeBewerbung
     #[ORM\Column(type: Types::SMALLINT)]
     private int $schreibversuche = 0;
 
+    /**
+     * Ob die Anzeige nach dem Gehaltswunsch fragt, wie die schreibende KI es zuletzt gemeldet hat (Korrektur zu #302);
+     * null = für diesen Anstoß noch nichts gemeldet (noch nicht geschrieben oder eigenes Anschreiben, das nur geprüft wird).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?bool $anzeigeFragtGehaltswunsch = null;
+
+    /** Ob die Anzeige nach dem Startdatum fragt, wie die schreibende KI es zuletzt gemeldet hat; null wie beim Gehaltswunsch */
+    #[ORM\Column(nullable: true)]
+    private ?bool $anzeigeFragtStartdatum = null;
+
     /** SHA-256 des Texts, den die KI zuletzt ins Anschreiben geschrieben hat; null = noch keiner */
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $mailtextPruefsumme = null;
@@ -155,6 +166,16 @@ class AutomatischeBewerbung
         return $this->schreibversuche;
     }
 
+    public function getAnzeigeFragtGehaltswunsch(): ?bool
+    {
+        return $this->anzeigeFragtGehaltswunsch;
+    }
+
+    public function getAnzeigeFragtStartdatum(): ?bool
+    {
+        return $this->anzeigeFragtStartdatum;
+    }
+
     public function getMailtextPruefsumme(): ?string
     {
         return $this->mailtextPruefsumme;
@@ -196,7 +217,8 @@ class AutomatischeBewerbung
     }
 
     /**
-     * Stößt die Vorbereitung neu an: von vorn, mit leeren Gründen und Mängeln. Die Prüfsumme des zuletzt geschriebenen
+     * Stößt die Vorbereitung neu an: von vorn, mit leeren Gründen und Mängeln und ohne Meldung, wonach die Anzeige
+     * fragt. Die Prüfsumme des zuletzt geschriebenen
      * Texts bleibt, damit ein unveränderter Text aus einer früheren Vorbereitung nicht als eigenes Anschreiben gilt.
      */
     public function neuAnstossen(\DateTimeImmutable $am): void
@@ -206,6 +228,8 @@ class AutomatischeBewerbung
         $this->maengel = null;
         $this->naechsterSchritt = self::SCHRITT_SCHREIBEN;
         $this->schreibversuche = 0;
+        $this->anzeigeFragtGehaltswunsch = null;
+        $this->anzeigeFragtStartdatum = null;
         $this->angestossenAm = $am;
         $this->geaendertAm = $am;
         $this->tageslimitErreichtAm = null;
@@ -226,11 +250,14 @@ class AutomatischeBewerbung
     }
 
     /**
-     * Die KI hat den Mailtext geschrieben; als Nächstes wird geprüft.
+     * Die KI hat den Mailtext geschrieben und gemeldet, ob die Anzeige nach Gehaltswunsch und Startdatum fragt; als
+     * Nächstes wird geprüft.
      */
-    public function geschrieben(string $pruefsumme, string $betreff, \DateTimeImmutable $am): void
+    public function geschrieben(string $pruefsumme, string $betreff, bool $anzeigeFragtGehaltswunsch, bool $anzeigeFragtStartdatum, \DateTimeImmutable $am): void
     {
         $this->mailtextPruefsumme = $pruefsumme;
+        $this->anzeigeFragtGehaltswunsch = $anzeigeFragtGehaltswunsch;
+        $this->anzeigeFragtStartdatum = $anzeigeFragtStartdatum;
         $this->betreff = mb_substr($betreff, 0, 300);
         ++$this->schreibversuche;
         $this->naechsterSchritt = self::SCHRITT_PRUEFEN;

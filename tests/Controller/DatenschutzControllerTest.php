@@ -296,7 +296,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -771,7 +771,7 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Titel, Firma, Ort, den Link und, wenn die Mail es nennt, das Arbeitsmodell', 'remote, hybrid, vor Ort oder Homeoffice möglich', 'HTML-Fassung der Mail', 'danach verwirft', 'Das Arbeitsmodell geht in die Bewertung'] as $angabe) {
             self::assertStringContainsString($angabe, $stellen);
         }
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
     }
 
     /**
@@ -854,9 +854,18 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($angabe, $absatz);
         }
         $anthropic = $crawler->filter('#anthropic-automatische-bewerbung')->text();
-        foreach (['zweiter Aufruf prüft ihn', 'Lebenslauf, deine Prioritäten', 'nur mit, wenn die Anzeige danach fragt', 'nie über eine KI-Freigabe des Betreibers', 'Ansprechpartner, Notizen und Unterlagen gehen dabei nicht an Anthropic'] as $angabe) {
+        foreach (['zweiter Aufruf prüft ihn', 'Lebenslauf, deine Prioritäten', 'nie über eine KI-Freigabe des Betreibers', 'Notizen und Unterlagen gehen dabei nicht an Anthropic'] as $angabe) {
             self::assertStringContainsString($angabe, $anthropic);
         }
+        // Korrektur zu #302: Gehaltswunsch und Startdatum gehen beim Schreiben immer mit, die KI entscheidet über die
+        // Nachfrage; der Ansprechpartner geht mit Name und Rolle an die schreibende KI
+        foreach (['auch wenn die Anzeige nicht danach fragt', 'Ob sie danach fragt, entscheidet die KI selbst', 'An die Prüfung gehen Gehaltswunsch und Startdatum nur, wenn die KI gemeldet hat', 'die Ansprechpartner des Treffers mit Name und Rolle', 'nicht mit E-Mail-Adresse und Telefonnummer'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+        self::assertStringNotContainsString('festen Formulierungen', $anthropic);
+        self::assertStringNotContainsString('Ansprechpartner, Notizen und Unterlagen gehen dabei nicht', $anthropic);
+        self::assertStringContainsString('beim Vorbereiten einer Bewerbung mit Name und Rolle', $crawler->filter('#ansprechpartner')->text());
+        self::assertStringContainsString('ob die Anzeige nach Gehaltswunsch und Startdatum fragt', $absatz);
         self::assertStringContainsString('bis du sie in den Einstellungen leerst oder dein Konto gelöscht wird', $crawler->filter('#speicherdauer-automatische-bewerbung')->text());
 
         // Vollständig über alle Abschnitte (dritte Prüfung): Rechtsgrundlage, Daten der Vorbereitung, Protokoll,
@@ -877,7 +886,7 @@ final class DatenschutzControllerTest extends WebTestCase
 
     public function testStandTraegtDasDatumDerBerichtigung(): void
     {
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
     }
 
     /**
@@ -897,7 +906,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
     }
 
     /**

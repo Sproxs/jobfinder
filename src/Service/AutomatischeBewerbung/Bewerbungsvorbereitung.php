@@ -17,6 +17,7 @@ use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Anschreiben\Anschreibenverwaltung;
+use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\GuthabenAufgebraucht;
@@ -44,8 +45,12 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Eigenes Anschreiben:** Hat der Treffer schon einen Text, den nicht diese Vorbereitung geschrieben hat
  *   (Prüfsumme weicht ab), wird er nicht überschrieben, sondern nur geprüft; die Bewerbung wartet dann mit dem Grund
  *   „eigenes Anschreiben vorhanden“ und gegebenenfalls den Mängeln (Konzept § 4.12, „Vorhandenes Anschreiben“).
- * - **Gehaltswunsch und Startdatum** gehen nur in die Eingabe, wenn die Anzeige danach fragt (VerlangteAngaben); fehlt
- *   eine verlangte Angabe, wartet die Bewerbung mit diesem Grund.
+ * - **Gehaltswunsch und Startdatum** gehen immer an die schreibende KI; sie entscheidet, ob die Anzeige danach fragt,
+ *   nimmt sie nur dann in die Mail und meldet es (VerlangteAngaben, Korrektur zu #302). Die Meldung steht an der
+ *   Bewerbung; nur bei gemeldeter Nachfrage gehen die Angaben an die Prüfung, und fehlt dann eine, wartet die
+ *   Bewerbung mit diesem Grund.
+ * - **Ansprechpartner** des Treffers gehen mit Name und Rolle als eigenes Feld an die schreibende KI, nicht an die
+ *   Prüfung (Korrektur zu #302).
  * - **Modell, Weg und Tageslimit:** LLM_MODELL_ANSCHREIBEN, nur über den eigenen API-Key (nie über die KI-Freigabe), im
  *   Tageslimit für Anschreiben. Ist es erreicht, hält die Vorbereitung an und geht am nächsten Tag dort weiter
  *   (AutomatischeBewerbungenFortsetzen); der Verbrauch steht je Zweck getrennt in den Einstellungen.
@@ -74,8 +79,10 @@ final readonly class Bewerbungsvorbereitung
         'properties' => [
             'anschreiben' => ['type' => 'string'],
             'referenznummer' => ['type' => 'string'],
+            'fragt_gehaltswunsch' => ['type' => 'boolean'],
+            'fragt_startdatum' => ['type' => 'boolean'],
         ],
-        'required' => ['anschreiben', 'referenznummer'],
+        'required' => ['anschreiben', 'referenznummer', 'fragt_gehaltswunsch', 'fragt_startdatum'],
         'additionalProperties' => false,
     ];
 
@@ -102,6 +109,7 @@ final readonly class Bewerbungsvorbereitung
         private AutomatischeBewerbungRepository $bewerbungen,
         private Bewerbungseingabe $eingabe,
         private Bewerbungsangaben $angaben,
+        private Ansprechpartnerverwaltung $ansprechpartner,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private MessageBusInterface $bus,
@@ -220,7 +228,6 @@ final readonly class Bewerbungsvorbereitung
             return;
         }
         $anzeigentext = $sichtung->getStelle()->fuer($jobsuchender)->getBeschreibung();
-        $verlangt = VerlangteAngaben::ausText($anzeigentext);
         $angaben = $this->angaben->von($jobsuchender);
 
         // Höchstens zweimal schreiben und zweimal prüfen; die Schranke schützt nur vor einer Endlosschleife
@@ -242,7 +249,7 @@ final readonly class Bewerbungsvorbereitung
                     $this->entityManager->flush();
                     continue;
                 }
-                if (!$this->schreiben($bewerbung, $anschreiben, $profil, $verlangt, $angaben, $mailtext, $anzeigentext)) {
+                if (!$this->schreiben($bewerbung, $anschreiben, $profil, $angaben, $mailtext, $anzeigentext)) {
                     return;
                 }
                 continue;
@@ -253,7 +260,7 @@ final readonly class Bewerbungsvorbereitung
 
                 return;
             }
-            $maengel = $this->pruefen($bewerbung, $profil, $verlangt, $angaben, $mailtext);
+            $maengel = $this->pruefen($bewerbung, $profil, $angaben, $mailtext);
             if (null === $maengel) {
                 return;
             }
@@ -262,7 +269,7 @@ final readonly class Bewerbungsvorbereitung
                 $this->entityManager->flush();
                 continue;
             }
-            $this->abschliessen($bewerbung, $eigenes, $maengel, $verlangt, $angaben);
+            $this->abschliessen($bewerbung, $eigenes, $maengel, $angaben);
 
             return;
         }
@@ -289,6 +296,18 @@ final readonly class Bewerbungsvorbereitung
         return \is_array($liste) ? array_values(array_filter($liste, \is_string(...))) : null;
     }
 
+    /**
+     * Was die schreibende KI für diesen Anstoß gemeldet hat; null, wenn noch nichts gemeldet ist (noch nicht geschrieben
+     * oder eigenes Anschreiben, das nur geprüft wird).
+     */
+    public static function verlangt(AutomatischeBewerbung $bewerbung): ?VerlangteAngaben
+    {
+        $gehalt = $bewerbung->getAnzeigeFragtGehaltswunsch();
+        $start = $bewerbung->getAnzeigeFragtStartdatum();
+
+        return null === $gehalt || null === $start ? null : new VerlangteAngaben($gehalt, $start);
+    }
+
     public static function pruefsumme(string $text): string
     {
         return hash('sha256', Anschreibenverwaltung::normalisiert($text));
@@ -297,7 +316,7 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @return bool ob geschrieben wurde; false, wenn die Vorbereitung angehalten hat oder gescheitert ist
      */
-    private function schreiben(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $bisherigerText, ?string $anzeigentext): bool
+    private function schreiben(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $bisherigerText, ?string $anzeigentext): bool
     {
         $sichtung = $bewerbung->getSichtung();
         $maengel = $bewerbung->getSchreibversuche() > 0 ? ($this->maengel($bewerbung) ?? []) : [];
@@ -305,8 +324,8 @@ final readonly class Bewerbungsvorbereitung
         $antwort = $this->anfragen($bewerbung, $prompt, LlmZweck::BewerbungSchreiben, self::SCHEMA_SCHREIBEN, $this->eingabe->zumSchreiben(
             $profil,
             $sichtung->getStelle(),
-            $verlangt,
             $angaben,
+            $this->ansprechpartner->liste($sichtung),
             $maengel,
             [] === $maengel ? null : $bisherigerText,
         ));
@@ -318,6 +337,12 @@ final readonly class Bewerbungsvorbereitung
         $text = \is_string($text) ? Anschreibenverwaltung::normalisiert($text) : '';
         if ('' === $text || mb_strlen($text) > self::MAX_ZEICHEN) {
             $this->unbrauchbar($bewerbung, $prompt, '' === $text ? 'kein Text' : 'zu lang');
+
+            return false;
+        }
+        $verlangt = VerlangteAngaben::ausAntwort($antwort->daten);
+        if (null === $verlangt) {
+            $this->unbrauchbar($bewerbung, $prompt, 'ohne Meldung zu Gehaltswunsch und Startdatum');
 
             return false;
         }
@@ -337,7 +362,7 @@ final readonly class Bewerbungsvorbereitung
             $this->entityManager->persist($anschreiben);
         }
         $anschreiben->entwurfUebernehmen($verschluesselt, $antwort->verbrauch->modell, $prompt->version, $jetzt);
-        $bewerbung->geschrieben(self::pruefsumme($text), $betreff, $jetzt);
+        $bewerbung->geschrieben(self::pruefsumme($text), $betreff, $verlangt->gehaltswunsch, $verlangt->startdatum, $jetzt);
         $this->entityManager->flush();
 
         return true;
@@ -346,13 +371,13 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @return list<string>|null die Mängel (leer = bestanden); null, wenn die Vorbereitung angehalten hat oder gescheitert ist
      */
-    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext): ?array
+    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $mailtext): ?array
     {
         $prompt = $this->prompts->laden(self::PROMPT_PRUEFEN);
         $antwort = $this->anfragen($bewerbung, $prompt, LlmZweck::BewerbungPruefen, self::schemaPruefen(), $this->eingabe->zumPruefen(
             $profil,
             $bewerbung->getSichtung()->getStelle(),
-            $verlangt,
+            self::verlangt($bewerbung),
             $angaben,
             $mailtext,
         ));
@@ -458,8 +483,9 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @param list<string> $maengel
      */
-    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, array $maengel, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben): void
+    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, array $maengel, Bewerbungsangabenstand $angaben): void
     {
+        $verlangt = self::verlangt($bewerbung);
         $gruende = [];
         if ($eigenes) {
             $gruende[] = Wartegrund::EigenesAnschreiben;
@@ -467,10 +493,10 @@ final readonly class Bewerbungsvorbereitung
         if ([] !== $maengel) {
             $gruende[] = Wartegrund::PruefungNichtBestanden;
         }
-        if ($verlangt->gehaltswunsch && null === $angaben->gehaltswunsch) {
+        if (true === $verlangt?->gehaltswunsch && null === $angaben->gehaltswunsch) {
             $gruende[] = Wartegrund::GehaltswunschFehlt;
         }
-        if ($verlangt->startdatum && null === $angaben->startdatum) {
+        if (true === $verlangt?->startdatum && null === $angaben->startdatum) {
             $gruende[] = Wartegrund::StartdatumFehlt;
         }
         $bewerbung->abschliessen($gruende, [] === $maengel ? null : $this->maengelVerschluesseln($maengel), $this->uhr->now());

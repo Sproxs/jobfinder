@@ -24,9 +24,10 @@ use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenverwaltung;
+use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
+use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\AutomatischeBewerbung\Bewerbungsangaben;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
-use App\Service\AutomatischeBewerbung\VerlangteAngaben;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
@@ -51,7 +52,8 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 /**
  * Automatische Bewerbung vorbereiten (Konzept § 4.12, #302): Knopf in der Detailansicht, Mailtext schreiben und von
  * einer zweiten KI prüfen lassen, bei Mängeln genau einmal neu schreiben, sonst „wartet auf dich“ mit den Mängeln;
- * Gehaltswunsch und Startdatum nur, wenn die Anzeige danach fragt; ein vorhandenes Anschreiben wird nur geprüft;
+ * Gehaltswunsch und Startdatum gehen immer an die schreibende KI, in die Mail nur, wenn die Anzeige danach fragt (das
+ * meldet die KI); ein Ansprechpartner geht als eigenes Feld mit; ein vorhandenes Anschreiben wird nur geprüft;
  * Verbrauch getrennt, am Tageslimit geht es am nächsten Tag weiter. Das LLM ist eine Attrappe, ohne Netz.
  */
 final class AutomatischeBewerbungControllerTest extends WebTestCase
@@ -122,7 +124,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $this->angabenSpeichern($anna, 'Gehalt: 62.000 € brutto', 'ab 1. April 2027');
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '2026-17']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT, '2026-17')],
             'bewerbung_pruefen' => [self::BESTANDEN],
         ];
 
@@ -147,18 +149,22 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertStringContainsString('Bewerbungsmail', $schreiben->systemprompt);
         self::assertStringContainsString('Erika Musterfrau, PHP seit 2015', $schreiben->eingabe);
         self::assertStringContainsString(self::BESCHREIBUNG, $schreiben->eingabe);
-        // Die Anzeige fragt weder nach Gehalt noch nach Startdatum: Die Angaben gehen nicht an das LLM
-        self::assertStringNotContainsString('62.000', $schreiben->eingabe);
-        self::assertStringNotContainsString('April 2027', $schreiben->eingabe);
-        self::assertStringContainsString('<gehaltswunsch>(nicht in die Mail)</gehaltswunsch>', $schreiben->eingabe);
+        // Gehaltswunsch und Startdatum gehen immer an die schreibende KI; ob die Anzeige danach fragt, entscheidet sie
+        self::assertStringContainsString("<angaben>\n<gehaltswunsch>Gehalt: 62.000 € brutto</gehaltswunsch>\n<startdatum>ab 1. April 2027</startdatum>\n</angaben>", $schreiben->eingabe);
         self::assertStringNotContainsString('<maengel>', $schreiben->eingabe);
+        // Ohne Ansprechpartner am Treffer fehlt das Feld
+        self::assertStringNotContainsString('<ansprechpartner', $schreiben->eingabe);
         self::assertSame(LlmZweck::BewerbungPruefen, $pruefen->zweck);
         self::assertSame(Bewerbungsvorbereitung::schemaPruefen(), $pruefen->schema);
         self::assertNotSame($schreiben->schema, $pruefen->schema);
         self::assertSame('claude-sonnet-5-5', $pruefen->modell);
         self::assertStringContainsString('prüfst', $pruefen->systemprompt);
         self::assertStringContainsString("<mailtext>\n".self::MAILTEXT."\n</mailtext>", $pruefen->eingabe);
+        // Die schreibende KI meldet keine Nachfrage: Die Prüfung bekommt die Angaben nicht
         self::assertStringNotContainsString('62.000', $pruefen->eingabe);
+        self::assertStringNotContainsString('April 2027', $pruefen->eingabe);
+        self::assertStringContainsString('<gehaltswunsch>(nicht gefragt)</gehaltswunsch>', $pruefen->eingabe);
+        self::assertStringNotContainsString('<ansprechpartner', $pruefen->eingabe);
         self::assertSame([self::TEST_API_KEY, self::TEST_API_KEY], $this->anbieter->apiKeys);
 
         $bewerbung = $this->bewerbung($treffer);
@@ -181,7 +187,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => ''], ['anschreiben' => self::MAILTEXT_NEU, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT), self::geschrieben(self::MAILTEXT_NEU)],
             'bewerbung_pruefen' => [self::MANGEL, self::BESTANDEN],
         ];
 
@@ -211,7 +217,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $zweiterMangel = ['bestanden' => false, 'maengel' => [['art' => 'falsche_anrede', 'beschreibung' => 'Die Anrede nennt Herrn Beispiel, die Anzeige niemanden.']]];
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => ''], ['anschreiben' => self::MAILTEXT_NEU, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT), self::geschrieben(self::MAILTEXT_NEU)],
             'bewerbung_pruefen' => [self::MANGEL, $zweiterMangel],
         ];
 
@@ -246,6 +252,8 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertCount(1, $this->anbieter->anfragen, 'kein Schreiben, keine zweite Runde');
         self::assertSame(LlmZweck::BewerbungPruefen, $this->anbieter->anfragen[0]->zweck);
         self::assertStringContainsString("<mailtext>\n".$eigenerText."\n</mailtext>", $this->anbieter->anfragen[0]->eingabe);
+        // Ohne Schreiben meldet keine KI, ob die Anzeige fragt: Die Prüfung bekommt die Angaben nicht
+        self::assertStringContainsString('<gehaltswunsch>(nicht gefragt)</gehaltswunsch>', $this->anbieter->anfragen[0]->eingabe);
         self::assertSame($eigenerText, $this->anschreibenText($treffer));
         $bewerbung = $this->bewerbung($treffer);
         self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
@@ -277,7 +285,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => ''], ['anschreiben' => self::MAILTEXT_NEU, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT), self::geschrieben(self::MAILTEXT_NEU)],
             'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN, self::BESTANDEN],
         ];
         $this->vorbereiten($treffer);
@@ -305,14 +313,19 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertSame([Wartegrund::EigenesAnschreiben], $this->bewerbung($treffer)->getGruende());
     }
 
-    public function testFragtDieAnzeigeNachGehaltUndStartGehenDieAngabenMitUndFehlendeSindEinGrund(): void
+    /**
+     * Die schreibende KI meldet, dass die Anzeige nach Gehalt und Startdatum fragt: Die Prüfung bekommt die Angaben,
+     * und eine fehlende Angabe ist ein Grund zu warten (Korrektur zu #302). Feste Regeln gibt es nicht mehr: Die
+     * Anzeige fragt hier in einer Wortwahl, die die früheren Regeln nicht erkannten.
+     */
+    public function testMeldetDieSchreibendeKiEineNachfrageGehenDieAngabenAnDiePruefungUndFehlendeSindEinGrund(): void
     {
         $this->llmEinsetzen();
         $anna = $this->anmelden('anna@example.org');
         $this->angabenSpeichern($anna, '62.000 € brutto im Jahr', '');
-        $treffer = $this->trefferAnlegen($anna, beschreibung: "Wir suchen Symfony-Erfahrung.\nBitte sende uns deine Unterlagen inkl. Gehaltsvorstellung und frühestmöglichem Eintrittstermin.");
+        $treffer = $this->trefferAnlegen($anna, beschreibung: "Wir suchen Symfony-Erfahrung.\nSchreib uns, was du verdienen möchtest und wann du anfangen kannst.");
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT, gehalt: true, start: true)],
             'bewerbung_pruefen' => [self::BESTANDEN],
         ];
 
@@ -323,6 +336,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertStringContainsString('<gehaltswunsch>62.000 € brutto im Jahr</gehaltswunsch>', $schreiben->eingabe);
         self::assertStringContainsString('<startdatum>(nicht angegeben)</startdatum>', $schreiben->eingabe);
         self::assertStringContainsString('<gehaltswunsch>62.000 € brutto im Jahr</gehaltswunsch>', $pruefen->eingabe);
+        self::assertStringContainsString('<startdatum>(nicht angegeben)</startdatum>', $pruefen->eingabe);
 
         $bewerbung = $this->bewerbung($treffer);
         self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
@@ -335,45 +349,90 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
     }
 
     /**
-     * Erkennen die festen Regeln eine Nachfrage nicht, bekommt die zweite KI „(nicht gefragt)“ und soll das als
-     * „Verlangtes fehlt“ melden (prompts/bewerbung-pruefen.md, BewerbungPromptTest); dann wartet die Bewerbung, auch
-     * nach dem einen Neuschreiben, bei dem die Angaben weiterhin nicht mitgehen.
+     * Meldet die schreibende KI keine Nachfrage, obwohl die Anzeige fragt, bekommt die Prüfung „(nicht gefragt)“ und
+     * meldet „Verlangtes fehlt“ (prompts/bewerbung-pruefen.md). Beim Neuschreiben hat die KI die Angaben wieder und
+     * meldet die Nachfrage; dann gehen sie auch an die Prüfung.
      */
-    public function testNichtErkannteNachfrageGehtAlsNichtGefragtAnDiePruefungUndDieBewerbungWartet(): void
+    public function testUebersiehtDieSchreibendeKiDieNachfrageMeldetDiePruefungEinenMangelUndEsWirdNeuGeschrieben(): void
     {
         $this->llmEinsetzen();
         $anna = $this->anmelden('anna@example.org');
         $this->angabenSpeichern($anna, '62.000 € brutto im Jahr', 'ab 1. April 2027');
-        $beschreibung = "Wir suchen Symfony-Erfahrung.\nSchreib uns, was du verdienen möchtest und wann du anfangen kannst.";
-        self::assertEquals(new VerlangteAngaben(false, false), VerlangteAngaben::ausText($beschreibung), 'die Regeln erkennen diese Wortwahl nicht');
-        $treffer = $this->trefferAnlegen($anna, beschreibung: $beschreibung);
-        $fehlt = ['bestanden' => false, 'maengel' => [['art' => 'verlangtes_fehlt', 'beschreibung' => 'Die Anzeige fragt nach Gehaltswunsch und Starttermin, der Text nennt beides nicht.']]];
+        $treffer = $this->trefferAnlegen($anna, beschreibung: "Wir suchen Symfony-Erfahrung.\nBitte nenne uns deine Gehaltsvorstellung und deinen frühestmöglichen Eintrittstermin.");
+        $fehlt = ['bestanden' => false, 'maengel' => [['art' => 'verlangtes_fehlt', 'beschreibung' => 'Die Anzeige fragt nach Gehaltsvorstellung und Eintrittstermin, der Text nennt beides nicht.']]];
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => ''], ['anschreiben' => self::MAILTEXT_NEU, 'referenznummer' => '']],
-            'bewerbung_pruefen' => [$fehlt, $fehlt],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT), self::geschrieben(self::MAILTEXT_NEU, gehalt: true, start: true)],
+            'bewerbung_pruefen' => [$fehlt, self::BESTANDEN],
         ];
 
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
 
         self::assertCount(4, $this->anbieter->anfragen);
-        foreach ([$this->anbieter->anfragen[1], $this->anbieter->anfragen[3]] as $pruefen) {
-            self::assertSame(LlmZweck::BewerbungPruefen, $pruefen->zweck);
-            self::assertStringContainsString('<gehaltswunsch>(nicht gefragt)</gehaltswunsch>', $pruefen->eingabe);
-            self::assertStringContainsString('<startdatum>(nicht gefragt)</startdatum>', $pruefen->eingabe);
-            self::assertStringContainsString('was du verdienen möchtest', $pruefen->eingabe, 'die Prüfung sieht die Frage der Anzeige');
-            self::assertStringContainsString('„(nicht gefragt)“, obwohl die Anzeige ausdrücklich', $pruefen->systemprompt);
-        }
-        foreach ($this->anbieter->anfragen as $anfrage) {
-            self::assertStringNotContainsString('62.000', $anfrage->eingabe);
-            self::assertStringNotContainsString('April 2027', $anfrage->eingabe);
-        }
+        [$schreiben, $pruefen, $neuSchreiben, $neuPruefen] = $this->anbieter->anfragen;
+        self::assertStringContainsString('<gehaltswunsch>62.000 € brutto im Jahr</gehaltswunsch>', $schreiben->eingabe);
+        self::assertStringContainsString('<gehaltswunsch>(nicht gefragt)</gehaltswunsch>', $pruefen->eingabe);
+        self::assertStringContainsString('<startdatum>(nicht gefragt)</startdatum>', $pruefen->eingabe);
+        self::assertStringNotContainsString('62.000', $pruefen->eingabe);
+        self::assertStringContainsString('„(nicht gefragt)“, obwohl die Anzeige ausdrücklich', $pruefen->systemprompt);
+        self::assertStringContainsString('<startdatum>ab 1. April 2027</startdatum>', $neuSchreiben->eingabe);
+        self::assertStringContainsString('Verlangtes fehlt: Die Anzeige fragt nach Gehaltsvorstellung', $neuSchreiben->eingabe);
+        self::assertStringContainsString('<gehaltswunsch>62.000 € brutto im Jahr</gehaltswunsch>', $neuPruefen->eingabe);
+        self::assertStringContainsString('<startdatum>ab 1. April 2027</startdatum>', $neuPruefen->eingabe);
 
         $bewerbung = $this->bewerbung($treffer);
-        self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
-        self::assertSame([Wartegrund::PruefungNichtBestanden], $bewerbung->getGruende());
-        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
-        self::assertSame(['Verlangtes fehlt: Die Anzeige fragt nach Gehaltswunsch und Starttermin, der Text nennt beides nicht.'], $crawler->filter('#automatische-bewerbung .automatische-bewerbung-mangel')->each(static fn ($li): string => trim($li->text())));
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand());
+        self::assertSame([], $bewerbung->getGruende());
+    }
+
+    /**
+     * Ohne gültige Meldung, ob die Anzeige nach Gehalt und Startdatum fragt, ist die Antwort der schreibenden KI
+     * unbrauchbar; geprüft wird dann nicht.
+     */
+    public function testOhneMeldungZuGehaltUndStartIstDasSchreibenUnbrauchbar(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [],
+        ];
+
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(1, $this->anbieter->anfragen);
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Gescheitert, $bewerbung->getZustand());
+        self::assertSame(Bewerbungsvorbereitung::UNBRAUCHBAR, $bewerbung->getHinweis());
+        self::assertNull($this->anschreibenText($treffer), 'ein unbrauchbares Ergebnis landet nicht im Anschreiben');
+    }
+
+    /**
+     * Ein Ansprechpartner am Treffer geht als eigenes Feld an die schreibende KI (Korrektur zu #302), mit Name und
+     * Rolle; E-Mail und Telefon braucht die Mail nicht. An die Prüfung geht er nicht.
+     */
+    public function testDerAnsprechpartnerGehtAlsEigenesFeldAnDieSchreibendeKi(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->ansprechpartnerAnlegen($treffer, 'Dr. Maria Beispiel', 'Teamleitung Entwicklung', 'm.beispiel@example.org', '+49 30 1234567');
+        $this->antworten = [
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT)],
+            'bewerbung_pruefen' => [self::BESTANDEN],
+        ];
+
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        [$schreiben, $pruefen] = $this->anbieter->anfragen;
+        self::assertStringContainsString("<ansprechpartner>\n<name>Dr. Maria Beispiel</name>\n<rolle>Teamleitung Entwicklung</rolle>\n</ansprechpartner>", $schreiben->eingabe);
+        self::assertStringNotContainsString('m.beispiel@example.org', $schreiben->eingabe);
+        self::assertStringNotContainsString('1234567', $schreiben->eingabe);
+        self::assertStringNotContainsString('Maria Beispiel', $pruefen->eingabe);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->bewerbung($treffer)->getZustand());
     }
 
     /**
@@ -391,7 +450,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $this->em()->flush();
         $treffer = $this->trefferAnlegen($anna, beschreibung: "Wir suchen Symfony-Erfahrung.\nBitte nenne uns deine Gehaltsvorstellung und deinen frühestmöglichen Eintrittstermin.");
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT, gehalt: true, start: true)],
             'bewerbung_pruefen' => [self::BESTANDEN],
         ];
 
@@ -418,9 +477,10 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
     {
         $this->llmEinsetzen(tageslimitAnschreiben: 1);
         $anna = $this->anmelden('anna@example.org');
+        $this->angabenSpeichern($anna, '', 'ab 1. April 2027');
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT, start: true)],
             'bewerbung_pruefen' => [self::BESTANDEN],
         ];
 
@@ -448,6 +508,9 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
 
         self::assertCount(2, $this->anbieter->anfragen);
         self::assertSame(LlmZweck::BewerbungPruefen, $this->anbieter->anfragen[1]->zweck);
+        // Die Meldung der schreibenden KI vom Vortag gilt weiter
+        self::assertStringContainsString('<startdatum>ab 1. April 2027</startdatum>', $this->anbieter->anfragen[1]->eingabe);
+        self::assertStringContainsString('<gehaltswunsch>(nicht gefragt)</gehaltswunsch>', $this->anbieter->anfragen[1]->eingabe);
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->bewerbung($treffer)->getZustand());
     }
 
@@ -457,7 +520,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT)],
             'bewerbung_pruefen' => [self::BESTANDEN],
         ];
         $this->vorbereiten($treffer);
@@ -509,7 +572,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
-            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT)],
             'bewerbung_pruefen' => [['bestanden' => false, 'maengel' => []], self::BESTANDEN],
         ];
 
@@ -607,6 +670,28 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertCount(0, $crawler->filter('#bewerbungsangaben'));
         $this->client->request('POST', '/einstellungen/bewerbungsangaben', ['_token' => 'egal', 'gehaltswunsch' => 'x']);
         self::assertResponseStatusCodeSame(404);
+    }
+
+    /**
+     * Antwort der schreibenden KI; `gehalt` und `start` melden, ob die Anzeige danach fragt.
+     *
+     * @return array<string, mixed>
+     */
+    private static function geschrieben(string $text, string $referenz = '', bool $gehalt = false, bool $start = false): array
+    {
+        return ['anschreiben' => $text, 'referenznummer' => $referenz, 'fragt_gehaltswunsch' => $gehalt, 'fragt_startdatum' => $start];
+    }
+
+    private function ansprechpartnerAnlegen(Sichtung $treffer, string $name, ?string $rolle, ?string $email, ?string $telefon): void
+    {
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        $angaben = new AnsprechpartnerAngaben();
+        $angaben->name = $name;
+        $angaben->rolle = $rolle;
+        $angaben->email = $email;
+        $angaben->telefon = $telefon;
+        self::getContainer()->get(Ansprechpartnerverwaltung::class)->anlegen($sichtung, $angaben);
     }
 
     private function vorbereiten(Sichtung $treffer): void

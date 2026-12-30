@@ -19,7 +19,8 @@ final class BewerbungPromptTest extends TestCase
     {
         $prompt = $this->prompt(Bewerbungsvorbereitung::PROMPT_PRUEFEN);
 
-        self::assertSame(1, $prompt->version);
+        // Version 2 seit der Korrektur zu #302: Die Angaben kommen nur, wenn die schreibende KI eine Nachfrage meldet
+        self::assertSame(2, $prompt->version);
         foreach (array_keys(Bewerbungsvorbereitung::MANGELARTEN) as $art) {
             self::assertMatchesRegularExpression('/^- `'.$art.'`: /mu', $prompt->text, $art);
         }
@@ -37,12 +38,15 @@ final class BewerbungPromptTest extends TestCase
     }
 
     /**
-     * Erkennen die festen Regeln (VerlangteAngaben) eine Nachfrage nicht, steht in den Angaben „(nicht gefragt)“; die
-     * zweite KI muss das als Mangel melden, damit die Bewerbung wartet (Mängelliste PR #312, Mangel 2).
+     * Meldet die schreibende KI keine Nachfrage, obwohl die Anzeige fragt, steht in den Angaben „(nicht gefragt)“; die
+     * zweite KI muss das als Mangel melden, damit neu geschrieben wird oder die Bewerbung wartet (Korrektur zu #302).
      */
     public function testPruefenWertetNichtErkannteNachfrageAlsMangel(): void
     {
         $text = $this->prompt(Bewerbungsvorbereitung::PROMPT_PRUEFEN)->text;
+
+        self::assertStringContainsString('nur wenn die schreibende KI gemeldet hat, dass die Anzeige danach fragt', $text);
+        self::assertStringNotContainsString('Der Jobfinder hat die Nachfrage dann nicht erkannt', $text);
 
         self::assertStringContainsString('Steht dagegen in `<angaben>` „(nicht gefragt)“, obwohl die Anzeige ausdrücklich nach Gehaltswunsch, Gehaltsvorstellung, Startdatum, Eintrittstermin oder Kündigungsfrist fragt', $text);
         self::assertStringContainsString('ist das **immer** ein Mangel `verlangtes_fehlt`, auch wenn der Text die Frage anspricht', $text);
@@ -56,12 +60,40 @@ final class BewerbungPromptTest extends TestCase
         }
     }
 
-    public function testSchreibenNenntGehaltUndStartNurMitWertInDenAngaben(): void
+    /**
+     * Korrektur zu #302: Die schreibende KI bekommt Gehaltswunsch und Startdatum immer, entscheidet selbst, ob die
+     * Anzeige danach fragt, nimmt sie nur dann in die Mail und meldet es; den Ansprechpartner bekommt sie als eigenes
+     * Feld.
+     */
+    public function testSchreibenEntscheidetSelbstObDieAnzeigeNachGehaltUndStartFragt(): void
+    {
+        $prompt = $this->prompt(Bewerbungsvorbereitung::PROMPT_SCHREIBEN);
+        $text = $prompt->text;
+
+        self::assertSame(2, $prompt->version);
+        self::assertStringContainsString('Ob die Anzeige danach fragt, entscheidest du selbst', $text);
+        self::assertStringContainsString('Nenn einen Wert nur, wenn die Anzeige danach fragt', $text);
+        self::assertStringContainsString('Steht dort „(nicht angegeben)“, nennst du dazu nichts, auch nicht aus den Prioritäten.', $text);
+        self::assertStringNotContainsString('(nicht in die Mail)', $text);
+        foreach (['`fragt_gehaltswunsch`', '`fragt_startdatum`', '`referenznummer`'] as $feld) {
+            self::assertStringContainsString($feld, $text);
+        }
+    }
+
+    public function testSchreibenNimmtDenAnsprechpartnerAusDemEigenenFeld(): void
     {
         $text = $this->prompt(Bewerbungsvorbereitung::PROMPT_SCHREIBEN)->text;
 
-        self::assertStringContainsString('Steht dort „(nicht in die Mail)“ oder „(nicht angegeben)“, nennst du dazu nichts, auch nicht aus den Prioritäten.', $text);
-        self::assertStringContainsString('`referenznummer`', $text);
+        self::assertStringContainsString('Gibt es `<ansprechpartner>`, sprich diese Person an', $text);
+    }
+
+    public function testSchemaSchreibenVerlangtBeideMeldungen(): void
+    {
+        $schema = Bewerbungsvorbereitung::SCHEMA_SCHREIBEN;
+
+        self::assertSame(['anschreiben', 'referenznummer', 'fragt_gehaltswunsch', 'fragt_startdatum'], $schema['required']);
+        self::assertSame(['type' => 'boolean'], $schema['properties']['fragt_gehaltswunsch']);
+        self::assertSame(['type' => 'boolean'], $schema['properties']['fragt_startdatum']);
     }
 
     private function prompt(string $name): Prompt
