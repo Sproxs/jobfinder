@@ -53,7 +53,7 @@
             </span>
         </p>
         <div class="aktionen">
-            <form method="post" action="{{ path('abo_schluessel_erzeugen') }}" class="abo-schluessel-erzeugen">
+            <form method="post" action="{{ path('abo_schluessel_erzeugen') }}" class="abo-schluessel-erzeugen" data-turbo="false">
                 <input type="hidden" name="_token" value="{{ csrf_token('abo-schluessel') }}">
                 <button type="submit" class="zweitrangig" data-turbo-confirm="Der bisherige Schlüssel gilt danach nicht mehr. Neuen erzeugen?">Neuen Schlüssel erzeugen</button>
             </form>
@@ -64,7 +64,7 @@
         </div>
     {% else %}
         <p class="hinweis abo-schluessel-stand">Kein Abo-Schlüssel.{% if anschreiben_ueber.ueberAbo() %} Ohne ihn kommt die geplante Aufgabe nicht herein, und Aufträge warten.{% endif %}</p>
-        <form method="post" action="{{ path('abo_schluessel_erzeugen') }}" class="abo-schluessel-erzeugen">
+        <form method="post" action="{{ path('abo_schluessel_erzeugen') }}" class="abo-schluessel-erzeugen" data-turbo="false">
             <input type="hidden" name="_token" value="{{ csrf_token('abo-schluessel') }}">
             <button type="submit">Schlüssel erzeugen</button>
         </form>

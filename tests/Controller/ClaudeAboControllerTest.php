@@ -29,7 +29,9 @@ use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenentwurf;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\ClaudeAbo\AboAuftraege;
 use App\Service\ClaudeAbo\AboErgebnis;
+use App\Service\ClaudeAbo\AboRueckgabe;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
@@ -133,6 +135,8 @@ final class ClaudeAboControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/einstellungen');
         self::assertStringContainsString('Kein Abo-Schlüssel', $crawler->filter('#anschreiben-ueber .abo-schluessel-stand')->text());
+        // Die Antwort zeigt den Schlüssel direkt, ohne Weiterleitung; Turbo verwürfe sie
+        self::assertSame('false', $crawler->filter('#anschreiben-ueber form.abo-schluessel-erzeugen')->attr('data-turbo'));
         $this->client->submit($crawler->filter('#anschreiben-ueber form.abo-schluessel-erzeugen')->form());
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
@@ -155,7 +159,8 @@ final class ClaudeAboControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/einstellungen');
         self::assertStringContainsString('war zuletzt am 30.12.2026, 10:00 Uhr da', $crawler->filter('#anschreiben-ueber .abo-zuletzt-da')->text());
 
-        // Ein neuer Schlüssel widerruft den alten
+        // Ein neuer Schlüssel widerruft den alten; auch dieses Formular ohne Turbo
+        self::assertSame('false', $crawler->filter('#anschreiben-ueber form.abo-schluessel-erzeugen')->attr('data-turbo'));
         $this->client->submit($crawler->filter('#anschreiben-ueber form.abo-schluessel-erzeugen')->form());
         $zweiter = trim($this->client->getCrawler()->filter('#neuer-abo-schluessel code.abo-schluessel')->text());
         self::assertNotSame($erster, $zweiter);
@@ -385,6 +390,62 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertSame('Bewerbung als PHP-Entwickler (m/w/d), Referenznummer 2026-17', $bewerbung->getBetreff());
         self::assertSame([], $this->anbieter->anfragen, 'kein einziger Call über die API');
         self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+    }
+
+    /**
+     * Zwei gleichzeitige Rückgaben auf dieselbe ID: Die zweite hat den wartenden Schritt gelesen, bevor die erste ihr
+     * Ergebnis gespeichert hat. Unter der Zeilensperre sieht sie den neuen Stand und übernimmt nichts.
+     */
+    public function testGleichzeitigeRueckgabeWirdNurEinmalUebernommen(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->vorbereitenUndWorker($treffer);
+        $bewerbung = $this->bewerbung($treffer);
+        $id = \sprintf('bewerbung-%d-schreiben0-%s', $treffer->getId(), $bewerbung->getAboAuftragSeit()?->format('YmdHis'));
+
+        // Die zweite Anfrage hat den Schritt schon gelesen (im EntityManager, alter Stand) ...
+        $konto = $this->frisch($anna);
+        self::assertCount(1, self::getContainer()->get(AutomatischeBewerbungRepository::class)->wartenAufAbo($konto));
+        // ... die erste hat inzwischen geschrieben, jetzt wartet das Prüfen
+        $this->em()->getConnection()->executeStatement(
+            "UPDATE automatische_bewerbung SET naechster_schritt = 'pruefen', schreibversuche = 1, abo_auftrag_seit = '2026-12-30 10:00:05' WHERE id = ?",
+            [$bewerbung->getId()],
+        );
+
+        $ergebnis = self::getContainer()->get(AboAuftraege::class)->zurueckgeben($konto, $id, ['anschreiben' => 'Zum zweiten Mal.', 'referenznummer' => '']);
+
+        self::assertSame(AboRueckgabe::NichtOffen, $ergebnis);
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(1, $bewerbung->getSchreibversuche(), 'nicht doppelt gezählt');
+        self::assertSame(AutomatischeBewerbung::SCHRITT_PRUEFEN, $bewerbung->getNaechsterSchritt());
+        self::assertNull($this->anschreibenText($treffer));
+    }
+
+    /**
+     * Der Ersatz hat den Schritt als fällig gelesen, inzwischen wartet er neu (etwa nach einer Rückgabe und einer neuen
+     * Anforderung). Unter der Zeilensperre sieht der Ersatz das und gibt nichts an den Worker.
+     */
+    public function testErsatzUebernimmtKeinenSchrittDerInzwischenNeuWartet(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::AboMitErsatz);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($treffer);
+        $this->uhrStellen('2026-12-30 14:00:00');
+
+        self::assertCount(1, self::getContainer()->get(AnschreibenRepository::class)->wartenAufAbo());
+        $this->em()->getConnection()->executeStatement(
+            "UPDATE anschreiben SET abo_auftrag_seit = '2026-12-30 13:30:00', entwurf_angefordert_am = '2026-12-30 13:30:00' WHERE sichtung_id = ?",
+            [$treffer->getId()],
+        );
+
+        $ersetzt = self::getContainer()->get(AboAuftraege::class)->ersetzen(new \DateTimeImmutable('2026-12-30 14:00:00'));
+
+        self::assertSame(0, $ersetzt);
+        self::assertSame([], $this->asyncNachrichten(AboErsatz::class));
+        self::assertSame('2026-12-30 13:30:00', $this->anschreiben($treffer)->getAboAuftragSeit()?->format('Y-m-d H:i:s'));
     }
 
     public function testFremdeAuftraegeSindUnsichtbarUndNichtZuBeantworten(): void

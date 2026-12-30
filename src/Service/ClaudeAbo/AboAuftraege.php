@@ -15,6 +15,7 @@ use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenentwurf;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -27,7 +28,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * (AutomatischeBewerbung::wartetAufAbo()). Gespeichert wird dafür nichts weiter: Die Anfrage entsteht beim Abholen neu,
  * genau wie sie über den API-Key an Anthropic ginge. Die Kennung nennt den Schritt und seit wann er wartet; ein Ergebnis
  * zählt nur, solange genau dieser Schritt noch wartet. Doppelte oder verspätete Rückgaben (nach einem Ergebnis, dem
- * Ersatz oder einer neuen Anforderung) ändern deshalb nichts.
+ * Ersatz oder einer neuen Anforderung) ändern deshalb nichts. Gleichzeitige Rückgaben und eine Rückgabe parallel zum
+ * Ersatz schließt eine Zeilensperre aus: Vor dem Übernehmen wird der Schritt gesperrt (SELECT … FOR UPDATE) und frisch
+ * gelesen; passt die Kennung dann nicht mehr, ist er nicht mehr offen.
  *
  * Ein Ergebnis durchläuft dieselben Prüfungen wie eine Antwort über den API-Key (Anschreibenentwurf,
  * Bewerbungsvorbereitung). Die Schnittstelle macht selbst keinen Call und verschickt nichts.
@@ -92,21 +95,31 @@ final readonly class AboAuftraege
         if (1 === preg_match('/^anschreiben-(\d+)-\d{14}$/', $id, $teile)) {
             foreach ($this->anschreiben->wartenAufAbo($jobsuchender) as $anschreiben) {
                 if ((string) $anschreiben->getSichtung()->getId() === $teile[1] && self::idAnschreiben($anschreiben) === $id) {
-                    $ok = $this->entwurf->aboErgebnisUebernehmen($anschreiben, $daten);
-                    $this->logger->info('Ergebnis aus dem Claude-Abo für das Anschreiben von Sichtung {sichtung}: {ergebnis}.', ['sichtung' => $teile[1], 'ergebnis' => $ok ? 'übernommen' : 'unbrauchbar']);
+                    return $this->gesperrt($anschreiben, function () use ($anschreiben, $id, $daten, $teile): AboRueckgabe {
+                        if (!$anschreiben->wartetAufAbo() || self::idAnschreiben($anschreiben) !== $id) {
+                            return AboRueckgabe::NichtOffen;
+                        }
+                        $ok = $this->entwurf->aboErgebnisUebernehmen($anschreiben, $daten);
+                        $this->logger->info('Ergebnis aus dem Claude-Abo für das Anschreiben von Sichtung {sichtung}: {ergebnis}.', ['sichtung' => $teile[1], 'ergebnis' => $ok ? 'übernommen' : 'unbrauchbar']);
 
-                    return $ok ? AboRueckgabe::Uebernommen : AboRueckgabe::Unbrauchbar;
+                        return $ok ? AboRueckgabe::Uebernommen : AboRueckgabe::Unbrauchbar;
+                    });
                 }
             }
         } elseif (1 === preg_match('/^bewerbung-(\d+)-[a-z]+\d+-\d{14}$/', $id, $teile)) {
             foreach ($this->bewerbungen->wartenAufAbo($jobsuchender) as $bewerbung) {
                 if ((string) $bewerbung->getSichtung()->getId() === $teile[1] && self::idBewerbung($bewerbung) === $id) {
-                    $zweck = AutomatischeBewerbung::SCHRITT_PRUEFEN === $bewerbung->getNaechsterSchritt() ? LlmZweck::BewerbungPruefen : LlmZweck::BewerbungSchreiben;
-                    $this->vorbereitung->weiter($bewerbung, abo: new AboErgebnis($zweck, $daten), ohneCall: true);
-                    $gescheitert = AutomatischeBewerbungZustand::Gescheitert === $bewerbung->getZustand();
-                    $this->logger->info('Ergebnis aus dem Claude-Abo für die Bewerbung von Sichtung {sichtung}: {ergebnis}.', ['sichtung' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
+                    return $this->gesperrt($bewerbung, function () use ($bewerbung, $id, $daten, $teile): AboRueckgabe {
+                        if (!$bewerbung->wartetAufAbo() || self::idBewerbung($bewerbung) !== $id) {
+                            return AboRueckgabe::NichtOffen;
+                        }
+                        $zweck = AutomatischeBewerbung::SCHRITT_PRUEFEN === $bewerbung->getNaechsterSchritt() ? LlmZweck::BewerbungPruefen : LlmZweck::BewerbungSchreiben;
+                        $this->vorbereitung->weiter($bewerbung, abo: new AboErgebnis($zweck, $daten), ohneCall: true);
+                        $gescheitert = AutomatischeBewerbungZustand::Gescheitert === $bewerbung->getZustand();
+                        $this->logger->info('Ergebnis aus dem Claude-Abo für die Bewerbung von Sichtung {sichtung}: {ergebnis}.', ['sichtung' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
 
-                    return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
+                        return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
+                    });
                 }
             }
         }
@@ -128,29 +141,76 @@ final readonly class AboAuftraege
         // Auf ganze Sekunden, wie der Zeitpunkt in der Datenbank steht; sonst passte die Message nie
         $am = $jetzt->setTime((int) $jetzt->format('G'), (int) $jetzt->format('i'), (int) $jetzt->format('s'));
         $ersetzt = 0;
+        // Unter der Sperre frisch gelesen entscheiden; die Message geht erst nach dem Commit an den Worker
         foreach ($this->anschreiben->wartenAufAbo($nur) as $anschreiben) {
             if (!self::faellig($anschreiben->getSichtung()->getJobsuchender(), $anschreiben->getAboAuftragSeit(), $grenze)) {
                 continue;
             }
-            $anschreiben->aboErsatz($am);
-            $this->entityManager->flush();
-            $this->bus->dispatch(new AboErsatz((int) $anschreiben->getSichtung()->getId(), $am, false));
-            ++$ersetzt;
+            $faellig = $this->gesperrt($anschreiben, function () use ($anschreiben, $grenze, $am): bool {
+                if (!$anschreiben->wartetAufAbo() || !self::faellig($anschreiben->getSichtung()->getJobsuchender(), $anschreiben->getAboAuftragSeit(), $grenze)) {
+                    return false;
+                }
+                $anschreiben->aboErsatz($am);
+                $this->entityManager->flush();
+
+                return true;
+            });
+            if ($faellig) {
+                $this->bus->dispatch(new AboErsatz((int) $anschreiben->getSichtung()->getId(), $am, false));
+                ++$ersetzt;
+            }
         }
         foreach ($this->bewerbungen->wartenAufAbo($nur) as $bewerbung) {
             if (!self::faellig($bewerbung->getSichtung()->getJobsuchender(), $bewerbung->getAboAuftragSeit(), $grenze)) {
                 continue;
             }
-            $bewerbung->aboErsatz($am);
-            $this->entityManager->flush();
-            $this->bus->dispatch(new AboErsatz((int) $bewerbung->getSichtung()->getId(), $bewerbung->getAngestossenAm(), true));
-            ++$ersetzt;
+            $faellig = $this->gesperrt($bewerbung, function () use ($bewerbung, $grenze, $am): bool {
+                if (!$bewerbung->wartetAufAbo() || !self::faellig($bewerbung->getSichtung()->getJobsuchender(), $bewerbung->getAboAuftragSeit(), $grenze)) {
+                    return false;
+                }
+                $bewerbung->aboErsatz($am);
+                $this->entityManager->flush();
+
+                return true;
+            });
+            if ($faellig) {
+                $this->bus->dispatch(new AboErsatz((int) $bewerbung->getSichtung()->getId(), $bewerbung->getAngestossenAm(), true));
+                ++$ersetzt;
+            }
         }
         if ($ersetzt > 0) {
             $this->logger->info('{anzahl} Aufträge aus dem Claude-Abo gehen über den API-Key.', ['anzahl' => $ersetzt]);
         }
 
         return $ersetzt;
+    }
+
+    /**
+     * Führt $tun in einer Transaktion aus, nachdem die Zeile des wartenden Schritts gesperrt (FOR UPDATE) und frisch
+     * gelesen wurde. Eine gleichzeitige Rückgabe oder der Ersatz wartet so, bis diese fertig ist, und sieht dann den
+     * neuen Stand. Über die Verbindung statt wrapInTransaction, damit eine Ausnahme den EntityManager nicht schließt.
+     *
+     * @template T
+     *
+     * @param callable(): T $tun
+     *
+     * @return T
+     */
+    private function gesperrt(Anschreiben|AutomatischeBewerbung $schritt, callable $tun): mixed
+    {
+        $verbindung = $this->entityManager->getConnection();
+        $verbindung->beginTransaction();
+        try {
+            $this->entityManager->refresh($schritt, LockMode::PESSIMISTIC_WRITE);
+            $ergebnis = $tun();
+            $verbindung->commit();
+        } catch (\Throwable $e) {
+            $verbindung->rollBack();
+
+            throw $e;
+        }
+
+        return $ergebnis;
     }
 
     private static function faellig(Jobsuchender $jobsuchender, ?\DateTimeImmutable $seit, \DateTimeImmutable $grenze): bool
