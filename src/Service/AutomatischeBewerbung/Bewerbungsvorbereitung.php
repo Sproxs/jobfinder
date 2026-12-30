@@ -22,6 +22,7 @@ use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Anschreiben\Anschreibenverwaltung;
+use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\ClaudeAbo\AboErgebnis;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -54,8 +55,14 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   Ausnahme (#303): Hat der Jobsuchende einen Text der Vorbereitung im Probelauf bearbeitet und besteht er die
  *   Prüfung, gilt er als geprüft, und die Bewerbung ist versandfertig (imProbelaufBearbeitet()); überschrieben wird er
  *   auch danach nie, ein weiteres „Erneut vorbereiten“ prüft ihn nur (AutomatischeBewerbung::istMailtextUebernommen()).
- * - **Gehaltswunsch und Startdatum** gehen nur in die Eingabe, wenn die Anzeige danach fragt (VerlangteAngaben); fehlt
- *   eine verlangte Angabe, wartet die Bewerbung mit diesem Grund.
+ * - **Gehaltswunsch und Startdatum** gehen immer an die schreibende KI; sie entscheidet, ob die Anzeige danach fragt,
+ *   nimmt sie nur dann in die Mail und meldet es (VerlangteAngaben, Korrektur zu #302). Die Meldung steht an der
+ *   Bewerbung; nur bei gemeldeter Nachfrage gehen die Angaben an die Prüfung, und fehlt dann eine, wartet die
+ *   Bewerbung mit diesem Grund. Bei einem Text, den die KI nicht geschrieben hat (eigenes oder im Probelauf
+ *   bearbeitetes Anschreiben), bekommt die Prüfung beide Angaben mit dem Marker „selbst beurteilen“, entscheidet selbst,
+ *   ob die Anzeige fragt, und meldet es; diese Meldung gilt dann (Entscheidung des PO vom 30.12.2026, Option A).
+ * - **Ansprechpartner** des Treffers gehen mit Name und Rolle als eigenes Feld an die schreibende KI, nicht an die
+ *   Prüfung (Korrektur zu #302).
  * - **Modell, Weg und Tageslimit:** LLM_MODELL_ANSCHREIBEN, nur über den eigenen API-Key (nie über die KI-Freigabe), im
  *   Tageslimit für Anschreiben. Ist es erreicht, hält die Vorbereitung an und geht am nächsten Tag dort weiter
  *   (AutomatischeBewerbungenFortsetzen); der Verbrauch steht je Zweck getrennt in den Einstellungen.
@@ -93,8 +100,10 @@ final readonly class Bewerbungsvorbereitung
         'properties' => [
             'anschreiben' => ['type' => 'string'],
             'referenznummer' => ['type' => 'string'],
+            'fragt_gehaltswunsch' => ['type' => 'boolean'],
+            'fragt_startdatum' => ['type' => 'boolean'],
         ],
-        'required' => ['anschreiben', 'referenznummer'],
+        'required' => ['anschreiben', 'referenznummer', 'fragt_gehaltswunsch', 'fragt_startdatum'],
         'additionalProperties' => false,
     ];
 
@@ -123,6 +132,7 @@ final readonly class Bewerbungsvorbereitung
         private AutomatischeBewerbungRepository $bewerbungen,
         private Bewerbungseingabe $eingabe,
         private Bewerbungsangaben $angaben,
+        private Ansprechpartnerverwaltung $ansprechpartner,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private MessageBusInterface $bus,
@@ -310,7 +320,6 @@ final readonly class Bewerbungsvorbereitung
             return;
         }
         $anzeigentext = $sichtung->getStelle()->fuer($jobsuchender)->getBeschreibung();
-        $verlangt = VerlangteAngaben::ausText($anzeigentext);
         $angaben = $this->angaben->von($jobsuchender);
 
         // Höchstens zweimal schreiben und zweimal prüfen; die Schranke schützt nur vor einer Endlosschleife
@@ -332,7 +341,7 @@ final readonly class Bewerbungsvorbereitung
                     $this->entityManager->flush();
                     continue;
                 }
-                if (!$this->schreiben($bewerbung, $anschreiben, $profil, $verlangt, $angaben, $mailtext, $anzeigentext, $weg)) {
+                if (!$this->schreiben($bewerbung, $anschreiben, $profil, $angaben, $mailtext, $anzeigentext, $weg)) {
                     return;
                 }
                 continue;
@@ -343,7 +352,7 @@ final readonly class Bewerbungsvorbereitung
 
                 return;
             }
-            $maengel = $this->pruefen($bewerbung, $profil, $verlangt, $angaben, $mailtext, $weg);
+            $maengel = $this->pruefen($bewerbung, $profil, $angaben, $mailtext, $eigenes, $weg);
             if (null === $maengel) {
                 return;
             }
@@ -352,7 +361,7 @@ final readonly class Bewerbungsvorbereitung
                 $this->entityManager->flush();
                 continue;
             }
-            $this->abschliessen($bewerbung, $eigenes, $mailtext, $maengel, $verlangt, $angaben);
+            $this->abschliessen($bewerbung, $eigenes, $mailtext, $maengel, $angaben);
 
             return;
         }
@@ -379,6 +388,18 @@ final readonly class Bewerbungsvorbereitung
         return \is_array($liste) ? array_values(array_filter($liste, \is_string(...))) : null;
     }
 
+    /**
+     * Was die schreibende KI (oder bei einem eigenen Text die Prüfung) für diesen Anstoß gemeldet hat; null, wenn noch
+     * nichts gemeldet ist.
+     */
+    public static function verlangt(AutomatischeBewerbung $bewerbung): ?VerlangteAngaben
+    {
+        $gehalt = $bewerbung->getAnzeigeFragtGehaltswunsch();
+        $start = $bewerbung->getAnzeigeFragtStartdatum();
+
+        return null === $gehalt || null === $start ? null : new VerlangteAngaben($gehalt, $start);
+    }
+
     public static function pruefsumme(string $text): string
     {
         return hash('sha256', Anschreibenverwaltung::normalisiert($text));
@@ -390,11 +411,11 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @param array{ueberApiKey: bool, abo: ?AboErgebnis, ohneCall: bool} $weg
      */
-    private function schreiben(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $bisherigerText, ?string $anzeigentext, array &$weg): bool
+    private function schreiben(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $bisherigerText, ?string $anzeigentext, array &$weg): bool
     {
         $sichtung = $bewerbung->getSichtung();
         $prompt = $this->prompts->laden(self::PROMPT_SCHREIBEN);
-        $antwort = $this->anfragen($bewerbung, $this->anfrageSchreiben($bewerbung, $prompt, $profil, $verlangt, $angaben, $bisherigerText), $weg);
+        $antwort = $this->anfragen($bewerbung, $this->anfrageSchreiben($bewerbung, $prompt, $profil, $angaben, $bisherigerText), $weg);
         if (null === $antwort) {
             return false;
         }
@@ -403,6 +424,12 @@ final readonly class Bewerbungsvorbereitung
         $text = \is_string($text) ? Anschreibenverwaltung::normalisiert($text) : '';
         if ('' === $text || mb_strlen($text) > self::MAX_ZEICHEN) {
             $this->unbrauchbar($bewerbung, $prompt, '' === $text ? 'kein Text' : 'zu lang', AboErgebnis::MODELL === $antwort->verbrauch->modell);
+
+            return false;
+        }
+        $verlangt = VerlangteAngaben::ausAntwort($antwort->daten);
+        if (null === $verlangt) {
+            $this->unbrauchbar($bewerbung, $prompt, 'ohne Meldung zu Gehaltswunsch und Startdatum', AboErgebnis::MODELL === $antwort->verbrauch->modell);
 
             return false;
         }
@@ -422,21 +449,25 @@ final readonly class Bewerbungsvorbereitung
             $this->entityManager->persist($anschreiben);
         }
         $anschreiben->entwurfUebernehmen($verschluesselt, $antwort->verbrauch->modell, $prompt->version, $jetzt);
-        $bewerbung->geschrieben(self::pruefsumme($text), $betreff, $jetzt);
+        $bewerbung->geschrieben(self::pruefsumme($text), $betreff, $verlangt->gehaltswunsch, $verlangt->startdatum, $jetzt);
         $this->entityManager->flush();
 
         return true;
     }
 
     /**
+     * Bei einem Text, den die KI nicht geschrieben hat (`$eigenes`), beurteilt die Prüfung selbst, ob die Anzeige nach
+     * Gehaltswunsch und Startdatum fragt, und meldet es; die Meldung steht danach an der Bewerbung (Entscheidung des PO
+     * vom 30.12.2026). Fehlt sie, ist das Prüfergebnis unbrauchbar.
+     *
      * @param array{ueberApiKey: bool, abo: ?AboErgebnis, ohneCall: bool} $weg
      *
      * @return list<string>|null die Mängel (leer = bestanden); null, wenn die Vorbereitung angehalten hat, gescheitert ist oder auf das Abo wartet
      */
-    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext, array &$weg): ?array
+    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $mailtext, bool $eigenes, array &$weg): ?array
     {
         $prompt = $this->prompts->laden(self::PROMPT_PRUEFEN);
-        $antwort = $this->anfragen($bewerbung, $this->anfragePruefen($bewerbung, $prompt, $profil, $verlangt, $angaben, $mailtext), $weg);
+        $antwort = $this->anfragen($bewerbung, $this->anfragePruefen($bewerbung, $prompt, $profil, $angaben, $mailtext, $eigenes), $weg);
         if (null === $antwort) {
             return null;
         }
@@ -445,6 +476,15 @@ final readonly class Bewerbungsvorbereitung
             $this->unbrauchbar($bewerbung, $prompt, 'Prüfergebnis ohne gültige Mängel', AboErgebnis::MODELL === $antwort->verbrauch->modell);
 
             return null;
+        }
+        if ($eigenes) {
+            $verlangt = VerlangteAngaben::ausAntwort($antwort->daten);
+            if (null === $verlangt) {
+                $this->unbrauchbar($bewerbung, $prompt, 'Prüfergebnis ohne Meldung zu Gehaltswunsch und Startdatum', AboErgebnis::MODELL === $antwort->verbrauch->modell);
+
+                return null;
+            }
+            $bewerbung->nachfrageGeprueft($verlangt->gehaltswunsch, $verlangt->startdatum);
         }
 
         return $maengel;
@@ -483,11 +523,14 @@ final readonly class Bewerbungsvorbereitung
     }
 
     /**
+     * Das Schema des Prüfergebnisses; mit `$nachfrageSelbstBeurteilen` (Text nicht von der KI) meldet die Prüfung dazu,
+     * ob die Anzeige nach Gehaltswunsch und Startdatum fragt.
+     *
      * @return array<string, mixed>
      */
-    public static function schemaPruefen(): array
+    public static function schemaPruefen(bool $nachfrageSelbstBeurteilen = false): array
     {
-        return [
+        $schema = [
             'type' => 'object',
             'properties' => [
                 'bestanden' => ['type' => 'boolean'],
@@ -507,6 +550,13 @@ final readonly class Bewerbungsvorbereitung
             'required' => ['bestanden', 'maengel'],
             'additionalProperties' => false,
         ];
+        if ($nachfrageSelbstBeurteilen) {
+            $schema['properties']['fragt_gehaltswunsch'] = ['type' => 'boolean'];
+            $schema['properties']['fragt_startdatum'] = ['type' => 'boolean'];
+            $schema['required'] = ['bestanden', 'maengel', 'fragt_gehaltswunsch', 'fragt_startdatum'];
+        }
+
+        return $schema;
     }
 
     /**
@@ -528,7 +578,6 @@ final readonly class Bewerbungsvorbereitung
 
             return null;
         }
-        $verlangt = VerlangteAngaben::ausText($sichtung->getStelle()->fuer($jobsuchender)->getBeschreibung());
         $angaben = $this->angaben->von($jobsuchender);
         $anschreiben = $this->anschreiben->vonSichtung($sichtung);
         try {
@@ -539,7 +588,7 @@ final readonly class Bewerbungsvorbereitung
             return null;
         }
         if (AutomatischeBewerbung::SCHRITT_SCHREIBEN === $bewerbung->getNaechsterSchritt()) {
-            return $this->anfrageSchreiben($bewerbung, $this->prompts->laden(self::PROMPT_SCHREIBEN), $profil, $verlangt, $angaben, $mailtext);
+            return $this->anfrageSchreiben($bewerbung, $this->prompts->laden(self::PROMPT_SCHREIBEN), $profil, $angaben, $mailtext);
         }
         if ('' === $mailtext) {
             $this->scheitern($bewerbung, 'Das Anschreiben ist inzwischen leer. Stoß die Vorbereitung erneut an.');
@@ -547,32 +596,36 @@ final readonly class Bewerbungsvorbereitung
             return null;
         }
 
-        return $this->anfragePruefen($bewerbung, $this->prompts->laden(self::PROMPT_PRUEFEN), $profil, $verlangt, $angaben, $mailtext);
+        return $this->anfragePruefen($bewerbung, $this->prompts->laden(self::PROMPT_PRUEFEN), $profil, $angaben, $mailtext, !self::vonDerVorbereitungGeschrieben($bewerbung, $mailtext));
     }
 
-    private function anfrageSchreiben(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $bisherigerText): LlmAnfrage
+    private function anfrageSchreiben(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $bisherigerText): LlmAnfrage
     {
         $maengel = $bewerbung->getSchreibversuche() > 0 ? ($this->maengel($bewerbung) ?? []) : [];
 
         return new LlmAnfrage($prompt->text, $this->eingabe->zumSchreiben(
             $profil,
             $bewerbung->getSichtung()->getStelle(),
-            $verlangt,
             $angaben,
+            $this->ansprechpartner->liste($bewerbung->getSichtung()),
             $maengel,
             [] === $maengel ? null : $bisherigerText,
         ), self::SCHEMA_SCHREIBEN, LlmZweck::BewerbungSchreiben, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
     }
 
-    private function anfragePruefen(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext): LlmAnfrage
+    /**
+     * @param bool $eigenes der Text stammt nicht von der KI: Die Prüfung bekommt die Angaben und beurteilt die Nachfrage selbst
+     */
+    private function anfragePruefen(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $mailtext, bool $eigenes): LlmAnfrage
     {
         return new LlmAnfrage($prompt->text, $this->eingabe->zumPruefen(
             $profil,
             $bewerbung->getSichtung()->getStelle(),
-            $verlangt,
+            self::verlangt($bewerbung),
             $angaben,
             $mailtext,
-        ), self::schemaPruefen(), LlmZweck::BewerbungPruefen, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
+            $eigenes,
+        ), self::schemaPruefen($eigenes), LlmZweck::BewerbungPruefen, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
     }
 
     /**
@@ -634,8 +687,9 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @param list<string> $maengel
      */
-    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, string $mailtext, array $maengel, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben): void
+    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, string $mailtext, array $maengel, Bewerbungsangabenstand $angaben): void
     {
+        $verlangt = self::verlangt($bewerbung);
         if ($eigenes && [] === $maengel && self::imProbelaufBearbeitet($bewerbung)) {
             // Besteht ein im Probelauf bearbeiteter Text die Prüfung, ist er der geprüfte Mailtext (§ 4.12, #303); er
             // bleibt trotzdem sein Text und wird beim nächsten „Erneut vorbereiten“ nur wieder geprüft
@@ -649,10 +703,10 @@ final readonly class Bewerbungsvorbereitung
         if ([] !== $maengel) {
             $gruende[] = Wartegrund::PruefungNichtBestanden;
         }
-        if ($verlangt->gehaltswunsch && null === $angaben->gehaltswunsch) {
+        if (true === $verlangt?->gehaltswunsch && null === $angaben->gehaltswunsch) {
             $gruende[] = Wartegrund::GehaltswunschFehlt;
         }
-        if ($verlangt->startdatum && null === $angaben->startdatum) {
+        if (true === $verlangt?->startdatum && null === $angaben->startdatum) {
             $gruende[] = Wartegrund::StartdatumFehlt;
         }
         $bewerbung->abschliessen($gruende, [] === $maengel ? null : $this->maengelVerschluesseln($maengel), $this->uhr->now());

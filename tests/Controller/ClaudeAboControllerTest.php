@@ -314,7 +314,7 @@ final class ClaudeAboControllerTest extends WebTestCase
         // Prüfung der Bewerbung: „nicht bestanden“ ohne Mangel ist unbrauchbar wie über den API-Key
         $bewerbungstreffer = $this->trefferAnlegen($anna, 'Backend-Entwickler (m/w/d)');
         $this->vorbereitenUndWorker($bewerbungstreffer);
-        $this->api('POST', '/api/abo/auftraege/'.$this->einzigeAuftragsId($schluessel), $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '']]);
+        $this->api('POST', '/api/abo/auftraege/'.$this->einzigeAuftragsId($schluessel), $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '', 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false]]);
         self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
         $this->api('POST', '/api/abo/auftraege/'.$this->einzigeAuftragsId($schluessel), $schluessel, ['antwort' => ['bestanden' => false, 'maengel' => []]]);
         self::assertSame(['ergebnis' => 'unbrauchbar'], $this->jsonAntwort());
@@ -373,7 +373,7 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertSame('bewerbung_schreiben', $schreiben['art']);
         self::assertSame(Bewerbungsvorbereitung::SCHEMA_SCHREIBEN, $schreiben['schema']);
         self::assertIsString($schreiben['id']);
-        $this->api('POST', '/api/abo/auftraege/'.$schreiben['id'], $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '2026-17']]);
+        $this->api('POST', '/api/abo/auftraege/'.$schreiben['id'], $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '2026-17', 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false]]);
         self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
         self::assertSame(self::ENTWURF, $this->anschreibenText($treffer));
 
@@ -386,7 +386,7 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertIsString($pruefen['eingabe']);
         self::assertStringContainsString("<mailtext>\n".self::ENTWURF."\n</mailtext>", $pruefen['eingabe']);
         // Das Ergebnis fürs Schreiben ein zweites Mal: ändert nichts
-        $this->api('POST', '/api/abo/auftraege/'.$schreiben['id'], $schluessel, ['antwort' => ['anschreiben' => 'Anders.', 'referenznummer' => '']]);
+        $this->api('POST', '/api/abo/auftraege/'.$schreiben['id'], $schluessel, ['antwort' => ['anschreiben' => 'Anders.', 'referenznummer' => '', 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false]]);
         self::assertResponseStatusCodeSame(409);
         self::assertSame(self::ENTWURF, $this->anschreibenText($treffer));
 
@@ -422,7 +422,7 @@ final class ClaudeAboControllerTest extends WebTestCase
             [$bewerbung->getId()],
         );
 
-        $ergebnis = self::getContainer()->get(AboAuftraege::class)->zurueckgeben($konto, $id, ['anschreiben' => 'Zum zweiten Mal.', 'referenznummer' => '']);
+        $ergebnis = self::getContainer()->get(AboAuftraege::class)->zurueckgeben($konto, $id, ['anschreiben' => 'Zum zweiten Mal.', 'referenznummer' => '', 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false]);
 
         self::assertSame(AboRueckgabe::NichtOffen, $ergebnis);
         $bewerbung = $this->bewerbung($treffer);
@@ -521,7 +521,7 @@ final class ClaudeAboControllerTest extends WebTestCase
         $this->uhrStellen('2026-12-30 14:05:00');
         $this->ersetzenLaeuft();
         $this->anbieter->beiAnfrage = function (LlmAnfrage $anfrage): void {
-            $this->anbieter->daten = LlmZweck::BewerbungSchreiben === $anfrage->zweck ? ['anschreiben' => self::ENTWURF, 'referenznummer' => ''] : self::BESTANDEN;
+            $this->anbieter->daten = LlmZweck::BewerbungSchreiben === $anfrage->zweck ? ['anschreiben' => self::ENTWURF, 'referenznummer' => '', 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false] : self::BESTANDEN;
         };
         $this->workerArbeitet();
 

@@ -78,4 +78,15 @@ final class PruefergebnisTest extends TestCase
             json_encode($schema, \JSON_THROW_ON_ERROR),
         );
     }
+
+    public function testBeiEinemEigenenTextVerlangtDasSchemaDieMeldungDerNachfrage(): void
+    {
+        $schema = Bewerbungsvorbereitung::schemaPruefen(nachfrageSelbstBeurteilen: true);
+
+        self::assertSame(['bestanden', 'maengel', 'fragt_gehaltswunsch', 'fragt_startdatum'], $schema['required']);
+        $json = json_encode($schema, \JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('"fragt_gehaltswunsch":{"type":"boolean"}', $json);
+        self::assertStringContainsString('"fragt_startdatum":{"type":"boolean"}', $json);
+        self::assertStringNotContainsString('fragt_', json_encode(Bewerbungsvorbereitung::schemaPruefen(), \JSON_THROW_ON_ERROR));
+    }
 }

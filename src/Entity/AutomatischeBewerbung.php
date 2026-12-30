@@ -84,6 +84,18 @@ class AutomatischeBewerbung
     #[ORM\Column(type: Types::SMALLINT)]
     private int $schreibversuche = 0;
 
+    /**
+     * Ob die Anzeige nach dem Gehaltswunsch fragt, wie die schreibende KI es zuletzt gemeldet hat (Korrektur zu #302)
+     * oder, bei einem Text, den die KI nicht geschrieben hat, die Prüfung (Entscheidung des PO vom 30.12.2026);
+     * null = für diesen Anstoß noch nichts gemeldet.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?bool $anzeigeFragtGehaltswunsch = null;
+
+    /** Ob die Anzeige nach dem Startdatum fragt, wie die schreibende KI oder die Prüfung es zuletzt gemeldet hat; null wie beim Gehaltswunsch */
+    #[ORM\Column(nullable: true)]
+    private ?bool $anzeigeFragtStartdatum = null;
+
     /** SHA-256 des geprüften Mailtexts (zuletzt von der KI geschrieben oder im Probelauf bearbeitet und geprüft); null = noch keiner */
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $mailtextPruefsumme = null;
@@ -198,6 +210,16 @@ class AutomatischeBewerbung
         return $this->schreibversuche;
     }
 
+    public function getAnzeigeFragtGehaltswunsch(): ?bool
+    {
+        return $this->anzeigeFragtGehaltswunsch;
+    }
+
+    public function getAnzeigeFragtStartdatum(): ?bool
+    {
+        return $this->anzeigeFragtStartdatum;
+    }
+
     public function getMailtextPruefsumme(): ?string
     {
         return $this->mailtextPruefsumme;
@@ -278,7 +300,8 @@ class AutomatischeBewerbung
     }
 
     /**
-     * Stößt die Vorbereitung neu an: von vorn, mit leeren Gründen und Mängeln. Die Prüfsumme des zuletzt geschriebenen
+     * Stößt die Vorbereitung neu an: von vorn, mit leeren Gründen und Mängeln und ohne Meldung, wonach die Anzeige
+     * fragt. Die Prüfsumme des zuletzt geschriebenen
      * Texts bleibt, damit ein unveränderter Text aus einer früheren Vorbereitung nicht als eigenes Anschreiben gilt.
      * Eine Mail aus dem Probelauf bleibt festgehalten (VerschickteMail), die Bewerbung wird danach aber neu verschickt;
      * Vermerk und `probelauf` bleiben, damit sie für die Tagesgrenze als Probelauf zählt, nicht als echter Versand. Eine
@@ -292,6 +315,8 @@ class AutomatischeBewerbung
         $this->maengel = null;
         $this->naechsterSchritt = self::SCHRITT_SCHREIBEN;
         $this->schreibversuche = 0;
+        $this->anzeigeFragtGehaltswunsch = null;
+        $this->anzeigeFragtStartdatum = null;
         $this->angestossenAm = $am;
         $this->geaendertAm = $am;
         $this->tageslimitErreichtAm = null;
@@ -313,18 +338,31 @@ class AutomatischeBewerbung
     }
 
     /**
-     * Die KI hat den Mailtext geschrieben; als Nächstes wird geprüft.
+     * Die KI hat den Mailtext geschrieben und gemeldet, ob die Anzeige nach Gehaltswunsch und Startdatum fragt; als
+     * Nächstes wird geprüft.
      */
-    public function geschrieben(string $pruefsumme, string $betreff, \DateTimeImmutable $am): void
+    public function geschrieben(string $pruefsumme, string $betreff, bool $anzeigeFragtGehaltswunsch, bool $anzeigeFragtStartdatum, \DateTimeImmutable $am): void
     {
         $this->aboAuftragSeit = null;
         $this->mailtextPruefsumme = $pruefsumme;
         $this->mailtextUebernommen = false;
+        $this->anzeigeFragtGehaltswunsch = $anzeigeFragtGehaltswunsch;
+        $this->anzeigeFragtStartdatum = $anzeigeFragtStartdatum;
         $this->betreff = mb_substr($betreff, 0, 300);
         ++$this->schreibversuche;
         $this->naechsterSchritt = self::SCHRITT_PRUEFEN;
         $this->geaendertAm = $am;
         $this->hinweis = null;
+    }
+
+    /**
+     * Die Prüfung eines Texts, den die KI nicht geschrieben hat, hat gemeldet, ob die Anzeige nach Gehaltswunsch und
+     * Startdatum fragt (Entscheidung des PO vom 30.12.2026); die Meldung gilt für den Abschluss.
+     */
+    public function nachfrageGeprueft(bool $anzeigeFragtGehaltswunsch, bool $anzeigeFragtStartdatum): void
+    {
+        $this->anzeigeFragtGehaltswunsch = $anzeigeFragtGehaltswunsch;
+        $this->anzeigeFragtStartdatum = $anzeigeFragtStartdatum;
     }
 
     /**

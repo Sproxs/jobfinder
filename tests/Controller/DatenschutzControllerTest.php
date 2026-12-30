@@ -876,9 +876,25 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($angabe, $absatz);
         }
         $anthropic = $crawler->filter('#anthropic-automatische-bewerbung')->text();
-        foreach (['zweiter Aufruf prüft ihn', 'Lebenslauf, deine Prioritäten', 'nur mit, wenn die Anzeige danach fragt', 'nie über eine KI-Freigabe des Betreibers', 'Ansprechpartner, Notizen und Unterlagen gehen dabei nicht an Anthropic'] as $angabe) {
+        foreach (['zweiter Aufruf prüft ihn', 'Lebenslauf, deine Prioritäten', 'nie über eine KI-Freigabe des Betreibers', 'Notizen und Unterlagen gehen dabei nicht an Anthropic'] as $angabe) {
             self::assertStringContainsString($angabe, $anthropic);
         }
+        // Korrektur zu #302: Gehaltswunsch und Startdatum gehen beim Schreiben immer mit, die KI entscheidet über die
+        // Nachfrage; der Ansprechpartner geht mit Name und Rolle an die schreibende KI
+        foreach (['auch wenn die Anzeige nicht danach fragt', 'Ob sie danach fragt, entscheidet die KI selbst', 'An die Prüfung gehen Gehaltswunsch und Startdatum, wenn die KI gemeldet hat', 'die Ansprechpartner des Treffers mit Name und Rolle', 'nicht mit E-Mail-Adresse und Telefonnummer'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+        // Entscheidung des PO vom 30.12.2026 (Option A): Bei einem Text, den die KI nicht geschrieben hat, gehen beide
+        // Angaben an die Prüfung, die selbst über die Nachfrage entscheidet
+        foreach (['Bei einem Text, den die KI nicht geschrieben hat (dein eigenes oder ein von dir im Probelauf bearbeitetes Anschreiben), gehen beide an die Prüfung, auch wenn die Anzeige nicht danach fragt', 'Dann entscheidet die Prüfung selbst, ob die Anzeige danach fragt'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+        self::assertStringNotContainsString('Startdatum nur, wenn die KI gemeldet hat', $anthropic);
+        self::assertStringContainsString('oder, bei einem Text, den sie nicht geschrieben hat, die Prüfung gemeldet hat', $absatz);
+        self::assertStringNotContainsString('festen Formulierungen', $anthropic);
+        self::assertStringNotContainsString('Ansprechpartner, Notizen und Unterlagen gehen dabei nicht', $anthropic);
+        self::assertStringContainsString('beim Vorbereiten einer Bewerbung mit Name und Rolle', $crawler->filter('#ansprechpartner')->text());
+        self::assertStringContainsString('ob die Anzeige nach Gehaltswunsch und Startdatum fragt', $absatz);
         self::assertStringContainsString('bis du sie in den Einstellungen leerst oder dein Konto gelöscht wird', $crawler->filter('#speicherdauer-automatische-bewerbung')->text());
 
         // Vollständig über alle Abschnitte (dritte Prüfung): Rechtsgrundlage, Daten der Vorbereitung, Protokoll,
