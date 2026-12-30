@@ -17,6 +17,7 @@ use App\Entity\TerminArt;
 use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Repository\AutomatischeBewerbungRepository;
+use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
@@ -219,6 +220,73 @@ final class TagesmailBewerbungenTest extends KernelTestCase
         self::assertStringContainsString("Gescheiterte Stelle\nKaputt GmbH\nGrund: Vorbereitung nicht fertig geworden; beim Treffer erneut anstoßen\n", $text);
     }
 
+    public function testVersandfertigeOhneBewerbungsadresseStehtEinmalInDerNaechstenMailAuchBeiAusgeschaltetemVersand(): void
+    {
+        $anna = $this->konto('anna@example.org', Versandmodus::Aus);
+        // Ohne Adresse im Anzeigentext: wie auf der Seite „Bewerbungen“ wartend mit „Keine Bewerbungsadresse“
+        $ohne = $this->versandfertig($anna, 'Ohne GmbH', 'Ohne Adresse', '2026-12-29 23:10:00');
+        $mit = $this->versandfertig($anna, 'Mit AG', 'Mit Adresse', '2026-12-29 09:00:00');
+        self::mockTime(new \DateTimeImmutable('2026-12-29 09:05:00'));
+        self::getContainer()->get(Bewerbungsadressen::class)->aendern($mit->getSichtung(), 'jobs@mit.example');
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+
+        $this->durchlaufen($anna);
+
+        $mail = $this->mailserver->angenommen[0] ?? self::fail('keine Mail');
+        self::assertSame('Jobfinder: 1 Bewerbung wartet auf dich', $mail->getSubject());
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString("Ohne Adresse\nOhne GmbH\nGrund: Keine Bewerbungsadresse; trägst du beim Treffer eine ein, geht die Bewerbung an sie\nZur Detailansicht: ".self::BASIS.'/treffer/'.$ohne->getSichtung()->getId()."\n", $text);
+        self::assertStringNotContainsString('Mit AG', $text, 'eine versandfertige mit Bewerbungsadresse wartet nicht');
+
+        // Lässt der Versand sie später mit demselben Grund warten, steht sie nicht noch einmal darin
+        $ohne->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-30 08:00:00'));
+        $this->em()->flush();
+        self::mockTime(new \DateTimeImmutable('2026-12-31 07:00:00'));
+        $this->durchlaufen($anna);
+        self::assertCount(1, $this->mailserver->angenommen, 'je einmal');
+    }
+
+    public function testEntferntDerJobsuchendeDieBewerbungsadresseStehtSieInDerNaechstenMail(): void
+    {
+        $anna = $this->konto('anna@example.org', Versandmodus::Echt);
+        $bereit = $this->versandfertig($anna, 'Bereit AG', 'Versandfertig', '2026-12-27 09:00:00');
+        $probelauf = $this->verschickt($anna, 'Probe GmbH', 'Aus dem Probelauf', '2026-12-27 10:00:00', 'jobs@probe.example', probelauf: true);
+        self::mockTime(new \DateTimeImmutable('2026-12-27 09:05:00'));
+        $adressen = self::getContainer()->get(Bewerbungsadressen::class);
+        $adressen->aendern($bereit->getSichtung(), 'jobs@bereit.example');
+        $adressen->aendern($probelauf->getSichtung(), 'jobs@probe.example');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-29 15:00:00'));
+        $adressen->entfernen($bereit->getSichtung());
+        $adressen->entfernen($probelauf->getSichtung());
+        // Der Versand lässt die versandfertige noch vor der Tagesmail warten; sie steht trotzdem darin
+        $bereit->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-29 15:15:00'));
+        $this->em()->flush();
+        self::mockTime(new \DateTimeImmutable(self::JETZT));
+
+        $this->durchlaufen($anna);
+
+        $mail = $this->mailserver->angenommen[0] ?? self::fail('keine Mail');
+        self::assertSame('Jobfinder: 2 Bewerbungen warten auf dich', $mail->getSubject());
+        $text = (string) $mail->getTextBody();
+        self::assertStringContainsString("Versandfertig\nBereit AG\nGrund: Keine Bewerbungsadresse", $text);
+        self::assertStringContainsString("Aus dem Probelauf\nProbe GmbH\nGrund: Keine Bewerbungsadresse", $text);
+    }
+
+    public function testVerschwindetDieAdresseNachDemProbelaufOhneZeitpunktStehtSieDarinSobaldDerVersandSieWartenLaesst(): void
+    {
+        $anna = $this->konto('anna@example.org', Versandmodus::Echt);
+        // Im Probelauf an eine erkannte Adresse verschickt, die es heute nicht mehr gibt (Anzeigentext geändert)
+        $probelauf = $this->verschickt($anna, 'Probe GmbH', 'Aus dem Probelauf', '2026-12-27 10:00:00', 'jobs@probe.example', probelauf: true);
+        $probelauf->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-29 08:00:00'));
+        $this->em()->flush();
+
+        $this->durchlaufen($anna);
+
+        $text = (string) ($this->mailserver->angenommen[0] ?? self::fail('keine Mail'))->getTextBody();
+        self::assertStringContainsString("Aus dem Probelauf\nProbe GmbH\nGrund: Keine Bewerbungsadresse", $text);
+    }
+
     public function testScheitertDerVersandStehenSieInDerNaechstenMail(): void
     {
         $anna = $this->konto('anna@example.org', Versandmodus::Echt);
@@ -321,6 +389,11 @@ final class TagesmailBewerbungenTest extends KernelTestCase
         $this->em()->flush();
 
         return $bewerbung;
+    }
+
+    private function versandfertig(Jobsuchender $jobsuchender, string $firma, string $titel, string $am): AutomatischeBewerbung
+    {
+        return $this->wartend($jobsuchender, $firma, $titel, $am, []);
     }
 
     private function verschickt(Jobsuchender $jobsuchender, string $firma, string $titel, string $am, string $empfaenger, bool $probelauf = false, bool $freemail = false): AutomatischeBewerbung

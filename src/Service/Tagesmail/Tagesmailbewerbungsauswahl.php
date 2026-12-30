@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Service\Tagesmail;
 
+use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
+use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
+use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Llm\Kalendertag;
 use App\Service\Postfach\Postfachhinterlegung;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -19,9 +22,11 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * Wählt aus, was die Tagesmail zum automatischen Bewerben meldet (Konzept § 4.8, § 4.12, #305), nur bei Konten, die
  * dafür freigegeben sind:
  * - **verschickt:** jede Mail, die im Zeitraum rausging (VerschickteMail), auch im Probelauf, dann so gekennzeichnet;
- * - **neu wartend:** Bewerbungen, die im Zeitraum zu wartenden wurden (Zustand „wartet“ mit ihren Gründen oder eine
- *   gescheiterte Vorbereitung, erkannt an `geaendert_am`), nur an Treffern bei „Neu“ oder „Interessant“ wie unter
- *   „Wartet auf dich“; wird eine Bewerbung nach erneutem Vorbereiten wieder zu einer wartenden, steht sie wieder darin;
+ * - **neu wartend:** Bewerbungen, die im Zeitraum zu wartenden wurden, nur an Treffern bei „Neu“ oder „Interessant“,
+ *   dieselben wie unter „Wartet auf dich“ (Zustand „wartet“ mit ihren Gründen, eine gescheiterte Vorbereitung und eine
+ *   versandfertige oder, bei Versand „Echt“, im Probelauf verschickte ohne Bewerbungsadresse; wann sie zu warten
+ *   begann, sagt wartetSeit()); wird eine Bewerbung nach erneutem Vorbereiten wieder zu einer wartenden, steht sie
+ *   wieder darin;
  * - **pausiert:** bei eingeschaltetem Versand, wenn das Postfach die Anmeldung abgelehnt hat oder fehlt.
  *
  * Der Zeitraum geht vom Beginn (ausschließlich) bis zum Ende (einschließlich). So steht jede Bewerbung genau in einer
@@ -34,6 +39,7 @@ final readonly class Tagesmailbewerbungsauswahl
     public function __construct(
         private AutomatischeBewerbungRepository $bewerbungen,
         private Postfachhinterlegung $postfaecher,
+        private Bewerbungsadressen $adressen,
         private UrlGeneratorInterface $urlGenerator,
         #[Autowire(env: 'DEFAULT_URI')]
         private string $basisAdresse,
@@ -74,21 +80,19 @@ final readonly class Tagesmailbewerbungsauswahl
                 )];
             }
 
-            $zustand = $bewerbung->getZustand();
-            if (!\in_array($zustand, [AutomatischeBewerbungZustand::Wartet, AutomatischeBewerbungZustand::Gescheitert], true)
-                || !\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)
-                || !$imZeitraum($bewerbung->getGeaendertAm())) {
+            if (!\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)) {
                 continue;
             }
-            $gruende = AutomatischeBewerbungZustand::Gescheitert === $zustand
-                ? [self::GESCHEITERT]
-                : array_map(static fn (Wartegrund $grund): string => $grund->bezeichnung(), $bewerbung->getGruende());
-            $wartend[] = [$bewerbung->getGeaendertAm(), new Tagesmailbewerbung(
+            $wartet = $this->wartetSeit($bewerbung, $jobsuchender->getVersand());
+            if (null === $wartet || !$imZeitraum($wartet[0])) {
+                continue;
+            }
+            $wartend[] = [$wartet[0], new Tagesmailbewerbung(
                 (int) $sichtung->getId(),
                 $ansicht->getTitel(),
                 $ansicht->getFirma(),
                 $link,
-                gruende: $gruende,
+                gruende: $wartet[1],
             )];
         }
 
@@ -113,6 +117,67 @@ final readonly class Tagesmailbewerbungsauswahl
             $this->link('bewerbungen', ['_fragment' => 'automatisch-bewerben']),
             $this->link('einstellungen', ['_fragment' => 'postfach']),
         );
+    }
+
+    /**
+     * Seit wann und warum die Bewerbung wartet; null = sie wartet nicht.
+     *
+     * Wartet sie, weil eine Bewerbungsadresse fehlt (versandfertig oder aus dem Probelauf ohne Adresse, oder der Versand
+     * ließ sie allein deshalb warten), zählt der Zeitpunkt, ab dem die Adresse fehlte, nicht `geaendert_am`: So steht
+     * eine Bewerbung, die seit der Vorbereitung keine Adresse hat, gleich in der nächsten Tagesmail, auch bei
+     * ausgeschaltetem Versand, und nicht noch einmal, wenn der Versand sie später warten lässt.
+     *
+     * @return array{\DateTimeImmutable, list<string>}|null
+     */
+    private function wartetSeit(AutomatischeBewerbung $bewerbung, Versandmodus $versand): ?array
+    {
+        $zustand = $bewerbung->getZustand();
+        if (AutomatischeBewerbungZustand::Gescheitert === $zustand) {
+            return [$bewerbung->getGeaendertAm(), [self::GESCHEITERT]];
+        }
+        $ohneAdresse = [Wartegrund::KeineBewerbungsadresse->bezeichnung()];
+        if (AutomatischeBewerbungZustand::Wartet === $zustand) {
+            if ([Wartegrund::KeineBewerbungsadresse] !== $bewerbung->getGruende()) {
+                return [$bewerbung->getGeaendertAm(), array_map(static fn (Wartegrund $grund): string => $grund->bezeichnung(), $bewerbung->getGruende())];
+            }
+
+            return [$this->ohneAdresseSeit($bewerbung) ?? $bewerbung->getGeaendertAm(), $ohneAdresse];
+        }
+        $versandfertig = AutomatischeBewerbungZustand::Bereit === $zustand
+            || (AutomatischeBewerbungZustand::ProbelaufVerschickt === $zustand && Versandmodus::Echt === $versand);
+        if (!$versandfertig || !$this->fehltAdresse($bewerbung)) {
+            return null;
+        }
+        $seit = $this->ohneAdresseSeit($bewerbung);
+
+        return null === $seit ? null : [$seit, $ohneAdresse];
+    }
+
+    private function fehltAdresse(AutomatischeBewerbung $bewerbung): bool
+    {
+        return null === $this->adressen->amTreffer($bewerbung->getSichtung())->wirksam();
+    }
+
+    /**
+     * Ab wann der Bewerbung die Bewerbungsadresse fehlte: seit der Vorbereitung oder, wenn der Jobsuchende sie später
+     * entfernt hat, seit dann. Ging danach noch eine Mail raus, gab es da eine Adresse, und wann sie verschwand, ist
+     * unbekannt (etwa ein geänderter Anzeigentext): null, dann zählt erst, wann der Versand sie warten lässt.
+     * Eine Änderung der Adresse durch den Jobsuchenden zählt nur, wenn sie jetzt fehlt (er hat sie also entfernt).
+     */
+    private function ohneAdresseSeit(AutomatischeBewerbung $bewerbung): ?\DateTimeImmutable
+    {
+        $seit = $bewerbung->getVorbereitetAm() ?? $bewerbung->getGeaendertAm();
+        $geaendert = $bewerbung->getSichtung()->getBewerbungsadresseGeaendertAm();
+        if (null !== $geaendert && $geaendert > $seit && $this->fehltAdresse($bewerbung)) {
+            $seit = $geaendert;
+        }
+        foreach ($bewerbung->getVerschickteMails() as $mail) {
+            if ($mail->getVerschicktAm() >= $seit) {
+                return null;
+            }
+        }
+
+        return $seit;
     }
 
     /**
