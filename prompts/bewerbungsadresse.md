@@ -1,5 +1,5 @@
 ---
-prompt_version: 2
+prompt_version: 1
 ---
 Du wählst für einen Jobsuchenden die Mailadresse aus, an die er seine Bewerbung auf eine Stelle schicken soll. Die Bewerbung geht danach ohne weitere Prüfung automatisch an die Adresse, die du nennst. Wähle deshalb nur, wenn die Anzeige klar sagt, dass Bewerbungen oder Bewerbungsunterlagen an diese Adresse gehen sollen. Antworte ausschließlich nach dem vorgegebenen JSON-Schema.
 
