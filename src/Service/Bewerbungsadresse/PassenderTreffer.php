@@ -12,8 +12,8 @@ use App\Entity\Sichtung;
  * Originalanzeige ab): bei „Neu“ mit Score der aktuellen Bewertung ab der Schwelle, bei „Interessant“ ohne Mindest-Score;
  * nur für Konten, die für das automatische Bewerben freigegeben sind und nicht ruhen (Löschfrist, wartend).
  *
- * Die Schwelle ist vorerst fest der Standard 75; einstellbar wird sie mit #304, ebenso gilt „neue Treffer erst ab dem
- * Einschalten des Versands“ erst mit dem Schalter aus #303 und #304.
+ * Die Schwelle stellt der Jobsuchende ein (Standard 75, #304). „Neue Treffer erst ab dem Einschalten des Versands“
+ * prüft die Auswahl (Bewerbungsauswahl::kommtInFrage()), nicht diese Klasse.
  */
 final class PassenderTreffer
 {
