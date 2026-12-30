@@ -34,6 +34,16 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     /** So viele Tage vor dem Ende der Zulassungsfrist bekommen die Admins eine Erinnerung (#198). */
     public const int ZULASSUNG_ERINNERUNG_TAGE_VORHER = 7;
 
+    /** Automatisch bewerben (Konzept § 4.12, #304): Schwelle für neue Treffer, Standard und Grenzen der Einstellung */
+    public const int BEWERBUNG_SCHWELLE_STANDARD = 75;
+    public const int BEWERBUNG_SCHWELLE_MIN = 0;
+    public const int BEWERBUNG_SCHWELLE_MAX = 100;
+
+    /** Automatisch bewerben (Konzept § 4.12, #304): Tagesgrenze, Standard und Grenzen der Einstellung */
+    public const int BEWERBUNG_TAGESGRENZE_STANDARD = 5;
+    public const int BEWERBUNG_TAGESGRENZE_MIN = 1;
+    public const int BEWERBUNG_TAGESGRENZE_MAX = 50;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -247,6 +257,20 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
      */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $versandEingeschaltetAm = null;
+
+    /**
+     * Schwelle für das automatische Bewerben (Konzept § 4.12, #304): Neue Treffer mit einem Score ab diesem Wert kommen in
+     * Frage; Treffer bei „Interessant“ ohne Mindest-Score. Standard 75, einstellbar von 0 bis 100.
+     */
+    #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::BEWERBUNG_SCHWELLE_STANDARD])]
+    private int $bewerbungSchwelle = self::BEWERBUNG_SCHWELLE_STANDARD;
+
+    /**
+     * Tagesgrenze für das automatische Bewerben (Konzept § 4.12, #304): höchstens so viele automatisch verschickte
+     * Bewerbungen je Kalendertag (Europe/Berlin), Probelauf und echt getrennt gezählt. Standard 5, einstellbar von 1 bis 50.
+     */
+    #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::BEWERBUNG_TAGESGRENZE_STANDARD])]
+    private int $bewerbungTagesgrenze = self::BEWERBUNG_TAGESGRENZE_STANDARD;
 
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
@@ -463,6 +487,33 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
             $this->versandEingeschaltetAm = $am;
         }
         $this->versand = $versand;
+    }
+
+    public function getBewerbungSchwelle(): int
+    {
+        return $this->bewerbungSchwelle;
+    }
+
+    public function getBewerbungTagesgrenze(): int
+    {
+        return $this->bewerbungTagesgrenze;
+    }
+
+    /**
+     * Schwelle und Tagesgrenze des automatischen Bewerbens (#304); Werte außerhalb der Grenzen werden abgelehnt.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function bewerbungsgrenzenAendern(int $schwelle, int $tagesgrenze): void
+    {
+        if ($schwelle < self::BEWERBUNG_SCHWELLE_MIN || $schwelle > self::BEWERBUNG_SCHWELLE_MAX) {
+            throw new \InvalidArgumentException(\sprintf('Die Schwelle muss zwischen %d und %d liegen.', self::BEWERBUNG_SCHWELLE_MIN, self::BEWERBUNG_SCHWELLE_MAX));
+        }
+        if ($tagesgrenze < self::BEWERBUNG_TAGESGRENZE_MIN || $tagesgrenze > self::BEWERBUNG_TAGESGRENZE_MAX) {
+            throw new \InvalidArgumentException(\sprintf('Die Tagesgrenze muss zwischen %d und %d liegen.', self::BEWERBUNG_TAGESGRENZE_MIN, self::BEWERBUNG_TAGESGRENZE_MAX));
+        }
+        $this->bewerbungSchwelle = $schwelle;
+        $this->bewerbungTagesgrenze = $tagesgrenze;
     }
 
     /**

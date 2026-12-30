@@ -25,6 +25,19 @@ final class PassenderTrefferTest extends TestCase
         self::assertFalse(PassenderTreffer::ist(self::treffer(), null), 'ohne Bewertung');
     }
 
+    public function testDieSchwelleStelltDerJobsuchendeEin(): void
+    {
+        $treffer = self::treffer();
+        $treffer->getJobsuchender()->bewerbungsgrenzenAendern(60, 5);
+
+        self::assertTrue(PassenderTreffer::ist($treffer, 60));
+        self::assertFalse(PassenderTreffer::ist($treffer, 59));
+
+        $treffer->getJobsuchender()->bewerbungsgrenzenAendern(90, 5);
+        self::assertFalse(PassenderTreffer::ist($treffer, 89));
+        self::assertTrue(PassenderTreffer::ist($treffer, 90));
+    }
+
     public function testInteressantOhneMindestScore(): void
     {
         $treffer = self::treffer();

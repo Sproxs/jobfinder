@@ -73,7 +73,7 @@ final class VersandController extends AbstractController
             'nachzuholende' => $this->versand->nachzuholende($jobsuchender),
             'versandfertige' => $this->versand->versandfertigeNieImProbelauf($jobsuchender),
             'bearbeitete' => $this->versand->imProbelaufBearbeitete($jobsuchender),
-            'tagesgrenze' => AutomatischeBewerbungVersand::TAGESGRENZE,
+            'tagesgrenze' => $jobsuchender->getBewerbungTagesgrenze(),
             'versand' => $jobsuchender->getVersand(),
         ]);
     }

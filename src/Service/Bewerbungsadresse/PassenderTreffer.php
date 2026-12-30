@@ -17,8 +17,6 @@ use App\Entity\Sichtung;
  */
 final class PassenderTreffer
 {
-    public const int MINDEST_SCORE = 75;
-
     /**
      * @param ?int $score Score der aktuellen Bewertung; null = nicht bewertet
      */
@@ -31,7 +29,7 @@ final class PassenderTreffer
 
         return match ($sichtung->getBewerbungsstand()) {
             Bewerbungsstand::Interessant => true,
-            Bewerbungsstand::Neu => null !== $score && $score >= self::MINDEST_SCORE,
+            Bewerbungsstand::Neu => null !== $score && $score >= $jobsuchender->getBewerbungSchwelle(),
             default => false,
         };
     }

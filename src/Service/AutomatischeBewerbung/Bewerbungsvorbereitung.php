@@ -9,6 +9,7 @@ use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
 use App\Entity\DokumentArt;
+use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
 use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
@@ -142,6 +143,32 @@ final readonly class Bewerbungsvorbereitung
         if (true === $bewerbung?->istVersandAbgeschlossenOderUnklar()) {
             return self::VERSCHICKT;
         }
+        $kontoSperrgrund = $this->kontoSperrgrund($jobsuchender);
+        if (null !== $kontoSperrgrund) {
+            return $kontoSperrgrund;
+        }
+        $ueberAbo = $jobsuchender->wirksamAnschreibenUeber()->ueberAbo();
+        if (true === $bewerbung?->laeuft($jetzt)) {
+            return self::LAEUFT;
+        }
+        if (true === $this->anschreiben->vonSichtung($sichtung)?->entwurfLaeuft($jetzt)) {
+            return self::ANSCHREIBEN_LAEUFT;
+        }
+        if (!$ueberAbo && $this->llm->restAnschreibenHeute($jobsuchender) <= 0) {
+            return \sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht.', $this->llm->tageslimitAnschreiben($jobsuchender));
+        }
+
+        return null;
+    }
+
+    /**
+     * Warum sich für das Konto gerade keine Bewerbung vorbereiten lässt, gleich für welchen Treffer; null, wenn es geht:
+     * Löschfrist, wartendes Konto, ohne `LLM_KEY_SCHLUESSEL`, ohne Kandidatenprofil, ohne gültigen eigenen API-Key (außer
+     * über das Claude-Abo). Das Tageslimit für Anschreiben gehört nicht dazu: Es hält eine Vorbereitung nur an (#304,
+     * Bewerbungsauswahl stößt trotzdem an). Ob das Konto freigegeben ist, prüft der Aufrufer.
+     */
+    public function kontoSperrgrund(Jobsuchender $jobsuchender): ?string
+    {
         if ($jobsuchender->istInLoeschfrist()) {
             return Anschreibenverwaltung::KONTO_IN_LOESCHFRIST;
         }
@@ -155,18 +182,8 @@ final readonly class Bewerbungsvorbereitung
         if (null === $profil || '' === trim($profil->getLebenslauf())) {
             return Anschreibenverwaltung::OHNE_KANDIDATENPROFIL;
         }
-        $ueberAbo = $jobsuchender->wirksamAnschreibenUeber()->ueberAbo();
-        if (!$ueberAbo && !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit()) {
+        if (!$jobsuchender->wirksamAnschreibenUeber()->ueberAbo() && !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit()) {
             return self::OHNE_EIGENEN_KEY;
-        }
-        if (true === $bewerbung?->laeuft($jetzt)) {
-            return self::LAEUFT;
-        }
-        if (true === $this->anschreiben->vonSichtung($sichtung)?->entwurfLaeuft($jetzt)) {
-            return self::ANSCHREIBEN_LAEUFT;
-        }
-        if (!$ueberAbo && $this->llm->restAnschreibenHeute($jobsuchender) <= 0) {
-            return \sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht.', $this->llm->tageslimitAnschreiben($jobsuchender));
         }
 
         return null;
