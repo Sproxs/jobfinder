@@ -13,6 +13,7 @@ use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Versandmodus;
 use App\Message\AboAuftraegeErsetzen;
 use App\Message\AdressauswahlErsatz;
 use App\MessageHandler\AboAuftraegeErsetzenMessageHandler;
@@ -278,6 +279,49 @@ final class BewerbungsadresseAboTest extends WebTestCase
         self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
         self::assertCount(1, $this->asyncNachrichten(AdressauswahlErsatz::class));
         $this->workerArbeitet();
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame($ben->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
+        self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    /**
+     * Entscheidung des PO vom 30.12.2026 (Korrektur zu #300): Die Auswahl läuft wie der Abruf auch für Konten mit
+     * Versand „Aus“.
+     */
+    public function testDieAuswahlLaeuftAuchBeiVersandAus(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->versandSchalten(Versandmodus::Aus, new \DateTimeImmutable(self::JETZT)));
+        [$treffer, $anzeige] = $this->trefferMitLink($anna);
+
+        $this->abrufen($treffer);
+
+        self::assertCount(1, $this->anbieter->anfragen, 'der Call läuft, obwohl der Versand aus ist');
+        self::assertSame($anna->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
+        self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    /**
+     * Entscheidung des PO vom 30.12.2026 (Korrektur zu #300): Eine liegengebliebene Auswahl übernimmt ein anderes
+     * Konto mit dem nächsten passenden Treffer, auch eines mit Versand „Aus“, während das ursprüngliche Konto den
+     * Versand eingeschaltet hat.
+     */
+    public function testEineLiegengebliebeneAuswahlUebernimmtAuchEinKontoMitVersandAus(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT)));
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
+        $this->kontoAendern($ben, static fn (Jobsuchender $j) => $j->versandSchalten(Versandmodus::Aus, new \DateTimeImmutable(self::JETZT)));
+        [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        $this->abrufen($annasTreffer);
+        self::assertSame([], $this->anbieter->anfragen, 'über Annas Abo kein Call');
+
+        $this->trefferLoeschen($annasTreffer);
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'Bens Treffer übernimmt');
+        $this->workerArbeitet();
+
         self::assertCount(1, $this->anbieter->anfragen);
         self::assertSame($ben->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
         self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
