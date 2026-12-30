@@ -251,8 +251,8 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
 
         foreach ([['101', '3'], ['80', '0'], ['80', '51'], ['abc', '3'], ['-1', '3']] as [$schwelle, $tagesgrenze]) {
             $crawler = $this->client->request('GET', '/einstellungen');
-            $form = $crawler->filter('form.bewerbungsgrenzen')->form();
-            $this->client->request('POST', '/einstellungen/bewerbungsgrenzen', ['_token' => $form->get('_token')->getValue(), 'schwelle' => $schwelle, 'tagesgrenze' => $tagesgrenze]);
+            $token = $crawler->filter('form.bewerbungsgrenzen input[name="_token"]')->attr('value');
+            $this->client->request('POST', '/einstellungen/bewerbungsgrenzen', ['_token' => $token, 'schwelle' => $schwelle, 'tagesgrenze' => $tagesgrenze]);
             self::assertResponseRedirects('/einstellungen#versand', 303);
             $this->em()->clear();
             $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();

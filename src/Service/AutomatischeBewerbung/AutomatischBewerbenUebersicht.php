@@ -110,11 +110,11 @@ final readonly class AutomatischBewerbenUebersicht
         $empfaenger = $adresse->wirksam();
         $freemail = null !== $empfaenger && Bewerbungsadresssuche::istFreemail($empfaenger);
         $link = $adresse->erkannt->bewerbungslink ?? $adresse->originalanzeige?->adressen->bewerbungslink ?? Originalanzeigenlink::fuer($sichtung->getStellenansicht())?->url;
-        $zeile = static fn (array $gruende, ?string $stand = null): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(
+        $zeile = static fn (?Wartegrund $grund, ?string $stand = null): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(
             $sichtung,
             $sichtung->getStellenansicht(),
             $bewerbung,
-            $gruende,
+            null === $grund ? [] : [$grund],
             $stand,
             $empfaenger,
             $freemail,
@@ -136,17 +136,17 @@ final readonly class AutomatischBewerbenUebersicht
                 null === $empfaenger,
                 null === $empfaenger ? $link : null,
             ),
-            AutomatischeBewerbungZustand::Gescheitert => $zeile([], 'Vorbereitung nicht fertig geworden: '.$bewerbung->getHinweis()),
-            AutomatischeBewerbungZustand::WirdVorbereitet => $zeile([], $bewerbung->wartetAufAbo()
+            AutomatischeBewerbungZustand::Gescheitert => $zeile(null, 'Vorbereitung nicht fertig geworden: '.$bewerbung->getHinweis()),
+            AutomatischeBewerbungZustand::WirdVorbereitet => $zeile(null, $bewerbung->wartetAufAbo()
                 ? 'wird vorbereitet, wartet auf dein Claude-Abo'
                 : ($bewerbung->laeuft($jetzt) ? 'wird vorbereitet' : ($bewerbung->getHinweis() ?? 'Vorbereitung liegengeblieben; beim Treffer fortsetzen'))),
             AutomatischeBewerbungZustand::Bereit => null === $empfaenger
-                ? $zeile([Wartegrund::KeineBewerbungsadresse])
-                : $zeile([], $bewerbung->getHinweis() ?? 'geprüft und versandfertig'),
-            AutomatischeBewerbungZustand::WirdVerschickt => $zeile([], 'wird gerade verschickt'),
+                ? $zeile(Wartegrund::KeineBewerbungsadresse)
+                : $zeile(null, $bewerbung->getHinweis() ?? 'geprüft und versandfertig'),
+            AutomatischeBewerbungZustand::WirdVerschickt => $zeile(null, 'wird gerade verschickt'),
             AutomatischeBewerbungZustand::ProbelaufVerschickt => null === $empfaenger
-                ? $zeile([Wartegrund::KeineBewerbungsadresse])
-                : $zeile([], 'aus dem Probelauf, wird an die Firma nachgeholt'),
+                ? $zeile(Wartegrund::KeineBewerbungsadresse)
+                : $zeile(null, 'aus dem Probelauf, wird an die Firma nachgeholt'),
             AutomatischeBewerbungZustand::Verschickt => null,
         };
     }

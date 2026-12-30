@@ -160,7 +160,7 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::assertSame([], $this->auswahl()->auswaehlen());
         $this->lauf();
         self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
-        self::assertSame(0, (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'));
+        self::assertEquals(0, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'));
 
         // Auch der Wechsel auf „Interessant“ stößt bei ihnen nichts an
         foreach ([$aus, $nichtFreigegeben, $loeschfrist, $wartend] as $konto) {
