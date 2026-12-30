@@ -146,7 +146,7 @@ final class LlmAdresswahlTest extends KernelTestCase
 
             self::assertSame(Auswahlstand::Offen, $auswahl->stand);
             self::assertSame($sichtung->getId(), $auswahl->sichtungId);
-            self::assertEquals(new \DateTimeImmutable(self::JETZT), $auswahl->seit);
+            self::assertEquals(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')), $auswahl->seit);
         }
         self::assertSame([], $this->anbieter->anfragen);
     }
