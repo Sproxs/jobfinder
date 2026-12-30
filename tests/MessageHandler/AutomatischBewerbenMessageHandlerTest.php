@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\MessageHandler;
+
+use App\Entity\Anzeige;
+use App\Entity\Bewertung;
+use App\Entity\Jobsuchender;
+use App\Entity\Kandidatenprofil;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Entity\Versandmodus;
+use App\Message\AutomatischBewerben;
+use App\MessageHandler\AutomatischBewerbenMessageHandler;
+use App\Repository\AnschreibenRepository;
+use App\Repository\AutomatischeBewerbungRepository;
+use App\Repository\BewertungRepository;
+use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
+use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
+use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Hostdrossel;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
+use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
+use App\Service\Bewerbungsadresse\Originalanzeigenlauf;
+use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\StelleHinzufuegen\AbgerufeneSeite;
+use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmBauen;
+use App\Tests\SeitenabrufAttrappe;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * Der Lauf des automatischen Bewerbens (Konzept § 4.12, #304) ruft je Lauf höchstens 100 Seiten der Firmen ab, und
+ * zwar gemeinsam: die Abrufe vor dem Anstoßen (Bewerbungsauswahl) und die für die übrigen passenden Treffer
+ * (Originalanzeigenlauf) zählen zusammen. Ohne Netz (SeitenabrufAttrappe).
+ */
+final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
+{
+    use ClockSensitiveTrait;
+    use JobsuchendeAnlegen;
+    use LlmBauen;
+    use TestzustandZuruecksetzen;
+
+    private const string JETZT = '2026-12-30 14:00:00';
+    private const string EINGESCHALTET = '2026-12-29 10:00:00';
+
+    private SeitenabrufAttrappe $seiten;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        self::mockTime(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')));
+        $this->seiten = new SeitenabrufAttrappe();
+        $this->seiten->seite = new AbgerufeneSeite('<p>Wir freuen uns auf dich.</p>', 'text/html', 'utf-8');
+    }
+
+    public function testHoechstens100AbrufeJeLauf(): void
+    {
+        self::assertSame(100, AutomatischBewerbenMessageHandler::HOECHSTENS_ABRUFE);
+    }
+
+    public function testAuswahlUndOriginalanzeigenTeilenSichDasLimitDesLaufs(): void
+    {
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $this->treffer($anna, 'anna-95', 95);
+        $this->treffer($anna, 'anna-90', 90);
+        // Versand aus: nur Schritt 2 ruft für ihn ab
+        $ben = $this->konto('ben@example.org', Versandmodus::Aus);
+        $this->treffer($ben, 'ben-85', 85);
+        $this->treffer($ben, 'ben-80', 80);
+        $this->treffer($ben, 'ben-75', 75);
+
+        $this->handler(3)(new AutomatischBewerben());
+
+        self::assertSame([
+            'https://anna-95.firma.example/stelle',
+            'https://anna-90.firma.example/stelle',
+            'https://ben-85.firma.example/stelle',
+        ], $this->abgerufeneSeiten(), 'zwei Abrufe vor dem Anstoßen, danach bleibt für Schritt 2 nur einer');
+
+        // Der nächste Lauf macht mit dem Rest weiter
+        $this->seiten->urls = [];
+        $this->handler(3)(new AutomatischBewerben());
+        self::assertSame([
+            'https://ben-80.firma.example/stelle',
+            'https://ben-75.firma.example/stelle',
+        ], $this->abgerufeneSeiten());
+    }
+
+    public function testVerbrauchtDieAuswahlDasLimitRuftSchritt2NichtsAb(): void
+    {
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $this->treffer($anna, 'anna-95', 95);
+        $this->treffer($anna, 'anna-90', 90);
+        $this->treffer($anna, 'anna-85', 85);
+        $ben = $this->konto('ben@example.org', Versandmodus::Aus);
+        $this->treffer($ben, 'ben-99', 99);
+
+        $this->handler(2)(new AutomatischBewerben());
+
+        self::assertSame([
+            'https://anna-95.firma.example/stelle',
+            'https://anna-90.firma.example/stelle',
+        ], $this->abgerufeneSeiten());
+        self::assertEquals(2, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'der dritte Treffer wird erst beim nächsten Lauf angestoßen');
+    }
+
+    private function handler(int $hoechstensAbrufe): AutomatischBewerbenMessageHandler
+    {
+        $container = self::getContainer();
+        $uhr = new MockClock(self::JETZT);
+        $drossel = new Hostdrossel($uhr);
+        $abruf = new Originalanzeigenabruf(
+            $this->seiten,
+            new RobotsPruefung($this->seiten, $drossel),
+            $drossel,
+            new Bewerbungsadresssuche(),
+            $container->get(Bewerbungsadressenablage::class),
+            $container->get(Originalanzeigenablage::class),
+            $uhr,
+            new NullLogger(),
+        );
+        $auswahl = new Bewerbungsauswahl(
+            $this->em(),
+            $container->get(AutomatischeBewerbungRepository::class),
+            $container->get(AnschreibenRepository::class),
+            $container->get(BewertungRepository::class),
+            $container->get(Bewerbungsvorbereitung::class),
+            $abruf,
+            $container->get(MessageBusInterface::class),
+            $uhr,
+            new NullLogger(),
+        );
+
+        return new AutomatischBewerbenMessageHandler(
+            $auswahl,
+            new Originalanzeigenlauf($abruf, $this->em(), $container->get(BewertungRepository::class)),
+            $container->get(AutomatischeBewerbungVersand::class),
+            new NullLogger(),
+            $hoechstensAbrufe,
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function abgerufeneSeiten(): array
+    {
+        return array_values(array_filter($this->seiten->urls, static fn (string $url): bool => !str_ends_with($url, '/robots.txt')));
+    }
+
+    private function konto(string $email, Versandmodus $versand): Jobsuchender
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        $this->apiKeyHinterlegen($jobsuchender);
+        $jobsuchender = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $jobsuchender->automatischBewerbenFreigeben(new \DateTimeImmutable('2026-12-28 10:00:00'));
+        $jobsuchender->versandSchalten($versand, new \DateTimeImmutable(self::EINGESCHALTET));
+        $this->em()->persist(new Kandidatenprofil($jobsuchender, 'Erika Musterfrau, PHP seit 2015', 'Remote bevorzugt', new \DateTimeImmutable('2026-12-01 09:00:00')));
+        $this->em()->flush();
+
+        return $jobsuchender;
+    }
+
+    private function treffer(Jobsuchender $jobsuchender, string $name, int $score): void
+    {
+        $am = new \DateTimeImmutable('2026-12-30 09:00:00');
+        $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $stelle = new Stelle('Firma '.$name, 'PHP-Entwickler (m/w/d)', $am);
+        $stelle->setBeschreibung('Wir freuen uns auf dich.', $am);
+        $anzeige = new Anzeige($stelle, 'ba', 'ba-'.$name, $am);
+        $anzeige->setUrl('https://'.$name.'.firma.example/stelle');
+        $this->seiten->proUrl['https://'.$name.'.firma.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $sichtung = new Sichtung($konto, $stelle, $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        $this->em()->persist($stelle);
+        $this->em()->persist($anzeige);
+        $this->em()->persist($sichtung);
+        $this->em()->persist(new Bewertung($sichtung, Bewertungsantwort::pruefen([
+            'score' => $score, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => [],
+        ]), 'claude-haiku-5-5', 1, $am));
+        $this->em()->flush();
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}

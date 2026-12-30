@@ -25,24 +25,28 @@ final readonly class Originalanzeigenlauf
     }
 
     /**
-     * @param int                           $hoechstens  höchstens so viele Abrufe (Treffer mit angefragter Seite der Firma)
+     * @param int|Abrufkontingent           $hoechstens  höchstens so viele Abrufe (Treffer mit angefragter Seite der
+     *                                                   Firma), oder ein Kontingent, das sich der Lauf mit anderen teilt
      * @param ?\Closure(Abrufausgang): void $nachTreffer nach jedem Treffer aufgerufen, etwa für einen Fortschritt
      *
      * @return array<string, int> Treffer je Abrufausgang (Wert des Enums)
      */
-    public function laufen(int $hoechstens, ?\Closure $nachTreffer = null): array
+    public function laufen(int|Abrufkontingent $hoechstens, ?\Closure $nachTreffer = null): array
     {
+        $kontingent = $hoechstens instanceof Abrufkontingent ? $hoechstens : new Abrufkontingent(max(0, $hoechstens));
         $zahlen = array_fill_keys(array_map(static fn (Abrufausgang $ausgang): string => $ausgang->value, Abrufausgang::cases()), 0);
-        $abrufe = 0;
+        if ($kontingent->istErschoepft()) {
+            return $zahlen;
+        }
         foreach ($this->passendeTreffer() as $sichtung) {
-            if ($abrufe >= $hoechstens) {
+            if ($kontingent->istErschoepft()) {
                 break;
             }
             $ausgang = $this->abruf->fuerTreffer($sichtung);
             $this->entityManager->flush();
             ++$zahlen[$ausgang->value];
             if ($ausgang->istAbruf()) {
-                ++$abrufe;
+                $kontingent->verbrauchen();
             }
             if (null !== $nachTreffer) {
                 $nachTreffer($ausgang);

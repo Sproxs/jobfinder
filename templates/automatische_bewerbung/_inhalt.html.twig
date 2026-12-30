@@ -94,6 +94,13 @@
         {% endif %}
     {% endif %}
 
+    {% if ansicht.abschickbar %}
+        <p class="automatische-bewerbung-abschicken">
+            <a class="knopf" href="{{ path('automatische_bewerbung_abschicken', {id: sichtung.id}) }}" data-turbo-frame="_top">Abschicken …</a>
+            <small class="gedaempft">Freigabe im Einzelfall: Du siehst vorher Empfänger, Grund und Mängel; danach geht sie wie eine automatische Bewerbung raus.</small>
+        </p>
+    {% endif %}
+
     {% if ansicht.verwerfbar %}
         <form method="post" action="{{ path('automatische_bewerbung_verwerfen', {id: sichtung.id}) }}" class="formular automatische-bewerbung-verwerfen">
             <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-verwerfen-' ~ sichtung.id) }}">

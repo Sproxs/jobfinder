@@ -7,9 +7,14 @@ namespace App\Controller;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
+use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\SichtungRepository;
+use App\Service\AutomatischeBewerbung\Bewerbungsfreigabe;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\AutomatischeBewerbung\Versandzeit;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,7 +27,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * Automatische Bewerbung in der Detailansicht eines Treffers (Konzept § 4.12, #302): „Bewerbung vorbereiten“ stößt
  * Schreiben und Prüfen im Worker an; der Abschnitt lässt sich allein abrufen, damit die Seite während „wird
  * vorbereitet“ nachlädt. Verschickt wird hier nichts (AutomatischeBewerbungVersand, #303); „Verwerfen“ setzt den Treffer auf
- * „Verworfen“.
+ * „Verworfen“. Seit #304 auch die Knöpfe aus „Wartet auf dich“ auf der Seite „Bewerbungen“: „Abschicken“ mit Rückfrage
+ * (Freigabe im Einzelfall, Bewerbungsfreigabe) und „Habe mich beworben“; mit `ziel=bewerbungen` geht es dorthin zurück.
  *
  * Nur für Konten, für die ein Admin das automatische Bewerben freigegeben hat, und nur an eigenen Treffern; sonst 404.
  * Gilt ein Sperrgrund (Bewerbungsvorbereitung::sperrgrund()), schickt ein POST am Knopf vorbei nichts an den Worker.
@@ -36,6 +42,9 @@ final class AutomatischeBewerbungController extends AbstractController
         private readonly SichtungRepository $sichtungen,
         private readonly Bewerbungsvorbereitung $vorbereitung,
         private readonly Bewerbungsstandwechsel $wechsel,
+        private readonly AutomatischeBewerbungRepository $bewerbungen,
+        private readonly Bewerbungsfreigabe $freigabe,
+        private readonly ClockInterface $uhr,
     ) {
     }
 
@@ -86,11 +95,82 @@ final class AutomatischeBewerbungController extends AbstractController
         $this->wechsel->wechseln($sichtung, Bewerbungsstand::Verworfen, $verwerfgrund);
         $this->addFlash('erfolg', 'Der Treffer steht auf „Verworfen“; diese Bewerbung geht nicht mehr raus.');
 
-        return $this->zurueck($sichtung);
+        return $this->zurueck($sichtung, $request);
     }
 
-    private function zurueck(Sichtung $sichtung): RedirectResponse
+    /**
+     * Rückfrage vor „Abschicken“ (#304): Empfänger, gegebenenfalls „Freemail“, Grund des Wartens, Mängel und der Text, der
+     * rausgehen würde. Gibt es den Knopf nicht (Bewerbungsfreigabe::sperrgrund()), geht es mit dem Grund zurück.
+     */
+    #[Route('/treffer/{id}/bewerbung/abschicken', name: 'automatische_bewerbung_abschicken', requirements: ['id' => Requirement::DIGITS], methods: ['GET'])]
+    public function abschickenNachfragen(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $bewerbung = $this->bewerbungen->vonSichtung($sichtung) ?? throw $this->createNotFoundException('Keine automatische Bewerbung.');
+        $sperrgrund = $this->freigabe->sperrgrund($bewerbung);
+        if (null !== $sperrgrund) {
+            $this->addFlash('fehler', $sperrgrund);
+
+            return $this->zurueck($sichtung, $request);
+        }
+        $empfaenger = (string) $this->freigabe->empfaenger($bewerbung);
+        $text = (string) $this->freigabe->text($bewerbung);
+
+        return $this->render('automatische_bewerbung/abschicken.html.twig', [
+            'sichtung' => $sichtung,
+            'bewerbung' => $bewerbung,
+            'empfaenger' => $empfaenger,
+            'freemail' => Bewerbungsadresssuche::istFreemail($empfaenger),
+            'maengel' => $this->vorbereitung->maengel($bewerbung) ?? [],
+            'text' => $text,
+            'pruefsumme' => Bewerbungsvorbereitung::pruefsumme($text),
+            'versand' => $jobsuchender->getVersand(),
+            'naechster_versand' => Versandzeit::naechsterBeginn($this->uhr->now()),
+            'versandzeit_jetzt' => Versandzeit::erlaubt($this->uhr->now()),
+            'ziel' => $request->query->getString('ziel'),
+        ]);
+    }
+
+    #[Route('/treffer/{id}/bewerbung/abschicken', name: 'automatische_bewerbung_abschicken_bestaetigen', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function abschicken(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        if (!$this->isCsrfTokenValid('automatische-bewerbung-abschicken-'.$id, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+        $bewerbung = $this->bewerbungen->vonSichtung($sichtung) ?? throw $this->createNotFoundException('Keine automatische Bewerbung.');
+        if ($this->freigabe->freigeben($bewerbung, $request->request->getString('pruefsumme'))) {
+            $this->addFlash('erfolg', \sprintf('Freigegeben: Die Bewerbung geht mit dem nächsten Versand raus%s, in den Versandzeiten von %d bis %d Uhr und im Rahmen deiner Tagesgrenze.', 'probelauf' === $jobsuchender->getVersand()->value ? ' (im Probelauf an deine eigene Adresse)' : '', Versandzeit::AB_STUNDE, Versandzeit::BIS_STUNDE));
+        } else {
+            $this->addFlash('fehler', $this->freigabe->sperrgrund($bewerbung) ?? 'Das Anschreiben hat sich seit der Rückfrage geändert. Sieh es dir noch einmal an.');
+        }
+
+        return $this->zurueck($sichtung, $request);
+    }
+
+    /**
+     * „Habe mich beworben“ an einer wartenden Bewerbung ohne Bewerbungsadresse (#304): Der Jobsuchende hat selbst über
+     * das Portal, ein Formular oder seine eigene Mail abgeschickt; der Treffer steht danach auf „Beworben“ (mit Verlauf).
+     */
+    #[Route('/treffer/{id}/bewerbung/beworben', name: 'automatische_bewerbung_beworben', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function beworben(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        if (!$this->isCsrfTokenValid('automatische-bewerbung-beworben-'.$id, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+        $this->wechsel->wechseln($sichtung, Bewerbungsstand::Beworben);
+        $this->addFlash('erfolg', \sprintf('„%s“ bei %s steht jetzt auf „Beworben“.', $sichtung->getStellenansicht()->getTitel(), $sichtung->getStellenansicht()->getFirma()));
+
+        return $this->zurueck($sichtung, $request);
+    }
+
+    private function zurueck(Sichtung $sichtung, ?Request $request = null): RedirectResponse
+    {
+        if ('bewerbungen' === $request?->request->getString('ziel') || 'bewerbungen' === $request?->query->getString('ziel')) {
+            return $this->redirect($this->generateUrl('bewerbungen').'#wartet-auf-dich', Response::HTTP_SEE_OTHER);
+        }
+
         return $this->redirect($this->generateUrl('treffer_detail', ['id' => $sichtung->getId()]).'#automatische-bewerbung', Response::HTTP_SEE_OTHER);
     }
 

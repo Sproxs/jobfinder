@@ -16,7 +16,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Sucht für passende Treffer die Bewerbungsadresse in der verlinkten Originalanzeige der Firma (#300, Konzept § 4.12),
  * wenn der Anzeigentext keine nennt: höchstens ein Abruf je Anzeige, gedrosselt, mit Beachtung der robots.txt. Gibt nur
- * Zahlen aus, keine Adressen und keine Links. Automatisch angestoßen wird der Abruf erst mit #304.
+ * Zahlen aus, keine Adressen und keine Links. Automatisch läuft der Abruf seit #304 alle 15 Minuten
+ * (AutomatischBewerbenMessageHandler) und vor dem Anstoßen einer Vorbereitung.
  */
 #[AsCommand(name: 'app:originalanzeigen:abrufen', description: 'Ruft für passende Treffer die Originalanzeige der Firma ab und sucht dort die Bewerbungsadresse')]
 final class OriginalanzeigenAbrufenCommand extends Command

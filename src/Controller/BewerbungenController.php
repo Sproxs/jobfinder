@@ -8,6 +8,7 @@ use App\Entity\Jobsuchender;
 use App\Entity\Termin;
 use App\Entity\TerminArt;
 use App\Repository\SichtungRepository;
+use App\Service\AutomatischeBewerbung\AutomatischBewerbenUebersicht;
 use App\Service\Bewerbung\Bewerbungsuebersicht;
 use App\Service\Llm\Kalendertag;
 use App\Service\Termin\TerminAngaben;
@@ -32,6 +33,7 @@ final class BewerbungenController extends AbstractController
         private readonly SichtungRepository $sichtungen,
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
+        private readonly AutomatischBewerbenUebersicht $automatisch,
     ) {
     }
 
@@ -46,6 +48,8 @@ final class BewerbungenController extends AbstractController
             'naechste_termine' => $this->uebersicht->naechsteTermine($jobsuchender),
             'naechste_termine_tage' => Bewerbungsuebersicht::NAECHSTE_TERMINE_TAGE,
             'funkstille_tage' => $jobsuchender->getFunkstilleTage(),
+            // Automatisch bewerben (#304) nur für freigegebene Konten: Aus-Schalter, „Wartet auf dich“, geplant, verschickt
+            'automatisch' => $jobsuchender->istAutomatischBewerbenFreigegeben() ? $this->automatisch->fuer($jobsuchender) : null,
         ]);
     }
 

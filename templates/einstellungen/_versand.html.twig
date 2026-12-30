@@ -2,13 +2,17 @@
 <section class="karte" id="versand">
     <h2>Versand der Bewerbungen</h2>
     <p class="gedaempft">
-        Versandfertige Bewerbungen schickt der Jobfinder aus deinem eigenen Postfach.
+        Ist der Versand eingeschaltet, bereitet der Jobfinder Bewerbungen von selbst vor: für neue Treffer ab dem Einschalten mit einem Score ab deiner Schwelle und für jeden Treffer, den du auf „Interessant“ setzt, ohne Mindest-Score.
+        Versandfertige Bewerbungen schickt er aus deinem eigenen Postfach, jeden Tag von 7 bis 22 Uhr und höchstens so viele am Tag, wie deine Tagesgrenze erlaubt; was abends fertig wird, geht ab 7 Uhr raus. „Interessant“ geht vor, danach der höhere Score.
         Im <strong>Probelauf</strong> geht jede Bewerbung samt Anhang an deine eigene Adresse, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht dann nichts, und der Stand deiner Treffer bleibt, wie er ist.
         Auf <strong>Echt</strong> gehen sie an die Bewerbungsadresse des Treffers: die aus der Anzeige oder die, die du dort geändert oder eingetragen hast; danach steht der Treffer auf „Beworben“.
-        Noch geht der Versand nicht von selbst los: Bis der automatische Start kommt, verschickt der Jobfinder nur, wenn der Betreiber ihn von Hand anstößt.
+        Was wartet, geplant oder verschickt ist, steht auf der Seite <a href="{{ path('bewerbungen') }}#automatisch-bewerben">Bewerbungen</a>.
     </p>
 
     <p class="hinweis versand-stand{{ versand.value == 'echt' ? ' warnung' }}">Versand: <strong>{{ versand.bezeichnung }}</strong>{% if versand_eingeschaltet_am %} <span class="gedaempft">· eingeschaltet am {{ versand_eingeschaltet_am|date('d.m.Y, H:i') }} Uhr</span>{% endif %}</p>
+    {% if tagesmail_eingeschaltet_am is null %}
+        <p class="hinweis versand-ohne-tagesmail">Deine Tagesmail ist aus: <a href="{{ path('einstellungen') }}#tagesmail">Tagesmail einschalten</a>. Was der Jobfinder verschickt hat und was auf dich wartet, meldet sonst die Tagesmail; so siehst du es nur auf der Seite „Bewerbungen“.</p>
+    {% endif %}
     {% if versand.value != 'aus' and not postfach %}
         <p class="hinweis fehler versand-ohne-postfach">Ohne <a href="#postfach">eigenes Postfach</a> geht nichts raus.</p>
     {% elseif postfach and postfach.istVersandPausiert() %}
@@ -33,5 +37,20 @@
         <div class="aktionen">
             <button type="submit">Versand speichern</button>
         </div>
+    </form>
+
+    <form method="post" action="{{ path('bewerbungsgrenzen_speichern') }}" class="formular bewerbungsgrenzen" id="bewerbungsgrenzen">
+        <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsgrenzen') }}">
+        <div>
+            <label for="bewerbung_schwelle">Schwelle</label>
+            <input type="number" id="bewerbung_schwelle" name="schwelle" min="{{ bewerbung_grenzen.schwelle_min }}" max="{{ bewerbung_grenzen.schwelle_max }}" step="1" inputmode="numeric" required value="{{ bewerbung_schwelle }}" aria-describedby="bewerbung_schwelle_hilfe">
+            <p class="help-text" id="bewerbung_schwelle_hilfe">Neue Treffer mit einem Score ab diesem Wert bekommen eine Bewerbung; ganze Zahl von {{ bewerbung_grenzen.schwelle_min }} bis {{ bewerbung_grenzen.schwelle_max }}, Standard {{ bewerbung_grenzen.schwelle_standard }}. Treffer bei „Interessant“ brauchen keinen Mindest-Score.</p>
+        </div>
+        <div>
+            <label for="bewerbung_tagesgrenze">Tagesgrenze</label>
+            <input type="number" id="bewerbung_tagesgrenze" name="tagesgrenze" min="{{ bewerbung_grenzen.tagesgrenze_min }}" max="{{ bewerbung_grenzen.tagesgrenze_max }}" step="1" inputmode="numeric" required value="{{ bewerbung_tagesgrenze }}" aria-describedby="bewerbung_tagesgrenze_hilfe">
+            <p class="help-text" id="bewerbung_tagesgrenze_hilfe">Höchstens so viele Bewerbungen verschickt der Jobfinder am Tag (Probelauf und echt getrennt gezählt); ganze Zahl von {{ bewerbung_grenzen.tagesgrenze_min }} bis {{ bewerbung_grenzen.tagesgrenze_max }}, Standard {{ bewerbung_grenzen.tagesgrenze_standard }}. Vorbereitet werden alle passenden Treffer; dort bremst nur das Tageslimit für Anschreiben.</p>
+        </div>
+        <button type="submit" class="zweitrangig">Schwelle und Tagesgrenze speichern</button>
     </form>
 </section>

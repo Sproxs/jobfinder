@@ -5,6 +5,8 @@
 {% block inhalt_klasse %}inhalt breit{% endblock %}
 
 {% block body %}
+    {# Bei eingeschaltetem Versand heißt „Interessant“ „bitte bewerben“ (Konzept § 4.12, #304) #}
+    {% set interessant_heisst_bewerben = app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() %}
     {# Filter und Seite, die die Formulare der Schnellaktionen mitschicken, damit die Liste danach gleich bleibt #}
     {% set zurueck = filter.parameter()|merge(seite.seite > 1 ? {seite: seite.seite} : {}) %}
 
@@ -201,7 +203,10 @@
                             {% for name, wert in zurueck %}
                                 <input type="hidden" name="{{ name }}" value="{{ wert }}">
                             {% endfor %}
-                            <button type="submit">Interessant</button>
+                            <button type="submit"{{ interessant_heisst_bewerben ? ' aria-describedby="interessant-bewerben-' ~ sichtung.id ~ '"' }}>Interessant</button>
+                            {% if interessant_heisst_bewerben %}
+                                <small class="gedaempft interessant-bewerben" id="interessant-bewerben-{{ sichtung.id }}">bewirbt dich automatisch</small>
+                            {% endif %}
                         </form>
                     {% endif %}
                     {% if sichtung.bewerbungsstand.value != 'verworfen' %}

@@ -464,7 +464,7 @@ final class DatenschutzControllerTest extends WebTestCase
             'Zulassung (zugelassen, abgelehnt)', // konto_zugelassen, konto_abgelehnt
             'Hinweise auf wartende Konten', // konto_wartet
             'Erinnerungen an deren Löschtermin', // konten_verfallen_bald
-            'wenn du sie eingeschaltet oder eine Probemail angefordert hast, die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', // tagesmail (#260, #263, #264, #267)
+            'wenn du sie eingeschaltet oder eine Probemail angefordert hast, die Tagesmail mit deinen neuen Treffern, Terminen, Hinweisen auf Funkstille und deinen automatischen Bewerbungen', // tagesmail (#260, #263, #264, #267, #305)
             'Mailserver von netcup',
             'nicht in einem Ordner „Gesendet“',
         ] as $angabe) {
@@ -478,7 +478,7 @@ final class DatenschutzControllerTest extends WebTestCase
     /**
      * Tagesmail (#260): freiwillig, Inhalt der Mail, was gespeichert wird; Empfänger ist netcup (Mailversand). Dazu der
      * Link „Tagesmail abbestellen“ (#262), die Termine (#263), die Funkstille (#264) und das Ende nach 60 Tagen ohne
-     * Anmeldung (#266), die Probemail (#267).
+     * Anmeldung (#266), die Probemail (#267) und die automatischen Bewerbungen (#305).
      */
     public function testNenntDieTagesmail(): void
     {
@@ -498,7 +498,11 @@ final class DatenschutzControllerTest extends WebTestCase
             // #264: Funkstille einmal, wenn sie beginnt, und was dazu gespeichert wird
             'Darunter steht einmal, wenn sie beginnt, jede Funkstille an deinen Bewerbungen',
             'je Bewerbung Titel und Firma der Stelle, wann du dich beworben hast, und ein Link zum Treffer',
-            'Gibt es weder neue Treffer noch Termine noch Funkstille, kommt keine Mail, außer der letzten nach 60 Tagen ohne Nutzung und einer Probemail, die du selbst anforderst',
+            'Gibt es weder neue Treffer noch Termine noch Funkstille noch Neues zum automatischen Bewerben, kommt keine Mail, außer der letzten nach 60 Tagen ohne Nutzung und einer Probemail, die du selbst anforderst',
+            // #305: automatisch bewerben ganz oben, ohne Adresse und Text
+            'Ist für dein Konto das automatische Bewerben freigegeben, steht ganz oben, welche Bewerbungen der Jobfinder seit der letzten Tagesmail verschickt hat (auch im Probelauf, dann so gekennzeichnet) und welche seitdem neu auf dich warten',
+            'ohne Bewerbungsadresse und ohne den Text der Bewerbung',
+            'solange der Versand eingeschaltet ist und pausiert, der Grund der Pause',
             'wann er für die Tagesmail geprüft wurde und wann sie zuletzt eine Funkstille daran gemeldet hat',
             'In den Backups bleiben sie, bis diese rotiert sind',
             // #262: Abbestellen ohne Anmeldung
@@ -519,7 +523,7 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['„Tagesmail abbestellen“', 'interne Nummer deines Kontos', 'nicht deine E-Mail-Adresse', 'läuft nicht ab', 'kann nur die Tagesmail ausschalten, meldet nicht an und zeigt keine Daten deines Kontos'] as $angabe) {
             self::assertStringContainsString($angabe, $links);
         }
-        self::assertStringContainsString('die Tagesmail mit deinen neuen Treffern, Terminen und Hinweisen auf Funkstille', $crawler->filter('#mail')->text());
+        self::assertStringContainsString('die Tagesmail mit deinen neuen Treffern, Terminen, Hinweisen auf Funkstille und deinen automatischen Bewerbungen', $crawler->filter('#mail')->text());
         self::assertStringContainsString('Mailserver von netcup, der dafür deine E-Mail-Adresse und den Inhalt der Mail erhält', $crawler->filter('#mail')->text());
     }
 

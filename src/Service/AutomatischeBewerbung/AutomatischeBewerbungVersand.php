@@ -44,8 +44,8 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  *   wäre; Bewerbungsstand und 90-Tage-Regel bleiben unberührt) oder Echt (an die Bewerbungsadresse, danach „Beworben“
  *   mit Verlauf). Nach dem Umschalten auf „Echt“ werden Bewerbungen aus dem Probelauf nachgeholt.
  * - **Letzte Prüfung direkt vor dem Versand** (Festlegung 5): Konto freigegeben und nicht ruhend, Versand an, Stelle noch
- *   ausgeschrieben, Stand noch „Neu“ oder „Interessant“, Tagesgrenze (je Kalendertag in Europe/Berlin, Probelauf und
- *   echt getrennt gezählt), Postfach hinterlegt und nicht pausiert; dann wartet sie, wenn der Text nicht mehr der
+ *   ausgeschrieben, Stand noch „Neu“ oder „Interessant“, Versandzeit (7 bis 22 Uhr in Europe/Berlin, #304), Tagesgrenze
+ *   (je Konto einstellbar, je Kalendertag in Europe/Berlin, Probelauf und echt getrennt gezählt), Postfach hinterlegt und nicht pausiert; dann wartet sie, wenn der Text nicht mehr der
  *   geprüfte ist, der Treffer keine Bewerbungsadresse hat (erkannt oder vom Jobsuchenden geändert oder eingetragen)
  *   oder sie als Empfänger ungültig ist, an dieselbe Firma in 90 Tagen schon eine Bewerbung ging (auch eine von Hand, eine gerade laufende
  *   und eine, bei der unklar ist, ob sie ankam) oder der Anhang nicht geht (Festlegung 7). Konto, Stand, Stelle,
@@ -67,8 +67,8 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  */
 final readonly class AutomatischeBewerbungVersand
 {
-    /** Höchstens so viele automatisch verschickte Bewerbungen am Tag (Standard; einstellbar erst mit #304) */
-    public const int TAGESGRENZE = 5;
+    /** Standard der Tagesgrenze; einstellbar je Konto seit #304 (Jobsuchender::getBewerbungTagesgrenze()) */
+    public const int TAGESGRENZE = Jobsuchender::BEWERBUNG_TAGESGRENZE_STANDARD;
 
     /** An dieselbe Firma höchstens eine Bewerbung in so vielen Tagen */
     public const int TAGE_JE_FIRMA = 90;
@@ -97,7 +97,7 @@ final readonly class AutomatischeBewerbungVersand
 
     /**
      * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
-     * (Festlegung 6). Vorher werden abgebrochene Versände als unklar markiert.
+     * (Festlegung 6); außerhalb der Versandzeiten keine. Vorher werden abgebrochene Versände als unklar markiert.
      *
      * @return array<string, int> Zahl je Versandausgang
      */
@@ -105,6 +105,9 @@ final readonly class AutomatischeBewerbungVersand
     {
         $this->versandHaengtAufraeumen();
         $zahlen = array_fill_keys(array_map(static fn (Versandausgang $ausgang): string => $ausgang->value, Versandausgang::cases()), 0);
+        if (!Versandzeit::erlaubt($this->uhr->now())) {
+            return $zahlen;
+        }
         foreach ($this->inReihenfolge($this->bewerbungen->zumVersand()) as $bewerbung) {
             try {
                 $ausgang = $this->verschicken($bewerbung);
@@ -251,11 +254,11 @@ final readonly class AutomatischeBewerbungVersand
         if (!(AutomatischeBewerbungZustand::Bereit === $zustand || (AutomatischeBewerbungZustand::ProbelaufVerschickt === $zustand && Versandmodus::Echt === $versand))) {
             return Versandausgang::Uebersprungen;
         }
-        if (!self::standUndStelleErlauben($sichtung)) {
+        if (!self::standUndStelleErlauben($sichtung) || !Versandzeit::erlaubt($jetzt)) {
             return Versandausgang::Uebersprungen;
         }
         $probelauf = Versandmodus::Probelauf === $versand;
-        if ($this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) >= self::TAGESGRENZE) {
+        if ($this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) >= $jobsuchender->getBewerbungTagesgrenze()) {
             return Versandausgang::Uebersprungen;
         }
         $postfach = $this->postfaecher->von($jobsuchender);
@@ -371,7 +374,8 @@ final readonly class AutomatischeBewerbungVersand
             $vermerkt = self::kontoVerschickt($jobsuchender)
                 && $versand === $jobsuchender->getVersand()
                 && self::standUndStelleErlauben($sichtung)
-                && $this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) < self::TAGESGRENZE
+                && Versandzeit::erlaubt($this->uhr->now())
+                && $this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) < $jobsuchender->getBewerbungTagesgrenze()
                 && !$this->firmaSchonBeworben($sichtung, $jetzt)
                 && $this->bewerbungen->versandVermerken($bewerbung, $zustand, $probelauf, $jetzt);
             $verbindung->commit();
