@@ -754,11 +754,12 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     /**
      * Vermerkt einen abgeschlossenen Durchlauf der Tagesmail.
      *
-     * @param bool $mitMail ob eine Mail verschickt (vom Mailserver angenommen) wurde
+     * @param bool                    $mitMail     ob eine Mail verschickt (vom Mailserver angenommen) wurde
+     * @param \DateTimeImmutable|null $geprueftBis bis wann der Durchlauf geprüft hat (seine Stichzeit, #305), sonst $am
      */
-    public function tagesmailGeprueft(\DateTimeImmutable $am, bool $mitMail): void
+    public function tagesmailGeprueft(\DateTimeImmutable $am, bool $mitMail, ?\DateTimeImmutable $geprueftBis = null): void
     {
-        $this->tagesmailZuletztGeprueftAm = $am;
+        $this->tagesmailZuletztGeprueftAm = $geprueftBis ?? $am;
         if ($mitMail) {
             $this->letzteTagesmailAm = $am;
         }

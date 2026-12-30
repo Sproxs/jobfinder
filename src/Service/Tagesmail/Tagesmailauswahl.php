@@ -52,6 +52,10 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * (Bewertungsausfallgrund) und einen Link zu den Einstellungen; einmal je Ausfall (Jobsuchender::getBewertungsausfallGemeldetAm()).
  * Bei Konten ohne KI wartet kein Treffer, ebenso nicht die Treffer von vor dem Key bzw. der Zustimmung.
  *
+ * Dazu ganz oben, was beim automatischen Bewerben verschickt wurde und was neu wartet (#305, Tagesmailbewerbungsauswahl):
+ * beim Durchlauf seit dem späteren von letztem Einschalten und letztem Durchlauf, sonst (Vorschau, Probemail) seit dem
+ * übergebenen Zeitpunkt.
+ *
  * Ändert nichts in der Datenbank.
  */
 final readonly class Tagesmailauswahl
@@ -75,6 +79,7 @@ final readonly class Tagesmailauswahl
         private UrlGeneratorInterface $urlGenerator,
         #[Autowire(env: 'DEFAULT_URI')]
         private string $basisAdresse,
+        private Tagesmailbewerbungsauswahl $bewerbungsauswahl,
     ) {
     }
 
@@ -85,7 +90,15 @@ final readonly class Tagesmailauswahl
     {
         $bewertungAb = $this->bewertungAbWann($jobsuchender);
 
-        return $this->inhalt($jobsuchender, $seit, $mindestScore, $bewertungAb, null, $this->zuMeldenderAusfall($jobsuchender, $this->wartendAufBewertung($jobsuchender, $seit, $bewertungAb)));
+        return $this->inhalt(
+            $jobsuchender,
+            $seit,
+            $mindestScore,
+            $bewertungAb,
+            null,
+            $this->zuMeldenderAusfall($jobsuchender, $this->wartendAufBewertung($jobsuchender, $seit, $bewertungAb)),
+            $this->bewerbungsauswahl->fuer($jobsuchender, $seit, $this->uhr->now()),
+        );
     }
 
     /**
@@ -96,6 +109,9 @@ final readonly class Tagesmailauswahl
      */
     public function fuerDurchlauf(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore = self::STANDARD_MINDEST_SCORE): Tagesmaildurchlauf
     {
+        $stichzeit = $this->uhr->now();
+        $zuletztGeprueft = $jobsuchender->getTagesmailZuletztGeprueftAm();
+        $bewerbungen = $this->bewerbungsauswahl->fuer($jobsuchender, null !== $zuletztGeprueft && $zuletztGeprueft > $seit ? $zuletztGeprueft : $seit, $stichzeit);
         $bewertungAb = $this->bewertungAbWann($jobsuchender);
         $zuPruefen = $this->sichtungen->zuPruefenFuerTagesmail(
             $jobsuchender,
@@ -107,9 +123,10 @@ final readonly class Tagesmailauswahl
         $wartend = $this->wartendAufBewertung($jobsuchender, $seit, $bewertungAb);
 
         return new Tagesmaildurchlauf(
-            $this->inhalt($jobsuchender, $seit, $mindestScore, $bewertungAb, $zuPruefen, $this->zuMeldenderAusfall($jobsuchender, $wartend)),
+            $this->inhalt($jobsuchender, $seit, $mindestScore, $bewertungAb, $zuPruefen, $this->zuMeldenderAusfall($jobsuchender, $wartend), $bewerbungen),
             $zuPruefen,
             $wartend > 0,
+            $stichzeit,
         );
     }
 
@@ -175,7 +192,7 @@ final readonly class Tagesmailauswahl
     /**
      * @param list<int>|null $nurSichtungen
      */
-    private function inhalt(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore, \DateTimeImmutable|false $bewertungAb, ?array $nurSichtungen, ?Tagesmailbewertungsausfall $bewertungsausfall): Tagesmailinhalt
+    private function inhalt(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, int $mindestScore, \DateTimeImmutable|false $bewertungAb, ?array $nurSichtungen, ?Tagesmailbewertungsausfall $bewertungsausfall, ?Tagesmailbewerbungen $bewerbungen): Tagesmailinhalt
     {
         [$treffer, $gesamt] = $this->sichtungen->fuerTagesmail(
             $jobsuchender,
@@ -210,7 +227,7 @@ final readonly class Tagesmailauswahl
             );
         }
 
-        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']), $this->termine($jobsuchender), $this->funkstille($jobsuchender), $bewertungsausfall);
+        return new Tagesmailinhalt($einzeln, $gesamt - \count($einzeln), $this->link('startseite', ['stand' => 'neu']), $this->termine($jobsuchender), $this->funkstille($jobsuchender), $bewertungsausfall, bewerbungen: $bewerbungen);
     }
 
     /**

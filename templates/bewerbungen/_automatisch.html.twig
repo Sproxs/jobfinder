@@ -13,6 +13,9 @@
             · {% if automatisch.versandzeitJetzt %}verschickt wird jetzt (7 bis 22 Uhr){% else %}nächster Versand ab {{ automatisch.naechsterVersand|date('d.m.Y, H:i') }} Uhr{% endif %}
         {%- endif %}
     </p>
+    {% if automatisch.tagesmailAus %}
+        <p class="hinweis versand-ohne-tagesmail">Deine Tagesmail ist aus: <a href="{{ path('einstellungen') }}#tagesmail">Tagesmail einschalten</a>. Was der Jobfinder verschickt hat und was auf dich wartet, meldet sonst die Tagesmail; so siehst du es nur hier.</p>
+    {% endif %}
     {% if eingeschaltet %}
         <p class="gedaempft">
             {% if automatisch.versand.value == 'probelauf' %}Probelauf: Jede Bewerbung geht an deine eigene Adresse, an keine Firma.{% else %}Bewerbungen gehen an die Firmen.{% endif %}
