@@ -1,0 +1,74 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Rückfrage vor „Abschicken“ (Konzept § 4.12, „Abschicken von Hand“, #304): eine Freigabe im Einzelfall. Nennt Empfänger,
+    Freemail, Grund des Wartens und Mängel; erst der Knopf gibt frei.
+#}
+
+{% block title %}Bewerbung abschicken? – Jobfinder{% endblock %}
+
+{% block body %}
+    {% set stelle = sichtung.stellenansicht %}
+    <section class="karte" id="abschicken">
+        <h1>Bewerbung abschicken?</h1>
+        <p><a href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ stelle.titel }}</a> <span class="gedaempft">· {{ stelle.firma }}</span></p>
+
+        <dl class="angaben">
+            <dt>Empfänger</dt>
+            <dd class="abschicken-empfaenger">
+                {%- if versand.value == 'probelauf' -%}
+                    Probelauf: an deine eigene Adresse; an die Firma ginge sie an <strong>{{ empfaenger }}</strong>
+                {%- else -%}
+                    <strong>{{ empfaenger }}</strong>
+                {%- endif -%}
+                {%- if freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif -%}
+            </dd>
+            <dt>Betreff</dt>
+            <dd class="abschicken-betreff">{{ bewerbung.betreff ?? ('Bewerbung als ' ~ stelle.titel) }}</dd>
+            <dt>Warum sie wartet</dt>
+            <dd>
+                <ul class="abschicken-gruende">
+                    {% for grund in bewerbung.gruende %}
+                        <li data-grund="{{ grund.value }}">{{ grund.bezeichnung }}</li>
+                    {% endfor %}
+                </ul>
+            </dd>
+        </dl>
+
+        {% if freemail %}
+            <p class="hinweis warnung abschicken-freemail">Die Adresse gehört zu einem Freemail-Anbieter (etwa gmail.com oder web.de). Prüfe, ob die Anzeige echt ist, bevor du abschickst.</p>
+        {% endif %}
+
+        {% if maengel is not empty %}
+            <h2>Mängel aus der Prüfung</h2>
+            <ul class="abschicken-maengel">
+                {% for mangel in maengel %}
+                    <li>{{ mangel }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <details class="abschicken-text" open>
+            <summary>Text der Mail</summary>
+            <pre class="mailtext">{{ text }}</pre>
+        </details>
+
+        <p class="gedaempft">
+            Nach der Freigabe geht die Bewerbung wie eine automatische raus: mit Lebenslauf und Zeugnissen im Anhang, in den Versandzeiten von 7 bis 22 Uhr
+            {%- if not versandzeit_jetzt %} (also ab {{ naechster_versand|date('d.m.Y, H:i') }} Uhr){% endif %}, in der Reihenfolge und im Rahmen deiner Tagesgrenze.
+            Unmittelbar vorher prüft der Jobfinder noch einmal, ob die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht.
+            {% if versand.value == 'probelauf' %}Im Probelauf geht sie an deine eigene Adresse; schaltest du auf „Echt“, holt der Jobfinder sie nach.{% else %}Danach steht der Treffer auf „Beworben“.{% endif %}
+            Änderst du den Text danach noch, geht sie nicht raus, bis du erneut abschickst.
+        </p>
+
+        <form method="post" action="{{ path('automatische_bewerbung_abschicken_bestaetigen', {id: sichtung.id}) }}" class="formular abschicken-bestaetigen">
+            <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-abschicken-' ~ sichtung.id) }}">
+            <input type="hidden" name="pruefsumme" value="{{ pruefsumme }}">
+            {% if ziel == 'bewerbungen' %}<input type="hidden" name="ziel" value="bewerbungen">{% endif %}
+            <div class="aktionen">
+                <button type="submit">Ja, abschicken</button>
+                <a class="knopf zweitrangig" href="{{ ziel == 'bewerbungen' ? path('bewerbungen') ~ '#wartet-auf-dich' : path('treffer_detail', {id: sichtung.id}) ~ '#automatische-bewerbung' }}">Abbrechen</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

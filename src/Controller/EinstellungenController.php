@@ -177,6 +177,16 @@ final class EinstellungenController extends AbstractController
             'versand' => $jobsuchender->getVersand(),
             'versand_eingeschaltet_am' => $jobsuchender->getVersandEingeschaltetAm(),
             'versand_modi' => Versandmodus::cases(),
+            'bewerbung_schwelle' => $jobsuchender->getBewerbungSchwelle(),
+            'bewerbung_tagesgrenze' => $jobsuchender->getBewerbungTagesgrenze(),
+            'bewerbung_grenzen' => [
+                'schwelle_min' => Jobsuchender::BEWERBUNG_SCHWELLE_MIN,
+                'schwelle_max' => Jobsuchender::BEWERBUNG_SCHWELLE_MAX,
+                'schwelle_standard' => Jobsuchender::BEWERBUNG_SCHWELLE_STANDARD,
+                'tagesgrenze_min' => Jobsuchender::BEWERBUNG_TAGESGRENZE_MIN,
+                'tagesgrenze_max' => Jobsuchender::BEWERBUNG_TAGESGRENZE_MAX,
+                'tagesgrenze_standard' => Jobsuchender::BEWERBUNG_TAGESGRENZE_STANDARD,
+            ],
         ]);
     }
 

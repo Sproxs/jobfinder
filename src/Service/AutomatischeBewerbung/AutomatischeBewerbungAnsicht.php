@@ -29,6 +29,8 @@ final readonly class AutomatischeBewerbungAnsicht
         public bool $verwerfbar = false,
         /** Ob der nächste Schritt auf die geplante Aufgabe im Claude-Abo wartet (#306) */
         public bool $wartetAufAbo = false,
+        /** Ob es den Knopf „Abschicken“ gibt (Freigabe im Einzelfall, #304, Bewerbungsfreigabe) */
+        public bool $abschickbar = false,
     ) {
     }
 }

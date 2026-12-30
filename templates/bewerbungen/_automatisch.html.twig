@@ -1,0 +1,130 @@
+{#
+    Automatisch bewerben auf der Seite „Bewerbungen“ (Konzept § 4.12, #304), nur für freigegebene Konten:
+    Versand mit Aus-Schalter, „Wartet auf dich“, geplante und verschickte Bewerbungen.
+    automatisch: AutomatischBewerbenStand
+#}
+{% set eingeschaltet = automatisch.versand.value != 'aus' %}
+<section class="karte" id="automatisch-bewerben">
+    <h2>Automatisch bewerben</h2>
+    <p class="hinweis automatisch-versand{{ automatisch.versand.value == 'echt' ? ' warnung' }}">
+        Versand: <strong>{{ automatisch.versand.bezeichnung }}</strong>
+        {%- if eingeschaltet %}
+            · heute {{ automatisch.heuteVerschickt }} von {{ automatisch.tagesgrenze }} verschickt
+            · {% if automatisch.versandzeitJetzt %}verschickt wird jetzt (7 bis 22 Uhr){% else %}nächster Versand ab {{ automatisch.naechsterVersand|date('d.m.Y, H:i') }} Uhr{% endif %}
+        {%- endif %}
+    </p>
+    {% if eingeschaltet %}
+        <p class="gedaempft">
+            {% if automatisch.versand.value == 'probelauf' %}Probelauf: Jede Bewerbung geht an deine eigene Adresse, an keine Firma.{% else %}Bewerbungen gehen an die Firmen.{% endif %}
+            Vorbereitet werden neue Treffer mit einem Score ab {{ automatisch.schwelle }} und jeder Treffer, den du auf „Interessant“ setzt.
+            Schwelle und Tagesgrenze stellst du in den <a href="{{ path('einstellungen') }}#versand">Einstellungen</a> ein.
+        </p>
+        {% if automatisch.kontoSperrgrund %}
+            <p class="hinweis fehler automatisch-gesperrt">Es wird gerade nichts vorbereitet: {{ automatisch.kontoSperrgrund }}</p>
+        {% endif %}
+        {% if not automatisch.postfach %}
+            <p class="hinweis fehler automatisch-ohne-postfach">Ohne <a href="{{ path('einstellungen') }}#postfach">eigenes Postfach</a> geht nichts raus.</p>
+        {% elseif automatisch.postfach.istVersandPausiert() %}
+            <p class="hinweis fehler automatisch-pausiert">Dein Postfach hat die Anmeldung abgelehnt; der Versand pausiert, bis du den Zugang in den <a href="{{ path('einstellungen') }}#postfach">Einstellungen</a> mit einer neuen Testmail erneuerst.</p>
+        {% endif %}
+        <form method="post" action="{{ path('versand_schalten') }}" class="formular automatisch-aus">
+            <input type="hidden" name="_token" value="{{ csrf_token('versand') }}">
+            <input type="hidden" name="versand" value="aus">
+            <input type="hidden" name="ziel" value="bewerbungen">
+            <button type="submit" class="zweitrangig">Versand ausschalten</button>
+            <small class="gedaempft">Wirkt sofort: Danach geht keine Bewerbung mehr raus, auch keine geplante.</small>
+        </form>
+    {% else %}
+        <p class="gedaempft automatisch-aus-hinweis">Der Versand ist aus: Der Jobfinder bereitet nichts von selbst vor und verschickt nichts. Einschalten (Probelauf oder Echt) kannst du in den <a href="{{ path('einstellungen') }}#versand">Einstellungen</a>.</p>
+    {% endif %}
+</section>
+
+<section class="karte" id="wartet-auf-dich">
+    <h2>Wartet auf dich <span class="gedaempft">({{ automatisch.wartend|length }})</span></h2>
+    {% for zeile in automatisch.wartend %}
+        {% set id = zeile.sichtung.id %}
+        <article class="wartende-bewerbung" id="wartende-bewerbung-{{ id }}">
+            <h3 class="treffer-titel"><a href="{{ path('treffer_detail', {id: id}) }}#automatische-bewerbung">{{ zeile.stelle.titel }}</a> <span class="gedaempft">· {{ zeile.stelle.firma }}</span></h3>
+            {% if zeile.stand %}
+                <p class="hinweis fehler wartende-bewerbung-hinweis">{{ zeile.stand }}</p>
+            {% endif %}
+            {% if zeile.gruende is not empty %}
+                <ul class="wartende-bewerbung-gruende">
+                    {% for grund in zeile.gruende %}
+                        <li data-grund="{{ grund.value }}">{{ grund.bezeichnung }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            {% if zeile.empfaenger %}
+                <p class="wartende-bewerbung-empfaenger"><span class="gedaempft">An:</span> {{ zeile.empfaenger }}{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}</p>
+            {% endif %}
+            <div class="aktionen wartende-bewerbung-aktionen">
+                {% if zeile.abschickbar %}
+                    <a class="knopf aktion-abschicken" href="{{ path('automatische_bewerbung_abschicken', {id: id, ziel: 'bewerbungen'}) }}">Abschicken …</a>
+                {% endif %}
+                <a class="knopf zweitrangig aktion-bearbeiten" href="{{ path('treffer_detail', {id: id}) }}#anschreiben">Bearbeiten</a>
+                {% if zeile.ohneAdresse %}
+                    {% if zeile.link %}
+                        <a class="knopf zweitrangig aktion-link" href="{{ zeile.link }}" target="_blank" rel="noopener noreferrer">Link öffnen</a>
+                    {% endif %}
+                    <form method="post" action="{{ path('automatische_bewerbung_beworben', {id: id}) }}" class="aktion-beworben">
+                        <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-beworben-' ~ id) }}">
+                        <input type="hidden" name="ziel" value="bewerbungen">
+                        <button type="submit" class="zweitrangig">Habe mich beworben</button>
+                    </form>
+                {% endif %}
+                <form method="post" action="{{ path('automatische_bewerbung_verwerfen', {id: id}) }}" class="aktion-verwerfen">
+                    <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-verwerfen-' ~ id) }}">
+                    <input type="hidden" name="ziel" value="bewerbungen">
+                    <label class="unsichtbar" for="wartend-verwerfgrund-{{ id }}">Verwerfgrund</label>
+                    <input type="text" name="verwerfgrund" id="wartend-verwerfgrund-{{ id }}" maxlength="500" placeholder="Verwerfgrund (optional)">
+                    <button type="submit" class="zweitrangig">Verwerfen</button>
+                </form>
+            </div>
+        </article>
+    {% else %}
+        <p class="gedaempft" id="wartet-auf-dich-leer">Nichts wartet auf dich.</p>
+    {% endfor %}
+</section>
+
+<section class="karte" id="geplante-bewerbungen">
+    <h2>Geplant <span class="gedaempft">({{ automatisch.geplant|length }})</span></h2>
+    {% if automatisch.geplant is not empty %}
+        <ul class="bewerbungsliste">
+            {% for zeile in automatisch.geplant %}
+                <li class="geplante-bewerbung" id="geplante-bewerbung-{{ zeile.sichtung.id }}">
+                    <a href="{{ path('treffer_detail', {id: zeile.sichtung.id}) }}#automatische-bewerbung">{{ zeile.stelle.titel }}</a> <span class="gedaempft">· {{ zeile.stelle.firma }}</span>
+                    {% if zeile.sichtung.bewerbungsstand.value == 'interessant' %} <span class="etikett">Interessant</span>{% endif %}
+                    <br><span class="gedaempft geplante-bewerbung-stand">{{ zeile.stand }}</span>
+                    {%- if zeile.empfaenger %} <span class="gedaempft">· an {{ zeile.empfaenger }}</span>{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+        {% if not eingeschaltet %}
+            <p class="gedaempft">Der Versand ist aus; es geht nichts raus, bis du ihn einschaltest.</p>
+        {% endif %}
+    {% else %}
+        <p class="gedaempft" id="geplante-bewerbungen-leer">Keine geplanten Bewerbungen.</p>
+    {% endif %}
+</section>
+
+<section class="karte" id="verschickte-bewerbungen">
+    <h2>Verschickt <span class="gedaempft">({{ automatisch.verschickt|length }})</span></h2>
+    {% if automatisch.verschickt is not empty %}
+        <ul class="bewerbungsliste">
+            {% for zeile in automatisch.verschickt %}
+                <li class="verschickte-bewerbung" id="verschickte-bewerbung-{{ zeile.sichtung.id }}">
+                    <a href="{{ path('treffer_detail', {id: zeile.sichtung.id}) }}#automatische-bewerbung">{{ zeile.stelle.titel }}</a> <span class="gedaempft">· {{ zeile.stelle.firma }}</span>
+                    {% if zeile.probelauf %} <span class="etikett probelauf">Probelauf</span>{% endif %}
+                    <br><span class="gedaempft">
+                        {{- zeile.verschicktAm ? zeile.verschicktAm|date('d.m.Y, H:i') ~ ' Uhr' : '' }}
+                        {%- if zeile.probelauf %} an dich, gegangen wäre sie an{% else %} an{% endif %} {{ zeile.empfaenger ?? 'eine Adresse, die sich nicht entschlüsseln lässt' -}}
+                    </span>
+                    {%- if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="gedaempft" id="verschickte-bewerbungen-leer">Noch keine verschickt.</p>
+    {% endif %}
+</section>

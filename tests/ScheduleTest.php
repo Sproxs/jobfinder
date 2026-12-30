@@ -10,6 +10,7 @@ use App\Message\AlertPostfachLesen;
 use App\Message\AnzeigenAusMailLaufzeitPruefen;
 use App\Message\ArbeitnowLaufStarten;
 use App\Message\ArbeitnowLaufzeitPruefen;
+use App\Message\AutomatischBewerben;
 use App\Message\AutomatischeBewerbungenFortsetzen;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
@@ -429,6 +430,23 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(AutomatischeBewerbungenFortsetzen::class, $messages[0]->envelope);
+    }
+
+    /**
+     * Automatisch bewerben (#304): Alle 15 Minuten wählt der Worker passende Treffer aus, stößt ihre Vorbereitung an und
+     * verschickt in den Versandzeiten, was versandfertig ist.
+     */
+    public function testAutomatischBewerbenLaeuftAlleViertelstunde(): void
+    {
+        $bewerben = self::nachricht(AutomatischBewerben::class);
+        self::assertSame('every 15 minutes', (string) $bewerben->getTrigger());
+
+        $kontext = new MessageContext('default', $bewerben->getId(), $bewerben->getTrigger(), new \DateTimeImmutable());
+        $messages = [...$bewerben->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(AutomatischBewerben::class, $messages[0]->envelope);
     }
 
     /**

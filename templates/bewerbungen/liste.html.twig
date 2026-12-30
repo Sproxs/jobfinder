@@ -10,6 +10,10 @@
         <span class="gedaempft" id="bewerbungszahl">{{ bewerbungen|length|number_format(0, ',', '.') }} {{ bewerbungen|length == 1 ? 'Bewerbung' : 'Bewerbungen' }}</span>
     </div>
 
+    {% if automatisch %}
+        {{ include('bewerbungen/_automatisch.html.twig', {automatisch: automatisch}, with_context = false) }}
+    {% endif %}
+
     <section class="karte" id="naechste-termine">
         <h2>Nächste Termine</h2>
         {% if naechste_termine is empty %}

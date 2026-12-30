@@ -434,6 +434,25 @@ class AutomatischeBewerbung
     }
 
     /**
+     * „Abschicken“ an einer wartenden Bewerbung (Konzept § 4.12, „Abschicken von Hand“, #304): eine Freigabe im
+     * Einzelfall. Sie ersetzt nur die Gründe, die den Text betreffen (Bewerbungsfreigabe prüft das vorher); danach ist
+     * die Bewerbung versandfertig und geht den Weg einer automatischen, mit dem Text, der jetzt im Anschreiben steht.
+     * Ist das ein eigener Text des Jobsuchenden, bleibt er seiner und wird nie überschrieben (wie ein übernommener Text
+     * aus dem Probelauf); die Mängel bleiben zur Ansicht stehen.
+     */
+    public function freigeben(string $pruefsumme, \DateTimeImmutable $am): void
+    {
+        if ($pruefsumme !== $this->mailtextPruefsumme) {
+            $this->mailtextPruefsumme = $pruefsumme;
+            $this->mailtextUebernommen = true;
+        }
+        $this->zustand = AutomatischeBewerbungZustand::Bereit;
+        $this->gruende = [];
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
      * Ob die Vorbereitung sich (erneut) anstoßen lässt, ohne die Regel „nie doppelt“ zu verletzen: nicht, solange der
      * Versand läuft, nach einem echten Versand und wenn nach einem echten Vermerk unklar ist, ob die Mail ankam.
      */
