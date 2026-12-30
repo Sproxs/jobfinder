@@ -1,0 +1,89 @@
+X-Original-To: alert-beispiel@example.org
+Delivered-To: sammelpostfach@example.org
+X-Forwarded-To: alert-beispiel@example.org
+Date: Tue, 29 Dec 2026 12:13:00 +0000
+From: Erika Muster von Stepstone <info@jobagent.stepstone.de>
+Message-ID: <stepstone-einzelvorschlag-1@example.org>
+Subject: Dein Profil sticht bei dieser beliebten Stelle hervor - jetzt bewerben
+To: alex@example.org
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="----=_Part_einzel"
+
+------=_Part_einzel
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+
+
+Hallo Alex,
+schau dir diese Stelle unbedingt an! Du bringst die passenden F=C3=A4higkei=
+ten mit und hast k=C3=BCrzlich nach genau so einer Rolle gesucht. Nutze dei=
+ne Chance und bewirb dich.
+
+Passt=C2=A0hervorragend=C2=A0=C2=A0
+
+Beliebter Job
+(Senior) Software Engineer Frontend & Appl...
+
+Muster Medizintechnik
+M=C3=BCnchen
+1000+ Mitarbeiter
+Feste Anstellung
+Homeoffice m=C3=B6glich, Vollzeit
+61.000 - 86.000 =E2=82=AC/Jahr (gesch=C3=A4tzt f=C3=BCr Vollzeit)
+
+vor 7 Tagen
+
+
+
+Ich=C2=A0bin=C2=A0interessiert
+https://click.stepstone.de/f/a/anonym-einzel-11~~/AAAmIhA~/anonym~~
+
+
+Top-F=C3=A4higkeiten
+Bei diesem Job kannst du mit folgenden F=C3=A4higkeiten punkten:
+SCSS - TypeScript - ReactJS - Library - Git -=20
+
+
+Introduction
+Muster Medizintechnik builds software for clinics. We are looking for a dev=
+eloper for our team in Munich.
+
+Your tasks
+Develop web applications with TypeScript and React
+Maintain our shared component library
+Review code and write automated tests
+
+
+Your profile
+Degree in computer science or comparable experience
+Several years of experience with TypeScript and React
+Good command of English, German is a plus
+
+
+We offer
+30 days of vacation
+Flexible working hours and hybrid work
+
+
+Die vollst=C3=A4ndige Stellenbeschreibung findest du hier
+https://click.stepstone.de/f/a/anonym-einzel-12~~/AAAmIhA~/anonym~~
+
+Diesen Job melden
+https://click.stepstone.de/f/a/anonym-einzel-13~~/AAAmIhA~/anonym~~
+
+------=_Part_einzel
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html>
+<html><head><title>Dein Profil sticht bei dieser beliebten Stelle hervor - =
+jetzt bewerben</title></head>
+<body class=3D"body" style=3D"background-color:#f5f5f5; margin:0; padding:0=
+;">
+<span style=3D"display: none;">(Senior) Software Engineer Frontend &amp; Ap=
+plication Development (m/f/d)</span>
+<!-- Rest des HTML-Teils f=C3=BCr die Testmail entfernt -->
+</body></html>
+
+------=_Part_einzel--

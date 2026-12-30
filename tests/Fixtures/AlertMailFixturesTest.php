@@ -55,6 +55,11 @@ final class AlertMailFixturesTest extends TestCase
         'stepstone-alert@example.org',
         'stepstone-alert-doppelt-1@example.org',
         'stepstone-alert-doppelt-2@example.org',
+        // Message-IDs der Einzelvorschläge (#320)
+        'stepstone-einzelvorschlag-1@example.org',
+        'stepstone-einzelvorschlag-2@example.org',
+        'stepstone-einzelvorschlag-3@example.org',
+        'stepstone-einzelvorschlag-4@example.org',
         'stepstone-ohne-stelle@example.org',
     ];
 

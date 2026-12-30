@@ -131,6 +131,32 @@ final class BewertenTest extends KernelTestCase
     }
 
     /**
+     * Nennt ein Einzelvorschlag von StepStone die Beschreibung der Stelle (#320), zählt sie wie eine echte: Sie geht an
+     * das LLM, und die Datengrundlage bleibt die des LLM statt fest „dünn“.
+     */
+    public function testStelleAusEinemStepstoneEinzelvorschlagBehaeltDieDatengrundlageDesLlm(): void
+    {
+        $jobsuchender = $this->mitKey('a@example.org');
+        $this->profilAnlegen($jobsuchender, 'PHP und Symfony seit 2019', 'Hybrid');
+        $sichtung = $this->trefferAnlegen($jobsuchender, 'PHP-Entwickler', ausMail: true, beschreibung: null, quelle: Anzeige::QUELLE_STEPSTONE);
+        $anzeige = $sichtung->getStelle()->fuer($jobsuchender)->getAnzeigen()[0] ?? null;
+        self::assertInstanceOf(Anzeige::class, $anzeige);
+        $anzeige->eigeneAngabenSetzen('Muster GmbH', 'PHP-Entwickler', "- Feste Anstellung\n\nDeine Aufgaben\nWir entwickeln mit Symfony.");
+        $anzeige->setRohdaten(['titel' => 'PHP-Entwickler', 'beschreibung' => "Deine Aufgaben\nWir entwickeln mit Symfony."]);
+        $this->em()->flush();
+
+        $this->bewerten()->bewerten($sichtung);
+
+        $this->em()->clear();
+        $bewertungen = self::getContainer()->get(BewertungRepository::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame(Datengrundlage::Gut, $bewertungen[0]->getDatengrundlage());
+        $eingabe = $this->anbieter->anfragen[0]->eingabe;
+        self::assertStringContainsString('<quellen>StepStone (aus einer Mail, mit der Beschreibung der Stelle)</quellen>', $eingabe);
+        self::assertStringContainsString("Deine Aufgaben\nWir entwickeln mit Symfony.\n</beschreibung>", $eingabe);
+        self::assertStringNotContainsString('click.stepstone.de', $eingabe);
+    }
+
+    /**
      * Wie bei StepStone (#253): Ausschnitt und Gehalt aus einer Indeed-Mail gehen als Beschreibung an das LLM, die
      * Datengrundlage bleibt „dünn“, der Originallink geht nicht an das LLM.
      */

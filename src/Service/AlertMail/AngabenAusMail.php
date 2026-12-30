@@ -19,7 +19,8 @@ use App\Service\Zuordnung\Normalisierung;
  * - **Indeed:** wie StepStone (#253), mit genau einem Ort je Stelle; für die Kennung wird der Ort bereinigt
  *   (kennungMitBereinigtemOrt()), bei StepStone nicht.
  *
- * Dazu das Arbeitsmodell, wenn die Mail eins nennt (#293); es gilt nur für den Empfänger.
+ * Dazu das Arbeitsmodell, wenn die Mail eins nennt (#293); es gilt nur für den Empfänger. Ein Einzelvorschlag von
+ * StepStone (#320) nennt außerdem die Beschreibung der Stelle (`beschreibung`) und im HTML-Teil den vollen Titel.
  */
 final readonly class AngabenAusMail
 {
@@ -35,6 +36,9 @@ final readonly class AngabenAusMail
      * @param string|null       $originalLink  der Link aus der Mail samt persönlicher Kennungen; nur verschlüsselt
      *                                         speichern
      * @param Arbeitsmodell     $arbeitsmodell wie die Mail es nennt; unbekannt, wenn sie keins nennt
+     * @param string|null       $beschreibung  die Beschreibung der Stelle als reiner Text, wie die Mail sie nennt
+     *                                         (Absätze durch leere Zeilen getrennt, ohne Links); null, wenn die Mail
+     *                                         nur kurze Angaben nennt
      */
     public function __construct(
         public string $titel,
@@ -47,6 +51,7 @@ final readonly class AngabenAusMail
         public ?string $gehalt = null,
         public ?string $originalLink = null,
         public Arbeitsmodell $arbeitsmodell = Arbeitsmodell::Unbekannt,
+        public ?string $beschreibung = null,
     ) {
     }
 
@@ -94,7 +99,7 @@ final readonly class AngabenAusMail
      */
     public function mitArbeitsmodell(Arbeitsmodell $arbeitsmodell): self
     {
-        return new self($this->titel, $this->firma, $this->ort, $this->link, $this->externeId, $this->orte, $this->ausschnitt, $this->gehalt, $this->originalLink, $arbeitsmodell);
+        return new self($this->titel, $this->firma, $this->ort, $this->link, $this->externeId, $this->orte, $this->ausschnitt, $this->gehalt, $this->originalLink, $arbeitsmodell, $this->beschreibung);
     }
 
     /**

@@ -207,7 +207,7 @@ final readonly class AlertPostfachLauf
         } elseif (null !== ($quelle = self::quelle($inhalt->absender))) {
             $gelesen = match ($quelle) {
                 Anzeige::QUELLE_LINKEDIN => LinkedinMail::lesen($inhalt->text, $inhalt->html),
-                Anzeige::QUELLE_STEPSTONE => StepstoneMail::lesen($inhalt->text),
+                Anzeige::QUELLE_STEPSTONE => StepstoneMail::lesen($inhalt->text, $inhalt->html),
                 Anzeige::QUELLE_INDEED => IndeedMail::lesen($inhalt->text),
             };
             if ([] === $gelesen->stellen) {

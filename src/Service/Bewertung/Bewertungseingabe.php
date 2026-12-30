@@ -29,6 +29,9 @@ final readonly class Bewertungseingabe
         Anzeige::QUELLE_INDEED => 'Indeed (aus einer Mail, nur Titel, Firma, Ort und ein kurzer Ausschnitt)',
     ];
 
+    /** Bezeichnung einer Anzeige aus einem Einzelvorschlag von StepStone, die die Beschreibung der Stelle nennt (#320) */
+    private const string STEPSTONE_MIT_BESCHREIBUNG = 'StepStone (aus einer Mail, mit der Beschreibung der Stelle)';
+
     public function fuer(Kandidatenprofil $profil, Stelle $stelle): string
     {
         // Die Stelle, wie der Jobsuchende sie sieht: mit seinen manuellen Anzeigen, ohne die anderer (ADR 0007, E6)
@@ -102,7 +105,12 @@ final readonly class Bewertungseingabe
         $quellen = [];
         foreach ($stelle->getAnzeigen() as $anzeige) {
             $quelle = $anzeige->getQuelle();
-            $quellen[$quelle] = self::QUELLEN[$quelle] ?? $quelle;
+            // Nennt eine Anzeige derselben Quelle die Beschreibung der Stelle, zählt das (#320).
+            if (Anzeige::QUELLE_STEPSTONE === $quelle && $anzeige->hatVolleBeschreibungAusMail()) {
+                $quellen[$quelle] = self::STEPSTONE_MIT_BESCHREIBUNG;
+                continue;
+            }
+            $quellen[$quelle] ??= self::QUELLEN[$quelle] ?? $quelle;
         }
 
         return [] === $quellen ? 'unbekannt' : implode('; ', $quellen);

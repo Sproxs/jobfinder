@@ -111,6 +111,8 @@ class Anzeige
     /**
      * Beschreibung laut privater Anzeige, wie die Firma; null = keine. Bei einer Anzeige aus einer Mail nur Ausschnitt
      * und Gehalt aus einer StepStone- oder Indeed-Mail (#252, #253); sie zählen nur, wenn die Stelle sonst keine Beschreibung hat.
+     * Ausnahme Einzelvorschlag von StepStone (#320): Dahinter steht die Beschreibung der Stelle aus der Mail, und sie
+     * zählt wie die einer manuellen Anzeige (hatVolleBeschreibungAusMail()).
      */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $beschreibung = null;
@@ -201,6 +203,24 @@ class Anzeige
     public function istAusMail(): bool
     {
         return \in_array($this->quelle, self::QUELLEN_AUS_MAILS, true);
+    }
+
+    /**
+     * Ob die Anzeige aus einer Mail die Beschreibung der Stelle trägt, wie sie ein Einzelvorschlag von StepStone nennt
+     * (#320), statt nur kurzer Angaben; erkannt an `rohdaten.beschreibung`, die nur dann gesetzt ist.
+     */
+    public function hatVolleBeschreibungAusMail(): bool
+    {
+        return $this->istAusMail() && \is_string($this->rohdaten['beschreibung'] ?? null);
+    }
+
+    /**
+     * Ob über die Anzeige nur bekannt ist, was eine Mail kurz nennt (Titel, Firma, Ort, bei StepStone und Indeed
+     * Ausschnitt und Gehalt): eine Anzeige aus einer Mail ohne die Beschreibung der Stelle.
+     */
+    public function hatNurKurzeAngabenAusMail(): bool
+    {
+        return $this->istAusMail() && !$this->hatVolleBeschreibungAusMail();
     }
 
     /**
