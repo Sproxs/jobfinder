@@ -249,6 +249,17 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertSame(80, $konto->getBewerbungSchwelle());
         self::assertSame(3, $konto->getBewerbungTagesgrenze());
 
+        // Die Grenzen selbst gelten: Schwelle 0 und 100, Tagesgrenze 1 und 50
+        foreach ([['0', '1'], ['100', '50'], ['80', '3']] as [$schwelle, $tagesgrenze]) {
+            $crawler = $this->client->request('GET', '/einstellungen');
+            $this->client->submit($crawler->filter('form.bewerbungsgrenzen')->form(['schwelle' => $schwelle, 'tagesgrenze' => $tagesgrenze]));
+            self::assertResponseRedirects('/einstellungen#versand', 303);
+            $this->em()->clear();
+            $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+            self::assertSame((int) $schwelle, $konto->getBewerbungSchwelle(), $schwelle.'/'.$tagesgrenze);
+            self::assertSame((int) $tagesgrenze, $konto->getBewerbungTagesgrenze(), $schwelle.'/'.$tagesgrenze);
+        }
+
         foreach ([['101', '3'], ['80', '0'], ['80', '51'], ['abc', '3'], ['-1', '3']] as [$schwelle, $tagesgrenze]) {
             $crawler = $this->client->request('GET', '/einstellungen');
             $token = $crawler->filter('form.bewerbungsgrenzen input[name="_token"]')->attr('value');
