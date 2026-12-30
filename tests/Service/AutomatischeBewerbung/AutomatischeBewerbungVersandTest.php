@@ -1007,6 +1007,28 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertCount(2, $this->mailserver->mails);
     }
 
+    public function testAusDemProbelaufWirdImRahmenDerEingestelltenTagesgrenzeNachgeholt(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $anna->bewerbungsgrenzenAendern(75, 3);
+        $this->em()->flush();
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        for ($i = 1; $i <= 3; ++$i) {
+            $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
+        }
+        $this->versand()->offeneVerschicken();
+        self::assertCount(3, $this->mailserver->mails, 'alle drei im Probelauf');
+
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->bewerbungsgrenzenAendern(75, 2);
+        $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        self::assertSame(2, $this->versand()->offeneVerschicken()[Versandausgang::Verschickt->value]);
+        self::assertSame(0, $this->versand()->offeneVerschicken()[Versandausgang::Verschickt->value], 'der dritte folgt erst am nächsten Tag');
+        self::assertCount(5, $this->mailserver->mails);
+    }
+
     public function testVerschicktWirdNurVon7Bis22UhrInBerlin(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
