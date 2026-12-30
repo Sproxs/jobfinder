@@ -132,6 +132,11 @@ final readonly class LlmAdresswahl implements Adresswahl
         if ('' === $adresse) {
             return Adressauswahl::gewaehlt(null, $begruendung);
         }
+        if ($originalanzeige->adressen->istAndererZweck($adresse)) {
+            $this->logger->warning('Die KI wählte eine Bewerbungsadresse, die die Regeln einem anderen Zweck zuordnen (auf {host}); verworfen.', ['host' => HttpUrl::host($originalanzeige->link)]);
+
+            return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse, die die festen Regeln einem anderen Zweck zuordnen; verworfen.');
+        }
         foreach ($originalanzeige->adressen->funde as $fund) {
             if ($fund->adresse === $adresse) {
                 return Adressauswahl::gewaehlt($adresse, $begruendung);
