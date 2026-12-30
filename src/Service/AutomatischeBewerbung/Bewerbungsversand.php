@@ -21,6 +21,7 @@ use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Llm\Kalendertag;
 use App\Service\Mappe\QpdfGescheitert;
 use App\Service\Postfach\BewerbungsadresseAbgelehnt;
 use App\Service\Postfach\BewerbungsmailGescheitert;
@@ -165,9 +166,37 @@ final readonly class Bewerbungsversand
      */
     public function nachzuholende(Jobsuchender $jobsuchender): int
     {
+        return \count($this->firmenFuerEcht($this->offeneAusDemProbelauf($jobsuchender)));
+    }
+
+    /**
+     * Wie viele versandfertige Bewerbungen nach dem Umschalten auf „Echt“ an die Firmen gingen, die noch nie im Probelauf
+     * an die eigene Adresse gingen (etwa weil die Tagesgrenze im Probelauf erreicht war oder noch kein Lauf kam). Gezählt
+     * wie bei nachzuholende(), aber ohne die Firmen, die dort schon mitzählen: An dieselbe Firma geht nur eine.
+     */
+    public function versandfertigeNieImProbelauf(Jobsuchender $jobsuchender): int
+    {
+        $nachzuholen = $this->firmenFuerEcht($this->offeneAusDemProbelauf($jobsuchender));
+        $versandfertig = $this->firmenFuerEcht(array_values(array_filter(
+            $this->bewerbungen->versandfertige($jobsuchender),
+            static fn (AutomatischeBewerbung $bewerbung): bool => self::standUndStelleErlauben($bewerbung->getSichtung()),
+        )));
+
+        return \count(array_diff_key($versandfertig, $nachzuholen));
+    }
+
+    /**
+     * Die Firmen, an die von diesen Bewerbungen bei „Echt“ eine ginge: nicht bearbeitet und nach der 90-Tage-Regel.
+     *
+     * @param list<AutomatischeBewerbung> $bewerbungen
+     *
+     * @return array<string, true>
+     */
+    private function firmenFuerEcht(array $bewerbungen): array
+    {
         $jetzt = $this->uhr->now();
         $firmen = [];
-        foreach ($this->offeneAusDemProbelauf($jobsuchender) as $bewerbung) {
+        foreach ($bewerbungen as $bewerbung) {
             $sichtung = $bewerbung->getSichtung();
             if ($this->bearbeitet($bewerbung) || $this->firmaSchonBeworben($sichtung, $jetzt)) {
                 continue;
@@ -175,7 +204,7 @@ final readonly class Bewerbungsversand
             $firmen[$sichtung->getStellenansicht()->getFirmaNormalisiert()] = true;
         }
 
-        return \count($firmen);
+        return $firmen;
     }
 
     /**
@@ -501,9 +530,13 @@ final readonly class Bewerbungsversand
             && $sichtung->getStellenansicht()->istAusgeschrieben();
     }
 
+    /**
+     * Beginn des Kalendertags in Europe/Berlin, zurückgerechnet in die Zeitzone von PHP, in der der Vermerk gespeichert
+     * ist (versandVermerken()).
+     */
     private static function tagesbeginn(\DateTimeImmutable $jetzt): \DateTimeImmutable
     {
-        return $jetzt->setTimezone(new \DateTimeZone('Europe/Berlin'))->setTime(0, 0);
+        return Kalendertag::beginn($jetzt);
     }
 
     /**

@@ -154,14 +154,32 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
      */
     public function imProbelaufVerschickt(Jobsuchender $jobsuchender): array
     {
+        return $this->vonKontoImZustand($jobsuchender, AutomatischeBewerbungZustand::ProbelaufVerschickt);
+    }
+
+    /**
+     * Versandfertige Bewerbungen eines Kontos, die noch nicht verschickt sind, auch nicht im Probelauf.
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function versandfertige(Jobsuchender $jobsuchender): array
+    {
+        return $this->vonKontoImZustand($jobsuchender, AutomatischeBewerbungZustand::Bereit);
+    }
+
+    /**
+     * @return list<AutomatischeBewerbung>
+     */
+    private function vonKontoImZustand(Jobsuchender $jobsuchender, AutomatischeBewerbungZustand $zustand): array
+    {
         /* @var list<AutomatischeBewerbung> */
         return $this->createQueryBuilder('b')
             ->addSelect('s')
             ->join('b.sichtung', 's')
             ->andWhere('s.jobsuchender = :jobsuchender')
-            ->andWhere('b.zustand = :probelauf')
+            ->andWhere('b.zustand = :zustand')
             ->setParameter('jobsuchender', $jobsuchender)
-            ->setParameter('probelauf', AutomatischeBewerbungZustand::ProbelaufVerschickt)
+            ->setParameter('zustand', $zustand)
             ->orderBy('b.id', 'ASC')
             ->getQuery()
             ->getResult();

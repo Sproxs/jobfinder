@@ -143,6 +143,35 @@ final class VersandControllerTest extends WebTestCase
         self::assertStringContainsString('„Erneut vorbereiten“', $bearbeitet, 'nennt den Weg, wie sie nach bestandener Prüfung nachgeholt wird');
     }
 
+    public function testRueckfrageNenntVersandfertigeDieNochNichtImProbelaufGingenGesondert(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $this->probelaufBewerbung($anna, 'Muster GmbH');
+        $this->probelaufBewerbung($anna, 'Zweite GmbH', verschickt: false);
+
+        $crawler = $this->client->request('GET', '/einstellungen/versand/echt');
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('1 Bewerbung aus dem Probelauf wird nachgeholt', $crawler->filter('#versand-echt .versand-echt-nachholen')->text());
+        $versandfertig = $crawler->filter('#versand-echt .versand-echt-versandfertig')->text();
+        self::assertStringContainsString('1 versandfertige Bewerbung ging noch nicht im Probelauf an dich', $versandfertig);
+        self::assertStringContainsString('geht ebenfalls an die Firma', $versandfertig);
+
+        $this->client->submit($crawler->filter('#versand-echt form.versand-echt-bestaetigen')->form());
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('auch 1 aus dem Probelauf und 1 versandfertige, die noch nicht im Probelauf an dich ging', $crawler->filter('.hinweis.erfolg')->text());
+    }
+
+    public function testOhneVersandfertigeFehltDerAbsatz(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $this->probelaufBewerbung($anna, 'Muster GmbH');
+
+        $crawler = $this->client->request('GET', '/einstellungen/versand/echt');
+
+        self::assertCount(0, $crawler->filter('#versand-echt .versand-echt-versandfertig'));
+    }
+
     public function testHinweisOhnePostfachUndBeiPausiertemVersand(): void
     {
         $anna = $this->anmelden(Versandmodus::Probelauf);
@@ -239,7 +268,7 @@ final class VersandControllerTest extends WebTestCase
     /**
      * Eine im Probelauf (oder echt) verschickte Bewerbung, wie sie der Bewerbungsversand hinterlässt.
      */
-    private function probelaufBewerbung(Jobsuchender $jobsuchender, string $firma, bool $probelauf = true): AutomatischeBewerbung
+    private function probelaufBewerbung(Jobsuchender $jobsuchender, string $firma, bool $probelauf = true, bool $verschickt = true): AutomatischeBewerbung
     {
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
@@ -254,6 +283,15 @@ final class VersandControllerTest extends WebTestCase
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
         $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme($text), 'Bewerbung als PHP-Entwickler', $am);
         $bewerbung->abschliessen([], null, $am);
+        if (!$verschickt) {
+            foreach ([$stelle, $sichtung, $anschreiben, $bewerbung] as $entitaet) {
+                $this->em()->persist($entitaet);
+            }
+            $this->em()->flush();
+            self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand());
+
+            return $bewerbung;
+        }
         $bewerbung->verschickt($probelauf, $verschluesselung->verschluesseln('jobs@muster.example'), false, $verschluesselung->verschluesseln($text), [], new \DateTimeImmutable('2026-12-29 09:00:00'));
         if (!$probelauf) {
             $sichtung->standWechseln(Bewerbungsstand::Beworben, new \DateTimeImmutable('2026-12-29 09:00:00'));

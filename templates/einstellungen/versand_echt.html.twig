@@ -18,6 +18,11 @@
                 {% endif %}
                 Nachgeholt wird nur, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht; einen verworfenen Treffer holt der Jobfinder nicht nach. An dieselbe Firma geht auch hier höchstens eine Bewerbung in 90 Tagen; mitgezählt ist je Firma eine.
             </li>
+            {% if versandfertige > 0 %}
+                <li class="versand-echt-versandfertig">
+                    <strong>{{ versandfertige }} versandfertige {{ versandfertige == 1 ? 'Bewerbung ging' : 'Bewerbungen gingen' }} noch nicht im Probelauf an dich</strong>, etwa weil die Tagesgrenze erreicht war. {{ versandfertige == 1 ? 'Sie geht' : 'Sie gehen' }} ebenfalls an die {{ versandfertige == 1 ? 'Firma' : 'Firmen' }}, ohne dass du sie im Probelauf gesehen hast, nach denselben Regeln wie oben; mitgezählt ist je Firma eine, die oben nicht schon mitzählt. Ansehen kannst du sie vorher beim Treffer; was nicht rausgehen soll, verwirfst du dort.
+                </li>
+            {% endif %}
             {% if bearbeitete > 0 %}
                 <li class="versand-echt-bearbeitet">
                     <strong>{{ bearbeitete }} {{ bearbeitete == 1 ? 'Bewerbung' : 'Bewerbungen' }}</strong> hast du im Probelauf bearbeitet (Anschreiben oder Bewerbungsadresse geändert). {{ bearbeitete == 1 ? 'Sie geht' : 'Sie gehen' }} nicht ungeprüft raus und {{ bearbeitete == 1 ? 'zählt' : 'zählen' }} oben nicht mit: Ein geändertes Anschreiben prüft der Jobfinder, wenn du in der Bewerbung „Erneut vorbereiten“ drückst, und besteht es die Prüfung, holt er die Bewerbung nach. An eine geänderte oder selbst eingetragene Bewerbungsadresse verschickt er nie automatisch.

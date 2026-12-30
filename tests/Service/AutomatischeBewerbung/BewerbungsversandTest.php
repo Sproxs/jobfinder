@@ -845,6 +845,54 @@ final class BewerbungsversandTest extends KernelTestCase
         self::assertSame(2, $zahlen[Versandausgang::Verschickt->value], 'so viele, wie die Rückfrage nennt');
     }
 
+    public function testDieTagesgrenzeGiltJeKalendertagInBerlinEgalInWelcherZeitzonePhpLaeuft(): void
+    {
+        $vorher = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        try {
+            // 00:30 in Berlin ist 23:30 UTC am Vortag; die Uhr liefert wie NativeClock die Zeitzone von PHP
+            self::mockTime((new \DateTimeImmutable('2026-12-30 00:30:00', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone('UTC')));
+            $anna = $this->konto(Versandmodus::Echt);
+            $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+            for ($i = 1; $i <= Bewerbungsversand::TAGESGRENZE + 1; ++$i) {
+                $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
+            }
+
+            $zahlen = $this->versand()->offeneVerschicken();
+
+            self::assertSame(Bewerbungsversand::TAGESGRENZE, $zahlen[Versandausgang::Verschickt->value]);
+            self::assertCount(Bewerbungsversand::TAGESGRENZE, $this->mailserver->mails);
+        } finally {
+            date_default_timezone_set($vorher);
+        }
+    }
+
+    public function testDieRueckfrageNenntVersandfertigeDieNochNichtImProbelaufGingenGesondert(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna);
+        $this->versand()->offeneVerschicken();
+        self::assertCount(1, $this->mailserver->mails);
+        // Danach vorbereitet, aber noch nicht an die eigene Adresse verschickt
+        $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
+        $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', titel: 'Backend-Entwickler (m/w/d)', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
+        $this->bereiteBewerbung($anna, firma: 'Muster GmbH', titel: 'Backend-Entwickler (m/w/d)');
+        $this->bereiteBewerbung($anna, firma: 'Dritte GmbH', beschreibung: 'Wir suchen eine PHP-Entwicklerin.');
+        $verworfen = $this->bereiteBewerbung($anna, firma: 'Vierte GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@vierte.example.');
+        $this->neu($verworfen)->getSichtung()->standWechseln(Bewerbungsstand::Verworfen, new \DateTimeImmutable(self::JETZT), 'passt nicht');
+        $this->em()->flush();
+
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        self::assertSame(1, $this->versand()->nachzuholende($konto));
+        self::assertSame(1, $this->versand()->versandfertigeNieImProbelauf($konto), 'je Firma eine, keine an eine Firma, die schon nachgeholt wird, keine ohne erkannte Adresse, keine verworfene');
+
+        $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $zahlen = $this->versand()->offeneVerschicken();
+        self::assertSame(2, $zahlen[Versandausgang::Verschickt->value], 'so viele, wie die Rückfrage zusammen nennt');
+    }
+
     private function versand(): Bewerbungsversand
     {
         return self::getContainer()->get(Bewerbungsversand::class);

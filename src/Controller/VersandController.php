@@ -71,6 +71,7 @@ final class VersandController extends AbstractController
 
         return $this->render('einstellungen/versand_echt.html.twig', [
             'nachzuholende' => $this->versand->nachzuholende($jobsuchender),
+            'versandfertige' => $this->versand->versandfertigeNieImProbelauf($jobsuchender),
             'bearbeitete' => $this->versand->imProbelaufBearbeitete($jobsuchender),
             'tagesgrenze' => Bewerbungsversand::TAGESGRENZE,
             'versand' => $jobsuchender->getVersand(),
@@ -86,14 +87,25 @@ final class VersandController extends AbstractController
         }
         if (Versandmodus::Echt !== $jobsuchender->getVersand()) {
             $nachzuholende = $this->versand->nachzuholende($jobsuchender);
+            $versandfertige = $this->versand->versandfertigeNieImProbelauf($jobsuchender);
             $jobsuchender->versandSchalten(Versandmodus::Echt, $this->uhr->now());
             $this->entityManager->flush();
-            $this->addFlash('erfolg', 0 === $nachzuholende
-                ? 'Der Versand steht auf „Echt“: Bewerbungen gehen ab jetzt an die Firmen.'
-                : \sprintf('Der Versand steht auf „Echt“: Bewerbungen gehen ab jetzt an die Firmen, auch %d aus dem Probelauf, nach und nach.', $nachzuholende));
+            $this->addFlash('erfolg', self::meldungEcht($nachzuholende, $versandfertige));
         }
 
         return $this->zurueck();
+    }
+
+    private static function meldungEcht(int $nachzuholende, int $versandfertige): string
+    {
+        $auch = array_filter([
+            $nachzuholende > 0 ? \sprintf('%d aus dem Probelauf', $nachzuholende) : null,
+            $versandfertige > 0 ? \sprintf(1 === $versandfertige ? '%d versandfertige, die noch nicht im Probelauf an dich ging' : '%d versandfertige, die noch nicht im Probelauf an dich gingen', $versandfertige) : null,
+        ]);
+
+        return [] === $auch
+            ? 'Der Versand steht auf „Echt“: Bewerbungen gehen ab jetzt an die Firmen.'
+            : \sprintf('Der Versand steht auf „Echt“: Bewerbungen gehen ab jetzt an die Firmen, auch %s, nach und nach.', implode(' und ', $auch));
     }
 
     private function zurueck(): Response
