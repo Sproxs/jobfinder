@@ -10,6 +10,13 @@
             {{ constant('App\\Service\\Anschreiben\\Anschreibenverwaltung::VORBEREITUNG_LAEUFT') }}
             <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#anschreiben">Seite neu laden</a>
         </div>
+    {% elseif anschreiben.entwurfLaeuft and anschreiben.wartetAufAbo %}
+        <div class="hinweis anschreiben-wird-entworfen anschreiben-wartet-auf-abo" role="status"
+             data-controller="nachladen" data-nachladen-url-value="{{ path('anschreiben_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="60">
+            {{ constant('App\\Service\\Anschreiben\\Anschreibenverwaltung::WARTET_AUF_ABO') }}
+            Soll es sofort gehen, stell in den <a href="{{ path('einstellungen') }}#anschreiben-ueber">Einstellungen</a> „Anschreiben schreiben über“ auf „API-Key“.
+            <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#anschreiben">Seite neu laden</a>
+        </div>
     {% elseif anschreiben.entwurfLaeuft %}
         <div class="hinweis anschreiben-wird-entworfen" role="status"
              data-controller="nachladen" data-nachladen-url-value="{{ path('anschreiben_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
@@ -60,7 +67,7 @@
                         <button type="submit" class="zweitrangig anschreiben-ueberarbeiten" formaction="{{ path('anschreiben_ueberarbeiten', {id: sichtung.id}) }}"
                                 {{- anschreiben.sperrgrund ? ' disabled aria-describedby="anschreiben-gesperrt"' }}>Überarbeiten</button>
                         {% if not anschreiben.sperrgrund %}
-                            <small class="gedaempft">Die KI überarbeitet den Text im Feld nach deiner Anweisung (höchstens 1.000 Zeichen), {{ anschreiben.ueberBetreiber ? 'über das Anthropic-Konto des Betreibers' : 'über deinen API-Key' }}. Die bisherige Fassung kannst du danach mit „Rückgängig“ wiederherstellen.</small>
+                            <small class="gedaempft">Die KI überarbeitet den Text im Feld nach deiner Anweisung (höchstens 1.000 Zeichen), {{ anschreiben.ueberAbo ? 'über dein Claude-Abo, mit dem nächsten Lauf deiner geplanten Aufgabe' : (anschreiben.ueberBetreiber ? 'über das Anthropic-Konto des Betreibers' : 'über deinen API-Key') }}. Die bisherige Fassung kannst du danach mit „Rückgängig“ wiederherstellen.</small>
                         {% endif %}
                     </div>
                 </div>
@@ -92,15 +99,15 @@
     {% elseif ersetzt %}
         <p class="anschreiben-entwerfen">
             <a href="{{ path('anschreiben_neu_entwerfen', {id: sichtung.id}) }}" class="knopf zweitrangig anschreiben-neu-entwerfen">{{ knopf }}</a>
-            <small class="gedaempft">Ersetzt den Text durch einen neuen Entwurf, vorher kommt eine Rückfrage. Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.</small>
+            <small class="gedaempft">Ersetzt den Text durch einen neuen Entwurf, vorher kommt eine Rückfrage.{% if not anschreiben.ueberAbo %} Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.{% endif %}</small>
         </p>
     {% else %}
         <form method="post" action="{{ path('anschreiben_entwerfen', {id: sichtung.id}) }}" class="anschreiben-entwerfen">
             <input type="hidden" name="_token" value="{{ csrf_token('anschreiben-entwerfen-' ~ sichtung.id) }}">
             <button type="submit">{{ knopf }}</button>
             <small class="gedaempft">
-                Ein KI-Entwurf aus deinem Kandidatenprofil (mit Musteranschreiben, falls hinterlegt) und der Stelle, {{ anschreiben.ueberBetreiber ? 'über das Anthropic-Konto des Betreibers' : 'über deinen API-Key' }}.
-                Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.
+                Ein KI-Entwurf aus deinem Kandidatenprofil (mit Musteranschreiben, falls hinterlegt) und der Stelle, {{ anschreiben.ueberAbo ? 'über dein Claude-Abo, mit dem nächsten Lauf deiner geplanten Aufgabe' : (anschreiben.ueberBetreiber ? 'über das Anthropic-Konto des Betreibers' : 'über deinen API-Key') }}.
+                {% if not anschreiben.ueberAbo %}Heute noch {{ anschreiben.restHeute }} von {{ anschreiben.tageslimit }} Calls für Entwürfe und Überarbeitungen.{% endif %}
             </small>
         </form>
     {% endif %}

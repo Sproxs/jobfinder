@@ -31,18 +31,27 @@ final readonly class AutomatischeBewerbungVorbereitenMessageHandler
 
     public function __invoke(AutomatischeBewerbungVorbereiten $nachricht): void
     {
-        $sichtung = $this->entityManager->find(Sichtung::class, $nachricht->sichtungId);
+        $this->verarbeiten($nachricht->sichtungId, $nachricht->angestossenAm);
+    }
+
+    /**
+     * @param bool $ueberApiKey auch bei „Anschreiben schreiben über“ mit Abo über den API-Key (Ersatz, AboErsatz, #306)
+     */
+    public function verarbeiten(int $sichtungId, \DateTimeImmutable $angestossenAm, bool $ueberApiKey = false): void
+    {
+        $sichtung = $this->entityManager->find(Sichtung::class, $sichtungId);
         $bewerbung = null === $sichtung ? null : $this->bewerbungen->vonSichtung($sichtung);
         // Die Spalte speichert die Uhrzeit ohne Zeitzone; verglichen wird die Uhrzeit, wie sie gespeichert wurde
         if (null === $bewerbung
             || AutomatischeBewerbungZustand::WirdVorbereitet !== $bewerbung->getZustand()
             || null !== $bewerbung->getTageslimitErreichtAm()
-            || $bewerbung->getAngestossenAm()->format('Y-m-d H:i:s') !== $nachricht->angestossenAm->format('Y-m-d H:i:s')) {
-            $this->logger->info('Automatische Bewerbung übersprungen: Sichtung {sichtung} erwartet diesen Anstoß nicht (mehr).', ['sichtung' => $nachricht->sichtungId]);
+            || null !== $bewerbung->getAboAuftragSeit()
+            || $bewerbung->getAngestossenAm()->format('Y-m-d H:i:s') !== $angestossenAm->format('Y-m-d H:i:s')) {
+            $this->logger->info('Automatische Bewerbung übersprungen: Sichtung {sichtung} erwartet diesen Anstoß nicht (mehr).', ['sichtung' => $sichtungId]);
 
             return;
         }
 
-        $this->vorbereitung->weiter($bewerbung);
+        $this->vorbereitung->weiter($bewerbung, $ueberApiKey);
     }
 }

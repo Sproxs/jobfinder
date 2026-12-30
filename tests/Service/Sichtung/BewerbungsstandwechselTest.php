@@ -8,6 +8,7 @@ use App\Entity\Bewerbungsstand;
 use App\Entity\Sichtung;
 use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
+use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
@@ -115,7 +116,7 @@ final class BewerbungsstandwechselTest extends KernelTestCase
 
     private function wechsel(): Bewerbungsstandwechsel
     {
-        return new Bewerbungsstandwechsel(self::getContainer()->get(EntityManagerInterface::class), new MockClock(self::JETZT));
+        return new Bewerbungsstandwechsel(self::getContainer()->get(EntityManagerInterface::class), new MockClock(self::JETZT), self::getContainer()->get(Bewerbungsauswahl::class));
     }
 
     private function trefferAnlegen(): Sichtung

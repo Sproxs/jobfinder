@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\AutomatischeBewerbung;
+
+use App\Entity\AutomatischeBewerbung;
+use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Bewerbungsstand;
+use App\Entity\Jobsuchender;
+use App\Entity\Versandmodus;
+use App\Entity\VerschickteMail;
+use App\Entity\Wartegrund;
+use App\Repository\AutomatischeBewerbungRepository;
+use App\Repository\BewertungRepository;
+use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Originalanzeigenlink;
+use App\Service\Llm\ApiKeyNichtEntschluesselbar;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Llm\Kalendertag;
+use App\Service\Postfach\Postfachhinterlegung;
+use Psr\Clock\ClockInterface;
+
+/**
+ * Die automatischen Bewerbungen eines Kontos für die Seite „Bewerbungen“ (Konzept § 4.12, „Wartende Bewerbungen und
+ * Meldung“, #304), nur für Treffer bei „Neu“ oder „Interessant“ (verschickte in jedem Stand):
+ *
+ * - **Wartet auf dich:** wartende Bewerbungen mit ihren Gründen, gescheiterte Vorbereitungen mit Hinweis und versandfertige
+ *   ohne Bewerbungsadresse (Grund „keine Bewerbungsadresse“, bevor der Versand sie erreicht). Dazu, ob es „Abschicken“
+ *   gibt (Bewerbungsfreigabe), und ohne Adresse einen Link zum Bewerben (Bewerbungslink der Originalanzeige, sonst der
+ *   Link der Anzeige).
+ * - **Geplant:** in Vorbereitung, versandfertig mit Adresse, gerade im Versand und bei „Echt“ die aus dem Probelauf, die
+ *   nachgeholt werden; in der Reihenfolge des Versands (Festlegung 6).
+ * - **Verschickt:** echt verschickte und, solange nicht „Echt“ eingeschaltet ist, die im Probelauf verschickten, neueste
+ *   zuerst.
+ */
+final readonly class AutomatischBewerbenUebersicht
+{
+    public function __construct(
+        private AutomatischeBewerbungRepository $bewerbungen,
+        private BewertungRepository $bewertungen,
+        private Bewerbungsadressen $adressen,
+        private Bewerbungsfreigabe $freigabe,
+        private Bewerbungsvorbereitung $vorbereitung,
+        private Postfachhinterlegung $postfaecher,
+        private ApiKeyVerschluesselung $verschluesselung,
+        private ClockInterface $uhr,
+    ) {
+    }
+
+    public function fuer(Jobsuchender $jobsuchender): AutomatischBewerbenStand
+    {
+        $jetzt = $this->uhr->now();
+        $versand = $jobsuchender->getVersand();
+        $alle = $this->bewerbungen->vonKonto($jobsuchender);
+        $scores = [];
+        foreach ($this->bewertungen->aktuelleVonSichtungen(array_map(static fn (AutomatischeBewerbung $b): int => (int) $b->getSichtung()->getId(), $alle)) as $sichtungId => $bewertung) {
+            $scores[$sichtungId] = $bewertung->getScore();
+        }
+
+        $wartend = [];
+        $geplant = [];
+        $verschickt = [];
+        foreach ($alle as $bewerbung) {
+            $sichtung = $bewerbung->getSichtung();
+            $zustand = $bewerbung->getZustand();
+            if (AutomatischeBewerbungZustand::Verschickt === $zustand
+                || (AutomatischeBewerbungZustand::ProbelaufVerschickt === $zustand && Versandmodus::Echt !== $versand)) {
+                $verschickt[] = $this->verschickt($bewerbung);
+                continue;
+            }
+            if (!\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)) {
+                continue;
+            }
+            $zeile = $this->offen($bewerbung, $jetzt);
+            if (null !== $zeile) {
+                if ([] !== $zeile->gruende || AutomatischeBewerbungZustand::Gescheitert === $zustand) {
+                    $wartend[] = $zeile;
+                } else {
+                    $geplant[] = $zeile;
+                }
+            }
+        }
+
+        usort($wartend, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [$b->bewerbung->getGeaendertAm(), (int) $b->sichtung->getId()] <=> [$a->bewerbung->getGeaendertAm(), (int) $a->sichtung->getId()]);
+        usort($geplant, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [Bewerbungsstand::Interessant === $b->sichtung->getBewerbungsstand(), $scores[(int) $b->sichtung->getId()] ?? -1, (int) $a->sichtung->getId()]
+            <=> [Bewerbungsstand::Interessant === $a->sichtung->getBewerbungsstand(), $scores[(int) $a->sichtung->getId()] ?? -1, (int) $b->sichtung->getId()]);
+        usort($verschickt, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [$b->verschicktAm, (int) $b->sichtung->getId()] <=> [$a->verschicktAm, (int) $a->sichtung->getId()]);
+
+        return new AutomatischBewerbenStand(
+            $versand,
+            $jobsuchender->getBewerbungSchwelle(),
+            $jobsuchender->getBewerbungTagesgrenze(),
+            $versand->istEingeschaltet() ? $this->bewerbungen->vermerkteSeit($jobsuchender, Kalendertag::beginn($jetzt), Versandmodus::Probelauf === $versand) : 0,
+            Versandzeit::erlaubt($jetzt),
+            Versandzeit::naechsterBeginn($jetzt),
+            $versand->istEingeschaltet() ? $this->vorbereitung->kontoSperrgrund($jobsuchender) : null,
+            $this->postfaecher->von($jobsuchender),
+            $wartend,
+            $geplant,
+            $verschickt,
+            null === $jobsuchender->getTagesmailEingeschaltetAm(),
+        );
+    }
+
+    private function offen(AutomatischeBewerbung $bewerbung, \DateTimeImmutable $jetzt): ?AutomatischBewerbenZeile
+    {
+        $sichtung = $bewerbung->getSichtung();
+        $adresse = $this->adressen->amTreffer($sichtung);
+        $empfaenger = $adresse->wirksam();
+        $freemail = null !== $empfaenger && Bewerbungsadresssuche::istFreemail($empfaenger);
+        $link = $adresse->erkannt->bewerbungslink ?? $adresse->originalanzeige?->adressen->bewerbungslink ?? Originalanzeigenlink::fuer($sichtung->getStellenansicht())?->url;
+        $zeile = static fn (?Wartegrund $grund, ?string $stand = null): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(
+            $sichtung,
+            $sichtung->getStellenansicht(),
+            $bewerbung,
+            null === $grund ? [] : [$grund],
+            $stand,
+            $empfaenger,
+            $freemail,
+            false,
+            null === $empfaenger,
+            null === $empfaenger ? $link : null,
+        );
+
+        return match ($bewerbung->getZustand()) {
+            AutomatischeBewerbungZustand::Wartet => new AutomatischBewerbenZeile(
+                $sichtung,
+                $sichtung->getStellenansicht(),
+                $bewerbung,
+                $bewerbung->getGruende(),
+                null,
+                $empfaenger,
+                $freemail,
+                null === $this->freigabe->sperrgrund($bewerbung),
+                null === $empfaenger,
+                null === $empfaenger ? $link : null,
+            ),
+            AutomatischeBewerbungZustand::Gescheitert => $zeile(null, 'Vorbereitung nicht fertig geworden: '.$bewerbung->getHinweis()),
+            AutomatischeBewerbungZustand::WirdVorbereitet => $zeile(null, $bewerbung->wartetAufAbo()
+                ? 'wird vorbereitet, wartet auf dein Claude-Abo'
+                : ($bewerbung->laeuft($jetzt) ? 'wird vorbereitet' : ($bewerbung->getHinweis() ?? 'Vorbereitung liegengeblieben; beim Treffer fortsetzen'))),
+            AutomatischeBewerbungZustand::Bereit => null === $empfaenger
+                ? $zeile(Wartegrund::KeineBewerbungsadresse)
+                : $zeile(null, $bewerbung->getHinweis() ?? 'geprüft und versandfertig'),
+            AutomatischeBewerbungZustand::WirdVerschickt => $zeile(null, 'wird gerade verschickt'),
+            AutomatischeBewerbungZustand::ProbelaufVerschickt => null === $empfaenger
+                ? $zeile(Wartegrund::KeineBewerbungsadresse)
+                : $zeile(null, 'aus dem Probelauf, wird an die Firma nachgeholt'),
+            AutomatischeBewerbungZustand::Verschickt => null,
+        };
+    }
+
+    private function verschickt(AutomatischeBewerbung $bewerbung): AutomatischBewerbenZeile
+    {
+        $mails = $bewerbung->getVerschickteMails();
+        $letzte = [] === $mails ? null : $mails[\count($mails) - 1];
+        $sichtung = $bewerbung->getSichtung();
+
+        return new AutomatischBewerbenZeile(
+            $sichtung,
+            $sichtung->getStellenansicht(),
+            $bewerbung,
+            empfaenger: $this->empfaenger($letzte),
+            freemail: $letzte?->istFreemail() ?? false,
+            verschicktAm: $letzte?->getVerschicktAm() ?? $bewerbung->getVersandVermerktAm(),
+            probelauf: AutomatischeBewerbungZustand::ProbelaufVerschickt === $bewerbung->getZustand(),
+        );
+    }
+
+    private function empfaenger(?VerschickteMail $mail): ?string
+    {
+        if (null === $mail) {
+            return null;
+        }
+        try {
+            return $this->verschluesselung->entschluesseln($mail->getEmpfaenger());
+        } catch (ApiKeyNichtEntschluesselbar) {
+            return null;
+        }
+    }
+}

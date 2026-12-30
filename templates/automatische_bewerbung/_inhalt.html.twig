@@ -6,7 +6,14 @@
 {% set ansicht = automatische_bewerbung %}
 {% set bewerbung = ansicht.bewerbung %}
 <turbo-frame id="automatische-bewerbung-inhalt" target="_top">
-    {% if ansicht.laeuft %}
+    {% if ansicht.laeuft and ansicht.wartetAufAbo %}
+        <div class="hinweis automatische-bewerbung-laeuft automatische-bewerbung-wartet-auf-abo" role="status"
+             data-controller="nachladen" data-nachladen-url-value="{{ path('automatische_bewerbung_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="60">
+            Die Bewerbung wird vorbereitet und wartet auf die geplante Aufgabe in deinem Claude-Abo ({{ bewerbung.naechsterSchritt == 'pruefen' ? 'Prüfen' : 'Schreiben' }}); es geht mit ihrem nächsten Lauf weiter, meist innerhalb einer Stunde.
+            Soll es sofort gehen, stell in den <a href="{{ path('einstellungen') }}#anschreiben-ueber">Einstellungen</a> „Anschreiben schreiben über“ auf „API-Key“.
+            <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#automatische-bewerbung">Seite neu laden</a>
+        </div>
+    {% elseif ansicht.laeuft %}
         <div class="hinweis automatische-bewerbung-laeuft" role="status"
              data-controller="nachladen" data-nachladen-url-value="{{ path('automatische_bewerbung_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="3">
             Die Bewerbung wird vorbereitet: Die KI schreibt den Mailtext, eine zweite KI prüft ihn … Das dauert meist ein bis zwei Minuten.
@@ -87,6 +94,13 @@
         {% endif %}
     {% endif %}
 
+    {% if ansicht.abschickbar %}
+        <p class="automatische-bewerbung-abschicken">
+            <a class="knopf" href="{{ path('automatische_bewerbung_abschicken', {id: sichtung.id}) }}" data-turbo-frame="_top">Abschicken …</a>
+            <small class="gedaempft">Freigabe im Einzelfall: Du siehst vorher Empfänger, Grund und Mängel; danach geht sie wie eine automatische Bewerbung raus.</small>
+        </p>
+    {% endif %}
+
     {% if ansicht.verwerfbar %}
         <form method="post" action="{{ path('automatische_bewerbung_verwerfen', {id: sichtung.id}) }}" class="formular automatische-bewerbung-verwerfen">
             <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-verwerfen-' ~ sichtung.id) }}">
@@ -107,7 +121,7 @@
             {% if ansicht.sperrgrund %}
                 <small id="automatische-bewerbung-gesperrt" class="gedaempft">{{ ansicht.sperrgrund }}</small>
             {% else %}
-                <small class="gedaempft">Über deinen API-Key, mit dem Modell für Anschreiben und in dessen Tageslimit (bis zu vier Calls).</small>
+                <small class="gedaempft">{% if sichtung.jobsuchender.wirksamAnschreibenUeber().ueberAbo() %}Über dein Claude-Abo: Jeder Schritt (Schreiben, Prüfen, bis zu vier) kommt mit einem Lauf deiner geplanten Aufgabe.{% else %}Über deinen API-Key, mit dem Modell für Anschreiben und in dessen Tageslimit (bis zu vier Calls).{% endif %}</small>
             {% endif %}
         </form>
     {% endif %}

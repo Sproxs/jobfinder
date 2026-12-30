@@ -1,4 +1,4 @@
-{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263, Funkstille #264, Ausfall der KI-Bewertung #265, letzte Tagesmail #266, Probemail #267); derselbe Inhalt wie tagesmail.html.twig -#}
+{#- Textfassung der Tagesmail (Konzept § 4.8, #259, Termine #263, Funkstille #264, Ausfall der KI-Bewertung #265, letzte Tagesmail #266, Probemail #267, automatisch bewerben #305); derselbe Inhalt wie tagesmail.html.twig -#}
 Hallo,
 
 {% if inhalt.probe %}
@@ -6,6 +6,46 @@ Das ist eine Probemail: Du hast sie in den Einstellungen angefordert. So sieht d
 {% if inhalt.anzahl() == 0 %}
 In den letzten 24 Stunden gibt es keine neuen Treffer, die in die Tagesmail kämen.
 {% endif %}
+
+
+{% endif %}
+{% if inhalt.hatBewerbungen() %}
+{% set bewerbungen = inhalt.bewerbungen %}
+{% if bewerbungen.verschickt is not empty %}
+Verschickt hat der Jobfinder für dich:
+
+{% if bewerbungen.anzahlImProbelauf() > 0 %}
+Im Probelauf gehen Bewerbungen nur an deine eigene Adresse, an keine Firma.
+
+{% endif %}
+{% for bewerbung in bewerbungen.verschickt %}
+{{ bewerbung.titel }}
+{{ bewerbung.firma }}
+{% if bewerbung.probelauf %}im Probelauf an dich verschickt{% else %}verschickt{% endif %} am {{ bewerbung.verschicktAm }}{% if bewerbung.freemail %} (an eine Freemail-Adresse){% endif %}
+
+Zur Detailansicht: {{ bewerbung.link }}
+
+{% endfor %}
+{% endif %}
+{% if bewerbungen.wartend is not empty %}
+Wartet auf dich:
+
+{% for bewerbung in bewerbungen.wartend %}
+{{ bewerbung.titel }}
+{{ bewerbung.firma }}
+{% for grund in bewerbung.gruende %}
+Grund: {{ grund }}
+{% endfor %}
+Zur Detailansicht: {{ bewerbung.link }}
+
+{% endfor %}
+{% endif %}
+{% if bewerbungen.pausiert is not null %}
+Versand der Bewerbungen pausiert: {{ bewerbungen.pausiert }}
+Postfach: {{ bewerbungen.postfachLink }}
+
+{% endif %}
+Alles zum automatischen Bewerben: {{ bewerbungen.bewerbungenLink }}
 
 
 {% endif %}
@@ -45,7 +85,7 @@ Einstellungen: {{ ausfall.einstellungenLink }}
 
 {% endif %}
 {% if inhalt.anzahl() > 0 %}
-{% if inhalt.termine is not empty or inhalt.funkstille is not empty or inhalt.bewertungsausfall is not null %}Außerdem gibt es im Jobfinder {% if inhalt.anzahl() == 1 %}einen neuen Treffer{% else %}{{ inhalt.anzahl() }} neue Treffer{% endif %} für dich.{% elseif inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}
+{% if inhalt.termine is not empty or inhalt.funkstille is not empty or inhalt.bewertungsausfall is not null or inhalt.hatBewerbungen() %}Außerdem gibt es im Jobfinder {% if inhalt.anzahl() == 1 %}einen neuen Treffer{% else %}{{ inhalt.anzahl() }} neue Treffer{% endif %} für dich.{% elseif inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}
 
 
 {% for treffer in inhalt.einzeln %}

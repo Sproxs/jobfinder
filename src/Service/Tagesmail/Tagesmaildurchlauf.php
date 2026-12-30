@@ -22,6 +22,11 @@ final readonly class Tagesmaildurchlauf
          * die Mail den Ausfall meldet oder er schon gemeldet ist. Ohne solchen Treffer ist ein gemeldeter Ausfall vorbei.
          */
         public bool $bewertungsausfallBesteht = false,
+        /**
+         * Bis wann der Durchlauf verschickte und wartende automatische Bewerbungen berücksichtigt hat (#305); der nächste
+         * Durchlauf beginnt dort (Jobsuchender::getTagesmailZuletztGeprueftAm()). null = jetzt.
+         */
+        public ?\DateTimeImmutable $stichzeit = null,
     ) {
     }
 }

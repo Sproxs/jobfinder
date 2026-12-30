@@ -207,6 +207,9 @@
                         <input type="text" name="verwerfgrund" id="verwerfgrund" maxlength="500" value="{{ sichtung.verwerfgrund }}">
                         <div class="help-text">Optional, nur bei „Verworfen“.</div>
                     </div>
+                    {% if app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() %}
+                        <p class="help-text detail-interessant-bewerben">Der Versand ist eingeschaltet ({{ app.user.versand.bezeichnung }}): „Interessant“ heißt „bitte bewerben“. Der Jobfinder bereitet die Bewerbung sofort vor und verschickt sie, wenn nichts fehlt.</p>
+                    {% endif %}
                     <div class="aktionen">
                         <button type="submit">Stand speichern</button>
                     </div>

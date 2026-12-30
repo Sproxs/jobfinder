@@ -43,7 +43,7 @@ final class VersandController extends AbstractController
         if (null === $modus) {
             $this->addFlash('fehler', 'Wähle Aus, Probelauf oder Echt.');
 
-            return $this->zurueck();
+            return $this->zurueck($request);
         }
         if (Versandmodus::Echt === $modus && Versandmodus::Echt !== $jobsuchender->getVersand()) {
             // Erst nachfragen
@@ -58,7 +58,7 @@ final class VersandController extends AbstractController
             Versandmodus::Echt => 'Der Versand bleibt auf „Echt“.',
         });
 
-        return $this->zurueck();
+        return $this->zurueck($request);
     }
 
     #[Route('/einstellungen/versand/echt', name: 'versand_echt', methods: ['GET'])]
@@ -73,7 +73,7 @@ final class VersandController extends AbstractController
             'nachzuholende' => $this->versand->nachzuholende($jobsuchender),
             'versandfertige' => $this->versand->versandfertigeNieImProbelauf($jobsuchender),
             'bearbeitete' => $this->versand->imProbelaufBearbeitete($jobsuchender),
-            'tagesgrenze' => AutomatischeBewerbungVersand::TAGESGRENZE,
+            'tagesgrenze' => $jobsuchender->getBewerbungTagesgrenze(),
             'versand' => $jobsuchender->getVersand(),
         ]);
     }
@@ -108,9 +108,44 @@ final class VersandController extends AbstractController
             : \sprintf('Der Versand steht auf „Echt“: Bewerbungen gehen ab jetzt an die Firmen, auch %s, nach und nach.', implode(' und ', $auch));
     }
 
-    private function zurueck(): Response
+    /**
+     * Zurück dorthin, wo der Schalter stand: Einstellungen oder, mit `ziel=bewerbungen`, die Seite „Bewerbungen“ (#304).
+     */
+    private function zurueck(?Request $request = null): Response
     {
+        if ('bewerbungen' === $request?->request->getString('ziel')) {
+            return $this->redirectToRoute('bewerbungen', ['_fragment' => 'automatisch-bewerben'], Response::HTTP_SEE_OTHER);
+        }
+
         return $this->redirectToRoute('einstellungen', ['_fragment' => 'versand'], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Schwelle und Tagesgrenze des automatischen Bewerbens (#304), im Abschnitt „Versand der Bewerbungen“.
+     */
+    #[Route('/einstellungen/bewerbungsgrenzen', name: 'bewerbungsgrenzen_speichern', methods: ['POST'])]
+    public function grenzenSpeichern(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->freigegeben($jobsuchender);
+        if (!$this->isCsrfTokenValid('bewerbungsgrenzen', $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
+        }
+        $schwelle = filter_var($request->request->getString('schwelle'), \FILTER_VALIDATE_INT);
+        $tagesgrenze = filter_var($request->request->getString('tagesgrenze'), \FILTER_VALIDATE_INT);
+        try {
+            if (false === $schwelle || false === $tagesgrenze) {
+                throw new \InvalidArgumentException('Schwelle und Tagesgrenze müssen ganze Zahlen sein.');
+            }
+            $jobsuchender->bewerbungsgrenzenAendern($schwelle, $tagesgrenze);
+        } catch (\InvalidArgumentException $e) {
+            $this->addFlash('fehler', $e->getMessage().' Nichts geändert.');
+
+            return $this->zurueck();
+        }
+        $this->entityManager->flush();
+        $this->addFlash('erfolg', \sprintf('Gespeichert: neue Treffer ab Score %d, höchstens %d %s am Tag.', $schwelle, $tagesgrenze, 1 === $tagesgrenze ? 'Bewerbung' : 'Bewerbungen'));
+
+        return $this->zurueck();
     }
 
     private function freigegeben(Jobsuchender $jobsuchender): void

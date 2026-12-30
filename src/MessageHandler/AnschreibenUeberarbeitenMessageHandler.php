@@ -33,12 +33,21 @@ final readonly class AnschreibenUeberarbeitenMessageHandler
 
     public function __invoke(AnschreibenUeberarbeiten $nachricht): void
     {
-        $kontext = ['sichtung' => $nachricht->sichtungId];
-        $sichtung = $this->entityManager->find(Sichtung::class, $nachricht->sichtungId);
+        $this->verarbeiten($nachricht->sichtungId, $nachricht->angefordertAm);
+    }
+
+    /**
+     * @param bool $ueberApiKey auch bei „Anschreiben schreiben über“ mit Abo über den API-Key (Ersatz, AboErsatz, #306)
+     */
+    public function verarbeiten(int $sichtungId, \DateTimeImmutable $angefordertAmLaut, bool $ueberApiKey = false): void
+    {
+        $kontext = ['sichtung' => $sichtungId];
+        $sichtung = $this->entityManager->find(Sichtung::class, $sichtungId);
         $anschreiben = null === $sichtung ? null : $this->anschreiben->vonSichtung($sichtung);
         $angefordertAm = $anschreiben?->getEntwurfAngefordertAm();
         // Vergleich der Uhrzeit, wie sie gespeichert wurde (siehe AnschreibenEntwerfenMessageHandler)
-        if (null === $anschreiben || null === $angefordertAm || $angefordertAm->format('Y-m-d H:i:s') !== $nachricht->angefordertAm->format('Y-m-d H:i:s')) {
+        // Wartet der Schritt schon auf das Claude-Abo, ändert eine wiederholte Zustellung nichts (#306)
+        if (null === $anschreiben || null === $angefordertAm || null !== $anschreiben->getAboAuftragSeit() || $angefordertAm->format('Y-m-d H:i:s') !== $angefordertAmLaut->format('Y-m-d H:i:s')) {
             $this->logger->info('Anschreiben-Überarbeitung übersprungen: Sichtung {sichtung} erwartet sie nicht (mehr).', $kontext);
 
             return;
@@ -64,8 +73,10 @@ final readonly class AnschreibenUeberarbeitenMessageHandler
             return;
         }
 
-        if ($this->entwurf->ueberarbeiten($anschreiben, $anweisung)) {
+        if ($this->entwurf->ueberarbeiten($anschreiben, $anweisung, $ueberApiKey)) {
             $this->logger->info('Anschreiben für Sichtung {sichtung} überarbeitet.', $kontext);
+        } elseif ($anschreiben->wartetAufAbo()) {
+            $this->logger->info('Anschreiben-Überarbeitung für Sichtung {sichtung} wartet auf das Claude-Abo.', $kontext);
         } else {
             $this->logger->info('Anschreiben für Sichtung {sichtung} nicht überarbeitet: {grund}', $kontext + ['grund' => $anschreiben->getEntwurfFehler()]);
         }

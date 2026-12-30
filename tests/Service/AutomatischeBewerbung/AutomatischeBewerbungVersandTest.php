@@ -969,21 +969,91 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $vorher = date_default_timezone_get();
         date_default_timezone_set('UTC');
         try {
-            // 00:30 in Berlin ist 23:30 UTC am Vortag; die Uhr liefert wie NativeClock die Zeitzone von PHP
-            self::mockTime((new \DateTimeImmutable('2026-12-30 00:30:00', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone('UTC')));
+            // 07:30 in Berlin ist 06:30 UTC; Vermerke von 00:30 in Berlin (23:30 UTC am Vortag) zählen für heute
             $anna = $this->konto(Versandmodus::Echt);
             $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
-            for ($i = 1; $i <= AutomatischeBewerbungVersand::TAGESGRENZE + 1; ++$i) {
+            $kurzNachMitternacht = (new \DateTimeImmutable('2026-12-30 00:30:00', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone('UTC'));
+            for ($i = 1; $i <= 2; ++$i) {
+                $frueher = $this->bereiteBewerbung($anna, firma: 'Frueher '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@frueher%d.example.', $i));
+                self::assertTrue($this->repository()->versandVermerken($frueher, AutomatischeBewerbungZustand::Bereit, false, $kurzNachMitternacht));
+            }
+            for ($i = 1; $i <= AutomatischeBewerbungVersand::TAGESGRENZE; ++$i) {
                 $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
             }
+            self::mockTime((new \DateTimeImmutable('2026-12-30 07:30:00', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone('UTC')));
 
             $zahlen = $this->versand()->offeneVerschicken();
 
-            self::assertSame(AutomatischeBewerbungVersand::TAGESGRENZE, $zahlen[Versandausgang::Verschickt->value]);
-            self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE, $this->mailserver->mails);
+            self::assertSame(AutomatischeBewerbungVersand::TAGESGRENZE - 2, $zahlen[Versandausgang::Verschickt->value]);
+            self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE - 2, $this->mailserver->mails);
         } finally {
             date_default_timezone_set($vorher);
         }
+    }
+
+    public function testDieTagesgrenzeStelltDerJobsuchendeEin(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $anna->bewerbungsgrenzenAendern(75, 2);
+        $this->em()->flush();
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        for ($i = 1; $i <= 3; ++$i) {
+            $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
+        }
+
+        $zahlen = $this->versand()->offeneVerschicken();
+
+        self::assertSame(2, $zahlen[Versandausgang::Verschickt->value]);
+        self::assertCount(2, $this->mailserver->mails);
+    }
+
+    public function testAusDemProbelaufWirdImRahmenDerEingestelltenTagesgrenzeNachgeholt(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $anna->bewerbungsgrenzenAendern(75, 3);
+        $this->em()->flush();
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        for ($i = 1; $i <= 3; ++$i) {
+            $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
+        }
+        $this->versand()->offeneVerschicken();
+        self::assertCount(3, $this->mailserver->mails, 'alle drei im Probelauf');
+
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->bewerbungsgrenzenAendern(75, 2);
+        $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        self::assertSame(2, $this->versand()->offeneVerschicken()[Versandausgang::Verschickt->value]);
+        self::assertSame(0, $this->versand()->offeneVerschicken()[Versandausgang::Verschickt->value], 'der dritte folgt erst am nächsten Tag');
+        self::assertCount(5, $this->mailserver->mails);
+    }
+
+    public function testVerschicktWirdNurVon7Bis22UhrInBerlin(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
+        $berlin = new \DateTimeZone('Europe/Berlin');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 06:59:59', $berlin));
+        $this->versand()->offeneVerschicken();
+        self::assertSame(Versandausgang::Uebersprungen, $this->versand()->verschicken($this->neu($bewerbung)), 'auch einzeln nicht vor 7 Uhr');
+        self::assertSame([], $this->mailserver->mails);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($bewerbung)->getZustand());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 07:00:00', $berlin));
+        self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($this->neu($bewerbung)));
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 22:00:00', $berlin));
+        $this->versand()->offeneVerschicken();
+        self::assertCount(1, $this->mailserver->mails, 'ab 22 Uhr nicht mehr');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($zweite)->getZustand());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 21:59:59', $berlin));
+        $this->versand()->offeneVerschicken();
+        self::assertCount(2, $this->mailserver->mails);
     }
 
     public function testDieRueckfrageNenntVersandfertigeDieNochNichtImProbelaufGingenGesondert(): void
