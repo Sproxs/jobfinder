@@ -160,6 +160,15 @@ class Anschreiben
     }
 
     /**
+     * Ob der Text noch genau der des letzten KI-Schritts ist: Seitdem hat ihn niemand von Hand gespeichert (auch nicht
+     * unverändert) oder mit „Rückgängig“ getauscht. Auf ganze Sekunden, wie die Zeitpunkte in der Datenbank stehen.
+     */
+    public function istUnveraendertSeitKiSchritt(): bool
+    {
+        return null !== $this->entworfenAm && $this->entworfenAm->format('Y-m-d H:i:s') === $this->geaendertAm->format('Y-m-d H:i:s');
+    }
+
+    /**
      * Ersetzt den Text von Hand; der letzte KI-Schritt bleibt vermerkt. Eine offene Anforderung (etwa ein
      * liegengebliebener Entwurf) ist damit verworfen: Kommt ihre Message später noch an, ersetzt sie den von Hand
      * gespeicherten Text nicht mehr.

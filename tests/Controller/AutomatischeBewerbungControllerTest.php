@@ -335,6 +335,49 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertSame(Bewerbungsvorbereitung::pruefsumme('Im Probelauf von Hand geändert.'), $bewerbung->getMailtextPruefsumme(), 'der geprüfte Text ist jetzt der geänderte');
     }
 
+    public function testEinUebernommenerTextBleibtBeimNaechstenErneutVorbereitenGeschuetztUndWirdNurWiederGeprueft(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen($anna);
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => ''], ['anschreiben' => self::MAILTEXT_NEU, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN, self::BESTANDEN, self::MANGEL],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+        $this->probelaufMailVermerken($treffer);
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, 'Im Probelauf von Hand geändert.');
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->bewerbung($treffer)->getZustand(), 'Ausgangslage: der geänderte Text ist übernommen');
+
+        // Noch einmal „Erneut vorbereiten“: Der übernommene Text ist weiter der des Jobsuchenden, die KI schreibt nicht darüber
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:10:00', new \DateTimeZone('Europe/Berlin')));
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(4, $this->anbieter->anfragen);
+        self::assertSame(LlmZweck::BewerbungPruefen, $this->anbieter->anfragen[3]->zweck, 'nur wieder geprüft, nicht neu geschrieben');
+        self::assertSame('Im Probelauf von Hand geändert.', $this->anschreibenText($treffer));
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->bewerbung($treffer)->getZustand(), 'besteht er wieder, bleibt sie versandfertig');
+
+        // Und noch einmal, diesmal mit Mängeln: Auch dann wird er nicht neu geschrieben, die Bewerbung wartet
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:15:00', new \DateTimeZone('Europe/Berlin')));
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(5, $this->anbieter->anfragen, 'kein zweiter Schreibversuch über den eigenen Text');
+        self::assertSame(LlmZweck::BewerbungPruefen, $this->anbieter->anfragen[4]->zweck);
+        self::assertSame('Im Probelauf von Hand geändert.', $this->anschreibenText($treffer));
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
+        self::assertSame([Wartegrund::EigenesAnschreiben, Wartegrund::PruefungNichtBestanden], $bewerbung->getGruende());
+    }
+
     public function testNachDemProbelaufBearbeitetesAnschreibenMitMaengelnWartetWeiter(): void
     {
         $this->llmEinsetzen();

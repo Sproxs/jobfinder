@@ -20,9 +20,11 @@ use Doctrine\ORM\Mapping as ORM;
  * und den Mängeln im Klartext. Der Fortschritt (nächster Schritt, Zahl der Schreibversuche) steht hier, damit es nach
  * einem erreichten Tageslimit am nächsten Tag dort weitergeht, wo es aufgehört hat.
  *
- * `mailtextPruefsumme` ist die SHA-256 des Texts, den die KI zuletzt für diese Bewerbung ins Anschreiben geschrieben
- * hat. Weicht das Anschreiben davon ab (von Hand geschrieben, entworfen oder überarbeitet), ist es ein eigenes
- * Anschreiben: Es wird nicht überschrieben, sondern nur geprüft (Konzept § 4.12, „Vorhandenes Anschreiben“).
+ * `mailtextPruefsumme` ist die SHA-256 des geprüften Mailtexts: des Texts, den die KI zuletzt für diese Bewerbung ins
+ * Anschreiben geschrieben hat, oder eines im Probelauf bearbeiteten Texts, der die Prüfung bestanden hat (#303). Weicht
+ * das Anschreiben davon ab (von Hand geschrieben, entworfen oder überarbeitet) oder wurde es seit dem letzten KI-Schritt
+ * gespeichert, ist es ein eigenes Anschreiben: Es wird nicht überschrieben, sondern nur geprüft (Konzept § 4.12,
+ * „Vorhandenes Anschreiben“).
  *
  * Mit #303 wird sie verschickt: Vor dem Versand steht ein Vermerk (`versandVermerktAm`, Zustand „wird verschickt“), damit
  * keine Mail ungewollt doppelt rausgeht (Festlegung 4). Jede verschickte Mail ist danach festgehalten (VerschickteMail),
@@ -82,7 +84,7 @@ class AutomatischeBewerbung
     #[ORM\Column(type: Types::SMALLINT)]
     private int $schreibversuche = 0;
 
-    /** SHA-256 des Texts, den die KI zuletzt ins Anschreiben geschrieben hat; null = noch keiner */
+    /** SHA-256 des geprüften Mailtexts (zuletzt von der KI geschrieben oder im Probelauf bearbeitet und geprüft); null = noch keiner */
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $mailtextPruefsumme = null;
 
@@ -360,7 +362,8 @@ class AutomatischeBewerbung
 
     /**
      * Ein im Probelauf bearbeitetes Anschreiben hat die Prüfung bestanden (Konzept § 4.12, #303): Es gilt ab jetzt als
-     * der geprüfte Mailtext dieser Bewerbung.
+     * der geprüfte Mailtext dieser Bewerbung. Er bleibt der Text des Jobsuchenden: Ein weiteres „Erneut vorbereiten“ prüft
+     * ihn nur, weil er seit dem letzten KI-Schritt gespeichert wurde (Anschreiben::istUnveraendertSeitKiSchritt()).
      */
     public function geprueftenTextUebernehmen(string $pruefsumme): void
     {

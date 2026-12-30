@@ -47,10 +47,11 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * bereit oder wartet, mit den Gründen und den Mängeln im Klartext.
  *
  * - **Eigenes Anschreiben:** Hat der Treffer schon einen Text, den nicht diese Vorbereitung geschrieben hat
- *   (Prüfsumme weicht ab), wird er nicht überschrieben, sondern nur geprüft; die Bewerbung wartet dann mit dem Grund
- *   „eigenes Anschreiben vorhanden“ und gegebenenfalls den Mängeln (Konzept § 4.12, „Vorhandenes Anschreiben“).
- *   Ausnahme (#303): Hat der Jobsuchende einen Text der Vorbereitung im Probelauf bearbeitet und besteht er die
- *   Prüfung, gilt er als geprüft, und die Bewerbung ist versandfertig (imProbelaufBearbeitet()).
+ *   (Prüfsumme weicht ab, oder der Text wurde seit dem Schreiben gespeichert), wird er nicht überschrieben, sondern nur
+ *   geprüft; die Bewerbung wartet dann mit dem Grund „eigenes Anschreiben vorhanden“ und gegebenenfalls den Mängeln
+ *   (Konzept § 4.12, „Vorhandenes Anschreiben“). Ausnahme (#303): Hat der Jobsuchende einen Text der Vorbereitung im
+ *   Probelauf bearbeitet und besteht er die Prüfung, gilt er als geprüft, und die Bewerbung ist versandfertig
+ *   (imProbelaufBearbeitet()); überschrieben wird er auch danach nie, ein weiteres „Erneut vorbereiten“ prüft ihn nur.
  * - **Gehaltswunsch und Startdatum** gehen nur in die Eingabe, wenn die Anzeige danach fragt (VerlangteAngaben); fehlt
  *   eine verlangte Angabe, wartet die Bewerbung mit diesem Grund.
  * - **Modell, Weg und Tageslimit:** LLM_MODELL_ANSCHREIBEN, nur über den eigenen API-Key (nie über die KI-Freigabe), im
@@ -285,7 +286,7 @@ final readonly class Bewerbungsvorbereitung
                 return;
             }
             $mailtext = Anschreibenverwaltung::normalisiert($mailtext);
-            $eigenes = '' !== $mailtext && self::pruefsumme($mailtext) !== $bewerbung->getMailtextPruefsumme();
+            $eigenes = '' !== $mailtext && !self::vonDerVorbereitungGeschrieben($bewerbung, $anschreiben, $mailtext);
 
             if (AutomatischeBewerbung::SCHRITT_SCHREIBEN === $bewerbung->getNaechsterSchritt()) {
                 if ($eigenes) {
@@ -512,7 +513,8 @@ final readonly class Bewerbungsvorbereitung
     private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, string $mailtext, array $maengel, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben): void
     {
         if ($eigenes && [] === $maengel && self::imProbelaufBearbeitet($bewerbung)) {
-            // Besteht ein im Probelauf bearbeiteter Text die Prüfung, ist er der geprüfte Mailtext (§ 4.12, #303)
+            // Besteht ein im Probelauf bearbeiteter Text die Prüfung, ist er der geprüfte Mailtext (§ 4.12, #303); er
+            // bleibt trotzdem sein Text und wird beim nächsten „Erneut vorbereiten“ nur wieder geprüft
             $bewerbung->geprueftenTextUebernehmen(self::pruefsumme($mailtext));
             $eigenes = false;
         }
@@ -536,6 +538,18 @@ final readonly class Bewerbungsvorbereitung
             'zustand' => $bewerbung->getZustand()->value,
             'gruende' => array_map(static fn (Wartegrund $grund): string => $grund->value, $gruende),
         ]);
+    }
+
+    /**
+     * Ob der Text im Anschreiben der ist, den diese Vorbereitung zuletzt geschrieben hat, und seitdem niemand ihn
+     * gespeichert hat. Nur dann darf die KI ihn neu schreiben; jeder andere Text ist ein eigenes Anschreiben und wird nur
+     * geprüft. Die Prüfsumme allein reicht nicht: Ein im Probelauf bearbeiteter Text, der die Prüfung bestanden hat,
+     * trägt danach ihre Prüfsumme (geprueftenTextUebernehmen), bleibt aber der Text des Jobsuchenden.
+     */
+    private static function vonDerVorbereitungGeschrieben(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben, string $mailtext): bool
+    {
+        return self::pruefsumme($mailtext) === $bewerbung->getMailtextPruefsumme()
+            && true === $anschreiben?->istUnveraendertSeitKiSchritt();
     }
 
     /**
