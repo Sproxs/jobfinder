@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Postfach;
 
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\Mailer\Exception\InvalidArgumentException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Email;
 
@@ -13,7 +14,9 @@ use Symfony\Component\Mime\Email;
  * nur verschlüsselt, nur zur geprüften IP, nur nach gelungener Anmeldung, ohne Logger.
  *
  * Scheitert Verbinden, TLS oder Anmeldung, hat der Server die Mail nicht bekommen (`vielleichtAngekommen` false).
- * Scheitert erst das Übergeben der Mail, ist unklar, ob sie ankam; dann wird sie nie wiederholt (Festlegung 4).
+ * Scheitert erst das Übergeben der Mail, ist unklar, ob sie ankam; dann wird sie nie wiederholt (Festlegung 4). Lässt
+ * sich die Empfängeradresse gar nicht übergeben (Umlaute im Lokalteil ohne SMTPUTF8; Symfony prüft das vor MAIL FROM),
+ * ging sicher nichts raus (BewerbungsadresseAbgelehnt).
  */
 #[AsAlias(Bewerbungsmailversand::class)]
 final readonly class SmtpBewerbungsmailversand implements Bewerbungsmailversand
@@ -35,6 +38,7 @@ final readonly class SmtpBewerbungsmailversand implements Bewerbungsmailversand
      * Wie verschicken(), aber über einen anderen Port als den der Angaben. Nur für Tests gegen einen Mailserver-Ersatz.
      *
      * @throws BewerbungsmailGescheitert
+     * @throws BewerbungsadresseAbgelehnt
      */
     public function verschickenUeber(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, int $port, Email $mail): void
     {
@@ -53,6 +57,9 @@ final readonly class SmtpBewerbungsmailversand implements Bewerbungsmailversand
             }
             try {
                 $transport->send($mail);
+            } catch (InvalidArgumentException $e) {
+                // Wirft Symfony vor dem ersten Befehl zur Mail (MAIL FROM): Der Server hat nichts bekommen
+                throw new BewerbungsadresseAbgelehnt($e);
             } catch (TransportExceptionInterface) {
                 throw new BewerbungsmailGescheitert(PostfachFehlergrund::MailAbgelehnt, true);
             }

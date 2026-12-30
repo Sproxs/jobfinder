@@ -13,6 +13,7 @@ use App\Entity\Kandidatenprofil;
 use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
+use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Message\AutomatischeBewerbungVorbereiten;
 use App\Repository\AnschreibenRepository;
@@ -47,6 +48,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Eigenes Anschreiben:** Hat der Treffer schon einen Text, den nicht diese Vorbereitung geschrieben hat
  *   (Prüfsumme weicht ab), wird er nicht überschrieben, sondern nur geprüft; die Bewerbung wartet dann mit dem Grund
  *   „eigenes Anschreiben vorhanden“ und gegebenenfalls den Mängeln (Konzept § 4.12, „Vorhandenes Anschreiben“).
+ *   Ausnahme (#303): Hat der Jobsuchende einen Text der Vorbereitung im Probelauf bearbeitet und besteht er die
+ *   Prüfung, gilt er als geprüft, und die Bewerbung ist versandfertig (imProbelaufBearbeitet()).
  * - **Gehaltswunsch und Startdatum** gehen nur in die Eingabe, wenn die Anzeige danach fragt (VerlangteAngaben); fehlt
  *   eine verlangte Angabe, wartet die Bewerbung mit diesem Grund.
  * - **Modell, Weg und Tageslimit:** LLM_MODELL_ANSCHREIBEN, nur über den eigenen API-Key (nie über die KI-Freigabe), im
@@ -309,7 +312,7 @@ final readonly class Bewerbungsvorbereitung
                 $this->entityManager->flush();
                 continue;
             }
-            $this->abschliessen($bewerbung, $eigenes, $maengel, $verlangt, $angaben);
+            $this->abschliessen($bewerbung, $eigenes, $mailtext, $maengel, $verlangt, $angaben);
 
             return;
         }
@@ -505,8 +508,13 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @param list<string> $maengel
      */
-    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, array $maengel, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben): void
+    private function abschliessen(AutomatischeBewerbung $bewerbung, bool $eigenes, string $mailtext, array $maengel, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben): void
     {
+        if ($eigenes && [] === $maengel && self::imProbelaufBearbeitet($bewerbung)) {
+            // Besteht ein im Probelauf bearbeiteter Text die Prüfung, ist er der geprüfte Mailtext (§ 4.12, #303)
+            $bewerbung->geprueftenTextUebernehmen(self::pruefsumme($mailtext));
+            $eigenes = false;
+        }
         $gruende = [];
         if ($eigenes) {
             $gruende[] = Wartegrund::EigenesAnschreiben;
@@ -527,6 +535,17 @@ final readonly class Bewerbungsvorbereitung
             'zustand' => $bewerbung->getZustand()->value,
             'gruende' => array_map(static fn (Wartegrund $grund): string => $grund->value, $gruende),
         ]);
+    }
+
+    /**
+     * Ob ein eigenes Anschreiben ein im Probelauf bearbeiteter Text der Vorbereitung ist: Die Vorbereitung hat schon
+     * einmal einen Text geschrieben (sonst war es ein Anschreiben von vorher, das nie automatisch rausgeht), und die
+     * Bewerbung ging im Probelauf an die eigene Adresse oder der Versand steht auf „Probelauf“.
+     */
+    private static function imProbelaufBearbeitet(AutomatischeBewerbung $bewerbung): bool
+    {
+        return null !== $bewerbung->getMailtextPruefsumme()
+            && ($bewerbung->hatteProbelaufMail() || Versandmodus::Probelauf === $bewerbung->getSichtung()->getJobsuchender()->getVersand());
     }
 
     /**

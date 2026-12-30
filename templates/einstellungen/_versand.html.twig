@@ -5,7 +5,7 @@
         Versandfertige Bewerbungen schickt der Jobfinder aus deinem eigenen Postfach.
         Im <strong>Probelauf</strong> geht jede Bewerbung samt Anhang an deine eigene Adresse, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht dann nichts, und der Stand deiner Treffer bleibt, wie er ist.
         Auf <strong>Echt</strong> gehen sie an die Bewerbungsadresse aus der Anzeige, danach steht der Treffer auf „Beworben“.
-        Noch verschickt der Jobfinder nur, wenn der Betreiber den Versand anstößt; bald läuft er von selbst.
+        Noch geht der Versand nicht von selbst los: Bis der automatische Start kommt, verschickt der Jobfinder nur, wenn der Betreiber ihn von Hand anstößt.
     </p>
 
     <p class="hinweis versand-stand{{ versand.value == 'echt' ? ' warnung' }}">Versand: <strong>{{ versand.bezeichnung }}</strong>{% if versand_eingeschaltet_am %} <span class="gedaempft">· eingeschaltet am {{ versand_eingeschaltet_am|date('d.m.Y, H:i') }} Uhr</span>{% endif %}</p>

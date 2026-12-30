@@ -22,6 +22,7 @@ use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Mappe\QpdfGescheitert;
+use App\Service\Postfach\BewerbungsadresseAbgelehnt;
 use App\Service\Postfach\BewerbungsmailGescheitert;
 use App\Service\Postfach\Bewerbungsmailversand;
 use App\Service\Postfach\PostfachAngaben;
@@ -33,6 +34,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
 
 /**
  * Verschickt versandfertige automatische Bewerbungen über das eigene Postfach des Jobsuchenden (Konzept § 4.12, #303).
@@ -43,16 +45,20 @@ use Symfony\Component\Mime\Email;
  * - **Letzte Prüfung direkt vor dem Versand** (Festlegung 5): Konto freigegeben und nicht ruhend, Versand an, Stelle noch
  *   ausgeschrieben, Stand noch „Neu“ oder „Interessant“, Tagesgrenze (je Kalendertag in Europe/Berlin, Probelauf und
  *   echt getrennt gezählt), Postfach hinterlegt und nicht pausiert; dann wartet sie, wenn der Text nicht mehr der
- *   geprüfte ist, keine erkannte Bewerbungsadresse aus der Anzeige gilt (Festlegung 1), an dieselbe Firma in 90 Tagen
- *   schon eine Bewerbung ging (auch eine von Hand) oder der Anhang nicht geht (Festlegung 7). Konto, Stand, Stelle und
- *   Tagesgrenze prüft sie direkt vor dem Vermerk noch einmal auf gesperrt neu geladenen Daten (vermerken()), damit
- *   Umschalten oder Verwerfen mitten in einem Lauf sofort wirkt.
+ *   geprüfte ist, keine erkannte Bewerbungsadresse aus der Anzeige gilt (Festlegung 1) oder sie als Empfänger
+ *   ungültig ist, an dieselbe Firma in 90 Tagen schon eine Bewerbung ging (auch eine von Hand, eine gerade laufende
+ *   und eine, bei der unklar ist, ob sie ankam) oder der Anhang nicht geht (Festlegung 7). Konto, Stand, Stelle,
+ *   Tagesgrenze und 90-Tage-Regel prüft sie direkt vor dem Vermerk noch einmal auf gesperrt neu geladenen Daten
+ *   (vermerken()), damit Umschalten oder Verwerfen mitten in einem Lauf sofort wirkt und zwei gleichzeitige Läufe
+ *   nicht zweimal an dieselbe Firma schicken.
  * - **Nie doppelt** (Festlegung 4): Unmittelbar vor dem Versand wird vermerkt, dass die Mail rausgeht (bedingtes UPDATE,
  *   nur aus dem erwarteten Zustand). Hat der Mailserver nichts bekommen (nicht erreichbar, Anmeldung abgelehnt), geht
  *   sie zurück; ist unklar, ob sie ankam, oder bricht der Lauf zwischen Vermerk und Abschluss ab, wartet sie mit
  *   Hinweis und wird nie wiederholt (versandHaengtAufraeumen()).
  * - Lehnt das Postfach die Anmeldung ab, pausiert der Versand des Kontos, bis der Jobsuchende den Zugang mit einer
  *   neuen Testmail erneuert (Festlegung 10).
+ *
+ * - Ein unerwarteter Fehler bei einer Bewerbung beendet den Lauf nicht; die übrigen gehen weiter (Versandausgang::Fehler).
  *
  * Ins Log kommen nur IDs und Gründe, nie Adressen, Texte oder Dokumente.
  */
@@ -97,10 +103,40 @@ final readonly class Bewerbungsversand
         $this->versandHaengtAufraeumen();
         $zahlen = array_fill_keys(array_map(static fn (Versandausgang $ausgang): string => $ausgang->value, Versandausgang::cases()), 0);
         foreach ($this->inReihenfolge($this->bewerbungen->zumVersand()) as $bewerbung) {
-            ++$zahlen[$this->verschicken($bewerbung)->value];
+            try {
+                $ausgang = $this->verschicken($bewerbung);
+            } catch (\Throwable $e) {
+                $ausgang = Versandausgang::Fehler;
+                $this->nachFehler($bewerbung, $e);
+            }
+            ++$zahlen[$ausgang->value];
         }
 
         return $zahlen;
+    }
+
+    /**
+     * Ein unerwarteter Fehler bei einer Bewerbung: ins Log nur Art und Ort, nicht die Meldung (sie kann eine Adresse
+     * nennen). Ungespeicherte Änderungen an ihr werden verworfen, damit sie nicht mit der nächsten Bewerbung gespeichert
+     * werden. Brach es vor dem Vermerk ab, versucht es der nächste Lauf erneut; danach wird sie unklar
+     * (versandHaengtAufraeumen()), es geht also nichts doppelt raus.
+     */
+    private function nachFehler(AutomatischeBewerbung $bewerbung, \Throwable $e): void
+    {
+        $this->logger->error('Automatische Bewerbung {bewerbung}: unerwarteter Fehler beim Versand ({fehler} in {ort}); der Lauf geht mit den übrigen weiter', [
+            'bewerbung' => $bewerbung->getId(),
+            'fehler' => $e::class,
+            'ort' => basename($e->getFile()).':'.$e->getLine(),
+        ]);
+        if (!$this->entityManager->isOpen()) {
+            return;
+        }
+        try {
+            $this->entityManager->refresh($bewerbung);
+            $this->entityManager->refresh($bewerbung->getSichtung());
+        } catch (\Throwable) {
+            // Lässt sie sich nicht neu laden, bleibt es beim Eintrag im Log
+        }
     }
 
     /**
@@ -122,18 +158,31 @@ final readonly class Bewerbungsversand
 
     /**
      * Wie viele Bewerbungen aus dem Probelauf nach dem Umschalten auf „Echt“ nachgeholt würden: im Probelauf verschickt,
-     * Treffer noch auf „Neu“ oder „Interessant“, die Stelle noch ausgeschrieben (Festlegung 5) und nicht bearbeitet
-     * (imProbelaufBearbeitete()). Die übrigen Regeln prüft erst die letzte Prüfung vor dem Versand.
+     * Treffer noch auf „Neu“ oder „Interessant“, die Stelle noch ausgeschrieben (Festlegung 5), nicht bearbeitet
+     * (imProbelaufBearbeitete()) und nach der 90-Tage-Regel: keine an eine Firma, an die in 90 Tagen schon eine echte
+     * Bewerbung ging, und je Firma höchstens eine. Tagesgrenze, Postfach und Anhang prüft erst die letzte Prüfung vor
+     * dem Versand; die Tagesgrenze verteilt die Bewerbungen nur auf mehrere Tage.
      */
     public function nachzuholende(Jobsuchender $jobsuchender): int
     {
-        return \count(array_filter($this->offeneAusDemProbelauf($jobsuchender), fn (AutomatischeBewerbung $bewerbung): bool => !$this->bearbeitet($bewerbung)));
+        $jetzt = $this->uhr->now();
+        $firmen = [];
+        foreach ($this->offeneAusDemProbelauf($jobsuchender) as $bewerbung) {
+            $sichtung = $bewerbung->getSichtung();
+            if ($this->bearbeitet($bewerbung) || $this->firmaSchonBeworben($sichtung, $jetzt)) {
+                continue;
+            }
+            $firmen[$sichtung->getStellenansicht()->getFirmaNormalisiert()] = true;
+        }
+
+        return \count($firmen);
     }
 
     /**
      * Wie viele Bewerbungen aus dem Probelauf der Jobsuchende danach bearbeitet hat (Anschreiben geändert, Bewerbungsadresse
-     * geändert, eingetragen oder entfernt), deren Treffer sonst nachgeholt würde. Sie gehen nach dem Umschalten nicht
-     * automatisch raus, sondern warten auf ihn (eigenes Anschreiben, keine Bewerbungsadresse).
+     * geändert, eingetragen oder entfernt), deren Treffer sonst nachgeholt würde. Sie gehen nicht ungeprüft raus: Ein
+     * geändertes Anschreiben prüft „Erneut vorbereiten“, und besteht es, wird die Bewerbung nachgeholt
+     * (Bewerbungsvorbereitung); an eine geänderte Bewerbungsadresse verschickt der Jobfinder nie (Festlegung 1).
      */
     public function imProbelaufBearbeitete(Jobsuchender $jobsuchender): int
     {
@@ -193,6 +242,9 @@ final readonly class Bewerbungsversand
         if (null === $empfaenger) {
             return $this->warten($bewerbung, Wartegrund::KeineBewerbungsadresse);
         }
+        if (!self::istGueltigerEmpfaenger($empfaenger)) {
+            return $this->warten($bewerbung, Wartegrund::BewerbungsadresseUngueltig);
+        }
         if ($this->firmaSchonBeworben($sichtung, $jetzt)) {
             return $this->warten($bewerbung, Wartegrund::FirmaInNeunzigTagen);
         }
@@ -227,6 +279,12 @@ final readonly class Bewerbungsversand
             $this->mailversand->verschicken(PostfachAngaben::aus($postfach->getAdresse(), $postfach->getServer(), (string) $postfach->getPort()), $passwort, $ip, $mail);
         } catch (BewerbungsmailGescheitert $e) {
             return $this->gescheitert($bewerbung, $postfach, $e);
+        } catch (BewerbungsadresseAbgelehnt) {
+            $bewerbung->adresseAbgelehnt($this->uhr->now());
+            $this->entityManager->flush();
+            $this->logger->info('Automatische Bewerbung {bewerbung}: Der Mailserver nimmt die Empfängeradresse nicht an, nichts ging raus; sie wartet', ['bewerbung' => $bewerbung->getId()]);
+
+            return Versandausgang::Wartet;
         }
 
         $jetzt = $this->uhr->now();
@@ -256,9 +314,10 @@ final readonly class Bewerbungsversand
      * Treffer werden gesperrt neu geladen (SELECT … FOR UPDATE), die Stelle neu gelesen. Erst dann wird geprüft, ob das
      * Konto noch verschickt, der Versand noch derselbe ist, mit dem die Mail gebaut wurde (nach einem Wechsel von „Echt“
      * auf „Probelauf“ geht also nichts mehr an eine Firma), der Stand noch „Neu“ oder „Interessant“, die Stelle noch
-     * ausgeschrieben und die Tagesgrenze nicht erreicht, und dann vermerkt. Die Sperre auf dem Konto lässt einen
-     * gleichzeitigen Lauf erst zählen, wenn dieser Vermerk steht, und hält Umschalten und Verwerfen so lange an; so
-     * kommen auch zwei Läufe zusammen nicht über die Tagesgrenze.
+     * ausgeschrieben, die Tagesgrenze nicht erreicht und an dieselbe Firma in 90 Tagen noch keine Bewerbung gegangen
+     * oder unterwegs ist, und dann vermerkt. Die Sperre auf dem Konto lässt einen gleichzeitigen Lauf erst zählen und
+     * prüfen, wenn dieser Vermerk steht, und hält Umschalten und Verwerfen so lange an; so kommen auch zwei Läufe
+     * zusammen nicht über die Tagesgrenze und schicken nicht zweimal an dieselbe Firma.
      */
     private function vermerken(AutomatischeBewerbung $bewerbung, AutomatischeBewerbungZustand $zustand, Versandmodus $versand, \DateTimeImmutable $jetzt): bool
     {
@@ -275,6 +334,7 @@ final readonly class Bewerbungsversand
                 && $versand === $jobsuchender->getVersand()
                 && self::standUndStelleErlauben($sichtung)
                 && $this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) < self::TAGESGRENZE
+                && !$this->firmaSchonBeworben($sichtung, $jetzt)
                 && $this->bewerbungen->versandVermerken($bewerbung, $zustand, $probelauf, $jetzt);
             $verbindung->commit();
         } catch (\Throwable $e) {
@@ -322,12 +382,20 @@ final readonly class Bewerbungsversand
     }
 
     /**
-     * Ob an dieselbe Firma (normalisiert, wie der Jobsuchende sie sieht) in den letzten 90 Tagen schon ein anderer
-     * Treffer auf „Beworben“ wechselte, automatisch oder von Hand, gleich in welchem Stand er heute ist (§ 4.12).
+     * Ob an dieselbe Firma (normalisiert, wie der Jobsuchende sie sieht) in den letzten 90 Tagen schon eine Bewerbung
+     * ging (§ 4.12): Ein anderer Treffer wechselte auf „Beworben“, automatisch oder von Hand, gleich in welchem Stand er
+     * heute ist; oder für einen anderen Treffer ist ein echter Versand vermerkt, der gerade läuft oder bei dem unklar
+     * ist, ob er ankam (dessen Treffer bleibt auf „Neu“ oder „Interessant“). Eine Mail im Probelauf zählt nicht.
      */
     private function firmaSchonBeworben(Sichtung $sichtung, \DateTimeImmutable $jetzt): bool
     {
         $firma = $sichtung->getStellenansicht()->getFirmaNormalisiert();
+        $seit = $jetzt->modify(\sprintf('-%d days', self::TAGE_JE_FIRMA));
+        foreach ($this->bewerbungen->echtVermerkteSeit($sichtung->getJobsuchender(), $seit, $sichtung) as $andere) {
+            if ($andere->getSichtung()->getStellenansicht()->getFirmaNormalisiert() === $firma) {
+                return true;
+            }
+        }
         /** @var list<StandVerlauf> $wechsel */
         $wechsel = $this->entityManager->createQuery(
             'SELECT v, s FROM '.StandVerlauf::class.' v JOIN v.sichtung s
@@ -336,7 +404,7 @@ final readonly class Bewerbungsversand
             ->setParameter('jobsuchender', $sichtung->getJobsuchender())
             ->setParameter('sichtung', $sichtung->getId())
             ->setParameter('beworben', Bewerbungsstand::Beworben)
-            ->setParameter('seit', $jetzt->modify(\sprintf('-%d days', self::TAGE_JE_FIRMA)))
+            ->setParameter('seit', $seit)
             ->getResult();
         foreach ($wechsel as $eintrag) {
             if ($eintrag->getSichtung()->getStellenansicht()->getFirmaNormalisiert() === $firma) {
@@ -360,6 +428,21 @@ final readonly class Bewerbungsversand
         }
 
         return $mail;
+    }
+
+    /**
+     * Ob sich die Adresse als Empfänger einer Mail angeben lässt (RFC 5322, wie Symfony Mime sie prüft). Das Muster der
+     * Adresssuche ist großzügiger, etwa bei zwei Punkten hintereinander.
+     */
+    private static function istGueltigerEmpfaenger(string $adresse): bool
+    {
+        try {
+            new Address($adresse);
+        } catch (RfcComplianceException) {
+            return false;
+        }
+
+        return true;
     }
 
     public static function probelaufHinweis(string $empfaenger): string

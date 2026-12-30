@@ -21,6 +21,8 @@ enum Versandausgang: string
     case NichtBegonnen = 'nicht_begonnen';
     /** Vermerkt, und ob die Mail ankam, ist unklar; sie wartet und wird nie wiederholt */
     case Unklar = 'unklar';
+    /** Ein unerwarteter Fehler bei dieser Bewerbung; der Lauf geht mit den übrigen weiter (vor dem Vermerk: der nächste Lauf versucht sie erneut, danach: unklar) */
+    case Fehler = 'fehler';
 
     public function bezeichnung(): string
     {
@@ -31,6 +33,7 @@ enum Versandausgang: string
             self::Uebersprungen => 'jetzt nicht dran',
             self::NichtBegonnen => 'Mailserver hat nichts bekommen, später erneut',
             self::Unklar => 'unklar, ob angekommen (wird nicht wiederholt)',
+            self::Fehler => 'Fehler (siehe Log)',
         };
     }
 }

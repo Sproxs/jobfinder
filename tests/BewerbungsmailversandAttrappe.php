@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Service\Postfach\BewerbungsadresseAbgelehnt;
 use App\Service\Postfach\BewerbungsmailGescheitert;
 use App\Service\Postfach\Bewerbungsmailversand;
 use App\Service\Postfach\PostfachAngaben;
@@ -21,6 +22,9 @@ final class BewerbungsmailversandAttrappe implements Bewerbungsmailversand
 
     public ?BewerbungsmailGescheitert $scheitertMit = null;
 
+    /** Der Mailserver lehnt die Empfängeradresse ab, bevor etwas rausgeht (etwa Umlaute im Lokalteil ohne SMTPUTF8) */
+    public bool $adresseAbgelehnt = false;
+
     /** Nach dem Versand ein unerwarteter Fehler, als bräche der Lauf zwischen Versand und Abschluss ab */
     public ?\Throwable $danachAbbruch = null;
 
@@ -36,6 +40,9 @@ final class BewerbungsmailversandAttrappe implements Bewerbungsmailversand
     {
         if (null !== $this->scheitertMit) {
             throw $this->scheitertMit;
+        }
+        if ($this->adresseAbgelehnt) {
+            throw new BewerbungsadresseAbgelehnt();
         }
         $this->mails[] = ['absender' => $angaben->adresse, 'server' => $angaben->server, 'port' => $angaben->port, 'passwort' => $passwort, 'ip' => $ip, 'mail' => $mail];
         if (null !== $this->nachJederMail) {

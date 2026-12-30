@@ -16,7 +16,8 @@ interface Bewerbungsmailversand
      * @param string $ip die geprüfte öffentliche Adresse des Servers; verbunden wird genau mit ihr, das Zertifikat
      *                   wird gegen den Namen aus den Angaben geprüft
      *
-     * @throws BewerbungsmailGescheitert
+     * @throws BewerbungsmailGescheitert  die Mail ging nicht oder nicht sicher raus
+     * @throws BewerbungsadresseAbgelehnt die Empfängeradresse lässt sich nicht übergeben, sicher ging nichts raus
      */
     public function verschicken(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, Email $mail): void;
 }

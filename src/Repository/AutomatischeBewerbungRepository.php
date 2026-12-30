@@ -100,6 +100,30 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Echte Versände eines Kontos, die seit dem Zeitpunkt vermerkt sind, außer dem Treffer selbst: verschickt, gerade im
+     * Versand oder unklar, ob angekommen (90-Tage-Regel, #303). Ein nicht begonnener Versand fehlt, sein Vermerk ist
+     * zurückgenommen; ein Probelauf zählt nicht.
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function echtVermerkteSeit(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, Sichtung $ausser): array
+    {
+        /* @var list<AutomatischeBewerbung> */
+        return $this->createQueryBuilder('b')
+            ->addSelect('s')
+            ->join('b.sichtung', 's')
+            ->andWhere('s.jobsuchender = :jobsuchender')
+            ->andWhere('s.id <> :ausser')
+            ->andWhere('b.probelauf = false')
+            ->andWhere('b.versandVermerktAm >= :seit')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->setParameter('ausser', $ausser->getId())
+            ->setParameter('seit', $seit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Bewerbungen, die verschickt werden können, je nach Versand des Kontos: versandfertige, bei „Echt“ auch die aus dem
      * Probelauf. Nur freigegebene Konten mit eingeschaltetem Versand; die übrigen Regeln prüft der Bewerbungsversand.
      *

@@ -393,6 +393,24 @@ class AutomatischeBewerbung
     }
 
     /**
+     * Ob für diese Bewerbung schon eine Mail im Probelauf vermerkt ist (an die eigene Adresse). Bleibt nach „Erneut
+     * vorbereiten“ wahr, bis sie echt vermerkt wird.
+     */
+    public function hatteProbelaufMail(): bool
+    {
+        return $this->probelauf && null !== $this->versandVermerktAm;
+    }
+
+    /**
+     * Ein im Probelauf bearbeitetes Anschreiben hat die Prüfung bestanden (Konzept § 4.12, #303): Es gilt ab jetzt als
+     * der geprüfte Mailtext dieser Bewerbung.
+     */
+    public function geprueftenTextUebernehmen(string $pruefsumme): void
+    {
+        $this->mailtextPruefsumme = $pruefsumme;
+    }
+
+    /**
      * Ob die Vorbereitung sich (erneut) anstoßen lässt, ohne die Regel „nie doppelt“ zu verletzen: nicht, solange der
      * Versand läuft, nach einem echten Versand und wenn nach einem echten Vermerk unklar ist, ob die Mail ankam.
      */
@@ -445,6 +463,16 @@ class AutomatischeBewerbung
         }
         $this->geaendertAm = $am;
         $this->hinweis = mb_substr($hinweis, 0, 500);
+    }
+
+    /**
+     * Der Mailserver hat die Empfängeradresse nicht angenommen, bevor etwas rausging: Wie bei einem nicht begonnenen
+     * Versand zählt der Vermerk nicht, aber ein neuer Versuch an dieselbe Adresse scheiterte wieder; sie wartet.
+     */
+    public function adresseAbgelehnt(\DateTimeImmutable $am): void
+    {
+        $this->versandNichtBegonnen('', $am);
+        $this->vorDemVersandWarten(Wartegrund::BewerbungsadresseUngueltig, $am);
     }
 
     /**

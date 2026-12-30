@@ -14,6 +14,7 @@ use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Message\AnschreibenEntwerfen;
 use App\Message\AnschreibenUeberarbeiten;
@@ -303,6 +304,131 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertSame(LlmZweck::BewerbungPruefen, $this->anbieter->anfragen[4]->zweck);
         self::assertSame('Von Hand geändert.', $this->anschreibenText($treffer));
         self::assertSame([Wartegrund::EigenesAnschreiben], $this->bewerbung($treffer)->getGruende());
+    }
+
+    public function testImProbelaufBearbeitetesAnschreibenWirdGeprueftUndIstNachBestandenerPruefungVersandfertig(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen($anna);
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        // Im Probelauf von Hand geändert, dann erneut vorbereitet: nur geprüft, nicht neu geschrieben
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, 'Im Probelauf von Hand geändert.');
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(3, $this->anbieter->anfragen);
+        self::assertSame(LlmZweck::BewerbungPruefen, $this->anbieter->anfragen[2]->zweck);
+        self::assertSame('Im Probelauf von Hand geändert.', $this->anschreibenText($treffer));
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand(), 'besteht der geänderte Text, ist sie versandfertig');
+        self::assertSame([], $bewerbung->getGruende());
+        self::assertSame(Bewerbungsvorbereitung::pruefsumme('Im Probelauf von Hand geändert.'), $bewerbung->getMailtextPruefsumme(), 'der geprüfte Text ist jetzt der geänderte');
+    }
+
+    public function testNachDemProbelaufBearbeitetesAnschreibenMitMaengelnWartetWeiter(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen($anna);
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::MANGEL],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+        $this->probelaufMailVermerken($treffer);
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, 'Nach dem Probelauf geändert.');
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(3, $this->anbieter->anfragen, 'ein eigener Text wird nicht neu geschrieben');
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
+        self::assertSame([Wartegrund::EigenesAnschreiben, Wartegrund::PruefungNichtBestanden], $bewerbung->getGruende());
+        self::assertSame('Nach dem Probelauf geändert.', $this->anschreibenText($treffer));
+    }
+
+    public function testNachDemProbelaufBearbeitetesAnschreibenIstAuchBeiEchtNachBestandenerPruefungVersandfertig(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen($anna);
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+        $this->probelaufMailVermerken($treffer);
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, 'Nach dem Probelauf geändert.');
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand(), 'sie wird nachgeholt');
+        self::assertSame([], $bewerbung->getGruende());
+    }
+
+    public function testBeiEchtBearbeitetesAnschreibenOhneProbelaufWartetWeiterAlsEigenesAnschreiben(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen($anna);
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, 'Bei Echt von Hand geändert.');
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertSame([Wartegrund::EigenesAnschreiben], $this->bewerbung($treffer)->getGruende());
+    }
+
+    public function testEinVorhandenesAnschreibenWartetAuchImProbelauf(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $treffer = $this->trefferAnlegen($anna);
+        $this->anschreibenAnlegen($treffer, 'Mein eigener Text von vorher.');
+        $this->antworten = ['bewerbung_pruefen' => [self::BESTANDEN]];
+
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertSame([Wartegrund::EigenesAnschreiben], $this->bewerbung($treffer)->getGruende(), 'ein Anschreiben von vor der Vorbereitung geht nie automatisch raus');
     }
 
     public function testFragtDieAnzeigeNachGehaltUndStartGehenDieAngabenMitUndFehlendeSindEinGrund(): void
@@ -662,6 +788,27 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $text = self::getContainer()->get(AnschreibenRepository::class)->vonSichtung($sichtung)?->getText();
 
         return null === $text ? null : self::getContainer()->get(ApiKeyVerschluesselung::class)->entschluesseln($text);
+    }
+
+    private function anschreibenAendern(Sichtung $treffer, string $text): void
+    {
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->form(['text' => $text]));
+        $this->em()->clear();
+    }
+
+    /**
+     * Wie nach einer Mail im Probelauf (#303): vermerkt und an die eigene Adresse verschickt.
+     */
+    private function probelaufMailVermerken(Sichtung $treffer): void
+    {
+        $bewerbung = $this->bewerbung($treffer);
+        $jetzt = new \DateTimeImmutable(self::JETZT);
+        self::assertTrue(self::getContainer()->get(AutomatischeBewerbungRepository::class)->versandVermerken($bewerbung, AutomatischeBewerbungZustand::Bereit, true, $jetzt));
+        $verschluesselung = self::getContainer()->get(ApiKeyVerschluesselung::class);
+        $bewerbung->verschickt(true, $verschluesselung->verschluesseln('jobs@muster-gmbh.example'), false, $verschluesselung->verschluesseln(self::MAILTEXT), [], $jetzt);
+        $this->em()->flush();
+        $this->em()->clear();
     }
 
     private function anschreibenAnlegen(Sichtung $treffer, string $text): void

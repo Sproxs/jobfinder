@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Postfach;
 
+use App\Service\Postfach\BewerbungsadresseAbgelehnt;
 use App\Service\Postfach\BewerbungsmailGescheitert;
 use App\Service\Postfach\PostfachAngaben;
 use App\Service\Postfach\PostfachFehlergrund;
@@ -138,6 +139,25 @@ final class SmtpPostfachpruefungMitTlsTest extends TestCase
             self::assertFalse($e->vielleichtAngekommen);
         }
         self::assertStringNotContainsString('RCPT TO', $this->protokoll());
+    }
+
+    public function testUmlauteImLokalteilOhneSmtputf8GehenNichtRausUndGeltenAlsAbgelehnteAdresse(): void
+    {
+        $this->serverStarten('465', 'mit-auth');
+
+        try {
+            (new SmtpBewerbungsmailversand($this->verzeichnis.'/server.pem'))->verschickenUeber(
+                PostfachAngaben::aus('anna@example.org', 'smtp.example.org', '465'),
+                self::PASSWORT,
+                '127.0.0.1',
+                $this->port(),
+                (new Email())->from('anna@example.org')->to('jürgen@firma.example')->subject('Bewerbung')->text('Text'),
+            );
+            self::fail('Der Mailserver kennt kein SMTPUTF8, die Adresse lässt sich nicht übergeben.');
+        } catch (BewerbungsadresseAbgelehnt) {
+            // erwartet: sicher nichts raus, die Bewerbung wartet statt als unklar zu gelten
+        }
+        self::assertStringNotContainsString('MAIL FROM', $this->protokoll());
     }
 
     private function pruefen(string $port): void

@@ -138,7 +138,9 @@ final class VersandControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $text = $crawler->filter('#versand-echt .versand-echt-nachholen')->text();
         self::assertStringContainsString('1 Bewerbung aus dem Probelauf wird nachgeholt', $text);
-        self::assertStringContainsString('1 Bewerbung hast du im Probelauf bearbeitet', $crawler->filter('#versand-echt .versand-echt-bearbeitet')->text());
+        $bearbeitet = $crawler->filter('#versand-echt .versand-echt-bearbeitet')->text();
+        self::assertStringContainsString('1 Bewerbung hast du im Probelauf bearbeitet', $bearbeitet);
+        self::assertStringContainsString('„Erneut vorbereiten“', $bearbeitet, 'nennt den Weg, wie sie nach bestandener Prüfung nachgeholt wird');
     }
 
     public function testHinweisOhnePostfachUndBeiPausiertemVersand(): void

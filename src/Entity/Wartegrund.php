@@ -23,6 +23,8 @@ enum Wartegrund: string
     case KeineBewerbungsadresse = 'keine_bewerbungsadresse';
     /** An dieselbe Firma ging in den letzten 90 Tagen schon eine Bewerbung (automatisch oder von Hand) */
     case FirmaInNeunzigTagen = 'firma_in_90_tagen';
+    /** Die erkannte Bewerbungsadresse ist als Empfänger einer Mail ungültig, oder der Mailserver nimmt sie nicht an, bevor etwas rausgeht */
+    case BewerbungsadresseUngueltig = 'bewerbungsadresse_ungueltig';
     /** Kein als Standard markiertes Dokument der Art Lebenslauf */
     case LebenslaufFehlt = 'lebenslauf_fehlt';
     /** Die Anhänge sind zusammen größer als 10 MB */
@@ -41,6 +43,7 @@ enum Wartegrund: string
             self::EigenesAnschreiben => 'Eigenes Anschreiben vorhanden',
             self::KeineBewerbungsadresse => 'Keine Bewerbungsadresse aus der Anzeige; an eine geänderte oder selbst eingetragene Adresse verschickt der Jobfinder nicht',
             self::FirmaInNeunzigTagen => 'An diese Firma ging in den letzten 90 Tagen schon eine Bewerbung',
+            self::BewerbungsadresseUngueltig => 'Die Bewerbungsadresse aus der Anzeige ist keine gültige Mailadresse oder dein Mailserver nimmt sie nicht an; der Jobfinder verschickt nicht dorthin',
             self::LebenslaufFehlt => 'Kein Lebenslauf als Standard in deinen Unterlagen; ohne ihn verschickt der Jobfinder nichts',
             self::AnhangZuGross => 'Die Dokumente für den Anhang sind zusammen größer als 10 MB',
             self::AnhangNichtLesbar => 'Ein Dokument für den Anhang lässt sich nicht lesen oder nicht als PDF anhängen',
