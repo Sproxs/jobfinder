@@ -19,7 +19,7 @@ enum Versandausgang: string
     case Uebersprungen = 'uebersprungen';
     /** Vermerkt, aber der Mailserver hat nichts bekommen (nicht erreichbar, Anmeldung abgelehnt); später erneut */
     case NichtBegonnen = 'nicht_begonnen';
-    /** Vermerkt, und ob die Mail ankam, ist unklar; sie wartet und wird nie wiederholt */
+    /** Vermerkt, und ob die Mail ankam, ist unklar (auch nach der einen Wiederholung); sie wartet und wird nicht mehr wiederholt */
     case Unklar = 'unklar';
     /** Ein unerwarteter Fehler bei dieser Bewerbung; der Lauf geht mit den übrigen weiter (vor dem Vermerk: der nächste Lauf versucht sie erneut, danach: unklar) */
     case Fehler = 'fehler';

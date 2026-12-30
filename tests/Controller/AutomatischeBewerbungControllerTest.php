@@ -306,6 +306,32 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertSame([Wartegrund::EigenesAnschreiben], $this->bewerbung($treffer)->getGruende());
     }
 
+    public function testEinUnveraendertGespeicherterTextDerVorbereitungWirdBeimErneutVorbereitenNeuGeschrieben(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->antworten = [
+            'bewerbung_schreiben' => [['anschreiben' => self::MAILTEXT, 'referenznummer' => ''], ['anschreiben' => self::MAILTEXT_NEU, 'referenznummer' => '']],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        // Von Hand gespeichert, aber unverändert: Es bleibt der Text der Vorbereitung (Prüfsumme), kein eigenes Anschreiben
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, self::MAILTEXT);
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(4, $this->anbieter->anfragen);
+        self::assertSame(LlmZweck::BewerbungSchreiben, $this->anbieter->anfragen[2]->zweck, 'die KI schreibt neu, wie bei jedem unveränderten Text der Vorbereitung');
+        self::assertSame(self::MAILTEXT_NEU, $this->anschreibenText($treffer));
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand());
+        self::assertSame([], $bewerbung->getGruende());
+    }
+
     public function testImProbelaufBearbeitetesAnschreibenWirdGeprueftUndIstNachBestandenerPruefungVersandfertig(): void
     {
         $this->llmEinsetzen();

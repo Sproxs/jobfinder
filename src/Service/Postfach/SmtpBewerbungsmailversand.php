@@ -14,8 +14,8 @@ use Symfony\Component\Mime\Email;
  * nur verschlüsselt, nur zur geprüften IP, nur nach gelungener Anmeldung, ohne Logger.
  *
  * Scheitert Verbinden, TLS oder Anmeldung, hat der Server die Mail nicht bekommen (`vielleichtAngekommen` false).
- * Scheitert erst das Übergeben der Mail, ist unklar, ob sie ankam; dann wird sie nie wiederholt (Festlegung 4). Lässt
- * sich die Empfängeradresse gar nicht übergeben (Umlaute im Lokalteil ohne SMTPUTF8; Symfony prüft das vor MAIL FROM),
+ * Scheitert erst das Übergeben der Mail, ist unklar, ob sie ankam; dann wiederholt der Versand sie sofort einmal (vom PO
+ * am 30.12.2026 entschieden, ändert Festlegung 4 insoweit), danach nicht mehr. Lässt sich die Empfängeradresse gar nicht übergeben (Umlaute im Lokalteil ohne SMTPUTF8; Symfony prüft das vor MAIL FROM),
  * ging sicher nichts raus (BewerbungsadresseAbgelehnt).
  */
 #[AsAlias(Bewerbungsmailversand::class)]

@@ -6,8 +6,9 @@ namespace App\Entity;
 
 /**
  * Wie weit eine automatische Bewerbung ist (Glossar „Automatische Bewerbung“, Konzept § 4.12): vorbereiten (#302) und
- * verschicken (#303). Ist unklar, ob eine Mail ankam (Abbruch zwischen Vermerk und Versand), wartet die Bewerbung mit dem
- * Grund Wartegrund::VersandUnklar und wird nie wiederholt.
+ * verschicken (#303). Ist unklar, ob eine Mail ankam (auch die eine Wiederholung einer abgebrochenen Übergabe scheiterte,
+ * oder der Lauf brach nach dem Vermerk ab), wartet die Bewerbung mit dem Grund Wartegrund::VersandUnklar und wird nicht
+ * mehr wiederholt.
  */
 enum AutomatischeBewerbungZustand: string
 {

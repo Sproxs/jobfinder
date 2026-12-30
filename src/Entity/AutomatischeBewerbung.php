@@ -22,9 +22,9 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * `mailtextPruefsumme` ist die SHA-256 des geprüften Mailtexts: des Texts, den die KI zuletzt für diese Bewerbung ins
  * Anschreiben geschrieben hat, oder eines im Probelauf bearbeiteten Texts, der die Prüfung bestanden hat (#303). Weicht
- * das Anschreiben davon ab (von Hand geschrieben, entworfen oder überarbeitet) oder wurde es seit dem letzten KI-Schritt
- * gespeichert, ist es ein eigenes Anschreiben: Es wird nicht überschrieben, sondern nur geprüft (Konzept § 4.12,
- * „Vorhandenes Anschreiben“).
+ * das Anschreiben davon ab (von Hand geschrieben, entworfen oder überarbeitet), ist es ein eigenes Anschreiben: Es wird
+ * nicht überschrieben, sondern nur geprüft (Konzept § 4.12, „Vorhandenes Anschreiben“). Ein übernommener Text aus dem
+ * Probelauf (`mailtextUebernommen`) trägt die Prüfsumme und bleibt trotzdem eigenes: Auch er wird nur geprüft.
  *
  * Mit #303 wird sie verschickt: Vor dem Versand steht ein Vermerk (`versandVermerktAm`, Zustand „wird verschickt“), damit
  * keine Mail ungewollt doppelt rausgeht (Festlegung 4). Jede verschickte Mail ist danach festgehalten (VerschickteMail),
@@ -87,6 +87,13 @@ class AutomatischeBewerbung
     /** SHA-256 des geprüften Mailtexts (zuletzt von der KI geschrieben oder im Probelauf bearbeitet und geprüft); null = noch keiner */
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $mailtextPruefsumme = null;
+
+    /**
+     * Ob der geprüfte Mailtext ein im Probelauf bearbeiteter Text des Jobsuchenden ist, der die Prüfung bestanden hat
+     * (#303). Dann trägt er zwar die Prüfsumme, die KI schreibt ihn aber nie neu. false = von der KI geschrieben.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $mailtextUebernommen = false;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $angestossenAm;
@@ -189,6 +196,11 @@ class AutomatischeBewerbung
         return $this->mailtextPruefsumme;
     }
 
+    public function istMailtextUebernommen(): bool
+    {
+        return $this->mailtextUebernommen;
+    }
+
     public function getAngestossenAm(): \DateTimeImmutable
     {
         return $this->angestossenAm;
@@ -263,6 +275,7 @@ class AutomatischeBewerbung
     public function geschrieben(string $pruefsumme, string $betreff, \DateTimeImmutable $am): void
     {
         $this->mailtextPruefsumme = $pruefsumme;
+        $this->mailtextUebernommen = false;
         $this->betreff = mb_substr($betreff, 0, 300);
         ++$this->schreibversuche;
         $this->naechsterSchritt = self::SCHRITT_PRUEFEN;
@@ -363,11 +376,12 @@ class AutomatischeBewerbung
     /**
      * Ein im Probelauf bearbeitetes Anschreiben hat die Prüfung bestanden (Konzept § 4.12, #303): Es gilt ab jetzt als
      * der geprüfte Mailtext dieser Bewerbung. Er bleibt der Text des Jobsuchenden: Ein weiteres „Erneut vorbereiten“ prüft
-     * ihn nur, weil er seit dem letzten KI-Schritt gespeichert wurde (Anschreiben::istUnveraendertSeitKiSchritt()).
+     * ihn nur wieder (istMailtextUebernommen()).
      */
     public function geprueftenTextUebernehmen(string $pruefsumme): void
     {
         $this->mailtextPruefsumme = $pruefsumme;
+        $this->mailtextUebernommen = true;
     }
 
     /**
