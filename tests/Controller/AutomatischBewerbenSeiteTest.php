@@ -202,6 +202,27 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertCount(1, $crawler->filter('.automatisch-aus-hinweis'));
     }
 
+    public function testIstDieTagesmailAusWeistDerSchalterDaraufHin(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Aus);
+
+        foreach (['/einstellungen' => '#versand .versand-ohne-tagesmail', '/bewerbungen' => '#automatisch-bewerben .versand-ohne-tagesmail'] as $seite => $hinweis) {
+            $crawler = $this->client->request('GET', $seite);
+            self::assertCount(1, $crawler->filter($hinweis), $seite);
+            self::assertStringContainsString('Deine Tagesmail ist aus', $crawler->filter($hinweis)->text());
+            self::assertSame('/einstellungen#tagesmail', $crawler->filter($hinweis.' a')->attr('href'), $seite);
+        }
+
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->tagesmailEinschalten(new \DateTimeImmutable(self::JETZT));
+        $konto->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        foreach (['/einstellungen', '/bewerbungen'] as $seite) {
+            $crawler = $this->client->request('GET', $seite);
+            self::assertCount(0, $crawler->filter('.versand-ohne-tagesmail'), $seite.': bei eingeschalteter Tagesmail kein Hinweis');
+        }
+    }
+
     public function testOhneKandidatenprofilNenntDieSeiteWarumNichtsVorbereitetWird(): void
     {
         $this->anmelden(Versandmodus::Probelauf);
