@@ -667,7 +667,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#anthropic-bewerbungsadresse')->text();
-        foreach (['Originalanzeige einer Firma', 'Titel und Firma der Stelle', 'je mit der Zeile der Seite', 'nicht die ganze Seite', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', '„Anschreiben schreiben über“', 'eigenen API-Key', 'Claude-Abo', 'nie über eine KI-Freigabe des Betreibers', 'passenden Treffers eines freigegebenen Kontos', 'auch die Anfrage eines anderen Kontos', 'über dessen Weg'] as $angabe) {
+        foreach (['Originalanzeige einer Firma', 'Titel und Firma der Stelle', 'je mit der Zeile der Seite', 'nicht die ganze Seite', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', '„Anschreiben schreiben über“', 'eigenen API-Key', 'Claude-Abo', 'nie über eine KI-Freigabe des Betreibers', 'passenden Treffers eines freigegebenen Kontos', 'auch die Anfrage eines anderen Kontos', 'über dessen Weg', 'kommt sie über dieses Konto 4 Stunden lang nicht voran'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         self::assertStringNotContainsString('für das Konto des Treffers, für den die Originalanzeige abgerufen wurde', $abschnitt);

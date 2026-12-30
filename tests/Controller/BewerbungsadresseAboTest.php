@@ -42,6 +42,7 @@ use App\Tests\LlmBauen;
 use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -53,7 +54,7 @@ use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
  * Auswahl der Bewerbungsadresse in der Originalanzeige über den Weg des Anschreibens (Korrektur zu #300, Konzept
  * § 4.12): über das Claude-Abo als Abo-Auftrag mit denselben Prüfungen, ohne Verbrauch und Tageslimit; Ersatz über den
  * eigenen API-Key nach 4 Stunden oder sofort beim Wechsel auf „API-Key“; über den API-Key ein neuer Versuch, sobald das
- * Tageslimit es erlaubt; eine verwaiste Auswahl übernimmt ein anderes freigegebenes Konto. LLM und Seitenabruf sind
+ * Tageslimit es erlaubt; eine verwaiste oder liegengebliebene Auswahl übernimmt ein anderes freigegebenes Konto. LLM und Seitenabruf sind
  * Attrappen, ohne Netz.
  */
 final class BewerbungsadresseAboTest extends WebTestCase
@@ -325,6 +326,115 @@ final class BewerbungsadresseAboTest extends WebTestCase
         self::assertCount(1, $this->anbieter->anfragen);
         self::assertSame($ben->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
         self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    /**
+     * Entscheidung des PO vom 30.12.2026 (Korrektur zu #300), Mangel 1 der Prüfung: Liegengeblieben ist eine Auswahl
+     * auch, wenn ihr Treffer noch passt, sie über sein Konto aber nicht vorankommt. Nach 4 Stunden ohne Ergebnis und
+     * ohne einsatzfähigen Weg über den API-Key übernimmt ein anderes Konto mit dem nächsten passenden Treffer; hier
+     * läuft Annas geplante Aufgabe im Abo nie.
+     */
+    public function testEineAuswahlImAboOhneLaufUebernimmtNachVierStundenEinAnderesKonto(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $annasSchluessel = $this->schluesselAnlegen($anna);
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
+        [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        $this->abrufen($annasTreffer);
+        self::assertSame([], $this->anbieter->anfragen, 'über Annas Abo kein Call');
+
+        $this->uhrStellen('2026-12-30 13:59:00');
+        $this->ersetzenLaeuft();
+        self::assertSame($annasTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'vor 4 Stunden bleibt sie bei Anna');
+        self::assertSame([], $this->asyncNachrichten(AdressauswahlErsatz::class));
+
+        $this->uhrStellen('2026-12-30 14:00:01');
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'Bens Treffer übernimmt');
+        $this->api('GET', '/api/abo/auftraege', $annasSchluessel);
+        self::assertSame([], $this->jsonAntwort()['auftraege'] ?? null, 'kein Auftrag mehr in Annas Abo');
+        self::assertCount(1, $this->asyncNachrichten(AdressauswahlErsatz::class));
+        $this->workerArbeitet();
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame($ben->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
+        self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    /**
+     * @return iterable<string, array{AnschreibenUeber, bool}>
+     */
+    public static function ohneEinsatzfaehigenKey(): iterable
+    {
+        yield 'API-Key, abgelehnt' => [AnschreibenUeber::ApiKey, true];
+        yield 'mit Ersatz, ohne Key' => [AnschreibenUeber::AboMitErsatz, false];
+    }
+
+    /**
+     * Ohne gültigen eigenen Key (abgelehnt) bzw. bei „mit Ersatz“ ohne Key kommt die Auswahl über das Konto nicht voran.
+     */
+    #[DataProvider('ohneEinsatzfaehigenKey')]
+    public function testOhneEinsatzfaehigenKeyUebernimmtNachVierStundenEinAnderesKonto(AnschreibenUeber $ueber, bool $abgelehnt): void
+    {
+        $anna = $this->anmelden('anna@example.org', $ueber, apiKey: $abgelehnt);
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
+        [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        if ($abgelehnt) {
+            $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401');
+        }
+        $this->abrufen($annasTreffer);
+        $this->anbieter->fehler = null;
+        self::assertSame($annasTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
+
+        $this->uhrStellen('2026-12-30 13:59:00');
+        $this->ersetzenLaeuft();
+        self::assertSame($annasTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'vor 4 Stunden bleibt sie bei Anna');
+        self::assertSame([], $this->asyncNachrichten(AdressauswahlErsatz::class));
+
+        $this->uhrStellen('2026-12-30 14:00:01');
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'Bens Treffer übernimmt');
+        $this->workerArbeitet();
+        $letzte = $this->anbieter->anfragen[\count($this->anbieter->anfragen) - 1] ?? null;
+        self::assertNotNull($letzte);
+        self::assertSame($ben->getId(), $letzte->jobsuchender->getId());
+        self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    /**
+     * Kommt sie auch beim nächsten Konto nicht voran, wandert sie nach weiteren 4 Stunden reihum weiter, statt an einem
+     * Konto hängen zu bleiben. Ein Konto mit einsatzfähigem API-Key behält sie (neuer Versuch, sobald es geht).
+     */
+    public function testReihumWeiterUndNichtWegVomEinsatzfaehigenKey(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::Abo, apiKey: false);
+        [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        $this->abrufen($annasTreffer);
+
+        $this->uhrStellen('2026-12-30 14:00:01');
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
+        $this->uhrStellen('2026-12-30 18:00:00');
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'Bens 4 Stunden laufen ab der Übernahme');
+        $this->uhrStellen('2026-12-30 18:00:02');
+        $this->ersetzenLaeuft();
+        self::assertSame($annasTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'reihum zurück zu Anna');
+        self::assertSame([], $this->anbieter->anfragen);
+
+        // Anna stellt auf „API-Key“ mit eigenem Key um, aber Anfrage-Fehler: neuer Versuch erst nach einem Tag, bei ihr
+        $this->apiKeyHinterlegen($anna);
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->anschreibenUeberAendern(AnschreibenUeber::ApiKey));
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Anfrage, 'HTTP 404: unbekanntes Modell');
+        $this->ersetzenLaeuft();
+        $this->workerArbeitet();
+        self::assertCount(1, $this->anbieter->anfragen);
+        $this->uhrStellen('2026-12-31 12:00:00');
+        $this->ersetzenLaeuft();
+        self::assertSame($annasTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'bleibt beim Konto mit einsatzfähigem Key');
     }
 
     public function testUebernehmenNurDurchEinenPassendenTrefferEinesNichtRuhendenKontos(): void

@@ -20,7 +20,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * Eine Auswahl gehört zum Treffer, für den sie begann, solange er besteht, passt (PassenderTreffer: neu mit Score ab 75
  * oder „Interessant“, Konto freigegeben und nicht ruhend) und die Anzeige sehen darf. Sonst ist sie verwaist; dann kann
  * sie ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen, der sie sehen darf (nur bei der Suche
- * über alle Konten). Gibt es keinen, bleibt sie offen, ohne Call, bis einer dazukommt.
+ * über alle Konten). Gibt es keinen, bleibt sie offen, ohne Call, bis einer dazukommt. Liegen bleibt sie auch, wenn der
+ * Treffer passt, sie über sein Konto aber nicht vorankommt; dann sucht AboAuftraege::ersetzen() mit nachfolger() reihum
+ * einen Treffer eines anderen Kontos.
  */
 final readonly class OffeneAdressauswahlen
 {
@@ -67,15 +69,24 @@ final readonly class OffeneAdressauswahlen
     }
 
     /**
-     * Der älteste passende Treffer zur Stelle der Anzeige, der sie sehen darf.
+     * Der nächste passende Treffer zur Stelle der Anzeige, der sie sehen darf: ohne $nach der älteste, sonst reihum der
+     * nächste nach $nach, der zu einem anderen Konto gehört (für eine Auswahl, die über das Konto von $nach liegen
+     * bleibt; AboAuftraege::ersetzen()).
      */
-    private function nachfolger(Anzeige $anzeige): ?Sichtung
+    public function nachfolger(Anzeige $anzeige, ?Sichtung $nach = null): ?Sichtung
     {
         /** @var list<Sichtung> $sichtungen */
         $sichtungen = $this->entityManager->createQuery(
             'SELECT s FROM '.Sichtung::class.' s JOIN s.jobsuchender j
              WHERE s.stelle = :stelle AND s.istTreffer = true AND s.bewerbungsstand IN (:offen) AND j.automatischBewerbenFreigegebenAm IS NOT NULL ORDER BY s.id',
         )->setParameter('stelle', $anzeige->getStelle())->setParameter('offen', [Bewerbungsstand::Neu, Bewerbungsstand::Interessant])->getResult();
+        if (null !== $nach) {
+            $konto = $nach->getJobsuchender()->getId();
+            $sichtungen = array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getJobsuchender()->getId() !== $konto));
+            // Reihum: erst die nach $nach, dann von vorn
+            $danach = array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getId() > $nach->getId()));
+            $sichtungen = [...$danach, ...array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getId() < $nach->getId()))];
+        }
         $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $sichtungen));
         foreach ($sichtungen as $sichtung) {
             if ($this->darf($sichtung, $anzeige, $bewertungen)) {
