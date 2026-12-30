@@ -30,15 +30,20 @@ use Psr\Log\LoggerInterface;
  * - **Nur gefundene Adressen** (Festlegung 1): Eine Adresse, die nicht unter den Funden steht, wird verworfen; dann gibt
  *   es aus der Originalanzeige keine Bewerbungsadresse (nur vorbereiten). Der Prompt behandelt den Text der Anzeige als
  *   Inhalt (Festlegung 3).
- * - **Fehler:** Ohne eigenen Key, im erreichten Tageslimit, in der Guthabenpause und bei vorübergehenden Fehlern des
- *   Anbieters bleibt die Auswahl offen und wird später nachgeholt (AboAuftraege::ersetzen()); eine unbrauchbare Antwort
- *   lässt sie scheitern, ohne Wiederholung.
+ * - **Fehler:** Ohne eigenen gültigen Key (auch nach 401/403 von Anthropic), im erreichten Tageslimit, in der
+ *   Guthabenpause und bei vorübergehenden Fehlern des Anbieters bleibt die Auswahl offen und wird später nachgeholt
+ *   (AboAuftraege::ersetzen()); nach einem Fehler der Anfrage (andere HTTP-4xx) ebenso, aber frühestens nach
+ *   ANFRAGEFEHLER_PAUSE_STUNDEN. Nur eine unbrauchbare Antwort (abgelehnt, abgeschnitten, kein JSON, nicht nach dem
+ *   Schema) lässt sie scheitern, ohne Wiederholung.
  */
 final readonly class LlmAdresswahl implements Adresswahl
 {
     public const string PROMPT = 'bewerbungsadresse';
 
     public const int MAX_TOKENS = 512;
+
+    /** Nach einem Fehler der Anfrage versucht der Ersatz-Lauf es frühestens so viele Stunden später erneut */
+    public const int ANFRAGEFEHLER_PAUSE_STUNDEN = 24;
 
     public function __construct(
         private Llm $llm,
@@ -83,10 +88,12 @@ final readonly class LlmAdresswahl implements Adresswahl
         } catch (LlmPausiert) {
             return $this->offen($sichtung, $originalanzeige);
         } catch (LlmFehler $fehler) {
-            // Llm hat den Fehler schon geloggt
-            return LlmFehlergrund::NichtEingerichtet === $fehler->grund || $fehler->grund->istVoruebergehend()
-                ? $this->offen($sichtung, $originalanzeige)
-                : Adressauswahl::gescheitert();
+            // Llm hat den Fehler schon geloggt (und bei Zugang den Key als ungültig markiert)
+            return match (true) {
+                LlmFehlergrund::Anfrage === $fehler->grund => $this->zurueckgestellt($sichtung, $originalanzeige),
+                self::liegtNichtAnDerAntwort($fehler->grund) => $this->offen($sichtung, $originalanzeige),
+                default => Adressauswahl::gescheitert(),
+            };
         }
 
         return $this->auswerten($originalanzeige, $antwort->daten);
@@ -145,6 +152,27 @@ final readonly class LlmAdresswahl implements Adresswahl
         $this->logger->warning('Die KI wählte eine Bewerbungsadresse, die nicht in der Originalanzeige auf {host} steht; verworfen.', ['host' => HttpUrl::host($originalanzeige->link)]);
 
         return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse, die nicht in der Originalanzeige steht; verworfen.');
+    }
+
+    /**
+     * Ein Fehler, der nicht an der Antwort liegt: kein gültiger Key (vor oder bei dem Call: 401/403) oder ein
+     * vorübergehender Fehler des Anbieters. Die Auswahl bleibt offen, damit die Anzeige ihre Adresse nicht wegen eines
+     * Fehlers auf Seiten des Kontos für alle verliert.
+     */
+    private static function liegtNichtAnDerAntwort(LlmFehlergrund $grund): bool
+    {
+        return LlmFehlergrund::NichtEingerichtet === $grund || LlmFehlergrund::Zugang === $grund || $grund->istVoruebergehend();
+    }
+
+    /**
+     * Nach einem Fehler der Anfrage (andere HTTP-4xx, etwa unbekanntes Modell): offen, aber über den API-Key erst nach
+     * ANFRAGEFEHLER_PAUSE_STUNDEN wieder, damit kein Call alle 15 Minuten das Tageslimit für Anschreiben aufbraucht.
+     */
+    private function zurueckgestellt(Sichtung $sichtung, Originalanzeige $originalanzeige): Adressauswahl
+    {
+        $offen = $this->offen($sichtung, $originalanzeige);
+
+        return Adressauswahl::offen((int) $offen->sichtungId, $offen->seit ?? $this->uhr->now(), $this->uhr->now()->modify(\sprintf('+%d hours', self::ANFRAGEFEHLER_PAUSE_STUNDEN)));
     }
 
     /**

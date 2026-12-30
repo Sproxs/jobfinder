@@ -124,6 +124,7 @@ final readonly class Originalanzeigenablage
             'begruendung' => $auswahl->begruendung,
             'sichtung' => $auswahl->sichtungId,
             'seit' => $auswahl->seit?->format(\DateTimeInterface::ATOM),
+            'erneut_ab' => $auswahl->erneutAb?->format(\DateTimeInterface::ATOM),
         ];
     }
 
@@ -137,12 +138,14 @@ final readonly class Originalanzeigenablage
         $begruendung = $daten['begruendung'] ?? null;
         $sichtung = $daten['sichtung'] ?? null;
         $seit = \is_string($daten['seit'] ?? null) ? \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $daten['seit']) : null;
+        // Erst seit der Nachbesserung zu #300; fehlt sie, ist die Auswahl nicht zurückgestellt
+        $erneutAb = \is_string($daten['erneut_ab'] ?? null) ? \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $daten['erneut_ab']) : null;
 
         return match ($stand) {
             Auswahlstand::Regeln => Adressauswahl::regeln(),
             Auswahlstand::Gescheitert => Adressauswahl::gescheitert(),
             Auswahlstand::Gewaehlt => (null === $adresse || \is_string($adresse)) && \is_string($begruendung) ? Adressauswahl::gewaehlt($adresse, $begruendung) : null,
-            Auswahlstand::Offen => \is_int($sichtung) && $seit instanceof \DateTimeImmutable ? Adressauswahl::offen($sichtung, $seit) : null,
+            Auswahlstand::Offen => \is_int($sichtung) && $seit instanceof \DateTimeImmutable ? Adressauswahl::offen($sichtung, $seit, $erneutAb instanceof \DateTimeImmutable ? $erneutAb : null) : null,
         };
     }
 

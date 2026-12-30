@@ -24,6 +24,8 @@ final readonly class Adressauswahl
         public ?int $sichtungId = null,
         /** Offen: seit wann sie wartet; Teil der Kennung des Abo-Auftrags */
         public ?\DateTimeImmutable $seit = null,
+        /** Offen: nach einem Fehler der Anfrage (LlmFehlergrund::Anfrage) frühestens dann wieder über den API-Key */
+        public ?\DateTimeImmutable $erneutAb = null,
     ) {
     }
 
@@ -37,10 +39,10 @@ final readonly class Adressauswahl
         return new self(Auswahlstand::Gewaehlt, $adresse, mb_substr(trim($begruendung), 0, self::BEGRUENDUNG_MAX));
     }
 
-    public static function offen(int $sichtungId, \DateTimeImmutable $seit): self
+    public static function offen(int $sichtungId, \DateTimeImmutable $seit, ?\DateTimeImmutable $erneutAb = null): self
     {
         // Auf ganze Sekunden, wie die Kennung des Abo-Auftrags und die Ablage ihn führen
-        return new self(Auswahlstand::Offen, sichtungId: $sichtungId, seit: new \DateTimeImmutable($seit->format('Y-m-d H:i:s'), $seit->getTimezone()));
+        return new self(Auswahlstand::Offen, sichtungId: $sichtungId, seit: self::aufSekunden($seit), erneutAb: null === $erneutAb ? null : self::aufSekunden($erneutAb));
     }
 
     public static function gescheitert(): self
@@ -51,6 +53,15 @@ final readonly class Adressauswahl
     public function istOffen(): bool
     {
         return Auswahlstand::Offen === $this->stand;
+    }
+
+    /**
+     * Ob der Ersatz-Lauf sie jetzt über den API-Key versuchen darf: offen und nicht nach einem Fehler der Anfrage
+     * zurückgestellt.
+     */
+    public function istFaelligAm(\DateTimeImmutable $jetzt): bool
+    {
+        return $this->istOffen() && (null === $this->erneutAb || $this->erneutAb <= $jetzt);
     }
 
     /**
@@ -81,5 +92,10 @@ final readonly class Adressauswahl
             Auswahlstand::Offen => 'Die KI wählt die Bewerbungsadresse unter den Adressen der Originalanzeige noch aus; bis dahin gilt keine von ihnen.',
             Auswahlstand::Gescheitert => 'Die Auswahl der Bewerbungsadresse durch die KI ist gescheitert; aus der Originalanzeige gilt keine Adresse.',
         };
+    }
+
+    private static function aufSekunden(\DateTimeImmutable $zeit): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($zeit->format('Y-m-d H:i:s'), $zeit->getTimezone());
     }
 }

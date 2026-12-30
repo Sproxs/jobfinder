@@ -12,6 +12,7 @@ use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adresseinordnung;
 use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Adressfund;
@@ -195,6 +196,32 @@ final class LlmAdresswahlTest extends KernelTestCase
         $staende[] = $this->wahl()->waehlen($sichtung, self::originalanzeige())->stand;
 
         self::assertSame([Auswahlstand::Offen, Auswahlstand::Gescheitert, Auswahlstand::Gescheitert], $staende);
+    }
+
+    public function testEinAbgelehnterKeyLaesstSieOffen(): void
+    {
+        $sichtung = $this->treffer($this->konto());
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401');
+
+        $auswahl = $this->wahl()->waehlen($sichtung, self::originalanzeige());
+
+        self::assertSame(Auswahlstand::Offen, $auswahl->stand, 'ein Fehler auf Seiten des Kontos kostet die Anzeige ihre Adresse nicht');
+        self::assertSame($sichtung->getId(), $auswahl->sichtungId);
+        self::assertNull($auswahl->erneutAb, 'ein neuer Versuch, sobald ein gültiger Key da ist');
+    }
+
+    public function testNachEinemFehlerDerAnfrageWartetSieEinenTag(): void
+    {
+        $sichtung = $this->treffer($this->konto());
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Anfrage, 'HTTP 404: unbekanntes Modell');
+        $bisher = self::originalanzeige()->mitAuswahl(Adressauswahl::offen((int) $sichtung->getId(), new \DateTimeImmutable('2026-12-30 06:00:00')));
+
+        $auswahl = $this->wahl()->waehlen($sichtung, $bisher, ueberApiKey: true);
+
+        self::assertSame(Auswahlstand::Offen, $auswahl->stand);
+        self::assertSame($sichtung->getId(), $auswahl->sichtungId);
+        self::assertSame('2026-12-30 06:00:00', $auswahl->seit?->format('Y-m-d H:i:s'), 'dieselbe Kennung für das Abo');
+        self::assertSame('2026-12-31 10:00:00', $auswahl->erneutAb?->format('Y-m-d H:i:s'));
     }
 
     public function testEinErgebnisAusDemAboDurchlaeuftDieselbenPruefungen(): void

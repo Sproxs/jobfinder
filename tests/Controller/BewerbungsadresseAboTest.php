@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\AboSchluessel;
 use App\Entity\AnschreibenUeber;
 use App\Entity\Anzeige;
+use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
@@ -27,6 +28,8 @@ use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\RobotsPruefung;
 use App\Service\Llm\Llm;
+use App\Service\Llm\LlmFehler;
+use App\Service\Llm\LlmFehlergrund;
 use App\Service\Llm\Prompts;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
@@ -261,7 +264,7 @@ final class BewerbungsadresseAboTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
         $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
         [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
-        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle());
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
         $this->abrufen($annasTreffer);
         self::assertTrue($this->originalanzeige($anzeige)->auswahl->istOffen());
 
@@ -278,6 +281,129 @@ final class BewerbungsadresseAboTest extends WebTestCase
         self::assertCount(1, $this->anbieter->anfragen);
         self::assertSame($ben->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
         self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    public function testUebernehmenNurDurchEinenPassendenTrefferEinesNichtRuhendenKontos(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
+        $carla = $this->anmelden('carla@example.org', AnschreibenUeber::ApiKey);
+        [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
+        // Neu ohne Bewertung (kein Score ab 75) und schon beworben: kein passender Treffer
+        $this->weitererTreffer($ben, $anzeige->getStelle());
+        $this->weitererTreffer($this->anmelden('dora@example.org', AnschreibenUeber::ApiKey), $anzeige->getStelle(), Bewerbungsstand::Beworben);
+        // Interessant, aber das Konto ruht (Löschfrist)
+        $this->weitererTreffer($carla, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        $this->kontoAendern($carla, static fn (Jobsuchender $j) => $j->loeschungBeantragen(new \DateTimeImmutable('2026-12-30 08:00:00')));
+        $this->abrufen($annasTreffer);
+        $this->trefferLoeschen($annasTreffer);
+
+        $this->ersetzenLaeuft();
+        self::assertSame($annasTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId, 'niemand übernimmt');
+        self::assertSame([], $this->asyncNachrichten(AdressauswahlErsatz::class));
+
+        $bensTreffer = $this->em()->getRepository(Sichtung::class)->findOneBy(['jobsuchender' => $ben->getId()]);
+        self::assertNotNull($bensTreffer);
+        $bensTreffer->standWechseln(Bewerbungsstand::Interessant, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
+        self::assertCount(1, $this->asyncNachrichten(AdressauswahlErsatz::class));
+    }
+
+    public function testPasstDerTrefferNichtMehrIstSieVerwaist(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $schluessel = $this->schluesselAnlegen($anna);
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
+        [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
+        $this->abrufen($annasTreffer);
+        $this->einzigeAuftragsId($schluessel);
+
+        $sichtung = $this->em()->find(Sichtung::class, $annasTreffer->getId());
+        self::assertNotNull($sichtung);
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertSame([], $this->jsonAntwort()['auftraege'] ?? null, 'kein Auftrag mehr für einen verworfenen Treffer');
+
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
+        self::assertCount(1, $this->asyncNachrichten(AdressauswahlErsatz::class));
+    }
+
+    public function testEineAuswahlEinesRuhendenKontosIstVerwaist(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(0));
+        [$annasTreffer, $anzeige] = $this->trefferMitLink($anna);
+        $this->abrufen($annasTreffer);
+        self::assertSame($annasTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
+
+        $this->kontoAendern($anna, static function (Jobsuchender $j): void {
+            $j->setTageslimitAnschreiben(5);
+            $j->loeschungBeantragen(new \DateTimeImmutable('2026-12-30 09:00:00'));
+        });
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AdressauswahlErsatz::class), 'kein Versuch über den Key eines ruhenden Kontos');
+
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
+        $this->workerArbeitet();
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame($ben->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
+        self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    public function testNachEinemAbgelehntenKeyEinNeuerVersuchMitNeuemKey(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->trefferMitLink($anna);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Zugang, 'HTTP 401');
+        $this->abrufen($treffer);
+        self::assertTrue($this->originalanzeige($anzeige)->auswahl->istOffen());
+
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AdressauswahlErsatz::class), 'der Key gilt als ungültig, bis ein neuer da ist');
+
+        $this->anbieter->fehler = null;
+        $this->apiKeyHinterlegen($anna);
+        $this->ersetzenLaeuft();
+        $this->workerArbeitet();
+        self::assertCount(2, $this->anbieter->anfragen);
+        self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    public function testNachEinemFehlerDerAnfrageEinNeuerVersuchNachEinemTag(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->trefferMitLink($anna);
+        $this->anbieter->fehler = new LlmFehler(LlmFehlergrund::Anfrage, 'HTTP 404: unbekanntes Modell');
+        $this->abrufen($treffer);
+        self::assertTrue($this->originalanzeige($anzeige)->auswahl->istOffen());
+
+        $this->uhrStellen('2026-12-31 09:45:00');
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AdressauswahlErsatz::class), 'nicht alle 15 Minuten');
+
+        $this->anbieter->fehler = null;
+        $this->uhrStellen('2026-12-31 10:01:00');
+        $this->ersetzenLaeuft();
+        $this->workerArbeitet();
+        self::assertCount(2, $this->anbieter->anfragen);
+        self::assertSame('jobs@firma.example', $this->originalanzeige($anzeige)->auswahl->adresse);
+    }
+
+    private function trefferLoeschen(Sichtung $treffer): void
+    {
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        $this->em()->remove($sichtung);
+        $this->em()->flush();
+        $this->em()->clear();
     }
 
     private function abrufen(Sichtung $treffer): void
@@ -420,18 +546,25 @@ final class BewerbungsadresseAboTest extends WebTestCase
         $anzeige->setRohdaten(['suche' => [], 'details' => ['stellenangebotsBeschreibung' => 'Wir freuen uns auf dich.']]);
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
-        $sichtung = $this->weitererTreffer($jobsuchender, $stelle);
+        // „Interessant“: ein passender Treffer, für den die Originalanzeige abgerufen wird
+        $sichtung = $this->weitererTreffer($jobsuchender, $stelle, Bewerbungsstand::Interessant);
 
         return [$sichtung, $anzeige];
     }
 
-    private function weitererTreffer(Jobsuchender $jobsuchender, Stelle $stelle): Sichtung
+    private function weitererTreffer(Jobsuchender $jobsuchender, Stelle $stelle, ?Bewerbungsstand $stand = null): Sichtung
     {
         $verwaltet = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
         self::assertNotNull($verwaltet);
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');
+        // Nach clear() ist die Stelle nicht mehr verwaltet
+        $stelle = null === $stelle->getId() ? $stelle : $this->em()->find(Stelle::class, $stelle->getId());
+        self::assertNotNull($stelle);
         $sichtung = new Sichtung($verwaltet, $stelle, $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        if (null !== $stand) {
+            $sichtung->standWechseln($stand, $am);
+        }
         $this->em()->persist($sichtung);
         $this->em()->flush();
 

@@ -237,7 +237,7 @@ final readonly class AboAuftraege
                 $this->entityManager->flush();
             }
             $seit = $originalanzeige->auswahl->seit;
-            if (null !== $seit && $this->adresseFaellig($offen->sichtung->getJobsuchender(), $seit, $grenze)) {
+            if (null !== $seit && $originalanzeige->auswahl->istFaelligAm($jetzt) && $this->adresseFaellig($offen->sichtung->getJobsuchender(), $seit, $grenze)) {
                 $this->bus->dispatch(new AdressauswahlErsatz((int) $offen->anzeige->getId(), $seit));
                 ++$ersetzt;
             }
