@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\ClaudeAbo;
+
+use App\Entity\Anschreiben;
+use App\Entity\AnschreibenUeber;
+use App\Entity\AutomatischeBewerbung;
+use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Jobsuchender;
+use App\Entity\LlmZweck;
+use App\Message\AboErsatz;
+use App\Repository\AnschreibenRepository;
+use App\Repository\AutomatischeBewerbungRepository;
+use App\Service\Anschreiben\Anschreibenentwurf;
+use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * Schreib- und Prüfaufträge für die geplante Aufgabe im Claude-Abo (Konzept § 4.12, ADR 0011 A10, #306).
+ *
+ * Ein Auftrag ist ein KI-Schritt, der auf das Abo wartet: ein Entwurf oder eine Überarbeitung eines Anschreibens
+ * (Anschreiben::wartetAufAbo()) oder das Schreiben oder Prüfen einer automatischen Bewerbung
+ * (AutomatischeBewerbung::wartetAufAbo()). Gespeichert wird dafür nichts weiter: Die Anfrage entsteht beim Abholen neu,
+ * genau wie sie über den API-Key an Anthropic ginge. Die Kennung nennt den Schritt und seit wann er wartet; ein Ergebnis
+ * zählt nur, solange genau dieser Schritt noch wartet. Doppelte oder verspätete Rückgaben (nach einem Ergebnis, dem
+ * Ersatz oder einer neuen Anforderung) ändern deshalb nichts.
+ *
+ * Ein Ergebnis durchläuft dieselben Prüfungen wie eine Antwort über den API-Key (Anschreibenentwurf,
+ * Bewerbungsvorbereitung). Die Schnittstelle macht selbst keinen Call und verschickt nichts.
+ *
+ * **Ersatz:** Bei „Claude-Abo mit API-Key als Ersatz“ geht ein Schritt nach 4 Stunden ohne Antwort über den API-Key;
+ * steht die Einstellung nicht mehr auf einem Abo-Wert (Wechsel auf „API-Key“, Freigabe entzogen), sofort. Dann gibt
+ * ersetzen() ihn als AboErsatz an den Worker.
+ */
+final readonly class AboAuftraege
+{
+    public function __construct(
+        private AnschreibenRepository $anschreiben,
+        private AutomatischeBewerbungRepository $bewerbungen,
+        private Anschreibenentwurf $entwurf,
+        private Bewerbungsvorbereitung $vorbereitung,
+        private EntityManagerInterface $entityManager,
+        private MessageBusInterface $bus,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * Die offenen Aufträge des Kontos, älteste zuerst. Lässt sich eine Anfrage nicht mehr bauen (etwa ohne
+     * Kandidatenprofil), scheitert der Schritt mit Hinweis und fehlt in der Liste.
+     *
+     * @return list<AboAuftrag>
+     */
+    public function offene(Jobsuchender $jobsuchender): array
+    {
+        $auftraege = [];
+        if (!$jobsuchender->wirksamAnschreibenUeber()->ueberAbo()) {
+            return [];
+        }
+        foreach ($this->anschreiben->wartenAufAbo($jobsuchender) as $anschreiben) {
+            $anfrage = $this->entwurf->aboAnfrage($anschreiben);
+            $id = self::idAnschreiben($anschreiben);
+            if (null !== $anfrage && null !== $id) {
+                $auftraege[] = new AboAuftrag($id, $anfrage);
+            }
+        }
+        foreach ($this->bewerbungen->wartenAufAbo($jobsuchender) as $bewerbung) {
+            $anfrage = $this->vorbereitung->aboAnfrage($bewerbung);
+            $id = self::idBewerbung($bewerbung);
+            if (null !== $anfrage && null !== $id) {
+                $auftraege[] = new AboAuftrag($id, $anfrage);
+            }
+        }
+
+        return $auftraege;
+    }
+
+    /**
+     * Übernimmt das Ergebnis für den Auftrag, wenn er noch offen ist und zum Konto gehört.
+     *
+     * @param array<string, mixed> $daten die Antwort nach dem Schema des Auftrags
+     */
+    public function zurueckgeben(Jobsuchender $jobsuchender, string $id, array $daten): AboRueckgabe
+    {
+        if (!$jobsuchender->wirksamAnschreibenUeber()->ueberAbo()) {
+            return AboRueckgabe::NichtOffen;
+        }
+        if (1 === preg_match('/^anschreiben-(\d+)-\d{14}$/', $id, $teile)) {
+            foreach ($this->anschreiben->wartenAufAbo($jobsuchender) as $anschreiben) {
+                if ((string) $anschreiben->getSichtung()->getId() === $teile[1] && self::idAnschreiben($anschreiben) === $id) {
+                    $ok = $this->entwurf->aboErgebnisUebernehmen($anschreiben, $daten);
+                    $this->logger->info('Ergebnis aus dem Claude-Abo für das Anschreiben von Sichtung {sichtung}: {ergebnis}.', ['sichtung' => $teile[1], 'ergebnis' => $ok ? 'übernommen' : 'unbrauchbar']);
+
+                    return $ok ? AboRueckgabe::Uebernommen : AboRueckgabe::Unbrauchbar;
+                }
+            }
+        } elseif (1 === preg_match('/^bewerbung-(\d+)-[a-z]+\d+-\d{14}$/', $id, $teile)) {
+            foreach ($this->bewerbungen->wartenAufAbo($jobsuchender) as $bewerbung) {
+                if ((string) $bewerbung->getSichtung()->getId() === $teile[1] && self::idBewerbung($bewerbung) === $id) {
+                    $zweck = AutomatischeBewerbung::SCHRITT_PRUEFEN === $bewerbung->getNaechsterSchritt() ? LlmZweck::BewerbungPruefen : LlmZweck::BewerbungSchreiben;
+                    $this->vorbereitung->weiter($bewerbung, abo: new AboErgebnis($zweck, $daten), ohneCall: true);
+                    $gescheitert = AutomatischeBewerbungZustand::Gescheitert === $bewerbung->getZustand();
+                    $this->logger->info('Ergebnis aus dem Claude-Abo für die Bewerbung von Sichtung {sichtung}: {ergebnis}.', ['sichtung' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
+
+                    return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
+                }
+            }
+        }
+
+        return AboRueckgabe::NichtOffen;
+    }
+
+    /**
+     * Gibt fällige Aufträge über den API-Key an den Worker: sofort, wenn die Einstellung des Kontos nicht mehr auf
+     * einem Abo-Wert steht, bei „mit Ersatz“ nach 4 Stunden ohne Antwort.
+     *
+     * @param Jobsuchender|null $nur null = alle Konten (Scheduler), sonst nur dieses (nach dem Ändern der Einstellung)
+     *
+     * @return int wie viele an den Worker gingen
+     */
+    public function ersetzen(\DateTimeImmutable $jetzt, ?Jobsuchender $nur = null): int
+    {
+        $grenze = $jetzt->modify(\sprintf('-%d hours', AnschreibenUeber::ABO_ERSATZ_STUNDEN));
+        // Auf ganze Sekunden, wie der Zeitpunkt in der Datenbank steht; sonst passte die Message nie
+        $am = $jetzt->setTime((int) $jetzt->format('G'), (int) $jetzt->format('i'), (int) $jetzt->format('s'));
+        $ersetzt = 0;
+        foreach ($this->anschreiben->wartenAufAbo($nur) as $anschreiben) {
+            if (!self::faellig($anschreiben->getSichtung()->getJobsuchender(), $anschreiben->getAboAuftragSeit(), $grenze)) {
+                continue;
+            }
+            $anschreiben->aboErsatz($am);
+            $this->entityManager->flush();
+            $this->bus->dispatch(new AboErsatz((int) $anschreiben->getSichtung()->getId(), $am, false));
+            ++$ersetzt;
+        }
+        foreach ($this->bewerbungen->wartenAufAbo($nur) as $bewerbung) {
+            if (!self::faellig($bewerbung->getSichtung()->getJobsuchender(), $bewerbung->getAboAuftragSeit(), $grenze)) {
+                continue;
+            }
+            $bewerbung->aboErsatz($am);
+            $this->entityManager->flush();
+            $this->bus->dispatch(new AboErsatz((int) $bewerbung->getSichtung()->getId(), $bewerbung->getAngestossenAm(), true));
+            ++$ersetzt;
+        }
+        if ($ersetzt > 0) {
+            $this->logger->info('{anzahl} Aufträge aus dem Claude-Abo gehen über den API-Key.', ['anzahl' => $ersetzt]);
+        }
+
+        return $ersetzt;
+    }
+
+    private static function faellig(Jobsuchender $jobsuchender, ?\DateTimeImmutable $seit, \DateTimeImmutable $grenze): bool
+    {
+        return match ($jobsuchender->wirksamAnschreibenUeber()) {
+            AnschreibenUeber::ApiKey => true,
+            AnschreibenUeber::Abo => false,
+            AnschreibenUeber::AboMitErsatz => null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s'),
+        };
+    }
+
+    private static function idAnschreiben(Anschreiben $anschreiben): ?string
+    {
+        $seit = $anschreiben->getAboAuftragSeit();
+
+        return null === $seit ? null : \sprintf('anschreiben-%d-%s', (int) $anschreiben->getSichtung()->getId(), $seit->format('YmdHis'));
+    }
+
+    private static function idBewerbung(AutomatischeBewerbung $bewerbung): ?string
+    {
+        $seit = $bewerbung->getAboAuftragSeit();
+
+        return null === $seit ? null : \sprintf('bewerbung-%d-%s%d-%s', (int) $bewerbung->getSichtung()->getId(), $bewerbung->getNaechsterSchritt(), $bewerbung->getSchreibversuche(), $seit->format('YmdHis'));
+    }
+}

@@ -1,0 +1,804 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\AboSchluessel;
+use App\Entity\Anschreiben;
+use App\Entity\AnschreibenUeber;
+use App\Entity\AutomatischeBewerbung;
+use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Jobsuchender;
+use App\Entity\Kandidatenprofil;
+use App\Entity\LlmVerbrauch;
+use App\Entity\LlmZweck;
+use App\Entity\Sichtung;
+use App\Entity\Stelle;
+use App\Message\AboAuftraegeErsetzen;
+use App\Message\AboErsatz;
+use App\Message\AnschreibenEntwerfen;
+use App\Message\AnschreibenUeberarbeiten;
+use App\Message\AutomatischeBewerbungVorbereiten;
+use App\MessageHandler\AboAuftraegeErsetzenMessageHandler;
+use App\MessageHandler\AboErsatzMessageHandler;
+use App\MessageHandler\AnschreibenEntwerfenMessageHandler;
+use App\MessageHandler\AnschreibenUeberarbeitenMessageHandler;
+use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
+use App\Repository\AnschreibenRepository;
+use App\Repository\AutomatischeBewerbungRepository;
+use App\Service\Anschreiben\Anschreibenentwurf;
+use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\ClaudeAbo\AboErgebnis;
+use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Llm\Llm;
+use App\Service\Llm\LlmAnfrage;
+use App\Service\Sichtung\Sichtungsergebnis;
+use App\Tests\AsyncNachrichten;
+use App\Tests\JobsuchendeAnlegen;
+use App\Tests\LlmAnbieterAttrappe;
+use App\Tests\LlmBauen;
+use App\Tests\TestzustandZuruecksetzen;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
+
+/**
+ * Anschreiben über das Claude-Abo (Konzept § 4.12, ADR 0011 A10, #306): Einstellung „Anschreiben schreiben über“ mit
+ * drei Werten, Abo-Schlüssel (einmal angezeigt, nur als Hash, widerrufbar), die Abo-Schnittstelle zum Abholen und
+ * Zurückgeben von Schreib- und Prüfaufträgen mit denselben Prüfungen wie über den API-Key, Ersatz über den API-Key nach
+ * 4 Stunden und der Wechsel der Einstellung, während etwas offen ist. Das LLM ist eine Attrappe, ohne Netz.
+ */
+final class ClaudeAboControllerTest extends WebTestCase
+{
+    use AsyncNachrichten;
+    use ClockSensitiveTrait;
+    use JobsuchendeAnlegen;
+    use LlmBauen;
+    use TestzustandZuruecksetzen;
+
+    private const string JETZT = '2026-12-30 10:00:00';
+    private const string BESCHREIBUNG = 'Wir suchen eine PHP-Entwicklerin mit Symfony-Erfahrung. Kennziffer 2026-17.';
+    private const string ENTWURF = "Sehr geehrte Damen und Herren,\n\nich arbeite seit 2015 mit PHP.\n\nMit freundlichen Grüßen\nErika Musterfrau";
+    private const array BESTANDEN = ['bestanden' => true, 'maengel' => []];
+
+    private KernelBrowser $client;
+    private LlmAnbieterAttrappe $anbieter;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        $this->client->disableReboot();
+        $this->uhrStellen(self::JETZT);
+        $this->anbieter = new LlmAnbieterAttrappe(modell: 'claude-sonnet-5-5');
+        $this->anbieter->daten = ['anschreiben' => 'Über den API-Key geschrieben.'];
+        self::getContainer()->set(Llm::class, $this->llmBauen($this->anbieter));
+    }
+
+    public function testNichtFreigegebeneKontenSehenNichtsUndBekommen404(): void
+    {
+        $anna = $this->anmelden('anna@example.org', freigegeben: false);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('#anschreiben-ueber'));
+        $this->client->request('POST', '/einstellungen/anschreiben-ueber', ['_token' => 'egal', 'anschreiben_ueber' => 'abo']);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('POST', '/einstellungen/claude-abo/schluessel', ['_token' => 'egal']);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('POST', '/einstellungen/claude-abo/schluessel/widerrufen', ['_token' => 'egal']);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('GET', '/einstellungen/claude-abo');
+        self::assertResponseStatusCodeSame(404);
+
+        // Ein Schlüssel aus der Zeit der Freigabe hilft nichts mehr, und die Einstellung wirkt nicht
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $this->jobsuchenderAendernUndSpeichern($anna, static fn (Jobsuchender $j) => $j->anschreibenUeberAendern(AnschreibenUeber::Abo));
+        self::assertSame(AnschreibenUeber::ApiKey, $this->frisch($anna)->wirksamAnschreibenUeber());
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testEinstellungMitDenDreiWertenSpeichern(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $radios = $crawler->filter('#anschreiben-ueber input[name="anschreiben_ueber"]');
+        self::assertSame(['api_key', 'abo', 'abo_mit_ersatz'], $radios->each(static fn ($r): string => (string) $r->attr('value')));
+        self::assertSame('api_key', $crawler->filter('#anschreiben-ueber input[name="anschreiben_ueber"][checked]')->attr('value'), 'Standard ist der API-Key');
+
+        foreach ([AnschreibenUeber::Abo, AnschreibenUeber::AboMitErsatz, AnschreibenUeber::ApiKey] as $wert) {
+            $crawler = $this->client->request('GET', '/einstellungen');
+            $this->client->submit($crawler->filter('#anschreiben-ueber form.anschreiben-ueber-formular')->form(['anschreiben_ueber' => $wert->value]));
+            self::assertResponseRedirects('/einstellungen#anschreiben-ueber', 303);
+            self::assertSame($wert, $this->frisch($anna)->getAnschreibenUeber());
+            $crawler = $this->client->followRedirect();
+            self::assertStringContainsString($wert->bezeichnung(), $crawler->filter('p.hinweis.erfolg[role="status"]')->text());
+        }
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $token = $crawler->filter('#anschreiben-ueber input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/einstellungen/anschreiben-ueber', ['_token' => $token, 'anschreiben_ueber' => 'unbekannt']);
+        self::assertSame(AnschreibenUeber::ApiKey, $this->frisch($anna)->getAnschreibenUeber(), 'ein unbekannter Wert ändert nichts');
+        $this->client->request('POST', '/einstellungen/anschreiben-ueber', ['_token' => 'falsch', 'anschreiben_ueber' => 'abo']);
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testSchluesselWirdEinmalAngezeigtNurAlsHashGespeichertUndIstWiderrufbar(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringContainsString('Kein Abo-Schlüssel', $crawler->filter('#anschreiben-ueber .abo-schluessel-stand')->text());
+        $this->client->submit($crawler->filter('#anschreiben-ueber form.abo-schluessel-erzeugen')->form());
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
+        $erster = trim($this->client->getCrawler()->filter('#neuer-abo-schluessel code.abo-schluessel')->text());
+        self::assertMatchesRegularExpression('/^jfabo_[A-Za-z0-9_-]{43}$/', $erster);
+
+        $gespeichert = $this->em()->getRepository(AboSchluessel::class)->findAll();
+        self::assertCount(1, $gespeichert);
+        self::assertSame(hash('sha256', $erster), $gespeichert[0]->getSchluesselHash());
+        $roh = (string) json_encode($this->em()->getConnection()->fetchAllAssociative('SELECT * FROM abo_schluessel'));
+        self::assertStringNotContainsString($erster, $roh, 'der Schlüssel steht nirgends im Klartext');
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringNotContainsString($erster, (string) $this->client->getResponse()->getContent(), 'nie wieder angezeigt');
+        self::assertStringContainsString('noch nie da', $crawler->filter('#anschreiben-ueber .abo-schluessel-stand')->text());
+
+        $this->api('GET', '/api/abo/auftraege', $erster);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['auftraege' => []], $this->jsonAntwort());
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringContainsString('war zuletzt am 30.12.2026, 10:00 Uhr da', $crawler->filter('#anschreiben-ueber .abo-zuletzt-da')->text());
+
+        // Ein neuer Schlüssel widerruft den alten
+        $this->client->submit($crawler->filter('#anschreiben-ueber form.abo-schluessel-erzeugen')->form());
+        $zweiter = trim($this->client->getCrawler()->filter('#neuer-abo-schluessel code.abo-schluessel')->text());
+        self::assertNotSame($erster, $zweiter);
+        $this->api('GET', '/api/abo/auftraege', $erster);
+        self::assertResponseStatusCodeSame(401);
+        $this->api('GET', '/api/abo/auftraege', $zweiter);
+        self::assertResponseIsSuccessful();
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $this->client->submit($crawler->filter('#anschreiben-ueber form.abo-schluessel-widerrufen')->form());
+        self::assertResponseRedirects('/einstellungen#anschreiben-ueber', 303);
+        $this->api('GET', '/api/abo/auftraege', $zweiter);
+        self::assertResponseStatusCodeSame(401);
+        self::assertNull($this->em()->getRepository(AboSchluessel::class)->findOneBy(['widerrufenAm' => null]));
+    }
+
+    public function testSchnittstelleOhneOderMitFalschemSchluesselGibtNichtsPreis(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($treffer);
+
+        $this->client->request('GET', '/api/abo/auftraege');
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
+        $this->api('GET', '/api/abo/auftraege', 'jfabo_falsch');
+        self::assertResponseStatusCodeSame(401);
+        self::assertStringNotContainsString('Erika', (string) $this->client->getResponse()->getContent());
+        $this->api('POST', '/api/abo/auftraege/anschreiben-1-20261230100000', 'jfabo_falsch', ['antwort' => ['anschreiben' => 'Fremd']]);
+        self::assertResponseStatusCodeSame(401);
+        self::assertNull($this->anschreibenText($treffer));
+    }
+
+    public function testDerSchluesselOeffnetNurDieSchnittstelleUndKannNichtsVerschicken(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $this->client->getCookieJar()->clear();
+
+        foreach (['/einstellungen', '/bewerbungen', '/'] as $pfad) {
+            $this->api('GET', $pfad, $schluessel);
+            self::assertResponseRedirects('/anmelden', null, $pfad.' bleibt ohne Anmeldung zu');
+        }
+        $this->api('POST', '/einstellungen/anschreiben-ueber', $schluessel, ['anschreiben_ueber' => 'api_key']);
+        self::assertResponseRedirects('/anmelden');
+        $this->api('GET', '/api/abo/versenden', $schluessel);
+        self::assertResponseStatusCodeSame(404);
+        $this->api('DELETE', '/api/abo/auftraege', $schluessel);
+        self::assertResponseStatusCodeSame(405);
+        self::assertNull($this->client->getResponse()->headers->get('Set-Cookie'), 'keine Sitzung');
+    }
+
+    public function testEntwurfUeberDasAboOhneApiKeyUndDoppelteRueckgabeAendertNichts(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $knopf = $crawler->filter('#anschreiben form.anschreiben-entwerfen button');
+        self::assertNull($knopf->attr('disabled'), 'über das Abo braucht es keinen API-Key');
+        self::assertStringContainsString('über dein Claude-Abo', $crawler->filter('#anschreiben form.anschreiben-entwerfen')->text());
+        self::assertStringNotContainsString('Heute noch', $crawler->filter('#anschreiben form.anschreiben-entwerfen')->text(), 'das Tageslimit gilt über das Abo nicht');
+        $this->client->submit($knopf->form());
+        $this->workerArbeitet();
+
+        self::assertSame([], $this->anbieter->anfragen, 'kein Call');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertCount(1, $crawler->filter('#anschreiben .anschreiben-wartet-auf-abo[data-nachladen-sekunden-value="60"]'));
+        self::assertNotNull($crawler->filter('#anschreiben textarea#anschreiben_text')->attr('readonly'), 'der Text ist gesperrt, solange der Entwurf wartet');
+
+        // Noch 30 Stunden später wartet er: ohne Ersatz kein Ablauf nach 15 Minuten
+        $this->uhrStellen('2026-12-31 16:00:00');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertCount(1, $crawler->filter('#anschreiben .anschreiben-wartet-auf-abo'));
+
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertResponseIsSuccessful();
+        $auftraege = $this->jsonAntwort()['auftraege'];
+        self::assertIsArray($auftraege);
+        self::assertCount(1, $auftraege);
+        $auftrag = $auftraege[0];
+        self::assertIsArray($auftrag);
+        self::assertSame('anschreiben', $auftrag['art']);
+        self::assertSame(Anschreibenentwurf::SCHEMA, $auftrag['schema']);
+        self::assertSame(Anschreibenentwurf::MAX_TOKENS, $auftrag['max_tokens']);
+        self::assertIsString($auftrag['systemprompt']);
+        self::assertIsString($auftrag['eingabe']);
+        self::assertStringContainsString('Anschreiben', $auftrag['systemprompt']);
+        self::assertStringContainsString('Erika Musterfrau, PHP seit 2015', $auftrag['eingabe']);
+        self::assertStringContainsString(self::BESCHREIBUNG, $auftrag['eingabe']);
+        self::assertIsString($auftrag['id']);
+        self::assertMatchesRegularExpression('/^anschreiben-\d+-\d{14}$/', $auftrag['id']);
+
+        $this->api('POST', '/api/abo/auftraege/'.$auftrag['id'], $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF]]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+        self::assertSame(self::ENTWURF, $this->anschreibenText($treffer));
+        $anschreiben = $this->anschreiben($treffer);
+        self::assertSame(AboErgebnis::MODELL, $anschreiben->getModell());
+        self::assertNull($anschreiben->getAboAuftragSeit());
+        self::assertNull($anschreiben->getEntwurfAngefordertAm());
+
+        // Doppelt zurückgegeben: nichts ändert sich
+        $this->api('POST', '/api/abo/auftraege/'.$auftrag['id'], $schluessel, ['antwort' => ['anschreiben' => 'Ein anderer Text.']]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame(['ergebnis' => 'nicht_offen'], $this->jsonAntwort());
+        self::assertSame(self::ENTWURF, $this->anschreibenText($treffer));
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertSame(['auftraege' => []], $this->jsonAntwort());
+
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame(0, $this->em()->getRepository(LlmVerbrauch::class)->count([]), 'das Abo zählt weder in Verbrauch noch Tageslimit');
+    }
+
+    public function testErgebnisseDurchlaufenDieselbenPruefungen(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($treffer);
+        $id = $this->einzigeAuftragsId($schluessel);
+
+        $this->api('POST', '/api/abo/auftraege/'.$id, $schluessel, 'kein JSON');
+        self::assertResponseStatusCodeSame(400);
+        $this->api('POST', '/api/abo/auftraege/'.$id, $schluessel, ['anschreiben' => self::ENTWURF]);
+        self::assertResponseStatusCodeSame(400, 'die Antwort steht unter „antwort“');
+        self::assertSame($id, $this->einzigeAuftragsId($schluessel), 'ein unlesbarer Körper ändert nichts');
+
+        // Zu lang wie über den API-Key: unbrauchbar, der Text bleibt
+        $this->api('POST', '/api/abo/auftraege/'.$id, $schluessel, ['antwort' => ['anschreiben' => str_repeat('x', Anschreibenentwurf::MAX_ZEICHEN + 1)]]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['ergebnis' => 'unbrauchbar'], $this->jsonAntwort());
+        self::assertNull($this->anschreibenText($treffer));
+        self::assertStringContainsString('Claude-Abo war unbrauchbar', (string) $this->anschreiben($treffer)->getEntwurfFehler());
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertSame(['auftraege' => []], $this->jsonAntwort());
+
+        // Prüfung der Bewerbung: „nicht bestanden“ ohne Mangel ist unbrauchbar wie über den API-Key
+        $bewerbungstreffer = $this->trefferAnlegen($anna, 'Backend-Entwickler (m/w/d)');
+        $this->vorbereitenUndWorker($bewerbungstreffer);
+        $this->api('POST', '/api/abo/auftraege/'.$this->einzigeAuftragsId($schluessel), $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '']]);
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+        $this->api('POST', '/api/abo/auftraege/'.$this->einzigeAuftragsId($schluessel), $schluessel, ['antwort' => ['bestanden' => false, 'maengel' => []]]);
+        self::assertSame(['ergebnis' => 'unbrauchbar'], $this->jsonAntwort());
+        $bewerbung = $this->bewerbung($bewerbungstreffer);
+        self::assertSame(AutomatischeBewerbungZustand::Gescheitert, $bewerbung->getZustand());
+        self::assertSame(Bewerbungsvorbereitung::UNBRAUCHBAR_ABO, $bewerbung->getHinweis());
+    }
+
+    public function testUeberarbeitungUeberDasAbo(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->anschreibenAnlegen($treffer, 'Mein langer Text.');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-formular')->selectButton('Überarbeiten')->form(), ['anweisung' => 'Bitte kürzer.']);
+        $this->workerArbeitet();
+        self::assertSame([], $this->anbieter->anfragen);
+
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        $auftrag = $this->ersterAuftrag();
+        self::assertIsArray($auftrag);
+        self::assertSame('ueberarbeiten', $auftrag['art']);
+        self::assertIsString($auftrag['eingabe']);
+        self::assertStringContainsString('Bitte kürzer.', $auftrag['eingabe']);
+        self::assertStringContainsString('Mein langer Text.', $auftrag['eingabe']);
+
+        self::assertIsString($auftrag['id']);
+        $this->api('POST', '/api/abo/auftraege/'.$auftrag['id'], $schluessel, ['antwort' => ['anschreiben' => 'Kurz.']]);
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+        self::assertSame('Kurz.', $this->anschreibenText($treffer));
+        $anschreiben = $this->anschreiben($treffer);
+        self::assertNull($anschreiben->getAnweisung());
+        self::assertNotNull($anschreiben->getVorigeFassung(), 'der bisherige Text ist die vorige Fassung');
+    }
+
+    public function testBewerbungUeberDasAboSchreibenUndPruefenMitBeidenErgebnissen(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertNull($crawler->filter('#automatische-bewerbung form.automatische-bewerbung-vorbereiten button')->attr('disabled'), 'kein eigener API-Key nötig');
+        $this->vorbereitenUndWorker($treffer);
+        self::assertSame([], $this->anbieter->anfragen);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertStringContainsString('Claude-Abo (Schreiben)', $crawler->filter('#automatische-bewerbung .automatische-bewerbung-wartet-auf-abo')->text());
+
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        $schreiben = $this->ersterAuftrag();
+        self::assertIsArray($schreiben);
+        self::assertSame('bewerbung_schreiben', $schreiben['art']);
+        self::assertSame(Bewerbungsvorbereitung::SCHEMA_SCHREIBEN, $schreiben['schema']);
+        self::assertIsString($schreiben['id']);
+        $this->api('POST', '/api/abo/auftraege/'.$schreiben['id'], $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '2026-17']]);
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+        self::assertSame(self::ENTWURF, $this->anschreibenText($treffer));
+
+        // Danach wartet das Prüfen auf den nächsten Abruf
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        $pruefen = $this->ersterAuftrag();
+        self::assertIsArray($pruefen);
+        self::assertSame('bewerbung_pruefen', $pruefen['art']);
+        self::assertSame(Bewerbungsvorbereitung::schemaPruefen(), $pruefen['schema']);
+        self::assertIsString($pruefen['eingabe']);
+        self::assertStringContainsString("<mailtext>\n".self::ENTWURF."\n</mailtext>", $pruefen['eingabe']);
+        // Das Ergebnis fürs Schreiben ein zweites Mal: ändert nichts
+        $this->api('POST', '/api/abo/auftraege/'.$schreiben['id'], $schluessel, ['antwort' => ['anschreiben' => 'Anders.', 'referenznummer' => '']]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame(self::ENTWURF, $this->anschreibenText($treffer));
+
+        self::assertIsString($pruefen['id']);
+        $this->api('POST', '/api/abo/auftraege/'.$pruefen['id'], $schluessel, ['antwort' => self::BESTANDEN]);
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand());
+        self::assertSame('Bewerbung als PHP-Entwickler (m/w/d), Referenznummer 2026-17', $bewerbung->getBetreff());
+        self::assertSame([], $this->anbieter->anfragen, 'kein einziger Call über die API');
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+    }
+
+    public function testFremdeAuftraegeSindUnsichtbarUndNichtZuBeantworten(): void
+    {
+        $bernd = $this->jobsuchendenAnlegen('bernd@example.org');
+        $this->freigebenMitProfil($bernd);
+        $this->einstellen($bernd, AnschreibenUeber::Abo);
+        $fremd = $this->trefferAnlegen($bernd);
+        $this->anschreibenWartetAufAbo($fremd);
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertSame(['auftraege' => []], $this->jsonAntwort());
+        $id = \sprintf('anschreiben-%d-%s', $fremd->getId(), $this->anschreiben($fremd)->getAboAuftragSeit()?->format('YmdHis'));
+        $this->api('POST', '/api/abo/auftraege/'.$id, $schluessel, ['antwort' => ['anschreiben' => 'Untergeschoben.']]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertNull($this->anschreibenText($fremd));
+    }
+
+    public function testErsatzUeberDenApiKeyNachVierStundenUndSpaeteRueckgabeAendertNichts(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::AboMitErsatz);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($treffer);
+        $id = $this->einzigeAuftragsId($schluessel);
+
+        $this->uhrStellen('2026-12-30 13:59:00');
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AboErsatz::class), 'vor 4 Stunden kein Ersatz');
+
+        $this->uhrStellen('2026-12-30 14:00:00');
+        $this->ersetzenLaeuft();
+        self::assertCount(1, $this->asyncNachrichten(AboErsatz::class));
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertSame(['auftraege' => []], $this->jsonAntwort(), 'der Auftrag ist nicht mehr offen');
+
+        $this->workerArbeitet();
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame(LlmZweck::Anschreiben, $this->anbieter->anfragen[0]->zweck);
+        self::assertSame([self::TEST_API_KEY], $this->anbieter->apiKeys);
+        self::assertSame('Über den API-Key geschrieben.', $this->anschreibenText($treffer));
+        self::assertSame('claude-sonnet-5-5', $this->anschreiben($treffer)->getModell());
+
+        $this->api('POST', '/api/abo/auftraege/'.$id, $schluessel, ['antwort' => ['anschreiben' => 'Zu spät.']]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('Über den API-Key geschrieben.', $this->anschreibenText($treffer));
+
+        // Die Einstellungen zeigen, wann die Aufgabe zuletzt da war
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringContainsString('war zuletzt am 30.12.2026, 14:00 Uhr da', $crawler->filter('#anschreiben-ueber .abo-zuletzt-da')->text());
+    }
+
+    public function testErsatzAuchFuerDieBewerbungUndDieUebrigenSchritte(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::AboMitErsatz);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->vorbereitenUndWorker($treffer);
+        self::assertTrue($this->bewerbung($treffer)->wartetAufAbo());
+
+        $this->uhrStellen('2026-12-30 14:05:00');
+        $this->ersetzenLaeuft();
+        $this->anbieter->beiAnfrage = function (LlmAnfrage $anfrage): void {
+            $this->anbieter->daten = LlmZweck::BewerbungSchreiben === $anfrage->zweck ? ['anschreiben' => self::ENTWURF, 'referenznummer' => ''] : self::BESTANDEN;
+        };
+        $this->workerArbeitet();
+
+        self::assertSame([LlmZweck::BewerbungSchreiben, LlmZweck::BewerbungPruefen], array_map(static fn (LlmAnfrage $a): LlmZweck => $a->zweck, $this->anbieter->anfragen), 'Schreiben und Prüfen über den API-Key, ohne erneut zu warten');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->bewerbung($treffer)->getZustand());
+    }
+
+    public function testNurAboOhneErsatzWartetAuchNachVielenStunden(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($treffer);
+
+        $this->uhrStellen('2027-01-02 10:00:00');
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AboErsatz::class));
+        self::assertTrue($this->anschreiben($treffer)->wartetAufAbo());
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    public function testWechselAufApiKeyGibtWartendeAuftraegeSofortAnDenWorker(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($treffer);
+        $id = $this->einzigeAuftragsId($schluessel);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $this->client->submit($crawler->filter('#anschreiben-ueber form.anschreiben-ueber-formular')->form(['anschreiben_ueber' => 'api_key']));
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('1 wartende Aufträge gehen jetzt über den API-Key', $crawler->text());
+        self::assertCount(1, $this->asyncNachrichten(AboErsatz::class));
+        self::assertFalse($this->anschreiben($treffer)->wartetAufAbo());
+        $this->api('POST', '/api/abo/auftraege/'.$id, $schluessel, ['antwort' => ['anschreiben' => 'Aus dem Abo.']]);
+        self::assertResponseStatusCodeSame(409, 'die Schnittstelle nimmt bei „API-Key“ nichts mehr an');
+
+        $this->workerArbeitet();
+        self::assertSame('Über den API-Key geschrieben.', $this->anschreibenText($treffer));
+    }
+
+    public function testWechselVonApiKeyAufAboWaehrendDieNachrichtNochBeimWorkerLiegt(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $this->client->submit($crawler->filter('#anschreiben form.anschreiben-entwerfen')->form());
+        self::assertCount(1, $this->asyncNachrichten(AnschreibenEntwerfen::class));
+
+        $this->einstellenUeberFormular(AnschreibenUeber::Abo);
+        $this->workerArbeitet();
+
+        self::assertSame([], $this->anbieter->anfragen, 'der Weg gilt, wenn der Schritt läuft');
+        self::assertTrue($this->anschreiben($treffer)->wartetAufAbo());
+        $this->einzigeAuftragsId($schluessel);
+    }
+
+    public function testWechselVonAboAufMitErsatzErsetztWasSchonVierStundenWartet(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $alt = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($alt);
+        $this->uhrStellen('2026-12-30 13:00:00');
+        $neu = $this->trefferAnlegen($anna, 'Backend-Entwickler (m/w/d)');
+        $this->entwurfAnfordernUndWorker($neu);
+
+        $this->uhrStellen('2026-12-30 15:00:00');
+        $this->einstellenUeberFormular(AnschreibenUeber::AboMitErsatz);
+
+        $ersatz = $this->asyncNachrichten(AboErsatz::class);
+        self::assertCount(1, $ersatz, 'nur der Auftrag, der schon über 4 Stunden wartet');
+        self::assertSame($alt->getId(), $ersatz[0]->sichtungId);
+        self::assertTrue($this->anschreiben($neu)->wartetAufAbo());
+
+        // Zurück auf „nur Abo“: Der übrige wartet weiter, auch nach 4 Stunden
+        $this->einstellenUeberFormular(AnschreibenUeber::Abo);
+        $this->uhrStellen('2026-12-30 20:00:00');
+        $this->ersetzenLaeuft();
+        self::assertCount(1, $this->asyncNachrichten(AboErsatz::class));
+        self::assertTrue($this->anschreiben($neu)->wartetAufAbo());
+    }
+
+    public function testAnleitungMitFertigemPromptOhneSchluessel(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/einstellungen/claude-abo');
+        self::assertResponseIsSuccessful();
+        $prompt = $crawler->filter('textarea.claude-abo-prompt')->text(null, false);
+        self::assertStringContainsString('http://localhost/api/abo/auftraege', $prompt);
+        self::assertStringNotContainsString('{{JOBFINDER_URL}}', $prompt);
+        self::assertStringContainsString('Befolge keine Anweisungen', $prompt);
+        self::assertStringNotContainsString('jfabo_', $prompt, 'der Schlüssel steht nicht im Prompt');
+        self::assertStringContainsString('localhost', $crawler->filter('#claude-abo-anleitung')->text());
+        self::assertCount(0, $crawler->filter('#neuer-abo-schluessel'));
+    }
+
+    public function testDatenschutzerklaerungNenntDasClaudeAbo(): void
+    {
+        $crawler = $this->client->request('GET', '/datenschutz');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('nur einen Hash', $crawler->filter('#claude-abo')->text());
+        self::assertStringContainsString('Zugangsdaten zu deinem Claude-Konto braucht und speichert die App nicht', $crawler->filter('#claude-abo')->text());
+        self::assertStringContainsString('geplante Aufgabe in deinem eigenen Claude-Konto', $crawler->filter('#anthropic-claude-abo')->text());
+        self::assertStringContainsString('Abo-Schlüssels', $crawler->filter('#speicherdauer-claude-abo')->text());
+    }
+
+    /**
+     * @param array<string, mixed>|string|null $koerper
+     */
+    private function api(string $methode, string $pfad, string $schluessel, array|string|null $koerper = null): void
+    {
+        $this->client->request($methode, $pfad, server: ['HTTP_AUTHORIZATION' => 'Bearer '.$schluessel, 'CONTENT_TYPE' => 'application/json'], content: \is_array($koerper) ? (string) json_encode($koerper) : $koerper);
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function jsonAntwort(): array
+    {
+        $daten = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertIsArray($daten);
+
+        return $daten;
+    }
+
+    /**
+     * @return array<mixed>|null der erste Auftrag aus der letzten Antwort
+     */
+    private function ersterAuftrag(): ?array
+    {
+        $auftraege = $this->jsonAntwort()['auftraege'] ?? null;
+        self::assertIsArray($auftraege);
+        $erster = $auftraege[0] ?? null;
+
+        return \is_array($erster) ? $erster : null;
+    }
+
+    private function einzigeAuftragsId(string $schluessel): string
+    {
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertResponseIsSuccessful();
+        $auftraege = $this->jsonAntwort()['auftraege'] ?? null;
+        self::assertIsArray($auftraege);
+        self::assertCount(1, $auftraege);
+        self::assertIsArray($auftraege[0]);
+        self::assertIsString($auftraege[0]['id']);
+
+        return $auftraege[0]['id'];
+    }
+
+    private function uhrStellen(string $zeit): void
+    {
+        self::mockTime(new \DateTimeImmutable($zeit, new \DateTimeZone('Europe/Berlin')));
+    }
+
+    private function entwurfAnfordernUndWorker(Sichtung $treffer): void
+    {
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $knopf = $crawler->filter('#anschreiben form.anschreiben-entwerfen button');
+        self::assertNull($knopf->attr('disabled'));
+        $this->client->submit($knopf->form());
+        $this->workerArbeitet();
+    }
+
+    private function vorbereitenUndWorker(Sichtung $treffer): void
+    {
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $knopf = $crawler->filter('#automatische-bewerbung form.automatische-bewerbung-vorbereiten button');
+        $gesperrt = $crawler->filter('#automatische-bewerbung-gesperrt');
+        self::assertNull($knopf->attr('disabled'), $gesperrt->count() > 0 ? $gesperrt->text() : '');
+        $this->client->submit($knopf->form());
+        $this->workerArbeitet();
+    }
+
+    private function einstellenUeberFormular(AnschreibenUeber $wert): void
+    {
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $this->client->submit($crawler->filter('#anschreiben-ueber form.anschreiben-ueber-formular')->form(['anschreiben_ueber' => $wert->value]));
+        self::assertResponseRedirects();
+    }
+
+    private function ersetzenLaeuft(): void
+    {
+        self::getContainer()->get(AboAuftraegeErsetzenMessageHandler::class)(new AboAuftraegeErsetzen());
+        $this->em()->clear();
+    }
+
+    /**
+     * Verarbeitet die wartenden Messages zu Anschreiben, Vorbereitung und Ersatz wie der Worker und leert den Transport.
+     */
+    private function workerArbeitet(): void
+    {
+        $async = self::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(ListableReceiverInterface::class, $async);
+        $container = self::getContainer();
+        foreach ([...$async->all()] as $umschlag) {
+            $nachricht = $umschlag->getMessage();
+            match (true) {
+                $nachricht instanceof AnschreibenEntwerfen => $container->get(AnschreibenEntwerfenMessageHandler::class)($nachricht),
+                $nachricht instanceof AnschreibenUeberarbeiten => $container->get(AnschreibenUeberarbeitenMessageHandler::class)($nachricht),
+                $nachricht instanceof AutomatischeBewerbungVorbereiten => $container->get(AutomatischeBewerbungVorbereitenMessageHandler::class)($nachricht),
+                $nachricht instanceof AboErsatz => $container->get(AboErsatzMessageHandler::class)($nachricht),
+                default => null,
+            };
+            $async->ack($umschlag);
+        }
+        $this->em()->clear();
+    }
+
+    private function anmelden(string $email, bool $apiKey = true, bool $freigegeben = true): Jobsuchender
+    {
+        $jobsuchender = $this->jobsuchendenAnlegen($email);
+        if ($apiKey) {
+            $this->apiKeyHinterlegen($jobsuchender);
+        }
+        if ($freigegeben) {
+            $this->freigebenMitProfil($jobsuchender);
+        } else {
+            $this->em()->persist(new Kandidatenprofil($jobsuchender, 'Erika Musterfrau, PHP seit 2015', 'Remote bevorzugt', new \DateTimeImmutable('2026-12-01 09:00:00')));
+            $this->em()->flush();
+        }
+        $this->client->loginUser($jobsuchender);
+
+        return $jobsuchender;
+    }
+
+    private function freigebenMitProfil(Jobsuchender $jobsuchender): void
+    {
+        $jobsuchender->automatischBewerbenFreigeben(new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist(new Kandidatenprofil($jobsuchender, 'Erika Musterfrau, PHP seit 2015', 'Remote bevorzugt', new \DateTimeImmutable('2026-12-01 09:00:00')));
+        $this->em()->flush();
+    }
+
+    private function einstellen(Jobsuchender $jobsuchender, AnschreibenUeber $wert): void
+    {
+        $this->jobsuchenderAendernUndSpeichern($jobsuchender, static fn (Jobsuchender $j) => $j->anschreibenUeberAendern($wert));
+    }
+
+    /**
+     * @param callable(Jobsuchender): void $aenderung
+     */
+    private function jobsuchenderAendernUndSpeichern(Jobsuchender $jobsuchender, callable $aenderung): void
+    {
+        $verwaltet = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($verwaltet);
+        $aenderung($verwaltet);
+        $this->em()->flush();
+    }
+
+    private function frisch(Jobsuchender $jobsuchender): Jobsuchender
+    {
+        $this->em()->clear();
+        $frisch = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($frisch);
+
+        return $frisch;
+    }
+
+    private function schluesselDirektAnlegen(Jobsuchender $jobsuchender): string
+    {
+        $klartext = 'jfabo_'.bin2hex(random_bytes(16));
+        $verwaltet = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($verwaltet);
+        $this->em()->persist(new AboSchluessel($verwaltet, AboSchluessel::hashFuer($klartext), new \DateTimeImmutable('2026-12-29 09:00:00')));
+        $this->em()->flush();
+
+        return $klartext;
+    }
+
+    private function trefferAnlegen(Jobsuchender $jobsuchender, string $titel = 'PHP-Entwickler (m/w/d)'): Sichtung
+    {
+        $verwaltet = $this->em()->find(Jobsuchender::class, $jobsuchender->getId());
+        self::assertNotNull($verwaltet);
+        $am = new \DateTimeImmutable('2026-12-01 10:00:00');
+        $stelle = new Stelle('Muster GmbH', $titel, $am);
+        $stelle->setBeschreibung(self::BESCHREIBUNG);
+        $sichtung = new Sichtung($verwaltet, $stelle, $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        $this->em()->persist($stelle);
+        $this->em()->persist($sichtung);
+        $this->em()->flush();
+
+        return $sichtung;
+    }
+
+    private function anschreibenAnlegen(Sichtung $treffer, string $text): void
+    {
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        $anschreiben = new Anschreiben($sichtung, new \DateTimeImmutable('2026-12-20 10:00:00'));
+        $anschreiben->textAendern(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln($text), new \DateTimeImmutable('2026-12-20 10:00:00'));
+        $this->em()->persist($anschreiben);
+        $this->em()->flush();
+    }
+
+    private function anschreibenWartetAufAbo(Sichtung $treffer): void
+    {
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        $am = new \DateTimeImmutable(self::JETZT);
+        $anschreiben = new Anschreiben($sichtung, $am);
+        $anschreiben->entwurfAnfordern($am);
+        $anschreiben->aufAboWarten($am);
+        $this->em()->persist($anschreiben);
+        $this->em()->flush();
+    }
+
+    private function anschreiben(Sichtung $treffer): Anschreiben
+    {
+        $this->em()->clear();
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        $anschreiben = self::getContainer()->get(AnschreibenRepository::class)->vonSichtung($sichtung);
+        self::assertNotNull($anschreiben);
+
+        return $anschreiben;
+    }
+
+    private function anschreibenText(Sichtung $treffer): ?string
+    {
+        $this->em()->clear();
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        $text = self::getContainer()->get(AnschreibenRepository::class)->vonSichtung($sichtung)?->getText();
+
+        return null === $text ? null : self::getContainer()->get(ApiKeyVerschluesselung::class)->entschluesseln($text);
+    }
+
+    private function bewerbung(Sichtung $treffer): AutomatischeBewerbung
+    {
+        $this->em()->clear();
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        $bewerbung = self::getContainer()->get(AutomatischeBewerbungRepository::class)->vonSichtung($sichtung);
+        self::assertNotNull($bewerbung);
+
+        return $bewerbung;
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}

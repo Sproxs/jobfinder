@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -44,5 +45,30 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
             ->addOrderBy('b.id', 'ASC')
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Vorbereitungen, deren nächster Schritt auf das Claude-Abo wartet (#306), älteste zuerst.
+     *
+     * @param Jobsuchender|null $jobsuchender null = aller Konten
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function wartenAufAbo(?Jobsuchender $jobsuchender = null): array
+    {
+        $abfrage = $this->createQueryBuilder('b')
+            ->join('b.sichtung', 's')
+            ->addSelect('s')
+            ->andWhere('b.zustand = :zustand')
+            ->andWhere('b.aboAuftragSeit IS NOT NULL')
+            ->setParameter('zustand', AutomatischeBewerbungZustand::WirdVorbereitet)
+            ->orderBy('b.aboAuftragSeit', 'ASC')
+            ->addOrderBy('b.id', 'ASC');
+        if (null !== $jobsuchender) {
+            $abfrage->andWhere('s.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender);
+        }
+
+        /* @var list<AutomatischeBewerbung> */
+        return $abfrage->getQuery()->getResult();
     }
 }

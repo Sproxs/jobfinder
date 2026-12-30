@@ -17,6 +17,7 @@ use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Anschreiben\Anschreibenverwaltung;
+use App\Service\ClaudeAbo\AboErgebnis;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\GuthabenAufgebraucht;
@@ -51,6 +52,13 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   (AutomatischeBewerbungenFortsetzen); der Verbrauch steht je Zweck getrennt in den Einstellungen.
  * - **Fehler** (KI nicht erreichbar, Antwort unbrauchbar …): Die Vorbereitung scheitert mit Hinweis; erneut angestoßen,
  *   geht sie dort weiter, wo sie aufgehört hat. Nichts wird von selbst wiederholt.
+ *
+ * - **Claude-Abo** (#306): Steht „Anschreiben schreiben über“ auf einem Abo-Wert, findet für einen Schritt kein Call
+ *   statt; er wartet auf die geplante Aufgabe im Claude-Abo (AutomatischeBewerbung::aufAboWarten()), die die Anfrage
+ *   über aboAnfrage() abholt und das Ergebnis zurückgibt. Mit dem Ergebnis geht es in weiter() mit denselben Prüfungen
+ *   wie über den API-Key weiter, bis zum nächsten Schritt, der wieder auf das Abo wartet. Über das Abo gelten weder
+ *   eigener API-Key noch Tageslimit für Anschreiben. Mit `ueberApiKey` (Ersatz nach 4 Stunden, Wechsel der
+ *   Einstellung) gehen die übrigen Schritte über den eigenen API-Key.
  *
  * Verschickt wird nichts (#303). Ins Log kommen nur IDs und Gründe, nie Texte, Angaben oder Mängel.
  */
@@ -93,6 +101,7 @@ final readonly class Bewerbungsvorbereitung
     public const string LAEUFT = 'Die Bewerbung wird gerade vorbereitet.';
     public const string ANSCHREIBEN_LAEUFT = 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung). Warte, bis es fertig ist.';
     public const string UNBRAUCHBAR = 'Die Antwort von Anthropic war unbrauchbar. Stoß die Vorbereitung noch einmal an.';
+    public const string UNBRAUCHBAR_ABO = 'Das Ergebnis aus dem Claude-Abo war unbrauchbar. Stoß die Vorbereitung noch einmal an.';
 
     public function __construct(
         private Llm $llm,
@@ -131,7 +140,8 @@ final readonly class Bewerbungsvorbereitung
         if (null === $profil || '' === trim($profil->getLebenslauf())) {
             return Anschreibenverwaltung::OHNE_KANDIDATENPROFIL;
         }
-        if (!$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit()) {
+        $ueberAbo = $jobsuchender->wirksamAnschreibenUeber()->ueberAbo();
+        if (!$ueberAbo && !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit()) {
             return self::OHNE_EIGENEN_KEY;
         }
         if (true === $this->bewerbungen->vonSichtung($sichtung)?->laeuft($jetzt)) {
@@ -140,7 +150,7 @@ final readonly class Bewerbungsvorbereitung
         if (true === $this->anschreiben->vonSichtung($sichtung)?->entwurfLaeuft($jetzt)) {
             return self::ANSCHREIBEN_LAEUFT;
         }
-        if ($this->llm->restAnschreibenHeute($jobsuchender) <= 0) {
+        if (!$ueberAbo && $this->llm->restAnschreibenHeute($jobsuchender) <= 0) {
             return \sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht.', $this->llm->tageslimitAnschreiben($jobsuchender));
         }
 
@@ -163,6 +173,7 @@ final readonly class Bewerbungsvorbereitung
             null === $bewerbung ? [] : $this->maengel($bewerbung),
             $this->sperrgrund($sichtung),
             $geaendert,
+            true === $bewerbung?->wartetAufAbo(),
         );
     }
 
@@ -197,10 +208,17 @@ final readonly class Bewerbungsvorbereitung
     }
 
     /**
-     * Führt die Schritte aus, bis die Bewerbung bereit ist, wartet, scheitert oder das Tageslimit erreicht ist.
+     * Führt die Schritte aus, bis die Bewerbung bereit ist, wartet, scheitert, das Tageslimit erreicht ist oder ein
+     * Schritt auf das Claude-Abo wartet.
+     *
+     * @param bool             $ueberApiKey auch bei einem Abo-Wert über den API-Key (Ersatz, #306)
+     * @param AboErgebnis|null $abo         das Ergebnis aus dem Claude-Abo für den Schritt, der darauf gewartet hat
+     * @param bool             $ohneCall    kein Call in diesem Prozess (die Abo-Schnittstelle): Soll ein Schritt über
+     *                                      den API-Key gehen, geht die Vorbereitung an den Worker
      */
-    public function weiter(AutomatischeBewerbung $bewerbung): void
+    public function weiter(AutomatischeBewerbung $bewerbung, bool $ueberApiKey = false, ?AboErgebnis $abo = null, bool $ohneCall = false): void
     {
+        $weg = ['ueberApiKey' => $ueberApiKey, 'abo' => $abo, 'ohneCall' => $ohneCall];
         $sichtung = $bewerbung->getSichtung();
         $jobsuchender = $sichtung->getJobsuchender();
         if (!$jobsuchender->istAutomatischBewerbenFreigegeben()) {
@@ -242,7 +260,7 @@ final readonly class Bewerbungsvorbereitung
                     $this->entityManager->flush();
                     continue;
                 }
-                if (!$this->schreiben($bewerbung, $anschreiben, $profil, $verlangt, $angaben, $mailtext, $anzeigentext)) {
+                if (!$this->schreiben($bewerbung, $anschreiben, $profil, $verlangt, $angaben, $mailtext, $anzeigentext, $weg)) {
                     return;
                 }
                 continue;
@@ -253,7 +271,7 @@ final readonly class Bewerbungsvorbereitung
 
                 return;
             }
-            $maengel = $this->pruefen($bewerbung, $profil, $verlangt, $angaben, $mailtext);
+            $maengel = $this->pruefen($bewerbung, $profil, $verlangt, $angaben, $mailtext, $weg);
             if (null === $maengel) {
                 return;
             }
@@ -297,19 +315,14 @@ final readonly class Bewerbungsvorbereitung
     /**
      * @return bool ob geschrieben wurde; false, wenn die Vorbereitung angehalten hat oder gescheitert ist
      */
-    private function schreiben(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $bisherigerText, ?string $anzeigentext): bool
+    /**
+     * @param array{ueberApiKey: bool, abo: ?AboErgebnis, ohneCall: bool} $weg
+     */
+    private function schreiben(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $bisherigerText, ?string $anzeigentext, array &$weg): bool
     {
         $sichtung = $bewerbung->getSichtung();
-        $maengel = $bewerbung->getSchreibversuche() > 0 ? ($this->maengel($bewerbung) ?? []) : [];
         $prompt = $this->prompts->laden(self::PROMPT_SCHREIBEN);
-        $antwort = $this->anfragen($bewerbung, $prompt, LlmZweck::BewerbungSchreiben, self::SCHEMA_SCHREIBEN, $this->eingabe->zumSchreiben(
-            $profil,
-            $sichtung->getStelle(),
-            $verlangt,
-            $angaben,
-            $maengel,
-            [] === $maengel ? null : $bisherigerText,
-        ));
+        $antwort = $this->anfragen($bewerbung, $this->anfrageSchreiben($bewerbung, $prompt, $profil, $verlangt, $angaben, $bisherigerText), $weg);
         if (null === $antwort) {
             return false;
         }
@@ -317,7 +330,7 @@ final readonly class Bewerbungsvorbereitung
         $text = $antwort->daten['anschreiben'] ?? null;
         $text = \is_string($text) ? Anschreibenverwaltung::normalisiert($text) : '';
         if ('' === $text || mb_strlen($text) > self::MAX_ZEICHEN) {
-            $this->unbrauchbar($bewerbung, $prompt, '' === $text ? 'kein Text' : 'zu lang');
+            $this->unbrauchbar($bewerbung, $prompt, '' === $text ? 'kein Text' : 'zu lang', AboErgebnis::MODELL === $antwort->verbrauch->modell);
 
             return false;
         }
@@ -344,24 +357,20 @@ final readonly class Bewerbungsvorbereitung
     }
 
     /**
-     * @return list<string>|null die Mängel (leer = bestanden); null, wenn die Vorbereitung angehalten hat oder gescheitert ist
+     * @param array{ueberApiKey: bool, abo: ?AboErgebnis, ohneCall: bool} $weg
+     *
+     * @return list<string>|null die Mängel (leer = bestanden); null, wenn die Vorbereitung angehalten hat, gescheitert ist oder auf das Abo wartet
      */
-    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext): ?array
+    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext, array &$weg): ?array
     {
         $prompt = $this->prompts->laden(self::PROMPT_PRUEFEN);
-        $antwort = $this->anfragen($bewerbung, $prompt, LlmZweck::BewerbungPruefen, self::schemaPruefen(), $this->eingabe->zumPruefen(
-            $profil,
-            $bewerbung->getSichtung()->getStelle(),
-            $verlangt,
-            $angaben,
-            $mailtext,
-        ));
+        $antwort = $this->anfragen($bewerbung, $this->anfragePruefen($bewerbung, $prompt, $profil, $verlangt, $angaben, $mailtext), $weg);
         if (null === $antwort) {
             return null;
         }
         $maengel = self::maengelAusAntwort($antwort->daten);
         if (null === $maengel) {
-            $this->unbrauchbar($bewerbung, $prompt, 'Prüfergebnis ohne gültige Mängel');
+            $this->unbrauchbar($bewerbung, $prompt, 'Prüfergebnis ohne gültige Mängel', AboErgebnis::MODELL === $antwort->verbrauch->modell);
 
             return null;
         }
@@ -429,13 +438,106 @@ final readonly class Bewerbungsvorbereitung
     }
 
     /**
-     * @param array<string, mixed> $schema
+     * Die Anfrage für den Schritt, der auf das Claude-Abo wartet (#306); null, wenn sie sich nicht bauen lässt (dann
+     * ist die Vorbereitung gescheitert und nennt den Grund) oder der Schritt keinen Call braucht.
      */
-    private function anfragen(AutomatischeBewerbung $bewerbung, Prompt $prompt, LlmZweck $zweck, array $schema, string $eingabe): ?LlmAntwort
+    public function aboAnfrage(AutomatischeBewerbung $bewerbung): ?LlmAnfrage
     {
-        $jobsuchender = $bewerbung->getSichtung()->getJobsuchender();
+        $sichtung = $bewerbung->getSichtung();
+        $jobsuchender = $sichtung->getJobsuchender();
+        $profil = $this->kandidatenprofile->vonJobsuchendem($jobsuchender);
+        if (null === $profil || '' === trim($profil->getLebenslauf())) {
+            $this->scheitern($bewerbung, Anschreibenverwaltung::OHNE_KANDIDATENPROFIL);
+
+            return null;
+        }
+        if (!$this->verschluesselung->istEingerichtet()) {
+            $this->scheitern($bewerbung, Anschreibenverwaltung::OHNE_SERVER_SCHLUESSEL);
+
+            return null;
+        }
+        $verlangt = VerlangteAngaben::ausText($sichtung->getStelle()->fuer($jobsuchender)->getBeschreibung());
+        $angaben = $this->angaben->von($jobsuchender);
+        $anschreiben = $this->anschreiben->vonSichtung($sichtung);
         try {
-            return $this->llm->anfragen(new LlmAnfrage($prompt->text, $eingabe, $schema, $zweck, $jobsuchender, self::MAX_TOKENS, $this->llm->modellAnschreiben()));
+            $mailtext = Anschreibenverwaltung::normalisiert(null === $anschreiben?->getText() ? '' : $this->verschluesselung->entschluesseln($anschreiben->getText()));
+        } catch (ApiKeyNichtEntschluesselbar) {
+            $this->scheitern($bewerbung, 'Das gespeicherte Anschreiben lässt sich nicht entschlüsseln. Lösche den Text oder schreib ihn neu und stoß die Vorbereitung erneut an.');
+
+            return null;
+        }
+        if (AutomatischeBewerbung::SCHRITT_SCHREIBEN === $bewerbung->getNaechsterSchritt()) {
+            return $this->anfrageSchreiben($bewerbung, $this->prompts->laden(self::PROMPT_SCHREIBEN), $profil, $verlangt, $angaben, $mailtext);
+        }
+        if ('' === $mailtext) {
+            $this->scheitern($bewerbung, 'Das Anschreiben ist inzwischen leer. Stoß die Vorbereitung erneut an.');
+
+            return null;
+        }
+
+        return $this->anfragePruefen($bewerbung, $this->prompts->laden(self::PROMPT_PRUEFEN), $profil, $verlangt, $angaben, $mailtext);
+    }
+
+    private function anfrageSchreiben(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $bisherigerText): LlmAnfrage
+    {
+        $maengel = $bewerbung->getSchreibversuche() > 0 ? ($this->maengel($bewerbung) ?? []) : [];
+
+        return new LlmAnfrage($prompt->text, $this->eingabe->zumSchreiben(
+            $profil,
+            $bewerbung->getSichtung()->getStelle(),
+            $verlangt,
+            $angaben,
+            $maengel,
+            [] === $maengel ? null : $bisherigerText,
+        ), self::SCHEMA_SCHREIBEN, LlmZweck::BewerbungSchreiben, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
+    }
+
+    private function anfragePruefen(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext): LlmAnfrage
+    {
+        return new LlmAnfrage($prompt->text, $this->eingabe->zumPruefen(
+            $profil,
+            $bewerbung->getSichtung()->getStelle(),
+            $verlangt,
+            $angaben,
+            $mailtext,
+        ), self::schemaPruefen(), LlmZweck::BewerbungPruefen, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
+    }
+
+    /**
+     * Die Antwort für den Schritt: das Ergebnis aus dem Claude-Abo, wenn es für diesen Schritt vorliegt (einmal), sonst
+     * ein Call über den API-Key; bei einem Abo-Wert ohne `ueberApiKey` wartet der Schritt stattdessen auf das Abo
+     * (null, #306).
+     *
+     * @param array{ueberApiKey: bool, abo: ?AboErgebnis, ohneCall: bool} $weg
+     */
+    private function anfragen(AutomatischeBewerbung $bewerbung, LlmAnfrage $anfrage, array &$weg): ?LlmAntwort
+    {
+        $abo = $weg['abo'];
+        $weg['abo'] = null;
+        if (null !== $abo) {
+            if ($abo->zweck === $anfrage->zweck) {
+                return $abo->alsAntwort();
+            }
+            $this->scheitern($bewerbung, 'Das Ergebnis aus dem Claude-Abo passte nicht zum Schritt der Vorbereitung. Stoß sie erneut an.');
+
+            return null;
+        }
+        $jobsuchender = $bewerbung->getSichtung()->getJobsuchender();
+        if (!$weg['ueberApiKey'] && $jobsuchender->wirksamAnschreibenUeber()->ueberAbo()) {
+            $bewerbung->aufAboWarten($this->uhr->now());
+            $this->entityManager->flush();
+            $this->logger->info('Automatische Bewerbung für Sichtung {sichtung} wartet auf das Claude-Abo ({zweck}).', ['sichtung' => $bewerbung->getSichtung()->getId(), 'zweck' => $anfrage->zweck->value]);
+
+            return null;
+        }
+        if ($weg['ohneCall']) {
+            // Die Abo-Schnittstelle macht selbst keinen Call; der Worker übernimmt (#306)
+            $this->schicken($bewerbung);
+
+            return null;
+        }
+        try {
+            return $this->llm->anfragen($anfrage);
         } catch (TageslimitErreicht $e) {
             $bewerbung->tageslimitErreicht(\sprintf('Das Tageslimit für Anschreiben (%d pro Tag) ist heute erreicht; die Vorbereitung geht morgen von selbst weiter.', $e->tageslimit), $this->uhr->now());
             $this->entityManager->flush();
@@ -490,7 +592,7 @@ final readonly class Bewerbungsvorbereitung
         return $this->verschluesselung->verschluesseln(json_encode($maengel, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
     }
 
-    private function unbrauchbar(AutomatischeBewerbung $bewerbung, Prompt $prompt, string $fehler): void
+    private function unbrauchbar(AutomatischeBewerbung $bewerbung, Prompt $prompt, string $fehler, bool $ausAbo = false): void
     {
         // Ohne die Antwort selbst: Sie kann Angaben aus dem Lebenslauf wiedergeben
         $this->logger->warning('Automatische Bewerbung ({prompt}) für Sichtung {sichtung} unbrauchbar: {fehler}', [
@@ -498,8 +600,9 @@ final readonly class Bewerbungsvorbereitung
             'prompt_version' => $prompt->version,
             'sichtung' => $bewerbung->getSichtung()->getId(),
             'fehler' => $fehler,
+            'abo' => $ausAbo,
         ]);
-        $this->scheitern($bewerbung, self::UNBRAUCHBAR);
+        $this->scheitern($bewerbung, $ausAbo ? self::UNBRAUCHBAR_ABO : self::UNBRAUCHBAR);
     }
 
     private function scheitern(AutomatischeBewerbung $bewerbung, string $hinweis): void

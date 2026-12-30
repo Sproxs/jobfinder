@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Entity\QuellenLaufArt;
+use App\Message\AboAuftraegeErsetzen;
 use App\Message\AlertPostfachLesen;
 use App\Message\AnzeigenAusMailLaufzeitPruefen;
 use App\Message\ArbeitnowLaufStarten;
@@ -428,6 +429,23 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(AutomatischeBewerbungenFortsetzen::class, $messages[0]->envelope);
+    }
+
+    /**
+     * KI-Schritte, die auf das Claude-Abo warten, prüft der Scheduler alle 15 Minuten und reicht das an den Worker weiter
+     * (#306): Der Ersatz über den API-Key kommt so höchstens 15 Minuten nach den 4 Stunden.
+     */
+    public function testAboAuftraegeWerdenAlleViertelstundeAufErsatzGeprueft(): void
+    {
+        $ersetzen = self::nachricht(AboAuftraegeErsetzen::class);
+        self::assertSame('every 15 minutes', (string) $ersetzen->getTrigger());
+
+        $kontext = new MessageContext('default', $ersetzen->getId(), $ersetzen->getTrigger(), new \DateTimeImmutable());
+        $messages = [...$ersetzen->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(AboAuftraegeErsetzen::class, $messages[0]->envelope);
     }
 
     /**

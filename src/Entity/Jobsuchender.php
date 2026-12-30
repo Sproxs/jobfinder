@@ -227,6 +227,13 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $startdatum = null;
 
+    /**
+     * Einstellung „Anschreiben schreiben über“ (Konzept § 4.12, #306); gilt nur, solange das automatische Bewerben
+     * freigegeben ist (wirksamAnschreibenUeber()).
+     */
+    #[ORM\Column(length: 20, enumType: AnschreibenUeber::class, options: ['default' => 'api_key'])]
+    private AnschreibenUeber $anschreibenUeber = AnschreibenUeber::ApiKey;
+
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
         $this->email = self::normalisiereEmail($email);
@@ -399,6 +406,25 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     {
         $this->gehaltswunsch = $gehaltswunsch;
         $this->startdatum = $startdatum;
+    }
+
+    public function getAnschreibenUeber(): AnschreibenUeber
+    {
+        return $this->anschreibenUeber;
+    }
+
+    public function anschreibenUeberAendern(AnschreibenUeber $wert): void
+    {
+        $this->anschreibenUeber = $wert;
+    }
+
+    /**
+     * Was gerade gilt: die Einstellung nur für Konten, für die das automatische Bewerben freigegeben ist, sonst
+     * „API-Key“ wie vor #306.
+     */
+    public function wirksamAnschreibenUeber(): AnschreibenUeber
+    {
+        return $this->istAutomatischBewerbenFreigegeben() ? $this->anschreibenUeber : AnschreibenUeber::ApiKey;
     }
 
     /**

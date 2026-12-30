@@ -1,0 +1,73 @@
+{# Einstellung „Anschreiben schreiben über“ und Abo-Schlüssel (Konzept § 4.12, #306); nur für freigegebene Konten #}
+<section class="karte" id="anschreiben-ueber">
+    <h2>Anschreiben schreiben über</h2>
+    <p class="gedaempft">
+        Gilt für das Schreiben und Prüfen der automatischen Bewerbungen und für die Knöpfe „Entwerfen“ und „Überarbeiten“ am Anschreiben.
+        Mit dem Claude-Abo holt eine geplante Aufgabe in deinem Claude-Konto die Aufträge ab, schreibt mit deinem Abo und gibt die Ergebnisse zurück; der Text kommt deshalb erst mit ihrem nächsten Lauf, also bis zu eine Stunde später.
+        Über das Abo gelten weder dein API-Key noch das Tageslimit für Anschreiben, und es entstehen keine Kosten über die API; es zählt gegen die Nutzungsgrenzen deines Abos.
+        Die Ergebnisse durchlaufen dieselben Prüfungen wie über den API-Key. Deine Zugangsdaten zum Claude-Konto braucht und speichert der Jobfinder nie.
+    </p>
+
+    <form method="post" action="{{ path('anschreiben_ueber_speichern') }}" class="formular anschreiben-ueber-formular">
+        <input type="hidden" name="_token" value="{{ csrf_token('anschreiben-ueber') }}">
+        <fieldset>
+            <legend class="unsichtbar">Anschreiben schreiben über</legend>
+            {% for wert in anschreiben_ueber_werte %}
+                <div>
+                    <label>
+                        <input type="radio" name="anschreiben_ueber" value="{{ wert.value }}" {{ wert == anschreiben_ueber ? 'checked' }}>
+                        {{ wert.bezeichnung }}{% if wert.value == 'api_key' %} (Standard){% endif %}
+                    </label>
+                    <p class="help-text">
+                        {%- if wert.value == 'api_key' -%}
+                            Wie bisher: dein eigener API-Key, für Entwerfen und Überarbeiten sonst eine KI-Freigabe des Betreibers. Sofort, im Tageslimit für Anschreiben.
+                        {%- elseif wert.value == 'abo' -%}
+                            Nur über die geplante Aufgabe. Kommt sie nicht, wartet der Auftrag, bis sie kommt oder du hier auf „API-Key“ stellst.
+                        {%- else -%}
+                            Über die geplante Aufgabe; kommt nach {{ abo_ersatz_stunden }} Stunden keine Antwort, schreibt der API-Key wie bei „API-Key“.
+                        {%- endif -%}
+                    </p>
+                </div>
+            {% endfor %}
+        </fieldset>
+        <p class="help-text">Wechselst du auf „API-Key“, gehen wartende Aufträge sofort über den API-Key.</p>
+        <div class="aktionen">
+            <button type="submit">Speichern</button>
+        </div>
+    </form>
+
+    <h3>Abo-Schlüssel</h3>
+    <p class="gedaempft">
+        Mit diesem Schlüssel meldet sich die geplante Aufgabe beim Jobfinder an. Er erlaubt nur, offene Aufträge abzuholen und Ergebnisse zurückzugeben, nichts zu verschicken.
+        Der Jobfinder speichert nur einen Hash davon und zeigt ihn genau einmal, beim Erzeugen.
+    </p>
+    {% if abo_schluessel %}
+        <p class="hinweis erfolg abo-schluessel-stand">
+            Schlüssel erzeugt am {{ abo_schluessel.erstelltAm|date('d.m.Y, H:i') }} Uhr.
+            <span class="abo-zuletzt-da">
+                {%- if abo_schluessel.zuletztGenutztAm -%}
+                    Die geplante Aufgabe war zuletzt am {{ abo_schluessel.zuletztGenutztAm|date('d.m.Y, H:i') }} Uhr da.
+                {%- else -%}
+                    Die geplante Aufgabe war noch nie da.
+                {%- endif -%}
+            </span>
+        </p>
+        <div class="aktionen">
+            <form method="post" action="{{ path('abo_schluessel_erzeugen') }}" class="abo-schluessel-erzeugen">
+                <input type="hidden" name="_token" value="{{ csrf_token('abo-schluessel') }}">
+                <button type="submit" class="zweitrangig" data-turbo-confirm="Der bisherige Schlüssel gilt danach nicht mehr. Neuen erzeugen?">Neuen Schlüssel erzeugen</button>
+            </form>
+            <form method="post" action="{{ path('abo_schluessel_widerrufen') }}" class="abo-schluessel-widerrufen">
+                <input type="hidden" name="_token" value="{{ csrf_token('abo-schluessel-widerrufen') }}">
+                <button type="submit" class="zweitrangig" data-turbo-confirm="Die geplante Aufgabe kommt danach nicht mehr herein. Widerrufen?">Schlüssel widerrufen</button>
+            </form>
+        </div>
+    {% else %}
+        <p class="hinweis abo-schluessel-stand">Kein Abo-Schlüssel.{% if anschreiben_ueber.ueberAbo() %} Ohne ihn kommt die geplante Aufgabe nicht herein, und Aufträge warten.{% endif %}</p>
+        <form method="post" action="{{ path('abo_schluessel_erzeugen') }}" class="abo-schluessel-erzeugen">
+            <input type="hidden" name="_token" value="{{ csrf_token('abo-schluessel') }}">
+            <button type="submit">Schlüssel erzeugen</button>
+        </form>
+    {% endif %}
+    <p><a href="{{ path('claude_abo_anleitung') }}">Anleitung und fertiger Prompt für die geplante Aufgabe</a></p>
+</section>

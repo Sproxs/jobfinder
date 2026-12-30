@@ -23,6 +23,8 @@ final readonly class AutomatischeBewerbungAnsicht
         public ?string $sperrgrund,
         /** Ob das Anschreiben seit dem Ende der Vorbereitung geändert wurde; dann gilt die Prüfung nicht mehr für den Text */
         public bool $anschreibenSeitherGeaendert = false,
+        /** Ob der nächste Schritt auf die geplante Aufgabe im Claude-Abo wartet (#306) */
+        public bool $wartetAufAbo = false,
     ) {
     }
 }

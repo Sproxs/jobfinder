@@ -37,6 +37,10 @@ final readonly class Anschreibenstand
         public bool $ueberBetreiber = false,
         /** Ob gerade eine automatische Bewerbung vorbereitet wird; solange ist der Text gesperrt (§ 4.12, #302) */
         public bool $vorbereitungLaeuft = false,
+        /** Ob der angeforderte Entwurf oder die Überarbeitung auf die geplante Aufgabe im Claude-Abo wartet (#306) */
+        public bool $wartetAufAbo = false,
+        /** Ob Entwurf und Überarbeitung über das Claude-Abo laufen (Einstellung „Anschreiben schreiben über“, #306) */
+        public bool $ueberAbo = false,
     ) {
     }
 

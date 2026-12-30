@@ -1,0 +1,54 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Claude-Abo – Jobfinder{% endblock %}
+
+{% block body %}
+    <h1>Anschreiben über das Claude-Abo</h1>
+    <p><a href="{{ path('einstellungen') }}#anschreiben-ueber">Zurück zu den Einstellungen</a></p>
+
+    {% if neuer_schluessel %}
+        <section class="karte" id="neuer-abo-schluessel">
+            <h2>Dein neuer Abo-Schlüssel</h2>
+            <p class="hinweis warnung">Kopiere ihn jetzt; der Jobfinder zeigt ihn nie wieder. Ein bisheriger Schlüssel gilt nicht mehr.</p>
+            <p><code class="abo-schluessel">{{ neuer_schluessel }}</code></p>
+            <p class="gedaempft">Trag ihn wie unten in Schritt 2 beschrieben als Netzwerk-Secret ein, nicht in den Prompt.</p>
+        </section>
+    {% endif %}
+
+    <section class="karte" id="claude-abo-anleitung">
+        <h2>Anleitung</h2>
+        <p class="gedaempft">
+            Geplante Aufgaben gibt es in Claude Code ab dem Pro-Abo; sie laufen in der Cloud, höchstens stündlich, und sind noch eine Vorschau (Stand 28.12.2026, siehe die
+            <a href="https://code.claude.com/docs/en/routines" target="_blank" rel="noopener noreferrer">Dokumentation zu geplanten Aufgaben</a>).
+            Deine Zugangsdaten zum Claude-Konto bleiben bei Claude; der Jobfinder bekommt nur die Ergebnisse.
+        </p>
+        <ol>
+            <li>Erzeuge in den <a href="{{ path('einstellungen') }}#anschreiben-ueber">Einstellungen</a> einen Abo-Schlüssel und kopiere ihn.</li>
+            <li>Öffne auf <a href="https://claude.ai/code" target="_blank" rel="noopener noreferrer">claude.ai/code</a> eine eigene Cloud-Umgebung zum Bearbeiten (am besten eine neue nur für diese Aufgabe) und füge unter <strong>Network secrets</strong> mit <strong>Add secret</strong> ein Secret hinzu:
+                <ul>
+                    <li><strong>Allowed websites</strong> bzw. <strong>Host</strong>: <code>{{ jobfinder_host }}</code></li>
+                    <li>Header <code>Authorization</code> mit dem Präfix <code>Bearer</code>; als Wert bzw. Token den Abo-Schlüssel.</li>
+                </ul>
+                Der Proxy der Umgebung setzt den Schlüssel dann bei jeder Anfrage an den Jobfinder ein; im Prompt und in der Sitzung steht er nicht.
+            </li>
+            <li>Lege auf <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai/code/routines</a> eine geplante Aufgabe an:
+                <ul>
+                    <li>Prompt: der Text unten.</li>
+                    <li>Modell: am besten Sonnet, wie der Jobfinder es für Anschreiben nutzt.</li>
+                    <li>Trigger: Schedule, stündlich (eine Uhrzeit ein paar Minuten nach der vollen Stunde startet pünktlicher).</li>
+                    <li>Repository: irgendeines, etwa ein leeres eigenes; Claude Code braucht eins, die Aufgabe ändert daran nichts.</li>
+                    <li>Umgebung: die aus Schritt 2.</li>
+                </ul>
+            </li>
+            <li>Stell in den Einstellungen „Anschreiben schreiben über“ auf „Claude-Abo“ oder „Claude-Abo mit API-Key als Ersatz nach 4 Stunden“.</li>
+            <li>Starte die Aufgabe einmal mit <strong>Run now</strong>. In den Einstellungen steht danach, wann sie zuletzt da war.</li>
+        </ol>
+        <p class="gedaempft">Aufhören: Schlüssel in den Einstellungen widerrufen, Aufgabe und Secret bei Claude löschen und „Anschreiben schreiben über“ auf „API-Key“ stellen.</p>
+    </section>
+
+    <section class="karte" id="claude-abo-prompt">
+        <h2>Prompt für die geplante Aufgabe</h2>
+        <p class="gedaempft">Version {{ prompt_version }}. Kopiere ihn unverändert; die Adresse des Jobfinders ist schon eingesetzt.</p>
+        <textarea class="claude-abo-prompt" rows="24" readonly>{{ prompt }}</textarea>
+    </section>
+{% endblock %}
