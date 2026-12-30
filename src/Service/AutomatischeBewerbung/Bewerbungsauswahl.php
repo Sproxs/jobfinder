@@ -13,6 +13,7 @@ use App\Message\AutomatischeBewerbungAnstossen;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\BewertungRepository;
+use App\Service\Bewerbungsadresse\Abrufkontingent;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\PassenderTreffer;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,9 +44,6 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final readonly class Bewerbungsauswahl
 {
-    /** Höchstens so viele Originalanzeigen ruft ein Lauf beim Anstoßen ab; die übrigen Treffer folgen beim nächsten */
-    public const int HOECHSTENS_ABRUFE_JE_LAUF = 100;
-
     public function __construct(
         private EntityManagerInterface $entityManager,
         private AutomatischeBewerbungRepository $bewerbungen,
@@ -135,15 +133,14 @@ final readonly class Bewerbungsauswahl
     }
 
     /**
-     * Stößt für alle ausgewählten Treffer die Vorbereitung an, vorher die Suche in der Originalanzeige. Höchstens
-     * HOECHSTENS_ABRUFE_JE_LAUF Abrufe; danach endet der Lauf, der Rest folgt beim nächsten.
+     * Stößt für alle ausgewählten Treffer die Vorbereitung an, vorher die Suche in der Originalanzeige. Jeder Abruf
+     * verbraucht einen aus dem Kontingent des Laufs; ist es erschöpft, endet die Auswahl, der Rest folgt beim nächsten.
      *
      * @return int so viele Vorbereitungen angestoßen
      */
-    public function laufen(): int
+    public function laufen(Abrufkontingent $kontingent): int
     {
         $angestossen = 0;
-        $abrufe = 0;
         /** @var array<int, ?string> $sperrgruende */
         $sperrgruende = [];
         foreach ($this->auswaehlen() as $sichtung) {
@@ -154,7 +151,7 @@ final readonly class Bewerbungsauswahl
             if (null !== $sperrgruende[$kontoId]) {
                 continue;
             }
-            if ($abrufe >= self::HOECHSTENS_ABRUFE_JE_LAUF) {
+            if ($kontingent->istErschoepft()) {
                 break;
             }
             $ausgang = $this->anstossen($sichtung);
@@ -163,7 +160,7 @@ final readonly class Bewerbungsauswahl
             }
             ++$angestossen;
             if ($ausgang) {
-                ++$abrufe;
+                $kontingent->verbrauchen();
             }
         }
         if ($angestossen > 0) {
