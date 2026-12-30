@@ -146,7 +146,7 @@ _Avoid_: Ghosting, Keine Rückmeldung (als Status)
 
 ### Bewerben
 
-Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor; abschicken macht der Jobsuchende selbst. Mit M8 ([ADR 0011](docs/adr/0011-automatisch-bewerben-per-mail.md); der Versand ist mit #303 umgesetzt, der automatische Start folgt mit #304) verschickt der Jobfinder sie auch automatisch per Mail aus dem eigenen Postfach des Jobsuchenden, wenn der es eingeschaltet hat und die Anzeige eine Bewerbungsadresse nennt; sonst schickt der Jobsuchende weiter selbst ab. Fremde Formulare füllt der Jobfinder nicht aus. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
+Der Jobfinder verwaltet Bewerbungen und bereitet die Unterlagen vor; abschicken macht der Jobsuchende selbst. Mit M8 ([ADR 0011](docs/adr/0011-automatisch-bewerben-per-mail.md); der Versand ist mit #303 umgesetzt, der automatische Start folgt mit #304) verschickt der Jobfinder sie auch automatisch per Mail aus dem eigenen Postfach des Jobsuchenden, wenn der es eingeschaltet hat und der Treffer eine Bewerbungsadresse hat (erkannt oder vom Jobsuchenden selbst eingetragen); sonst schickt der Jobsuchende weiter selbst ab. Fremde Formulare füllt der Jobfinder nicht aus. Ein eigenes Objekt „Bewerbung“ gibt es nicht: „Bewerbung“ ist nur ein Wort der Oberfläche für einen Treffer ab „Beworben“, und alles Folgende hängt am Treffer.
 
 **Laufende Bewerbung**:
 Ein Treffer im Bewerbungsstand Beworben, Gespräch oder Angebot.
@@ -173,7 +173,7 @@ Eine Person auf Seiten der Firma zu einem Treffer, mit Name, Rolle, E-Mail und T
 _Avoid_: Kontakt, Recruiter (als Fachbegriff), Kontaktperson
 
 **Bewerbungsadresse**:
-Die Mailadresse, an die man sich auf eine Stelle bewerben kann. Sie muss wörtlich in der Anzeige oder in der verlinkten Originalanzeige der Firma stehen; Adressen für Datenschutz, Rückfragen oder Barrierefreiheit und info@ aus dem Impressum sind keine Bewerbungsadressen, und eine unklare Adresse zählt nicht. Eine Freemail-Adresse (etwa gmail.com, gmx.de, web.de) kann eine Bewerbungsadresse sein und wird gekennzeichnet. Der Jobsuchende kann sie an seinem Treffer ändern, eintragen oder entfernen; seine Angabe geht vor, auch für die automatische Bewerbung, die dann an seine Adresse geht (vom PO am 30.12.2026 entschieden). Verlangt die Anzeige ein Portal oder Formular, gibt es keine Bewerbungsadresse, höchstens einen Bewerbungslink.
+Die Mailadresse, an die man sich auf eine Stelle bewerben kann. Erkannt wird sie nur, wenn sie wörtlich in der Anzeige oder in der verlinkten Originalanzeige der Firma steht; Adressen für Datenschutz, Rückfragen oder Barrierefreiheit und info@ aus dem Impressum sind keine Bewerbungsadressen, und eine unklare Adresse zählt nicht. Eine Freemail-Adresse (etwa gmail.com, gmx.de, web.de) kann eine Bewerbungsadresse sein und wird gekennzeichnet. Der Jobsuchende kann sie an seinem Treffer ändern, selbst eintragen oder entfernen; seine Angabe geht vor, und der Jobfinder verschickt die automatische Bewerbung an sie wie an eine erkannte. Den Knopf „Abschicken“ an einer wartenden Bewerbung gibt es nur bei der erkannten Adresse. Verlangt die Anzeige ein Portal oder Formular, wird keine Bewerbungsadresse erkannt, höchstens ein Bewerbungslink.
 _Avoid_: Kontaktadresse, Empfänger (als Fachbegriff), Bewerbungs-E-Mail
 
 **Bewerbungslink**:
