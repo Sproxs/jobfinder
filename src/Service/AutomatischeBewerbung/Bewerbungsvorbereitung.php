@@ -58,7 +58,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Gehaltswunsch und Startdatum** gehen immer an die schreibende KI; sie entscheidet, ob die Anzeige danach fragt,
  *   nimmt sie nur dann in die Mail und meldet es (VerlangteAngaben, Korrektur zu #302). Die Meldung steht an der
  *   Bewerbung; nur bei gemeldeter Nachfrage gehen die Angaben an die Prüfung, und fehlt dann eine, wartet die
- *   Bewerbung mit diesem Grund.
+ *   Bewerbung mit diesem Grund. Bei einem Text, den die KI nicht geschrieben hat (eigenes oder im Probelauf
+ *   bearbeitetes Anschreiben), bekommt die Prüfung beide Angaben mit dem Marker „selbst beurteilen“, entscheidet selbst,
+ *   ob die Anzeige fragt, und meldet es; diese Meldung gilt dann (Entscheidung des PO vom 30.12.2026, Option A).
  * - **Ansprechpartner** des Treffers gehen mit Name und Rolle als eigenes Feld an die schreibende KI, nicht an die
  *   Prüfung (Korrektur zu #302).
  * - **Modell, Weg und Tageslimit:** LLM_MODELL_ANSCHREIBEN, nur über den eigenen API-Key (nie über die KI-Freigabe), im
@@ -350,7 +352,7 @@ final readonly class Bewerbungsvorbereitung
 
                 return;
             }
-            $maengel = $this->pruefen($bewerbung, $profil, $angaben, $mailtext, $weg);
+            $maengel = $this->pruefen($bewerbung, $profil, $angaben, $mailtext, $eigenes, $weg);
             if (null === $maengel) {
                 return;
             }
@@ -387,8 +389,8 @@ final readonly class Bewerbungsvorbereitung
     }
 
     /**
-     * Was die schreibende KI für diesen Anstoß gemeldet hat; null, wenn noch nichts gemeldet ist (noch nicht geschrieben
-     * oder eigenes Anschreiben, das nur geprüft wird).
+     * Was die schreibende KI (oder bei einem eigenen Text die Prüfung) für diesen Anstoß gemeldet hat; null, wenn noch
+     * nichts gemeldet ist.
      */
     public static function verlangt(AutomatischeBewerbung $bewerbung): ?VerlangteAngaben
     {
@@ -454,14 +456,18 @@ final readonly class Bewerbungsvorbereitung
     }
 
     /**
+     * Bei einem Text, den die KI nicht geschrieben hat (`$eigenes`), beurteilt die Prüfung selbst, ob die Anzeige nach
+     * Gehaltswunsch und Startdatum fragt, und meldet es; die Meldung steht danach an der Bewerbung (Entscheidung des PO
+     * vom 30.12.2026). Fehlt sie, ist das Prüfergebnis unbrauchbar.
+     *
      * @param array{ueberApiKey: bool, abo: ?AboErgebnis, ohneCall: bool} $weg
      *
      * @return list<string>|null die Mängel (leer = bestanden); null, wenn die Vorbereitung angehalten hat, gescheitert ist oder auf das Abo wartet
      */
-    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $mailtext, array &$weg): ?array
+    private function pruefen(AutomatischeBewerbung $bewerbung, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $mailtext, bool $eigenes, array &$weg): ?array
     {
         $prompt = $this->prompts->laden(self::PROMPT_PRUEFEN);
-        $antwort = $this->anfragen($bewerbung, $this->anfragePruefen($bewerbung, $prompt, $profil, $angaben, $mailtext), $weg);
+        $antwort = $this->anfragen($bewerbung, $this->anfragePruefen($bewerbung, $prompt, $profil, $angaben, $mailtext, $eigenes), $weg);
         if (null === $antwort) {
             return null;
         }
@@ -470,6 +476,15 @@ final readonly class Bewerbungsvorbereitung
             $this->unbrauchbar($bewerbung, $prompt, 'Prüfergebnis ohne gültige Mängel', AboErgebnis::MODELL === $antwort->verbrauch->modell);
 
             return null;
+        }
+        if ($eigenes) {
+            $verlangt = VerlangteAngaben::ausAntwort($antwort->daten);
+            if (null === $verlangt) {
+                $this->unbrauchbar($bewerbung, $prompt, 'Prüfergebnis ohne Meldung zu Gehaltswunsch und Startdatum', AboErgebnis::MODELL === $antwort->verbrauch->modell);
+
+                return null;
+            }
+            $bewerbung->nachfrageGeprueft($verlangt->gehaltswunsch, $verlangt->startdatum);
         }
 
         return $maengel;
@@ -508,11 +523,14 @@ final readonly class Bewerbungsvorbereitung
     }
 
     /**
+     * Das Schema des Prüfergebnisses; mit `$nachfrageSelbstBeurteilen` (Text nicht von der KI) meldet die Prüfung dazu,
+     * ob die Anzeige nach Gehaltswunsch und Startdatum fragt.
+     *
      * @return array<string, mixed>
      */
-    public static function schemaPruefen(): array
+    public static function schemaPruefen(bool $nachfrageSelbstBeurteilen = false): array
     {
-        return [
+        $schema = [
             'type' => 'object',
             'properties' => [
                 'bestanden' => ['type' => 'boolean'],
@@ -532,6 +550,13 @@ final readonly class Bewerbungsvorbereitung
             'required' => ['bestanden', 'maengel'],
             'additionalProperties' => false,
         ];
+        if ($nachfrageSelbstBeurteilen) {
+            $schema['properties']['fragt_gehaltswunsch'] = ['type' => 'boolean'];
+            $schema['properties']['fragt_startdatum'] = ['type' => 'boolean'];
+            $schema['required'] = ['bestanden', 'maengel', 'fragt_gehaltswunsch', 'fragt_startdatum'];
+        }
+
+        return $schema;
     }
 
     /**
@@ -571,7 +596,7 @@ final readonly class Bewerbungsvorbereitung
             return null;
         }
 
-        return $this->anfragePruefen($bewerbung, $this->prompts->laden(self::PROMPT_PRUEFEN), $profil, $angaben, $mailtext);
+        return $this->anfragePruefen($bewerbung, $this->prompts->laden(self::PROMPT_PRUEFEN), $profil, $angaben, $mailtext, !self::vonDerVorbereitungGeschrieben($bewerbung, $mailtext));
     }
 
     private function anfrageSchreiben(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $bisherigerText): LlmAnfrage
@@ -588,7 +613,10 @@ final readonly class Bewerbungsvorbereitung
         ), self::SCHEMA_SCHREIBEN, LlmZweck::BewerbungSchreiben, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
     }
 
-    private function anfragePruefen(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $mailtext): LlmAnfrage
+    /**
+     * @param bool $eigenes der Text stammt nicht von der KI: Die Prüfung bekommt die Angaben und beurteilt die Nachfrage selbst
+     */
+    private function anfragePruefen(AutomatischeBewerbung $bewerbung, Prompt $prompt, Kandidatenprofil $profil, Bewerbungsangabenstand $angaben, string $mailtext, bool $eigenes): LlmAnfrage
     {
         return new LlmAnfrage($prompt->text, $this->eingabe->zumPruefen(
             $profil,
@@ -596,7 +624,8 @@ final readonly class Bewerbungsvorbereitung
             self::verlangt($bewerbung),
             $angaben,
             $mailtext,
-        ), self::schemaPruefen(), LlmZweck::BewerbungPruefen, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
+            $eigenes,
+        ), self::schemaPruefen($eigenes), LlmZweck::BewerbungPruefen, $bewerbung->getSichtung()->getJobsuchender(), self::MAX_TOKENS, $this->llm->modellAnschreiben());
     }
 
     /**

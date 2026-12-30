@@ -85,13 +85,14 @@ class AutomatischeBewerbung
     private int $schreibversuche = 0;
 
     /**
-     * Ob die Anzeige nach dem Gehaltswunsch fragt, wie die schreibende KI es zuletzt gemeldet hat (Korrektur zu #302);
-     * null = für diesen Anstoß noch nichts gemeldet (noch nicht geschrieben oder eigenes Anschreiben, das nur geprüft wird).
+     * Ob die Anzeige nach dem Gehaltswunsch fragt, wie die schreibende KI es zuletzt gemeldet hat (Korrektur zu #302)
+     * oder, bei einem Text, den die KI nicht geschrieben hat, die Prüfung (Entscheidung des PO vom 30.12.2026);
+     * null = für diesen Anstoß noch nichts gemeldet.
      */
     #[ORM\Column(nullable: true)]
     private ?bool $anzeigeFragtGehaltswunsch = null;
 
-    /** Ob die Anzeige nach dem Startdatum fragt, wie die schreibende KI es zuletzt gemeldet hat; null wie beim Gehaltswunsch */
+    /** Ob die Anzeige nach dem Startdatum fragt, wie die schreibende KI oder die Prüfung es zuletzt gemeldet hat; null wie beim Gehaltswunsch */
     #[ORM\Column(nullable: true)]
     private ?bool $anzeigeFragtStartdatum = null;
 
@@ -352,6 +353,16 @@ class AutomatischeBewerbung
         $this->naechsterSchritt = self::SCHRITT_PRUEFEN;
         $this->geaendertAm = $am;
         $this->hinweis = null;
+    }
+
+    /**
+     * Die Prüfung eines Texts, den die KI nicht geschrieben hat, hat gemeldet, ob die Anzeige nach Gehaltswunsch und
+     * Startdatum fragt (Entscheidung des PO vom 30.12.2026); die Meldung gilt für den Abschluss.
+     */
+    public function nachfrageGeprueft(bool $anzeigeFragtGehaltswunsch, bool $anzeigeFragtStartdatum): void
+    {
+        $this->anzeigeFragtGehaltswunsch = $anzeigeFragtGehaltswunsch;
+        $this->anzeigeFragtStartdatum = $anzeigeFragtStartdatum;
     }
 
     /**

@@ -14,7 +14,8 @@ use App\Service\Ansprechpartner\Ansprechpartnereintrag;
  * Daten an das LLM, die Konzept § 4.6 („Datenschutz“) nennt: Lebenslauf, Prioritäten und Stelle; beim Schreiben dazu
  * das Musteranschreiben, Gehaltswunsch und Startdatum (immer, die KI entscheidet, ob die Anzeige danach fragt) und
  * die Ansprechpartner des Treffers mit Name und Rolle als eigenes Feld (Korrektur zu #302); beim Prüfen der Mailtext
- * und Gehaltswunsch und Startdatum nur, wenn die schreibende KI eine Nachfrage gemeldet hat. Notizen, Dokumente und
+ * und Gehaltswunsch und Startdatum, wenn die schreibende KI eine Nachfrage gemeldet hat oder der Text nicht von der KI
+ * stammt (dann beurteilt die Prüfung die Nachfrage selbst, Entscheidung des PO vom 30.12.2026). Notizen, Dokumente und
  * E-Mail-Adresse und Telefonnummer der Ansprechpartner gehen nicht mit. Die Texte stehen in Tags, damit das LLM Daten
  * und Anweisungen auseinanderhalten kann.
  */
@@ -55,21 +56,37 @@ final readonly class Bewerbungseingabe
     }
 
     /**
-     * @param VerlangteAngaben|null $verlangt was die schreibende KI gemeldet hat; null, wenn nichts gemeldet ist
-     *                                        (eigenes Anschreiben, das nur geprüft wird)
+     * @param VerlangteAngaben|null $verlangt                  was die schreibende KI gemeldet hat; null, wenn nichts
+     *                                                         gemeldet ist
+     * @param bool                  $nachfrageSelbstBeurteilen der Text stammt nicht von der KI (eigenes oder im
+     *                                                         Probelauf bearbeitetes Anschreiben): Die Prüfung bekommt
+     *                                                         beide Angaben mit dem Marker „selbst beurteilen“ und
+     *                                                         entscheidet selbst, ob die Anzeige fragt (Entscheidung des
+     *                                                         PO vom 30.12.2026, Option A); `$verlangt` zählt dann nicht
      */
-    public function zumPruefen(Kandidatenprofil $profil, Stelle $stelle, ?VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext): string
+    public function zumPruefen(Kandidatenprofil $profil, Stelle $stelle, ?VerlangteAngaben $verlangt, Bewerbungsangabenstand $angaben, string $mailtext, bool $nachfrageSelbstBeurteilen = false): string
     {
-        // Ohne Meldung einer Nachfrage gehen die Angaben nicht mit; fragt die Anzeige doch, wertet der Prüf-Prompt
-        // „(nicht gefragt)“ als Mangel. Fragt sie, und der Jobsuchende hat nichts hinterlegt, steht „(nicht angegeben)“.
-        $wert = static fn (bool $gefragt, ?string $angabe): string => $gefragt ? ($angabe ?? '(nicht angegeben)') : '(nicht gefragt)';
+        if ($nachfrageSelbstBeurteilen) {
+            $angabenZeilen = [
+                '<nachfrage>selbst beurteilen</nachfrage>',
+                '<gehaltswunsch>'.($angaben->gehaltswunsch ?? '(nicht angegeben)').'</gehaltswunsch>',
+                '<startdatum>'.($angaben->startdatum ?? '(nicht angegeben)').'</startdatum>',
+            ];
+        } else {
+            // Ohne Meldung einer Nachfrage gehen die Angaben nicht mit; fragt die Anzeige doch, wertet der Prüf-Prompt
+            // „(nicht gefragt)“ als Mangel. Fragt sie, und der Jobsuchende hat nichts hinterlegt, steht „(nicht angegeben)“.
+            $wert = static fn (bool $gefragt, ?string $angabe): string => $gefragt ? ($angabe ?? '(nicht angegeben)') : '(nicht gefragt)';
+            $angabenZeilen = [
+                '<gehaltswunsch>'.$wert(true === $verlangt?->gehaltswunsch, $angaben->gehaltswunsch).'</gehaltswunsch>',
+                '<startdatum>'.$wert(true === $verlangt?->startdatum, $angaben->startdatum).'</startdatum>',
+            ];
+        }
 
         return implode("\n", [
             ...Anschreibeneingabe::profilUndStelle($profil, $stelle),
             '',
             '<angaben>',
-            '<gehaltswunsch>'.$wert(true === $verlangt?->gehaltswunsch, $angaben->gehaltswunsch).'</gehaltswunsch>',
-            '<startdatum>'.$wert(true === $verlangt?->startdatum, $angaben->startdatum).'</startdatum>',
+            ...$angabenZeilen,
             '</angaben>',
             '',
             '<mailtext>',
