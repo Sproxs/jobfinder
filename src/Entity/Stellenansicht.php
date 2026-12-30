@@ -158,7 +158,8 @@ final readonly class Stellenansicht
     }
 
     /**
-     * Ob die Beschreibung nur der Ausschnitt aus einer Mail ist (StepStone, Indeed; #252, #253).
+     * Ob die Beschreibung nur der Ausschnitt aus einer Mail ist (StepStone, Indeed; #252, #253); die Beschreibung aus
+     * einem Einzelvorschlag von StepStone (#320) ist keiner.
      */
     public function istBeschreibungAusMail(): bool
     {
@@ -166,9 +167,10 @@ final readonly class Stellenansicht
     }
 
     /**
-     * Ob über die Stelle nur bekannt ist, was Mails nennen (Titel, Firma, Ort, bei StepStone und Indeed ein Ausschnitt): keine
-     * Beschreibung außer einem Ausschnitt aus einer Mail und mindestens eine Anzeige aus einer Mail. Die Bewertung hat
-     * dann die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6).
+     * Ob über die Stelle nur bekannt ist, was Mails kurz nennen (Titel, Firma, Ort, bei StepStone und Indeed ein
+     * Ausschnitt): keine Beschreibung außer einem Ausschnitt aus einer Mail und mindestens eine Anzeige aus einer Mail.
+     * Die Bewertung hat dann die Datengrundlage „dünn“ (Konzept § 4.3, § 4.6). Nennt ein Einzelvorschlag von StepStone
+     * die Beschreibung der Stelle (#320), ist das eine Beschreibung; die Datengrundlage bestimmt dann das LLM.
      */
     public function hatNurAngabenAusMails(): bool
     {

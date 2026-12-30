@@ -231,6 +231,8 @@ class Stelle
      * - Firma und Titel kommen von der ersten Anzeige.
      * - Die Beschreibung kommt von der ersten Anzeige, die eine hat; die bekannte bleibt. Hat die Stelle ihre erst
      *   bekommen, nachdem er eine eigene manuelle Anzeige mit Beschreibung hinzugefügt hatte, bleibt für ihn seine.
+     *   Kurze Angaben aus einer Mail zählen erst, wenn es sonst keine gibt; die Beschreibung aus einem Einzelvorschlag
+     *   von StepStone zählt wie die einer manuellen Anzeige (#320).
      * - Orte: die für alle geltenden und die seiner manuellen Anzeigen, jeder Ort einmal.
      * - Ausgeschrieben ist die Stelle für ihn auch, solange eine eigene private Anzeige aktiv ist (Punkt 4, B2).
      * - Eine eigene aktive Anzeige aus einer Mail bringt die Keyword-Ausnahme (§ 4.5).
@@ -271,21 +273,21 @@ class Stelle
         $erste = $eigeneVorher[0] ?? null;
         $beschreibung = null;
         // Der Ausschnitt aus einer Mail (#252) ist nur ein Rest der Anzeige: Er zählt erst, wenn es sonst keine
-        // Beschreibung gibt.
+        // Beschreibung gibt. Die Beschreibung aus einem Einzelvorschlag (#320) zählt wie die einer manuellen Anzeige.
         $ausschnitt = null;
         foreach ([...$eigeneVorher, ...$eigeneNachher] as $anzeige) {
-            if ($anzeige->istAusMail()) {
+            if ($anzeige->hatNurKurzeAngabenAusMail()) {
                 $ausschnitt ??= $anzeige->getBeschreibung();
             }
         }
         foreach ($eigeneVorher as $anzeige) {
-            if (!$anzeige->istAusMail()) {
+            if (!$anzeige->hatNurKurzeAngabenAusMail()) {
                 $beschreibung ??= $anzeige->getBeschreibung();
             }
         }
         foreach ($eigeneNachher as $anzeige) {
             // Seine Anzeige kam, bevor die Stelle ihre Beschreibung hatte: Für ihn war seine zuerst bekannt.
-            if (!$anzeige->istAusMail() && (null === $this->beschreibung || (null !== $this->beschreibungSeit && $anzeige->getAbgerufenAm() < $this->beschreibungSeit))) {
+            if (!$anzeige->hatNurKurzeAngabenAusMail() && (null === $this->beschreibung || (null !== $this->beschreibungSeit && $anzeige->getAbgerufenAm() < $this->beschreibungSeit))) {
                 $beschreibung ??= $anzeige->getBeschreibung();
             }
         }

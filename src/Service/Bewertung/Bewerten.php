@@ -89,7 +89,8 @@ final readonly class Bewerten
             return Bewertungsergebnis::fehler('ungültige Antwort: '.$fehler->getMessage(), $antwort->verbrauch);
         }
 
-        // Von einer Stelle aus Mails sind nur Titel, Firma und Ort bekannt (Konzept § 4.3, #251).
+        // Von einer Stelle aus Mails sind oft nur Titel, Firma und Ort bekannt (Konzept § 4.3, #251); nicht, wenn ein
+        // Einzelvorschlag von StepStone die Beschreibung der Stelle nennt (#320).
         if ($sichtung->getStelle()->fuer($jobsuchender)->hatNurAngabenAusMails()) {
             $geprueft = $geprueft->mitDatengrundlage(Datengrundlage::Duenn);
         }

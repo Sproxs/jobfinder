@@ -797,6 +797,19 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
+     * Einzelvorschläge von StepStone (#320): Die Beschreibung der Stelle aus der Mail wird gespeichert und geht in die
+     * Bewertung; den vollen Titel liest die App aus der HTML-Fassung, die sie danach verwirft.
+     */
+    public function testNenntDieBeschreibungAusStepstoneMails(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+
+        $stellen = $this->client->getCrawler()->filter('#stellen-aus-mails')->text();
+        self::assertStringContainsString('einen kurzen Textausschnitt und Gehalt; sie gehen wie eine Beschreibung der Stelle in die Bewertung. Enthält eine Mail von StepStone auch die Beschreibung der Stelle, speichert die App sie ebenfalls; sie geht wie bei anderen Quellen in die Bewertung.', $stellen);
+        self::assertStringContainsString('Bei LinkedIn liest die App das Arbeitsmodell, bei StepStone den vollen Titel der Stelle aus der HTML-Fassung der Mail, die sie danach verwirft.', $stellen);
+    }
+
+    /**
      * Berichtigung zu den Alert-Mails (#296, Wortlaut vom PO am 28.12.2026 freigegeben): teilweise gelesene Mails,
      * Nominatim, Reste nach dem Löschen, Laufzeit der Anzeigen aus Mails, Protokoll und Angaben Dritter.
      */

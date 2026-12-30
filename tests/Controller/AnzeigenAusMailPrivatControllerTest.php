@@ -185,6 +185,33 @@ final class AnzeigenAusMailPrivatControllerTest extends WebTestCase
         self::assertStringContainsString('StepStone', $crawler->filter('.detail-anzeigen')->text());
     }
 
+    /**
+     * Einzelvorschlag von StepStone (#320): Der Empfänger sieht die Beschreibung aus der Mail unter den kurzen Angaben,
+     * als Text ohne Auszeichnung; andere sehen sie nicht.
+     */
+    public function testDerEmpfaengerSiehtDieBeschreibungAusEinemEinzelvorschlagAlsText(): void
+    {
+        self::getContainer()->get(AnzeigenAusMail::class)->uebernehmen($this->jobsuchender($this->anna), Anzeige::QUELLE_STEPSTONE, [
+            new AngabenAusMail('PHP-Entwickler (m/w/d)', 'Muster GmbH', 'München', null, str_repeat('b', 64), ['München'], ['Feste Anstellung', 'Top-Fähigkeiten: PHP - Symfony'], '50.000 - 60.000 €/Jahr (geschätzt für Vollzeit)', self::STEPSTONE_URL, beschreibung: "Deine Aufgaben\n# Keine Überschrift\n- keine Liste\n**nicht fett** und <b>kein HTML</b>\n\nDein Profil\nErfahrung mit [Symfony](https://example.org)"),
+        ]);
+        $this->em()->clear();
+
+        $this->client->loginUser($this->jobsuchender($this->anna));
+        $crawler = $this->client->request('GET', '/treffer/'.$this->sichtungVon($this->anna)->getId());
+
+        $beschreibung = $crawler->filter('.detail-beschreibung');
+        self::assertSame(['Feste Anstellung', 'Top-Fähigkeiten: PHP - Symfony', '50.000 - 60.000 €/Jahr (geschätzt für Vollzeit)'], $beschreibung->filter('li')->each(static fn (Crawler $li): string => $li->text()));
+        self::assertSame(
+            ["Deine Aufgaben\n# Keine Überschrift\n- keine Liste\n**nicht fett** und <b>kein HTML</b>", "Dein Profil\nErfahrung mit [Symfony](https://example.org)"],
+            $beschreibung->filter('p')->each(static fn (Crawler $p): string => trim($p->text(normalizeWhitespace: false))),
+        );
+        self::assertCount(0, $beschreibung->filter('h1, strong, b, a, ul ul'));
+
+        $this->client->loginUser($this->jobsuchender($this->ben));
+        $this->client->request('GET', '/treffer/'.$this->sichtungVon($this->ben)->getId());
+        self::assertStringNotContainsString('Deine Aufgaben', (string) $this->client->getResponse()->getContent());
+    }
+
     private function stepstoneUebernehmen(): void
     {
         self::getContainer()->get(AnzeigenAusMail::class)->uebernehmen($this->jobsuchender($this->anna), Anzeige::QUELLE_STEPSTONE, [

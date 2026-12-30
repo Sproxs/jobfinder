@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service\AlertMail;
 
 use App\Entity\Jobsuchender;
+use App\Markdown\Klartext;
+use App\Repository\AnzeigeRepository;
 use App\Service\Geocoding\Ortssuche;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichten;
@@ -20,11 +22,16 @@ use App\Service\Zuordnung\Zuordnung;
  *   hat jeder Jobsuchende seine eigene Anzeige, und dieselbe Stelle in einer späteren Mail an ihn aktualisiert die
  *   bestehende (§ 4.4 Punkt 1; vom PO am 25.12.2026 entschieden). Der Empfänger steht in „hinzugefügt von“.
  * - **Gespeichert** werden Titel, Firma, Orte und der gekürzte Link, auch in den Rohdaten, dazu Ausschnitt und Gehalt,
- *   wenn die Mail sie nennt (StepStone, Indeed), als Beschreibung der Anzeige und in den Rohdaten. Ein Link, der sich nicht
+ *   wenn die Mail sie nennt (StepStone, Indeed), als Beschreibung der Anzeige und in den Rohdaten; nennt sie die
+ *   Beschreibung der Stelle (Einzelvorschlag von StepStone, #320), steht die nach Ausschnitt und Gehalt ebenso dort
+ *   (`rohdaten.beschreibung` als reiner Text). Aus dem Text der Mail wird dabei kein Markdown (Klartext). Ein Link, der sich nicht
  *   kürzen lässt (StepStone, Indeed), steht nur verschlüsselt in `Anzeige.originalLink`, nicht in `url` und nicht in den
  *   Rohdaten; verschlüsselt wird vor dem ersten Speichern, ohne LLM_KEY_SCHLUESSEL wird also nichts aus der Mail
  *   gespeichert. Die Zuordnung schreibt den Link im selben `flush` wie die Anzeige. Jeder Ort ist höchstens so lang wie `StellenOrt.label` (255 Zeichen); dafür sorgt der Parser des
  *   Portals.
+ * - **Volle Beschreibung bleibt** (#320): Hat die Anzeige schon die Beschreibung der Stelle aus einem Einzelvorschlag und
+ *   nennt eine spätere Mail (etwa ein Job-Alert) nur kurze Angaben, bleiben Titel, Beschreibung und Rohdaten der
+ *   Anzeige; die Mail zählt nur als gesehen, samt neuem Link und Orten.
  * - **Arbeitsmodell**, wenn die Mail eins nennt (#293), an der Anzeige (`Anzeige.arbeitsmodell`); es gilt nur für den
  *   Empfänger (Stelle::fuer()). Nennt eine spätere Mail keins, bleibt das bekannte.
  * - **Ort:** in Deutschland geocodiert (Ortssuche, auch eine reine PLZ); nennt die Mail nur „Deutschland“ oder
@@ -40,6 +47,7 @@ final readonly class AnzeigenAusMail
         private Zuordnung $zuordnung,
         private Sichten $sichten,
         private ApiKeyVerschluesselung $verschluesselung,
+        private AnzeigeRepository $anzeigen,
     ) {
     }
 
@@ -64,15 +72,18 @@ final readonly class AnzeigenAusMail
 
         $zaehler = ['neu' => 0, 'aktualisiert' => 0];
         foreach ($stellen as $i => $angaben) {
+            $externeId = $empfaengerId.':'.$angaben->externeId;
+            $bestehende = null === $angaben->beschreibung ? $this->anzeigen->findOneBy(['quelle' => $quelle, 'externeId' => $externeId]) : null;
+            $behalten = true === $bestehende?->hatVolleBeschreibungAusMail();
             $ergebnis = $this->zuordnung->zuordnen(new NormalisierteAnzeige(
                 quelle: $quelle,
-                externeId: $empfaengerId.':'.$angaben->externeId,
+                externeId: $externeId,
                 firma: $angaben->firma,
-                titel: $angaben->titel,
+                titel: $behalten ? ($bestehende->getTitel() ?? $angaben->titel) : $angaben->titel,
                 orte: array_map($this->ort(...), $angaben->orte()),
                 url: $angaben->link,
-                rohdaten: self::rohdaten($angaben),
-                beschreibung: self::beschreibung($angaben),
+                rohdaten: $behalten ? [] : self::rohdaten($angaben),
+                beschreibung: $behalten ? $bestehende->getBeschreibung() : self::beschreibung($angaben),
                 arbeitsmodell: $angaben->arbeitsmodell,
                 hinzugefuegtVon: $empfaenger,
                 originalLinkVerschluesselt: $verschluesselt[$i] ?? null,
@@ -102,24 +113,29 @@ final readonly class AnzeigenAusMail
         if (null !== $angaben->gehalt) {
             $rohdaten['gehalt'] = $angaben->gehalt;
         }
+        if (null !== $angaben->beschreibung) {
+            $rohdaten['beschreibung'] = $angaben->beschreibung;
+        }
 
         return $rohdaten;
     }
 
     /**
-     * Ausschnitt und Gehalt als Liste in Markdown; null, wenn die Mail keins von beiden nennt.
+     * Ausschnitt und Gehalt als Liste in Markdown, dahinter die Beschreibung der Stelle, wenn die Mail sie nennt; null,
+     * wenn sie nichts davon nennt. Jede Zeile erscheint als Text, ohne Auszeichnung (Klartext).
      */
     private static function beschreibung(AngabenAusMail $angaben): ?string
     {
         $zeilen = null === $angaben->gehalt ? $angaben->ausschnitt : [...$angaben->ausschnitt, $angaben->gehalt];
-        if ([] === $zeilen) {
-            return null;
+        $teile = [];
+        if ([] !== $zeilen) {
+            $teile[] = implode("\n", array_map(static fn (string $zeile): string => '- '.Klartext::zeile($zeile), $zeilen));
+        }
+        if (null !== $angaben->beschreibung) {
+            $teile[] = Klartext::alsMarkdown($angaben->beschreibung);
         }
 
-        return implode("\n", array_map(
-            static fn (string $zeile): string => '- '.preg_replace('/([\\\\`*_\[\]<>#|])/', '\\\\$1', $zeile),
-            $zeilen,
-        ));
+        return [] === $teile ? null : implode("\n\n", $teile);
     }
 
     private function ort(string $angabe): NormalisierterOrt
