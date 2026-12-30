@@ -58,6 +58,30 @@ final readonly class Adressergebnis
         return new self(array_values($funde), $this->portalVerlangt || $originalanzeige->portalVerlangt, $originalanzeige->bewerbungslink ?? $this->bewerbungslink);
     }
 
+    /**
+     * Nach der Auswahl durch die KI (Korrektur zu #300): Die gewählte Adresse ist die einzige zum Bewerben, andere
+     * Adressen zum Bewerben gelten als unklar. Ohne Auswahl (null) oder mit einer Adresse, die nicht unter den Funden
+     * steht, ist keine Adresse zum Bewerben; eine solche Adresse wird verworfen und nicht aufgenommen. Ebenso verworfen
+     * wird eine Adresse, die die festen Regeln einem anderen Zweck zuordnen (Datenschutz, Teilen der Stelle, Rückfragen
+     * …; Festlegung 1, nicht nur per Prompt). Verlangt die Anzeige das Portal, bleibt es dabei.
+     */
+    public function nachAuswahl(?string $adresse): self
+    {
+        if (null !== $adresse && $this->istAndererZweck($adresse)) {
+            $adresse = null;
+        }
+
+        return new self(
+            array_map(static fn (Adressfund $fund): Adressfund => match (true) {
+                $fund->adresse === $adresse => new Adressfund($fund->adresse, Adresseinordnung::ZumBewerben, $fund->fundstelle, $fund->freemail, $fund->fundort),
+                Adresseinordnung::ZumBewerben === $fund->einordnung => new Adressfund($fund->adresse, Adresseinordnung::Unklar, $fund->fundstelle, $fund->freemail, $fund->fundort),
+                default => $fund,
+            }, $this->funde),
+            $this->portalVerlangt,
+            $this->bewerbungslink,
+        );
+    }
+
     public function stand(): Adressstand
     {
         if ($this->portalVerlangt) {
@@ -80,6 +104,20 @@ final readonly class Adressergebnis
     public function bewerbungsadresse(): ?Adressfund
     {
         return Adressstand::Bewerbungsadresse === $this->stand() ? $this->mit(Adresseinordnung::ZumBewerben)[0] : null;
+    }
+
+    /**
+     * Ob die festen Regeln diese Adresse einem anderen Zweck zuordnen; dann darf sie keine Auswahl zum Bewerben machen.
+     */
+    public function istAndererZweck(string $adresse): bool
+    {
+        foreach ($this->funde as $fund) {
+            if ($fund->adresse === $adresse) {
+                return Adresseinordnung::AndererZweck === $fund->einordnung;
+            }
+        }
+
+        return false;
     }
 
     /**

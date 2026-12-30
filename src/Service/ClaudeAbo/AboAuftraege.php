@@ -6,16 +6,25 @@ namespace App\Service\ClaudeAbo;
 
 use App\Entity\Anschreiben;
 use App\Entity\AnschreibenUeber;
+use App\Entity\Anzeige;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
+use App\Entity\Sichtung;
 use App\Message\AboErsatz;
+use App\Message\AdressauswahlErsatz;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenentwurf;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\Bewerbungsadresse\Adressauswahl;
+use App\Service\Bewerbungsadresse\Adresswahl;
+use App\Service\Bewerbungsadresse\Auswahlstand;
+use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Llm\Llm;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,7 +36,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *
  * Ein Auftrag ist ein KI-Schritt, der auf das Abo wartet: ein Entwurf oder eine Überarbeitung eines Anschreibens
  * (Anschreiben::wartetAufAbo()) oder das Schreiben oder Prüfen einer automatischen Bewerbung
- * (AutomatischeBewerbung::wartetAufAbo()). Gespeichert wird dafür nichts weiter: Die Anfrage entsteht beim Abholen neu,
+ * (AutomatischeBewerbung::wartetAufAbo()) oder die Auswahl der Bewerbungsadresse in einer Originalanzeige (Korrektur zu
+ * #300, Adressauswahl offen; OffeneAdressauswahlen). Gespeichert wird dafür nichts weiter: Die Anfrage entsteht beim Abholen neu,
  * genau wie sie über den API-Key an Anthropic ginge. Die Kennung nennt den Schritt und seit wann er wartet; ein Ergebnis
  * zählt nur, solange genau dieser Schritt noch wartet. Doppelte oder verspätete Rückgaben (nach einem Ergebnis, dem
  * Ersatz oder einer neuen Anforderung) ändern deshalb nichts. Gleichzeitige Rückgaben und eine Rückgabe parallel zum
@@ -41,6 +51,15 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * aber nur über den eigenen gültigen Key, nie über die KI-Freigabe; ohne ihn wartet er weiter auf das Abo (Frage 3 des
  * PO vom 30.12.2026). Steht die Einstellung nicht mehr auf einem Abo-Wert (Wechsel auf „API-Key“, Freigabe entzogen), sofort. Dann gibt
  * ersetzen() ihn als AboErsatz an den Worker.
+ *
+ * **Auswahl der Bewerbungsadresse:** Sie wartet auch über den API-Key, wenn der Call nicht ging (kein eigener Key,
+ * Tageslimit für Anschreiben erreicht, Guthabenpause, vorübergehender Fehler). ersetzen() gibt sie dann als
+ * AdressauswahlErsatz an den Worker, sobald ein eigener gültiger Key da und das Tageslimit nicht erreicht ist; bei
+ * „mit Ersatz“ erst nach 4 Stunden. Bis der Worker sie übernimmt, bleibt sie als Abo-Auftrag sichtbar; wer zuerst
+ * kommt, zählt (Zeilensperre an der Anzeige). Eine verwaiste Auswahl übernimmt dabei der Treffer eines anderen
+ * freigegebenen Kontos. Ebenso eine liegengebliebene: Wartet sie seit 4 Stunden für einen Treffer, dessen Konto keinen
+ * einsatzfähigen Weg über den API-Key hat (Claude-Abo, ohne gültigen eigenen Key, Tageslimit erreicht), übernimmt der
+ * nächste passende Treffer eines anderen Kontos, reihum (Entscheidung des PO vom 30.12.2026).
  */
 final readonly class AboAuftraege
 {
@@ -53,6 +72,9 @@ final readonly class AboAuftraege
         private MessageBusInterface $bus,
         private LoggerInterface $logger,
         private Llm $llm,
+        private OffeneAdressauswahlen $adressauswahlen,
+        private Adresswahl $adresswahl,
+        private Originalanzeigenablage $originalanzeigen,
     ) {
     }
 
@@ -78,6 +100,13 @@ final readonly class AboAuftraege
         foreach ($this->bewerbungen->wartenAufAbo($jobsuchender) as $bewerbung) {
             $anfrage = $this->vorbereitung->aboAnfrage($bewerbung);
             $id = self::idBewerbung($bewerbung);
+            if (null !== $anfrage && null !== $id) {
+                $auftraege[] = new AboAuftrag($id, $anfrage);
+            }
+        }
+        foreach ($this->adressauswahlen->von($jobsuchender) as $offen) {
+            $anfrage = $this->adresswahl->anfrage($offen->sichtung, $offen->originalanzeige);
+            $id = self::idAdresse($offen->anzeige, $offen->originalanzeige);
             if (null !== $anfrage && null !== $id) {
                 $auftraege[] = new AboAuftrag($id, $anfrage);
             }
@@ -121,6 +150,25 @@ final readonly class AboAuftraege
                         $this->vorbereitung->weiter($bewerbung, abo: new AboErgebnis($zweck, $daten), ohneCall: true);
                         $gescheitert = AutomatischeBewerbungZustand::Gescheitert === $bewerbung->getZustand();
                         $this->logger->info('Ergebnis aus dem Claude-Abo für die Bewerbung von Sichtung {sichtung}: {ergebnis}.', ['sichtung' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
+
+                        return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
+                    });
+                }
+            }
+        } elseif (1 === preg_match('/^adresse-(\d+)-\d{14}$/', $id, $teile)) {
+            foreach ($this->adressauswahlen->von($jobsuchender) as $offen) {
+                $anzeige = $offen->anzeige;
+                if ((string) $anzeige->getId() === $teile[1] && self::idAdresse($anzeige, $offen->originalanzeige) === $id) {
+                    return $this->gesperrt($anzeige, function () use ($anzeige, $id, $daten, $teile): AboRueckgabe {
+                        $originalanzeige = $this->originalanzeigen->lesen($anzeige);
+                        if (null === $originalanzeige || self::idAdresse($anzeige, $originalanzeige) !== $id) {
+                            return AboRueckgabe::NichtOffen;
+                        }
+                        $auswahl = $this->adresswahl->auswerten($originalanzeige, $daten);
+                        $this->originalanzeigen->aktualisieren($anzeige, $originalanzeige->mitAuswahl($auswahl));
+                        $this->entityManager->flush();
+                        $gescheitert = Auswahlstand::Gescheitert === $auswahl->stand;
+                        $this->logger->info('Ergebnis aus dem Claude-Abo für die Bewerbungsadresse an Anzeige {anzeige}: {ergebnis}.', ['anzeige' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
 
                         return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
                     });
@@ -182,11 +230,81 @@ final readonly class AboAuftraege
                 ++$ersetzt;
             }
         }
+        foreach ($this->adressauswahlen->von($nur) as $offen) {
+            $originalanzeige = $offen->originalanzeige;
+            $sichtung = $offen->sichtung;
+            $seit = $originalanzeige->auswahl->seit;
+            $uebernimmt = $offen->verwaist ? $sichtung : null;
+            if (null === $uebernimmt && null === $nur && null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s')
+                && !$this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
+                // Liegengeblieben: 4 Stunden ohne Ergebnis und über dieses Konto kein einsatzfähiger Weg
+                $uebernimmt = $this->adressauswahlen->nachfolger($offen->anzeige, $sichtung);
+            }
+            if (null !== $uebernimmt) {
+                // Übernimmt der Treffer eines anderen freigegebenen Kontos: ab jetzt sein Weg und sein Tageslimit
+                $originalanzeige = $this->uebernehmen($offen->anzeige, $originalanzeige, $uebernimmt, $am);
+                if (null === $originalanzeige) {
+                    continue;
+                }
+                $sichtung = $uebernimmt;
+                $seit = $originalanzeige->auswahl->seit;
+            }
+            if (null !== $seit && $originalanzeige->auswahl->istFaelligAm($jetzt) && $this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
+                $this->bus->dispatch(new AdressauswahlErsatz((int) $offen->anzeige->getId(), $seit));
+                ++$ersetzt;
+            }
+        }
         if ($ersetzt > 0) {
             $this->logger->info('{anzahl} Aufträge aus dem Claude-Abo gehen über den API-Key.', ['anzahl' => $ersetzt]);
         }
 
         return $ersetzt;
+    }
+
+    /**
+     * Wählt eine ausstehende Bewerbungsadresse über den API-Key (AdressauswahlErsatz): nur, wenn sie noch seit $seit
+     * wartet. Der Call läuft außerhalb der Sperre; übernommen wird sein Ergebnis nur, wenn sie danach noch genauso wartet
+     * (sonst kam inzwischen das Abo zuvor).
+     */
+    public function adressauswahlErsetzen(int $anzeigeId, \DateTimeImmutable $seit): void
+    {
+        $anzeige = $this->entityManager->find(Anzeige::class, $anzeigeId);
+        $originalanzeige = null === $anzeige ? null : $this->originalanzeigen->lesen($anzeige);
+        if (null === $anzeige || null === $originalanzeige || !self::wartetSeit($originalanzeige, $seit)) {
+            return;
+        }
+        $sichtung = $this->entityManager->find(Sichtung::class, (int) $originalanzeige->auswahl->sichtungId);
+        if (null === $sichtung) {
+            return;
+        }
+        $auswahl = $this->adresswahl->waehlen($sichtung, $originalanzeige, ueberApiKey: true);
+        $this->gesperrt($anzeige, function () use ($anzeige, $seit, $auswahl): void {
+            $frisch = $this->originalanzeigen->lesen($anzeige);
+            if (null !== $frisch && self::wartetSeit($frisch, $seit)) {
+                $this->originalanzeigen->aktualisieren($anzeige, $frisch->mitAuswahl($auswahl));
+                $this->entityManager->flush();
+            }
+        });
+    }
+
+    /**
+     * Gibt die offene Auswahl an $neu (Treffer eines anderen Kontos), unter der Sperre und nur, wenn sie frisch gelesen
+     * noch genauso für den bisherigen Treffer wartet; null = inzwischen geändert (etwa durch eine Rückgabe aus dem Abo).
+     */
+    private function uebernehmen(Anzeige $anzeige, Originalanzeige $bisher, Sichtung $neu, \DateTimeImmutable $am): ?Originalanzeige
+    {
+        return $this->gesperrt($anzeige, function () use ($anzeige, $bisher, $neu, $am): ?Originalanzeige {
+            $frisch = $this->originalanzeigen->lesen($anzeige);
+            if (null === $frisch || null === $bisher->auswahl->seit || !self::wartetSeit($frisch, $bisher->auswahl->seit)
+                || $frisch->auswahl->sichtungId !== $bisher->auswahl->sichtungId) {
+                return null;
+            }
+            $uebernommen = $frisch->mitAuswahl(Adressauswahl::offen((int) $neu->getId(), $am));
+            $this->originalanzeigen->aktualisieren($anzeige, $uebernommen);
+            $this->entityManager->flush();
+
+            return $uebernommen;
+        });
     }
 
     /**
@@ -200,7 +318,7 @@ final readonly class AboAuftraege
      *
      * @return T
      */
-    private function gesperrt(Anschreiben|AutomatischeBewerbung $schritt, callable $tun): mixed
+    private function gesperrt(Anschreiben|AutomatischeBewerbung|Anzeige $schritt, callable $tun): mixed
     {
         $verbindung = $this->entityManager->getConnection();
         $verbindung->beginTransaction();
@@ -225,6 +343,34 @@ final readonly class AboAuftraege
             AnschreibenUeber::AboMitErsatz => null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s')
                 && $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit(),
         };
+    }
+
+    /**
+     * Die Auswahl der Bewerbungsadresse geht über den API-Key, wenn ein eigener gültiger Key da und das Tageslimit für
+     * Anschreiben nicht erreicht ist: bei „API-Key“ sofort, bei „mit Ersatz“ nach 4 Stunden, bei „Claude-Abo“ nie.
+     */
+    private function adresseFaellig(Jobsuchender $jobsuchender, \DateTimeImmutable $seit, \DateTimeImmutable $grenze): bool
+    {
+        $ueber = $jobsuchender->wirksamAnschreibenUeber();
+        if (AnschreibenUeber::Abo === $ueber
+            || (AnschreibenUeber::AboMitErsatz === $ueber && $seit->format('Y-m-d H:i:s') > $grenze->format('Y-m-d H:i:s'))) {
+            return false;
+        }
+
+        return $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit()
+            && $this->llm->restAnschreibenHeute($jobsuchender) > 0;
+    }
+
+    private static function wartetSeit(Originalanzeige $originalanzeige, \DateTimeImmutable $seit): bool
+    {
+        return $originalanzeige->auswahl->istOffen() && $originalanzeige->auswahl->seit?->format('YmdHis') === $seit->format('YmdHis');
+    }
+
+    private static function idAdresse(Anzeige $anzeige, Originalanzeige $originalanzeige): ?string
+    {
+        $seit = $originalanzeige->auswahl->istOffen() ? $originalanzeige->auswahl->seit : null;
+
+        return null === $seit ? null : \sprintf('adresse-%d-%s', (int) $anzeige->getId(), $seit->format('YmdHis'));
     }
 
     private static function idAnschreiben(Anschreiben $anschreiben): ?string

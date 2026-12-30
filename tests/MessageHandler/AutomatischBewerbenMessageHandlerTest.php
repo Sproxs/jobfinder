@@ -30,6 +30,7 @@ use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Tests\AdresswahlAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmBauen;
 use App\Tests\SeitenabrufAttrappe;
@@ -57,12 +58,14 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     private const string EINGESCHALTET = '2026-12-29 10:00:00';
 
     private SeitenabrufAttrappe $seiten;
+    private AdresswahlAttrappe $wahl;
 
     protected function setUp(): void
     {
         self::bootKernel();
         self::mockTime(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')));
         $this->seiten = new SeitenabrufAttrappe();
+        $this->wahl = new AdresswahlAttrappe();
         $this->seiten->seite = new AbgerufeneSeite('<p>Wir freuen uns auf dich.</p>', 'text/html', 'utf-8');
     }
 
@@ -117,6 +120,23 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         self::assertEquals(2, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'der dritte Treffer wird erst beim nächsten Lauf angestoßen');
     }
 
+    /**
+     * Entscheidung des PO vom 30.12.2026 (Korrektur zu #300): Auch für passende Treffer eines Kontos mit Versand „Aus“
+     * wählt die KI im Lauf unter den Adressen der Originalanzeige, wie der Abruf.
+     */
+    public function testDieKiWaehltAuchFuerKontenMitVersandAus(): void
+    {
+        $this->seiten->seite = new AbgerufeneSeite('<p>Bewerbungen an jobs@firma.example.</p>', 'text/html', 'utf-8');
+        $ben = $this->konto('ben@example.org', Versandmodus::Aus);
+        $this->treffer($ben, 'ben-85', 85);
+
+        $this->handler(3)(new AutomatischBewerben());
+
+        self::assertSame(['https://ben-85.firma.example/stelle'], $this->abgerufeneSeiten());
+        self::assertCount(1, $this->wahl->aufrufe, 'die KI-Auswahl läuft trotz Versand „Aus“');
+        self::assertSame($ben->getId(), $this->wahl->aufrufe[0][0]->getJobsuchender()->getId());
+    }
+
     private function handler(int $hoechstensAbrufe): AutomatischBewerbenMessageHandler
     {
         $container = self::getContainer();
@@ -129,6 +149,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
             new Bewerbungsadresssuche(),
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
+            $this->wahl,
             $uhr,
             new NullLogger(),
         );

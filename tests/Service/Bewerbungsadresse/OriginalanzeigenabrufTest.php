@@ -10,7 +10,9 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Service\Bewerbungsadresse\Abrufausgang;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adressstand;
+use App\Service\Bewerbungsadresse\Auswahlstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
@@ -22,6 +24,7 @@ use App\Service\Bewerbungsadresse\RobotsPruefung;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Tests\AdresswahlAttrappe;
 use App\Tests\SeitenabrufAttrappe;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -46,6 +49,8 @@ final class OriginalanzeigenabrufTest extends TestCase
 
     private SeitenabrufAttrappe $seiten;
 
+    private AdresswahlAttrappe $wahl;
+
     private MockClock $uhr;
 
     /** @var \ArrayObject<int, array{string, array<mixed>}> */
@@ -54,6 +59,7 @@ final class OriginalanzeigenabrufTest extends TestCase
     protected function setUp(): void
     {
         $this->seiten = new SeitenabrufAttrappe();
+        $this->wahl = new AdresswahlAttrappe();
         $this->seiten->proUrl[self::ROBOTS] = SeitenabrufFehlgeschlagen::httpStatus(404);
         $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
         $this->uhr = new MockClock('2026-12-29 10:00:00');
@@ -78,6 +84,54 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertSame(Fundort::Originalanzeige, $originalanzeige->adressen->bewerbungsadresse()->fundort);
         self::assertSame('Bitte senden Sie Ihre Bewerbung an jobs@firma.example.', $originalanzeige->adressen->bewerbungsadresse()->fundstelle);
         self::assertNull($originalanzeige->adressen->bewerbungslink);
+    }
+
+    /**
+     * Korrektur zu #300: Unter den Adressen der gelesenen Originalanzeige wählt die KI (Adresswahl) die Bewerbungsadresse;
+     * ihre Auswahl steht mit dem Ergebnis an der Anzeige, die Einordnung der Regeln bleibt daneben erhalten.
+     */
+    public function testDieKiWaehltUnterDenAdressenDerOriginalanzeige(): void
+    {
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<p>Bewerbungen an jobs@firma.example.</p><p>Oder bewirb dich unter karriere@firma.example.</p>', 'text/html', 'utf-8');
+        $this->wahl->auswahl = Adressauswahl::gewaehlt('karriere@firma.example', 'Steht im Satz zur Bewerbung.');
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        self::assertCount(1, $this->wahl->aufrufe);
+        [$fuer, $gelesen, $ueberApiKey] = $this->wahl->aufrufe[0];
+        self::assertSame($sichtung, $fuer, 'für das Konto des Treffers, der den Abruf auslöste');
+        self::assertFalse($ueberApiKey);
+        self::assertSame(Adressstand::Mehrdeutig, $gelesen->adressen->stand(), 'die KI bekommt die Funde der Regeln');
+        $originalanzeige = self::ablage()->lesen($ba);
+        self::assertNotNull($originalanzeige);
+        self::assertSame(Auswahlstand::Gewaehlt, $originalanzeige->auswahl->stand);
+        self::assertSame('karriere@firma.example', $originalanzeige->wirksameAdressen()->bewerbungsadresse()?->adresse);
+        self::assertSame(Adressstand::Mehrdeutig, $originalanzeige->adressen->stand());
+    }
+
+    public function testSolangeDieAuswahlAussteht(): void
+    {
+        $this->wahl->auswahl = Adressauswahl::offen(7, $this->uhr->now());
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+
+        $this->abruf()->fuerTreffer($sichtung);
+
+        $originalanzeige = self::ablage()->lesen($ba);
+        self::assertNotNull($originalanzeige);
+        self::assertTrue($originalanzeige->auswahl->istOffen());
+        self::assertNull($originalanzeige->wirksameAdressen()->bewerbungsadresse(), 'nur vorbereiten, bis die KI gewählt hat');
+        self::assertNull(self::bewerbungsadressen()->erkannt($sichtung)->bewerbungsadresse());
+    }
+
+    public function testOhneGeleseneSeiteKeineAuswahl(): void
+    {
+        $this->seiten->proUrl[self::LINK] = SeitenabrufFehlgeschlagen::zeitUeberschritten(10.0);
+        [$sichtung] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+
+        $this->abruf()->fuerTreffer($sichtung);
+
+        self::assertSame([], $this->wahl->aufrufe);
     }
 
     public function testHoechstensEinmalJeAnzeige(): void
@@ -409,8 +463,22 @@ final class OriginalanzeigenabrufTest extends TestCase
             new Bewerbungsadresssuche(),
             new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
             new Originalanzeigenablage($verschluesselung),
+            $this->wahl,
             $this->uhr,
             $logger,
+        );
+    }
+
+    private static function bewerbungsadressen(): Bewerbungsadressen
+    {
+        $verschluesselung = new ApiKeyVerschluesselung(self::SCHLUESSEL);
+
+        return new Bewerbungsadressen(
+            new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
+            new Originalanzeigenablage($verschluesselung),
+            $verschluesselung,
+            self::createStub(EntityManagerInterface::class),
+            new MockClock('2026-12-29 10:00:00'),
         );
     }
 

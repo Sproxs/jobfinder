@@ -23,6 +23,7 @@ use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Tests\AdresswahlAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
@@ -131,6 +132,7 @@ final class OriginalanzeigenAbrufenCommandTest extends KernelTestCase
             new Bewerbungsadresssuche(),
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
+            new AdresswahlAttrappe(),
             $uhr,
             new NullLogger(),
         );
