@@ -333,6 +333,20 @@ class Anzeige
     }
 
     /**
+     * Ersetzt das gespeicherte Ergebnis nach dem Abruf, etwa um die Auswahl der Bewerbungsadresse durch die KI
+     * nachzutragen (Korrektur zu #300); der Zeitpunkt des Abrufs bleibt.
+     *
+     * @param string $verschluesselt aus Originalanzeigenablage
+     */
+    public function originalanzeigeAktualisieren(string $verschluesselt): void
+    {
+        if (null === $this->originalanzeigeAbgerufenAm) {
+            throw new \LogicException('Die Originalanzeige dieser Anzeige wurde noch nicht abgerufen.');
+        }
+        $this->originalanzeige = $verschluesselt;
+    }
+
+    /**
      * Das Arbeitsmodell laut privater Anzeige (#293); „unbekannt“ setzt es auf null zurück.
      */
     public function arbeitsmodellSetzen(Arbeitsmodell $arbeitsmodell): void

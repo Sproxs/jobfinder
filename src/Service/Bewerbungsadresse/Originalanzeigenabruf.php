@@ -24,7 +24,10 @@ use Psr\Log\LoggerInterface;
  *   gedrosselt (Hostdrossel) und nur, wenn die robots.txt es erlaubt (RobotsPruefung), beides auch für jedes Ziel
  *   einer Weiterleitung;
  * - durchsucht nach den Regeln aus #299 (Bewerbungsadresssuche); enthält die Seite ein Formular zum Bewerben, wird ihr
- *   Link Bewerbungslink.
+ *   Link Bewerbungslink;
+ * - unter den gefundenen Adressen wählt per LLM-Call die KI die Bewerbungsadresse (Adresswahl, Korrektur zu #300), über
+ *   den Weg des Anschreibens für das Konto dieses Treffers; über das Claude-Abo steht die Auswahl danach offen, bis die
+ *   geplante Aufgabe sie abholt (AboAuftraege).
  *
  * Ob der Treffer in Frage kommt (PassenderTreffer), prüft der Aufrufer. Speichert an der Anzeige, flusht nicht. Ins Log
  * kommt vom Link nur der Host.
@@ -38,6 +41,7 @@ final readonly class Originalanzeigenabruf
         private Bewerbungsadresssuche $suche,
         private Bewerbungsadressenablage $textablage,
         private Originalanzeigenablage $ablage,
+        private Adresswahl $wahl,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
     ) {
@@ -77,7 +81,8 @@ final readonly class Originalanzeigenabruf
         }
 
         $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
-        $this->speichern($link, Abrufergebnis::Gelesen, $this->suche->imText($seite->text())->ausOriginalanzeige($formular ? $url : null));
+        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imText($seite->text())->ausOriginalanzeige($formular ? $url : null));
+        $this->ablage->speichern($link->anzeige, $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige)));
 
         return Abrufausgang::Gelesen;
     }
