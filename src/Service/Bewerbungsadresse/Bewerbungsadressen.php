@@ -58,7 +58,7 @@ final readonly class Bewerbungsadressen
     {
         $text = $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
 
-        return null === $originalanzeige ? $text : $text->mitOriginalanzeige($originalanzeige->adressen);
+        return null === $originalanzeige ? $text : $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
     }
 
     /**

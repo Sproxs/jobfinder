@@ -8,6 +8,7 @@ use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Stelle;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Fundort;
@@ -60,6 +61,29 @@ final class OriginalanzeigenablageTest extends TestCase
         self::assertSame(Abrufergebnis::Fehlgeschlagen, $ablage->fuerAnsicht($stelle->fuer($ben))?->ergebnis);
         self::assertTrue($ablage->istAbgerufen($stelle->fuer($ben)));
         self::assertFalse($ablage->istAbgerufen($stelle->fuer($anna)));
+    }
+
+    public function testEineOffeneAuswahlBehaeltDenZeitpunktDesNaechstenVersuchs(): void
+    {
+        $ablage = self::ablage();
+        $anzeige = self::baAnzeige();
+        $am = new \DateTimeImmutable('2026-12-30 10:00:00+01:00');
+        $adressen = (new Bewerbungsadresssuche())->imText('Bitte senden Sie Ihre Bewerbung an jobs@firma.example.')->ausOriginalanzeige('https://karriere.firma.example/jobs/1');
+        $originalanzeige = new Originalanzeige('https://karriere.firma.example/jobs/1', $am, Abrufergebnis::Gelesen, $adressen);
+
+        $ablage->speichern($anzeige, $originalanzeige->mitAuswahl(Adressauswahl::offen(7, $am, new \DateTimeImmutable('2026-12-31 10:00:00+01:00'))));
+        $mit = $ablage->lesen($anzeige)?->auswahl;
+        $ablage->aktualisieren($anzeige, $originalanzeige->mitAuswahl(Adressauswahl::offen(7, $am)));
+        $ohne = $ablage->lesen($anzeige)?->auswahl;
+
+        self::assertNotNull($mit);
+        self::assertSame(7, $mit->sichtungId);
+        self::assertSame('2026-12-31T10:00:00+01:00', $mit->erneutAb?->format(\DateTimeInterface::ATOM));
+        self::assertFalse($mit->istFaelligAm(new \DateTimeImmutable('2026-12-31 09:59:59+01:00')));
+        self::assertTrue($mit->istFaelligAm(new \DateTimeImmutable('2026-12-31 10:00:00+01:00')));
+        self::assertNotNull($ohne);
+        self::assertNull($ohne->erneutAb);
+        self::assertTrue($ohne->istFaelligAm($am));
     }
 
     public function testNichtEntschluesselbarIstAbgerufenAberOhneErgebnis(): void

@@ -44,6 +44,9 @@
     {% endif %}
     {% if originalanzeige %}
         <p class="gedaempft" id="originalanzeige">Originalanzeige der Firma (<a href="{{ originalanzeige.link }}" rel="noopener noreferrer" target="_blank">{{ originalanzeige.link|split('/')[2]|default(originalanzeige.link) }}</a>): {{ originalanzeige.ergebnis.bezeichnung }}, am {{ originalanzeige.abgerufenAm|date('d.m.Y') }}.</p>
+        {% if originalanzeige.auswahl.hinweis %}
+            <p class="gedaempft" id="adressauswahl">{{ originalanzeige.auswahl.hinweis }}</p>
+        {% endif %}
     {% endif %}
 
     <p class="gedaempft">Hier wird nichts verschickt. Ist der Versand automatischer Bewerbungen an, geht eine Bewerbung an die Adresse, die hier gilt, auch an eine, die du geändert oder eingetragen hast.</p>
