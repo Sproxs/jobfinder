@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Service\AutomatischeBewerbung;
 
 use App\Entity\AutomatischeBewerbung;
+use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
+use App\Entity\DokumentArt;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
+use App\Entity\Postfach;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Versandmodus;
+use App\Entity\Wartegrund;
 use App\Message\AutomatischBewerben;
 use App\Message\AutomatischeBewerbungAnstossen;
 use App\Message\AutomatischeBewerbungVorbereiten;
@@ -21,13 +25,20 @@ use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Dokument\Dokumentenablage;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
+use App\Service\Llm\LlmAnfrage;
+use App\Service\Postfach\Bewerbungsmailversand;
 use App\Service\Sichtung\Bewerbungsstandwechsel;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\StelleHinzufuegen\Namensaufloesung;
 use App\Tests\AsyncNachrichten;
+use App\Tests\BewerbungsmailversandAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
+use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -50,6 +61,8 @@ final class BewerbungsauswahlTest extends KernelTestCase
 
     private const string JETZT = '2026-12-30 14:00:00';
     private const string EINGESCHALTET = '2026-12-29 10:00:00';
+    private const string BESCHREIBUNG_MUSTER = "Wir suchen eine PHP-Entwicklerin.\nBitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.";
+    private const string MAILTEXT = "Sehr geehrte Damen und Herren,\n\nich arbeite seit 2015 mit PHP.\n\nMit freundlichen Grüßen\nErika Musterfrau";
 
     protected function setUp(): void
     {
@@ -207,6 +220,93 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
     }
 
+    public function testMehrereTrefferDerselbenFirmaWerdenAlleVorbereitetUndNurEinerGehtRaus(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $this->postfachUndLebenslauf($anna);
+        $achtzig = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 80, titel: 'PHP-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $fuenfundneunzig = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 95, titel: 'Symfony-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $fuenfundachtzig = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 85, titel: 'Backend-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        foreach ([$achtzig, $fuenfundneunzig, $fuenfundachtzig] as $sichtung) {
+            self::assertNotNull($repository->vonSichtung($this->neu($sichtung)), 'alle drei Treffer derselben Firma werden vorbereitet');
+        }
+        self::assertCount(1, $mailserver->mails, 'an dieselbe Firma geht nur eine Bewerbung');
+        self::assertSame('Bewerbung als Symfony-Entwickler (m/w/d)', $mailserver->mails[0]['mail']->getSubject(), 'der höchste Score geht raus');
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $repository->vonSichtung($this->neu($fuenfundneunzig))?->getZustand());
+        foreach ([$achtzig, $fuenfundachtzig] as $sichtung) {
+            $bewerbung = $repository->vonSichtung($this->neu($sichtung)) ?? self::fail();
+            self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
+            self::assertSame([Wartegrund::FirmaInNeunzigTagen], $bewerbung->getGruende());
+        }
+
+        // Ein weiterer Lauf schickt nichts nach
+        $this->lauf();
+        self::assertCount(1, $mailserver->mails);
+    }
+
+    public function testBeiMehrerenTrefferDerselbenFirmaGewinntInteressantVorDemHoeherenScore(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $this->postfachUndLebenslauf($anna);
+        $hoch = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 98, titel: 'PHP-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $interessant = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 40, stand: Bewerbungsstand::Interessant, titel: 'Symfony-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        self::assertCount(1, $mailserver->mails);
+        self::assertSame('Bewerbung als Symfony-Entwickler (m/w/d)', $mailserver->mails[0]['mail']->getSubject(), '„Interessant“ geht vor, auch vor dem höheren Score');
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $repository->vonSichtung($this->neu($interessant))?->getZustand());
+        $wartet = $repository->vonSichtung($this->neu($hoch)) ?? self::fail();
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $wartet->getZustand());
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $wartet->getGruende());
+    }
+
+    /**
+     * Mailserver und Namensauflösung als Attrappe, ohne Netz; die KI schreibt jeden Text, die zweite KI lässt ihn
+     * bestehen.
+     */
+    private function versandVorbereiten(): BewerbungsmailversandAttrappe
+    {
+        $mailserver = new BewerbungsmailversandAttrappe();
+        self::getContainer()->set(Bewerbungsmailversand::class, $mailserver);
+        self::getContainer()->set(Namensaufloesung::class, new NamensaufloesungAttrappe(['smtp.example.org' => '93.184.216.34']));
+        $anbieter = new LlmAnbieterAttrappe(modell: 'claude-sonnet-5-5');
+        $anbieter->beiAnfrage = static function (LlmAnfrage $anfrage) use ($anbieter): void {
+            $anbieter->daten = 'bewerbung_pruefen' === $anfrage->zweck->value
+                ? ['bestanden' => true, 'maengel' => []]
+                : ['anschreiben' => self::MAILTEXT, 'referenznummer' => null];
+        };
+        self::getContainer()->set(Llm::class, $this->llmBauen($anbieter));
+
+        return $mailserver;
+    }
+
+    private function postfachUndLebenslauf(Jobsuchender $jobsuchender): void
+    {
+        $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $this->em()->persist(new Postfach($konto, 'anna@example.org', self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('geheimes-app-passwort'), 'smtp.example.org', 465, new \DateTimeImmutable('2026-12-28 10:00:00')));
+        $this->em()->flush();
+        self::getContainer()->get(Dokumentenablage::class)->hochladen(
+            $konto,
+            (string) file_get_contents(\dirname(__DIR__, 2).'/Fixtures/mappe/lebenslauf-1.7.pdf'),
+            'Lebenslauf.pdf',
+            DokumentArt::Lebenslauf,
+            'Lebenslauf',
+            true,
+        );
+    }
+
     private function lauf(): void
     {
         self::getContainer()->get(AutomatischBewerbenMessageHandler::class)(new AutomatischBewerben());
@@ -253,12 +353,12 @@ final class BewerbungsauswahlTest extends KernelTestCase
         return $this->jobsuchendenAnlegen($email, zugelassen: false);
     }
 
-    private function treffer(Jobsuchender $jobsuchender, string $firma, string $trefferSeit, ?int $score = null, Bewerbungsstand $stand = Bewerbungsstand::Neu): Sichtung
+    private function treffer(Jobsuchender $jobsuchender, string $firma, string $trefferSeit, ?int $score = null, Bewerbungsstand $stand = Bewerbungsstand::Neu, string $titel = 'PHP-Entwickler (m/w/d)', string $beschreibung = 'Wir suchen eine PHP-Entwicklerin.'): Sichtung
     {
         $am = new \DateTimeImmutable($trefferSeit);
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
-        $stelle = new Stelle($firma, 'PHP-Entwickler (m/w/d)', $am);
-        $stelle->setBeschreibung('Wir suchen eine PHP-Entwicklerin.');
+        $stelle = new Stelle($firma, $titel, $am);
+        $stelle->setBeschreibung($beschreibung);
         $sichtung = new Sichtung($konto, $stelle, $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
         if (Bewerbungsstand::Neu !== $stand) {
