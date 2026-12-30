@@ -285,7 +285,7 @@ final class BewerbungsauswahlTest extends KernelTestCase
         $anbieter->beiAnfrage = static function (LlmAnfrage $anfrage) use ($anbieter): void {
             $anbieter->daten = 'bewerbung_pruefen' === $anfrage->zweck->value
                 ? ['bestanden' => true, 'maengel' => []]
-                : ['anschreiben' => self::MAILTEXT, 'referenznummer' => null];
+                : ['anschreiben' => self::MAILTEXT, 'referenznummer' => null, 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false];
         };
         self::getContainer()->set(Llm::class, $this->llmBauen($anbieter));
 

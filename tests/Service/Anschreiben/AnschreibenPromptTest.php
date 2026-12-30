@@ -23,7 +23,7 @@ final class AnschreibenPromptTest extends TestCase
     {
         yield 'Entwurf' => ['anschreiben', 3];
         yield 'Überarbeiten' => ['anschreiben-ueberarbeiten', 2];
-        yield 'Mailtext der automatischen Bewerbung' => ['bewerbung-mail', 1];
+        yield 'Mailtext der automatischen Bewerbung' => ['bewerbung-mail', 3];
     }
 
     #[DataProvider('prompts')]

@@ -3,7 +3,7 @@
     <h2>Angaben für Bewerbungen</h2>
     <p class="gedaempft">
         Fragt eine Anzeige nach deinem Gehaltswunsch oder deinem Startdatum, schreibt die KI das, was du hier einträgst, in den Mailtext der Bewerbung.
-        Ob die Anzeige danach fragt, erkennt der Jobfinder ohne KI an festen Formulierungen wie „Gehaltsvorstellung“ oder „Ihr frühestmöglicher Eintrittstermin“; im Zweifel gilt: Sie fragt nicht. Dann geht die Angabe weder in die Mail noch an Anthropic. Fehlt eine Angabe, nach der die Anzeige fragt, wartet die Bewerbung auf dich.
+        Beim Vorbereiten einer Bewerbung gehen beide Angaben an die KI von Anthropic, die den Mailtext schreibt; sie entscheidet selbst, ob die Anzeige danach fragt, und nimmt sie nur dann in die Mail. Die zweite KI von Anthropic, die den Mailtext prüft, bekommt sie, wenn die Anzeige laut der schreibenden KI danach fragt, und immer bei einem Anschreiben, das du selbst geschrieben oder geändert hast; dann entscheidet sie, ob die Anzeige fragt. Fehlt eine Angabe, nach der die Anzeige fragt, wartet die Bewerbung auf dich.
         Beides steht nur verschlüsselt im Jobfinder.
     </p>
     {% if not bewerbungsangaben.entschluesselbar %}
