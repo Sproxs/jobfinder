@@ -72,6 +72,10 @@ when@test:
         App\Service\Postfach\Postfachpruefung:
             class: App\Tests\PostfachpruefungAttrappe
             public: true
+        # Kein Versand von Bewerbungen ins Netz in den Tests (#303); die Attrappe merkt sich jede Mail
+        App\Service\Postfach\Bewerbungsmailversand:
+            class: App\Tests\BewerbungsmailversandAttrappe
+            public: true
         # Austauschbar in tests/Controller/EinstellungenControllerTest.php (ohne LLM_KEY_SCHLUESSEL)
         App\Service\Llm\ApiKeyVerschluesselung:
             autowire: true

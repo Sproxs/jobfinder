@@ -850,7 +850,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $absatz = $crawler->filter('#automatische-bewerbung')->text();
-        foreach (['Gehaltswunsch und dein Startdatum', 'nur verschlüsselt', 'Mailtext ins Anschreiben', 'die Mängel nur verschlüsselt', 'Verschickt wird dabei nichts.'] as $angabe) {
+        foreach (['Gehaltswunsch und dein Startdatum', 'nur verschlüsselt', 'Mailtext ins Anschreiben', 'die Mängel nur verschlüsselt', 'Verschickt wird beim Vorbereiten nichts.'] as $angabe) {
             self::assertStringContainsString($angabe, $absatz);
         }
         $anthropic = $crawler->filter('#anthropic-automatische-bewerbung')->text();
@@ -882,6 +882,27 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('das auch für das Vorbereiten automatischer Bewerbungen gilt', $crawler->filter('#api-key')->text());
         self::assertStringContainsString('ohne Passwort, API-Key, Gehaltswunsch und Startdatum', $crawler->filter('#sitzung')->text());
         self::assertStringContainsString('ob eine vorbereitete Bewerbung versandfertig ist oder auf dich wartet', $crawler->filter('#keine-automatisierte-entscheidung')->text());
+    }
+
+    /**
+     * Versand automatischer Bewerbungen (#303): Schalter, was in die Mail geht, was festgehalten wird, die Firma als
+     * Empfängerin, die Pause nach abgelehnter Anmeldung und wie lange es gespeichert bleibt.
+     */
+    public function testNenntDenVersandAutomatischerBewerbungen(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $absatz = $crawler->filter('#bewerbung-versand')->text();
+        foreach (['Aus (Standard), Probelauf oder Echt', 'in deinem Namen über dein eigenes Postfach', 'im Probelauf an deine eigene Adresse', 'als Standard markiert hast', 'nie doppelt', 'sofort ein zweites Mal', 'jede verschickte Mail fest, auch die aus dem Probelauf', 'die du dort geändert oder eingetragen hast', 'Empfänger, Zeitpunkt, Text', 'nur verschlüsselt', 'auf „Beworben“', 'keine Adressen, Texte oder Dokumente'] as $angabe) {
+            self::assertStringContainsString($angabe, $absatz);
+        }
+        self::assertStringContainsString('Im Probelauf geht nichts an eine Firma.', $crawler->filter('#bewerbung-empfaenger')->text());
+        self::assertStringContainsString('deine Bewerbungen samt Anhang', $crawler->filter('#eigener-mailanbieter')->text());
+        self::assertStringContainsString('verschickt nichts mehr, bis du den Zugang mit einer neuen Testmail erneuerst', $crawler->filter('#postfach')->text());
+        self::assertStringContainsString('den Versand deiner Bewerbungen über dein Postfach', $crawler->filter('#rechtsgrundlage-vertrag')->text());
+        self::assertStringContainsString('nach dem Versand, Empfänger, Zeitpunkt, Text und Dokumentangaben jeder verschickten Mail', $crawler->filter('#speicherdauer-automatische-bewerbung')->text());
+        self::assertStringContainsString('mit dem Schalter für den Versand selbst fest', $crawler->filter('#keine-automatisierte-entscheidung')->text());
     }
 
     public function testStandTraegtDasDatumDerBerichtigung(): void

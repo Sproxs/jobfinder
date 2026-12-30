@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Postfach;
 
+use App\Service\Postfach\BewerbungsadresseAbgelehnt;
+use App\Service\Postfach\BewerbungsmailGescheitert;
 use App\Service\Postfach\PostfachAngaben;
 use App\Service\Postfach\PostfachFehlergrund;
 use App\Service\Postfach\PostfachPruefungGescheitert;
+use App\Service\Postfach\SmtpBewerbungsmailversand;
 use App\Service\Postfach\SmtpPostfachpruefung;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\Process\Process;
 
 /**
  * Gespeichert wird erst nach erfolgreicher Anmeldung (#301): gegen einen Mailserver-Ersatz mit echtem TLS (Zertifikat
  * für smtp.example.org, eigens erzeugt und nur in diesem Test vertraut). Bietet der Server nach TLS kein AUTH an,
- * scheitert die Prüfung, auch wenn er die Mail ohne Anmeldung annehmen würde.
+ * scheitert die Prüfung, auch wenn er die Mail ohne Anmeldung annehmen würde. Ebenso der Versand einer Bewerbung (#303)
+ * über dieselbe abgesicherte Verbindung.
  */
 final class SmtpPostfachpruefungMitTlsTest extends TestCase
 {
@@ -93,6 +98,66 @@ final class SmtpPostfachpruefungMitTlsTest extends TestCase
             self::assertSame(PostfachFehlergrund::NichtVerschluesselt, $e->grund);
         }
         self::assertStringNotContainsString('AUTH', $this->protokoll());
+    }
+
+    #[DataProvider('ports')]
+    public function testBewerbungGehtNachAnmeldungVerschluesseltAnDenEmpfaengerMitAnhang(string $port): void
+    {
+        $this->serverStarten($port, 'mit-auth');
+
+        (new SmtpBewerbungsmailversand($this->verzeichnis.'/server.pem'))->verschickenUeber(
+            PostfachAngaben::aus('anna@example.org', 'smtp.example.org', $port),
+            self::PASSWORT,
+            '127.0.0.1',
+            $this->port(),
+            (new Email())->from('anna@example.org')->to('jobs@firma.example')->subject('Bewerbung als PHP-Entwicklerin')->text('Sehr geehrte Damen und Herren')->attach('%PDF-1.4 Lebenslauf', 'Lebenslauf.pdf', 'application/pdf'),
+        );
+
+        $protokoll = $this->protokoll();
+        self::assertStringContainsString('AUTH PLAIN', $protokoll);
+        self::assertStringContainsString('MAIL FROM:<anna@example.org>', $protokoll);
+        self::assertStringContainsString('RCPT TO:<jobs@firma.example>', $protokoll);
+        self::assertStringContainsString('filename=Lebenslauf.pdf', $protokoll);
+        self::assertLessThan(strpos($protokoll, 'MAIL FROM'), strpos($protokoll, 'AUTH PLAIN'), 'erst anmelden, dann die Mail');
+    }
+
+    public function testBewerbungOhneAuthGehtNichtRausUndGiltAlsNichtAngekommen(): void
+    {
+        $this->serverStarten('465', 'ohne-auth');
+
+        try {
+            (new SmtpBewerbungsmailversand($this->verzeichnis.'/server.pem'))->verschickenUeber(
+                PostfachAngaben::aus('anna@example.org', 'smtp.example.org', '465'),
+                self::PASSWORT,
+                '127.0.0.1',
+                $this->port(),
+                (new Email())->from('anna@example.org')->to('jobs@firma.example')->subject('Bewerbung')->text('Text'),
+            );
+            self::fail('Ohne Anmeldung darf keine Bewerbung rausgehen.');
+        } catch (BewerbungsmailGescheitert $e) {
+            self::assertSame(PostfachFehlergrund::AnmeldungAbgelehnt, $e->grund);
+            self::assertFalse($e->vielleichtAngekommen);
+        }
+        self::assertStringNotContainsString('RCPT TO', $this->protokoll());
+    }
+
+    public function testUmlauteImLokalteilOhneSmtputf8GehenNichtRausUndGeltenAlsAbgelehnteAdresse(): void
+    {
+        $this->serverStarten('465', 'mit-auth');
+
+        try {
+            (new SmtpBewerbungsmailversand($this->verzeichnis.'/server.pem'))->verschickenUeber(
+                PostfachAngaben::aus('anna@example.org', 'smtp.example.org', '465'),
+                self::PASSWORT,
+                '127.0.0.1',
+                $this->port(),
+                (new Email())->from('anna@example.org')->to('jürgen@firma.example')->subject('Bewerbung')->text('Text'),
+            );
+            self::fail('Der Mailserver kennt kein SMTPUTF8, die Adresse lässt sich nicht übergeben.');
+        } catch (BewerbungsadresseAbgelehnt) {
+            // erwartet: sicher nichts raus, die Bewerbung wartet statt als unklar zu gelten
+        }
+        self::assertStringNotContainsString('MAIL FROM', $this->protokoll());
     }
 
     private function pruefen(string $port): void

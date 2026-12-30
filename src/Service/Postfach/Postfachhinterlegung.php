@@ -144,6 +144,26 @@ final readonly class Postfachhinterlegung
     }
 
     /**
+     * Die öffentliche Adresse des Mailservers für den Versand einer Bewerbung (#303), geprüft wie beim Hinterlegen;
+     * null, wenn der Name nicht auffindbar ist oder auf keine öffentliche Adresse zeigt.
+     */
+    public function oeffentlicheIp(string $server): ?string
+    {
+        try {
+            $ip = $this->namensaufloesung->aufloesen($server, self::AUFLOESUNG_SEKUNDEN);
+        } catch (NamensaufloesungZeitUeberschritten) {
+            return null;
+        }
+
+        return null === $ip || self::istNichtOeffentlich($ip) ? null : $ip;
+    }
+
+    private static function istNichtOeffentlich(string $ip): bool
+    {
+        return IpUtils::checkIp($ip, [...IpUtils::PRIVATE_SUBNETS, ...self::NICHT_OEFFENTLICH]);
+    }
+
+    /**
      * @throws PostfachNichtGespeichert wenn der Name nicht auffindbar ist oder auf keine öffentliche Adresse zeigt
      */
     private function oeffentlicheAdresse(Jobsuchender $jobsuchender, string $server): string
@@ -156,7 +176,7 @@ final readonly class Postfachhinterlegung
         if (null === $ip) {
             throw PostfachNichtGespeichert::serverNichtGefunden();
         }
-        if (IpUtils::checkIp($ip, [...IpUtils::PRIVATE_SUBNETS, ...self::NICHT_OEFFENTLICH])) {
+        if (self::istNichtOeffentlich($ip)) {
             $this->logger->notice('Eigenes Postfach von Jobsuchendem {jobsuchender}: {server} zeigt auf keine öffentliche Adresse', [
                 'jobsuchender' => $jobsuchender->getId(),
                 'server' => $server,

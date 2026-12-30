@@ -6,8 +6,8 @@ namespace App\Entity;
 
 /**
  * Warum eine vorbereitete Bewerbung wartet, statt versandfertig zu sein (Glossar „Wartende Bewerbung“, Konzept § 4.12,
- * #302). Eine Bewerbung kann mehrere Gründe zugleich haben. Gründe, die erst mit Versand und Auswahl dazukommen (keine
- * Bewerbungsadresse, schon eine Bewerbung an diese Firma, Anhang), legen #303 und #304 fest.
+ * #302, #303). Eine Bewerbung kann mehrere Gründe zugleich haben. Die Gründe aus der Vorbereitung (#302) betreffen den
+ * Text; die aus der letzten Prüfung vor dem Versand (#303) betreffen Empfänger, Firma, Anhang und den Versand selbst.
  */
 enum Wartegrund: string
 {
@@ -19,6 +19,20 @@ enum Wartegrund: string
     case StartdatumFehlt = 'startdatum_fehlt';
     /** Der Treffer hatte schon ein Anschreiben; es wird nicht überschrieben und nicht automatisch verschickt */
     case EigenesAnschreiben = 'eigenes_anschreiben';
+    /** Der Treffer hat keine Bewerbungsadresse: keine erkannt und keine eingetragen, oder der Jobsuchende hat sie entfernt */
+    case KeineBewerbungsadresse = 'keine_bewerbungsadresse';
+    /** An dieselbe Firma ging in den letzten 90 Tagen schon eine Bewerbung (automatisch oder von Hand) */
+    case FirmaInNeunzigTagen = 'firma_in_90_tagen';
+    /** Die Bewerbungsadresse ist als Empfänger einer Mail ungültig, oder der Mailserver nimmt sie nicht an, bevor etwas rausgeht */
+    case BewerbungsadresseUngueltig = 'bewerbungsadresse_ungueltig';
+    /** Kein als Standard markiertes Dokument der Art Lebenslauf */
+    case LebenslaufFehlt = 'lebenslauf_fehlt';
+    /** Die Anhänge sind zusammen größer als 10 MB */
+    case AnhangZuGross = 'anhang_zu_gross';
+    /** Ein Dokument für den Anhang lässt sich nicht entschlüsseln oder nicht zur PDF machen */
+    case AnhangNichtLesbar = 'anhang_nicht_lesbar';
+    /** Der Versand brach nach dem Vermerk ab (auch die eine Wiederholung einer abgebrochenen Übergabe); ob die Mail ankam, ist unklar. Sie wird nicht mehr wiederholt */
+    case VersandUnklar = 'versand_unklar';
 
     public function bezeichnung(): string
     {
@@ -27,6 +41,13 @@ enum Wartegrund: string
             self::GehaltswunschFehlt => 'Die Anzeige fragt nach deinem Gehaltswunsch, in den Einstellungen fehlt er oder lässt sich nicht lesen',
             self::StartdatumFehlt => 'Die Anzeige fragt nach deinem Startdatum, in den Einstellungen fehlt es oder lässt sich nicht lesen',
             self::EigenesAnschreiben => 'Eigenes Anschreiben vorhanden',
+            self::KeineBewerbungsadresse => 'Keine Bewerbungsadresse; trägst du beim Treffer eine ein, geht die Bewerbung an sie',
+            self::FirmaInNeunzigTagen => 'An diese Firma ging in den letzten 90 Tagen schon eine Bewerbung',
+            self::BewerbungsadresseUngueltig => 'Die Bewerbungsadresse ist keine gültige Mailadresse oder dein Mailserver nimmt sie nicht an; der Jobfinder verschickt nicht dorthin',
+            self::LebenslaufFehlt => 'Kein Lebenslauf als Standard in deinen Unterlagen; ohne ihn verschickt der Jobfinder nichts',
+            self::AnhangZuGross => 'Die Dokumente für den Anhang sind zusammen größer als 10 MB',
+            self::AnhangNichtLesbar => 'Ein Dokument für den Anhang lässt sich nicht lesen oder nicht als PDF anhängen',
+            self::VersandUnklar => 'Der Versand brach ab, ob die Mail ankam, ist unklar. Sieh in deinem Postfach unter „Gesendet“ nach; der Jobfinder verschickt sie nicht noch einmal',
         };
     }
 }

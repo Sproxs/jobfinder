@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
 use App\Entity\Suchprofil;
+use App\Entity\Versandmodus;
 use App\Repository\SuchprofilRepository;
 use App\Security\PasswortRegeln;
 use App\Service\AlertMail\AlertAdressen;
@@ -161,6 +162,9 @@ final class EinstellungenController extends AbstractController
             'bewerbungsangaben' => $freigegeben ? $this->bewerbungsangaben->von($jobsuchender) : null,
             'bewerbungsangaben_speicherbar' => $this->bewerbungsangaben->istEingerichtet(),
             'bewerbungsangaben_hoechstlaenge' => Bewerbungsangaben::HOECHSTLAENGE,
+            'versand' => $jobsuchender->getVersand(),
+            'versand_eingeschaltet_am' => $jobsuchender->getVersandEingeschaltetAm(),
+            'versand_modi' => Versandmodus::cases(),
         ]);
     }
 
