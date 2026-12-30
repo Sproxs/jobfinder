@@ -58,7 +58,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Fehler** (KI nicht erreichbar, Antwort unbrauchbar …): Die Vorbereitung scheitert mit Hinweis; erneut angestoßen,
  *   geht sie dort weiter, wo sie aufgehört hat. Nichts wird von selbst wiederholt.
  *
- * Verschickt wird hier nichts, das macht der Bewerbungsversand (#303); eine verschickte Bewerbung oder eine, bei der
+ * Verschickt wird hier nichts, das macht AutomatischeBewerbungVersand (#303); eine verschickte Bewerbung oder eine, bei der
  * unklar ist, ob sie ankam, lässt sich nicht erneut vorbereiten (nie doppelt). Ins Log kommen nur IDs und Gründe, nie Texte, Angaben oder Mängel.
  */
 final readonly class Bewerbungsvorbereitung

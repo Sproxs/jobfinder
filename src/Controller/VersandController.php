@@ -6,7 +6,7 @@ namespace App\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Entity\Versandmodus;
-use App\Service\AutomatischeBewerbung\Bewerbungsversand;
+use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -26,7 +26,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 final class VersandController extends AbstractController
 {
     public function __construct(
-        private readonly Bewerbungsversand $versand,
+        private readonly AutomatischeBewerbungVersand $versand,
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $uhr,
     ) {
@@ -73,7 +73,7 @@ final class VersandController extends AbstractController
             'nachzuholende' => $this->versand->nachzuholende($jobsuchender),
             'versandfertige' => $this->versand->versandfertigeNieImProbelauf($jobsuchender),
             'bearbeitete' => $this->versand->imProbelaufBearbeitete($jobsuchender),
-            'tagesgrenze' => Bewerbungsversand::TAGESGRENZE,
+            'tagesgrenze' => AutomatischeBewerbungVersand::TAGESGRENZE,
             'versand' => $jobsuchender->getVersand(),
         ]);
     }

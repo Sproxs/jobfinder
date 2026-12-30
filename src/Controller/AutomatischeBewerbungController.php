@@ -21,7 +21,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Automatische Bewerbung in der Detailansicht eines Treffers (Konzept § 4.12, #302): „Bewerbung vorbereiten“ stößt
  * Schreiben und Prüfen im Worker an; der Abschnitt lässt sich allein abrufen, damit die Seite während „wird
- * vorbereitet“ nachlädt. Verschickt wird hier nichts (Bewerbungsversand, #303); „Verwerfen“ setzt den Treffer auf
+ * vorbereitet“ nachlädt. Verschickt wird hier nichts (AutomatischeBewerbungVersand, #303); „Verwerfen“ setzt den Treffer auf
  * „Verworfen“.
  *
  * Nur für Konten, für die ein Admin das automatische Bewerben freigegeben hat, und nur an eigenen Treffern; sonst 404.

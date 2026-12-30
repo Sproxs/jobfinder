@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Service\AutomatischeBewerbung\Bewerbungsversand;
+use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Versandausgang;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -22,7 +22,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final class BewerbungenVerschickenCommand extends Command
 {
     public function __construct(
-        private readonly Bewerbungsversand $versand,
+        private readonly AutomatischeBewerbungVersand $versand,
     ) {
         parent::__construct();
     }

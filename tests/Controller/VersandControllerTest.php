@@ -266,7 +266,7 @@ final class VersandControllerTest extends WebTestCase
     }
 
     /**
-     * Eine im Probelauf (oder echt) verschickte Bewerbung, wie sie der Bewerbungsversand hinterlässt.
+     * Eine im Probelauf (oder echt) verschickte Bewerbung, wie sie AutomatischeBewerbungVersand hinterlässt.
      */
     private function probelaufBewerbung(Jobsuchender $jobsuchender, string $firma, bool $probelauf = true, bool $verschickt = true): AutomatischeBewerbung
     {

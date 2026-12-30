@@ -63,7 +63,7 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  *
  * Ins Log kommen nur IDs und Gründe, nie Adressen, Texte oder Dokumente.
  */
-final readonly class Bewerbungsversand
+final readonly class AutomatischeBewerbungVersand
 {
     /** Höchstens so viele automatisch verschickte Bewerbungen am Tag (Standard; einstellbar erst mit #304) */
     public const int TAGESGRENZE = 5;
