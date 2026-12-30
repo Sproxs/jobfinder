@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\AnschreibenUeber;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Entity\Suchprofil;
 use App\Entity\Versandmodus;
 use App\Repository\SuchprofilRepository;
@@ -170,6 +171,9 @@ final class EinstellungenController extends AbstractController
             'anschreiben_ueber_werte' => AnschreibenUeber::cases(),
             'abo_schluessel' => $freigegeben ? $this->aboSchluessel->gueltigerVon($jobsuchender) : null,
             'abo_ersatz_stunden' => AnschreibenUeber::ABO_ERSATZ_STUNDEN,
+            // Der Ersatz läuft nur über den eigenen gültigen Key (Frage 3 des PO vom 30.12.2026)
+            'abo_ersatz_ohne_key' => AnschreibenUeber::AboMitErsatz === $jobsuchender->getAnschreibenUeber()
+                && !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit(),
             'versand' => $jobsuchender->getVersand(),
             'versand_eingeschaltet_am' => $jobsuchender->getVersandEingeschaltetAm(),
             'versand_modi' => Versandmodus::cases(),

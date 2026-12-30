@@ -61,7 +61,7 @@ final class ClaudeAboController extends AbstractController
 
     /**
      * Erzeugt einen Abo-Schlüssel und zeigt ihn genau einmal, direkt in der Antwort (nicht in der Sitzung); ein
-     * bisheriger verliert damit seine Gültigkeit.
+     * bisheriger wird damit gelöscht.
      */
     #[Route('/einstellungen/claude-abo/schluessel', name: 'abo_schluessel_erzeugen', methods: ['POST'])]
     public function schluesselErzeugen(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
@@ -82,7 +82,7 @@ final class ClaudeAboController extends AbstractController
         $this->freigabePruefen($jobsuchender);
         $this->csrfPruefen('abo-schluessel-widerrufen', $request);
         $this->addFlash('erfolg', $this->schluessel->widerrufen($jobsuchender)
-            ? 'Der Abo-Schlüssel ist widerrufen; die geplante Aufgabe kommt damit nicht mehr herein. Lösch ihn auch in deiner Cloud-Umgebung.'
+            ? 'Der Abo-Schlüssel ist widerrufen und gelöscht; die geplante Aufgabe kommt damit nicht mehr herein. Lösch ihn auch in deiner Cloud-Umgebung.'
             : 'Es gab keinen gültigen Abo-Schlüssel.');
 
         return $this->redirectToRoute('einstellungen', ['_fragment' => 'anschreiben-ueber'], Response::HTTP_SEE_OTHER);

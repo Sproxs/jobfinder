@@ -43,8 +43,10 @@ use Psr\Log\LoggerInterface;
  * **Claude-Abo** (#306): Steht „Anschreiben schreiben über“ auf einem Abo-Wert, findet kein Call statt; der Schritt
  * wartet stattdessen auf die geplante Aufgabe im Claude-Abo (Anschreiben::aufAboWarten()). Sie holt die Anfrage über
  * aboAnfrage() ab und gibt das Ergebnis zurück (aboErgebnisUebernehmen()); es durchläuft dieselben Prüfungen wie eine
- * Antwort über den API-Key. Mit `ueberApiKey` (Ersatz nach 4 Stunden, Wechsel der Einstellung) geht der Schritt über
- * den API-Key wie bei „API-Key“, samt KI-Freigabe.
+ * Antwort über den API-Key. Mit `ueberApiKey` geht der Schritt über den API-Key: nach einem Wechsel auf „API-Key“ wie
+ * dort, samt KI-Freigabe; als Ersatz nach 4 Stunden (die Einstellung steht noch auf einem Abo-Wert) nur über den eigenen
+ * gültigen Key, nie über die KI-Freigabe. Fehlt er, wartet der Schritt weiter auf das Abo (Frage 3 des PO vom
+ * 30.12.2026).
  */
 final readonly class Anschreibenentwurf
 {
@@ -245,8 +247,10 @@ final readonly class Anschreibenentwurf
             return false;
         }
         [$anfrage, $promptVersion] = $gebaut;
-        if (null === $abo && !$ueberApiKey && $jobsuchender->wirksamAnschreibenUeber()->ueberAbo()) {
-            // Kein Call: Die geplante Aufgabe im Claude-Abo holt die Anfrage ab (#306)
+        if (null === $abo && $jobsuchender->wirksamAnschreibenUeber()->ueberAbo()
+            && (!$ueberApiKey || !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit())) {
+            // Kein Call: Die geplante Aufgabe im Claude-Abo holt die Anfrage ab (#306); der Ersatz geht nur über den
+            // eigenen gültigen Key, sonst wartet der Schritt weiter auf das Abo
             $anschreiben->aufAboWarten($this->uhr->now());
             $this->entityManager->flush();
 

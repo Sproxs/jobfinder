@@ -13,7 +13,7 @@
         <fieldset>
             <legend class="unsichtbar">Anschreiben schreiben über</legend>
             {% for wert in anschreiben_ueber_werte %}
-                <div>
+                <div class="anschreiben-ueber-{{ wert.value }}">
                     <label>
                         <input type="radio" name="anschreiben_ueber" value="{{ wert.value }}" {{ wert == anschreiben_ueber ? 'checked' }}>
                         {{ wert.bezeichnung }}{% if wert.value == 'api_key' %} (Standard){% endif %}
@@ -24,12 +24,15 @@
                         {%- elseif wert.value == 'abo' -%}
                             Nur über die geplante Aufgabe. Kommt sie nicht, wartet der Auftrag, bis sie kommt oder du hier auf „API-Key“ stellst.
                         {%- else -%}
-                            Über die geplante Aufgabe; kommt nach {{ abo_ersatz_stunden }} Stunden keine Antwort, schreibt der API-Key wie bei „API-Key“.
+                            Über die geplante Aufgabe; kommt nach {{ abo_ersatz_stunden }} Stunden keine Antwort, schreibt die KI über deinen API-Key. Der Ersatz läuft nur über deinen eigenen API-Key, nie über eine KI-Freigabe des Betreibers: Ohne gültigen eigenen Key wartet der Auftrag weiter auf das Abo.
                         {%- endif -%}
                     </p>
                 </div>
             {% endfor %}
         </fieldset>
+        {% if abo_ersatz_ohne_key %}
+            <p class="hinweis warnung abo-ersatz-ohne-key">Du hast gerade keinen gültigen eigenen API-Key. Aufträge warten deshalb auch nach {{ abo_ersatz_stunden }} Stunden weiter auf das Abo, bis du einen hinterlegst.</p>
+        {% endif %}
         <p class="help-text">Wechselst du auf „API-Key“, gehen wartende Aufträge sofort über den API-Key.</p>
         <div class="aktionen">
             <button type="submit">Speichern</button>

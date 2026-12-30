@@ -9,7 +9,7 @@
     {% if neuer_schluessel %}
         <section class="karte" id="neuer-abo-schluessel">
             <h2>Dein neuer Abo-Schlüssel</h2>
-            <p class="hinweis warnung">Kopiere ihn jetzt; der Jobfinder zeigt ihn nie wieder. Ein bisheriger Schlüssel gilt nicht mehr.</p>
+            <p class="hinweis warnung">Kopiere ihn jetzt; der Jobfinder zeigt ihn nie wieder. Ein bisheriger Schlüssel ist gelöscht und gilt nicht mehr.</p>
             <p><code class="abo-schluessel">{{ neuer_schluessel }}</code></p>
             <p class="gedaempft">Trag ihn wie unten in Schritt 2 beschrieben als Netzwerk-Secret ein, nicht in den Prompt.</p>
         </section>
@@ -30,6 +30,7 @@
                     <li>Header <code>Authorization</code> mit dem Präfix <code>Bearer</code>; als Wert bzw. Token den Abo-Schlüssel.</li>
                 </ul>
                 Der Proxy der Umgebung setzt den Schlüssel dann bei jeder Anfrage an den Jobfinder ein; im Prompt und in der Sitzung steht er nicht.
+                <p class="claude-abo-netzwerk"><strong>Pflicht:</strong> Stell in derselben Umgebung unter <strong>Network access</strong> die Stufe <strong>Limited</strong> ein (in älteren Apps <strong>Custom</strong>), trag unter <strong>Allowed domains</strong> nur <code>{{ jobfinder_host }}</code> ein und nimm den Haken bei <strong>Allow package managers</strong> (bzw. bei der Standardliste) heraus. Die Umgebung erreicht dann nur {{ jobfinder_host }} und nichts sonst. Die Aufträge enthalten deinen Lebenslauf und fremde Anzeigentexte; so kann die Aufgabe nichts davon anderswohin schicken, auch wenn eine Anzeige sie dazu bringen will.</p>
             </li>
             <li>Lege auf <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai/code/routines</a> eine geplante Aufgabe an:
                 <ul>

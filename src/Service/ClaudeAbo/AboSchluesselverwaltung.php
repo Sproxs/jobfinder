@@ -13,7 +13,8 @@ use Psr\Clock\ClockInterface;
 /**
  * Abo-Schlüssel erzeugen, widerrufen und prüfen (#306, Konzept § 4.12). Ein Schlüssel hat 256 Bit Zufall; gespeichert
  * wird nur seine SHA-256, angezeigt wird er genau einmal beim Erzeugen. Je Konto gilt höchstens einer: ein neuer
- * widerruft den bisherigen.
+ * widerruft den bisherigen. Widerrufen heißt löschen; vom alten Schlüssel bleibt nichts gespeichert (Frage 2 des PO vom
+ * 30.12.2026).
  */
 final readonly class AboSchluesselverwaltung
 {
@@ -36,11 +37,13 @@ final readonly class AboSchluesselverwaltung
      */
     public function erzeugen(Jobsuchender $jobsuchender): string
     {
-        $jetzt = $this->uhr->now();
-        $this->alleWiderrufen($jobsuchender, $jetzt);
         $klartext = AboSchluessel::PRAEFIX.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        $this->entityManager->persist(new AboSchluessel($jobsuchender, AboSchluessel::hashFuer($klartext), $jetzt));
-        $this->entityManager->flush();
+        // Alten löschen und neuen speichern in einer Transaktion: Scheitert das Speichern, gilt der alte weiter
+        $this->entityManager->wrapInTransaction(function () use ($jobsuchender, $klartext): void {
+            $this->schluessel->alleLoeschen($jobsuchender);
+            $this->entityManager->persist(new AboSchluessel($jobsuchender, AboSchluessel::hashFuer($klartext), $this->uhr->now()));
+            $this->entityManager->flush();
+        });
 
         return $klartext;
     }
@@ -50,10 +53,7 @@ final readonly class AboSchluesselverwaltung
      */
     public function widerrufen(Jobsuchender $jobsuchender): bool
     {
-        $gab = $this->alleWiderrufen($jobsuchender, $this->uhr->now());
-        $this->entityManager->flush();
-
-        return $gab;
+        return $this->schluessel->alleLoeschen($jobsuchender) > 0;
     }
 
     /**
@@ -69,17 +69,5 @@ final readonly class AboSchluesselverwaltung
         $this->entityManager->flush();
 
         return $schluessel;
-    }
-
-    private function alleWiderrufen(Jobsuchender $jobsuchender, \DateTimeImmutable $am): bool
-    {
-        $gab = false;
-        while (null !== ($bisher = $this->schluessel->gueltigerVon($jobsuchender))) {
-            $bisher->widerrufen($am);
-            $this->entityManager->flush();
-            $gab = true;
-        }
-
-        return $gab;
     }
 }

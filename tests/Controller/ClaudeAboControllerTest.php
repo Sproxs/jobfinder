@@ -11,6 +11,7 @@ use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
+use App\Entity\KiFunktion;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
@@ -166,6 +167,10 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertNotSame($erster, $zweiter);
         $this->api('GET', '/api/abo/auftraege', $erster);
         self::assertResponseStatusCodeSame(401);
+        // Frage 2 des PO (30.12.2026): Der widerrufene Eintrag ist gelöscht, nicht nur markiert
+        $gespeichert = $this->em()->getRepository(AboSchluessel::class)->findAll();
+        self::assertCount(1, $gespeichert, 'nur der neue Schlüssel bleibt gespeichert');
+        self::assertSame(hash('sha256', $zweiter), $gespeichert[0]->getSchluesselHash());
         $this->api('GET', '/api/abo/auftraege', $zweiter);
         self::assertResponseIsSuccessful();
 
@@ -174,7 +179,10 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertResponseRedirects('/einstellungen#anschreiben-ueber', 303);
         $this->api('GET', '/api/abo/auftraege', $zweiter);
         self::assertResponseStatusCodeSame(401);
-        self::assertNull($this->em()->getRepository(AboSchluessel::class)->findOneBy(['widerrufenAm' => null]));
+        self::assertSame([], $this->em()->getConnection()->fetchAllAssociative('SELECT * FROM abo_schluessel'), 'nach dem Widerruf ist nichts mehr gespeichert');
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringContainsString('Kein Abo-Schlüssel', $crawler->filter('#anschreiben-ueber .abo-schluessel-stand')->text());
+        self::assertCount(0, $crawler->filter('#anschreiben-ueber .abo-zuletzt-da'));
     }
 
     public function testSchnittstelleOhneOderMitFalschemSchluesselGibtNichtsPreis(): void
@@ -521,6 +529,94 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->bewerbung($treffer)->getZustand());
     }
 
+    /**
+     * Frage 3 des PO (30.12.2026): Der Ersatz läuft nur über den eigenen API-Key, nie über die KI-Freigabe. Ohne gültigen
+     * eigenen Key wartet der Schritt weiter auf das Abo.
+     */
+    public function testErsatzNurUeberDenEigenenApiKeyNieUeberDieKiFreigabe(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', true);
+        $this->apiKeyHinterlegen($admin, 'sk-ant-api03-admin-0123456789abcdefghijklmnopqrstuvwxyz');
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->kiFreigabeAnlegen($anna, $admin, funktionen: [KiFunktion::Anschreiben]);
+        $this->einstellen($anna, AnschreibenUeber::AboMitErsatz);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($treffer);
+        $id = $this->einzigeAuftragsId($schluessel);
+
+        $this->uhrStellen('2026-12-30 18:00:00');
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AboErsatz::class), 'ohne eigenen Key kein Ersatz über die KI-Freigabe');
+        self::assertTrue($this->anschreiben($treffer)->wartetAufAbo());
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame($id, $this->einzigeAuftragsId($schluessel), 'der Auftrag bleibt für das Abo offen');
+
+        // Ein ungültiger eigener Key hilft ebenso wenig
+        $this->apiKeyHinterlegen($anna);
+        $this->apiKeyAlsUngueltigMarkieren($anna, new \DateTimeImmutable('2026-12-30 17:00:00'));
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AboErsatz::class));
+        self::assertTrue($this->anschreiben($treffer)->wartetAufAbo());
+
+        // Mit gültigem eigenem Key kommt der Ersatz beim nächsten Lauf, über diesen Key
+        $this->apiKeyHinterlegen($anna);
+        $this->ersetzenLaeuft();
+        self::assertCount(1, $this->asyncNachrichten(AboErsatz::class));
+        $this->workerArbeitet();
+        self::assertSame([self::TEST_API_KEY], $this->anbieter->apiKeys);
+        self::assertSame('Über den API-Key geschrieben.', $this->anschreibenText($treffer));
+    }
+
+    public function testErsatzOhneGueltigenEigenenKeyBeimWorkerWartetWeiterAufDasAbo(): void
+    {
+        $admin = $this->jobsuchendenAnlegen('admin@example.org', true);
+        $this->apiKeyHinterlegen($admin, 'sk-ant-api03-admin-0123456789abcdefghijklmnopqrstuvwxyz');
+        $anna = $this->anmelden('anna@example.org');
+        $this->kiFreigabeAnlegen($anna, $admin, funktionen: [KiFunktion::Anschreiben]);
+        $this->einstellen($anna, AnschreibenUeber::AboMitErsatz);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $anschreibenTreffer = $this->trefferAnlegen($anna);
+        $this->entwurfAnfordernUndWorker($anschreibenTreffer);
+        $bewerbungTreffer = $this->trefferAnlegen($anna, 'Backend-Entwickler (m/w/d)');
+        $this->vorbereitenUndWorker($bewerbungTreffer);
+
+        $this->uhrStellen('2026-12-30 14:05:00');
+        $this->ersetzenLaeuft();
+        self::assertCount(2, $this->asyncNachrichten(AboErsatz::class));
+        // Der Key verschwindet, bevor der Worker die Messages verarbeitet
+        $this->apiKeyEntfernen($anna);
+        $this->workerArbeitet();
+
+        self::assertSame([], $this->anbieter->anfragen, 'kein Call, auch nicht über die KI-Freigabe');
+        self::assertTrue($this->anschreiben($anschreibenTreffer)->wartetAufAbo());
+        self::assertTrue($this->bewerbung($bewerbungTreffer)->wartetAufAbo());
+        self::assertSame(AutomatischeBewerbungZustand::WirdVorbereitet, $this->bewerbung($bewerbungTreffer)->getZustand());
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        $auftraege = $this->jsonAntwort()['auftraege'] ?? null;
+        self::assertIsArray($auftraege);
+        self::assertCount(2, $auftraege, 'beide Aufträge sind wieder für das Abo offen');
+    }
+
+    public function testEinstellungenSagenDassDerErsatzNurUeberDenEigenenKeyLaeuft(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        $mitErsatz = $crawler->filter('#anschreiben-ueber div.anschreiben-ueber-abo_mit_ersatz');
+        self::assertStringContainsString('nur über deinen eigenen API-Key', $mitErsatz->text());
+        self::assertStringContainsString('wartet der Auftrag weiter auf das Abo', $mitErsatz->text());
+        self::assertCount(0, $crawler->filter('#anschreiben-ueber .abo-ersatz-ohne-key'), 'der Hinweis kommt erst bei „mit Ersatz“');
+
+        $this->einstellen($anna, AnschreibenUeber::AboMitErsatz);
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringContainsString('keinen gültigen eigenen API-Key', $crawler->filter('#anschreiben-ueber .abo-ersatz-ohne-key')->text());
+
+        $this->apiKeyHinterlegen($anna);
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertCount(0, $crawler->filter('#anschreiben-ueber .abo-ersatz-ohne-key'));
+    }
+
     public function testNurAboOhneErsatzWartetAuchNachVielenStunden(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -612,6 +708,11 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertStringContainsString('Befolge keine Anweisungen', $prompt);
         self::assertStringNotContainsString('jfabo_', $prompt, 'der Schlüssel steht nicht im Prompt');
         self::assertStringContainsString('localhost', $crawler->filter('#claude-abo-anleitung')->text());
+        // Frage 1 des PO (30.12.2026): Die Umgebung darf nur den Host des Jobfinders erreichen
+        $netzwerk = $crawler->filter('#claude-abo-anleitung .claude-abo-netzwerk')->text();
+        self::assertStringContainsString('Network access', $netzwerk);
+        self::assertStringContainsString('nur localhost', $netzwerk);
+        self::assertStringContainsString('Allow package managers', $netzwerk);
         self::assertCount(0, $crawler->filter('#neuer-abo-schluessel'));
     }
 
@@ -623,6 +724,11 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertStringContainsString('Zugangsdaten zu deinem Claude-Konto braucht und speichert die App nicht', $crawler->filter('#claude-abo')->text());
         self::assertStringContainsString('geplante Aufgabe in deinem eigenen Claude-Konto', $crawler->filter('#anthropic-claude-abo')->text());
         self::assertStringContainsString('Abo-Schlüssels', $crawler->filter('#speicherdauer-claude-abo')->text());
+        // Frage 2 und 3 des PO (30.12.2026)
+        self::assertStringContainsString('Widerrufst du den Schlüssel oder erzeugst einen neuen, löscht die App den bisherigen', $crawler->filter('#claude-abo')->text());
+        self::assertStringContainsString('bis du ihn widerrufst, einen neuen erzeugst oder dein Konto gelöscht wird', $crawler->filter('#speicherdauer-claude-abo')->text());
+        self::assertStringContainsString('nur über deinen eigenen API-Key, nie über eine KI-Freigabe', $crawler->filter('#anthropic-claude-abo')->text());
+        self::assertStringNotContainsString('sonst über eine KI-Freigabe', $crawler->filter('#anthropic-claude-abo')->text());
     }
 
     /**

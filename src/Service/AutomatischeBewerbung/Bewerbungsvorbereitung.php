@@ -66,7 +66,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   über aboAnfrage() abholt und das Ergebnis zurückgibt. Mit dem Ergebnis geht es in weiter() mit denselben Prüfungen
  *   wie über den API-Key weiter, bis zum nächsten Schritt, der wieder auf das Abo wartet. Über das Abo gelten weder
  *   eigener API-Key noch Tageslimit für Anschreiben. Mit `ueberApiKey` (Ersatz nach 4 Stunden, Wechsel der
- *   Einstellung) gehen die übrigen Schritte über den eigenen API-Key.
+ *   Einstellung) gehen die übrigen Schritte über den eigenen API-Key; fehlt beim Ersatz ein gültiger eigener Key,
+ *   wartet der Schritt weiter auf das Abo (Frage 3 des PO vom 30.12.2026).
  *
  * Verschickt wird hier nichts, das macht AutomatischeBewerbungVersand (#303); eine verschickte Bewerbung oder eine, bei der
  * unklar ist, ob sie ankam, lässt sich nicht erneut vorbereiten (nie doppelt). Ins Log kommen nur IDs und Gründe, nie Texte, Angaben oder Mängel.
@@ -575,7 +576,9 @@ final readonly class Bewerbungsvorbereitung
             return null;
         }
         $jobsuchender = $bewerbung->getSichtung()->getJobsuchender();
-        if (!$weg['ueberApiKey'] && $jobsuchender->wirksamAnschreibenUeber()->ueberAbo()) {
+        // Der Ersatz nach 4 Stunden geht nur über den eigenen gültigen Key; fehlt er, wartet der Schritt weiter auf das Abo
+        if ($jobsuchender->wirksamAnschreibenUeber()->ueberAbo()
+            && (!$weg['ueberApiKey'] || !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit())) {
             $bewerbung->aufAboWarten($this->uhr->now());
             $this->entityManager->flush();
             $this->logger->info('Automatische Bewerbung für Sichtung {sichtung} wartet auf das Claude-Abo ({zweck}).', ['sichtung' => $bewerbung->getSichtung()->getId(), 'zweck' => $anfrage->zweck->value]);

@@ -9,12 +9,14 @@ use App\Entity\AnschreibenUeber;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Jobsuchender;
+use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Message\AboErsatz;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenentwurf;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\Llm\Llm;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -35,8 +37,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Ein Ergebnis durchläuft dieselben Prüfungen wie eine Antwort über den API-Key (Anschreibenentwurf,
  * Bewerbungsvorbereitung). Die Schnittstelle macht selbst keinen Call und verschickt nichts.
  *
- * **Ersatz:** Bei „Claude-Abo mit API-Key als Ersatz“ geht ein Schritt nach 4 Stunden ohne Antwort über den API-Key;
- * steht die Einstellung nicht mehr auf einem Abo-Wert (Wechsel auf „API-Key“, Freigabe entzogen), sofort. Dann gibt
+ * **Ersatz:** Bei „Claude-Abo mit API-Key als Ersatz“ geht ein Schritt nach 4 Stunden ohne Antwort über den API-Key,
+ * aber nur über den eigenen gültigen Key, nie über die KI-Freigabe; ohne ihn wartet er weiter auf das Abo (Frage 3 des
+ * PO vom 30.12.2026). Steht die Einstellung nicht mehr auf einem Abo-Wert (Wechsel auf „API-Key“, Freigabe entzogen), sofort. Dann gibt
  * ersetzen() ihn als AboErsatz an den Worker.
  */
 final readonly class AboAuftraege
@@ -49,6 +52,7 @@ final readonly class AboAuftraege
         private EntityManagerInterface $entityManager,
         private MessageBusInterface $bus,
         private LoggerInterface $logger,
+        private Llm $llm,
     ) {
     }
 
@@ -129,7 +133,7 @@ final readonly class AboAuftraege
 
     /**
      * Gibt fällige Aufträge über den API-Key an den Worker: sofort, wenn die Einstellung des Kontos nicht mehr auf
-     * einem Abo-Wert steht, bei „mit Ersatz“ nach 4 Stunden ohne Antwort.
+     * einem Abo-Wert steht, bei „mit Ersatz“ nach 4 Stunden ohne Antwort, wenn das Konto einen gültigen eigenen Key hat.
      *
      * @param Jobsuchender|null $nur null = alle Konten (Scheduler), sonst nur dieses (nach dem Ändern der Einstellung)
      *
@@ -143,11 +147,11 @@ final readonly class AboAuftraege
         $ersetzt = 0;
         // Unter der Sperre frisch gelesen entscheiden; die Message geht erst nach dem Commit an den Worker
         foreach ($this->anschreiben->wartenAufAbo($nur) as $anschreiben) {
-            if (!self::faellig($anschreiben->getSichtung()->getJobsuchender(), $anschreiben->getAboAuftragSeit(), $grenze)) {
+            if (!$this->faellig($anschreiben->getSichtung()->getJobsuchender(), $anschreiben->getAboAuftragSeit(), $grenze)) {
                 continue;
             }
             $faellig = $this->gesperrt($anschreiben, function () use ($anschreiben, $grenze, $am): bool {
-                if (!$anschreiben->wartetAufAbo() || !self::faellig($anschreiben->getSichtung()->getJobsuchender(), $anschreiben->getAboAuftragSeit(), $grenze)) {
+                if (!$anschreiben->wartetAufAbo() || !$this->faellig($anschreiben->getSichtung()->getJobsuchender(), $anschreiben->getAboAuftragSeit(), $grenze)) {
                     return false;
                 }
                 $anschreiben->aboErsatz($am);
@@ -161,11 +165,11 @@ final readonly class AboAuftraege
             }
         }
         foreach ($this->bewerbungen->wartenAufAbo($nur) as $bewerbung) {
-            if (!self::faellig($bewerbung->getSichtung()->getJobsuchender(), $bewerbung->getAboAuftragSeit(), $grenze)) {
+            if (!$this->faellig($bewerbung->getSichtung()->getJobsuchender(), $bewerbung->getAboAuftragSeit(), $grenze)) {
                 continue;
             }
             $faellig = $this->gesperrt($bewerbung, function () use ($bewerbung, $grenze, $am): bool {
-                if (!$bewerbung->wartetAufAbo() || !self::faellig($bewerbung->getSichtung()->getJobsuchender(), $bewerbung->getAboAuftragSeit(), $grenze)) {
+                if (!$bewerbung->wartetAufAbo() || !$this->faellig($bewerbung->getSichtung()->getJobsuchender(), $bewerbung->getAboAuftragSeit(), $grenze)) {
                     return false;
                 }
                 $bewerbung->aboErsatz($am);
@@ -213,12 +217,13 @@ final readonly class AboAuftraege
         return $ergebnis;
     }
 
-    private static function faellig(Jobsuchender $jobsuchender, ?\DateTimeImmutable $seit, \DateTimeImmutable $grenze): bool
+    private function faellig(Jobsuchender $jobsuchender, ?\DateTimeImmutable $seit, \DateTimeImmutable $grenze): bool
     {
         return match ($jobsuchender->wirksamAnschreibenUeber()) {
             AnschreibenUeber::ApiKey => true,
             AnschreibenUeber::Abo => false,
-            AnschreibenUeber::AboMitErsatz => null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s'),
+            AnschreibenUeber::AboMitErsatz => null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s')
+                && $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit(),
         };
     }
 
