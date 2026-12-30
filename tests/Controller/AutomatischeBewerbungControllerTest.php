@@ -245,7 +245,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $eigenerText = "Hallo Team,\n\nmein eigener Text.\n\nErika";
         $this->anschreibenAnlegen($treffer, $eigenerText);
-        $this->antworten = ['bewerbung_pruefen' => [self::MANGEL]];
+        $this->antworten = ['bewerbung_pruefen' => [self::geprueft(self::MANGEL)]];
 
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -253,8 +253,9 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertCount(1, $this->anbieter->anfragen, 'kein Schreiben, keine zweite Runde');
         self::assertSame(LlmZweck::BewerbungPruefen, $this->anbieter->anfragen[0]->zweck);
         self::assertStringContainsString("<mailtext>\n".$eigenerText."\n</mailtext>", $this->anbieter->anfragen[0]->eingabe);
-        // Ohne Schreiben meldet keine KI, ob die Anzeige fragt: Die Prüfung bekommt die Angaben nicht
-        self::assertStringContainsString('<gehaltswunsch>(nicht gefragt)</gehaltswunsch>', $this->anbieter->anfragen[0]->eingabe);
+        // Ohne Schreiben meldet keine schreibende KI, ob die Anzeige fragt: Die Prüfung beurteilt es selbst
+        self::assertStringContainsString('<nachfrage>selbst beurteilen</nachfrage>', $this->anbieter->anfragen[0]->eingabe);
+        self::assertStringNotContainsString('(nicht gefragt)', $this->anbieter->anfragen[0]->eingabe);
         self::assertSame($eigenerText, $this->anschreibenText($treffer));
         $bewerbung = $this->bewerbung($treffer);
         self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
@@ -269,7 +270,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna);
         $this->anschreibenAnlegen($treffer, 'Mein eigener Text.');
-        $this->antworten = ['bewerbung_pruefen' => [self::BESTANDEN]];
+        $this->antworten = ['bewerbung_pruefen' => [self::geprueft(self::BESTANDEN)]];
 
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -287,7 +288,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
             'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT), self::geschrieben(self::MAILTEXT_NEU)],
-            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN, self::BESTANDEN],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN, self::geprueft(self::BESTANDEN)],
         ];
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -349,7 +350,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
             'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT)],
-            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::geprueft(self::BESTANDEN)],
         ];
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -378,7 +379,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
             'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT), self::geschrieben(self::MAILTEXT_NEU)],
-            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN, self::BESTANDEN, self::MANGEL],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::geprueft(self::BESTANDEN), self::geprueft(self::BESTANDEN), self::geprueft(self::MANGEL)],
         ];
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -421,7 +422,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
             'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT)],
-            'bewerbung_pruefen' => [self::BESTANDEN, self::MANGEL],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::geprueft(self::MANGEL)],
         ];
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -451,7 +452,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
             'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT)],
-            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::geprueft(self::BESTANDEN)],
         ];
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -479,7 +480,7 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $treffer = $this->trefferAnlegen($anna);
         $this->antworten = [
             'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT)],
-            'bewerbung_pruefen' => [self::BESTANDEN, self::BESTANDEN],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::geprueft(self::BESTANDEN)],
         ];
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
@@ -500,12 +501,106 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         $this->em()->flush();
         $treffer = $this->trefferAnlegen($anna);
         $this->anschreibenAnlegen($treffer, 'Mein eigener Text von vorher.');
-        $this->antworten = ['bewerbung_pruefen' => [self::BESTANDEN]];
+        $this->antworten = ['bewerbung_pruefen' => [self::geprueft(self::BESTANDEN)]];
 
         $this->vorbereiten($treffer);
         $this->workerArbeitet();
 
         self::assertSame([Wartegrund::EigenesAnschreiben], $this->bewerbung($treffer)->getGruende(), 'ein Anschreiben von vor der Vorbereitung geht nie automatisch raus');
+    }
+
+    /**
+     * Option A des PO (30.12.2026, nach Prüfung 1 von PR #316): Bei einem Text, den die KI nicht geschrieben hat (hier
+     * im Probelauf bearbeitet), meldet keine schreibende KI, ob die Anzeige fragt. Die Prüfung bekommt deshalb
+     * Gehaltswunsch und Startdatum mit dem Marker „selbst beurteilen“, entscheidet selbst und meldet die Nachfrage im
+     * Prüfergebnis. Nennt der Text den Gehaltswunsch richtig, besteht er und ist versandfertig.
+     */
+    public function testEinEigenerTextBeiEinerAnzeigeMitNachfrageGehtMitDenAngabenAnDiePruefungDieSelbstBeurteilt(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->angabenSpeichern($anna, '62.000 € brutto im Jahr', 'ab 1. April 2027');
+        $treffer = $this->trefferAnlegen($anna, beschreibung: "Wir suchen Symfony-Erfahrung.\nBitte nenne uns deine Gehaltsvorstellung.");
+        $this->antworten = [
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT, gehalt: true)],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::geprueft(self::BESTANDEN, gehalt: true)],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, "Sehr geehrte Damen und Herren,\n\nmein Gehaltswunsch liegt bei 62.000 € brutto im Jahr.\n\nErika");
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(3, $this->anbieter->anfragen);
+        $pruefen = $this->anbieter->anfragen[2];
+        self::assertSame(LlmZweck::BewerbungPruefen, $pruefen->zweck);
+        self::assertStringContainsString("<angaben>\n<nachfrage>selbst beurteilen</nachfrage>\n<gehaltswunsch>62.000 € brutto im Jahr</gehaltswunsch>\n<startdatum>ab 1. April 2027</startdatum>\n</angaben>", $pruefen->eingabe);
+        self::assertStringNotContainsString('(nicht gefragt)', $pruefen->eingabe);
+        self::assertSame(Bewerbungsvorbereitung::schemaPruefen(nachfrageSelbstBeurteilen: true), $pruefen->schema);
+        self::assertStringContainsString('<nachfrage>selbst beurteilen</nachfrage>', $pruefen->systemprompt);
+
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand(), 'ein richtig beantworteter Gehaltswunsch ist kein Mangel');
+        self::assertSame([], $bewerbung->getGruende());
+        self::assertTrue($bewerbung->getAnzeigeFragtGehaltswunsch(), 'die Meldung der Prüfung steht an der Bewerbung');
+        self::assertFalse($bewerbung->getAnzeigeFragtStartdatum());
+    }
+
+    /**
+     * Meldet die Prüfung bei einem eigenen Text eine Nachfrage, für die keine Angabe hinterlegt ist, wartet die
+     * Bewerbung mit dem bisherigen Grund; die Prüfung bekommt dafür „(nicht angegeben)“.
+     */
+    public function testMeldetDiePruefungBeiEinemEigenenTextEineNachfrageOhneHinterlegtenWertWartetSie(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $anna->versandSchalten(Versandmodus::Probelauf, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->angabenSpeichern($anna, '62.000 € brutto im Jahr', '');
+        $treffer = $this->trefferAnlegen($anna, beschreibung: "Wir suchen Symfony-Erfahrung.\nWann kannst du frühestens anfangen?");
+        $this->antworten = [
+            'bewerbung_schreiben' => [self::geschrieben(self::MAILTEXT, start: true)],
+            'bewerbung_pruefen' => [self::BESTANDEN, self::geprueft(self::BESTANDEN, start: true)],
+        ];
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-29 14:05:00', new \DateTimeZone('Europe/Berlin')));
+        $this->anschreibenAendern($treffer, 'Im Probelauf von Hand geändert.');
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        self::assertCount(3, $this->anbieter->anfragen);
+        $pruefen = $this->anbieter->anfragen[2];
+        self::assertStringContainsString('<nachfrage>selbst beurteilen</nachfrage>', $pruefen->eingabe);
+        self::assertStringContainsString('<startdatum>(nicht angegeben)</startdatum>', $pruefen->eingabe);
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $bewerbung->getZustand());
+        self::assertSame([Wartegrund::StartdatumFehlt], $bewerbung->getGruende());
+    }
+
+    /**
+     * Ohne Meldung der Nachfrage ist das Prüfergebnis für einen eigenen Text unbrauchbar, wie eine Antwort der
+     * schreibenden KI ohne Meldung.
+     */
+    public function testOhneMeldungZurNachfrageIstDiePruefungEinesEigenenTextsUnbrauchbar(): void
+    {
+        $this->llmEinsetzen();
+        $anna = $this->anmelden('anna@example.org');
+        $treffer = $this->trefferAnlegen($anna);
+        $this->anschreibenAnlegen($treffer, 'Mein eigener Text.');
+        $this->antworten = ['bewerbung_pruefen' => [self::BESTANDEN]];
+
+        $this->vorbereiten($treffer);
+        $this->workerArbeitet();
+
+        $bewerbung = $this->bewerbung($treffer);
+        self::assertSame(AutomatischeBewerbungZustand::Gescheitert, $bewerbung->getZustand());
+        self::assertSame(Bewerbungsvorbereitung::UNBRAUCHBAR, $bewerbung->getHinweis());
     }
 
     /**
@@ -875,6 +970,19 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
     private static function geschrieben(string $text, string $referenz = '', bool $gehalt = false, bool $start = false): array
     {
         return ['anschreiben' => $text, 'referenznummer' => $referenz, 'fragt_gehaltswunsch' => $gehalt, 'fragt_startdatum' => $start];
+    }
+
+    /**
+     * Prüfergebnis für einen Text, den die KI nicht geschrieben hat: mit der Meldung der Prüfung, ob die Anzeige nach
+     * Gehaltswunsch und Startdatum fragt (Option A des PO vom 30.12.2026).
+     *
+     * @param array<string, mixed> $ergebnis
+     *
+     * @return array<string, mixed>
+     */
+    private static function geprueft(array $ergebnis, bool $gehalt = false, bool $start = false): array
+    {
+        return $ergebnis + ['fragt_gehaltswunsch' => $gehalt, 'fragt_startdatum' => $start];
     }
 
     private function ansprechpartnerAnlegen(Sichtung $treffer, string $name, ?string $rolle, ?string $email, ?string $telefon): void

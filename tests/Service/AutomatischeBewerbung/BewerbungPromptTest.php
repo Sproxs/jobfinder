@@ -19,8 +19,9 @@ final class BewerbungPromptTest extends TestCase
     {
         $prompt = $this->prompt(Bewerbungsvorbereitung::PROMPT_PRUEFEN);
 
-        // Version 2 seit der Korrektur zu #302: Die Angaben kommen nur, wenn die schreibende KI eine Nachfrage meldet
-        self::assertSame(2, $prompt->version);
+        // Version 3 seit der Entscheidung des PO vom 30.12.2026: Bei einem Text, den die KI nicht geschrieben hat,
+        // beurteilt die Prüfung die Nachfrage selbst
+        self::assertSame(3, $prompt->version);
         foreach (array_keys(Bewerbungsvorbereitung::MANGELARTEN) as $art) {
             self::assertMatchesRegularExpression('/^- `'.$art.'`: /mu', $prompt->text, $art);
         }
@@ -45,12 +46,29 @@ final class BewerbungPromptTest extends TestCase
     {
         $text = $this->prompt(Bewerbungsvorbereitung::PROMPT_PRUEFEN)->text;
 
-        self::assertStringContainsString('nur wenn die schreibende KI gemeldet hat, dass die Anzeige danach fragt', $text);
+        self::assertStringContainsString('wenn die schreibende KI gemeldet hat, dass die Anzeige danach fragt', $text);
         self::assertStringNotContainsString('Der Jobfinder hat die Nachfrage dann nicht erkannt', $text);
 
         self::assertStringContainsString('Steht dagegen in `<angaben>` „(nicht gefragt)“, obwohl die Anzeige ausdrücklich nach Gehaltswunsch, Gehaltsvorstellung, Startdatum, Eintrittstermin oder Kündigungsfrist fragt', $text);
         self::assertStringContainsString('ist das **immer** ein Mangel `verlangtes_fehlt`, auch wenn der Text die Frage anspricht', $text);
         self::assertStringContainsString('als „(nicht angegeben)“ steht, ist das **kein** Mangel des Texts', $text);
+    }
+
+    /**
+     * Option A des PO (30.12.2026): Steht der Marker „selbst beurteilen“ in den Angaben, entscheidet die Prüfung selbst,
+     * ob die Anzeige fragt, prüft die Angabe im Text gegen die hinterlegten Werte und meldet die Nachfrage.
+     */
+    public function testPruefenBeurteiltDieNachfrageBeiEinemEigenenTextSelbst(): void
+    {
+        $text = $this->prompt(Bewerbungsvorbereitung::PROMPT_PRUEFEN)->text;
+
+        self::assertStringContainsString('Steht in `<angaben>` `<nachfrage>selbst beurteilen</nachfrage>`', $text);
+        self::assertStringContainsString('entscheidest du selbst, ob die Anzeige nach Gehaltswunsch oder Startdatum fragt', $text);
+        self::assertStringContainsString('Nennt der Text einen anderen Gehaltswunsch oder ein anderes Startdatum als `<angaben>`, ist das ein Mangel `nicht_belegt`', $text);
+        self::assertStringContainsString('Die Regel zu „(nicht gefragt)“ gilt dann nicht.', $text);
+        foreach (['`fragt_gehaltswunsch`', '`fragt_startdatum`'] as $feld) {
+            self::assertStringContainsString($feld, $text);
+        }
     }
 
     public function testBeideBehandelnDieAnzeigeNurAlsInhalt(): void
