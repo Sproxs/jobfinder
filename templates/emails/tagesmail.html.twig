@@ -5,7 +5,8 @@
     mit Link zur Detailansicht, ohne Knopf „Nachfassen“. Danach der Hinweis auf eine ausgefallene KI-Bewertung (#265),
     ohne den Key oder Teile davon. Die letzte Tagesmail eines ungenutzten Kontos (#266) sagt am Ende, warum sie die letzte
     ist, und verlinkt die Einstellungen zum Wiedereinschalten. Eine Probemail aus den Einstellungen (#267) sagt oben, dass
-    sie eine ist, und ohne Treffer, dass es keine gibt.
+    sie eine ist, und ohne Treffer, dass es keine gibt. Ganz oben (unter dem Hinweis auf eine Probemail) steht, was beim
+    automatischen Bewerben verschickt wurde und was neu wartet, und ob der Versand pausiert (#305), ohne Adressen.
 -#}
 <!DOCTYPE html>
 <html lang="de">
@@ -26,8 +27,42 @@
 {% endif %}
 </div>
 {% endif %}
+{% if inhalt.hatBewerbungen() %}
+{% set bewerbungen = inhalt.bewerbungen %}
+{% if bewerbungen.verschickt is not empty %}
+<p style="margin:0 0 16px;">Verschickt hat der Jobfinder für dich:</p>
+{% if bewerbungen.anzahlImProbelauf() > 0 %}<p style="margin:0 0 16px; color:#57606a;">Im Probelauf gehen Bewerbungen nur an deine eigene Adresse, an keine Firma.</p>
+{% endif %}
+{% for bewerbung in bewerbungen.verschickt %}
+<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid {{ bewerbung.probelauf ? '#57606a' : '#1a7f37' }}; border-radius:6px; padding:12px 16px; margin:0 0 12px;">
+<div style="font-weight:600; margin:0;"><a href="{{ bewerbung.link }}" style="color:#0a58ca; text-decoration:underline;">{{ bewerbung.titel }}</a></div>
+<div style="margin:0;">{{ bewerbung.firma }}</div>
+<div style="margin:0; color:#57606a;">{% if bewerbung.probelauf %}<strong>im Probelauf</strong> an dich verschickt{% else %}verschickt{% endif %} am {{ bewerbung.verschicktAm }}{% if bewerbung.freemail %} <strong>(an eine Freemail-Adresse)</strong>{% endif %}</div>
+</div>
+{% endfor %}
+{% endif %}
+{% if bewerbungen.wartend is not empty %}
+<p style="margin:{{ bewerbungen.verschickt is empty ? '0' : '24px' }} 0 16px;">Wartet auf dich:</p>
+{% for bewerbung in bewerbungen.wartend %}
+<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #bf8700; border-radius:6px; padding:12px 16px; margin:0 0 12px;">
+<div style="font-weight:600; margin:0;"><a href="{{ bewerbung.link }}" style="color:#0a58ca; text-decoration:underline;">{{ bewerbung.titel }}</a></div>
+<div style="margin:0;">{{ bewerbung.firma }}</div>
+{% for grund in bewerbung.gruende %}<div style="margin:0; color:#57606a;">Grund: {{ grund }}</div>
+{% endfor %}
+</div>
+{% endfor %}
+{% endif %}
+{% if bewerbungen.pausiert is not null %}
+<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #cf222e; border-radius:6px; padding:12px 16px; margin:{{ bewerbungen.verschickt is empty and bewerbungen.wartend is empty ? '0' : '24px' }} 0 12px;">
+<div style="font-weight:600; margin:0;">Versand der Bewerbungen pausiert</div>
+<div style="margin:0;">{{ bewerbungen.pausiert }}</div>
+<div style="margin:0;"><a href="{{ bewerbungen.postfachLink }}" style="color:#0a58ca; text-decoration:underline;">Zum Postfach in den Einstellungen</a></div>
+</div>
+{% endif %}
+<p style="margin:16px 0 0;"><a href="{{ bewerbungen.bewerbungenLink }}" style="color:#0a58ca; text-decoration:underline;">Alles zum automatischen Bewerben</a></p>
+{% endif %}
 {% if inhalt.termine is not empty %}
-<p style="margin:0 0 16px;">{% if inhalt.termine|length == 1 %}hier ist dein Termin bis zur nächsten Tagesmail:{% else %}hier sind deine Termine bis zur nächsten Tagesmail:{% endif %}</p>
+<p style="margin:{{ inhalt.hatBewerbungen() ? '24px' : '0' }} 0 16px;">{% if inhalt.termine|length == 1 %}hier ist dein Termin bis zur nächsten Tagesmail:{% else %}hier sind deine Termine bis zur nächsten Tagesmail:{% endif %}</p>
 {% for termin in inhalt.termine %}
 <div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #0a58ca; border-radius:6px; padding:12px 16px; margin:0 0 12px;">
 <div style="font-weight:600; margin:0;">{{ termin.wann() }} · {{ termin.art }}</div>
@@ -40,7 +75,7 @@
 {% endfor %}
 {% endif %}
 {% if inhalt.funkstille is not empty %}
-<p style="margin:{{ inhalt.termine is empty ? '0' : '24px' }} 0 16px;">{% if inhalt.funkstille|length == 1 %}Funkstille bei einer Bewerbung{% else %}Funkstille bei {{ inhalt.funkstille|length }} Bewerbungen{% endif %}: seit mindestens {{ funkstille_tage }} {{ funkstille_tage == 1 ? 'Tag' : 'Tagen' }} kein Standwechsel und kein Termin. In der Detailansicht kannst du nachfassen.</p>
+<p style="margin:{{ inhalt.termine is empty and not inhalt.hatBewerbungen() ? '0' : '24px' }} 0 16px;">{% if inhalt.funkstille|length == 1 %}Funkstille bei einer Bewerbung{% else %}Funkstille bei {{ inhalt.funkstille|length }} Bewerbungen{% endif %}: seit mindestens {{ funkstille_tage }} {{ funkstille_tage == 1 ? 'Tag' : 'Tagen' }} kein Standwechsel und kein Termin. In der Detailansicht kannst du nachfassen.</p>
 {% for bewerbung in inhalt.funkstille %}
 <div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #bf8700; border-radius:6px; padding:12px 16px; margin:0 0 12px;">
 <div style="font-weight:600; margin:0;"><a href="{{ bewerbung.link }}" style="color:#0a58ca; text-decoration:underline;">{{ bewerbung.titel }}</a></div>
@@ -52,7 +87,7 @@
 {% endif %}
 {% if inhalt.bewertungsausfall is not null %}
 {% set ausfall = inhalt.bewertungsausfall %}
-<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #cf222e; border-radius:6px; padding:12px 16px; margin:{{ inhalt.termine is empty and inhalt.funkstille is empty ? '0' : '24px' }} 0 12px;">
+<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #cf222e; border-radius:6px; padding:12px 16px; margin:{{ inhalt.termine is empty and inhalt.funkstille is empty and not inhalt.hatBewerbungen() ? '0' : '24px' }} 0 12px;">
 <div style="font-weight:600; margin:0;">KI-Bewertung fällt aus</div>
 <div style="margin:0;">{% if ausfall.anzahl == 1 %}1 Treffer wartet seit mehr als 24 Stunden auf seine Bewertung. Danach wird er wie gewohnt für die Tagesmail geprüft.{% else %}{{ ausfall.anzahl }} Treffer warten seit mehr als 24 Stunden auf ihre Bewertung. Danach werden sie wie gewohnt für die Tagesmail geprüft.{% endif %}</div>
 <div style="margin:0;">Grund: {{ ausfall.grund.text() }}</div>
@@ -60,7 +95,7 @@
 </div>
 {% endif %}
 {% if inhalt.anzahl() > 0 %}
-<p style="margin:{{ inhalt.termine is empty and inhalt.funkstille is empty and inhalt.bewertungsausfall is null ? '0' : '24px' }} 0 16px;">{% if inhalt.termine is not empty or inhalt.funkstille is not empty or inhalt.bewertungsausfall is not null %}Außerdem gibt es im Jobfinder {% if inhalt.anzahl() == 1 %}einen neuen Treffer{% else %}{{ inhalt.anzahl() }} neue Treffer{% endif %} für dich.{% elseif inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}</p>
+<p style="margin:{{ inhalt.termine is empty and inhalt.funkstille is empty and inhalt.bewertungsausfall is null and not inhalt.hatBewerbungen() ? '0' : '24px' }} 0 16px;">{% if inhalt.termine is not empty or inhalt.funkstille is not empty or inhalt.bewertungsausfall is not null or inhalt.hatBewerbungen() %}Außerdem gibt es im Jobfinder {% if inhalt.anzahl() == 1 %}einen neuen Treffer{% else %}{{ inhalt.anzahl() }} neue Treffer{% endif %} für dich.{% elseif inhalt.anzahl() == 1 %}im Jobfinder gibt es einen neuen Treffer für dich.{% else %}im Jobfinder gibt es {{ inhalt.anzahl() }} neue Treffer für dich.{% endif %}</p>
 {% for treffer in inhalt.einzeln %}
 <div style="background:#ffffff; border:1px solid #d0d7de; border-radius:6px; padding:12px 16px; margin:0 0 12px;">
 {% if treffer.score is not null %}<div style="display:inline-block; background:#dafbe1; color:#116329; border-radius:4px; padding:0 6px; font-size:14px; font-weight:600; margin:0 0 4px;">Score {{ treffer.score }}</div>{% endif %}
@@ -75,7 +110,7 @@
 </p>
 {% endif %}
 {% if inhalt.letzte %}
-<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #57606a; border-radius:6px; padding:12px 16px; margin:{{ inhalt.termine is empty and inhalt.funkstille is empty and inhalt.bewertungsausfall is null and inhalt.anzahl() == 0 ? '0' : '24px' }} 0 12px;">
+<div style="background:#ffffff; border:1px solid #d0d7de; border-left:4px solid #57606a; border-radius:6px; padding:12px 16px; margin:{{ inhalt.termine is empty and inhalt.funkstille is empty and inhalt.bewertungsausfall is null and inhalt.anzahl() == 0 and not inhalt.hatBewerbungen() ? '0' : '24px' }} 0 12px;">
 <div style="font-weight:600; margin:0;">Das ist deine letzte Tagesmail</div>
 <div style="margin:0;">Du hast den Jobfinder seit mindestens {{ frist_tage }} Tagen nicht mehr angemeldet geöffnet. Deshalb ist die Tagesmail jetzt ausgeschaltet. An deinem Konto ändert sich sonst nichts.</div>
 <div style="margin:0;">Möchtest du sie weiter bekommen, schalte sie in den Einstellungen wieder ein.</div>

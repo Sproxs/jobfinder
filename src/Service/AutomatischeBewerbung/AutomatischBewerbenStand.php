@@ -32,6 +32,8 @@ final readonly class AutomatischBewerbenStand
         public array $wartend,
         public array $geplant,
         public array $verschickt,
+        /** Ob die Tagesmail aus ist; dann meldet sie Verschicktes und Wartendes nicht (#305) */
+        public bool $tagesmailAus = false,
     ) {
     }
 }

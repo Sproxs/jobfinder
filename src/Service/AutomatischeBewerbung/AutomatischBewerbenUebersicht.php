@@ -100,6 +100,7 @@ final readonly class AutomatischBewerbenUebersicht
             $wartend,
             $geplant,
             $verschickt,
+            null === $jobsuchender->getTagesmailEingeschaltetAm(),
         );
     }
 

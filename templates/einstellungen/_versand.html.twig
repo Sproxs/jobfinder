@@ -10,6 +10,9 @@
     </p>
 
     <p class="hinweis versand-stand{{ versand.value == 'echt' ? ' warnung' }}">Versand: <strong>{{ versand.bezeichnung }}</strong>{% if versand_eingeschaltet_am %} <span class="gedaempft">· eingeschaltet am {{ versand_eingeschaltet_am|date('d.m.Y, H:i') }} Uhr</span>{% endif %}</p>
+    {% if tagesmail_eingeschaltet_am is null %}
+        <p class="hinweis versand-ohne-tagesmail">Deine Tagesmail ist aus: <a href="{{ path('einstellungen') }}#tagesmail">Tagesmail einschalten</a>. Was der Jobfinder verschickt hat und was auf dich wartet, meldet sonst die Tagesmail; so siehst du es nur auf der Seite „Bewerbungen“.</p>
+    {% endif %}
     {% if versand.value != 'aus' and not postfach %}
         <p class="hinweis fehler versand-ohne-postfach">Ohne <a href="#postfach">eigenes Postfach</a> geht nichts raus.</p>
     {% elseif postfach and postfach.istVersandPausiert() %}
