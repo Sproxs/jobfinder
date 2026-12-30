@@ -50,6 +50,31 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Vorbereitungen, deren nächster Schritt auf das Claude-Abo wartet (#306), älteste zuerst.
+     *
+     * @param Jobsuchender|null $jobsuchender null = aller Konten
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function wartenAufAbo(?Jobsuchender $jobsuchender = null): array
+    {
+        $abfrage = $this->createQueryBuilder('b')
+            ->join('b.sichtung', 's')
+            ->addSelect('s')
+            ->andWhere('b.zustand = :zustand')
+            ->andWhere('b.aboAuftragSeit IS NOT NULL')
+            ->setParameter('zustand', AutomatischeBewerbungZustand::WirdVorbereitet)
+            ->orderBy('b.aboAuftragSeit', 'ASC')
+            ->addOrderBy('b.id', 'ASC');
+        if (null !== $jobsuchender) {
+            $abfrage->andWhere('s.jobsuchender = :jobsuchender')->setParameter('jobsuchender', $jobsuchender);
+        }
+
+        /* @var list<AutomatischeBewerbung> */
+        return $abfrage->getQuery()->getResult();
+    }
+
+    /**
      * Vermerkt den Versand, bevor die Mail rausgeht (Festlegung 4, #303), aber nur, wenn die Bewerbung noch im erwarteten
      * Zustand ist. Ein einziges UPDATE mit Bedingung: Laufen zwei Versuche gleichzeitig, gewinnt genau einer. Versand,
      * Stand und Tagesgrenze prüft AutomatischeBewerbungVersand vorher in derselben Transaktion, mit gesperrtem Konto.

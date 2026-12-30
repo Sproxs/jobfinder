@@ -80,6 +80,13 @@ class Anschreiben
     #[ORM\Column(length: 500, nullable: true)]
     private ?string $entwurfFehler = null;
 
+    /**
+     * Seit wann der angeforderte KI-Schritt (Entwurf oder, mit Anweisung, Überarbeitung) auf die geplante Aufgabe im
+     * Claude-Abo wartet (#306); null = er wartet nicht darauf. Solange gilt er als laufend, ohne die 15 Minuten.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $aboAuftragSeit = null;
+
     public function __construct(Sichtung $sichtung, \DateTimeImmutable $am)
     {
         $this->sichtung = $sichtung;
@@ -150,13 +157,48 @@ class Anschreiben
         return $this->entwurfFehler;
     }
 
+    public function getAboAuftragSeit(): ?\DateTimeImmutable
+    {
+        return $this->aboAuftragSeit;
+    }
+
     /**
      * Ob gerade ein Entwurf im Worker läuft; einer, der länger als ENTWURF_HOECHSTENS_MINUTEN liegt, zählt nicht mehr.
+     * Einer, der auf das Claude-Abo wartet (#306), läuft, bis das Ergebnis kommt, der Ersatz über den API-Key ihn
+     * übernimmt oder der Jobsuchende ihn mit dem Wechsel auf „API-Key“ an den Worker gibt.
      */
     public function entwurfLaeuft(\DateTimeImmutable $jetzt): bool
     {
         return null !== $this->entwurfAngefordertAm
-            && $this->entwurfAngefordertAm > $jetzt->modify(\sprintf('-%d minutes', self::ENTWURF_HOECHSTENS_MINUTEN));
+            && (null !== $this->aboAuftragSeit || $this->entwurfAngefordertAm > $jetzt->modify(\sprintf('-%d minutes', self::ENTWURF_HOECHSTENS_MINUTEN)));
+    }
+
+    /**
+     * Ob der angeforderte KI-Schritt auf die geplante Aufgabe im Claude-Abo wartet (#306).
+     */
+    public function wartetAufAbo(): bool
+    {
+        return null !== $this->entwurfAngefordertAm && null !== $this->aboAuftragSeit;
+    }
+
+    /**
+     * Der angeforderte KI-Schritt wartet auf die geplante Aufgabe im Claude-Abo (#306); die Anweisung einer
+     * Überarbeitung bleibt bis dahin hier.
+     */
+    public function aufAboWarten(\DateTimeImmutable $am): void
+    {
+        $this->aboAuftragSeit = $am;
+    }
+
+    /**
+     * Der KI-Schritt geht nicht mehr über das Abo, sondern über den API-Key (Ersatz nach 4 Stunden oder Wechsel der
+     * Einstellung, #306): neu angefordert zum angegebenen Zeitpunkt, mit derselben Anweisung. Ein später
+     * zurückgegebenes Ergebnis aus dem Abo passt danach nicht mehr.
+     */
+    public function aboErsatz(\DateTimeImmutable $am): void
+    {
+        $this->aboAuftragSeit = null;
+        $this->entwurfAngefordertAm = $am;
     }
 
     /**
@@ -168,6 +210,7 @@ class Anschreiben
      */
     public function textAendern(string $textVerschluesselt, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->text = $textVerschluesselt;
         $this->geaendertAm = $am;
         $this->entwurfAngefordertAm = null;
@@ -189,6 +232,7 @@ class Anschreiben
      */
     public function entwurfAnfordern(\DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->entwurfAngefordertAm = $am;
         $this->entwurfFehler = null;
         // Eine neue Anforderung verwirft eine liegengebliebene Überarbeitung samt Anweisung
@@ -236,6 +280,7 @@ class Anschreiben
      */
     public function rueckgaengig(\DateTimeImmutable $am): bool
     {
+        $this->aboAuftragSeit = null;
         if (null === $this->vorigeFassung) {
             return false;
         }
@@ -251,6 +296,7 @@ class Anschreiben
 
     private function kiSchrittUebernehmen(string $textVerschluesselt, string $modell, int $promptVersion, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->text = $textVerschluesselt;
         $this->modell = $modell;
         $this->promptVersion = $promptVersion;
@@ -266,6 +312,7 @@ class Anschreiben
      */
     public function entwurfGescheitert(string $grund): void
     {
+        $this->aboAuftragSeit = null;
         $this->entwurfAngefordertAm = null;
         $this->entwurfFehler = mb_substr($grund, 0, 500);
         $this->anweisung = null;

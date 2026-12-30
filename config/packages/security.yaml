@@ -14,6 +14,12 @@ security:
             # Ensure dev tools and static assets are always allowed
             pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
             security: false
+        # Abo-Schnittstelle (#306): ohne Sitzung und Anmeldung; jede Aktion prüft den Abo-Schlüssel im Header selbst
+        # (AboSchnittstelleController), der nur Aufträge abholen und Ergebnisse zurückgeben erlaubt.
+        abo_schnittstelle:
+            pattern: ^/api/abo/
+            stateless: true
+            security: false
         main:
             lazy: true
             provider: jobsuchender

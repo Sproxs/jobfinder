@@ -114,6 +114,13 @@ class AutomatischeBewerbung
     #[ORM\Column(length: 500, nullable: true)]
     private ?string $hinweis = null;
 
+    /**
+     * Seit wann der nächste Schritt (schreiben oder prüfen) auf die geplante Aufgabe im Claude-Abo wartet (#306); null =
+     * er wartet nicht darauf. Solange läuft die Vorbereitung, ohne die 15 Minuten.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $aboAuftragSeit = null;
+
     /** Wann der Versand vermerkt wurde, unmittelbar bevor die Mail rausgeht (Festlegung 4); null = nie */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $versandVermerktAm = null;
@@ -226,14 +233,48 @@ class AutomatischeBewerbung
         return $this->hinweis;
     }
 
+    public function getAboAuftragSeit(): ?\DateTimeImmutable
+    {
+        return $this->aboAuftragSeit;
+    }
+
     /**
      * Ob die Vorbereitung gerade im Worker läuft: angestoßen, nicht vom Tageslimit angehalten und nicht hängengeblieben.
+     * Wartet der nächste Schritt auf das Claude-Abo (#306), läuft sie, bis das Ergebnis oder der Ersatz kommt.
      */
     public function laeuft(\DateTimeImmutable $jetzt): bool
     {
         return AutomatischeBewerbungZustand::WirdVorbereitet === $this->zustand
             && null === $this->tageslimitErreichtAm
-            && $this->geaendertAm > $jetzt->modify(\sprintf('-%d minutes', self::HOECHSTENS_MINUTEN_OHNE_FORTSCHRITT));
+            && (null !== $this->aboAuftragSeit || $this->geaendertAm > $jetzt->modify(\sprintf('-%d minutes', self::HOECHSTENS_MINUTEN_OHNE_FORTSCHRITT)));
+    }
+
+    /**
+     * Ob der nächste Schritt auf die geplante Aufgabe im Claude-Abo wartet (#306).
+     */
+    public function wartetAufAbo(): bool
+    {
+        return AutomatischeBewerbungZustand::WirdVorbereitet === $this->zustand && null !== $this->aboAuftragSeit;
+    }
+
+    /**
+     * Der nächste Schritt wartet auf die geplante Aufgabe im Claude-Abo (#306).
+     */
+    public function aufAboWarten(\DateTimeImmutable $am): void
+    {
+        $this->aboAuftragSeit = $am;
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
+     * Der Schritt geht nicht mehr über das Abo, sondern über den API-Key (Ersatz nach 4 Stunden oder Wechsel der
+     * Einstellung, #306). Ein später zurückgegebenes Ergebnis aus dem Abo passt danach nicht mehr.
+     */
+    public function aboErsatz(\DateTimeImmutable $am): void
+    {
+        $this->aboAuftragSeit = null;
+        $this->geaendertAm = $am;
     }
 
     /**
@@ -245,6 +286,7 @@ class AutomatischeBewerbung
      */
     public function neuAnstossen(\DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->zustand = AutomatischeBewerbungZustand::WirdVorbereitet;
         $this->gruende = [];
         $this->maengel = null;
@@ -262,6 +304,7 @@ class AutomatischeBewerbung
      */
     public function fortsetzen(\DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->zustand = AutomatischeBewerbungZustand::WirdVorbereitet;
         $this->angestossenAm = $am;
         $this->geaendertAm = $am;
@@ -274,6 +317,7 @@ class AutomatischeBewerbung
      */
     public function geschrieben(string $pruefsumme, string $betreff, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->mailtextPruefsumme = $pruefsumme;
         $this->mailtextUebernommen = false;
         $this->betreff = mb_substr($betreff, 0, 300);
@@ -288,6 +332,7 @@ class AutomatischeBewerbung
      */
     public function ohneSchreibenPruefen(string $betreff, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->betreff = mb_substr($betreff, 0, 300);
         $this->naechsterSchritt = self::SCHRITT_PRUEFEN;
         $this->geaendertAm = $am;
@@ -300,6 +345,7 @@ class AutomatischeBewerbung
      */
     public function neuSchreiben(string $maengel, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->maengel = $maengel;
         $this->naechsterSchritt = self::SCHRITT_SCHREIBEN;
         $this->geaendertAm = $am;
@@ -314,6 +360,7 @@ class AutomatischeBewerbung
      */
     public function abschliessen(array $gruende, ?string $maengel, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->gruende = array_values(array_unique(array_map(static fn (Wartegrund $grund): string => $grund->value, $gruende)));
         $this->maengel = $maengel;
         $this->zustand = [] === $this->gruende ? AutomatischeBewerbungZustand::Bereit : AutomatischeBewerbungZustand::Wartet;
@@ -328,6 +375,7 @@ class AutomatischeBewerbung
      */
     public function tageslimitErreicht(string $hinweis, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->tageslimitErreichtAm = $am;
         $this->geaendertAm = $am;
         $this->hinweis = mb_substr($hinweis, 0, 500);
@@ -338,6 +386,7 @@ class AutomatischeBewerbung
      */
     public function scheitern(string $hinweis, \DateTimeImmutable $am): void
     {
+        $this->aboAuftragSeit = null;
         $this->zustand = AutomatischeBewerbungZustand::Gescheitert;
         $this->geaendertAm = $am;
         $this->tageslimitErreichtAm = null;

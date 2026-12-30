@@ -1657,6 +1657,19 @@ td.ki-freigabe {
     margin-bottom: 1rem;
 }
 
+/* Fertiger Prompt für die geplante Aufgabe im Claude-Abo: volle Breite zum Lesen und Kopieren. */
+.claude-abo-prompt {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+    font-family: ui-monospace, monospace;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    resize: vertical;
+}
+
 /* Verschickte automatische Bewerbung in der Detailansicht (#303): Text wie geschrieben, umbrochen */
 .automatische-bewerbung-verschickt pre.mailtext {
     white-space: pre-wrap;

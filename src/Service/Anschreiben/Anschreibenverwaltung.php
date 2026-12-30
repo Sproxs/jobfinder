@@ -35,7 +35,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * eigener API-Key noch eine aktive KI-Freigabe für Anschreiben (#288), Tageslimit für Anschreiben des Wegs erreicht. Aufgebrauchtes Guthaben sperrt nicht: Der
  * Entwurf fragt immer neu bei Anthropic an, wer gerade aufgeladen hat, merkt es sofort (#285). Ein POST am Knopf
  * vorbei schickt dann nichts an den Worker. Dieselben Gründe sperren „Überarbeiten“ (#216); dafür braucht es außerdem
- * einen Text.
+ * einen Text. Steht „Anschreiben schreiben über“ auf einem Abo-Wert (#306), sperren API-Key, KI-Freigabe und
+ * Tageslimit nicht: Der Schritt wartet dann auf die geplante Aufgabe im Claude-Abo.
  */
 final readonly class Anschreibenverwaltung
 {
@@ -43,6 +44,8 @@ final readonly class Anschreibenverwaltung
     public const string OHNE_TEXT = 'Es gibt noch kein Anschreiben, also kein Text zum Überarbeiten.';
     public const string OHNE_KANDIDATENPROFIL = 'Für einen Entwurf braucht es ein Kandidatenprofil mit Lebenslauf.';
     public const string ENTWURF_LAEUFT = 'Die KI schreibt gerade am Anschreiben (Entwurf oder Überarbeitung).';
+    /** #306: Der Schritt wartet auf die geplante Aufgabe im Claude-Abo */
+    public const string WARTET_AUF_ABO = 'Das Anschreiben wartet auf die geplante Aufgabe in deinem Claude-Abo; der Text kommt mit ihrem nächsten Lauf, meist innerhalb einer Stunde.';
     /** Konzept § 4.12 (#302): Solange die Vorbereitung läuft, schreibt sie den Text; bis dahin bleibt er, wie er ist */
     public const string VORBEREITUNG_LAEUFT = 'Die Bewerbung wird gerade vorbereitet; bis sie fertig ist, lässt sich das Anschreiben nicht ändern.';
     public const string KONTO_WARTET = 'Dein Konto wartet auf die Zulassung; bis dahin finden keine LLM-Calls statt.';
@@ -113,6 +116,8 @@ final readonly class Anschreibenverwaltung
             $vorigeFassung,
             $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->istUeberFreigabe(),
             $this->vorbereitungLaeuft($sichtung),
+            true === $anschreiben?->wartetAufAbo(),
+            $jobsuchender->wirksamAnschreibenUeber()->ueberAbo(),
         );
     }
 
@@ -253,7 +258,7 @@ final readonly class Anschreibenverwaltung
             return [self::OHNE_SERVER_SCHLUESSEL, false];
         }
         if (true === $anschreiben?->entwurfLaeuft($this->uhr->now())) {
-            return [self::ENTWURF_LAEUFT, false];
+            return [$anschreiben->wartetAufAbo() ? self::WARTET_AUF_ABO : self::ENTWURF_LAEUFT, false];
         }
         if ($this->vorbereitungLaeuft($sichtung)) {
             return [self::VORBEREITUNG_LAEUFT, false];
@@ -267,6 +272,10 @@ final readonly class Anschreibenverwaltung
         $profil = $this->kandidatenprofile->vonJobsuchendem($jobsuchender);
         if (null === $profil || '' === trim($profil->getLebenslauf())) {
             return [self::OHNE_KANDIDATENPROFIL, false];
+        }
+        if ($jobsuchender->wirksamAnschreibenUeber()->ueberAbo()) {
+            // Über das Claude-Abo braucht es weder API-Key noch KI-Freigabe, und das Tageslimit gilt nicht (#306)
+            return [null, false];
         }
         $weg = $this->llm->zustand($jobsuchender, KiFunktion::Anschreiben);
         if (!$weg->istBereit()) {

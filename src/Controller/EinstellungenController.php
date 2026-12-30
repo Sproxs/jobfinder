@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Entity\AnschreibenUeber;
 use App\Entity\Jobsuchender;
 use App\Entity\KiFreigabeStand;
+use App\Entity\KiFunktion;
 use App\Entity\Suchprofil;
 use App\Entity\Versandmodus;
 use App\Repository\SuchprofilRepository;
@@ -14,6 +16,7 @@ use App\Service\AlertMail\AlertAdressen;
 use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\AutomatischeBewerbung\Bewerbungsangaben;
 use App\Service\Bewerbung\Funkstille;
+use App\Service\ClaudeAbo\AboSchluesselverwaltung;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
@@ -71,6 +74,7 @@ final class EinstellungenController extends AbstractController
     private const int PROBEMAILS_PRO_STUNDE = 3;
 
     public function __construct(
+        private readonly AboSchluesselverwaltung $aboSchluessel,
         private readonly Registrierung $registrierung,
         private readonly Zulassung $zulassung,
         private readonly ApiKeyHinterlegung $apiKeyHinterlegung,
@@ -162,6 +166,14 @@ final class EinstellungenController extends AbstractController
             'bewerbungsangaben' => $freigegeben ? $this->bewerbungsangaben->von($jobsuchender) : null,
             'bewerbungsangaben_speicherbar' => $this->bewerbungsangaben->istEingerichtet(),
             'bewerbungsangaben_hoechstlaenge' => Bewerbungsangaben::HOECHSTLAENGE,
+            // „Anschreiben schreiben über“ und Abo-Schlüssel (#306), ebenso nur für freigegebene Konten
+            'anschreiben_ueber' => $jobsuchender->getAnschreibenUeber(),
+            'anschreiben_ueber_werte' => AnschreibenUeber::cases(),
+            'abo_schluessel' => $freigegeben ? $this->aboSchluessel->gueltigerVon($jobsuchender) : null,
+            'abo_ersatz_stunden' => AnschreibenUeber::ABO_ERSATZ_STUNDEN,
+            // Der Ersatz läuft nur über den eigenen gültigen Key (Frage 3 des PO vom 30.12.2026)
+            'abo_ersatz_ohne_key' => AnschreibenUeber::AboMitErsatz === $jobsuchender->getAnschreibenUeber()
+                && !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit(),
             'versand' => $jobsuchender->getVersand(),
             'versand_eingeschaltet_am' => $jobsuchender->getVersandEingeschaltetAm(),
             'versand_modi' => Versandmodus::cases(),
