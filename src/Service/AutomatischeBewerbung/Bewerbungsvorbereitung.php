@@ -14,6 +14,7 @@ use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Versandmodus;
+use App\Entity\VerschickteMail;
 use App\Entity\Wartegrund;
 use App\Message\AutomatischeBewerbungVorbereiten;
 use App\Repository\AnschreibenRepository;
@@ -175,33 +176,33 @@ final readonly class Bewerbungsvorbereitung
             null === $bewerbung ? [] : $this->maengel($bewerbung),
             $this->sperrgrund($sichtung),
             $geaendert,
-            null === $bewerbung ? null : $this->verschickt($bewerbung),
+            null === $bewerbung ? [] : $this->verschickteMails($bewerbung),
             null !== $bewerbung
                 && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet, AutomatischeBewerbungZustand::ProbelaufVerschickt], true)
                 && \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true),
         );
     }
 
-    private function verschickt(AutomatischeBewerbung $bewerbung): ?VerschickteBewerbung
+    /**
+     * Jede verschickte Mail, neueste zuerst, entschlüsselt zur Anzeige.
+     *
+     * @return list<VerschickteBewerbung>
+     */
+    private function verschickteMails(AutomatischeBewerbung $bewerbung): array
     {
-        $am = $bewerbung->getVerschicktAm();
-        if (null === $am) {
-            return null;
-        }
-
-        return new VerschickteBewerbung(
-            $bewerbung->istProbelauf(),
-            $am,
-            $this->entschluesseltOderNull($bewerbung->getEmpfaenger()),
-            $bewerbung->istFreemail(),
-            $this->entschluesseltOderNull($bewerbung->getVerschickterText()),
+        return array_reverse(array_map(fn (VerschickteMail $mail): VerschickteBewerbung => new VerschickteBewerbung(
+            $mail->istProbelauf(),
+            $mail->getVerschicktAm(),
+            $this->entschluesseltOderNull($mail->getEmpfaenger()),
+            $mail->istFreemail(),
+            $this->entschluesseltOderNull($mail->getText()),
             array_map(fn (array $eintrag): FestgehaltenesDokument => new FestgehaltenesDokument(
                 DokumentArt::tryFrom($eintrag['art']) ?? DokumentArt::Sonstiges,
                 $this->entschluesseltOderNull($eintrag['name']),
                 $eintrag['pruefsumme'],
                 null === $eintrag['dokument_id'],
-            ), $bewerbung->getVerschickteDokumente()),
-        );
+            ), $mail->getDokumente()),
+        ), $bewerbung->getVerschickteMails()));
     }
 
     private function entschluesseltOderNull(?string $verschluesselt): ?string

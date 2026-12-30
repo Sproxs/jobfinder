@@ -43,27 +43,27 @@ class MappeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Setzt in allen Mappen des Jobsuchenden und in allem, was mit seinen automatischen Bewerbungen verschickt wurde
-     * (#303), die `dokument_id` des gelöschten Dokuments auf null (Konzept § 5); Art, Name und Prüfsumme bleiben, damit
-     * der Eintrag lesbar bleibt. Läuft in der Transaktion, die das Dokument löscht.
+     * Setzt in allen Mappen des Jobsuchenden und in jeder Mail, die mit seinen automatischen Bewerbungen verschickt wurde
+     * (#303, `verschickte_mail`), die `dokument_id` des gelöschten Dokuments auf null (Konzept § 5); Art, Name und
+     * Prüfsumme bleiben, damit der Eintrag lesbar bleibt. Läuft in der Transaktion, die das Dokument löscht.
      */
     public function dokumentGeloescht(Jobsuchender $jobsuchender, int $dokumentId): void
     {
-        $this->dokumentInSpalteGeloescht($jobsuchender, $dokumentId, 'mappe', 'dokumente');
-        $this->dokumentInSpalteGeloescht($jobsuchender, $dokumentId, 'automatische_bewerbung', 'verschickte_dokumente');
+        $this->dokumentInTabelleGeloescht($jobsuchender, $dokumentId, 'mappe', 'JOIN sichtung s ON s.id = t.sichtung_id');
+        $this->dokumentInTabelleGeloescht($jobsuchender, $dokumentId, 'verschickte_mail', 'JOIN automatische_bewerbung b ON b.id = t.automatische_bewerbung_id JOIN sichtung s ON s.id = b.sichtung_id');
     }
 
     /**
-     * @param 'mappe'|'automatische_bewerbung'    $tabelle
-     * @param 'dokumente'|'verschickte_dokumente' $spalte  JSON-Liste von Einträgen wie in Mappe
+     * @param 'mappe'|'verschickte_mail' $tabelle mit der Spalte `dokumente`, einer JSON-Liste von Einträgen wie in Mappe
+     * @param string                     $joins   führt von `t` zur Sichtung `s`
      */
-    private function dokumentInSpalteGeloescht(Jobsuchender $jobsuchender, int $dokumentId, string $tabelle, string $spalte): void
+    private function dokumentInTabelleGeloescht(Jobsuchender $jobsuchender, int $dokumentId, string $tabelle, string $joins): void
     {
         $verbindung = $this->getEntityManager()->getConnection();
         $zeilen = $verbindung->fetchAllAssociative(
-            "SELECT t.id, t.{$spalte} AS dokumente FROM {$tabelle} t JOIN sichtung s ON s.id = t.sichtung_id
-             WHERE s.jobsuchender_id = :jobsuchender AND t.{$spalte} IS NOT NULL
-               AND EXISTS (SELECT 1 FROM json_array_elements(t.{$spalte}) e WHERE e->>'dokument_id' = :dokument)
+            "SELECT t.id, t.dokumente FROM {$tabelle} t {$joins}
+             WHERE s.jobsuchender_id = :jobsuchender
+               AND EXISTS (SELECT 1 FROM json_array_elements(t.dokumente) e WHERE e->>'dokument_id' = :dokument)
              FOR UPDATE OF t",
             ['jobsuchender' => $jobsuchender->getId(), 'dokument' => (string) $dokumentId],
         );
@@ -78,7 +78,7 @@ class MappeRepository extends ServiceEntityRepository
 
                 return $eintrag;
             }, $dokumente);
-            $verbindung->executeStatement("UPDATE {$tabelle} SET {$spalte} = :dokumente WHERE id = :id", ['dokumente' => $dokumente, 'id' => $zeile['id']], ['dokumente' => Types::JSON]);
+            $verbindung->executeStatement("UPDATE {$tabelle} SET dokumente = :dokumente WHERE id = :id", ['dokumente' => $dokumente, 'id' => $zeile['id']], ['dokumente' => Types::JSON]);
         }
     }
 }

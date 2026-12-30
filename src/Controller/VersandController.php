@@ -100,7 +100,7 @@ final class VersandController extends AbstractController
     {
         $auch = array_filter([
             $nachzuholende > 0 ? \sprintf('%d aus dem Probelauf', $nachzuholende) : null,
-            $versandfertige > 0 ? \sprintf(1 === $versandfertige ? '%d versandfertige, die noch nicht im Probelauf an dich ging' : '%d versandfertige, die noch nicht im Probelauf an dich gingen', $versandfertige) : null,
+            $versandfertige > 0 ? \sprintf(1 === $versandfertige ? '%d versandfertige, die mit ihrem jetzigen Text noch nicht im Probelauf an dich ging' : '%d versandfertige, die mit ihrem jetzigen Text noch nicht im Probelauf an dich gingen', $versandfertige) : null,
         ]);
 
         return [] === $auch

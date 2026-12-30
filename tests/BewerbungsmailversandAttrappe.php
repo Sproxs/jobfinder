@@ -22,6 +22,15 @@ final class BewerbungsmailversandAttrappe implements Bewerbungsmailversand
 
     public ?BewerbungsmailGescheitert $scheitertMit = null;
 
+    /** Wie oft `scheitertMit` greift; null = jedes Mal. Danach nimmt der Mailserver die Mail an */
+    public ?int $scheitertNurSoOft = null;
+
+    /** Scheitert ab dem zweiten Versuch so, statt mit `scheitertMit` (etwa: die Wiederholung kommt nicht mehr durch) */
+    public ?BewerbungsmailGescheitert $danachScheitertMit = null;
+
+    /** Wie oft verschicken() aufgerufen wurde, auch gescheiterte Versuche */
+    public int $versuche = 0;
+
     /** Der Mailserver lehnt die Empfängeradresse ab, bevor etwas rausgeht (etwa Umlaute im Lokalteil ohne SMTPUTF8) */
     public bool $adresseAbgelehnt = false;
 
@@ -38,7 +47,11 @@ final class BewerbungsmailversandAttrappe implements Bewerbungsmailversand
 
     public function verschicken(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, Email $mail): void
     {
-        if (null !== $this->scheitertMit) {
+        ++$this->versuche;
+        if ($this->versuche > 1 && null !== $this->danachScheitertMit) {
+            throw $this->danachScheitertMit;
+        }
+        if (null !== $this->scheitertMit && (null === $this->scheitertNurSoOft || $this->versuche <= $this->scheitertNurSoOft)) {
             throw $this->scheitertMit;
         }
         if ($this->adresseAbgelehnt) {

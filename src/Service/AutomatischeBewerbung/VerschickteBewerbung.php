@@ -7,7 +7,7 @@ namespace App\Service\AutomatischeBewerbung;
 use App\Service\Mappe\FestgehaltenesDokument;
 
 /**
- * Was zuletzt verschickt wurde (#303), entschlüsselt zur Anzeige: Empfänger (im Probelauf: an wen sie gegangen wäre),
+ * Eine verschickte Mail einer automatischen Bewerbung (#303, VerschickteMail), entschlüsselt zur Anzeige: Empfänger (im Probelauf: an wen sie gegangen wäre),
  * Zeitpunkt, Text und Dokumente. Ein Wert ist null, wenn er sich nicht entschlüsseln lässt.
  */
 final readonly class VerschickteBewerbung

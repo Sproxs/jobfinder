@@ -154,12 +154,12 @@ final class VersandControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('1 Bewerbung aus dem Probelauf wird nachgeholt', $crawler->filter('#versand-echt .versand-echt-nachholen')->text());
         $versandfertig = $crawler->filter('#versand-echt .versand-echt-versandfertig')->text();
-        self::assertStringContainsString('1 versandfertige Bewerbung ging noch nicht im Probelauf an dich', $versandfertig);
+        self::assertStringContainsString('1 versandfertige Bewerbung ging mit ihrem jetzigen Text noch nicht im Probelauf an dich', $versandfertig);
         self::assertStringContainsString('geht ebenfalls an die Firma', $versandfertig);
 
         $this->client->submit($crawler->filter('#versand-echt form.versand-echt-bestaetigen')->form());
         $crawler = $this->client->followRedirect();
-        self::assertStringContainsString('auch 1 aus dem Probelauf und 1 versandfertige, die noch nicht im Probelauf an dich ging', $crawler->filter('.hinweis.erfolg')->text());
+        self::assertStringContainsString('auch 1 aus dem Probelauf und 1 versandfertige, die mit ihrem jetzigen Text noch nicht im Probelauf an dich ging', $crawler->filter('.hinweis.erfolg')->text());
     }
 
     public function testOhneVersandfertigeFehltDerAbsatz(): void
@@ -243,6 +243,26 @@ final class VersandControllerTest extends WebTestCase
         self::assertNotNull($crawler->filter('#automatische-bewerbung form.automatische-bewerbung-vorbereiten button')->attr('disabled'));
         self::assertSame(Bewerbungsvorbereitung::VERSCHICKT, $crawler->filter('#automatische-bewerbung-gesperrt')->text());
         self::assertCount(0, $crawler->filter('#automatische-bewerbung form.automatische-bewerbung-verwerfen'));
+    }
+
+    public function testDieDetailansichtZeigtJedeVerschickteMailAuchDieAusDemProbelauf(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Echt);
+        $bewerbung = $this->probelaufBewerbung($anna, 'Muster GmbH');
+        $verschluesselung = self::getContainer()->get(ApiKeyVerschluesselung::class);
+        $bewerbung->neuAnstossen(new \DateTimeImmutable('2026-12-29 10:00:00'));
+        $bewerbung->abschliessen([], null, new \DateTimeImmutable('2026-12-29 10:00:00'));
+        $bewerbung->verschickt(false, $verschluesselung->verschluesseln('jobs@muster.example'), false, $verschluesselung->verschluesseln('Zweiter Text, echt verschickt.'), [], new \DateTimeImmutable('2026-12-29 11:00:00'));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$bewerbung->getSichtung()->getId());
+
+        $mails = $crawler->filter('#automatische-bewerbung .automatische-bewerbung-verschickt');
+        self::assertCount(2, $mails, 'die Mail aus dem Probelauf bleibt neben der echten stehen');
+        self::assertStringContainsString('29.12.2026, 11:00 Uhr verschickt an jobs@muster.example', $mails->eq(0)->text(), 'neueste zuerst');
+        self::assertStringContainsString('Zweiter Text, echt verschickt.', $mails->eq(0)->text());
+        self::assertStringContainsString('29.12.2026, 09:00 Uhr im Probelauf an deine eigene Adresse verschickt', $mails->eq(1)->text());
+        self::assertStringContainsString('ich bewerbe mich', $mails->eq(1)->text());
     }
 
     private function anmelden(Versandmodus $versand = Versandmodus::Aus, bool $freigegeben = true): Jobsuchender

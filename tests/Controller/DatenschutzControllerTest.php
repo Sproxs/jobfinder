@@ -296,7 +296,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -771,7 +771,7 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Titel, Firma, Ort, den Link und, wenn die Mail es nennt, das Arbeitsmodell', 'remote, hybrid, vor Ort oder Homeoffice möglich', 'HTML-Fassung der Mail', 'danach verwirft', 'Das Arbeitsmodell geht in die Bewertung'] as $angabe) {
             self::assertStringContainsString($angabe, $stellen);
         }
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
     }
 
     /**
@@ -885,20 +885,20 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $absatz = $crawler->filter('#bewerbung-versand')->text();
-        foreach (['Aus (Standard), Probelauf oder Echt', 'in deinem Namen über dein eigenes Postfach', 'im Probelauf an deine eigene Adresse', 'als Standard markiert hast', 'nie doppelt', 'Empfänger, Zeitpunkt, Text', 'nur verschlüsselt', 'auf „Beworben“', 'keine Adressen, Texte oder Dokumente'] as $angabe) {
+        foreach (['Aus (Standard), Probelauf oder Echt', 'in deinem Namen über dein eigenes Postfach', 'im Probelauf an deine eigene Adresse', 'als Standard markiert hast', 'nie doppelt', 'sofort ein zweites Mal', 'jede verschickte Mail fest, auch die aus dem Probelauf', 'die du dort geändert oder eingetragen hast', 'Empfänger, Zeitpunkt, Text', 'nur verschlüsselt', 'auf „Beworben“', 'keine Adressen, Texte oder Dokumente'] as $angabe) {
             self::assertStringContainsString($angabe, $absatz);
         }
         self::assertStringContainsString('Im Probelauf geht nichts an eine Firma.', $crawler->filter('#bewerbung-empfaenger')->text());
         self::assertStringContainsString('deine Bewerbungen samt Anhang', $crawler->filter('#eigener-mailanbieter')->text());
         self::assertStringContainsString('verschickt nichts mehr, bis du den Zugang mit einer neuen Testmail erneuerst', $crawler->filter('#postfach')->text());
         self::assertStringContainsString('den Versand deiner Bewerbungen über dein Postfach', $crawler->filter('#rechtsgrundlage-vertrag')->text());
-        self::assertStringContainsString('nach dem Versand, Empfänger, Zeitpunkt, Text und Dokumentangaben', $crawler->filter('#speicherdauer-automatische-bewerbung')->text());
+        self::assertStringContainsString('nach dem Versand, Empfänger, Zeitpunkt, Text und Dokumentangaben jeder verschickten Mail', $crawler->filter('#speicherdauer-automatische-bewerbung')->text());
         self::assertStringContainsString('mit dem Schalter für den Versand selbst fest', $crawler->filter('#keine-automatisierte-entscheidung')->text());
     }
 
     public function testStandTraegtDasDatumDerBerichtigung(): void
     {
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
     }
 
     /**
@@ -918,7 +918,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 29. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 30. Dezember 2026', $this->seitentext());
     }
 
     /**

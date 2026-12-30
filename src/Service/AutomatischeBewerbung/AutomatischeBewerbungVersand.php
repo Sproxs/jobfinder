@@ -46,16 +46,18 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  * - **Letzte Prüfung direkt vor dem Versand** (Festlegung 5): Konto freigegeben und nicht ruhend, Versand an, Stelle noch
  *   ausgeschrieben, Stand noch „Neu“ oder „Interessant“, Tagesgrenze (je Kalendertag in Europe/Berlin, Probelauf und
  *   echt getrennt gezählt), Postfach hinterlegt und nicht pausiert; dann wartet sie, wenn der Text nicht mehr der
- *   geprüfte ist, keine erkannte Bewerbungsadresse aus der Anzeige gilt (Festlegung 1) oder sie als Empfänger
- *   ungültig ist, an dieselbe Firma in 90 Tagen schon eine Bewerbung ging (auch eine von Hand, eine gerade laufende
+ *   geprüfte ist, der Treffer keine Bewerbungsadresse hat (erkannt oder vom Jobsuchenden geändert oder eingetragen)
+ *   oder sie als Empfänger ungültig ist, an dieselbe Firma in 90 Tagen schon eine Bewerbung ging (auch eine von Hand, eine gerade laufende
  *   und eine, bei der unklar ist, ob sie ankam) oder der Anhang nicht geht (Festlegung 7). Konto, Stand, Stelle,
  *   Tagesgrenze und 90-Tage-Regel prüft sie direkt vor dem Vermerk noch einmal auf gesperrt neu geladenen Daten
  *   (vermerken()), damit Umschalten oder Verwerfen mitten in einem Lauf sofort wirkt und zwei gleichzeitige Läufe
  *   nicht zweimal an dieselbe Firma schicken.
- * - **Nie doppelt** (Festlegung 4): Unmittelbar vor dem Versand wird vermerkt, dass die Mail rausgeht (bedingtes UPDATE,
- *   nur aus dem erwarteten Zustand). Hat der Mailserver nichts bekommen (nicht erreichbar, Anmeldung abgelehnt), geht
- *   sie zurück; ist unklar, ob sie ankam, oder bricht der Lauf zwischen Vermerk und Abschluss ab, wartet sie mit
- *   Hinweis und wird nie wiederholt (versandHaengtAufraeumen()).
+ * - **Vermerk vor dem Versand** (Festlegung 4): Unmittelbar vor dem Versand wird vermerkt, dass die Mail rausgeht
+ *   (bedingtes UPDATE, nur aus dem erwarteten Zustand). Hat der Mailserver nichts bekommen (nicht erreichbar, Anmeldung
+ *   abgelehnt), geht sie zurück. Bricht die Übergabe an den Mailserver ab, wird sie sofort einmal wiederholt (im
+ *   ungünstigen Fall kommt sie doppelt an, vom PO am 30.12.2026 entschieden); scheitert auch die Wiederholung oder bricht
+ *   der Lauf zwischen Vermerk und Abschluss ab, ist unklar, ob sie ankam: Sie wartet mit Hinweis und wird nicht mehr
+ *   wiederholt (versandHaengtAufraeumen()).
  * - Lehnt das Postfach die Anmeldung ab, pausiert der Versand des Kontos, bis der Jobsuchende den Zugang mit einer
  *   neuen Testmail erneuert (Festlegung 10).
  *
@@ -142,7 +144,7 @@ final readonly class AutomatischeBewerbungVersand
 
     /**
      * Ein vermerkter Versand, der seit MINUTEN_BIS_UNKLAR nicht abgeschlossen ist, brach zwischen Vermerk und Abschluss
-     * ab: Ob die Mail ankam, ist unklar. Er wartet mit Hinweis und wird nie wiederholt (Festlegung 4).
+     * ab: Ob die Mail ankam, ist unklar. Er wartet mit Hinweis und wird nicht wiederholt (Festlegung 4).
      */
     public function versandHaengtAufraeumen(): int
     {
@@ -170,8 +172,9 @@ final readonly class AutomatischeBewerbungVersand
     }
 
     /**
-     * Wie viele versandfertige Bewerbungen nach dem Umschalten auf „Echt“ an die Firmen gingen, die noch nie im Probelauf
-     * an die eigene Adresse gingen (etwa weil die Tagesgrenze im Probelauf erreicht war oder noch kein Lauf kam). Gezählt
+     * Wie viele versandfertige Bewerbungen nach dem Umschalten auf „Echt“ an die Firmen gingen, die mit ihrem jetzigen
+     * Text noch nicht im Probelauf an die eigene Adresse gingen (etwa weil die Tagesgrenze im Probelauf erreicht war,
+     * noch kein Lauf kam oder der Jobsuchende sie nach dem Probelauf neu vorbereitet hat). Gezählt
      * wie bei nachzuholende(), aber ohne die Firmen, die dort schon mitzählen: An dieselbe Firma geht nur eine.
      */
     public function versandfertigeNieImProbelauf(Jobsuchender $jobsuchender): int
@@ -208,10 +211,10 @@ final readonly class AutomatischeBewerbungVersand
     }
 
     /**
-     * Wie viele Bewerbungen aus dem Probelauf der Jobsuchende danach bearbeitet hat (Anschreiben geändert, Bewerbungsadresse
-     * geändert, eingetragen oder entfernt), deren Treffer sonst nachgeholt würde. Sie gehen nicht ungeprüft raus: Ein
-     * geändertes Anschreiben prüft „Erneut vorbereiten“, und besteht es, wird die Bewerbung nachgeholt
-     * (Bewerbungsvorbereitung); an eine geänderte Bewerbungsadresse verschickt der Jobfinder nie (Festlegung 1).
+     * Wie viele Bewerbungen aus dem Probelauf der Jobsuchende danach so bearbeitet hat, dass sie nicht von selbst
+     * nachgeholt werden: Anschreiben geändert oder Bewerbungsadresse entfernt. Ein geändertes Anschreiben prüft „Erneut
+     * vorbereiten“, und besteht es, wird die Bewerbung nachgeholt (Bewerbungsvorbereitung). Eine geänderte oder
+     * eingetragene Bewerbungsadresse hält das Nachholen nicht auf; die Bewerbung geht dann an sie.
      */
     public function imProbelaufBearbeitete(Jobsuchender $jobsuchender): int
     {
@@ -231,7 +234,7 @@ final readonly class AutomatischeBewerbungVersand
 
     private function bearbeitet(AutomatischeBewerbung $bewerbung): bool
     {
-        return null === $this->gepruefterText($bewerbung) || null === $this->erkannteAdresse($bewerbung->getSichtung());
+        return null === $this->gepruefterText($bewerbung) || null === $this->bewerbungsadresse($bewerbung->getSichtung());
     }
 
     public function verschicken(AutomatischeBewerbung $bewerbung): Versandausgang
@@ -267,7 +270,7 @@ final readonly class AutomatischeBewerbungVersand
         if (null === $text) {
             return $this->warten($bewerbung, Wartegrund::EigenesAnschreiben);
         }
-        $empfaenger = $this->erkannteAdresse($sichtung);
+        $empfaenger = $this->bewerbungsadresse($sichtung);
         if (null === $empfaenger) {
             return $this->warten($bewerbung, Wartegrund::KeineBewerbungsadresse);
         }
@@ -304,12 +307,18 @@ final readonly class AutomatischeBewerbungVersand
             return Versandausgang::Uebersprungen;
         }
 
+        $angaben = PostfachAngaben::aus($postfach->getAdresse(), $postfach->getServer(), (string) $postfach->getPort());
         try {
-            $this->mailversand->verschicken(PostfachAngaben::aus($postfach->getAdresse(), $postfach->getServer(), (string) $postfach->getPort()), $passwort, $ip, $mail);
+            $this->mailversand->verschicken($angaben, $passwort, $ip, $mail);
         } catch (BewerbungsmailGescheitert $e) {
-            return $this->gescheitert($bewerbung, $postfach, $e);
+            if (!$e->vielleichtAngekommen) {
+                return $this->gescheitert($bewerbung, $zustand, $postfach, $e);
+            }
+            if (!$this->einmalWiederholen($bewerbung, $angaben, $passwort, $ip, $mail, $e)) {
+                return Versandausgang::Unklar;
+            }
         } catch (BewerbungsadresseAbgelehnt) {
-            $bewerbung->adresseAbgelehnt($this->uhr->now());
+            $bewerbung->adresseAbgelehnt($zustand, $this->uhr->now());
             $this->entityManager->flush();
             $this->logger->info('Automatische Bewerbung {bewerbung}: Der Mailserver nimmt die Empfängeradresse nicht an, nichts ging raus; sie wartet', ['bewerbung' => $bewerbung->getId()]);
 
@@ -376,17 +385,40 @@ final readonly class AutomatischeBewerbungVersand
     }
 
     /**
-     * Die erkannte Bewerbungsadresse aus der Anzeige; null, wenn keine erkannt ist oder der Jobsuchende sie geändert,
-     * selbst eingetragen oder entfernt hat (dorthin verschickt der Jobfinder nie, Festlegung 1).
+     * Die Bewerbungsadresse, die am Treffer gilt: die vom Jobsuchenden geänderte oder eingetragene, sonst die erkannte
+     * aus der Anzeige (Korrektur aus #298, vom PO am 30.12.2026 entschieden); null, wenn keine erkannt ist, er sie
+     * entfernt hat oder seine Angabe sich nicht entschlüsseln lässt.
      */
-    public function erkannteAdresse(Sichtung $sichtung): ?string
+    public function bewerbungsadresse(Sichtung $sichtung): ?string
     {
-        $adresse = $this->adressen->amTreffer($sichtung);
-        if ($adresse->eigeneAngabe) {
-            return null;
-        }
+        return $this->adressen->amTreffer($sichtung)->wirksam();
+    }
 
-        return $adresse->erkannt->bewerbungsadresse()?->adresse;
+    /**
+     * Die Übergabe an den Mailserver brach ab, die Mail kann angekommen sein: Sie wird sofort genau einmal wiederholt
+     * (vom PO am 30.12.2026 entschieden; im ungünstigen Fall kommt sie doppelt an). Scheitert auch die Wiederholung, gleich
+     * wie, ist unklar, ob eine der beiden ankam: Die Bewerbung wartet und wird nicht mehr wiederholt.
+     *
+     * @return bool true, wenn die Wiederholung angenommen wurde
+     */
+    private function einmalWiederholen(AutomatischeBewerbung $bewerbung, PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, Email $mail, BewerbungsmailGescheitert $erster): bool
+    {
+        $kontext = ['bewerbung' => $bewerbung->getId(), 'grund' => $erster->grund->value];
+        $this->logger->notice('Automatische Bewerbung {bewerbung}: Übergabe an den Mailserver abgebrochen ({grund}), ob die Mail ankam, ist unklar; einmal wiederholen', $kontext);
+        try {
+            $this->mailversand->verschicken($angaben, $passwort, $ip, $mail);
+
+            return true;
+        } catch (BewerbungsmailGescheitert|BewerbungsadresseAbgelehnt $e) {
+            $bewerbung->versandUnklar($this->uhr->now());
+            $this->entityManager->flush();
+            $this->logger->warning('Automatische Bewerbung {bewerbung}: auch die Wiederholung scheiterte ({wiederholung}), ob die Mail ankam, ist unklar', [
+                ...$kontext,
+                'wiederholung' => $e instanceof BewerbungsmailGescheitert ? $e->grund->value : 'adresse_abgelehnt',
+            ]);
+
+            return false;
+        }
     }
 
     /**
@@ -479,22 +511,18 @@ final readonly class AutomatischeBewerbungVersand
         return \sprintf("Probelauf des Jobfinders: Diese Bewerbung wäre an %s gegangen. An die Firma ging nichts.\nSchaltest du den Versand auf „Echt“, holt der Jobfinder sie nach, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht.\n\n----------", $empfaenger);
     }
 
-    private function gescheitert(AutomatischeBewerbung $bewerbung, Postfach $postfach, BewerbungsmailGescheitert $e): Versandausgang
+    /**
+     * Der Versand scheiterte, bevor der Mailserver etwas bekam (Verbinden, TLS, Anmeldung): Die Bewerbung geht zurück.
+     */
+    private function gescheitert(AutomatischeBewerbung $bewerbung, AutomatischeBewerbungZustand $vorher, Postfach $postfach, BewerbungsmailGescheitert $e): Versandausgang
     {
         $jetzt = $this->uhr->now();
         $kontext = ['bewerbung' => $bewerbung->getId(), 'grund' => $e->grund->value];
-        if ($e->vielleichtAngekommen) {
-            $bewerbung->versandUnklar($jetzt);
-            $this->entityManager->flush();
-            $this->logger->warning('Automatische Bewerbung {bewerbung}: Versand gescheitert ({grund}), ob die Mail ankam, ist unklar', $kontext);
-
-            return Versandausgang::Unklar;
-        }
         if (PostfachFehlergrund::AnmeldungAbgelehnt === $e->grund) {
             $postfach->anmeldungAbgelehnt($jetzt);
-            $bewerbung->versandNichtBegonnen(self::HINWEIS_PAUSIERT, $jetzt);
+            $bewerbung->versandNichtBegonnen($vorher, self::HINWEIS_PAUSIERT, $jetzt);
         } else {
-            $bewerbung->versandNichtBegonnen(self::HINWEIS_NICHT_ERREICHBAR, $jetzt);
+            $bewerbung->versandNichtBegonnen($vorher, self::HINWEIS_NICHT_ERREICHBAR, $jetzt);
         }
         $this->entityManager->flush();
         $this->logger->notice('Automatische Bewerbung {bewerbung}: Versand nicht begonnen ({grund})', $kontext);

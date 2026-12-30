@@ -33,8 +33,7 @@
         {% if bereit and bewerbung.hinweis %}
             <p class="hinweis fehler automatische-bewerbung-versandhinweis">{{ bewerbung.hinweis }}</p>
         {% endif %}
-        {% set verschickt = ansicht.verschickt %}
-        {% if verschickt %}
+        {% for verschickt in ansicht.verschickteMails %}
             <div class="automatische-bewerbung-verschickt">
                 <p>
                     {% if verschickt.probelauf %}
@@ -58,7 +57,7 @@
                     <pre class="mailtext">{{ verschickt.text ?? 'Der Text lässt sich nicht entschlüsseln.' }}</pre>
                 </details>
             </div>
-        {% endif %}
+        {% endfor %}
         {% if bewerbung.gruende is not empty %}
             <ul class="automatische-bewerbung-gruende">
                 {% for grund in bewerbung.gruende %}
@@ -117,6 +116,6 @@
         Versand: <a href="{{ path('einstellungen') }}#versand">{{ versand.bezeichnung }}</a>
         {%- if versand.value == 'aus' %} – verschickt wird nichts.
         {%- elseif versand.value == 'probelauf' %} – eine versandfertige Bewerbung geht an deine eigene Adresse, an keine Firma.
-        {%- else %} – eine versandfertige Bewerbung geht an die Bewerbungsadresse aus der Anzeige.{% endif %}
+        {%- else %} – eine versandfertige Bewerbung geht an die Bewerbungsadresse des Treffers.{% endif %}
     </p>
 </turbo-frame>
