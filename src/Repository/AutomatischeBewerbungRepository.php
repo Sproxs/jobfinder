@@ -193,6 +193,24 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Alle automatischen Bewerbungen eines Kontos samt Treffer, für die Seite „Bewerbungen“ (#304).
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function vonKonto(Jobsuchender $jobsuchender): array
+    {
+        /* @var list<AutomatischeBewerbung> */
+        return $this->createQueryBuilder('b')
+            ->addSelect('s')
+            ->join('b.sichtung', 's')
+            ->andWhere('s.jobsuchender = :jobsuchender')
+            ->setParameter('jobsuchender', $jobsuchender)
+            ->orderBy('b.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * @return list<AutomatischeBewerbung>
      */
     private function vonKontoImZustand(Jobsuchender $jobsuchender, AutomatischeBewerbungZustand $zustand): array

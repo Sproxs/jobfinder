@@ -128,6 +128,7 @@ final readonly class Bewerbungsvorbereitung
         private MessageBusInterface $bus,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
+        private Bewerbungsfreigabe $freigabe,
     ) {
     }
 
@@ -210,6 +211,7 @@ final readonly class Bewerbungsvorbereitung
                 && \in_array($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet, AutomatischeBewerbungZustand::ProbelaufVerschickt], true)
                 && \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true),
             true === $bewerbung?->wartetAufAbo(),
+            null !== $bewerbung && null === $this->freigabe->sperrgrund($bewerbung),
         );
     }
 

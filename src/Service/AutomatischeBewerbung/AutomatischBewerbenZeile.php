@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\AutomatischeBewerbung;
+
+use App\Entity\AutomatischeBewerbung;
+use App\Entity\Sichtung;
+use App\Entity\Stellenansicht;
+use App\Entity\Wartegrund;
+
+/**
+ * Eine automatische Bewerbung auf der Seite „Bewerbungen“ (#304): wartend, geplant oder verschickt.
+ */
+final readonly class AutomatischBewerbenZeile
+{
+    /**
+     * @param list<Wartegrund> $gruende
+     */
+    public function __construct(
+        public Sichtung $sichtung,
+        public Stellenansicht $stelle,
+        public AutomatischeBewerbung $bewerbung,
+        /** Gründe des Wartens; bei einer versandfertigen ohne Bewerbungsadresse KeineBewerbungsadresse */
+        public array $gruende = [],
+        /** Kurzer Stand für geplante (etwa „wird vorbereitet“, „aus dem Probelauf, wird nachgeholt“) oder ein Hinweis */
+        public ?string $stand = null,
+        /** An wen sie geht oder ging (im Probelauf: an wen sie gegangen wäre); null = keine Adresse */
+        public ?string $empfaenger = null,
+        public bool $freemail = false,
+        /** Ob es den Knopf „Abschicken“ gibt (Bewerbungsfreigabe) */
+        public bool $abschickbar = false,
+        /** Ob der Treffer keine Bewerbungsadresse hat; dann gibt es „Link öffnen“ und „Habe mich beworben“ */
+        public bool $ohneAdresse = false,
+        /** Link zum Bewerben ohne Mail: Bewerbungslink aus der Originalanzeige, sonst der Link der Anzeige */
+        public ?string $link = null,
+        public ?\DateTimeImmutable $verschicktAm = null,
+        public bool $probelauf = false,
+    ) {
+    }
+}
