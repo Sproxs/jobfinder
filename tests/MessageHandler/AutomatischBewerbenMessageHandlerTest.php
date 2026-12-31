@@ -8,6 +8,7 @@ use App\Entity\Anschreiben;
 use App\Entity\Anzeige;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
+use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
 use App\Entity\Kandidatenprofil;
@@ -23,14 +24,18 @@ use App\Repository\BewertungRepository;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Hostdrossel;
+use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\Originalanzeigenlauf;
 use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Bewerbungsadresse\Textlesungen;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichtungsergebnis;
@@ -41,6 +46,7 @@ use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmBauen;
 use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\TextwahlAttrappe;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -65,6 +71,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
 
     private SeitenabrufAttrappe $seiten;
     private AdresswahlAttrappe $wahl;
+    private TextwahlAttrappe $textwahl;
 
     protected function setUp(): void
     {
@@ -72,6 +79,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         self::mockTime(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')));
         $this->seiten = new SeitenabrufAttrappe();
         $this->wahl = new AdresswahlAttrappe();
+        $this->textwahl = new TextwahlAttrappe();
         $this->seiten->seite = new AbgerufeneSeite('<p>Wir freuen uns auf dich.</p>', 'text/html', 'utf-8');
     }
 
@@ -144,6 +152,34 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     }
 
     /**
+     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Die Reihenfolge gilt
+     * je Konto, nicht über alle Konten: innerhalb eines Kontos „Interessant“ zuerst und danach der höhere Score, die
+     * Konten nacheinander (Ben mit 85 nach Annas 80). Solange die KI liest, wird die Originalanzeige nicht abgerufen,
+     * die Bewerbung aber schon vorbereitet.
+     */
+    public function testDieKiLiestSchonEingeleseneTrefferNachInteressantZuerstUndJeAnzeigeEinmal(): void
+    {
+        $this->textwahl->auswahl = Adressauswahl::offen(1, new \DateTimeImmutable(self::JETZT));
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $this->treffer($anna, 'anna-80', 80);
+        $this->treffer($anna, 'anna-90', 90);
+        $this->treffer($anna, 'anna-60', 60, Bewerbungsstand::Interessant);
+        $ben = $this->konto('ben@example.org', Versandmodus::Aus);
+        $this->treffer($ben, 'ben-85', 85);
+
+        $this->handler(10)(new AutomatischBewerben());
+
+        $gelesen = array_map(static fn (array $aufruf): string => $aufruf[0]->getStelle()->getFirma(), $this->textwahl->aufrufe);
+        self::assertSame(['Firma anna-60', 'Firma anna-90', 'Firma anna-80', 'Firma ben-85'], $gelesen);
+        self::assertSame([], $this->abgerufeneSeiten(), 'solange die KI liest, keine Originalanzeige');
+        self::assertEquals(3, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'Annas Bewerbungen sind schon angestoßen');
+
+        $this->textwahl->aufrufe = [];
+        $this->handler(10)(new AutomatischBewerben());
+        self::assertSame([], $this->textwahl->aufrufe, 'je Anzeige einmal');
+    }
+
+    /**
      * #333: Bewerbungen, die nur auf eine Bewerbungsadresse warten, macht weiter der Lauf alle 15 Minuten wieder
      * versandfertig (#325), nicht die Prüfung jede Minute (BewerbungenVerschicken).
      */
@@ -173,6 +209,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
             $this->wahl,
+            new Textlesungen($this->textwahl, $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
             $uhr,
             new NullLogger(),
         );
@@ -219,7 +256,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         return $jobsuchender;
     }
 
-    private function treffer(Jobsuchender $jobsuchender, string $name, int $score): void
+    private function treffer(Jobsuchender $jobsuchender, string $name, int $score, ?Bewerbungsstand $stand = null): void
     {
         $am = new \DateTimeImmutable('2026-12-30 09:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
@@ -230,6 +267,9 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         $this->seiten->proUrl['https://'.$name.'.firma.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
         $sichtung = new Sichtung($konto, $stelle, $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        if (null !== $stand) {
+            $sichtung->standWechseln($stand, $am);
+        }
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
         $this->em()->persist($sichtung);

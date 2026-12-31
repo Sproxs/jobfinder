@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Service\Bewerbungsadresse;
 
 use App\Entity\Sichtung;
+use App\Repository\BewertungRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Zählt über alle Treffer, wie viele eine Bewerbungsadresse haben (#299, `app:bewerbungsadressen:zaehlen`), getrennt
- * nach Anzeigentext und Originalanzeige der Firma (#300). Gibt keine Adressen aus, nur Zahlen. Je Treffer zählt der
+ * nach Anzeigentext und Originalanzeige der Firma (#300) und im Anzeigentext nach festen Regeln und Lesen durch die KI
+ * (#326). Gibt keine Adressen aus, nur Zahlen. Je Treffer zählt der
  * Text, den sein Jobsuchender sehen darf, mit den an der Anzeige gespeicherten Adressen (Bewerbungsadressenablage), und
- * der Abruf der Originalanzeige an einer seiner Anzeigen (Originalanzeigenablage). Speichert nichts.
+ * der Abruf der Originalanzeige an einer seiner Anzeigen (Originalanzeigenablage). „Insgesamt“ zählt die Adresse, die
+ * gilt (Bewerbungsadressen::geltend()): solange das Lesen durch die KI aussteht, ohne die Originalanzeige. Speichert nichts.
  */
 final readonly class Bewerbungsadresszaehlung
 {
@@ -20,7 +23,9 @@ final readonly class Bewerbungsadresszaehlung
     public function __construct(
         private Bewerbungsadressenablage $ablage,
         private Originalanzeigenablage $originalanzeigen,
+        private Textlesungsablage $textlesungen,
         private EntityManagerInterface $entityManager,
+        private BewertungRepository $bewertungen,
     ) {
     }
 
@@ -39,18 +44,24 @@ final readonly class Bewerbungsadresszaehlung
         $freemailOriginal = 0;
         $bewerbungslink = 0;
         $insgesamt = array_fill_keys(array_map(static fn (Fundort $fundort): string => $fundort->value, Fundort::cases()), 0);
+        $lesungen = array_fill_keys(Bewerbungsadresszahlen::TEXTLESUNGEN, 0);
+        $insgesamtKi = 0;
         foreach (array_chunk($ids, self::STAPEL) as $stapel) {
             /** @var list<Sichtung> $sichtungen */
             $sichtungen = $this->entityManager->getRepository(Sichtung::class)->findBy(['id' => $stapel]);
+            $bewertungen = $this->bewertungen->aktuelleVonSichtungen($stapel);
             foreach ($sichtungen as $sichtung) {
                 $ansicht = $sichtung->getStellenansicht();
-                $ergebnis = $this->ablage->fuerAnsicht($ansicht);
-                ++$nachStand[$ergebnis->stand()->value];
-                if (true === $ergebnis->bewerbungsadresse()?->freemail) {
+                $regeln = $this->ablage->fuerAnsicht($ansicht);
+                ++$nachStand[$regeln->stand()->value];
+                if (true === $regeln->bewerbungsadresse()?->freemail) {
                     ++$freemail;
                 }
+                $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
+                if (null !== $textlesung) {
+                    ++$lesungen[self::lesung($textlesung->auswahl)];
+                }
                 $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
-                $zusammen = $ergebnis;
                 if (null !== $originalanzeige) {
                     $abrufe[$originalanzeige->ergebnis->value] = ($abrufe[$originalanzeige->ergebnis->value] ?? 0) + 1;
                     $firma = $originalanzeige->wirksameAdressen()->bewerbungsadresse();
@@ -58,14 +69,18 @@ final readonly class Bewerbungsadresszaehlung
                         ++$adresseOriginal;
                         $freemailOriginal += $firma->freemail ? 1 : 0;
                     }
-                    $zusammen = $ergebnis->mitOriginalanzeige($originalanzeige->wirksameAdressen());
                 }
-                if (null !== $zusammen->bewerbungslink) {
+                // Dieselbe Regel wie Versand und Detailansicht (F1): Steht das Lesen aus, zählt die Originalanzeige nicht
+                $passt = PassenderTreffer::ist($sichtung, ($bewertungen[(int) $sichtung->getId()] ?? null)?->getScore());
+                $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $passt);
+                $zusammen = Bewerbungsadressen::geltend($regeln, $textlesung, $stehtAus, $originalanzeige);
+                // Der Bewerbungslink ist keine Adresse: Er zählt auch, solange das Lesen aussteht
+                if (null !== ($zusammen->bewerbungslink ?? ($stehtAus ? $originalanzeige?->adressen->bewerbungslink : null))) {
                     ++$bewerbungslink;
                 }
-                $fundort = $zusammen->bewerbungsadresse()?->fundort;
-                if (null !== $fundort) {
-                    ++$insgesamt[$fundort->value];
+                $bewerbungsadresse = $zusammen->bewerbungsadresse();
+                if (null !== $bewerbungsadresse) {
+                    $bewerbungsadresse->vonKi ? ++$insgesamtKi : ++$insgesamt[$bewerbungsadresse->fundort->value];
                 }
                 if (null !== $sichtung->getBewerbungsadresseGeaendertAm()) {
                     null === $sichtung->getBewerbungsadresse() ? ++$entfernt : ++$geaendert;
@@ -78,6 +93,18 @@ final readonly class Bewerbungsadresszaehlung
             \count($ids), $nachStand, $freemail, $geaendert, $entfernt,
             $abrufe, $adresseOriginal, $freemailOriginal, $bewerbungslink,
             $insgesamt[Fundort::Anzeigentext->value], $insgesamt[Fundort::Originalanzeige->value],
+            $lesungen, $insgesamtKi,
         );
+    }
+
+    private static function lesung(Adressauswahl $auswahl): string
+    {
+        return match (true) {
+            $auswahl->istOffen() => 'aussteht',
+            Auswahlstand::Gescheitert === $auswahl->stand => 'gescheitert',
+            $auswahl->mailAusgeschlossen => 'mail_ausgeschlossen',
+            null !== $auswahl->adresse => 'adresse',
+            default => 'keine',
+        };
     }
 }

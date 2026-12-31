@@ -13,9 +13,10 @@ use App\Repository\BewertungRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Findet die Auswahlen der Bewerbungsadresse, die ausstehen (Korrektur zu #300), für die Abo-Aufträge und den Ersatz
- * über den API-Key (AboAuftraege). Die Auswahl steht verschlüsselt an der Anzeige; gelesen werden deshalb alle Anzeigen
- * mit abgerufener Originalanzeige.
+ * Findet die Auswahlen der Bewerbungsadresse, die ausstehen (Korrektur zu #300), und die Lesungen des Anzeigentexts
+ * durch die KI, die ausstehen (#326, imText()), für die Abo-Aufträge und den Ersatz über den API-Key (AboAuftraege).
+ * Die Auswahl steht verschlüsselt an der Anzeige; gelesen werden deshalb alle Anzeigen mit abgerufener Originalanzeige
+ * bzw. mit Textlesung.
  *
  * Eine Auswahl gehört zum Treffer, für den sie begann, solange er besteht, passt (PassenderTreffer: neu mit Score ab 75
  * oder „Interessant“, Konto freigegeben und nicht ruhend) und die Anzeige sehen darf. Sonst ist sie verwaist; dann kann
@@ -30,7 +31,63 @@ final readonly class OffeneAdressauswahlen
         private EntityManagerInterface $entityManager,
         private Originalanzeigenablage $ablage,
         private BewertungRepository $bewertungen,
+        private Textlesungsablage $textlesungen,
     ) {
+    }
+
+    /**
+     * Die Lesungen des Anzeigentexts durch die KI, die ausstehen (#326), nach denselben Regeln wie die Auswahlen in der
+     * Originalanzeige; dazu muss der Treffer genau den gelesenen Text sehen, und die Stelle muss für ihn noch
+     * ausgeschrieben sein (E3). Eine Lesung für einen Text, den heute niemand mehr so sieht, bleibt ohne Call liegen.
+     *
+     * @param Jobsuchender|null $nur null = alle Konten, auch verwaiste mit einem Treffer, der sie übernehmen kann
+     *
+     * @return list<OffeneTextlesung>
+     */
+    public function imText(?Jobsuchender $nur): array
+    {
+        /** @var list<Anzeige> $anzeigen */
+        $anzeigen = $this->entityManager->createQuery(
+            'SELECT a FROM '.Anzeige::class.' a WHERE a.textlesung IS NOT NULL ORDER BY a.id',
+        )->getResult();
+
+        $offene = [];
+        foreach ($anzeigen as $anzeige) {
+            $textlesung = $this->textlesungen->lesen($anzeige);
+            $sichtungId = $textlesung?->auswahl->sichtungId;
+            if (null === $textlesung || !$textlesung->auswahl->istOffen() || null === $sichtungId) {
+                continue;
+            }
+            $kannLesen = static fn (Sichtung $sichtung): bool => self::siehtAusgeschrieben($sichtung, $textlesung);
+            $sichtung = $this->entityManager->find(Sichtung::class, $sichtungId);
+            if (null !== $sichtung && $this->kannLesen($sichtung, $anzeige, $textlesung)) {
+                if (null === $nur || $sichtung->getJobsuchender()->getId() === $nur->getId()) {
+                    $offene[] = new OffeneTextlesung($anzeige, $textlesung, $sichtung);
+                }
+                continue;
+            }
+            $nachfolger = null === $nur ? $this->nachfolger($anzeige, null, $kannLesen) : null;
+            if (null !== $nachfolger) {
+                $offene[] = new OffeneTextlesung($anzeige, $textlesung, $nachfolger, true);
+            }
+        }
+
+        return $offene;
+    }
+
+    /**
+     * Ob die KI den Text für diesen Treffer (noch) liest: Er passt (PassenderTreffer), darf die Anzeige sehen, sieht genau
+     * den gelesenen Text, und die Stelle ist für ihn ausgeschrieben (E3). Dieselbe Regel für den Ersatzlauf (imText())
+     * und für den Worker unmittelbar vor dem Call (AboAuftraege::textlesungErsetzen()).
+     */
+    public function kannLesen(Sichtung $sichtung, Anzeige $anzeige, Textlesung $textlesung): bool
+    {
+        return $this->darf($sichtung, $anzeige) && self::siehtAusgeschrieben($sichtung, $textlesung);
+    }
+
+    private static function siehtAusgeschrieben(Sichtung $sichtung, Textlesung $textlesung): bool
+    {
+        return $sichtung->getStellenansicht()->istAusgeschrieben() && $textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung());
     }
 
     /**
@@ -72,8 +129,10 @@ final readonly class OffeneAdressauswahlen
      * Der nächste passende Treffer zur Stelle der Anzeige, der sie sehen darf: ohne $nach der älteste, sonst reihum der
      * nächste nach $nach, der zu einem anderen Konto gehört (für eine Auswahl, die über das Konto von $nach liegen
      * bleibt; AboAuftraege::ersetzen()).
+     *
+     * @param ?\Closure(Sichtung): bool $auch weitere Bedingung, etwa dass der Treffer den gelesenen Text sieht (#326)
      */
-    public function nachfolger(Anzeige $anzeige, ?Sichtung $nach = null): ?Sichtung
+    public function nachfolger(Anzeige $anzeige, ?Sichtung $nach = null, ?\Closure $auch = null): ?Sichtung
     {
         /** @var list<Sichtung> $sichtungen */
         $sichtungen = $this->entityManager->createQuery(
@@ -89,7 +148,7 @@ final readonly class OffeneAdressauswahlen
         }
         $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $sichtungen));
         foreach ($sichtungen as $sichtung) {
-            if ($this->darf($sichtung, $anzeige, $bewertungen)) {
+            if ($this->darf($sichtung, $anzeige, $bewertungen) && (null === $auch || $auch($sichtung))) {
                 return $sichtung;
             }
         }

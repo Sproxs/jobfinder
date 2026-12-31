@@ -70,6 +70,8 @@ final readonly class Bewerbungsfreigabe
         if ([] === $gruende || [] !== array_filter($gruende, static fn (Wartegrund $grund): bool => !\in_array($grund, self::TEXTGRUENDE, true))) {
             return 'Die Bewerbung wartet aus einem Grund, den Abschicken nicht ersetzt.';
         }
+        // Solange die KI den Anzeigentext noch lesen wird oder liest, gibt es hier keine erkannte Bewerbungsadresse
+        // (Bewerbungsadressen::geltend(), #326, F1); dann greift schon diese Prüfung.
         $adresse = $this->adressen->amTreffer($sichtung);
         if ($adresse->eigeneAngabe || null === $adresse->erkannt->bewerbungsadresse()) {
             return 'Abschicken gibt es nur an der Bewerbungsadresse aus der Anzeige.';
@@ -82,11 +84,17 @@ final readonly class Bewerbungsfreigabe
     }
 
     /**
-     * Die erkannte Bewerbungsadresse, an die sie nach der Freigabe ginge (für die Rückfrage); null ohne.
+     * Die erkannte Bewerbungsadresse, an die sie nach der Freigabe ginge (für die Rückfrage); null ohne, und solange die KI
+     * den Anzeigentext noch lesen wird oder liest (#326, F1).
      */
     public function empfaenger(AutomatischeBewerbung $bewerbung): ?string
     {
-        return $this->adressen->amTreffer($bewerbung->getSichtung())->erkannt->bewerbungsadresse()?->adresse;
+        $sichtung = $bewerbung->getSichtung();
+        if ($this->adressen->textlesungStehtAus($sichtung)) {
+            return null;
+        }
+
+        return $this->adressen->amTreffer($sichtung)->erkannt->bewerbungsadresse()?->adresse;
     }
 
     /**

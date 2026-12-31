@@ -1,0 +1,44 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Softwareentwickler/in",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Du entwickelst unsere eigenen Produkte weiter, setzt Webprojekte für Kund:innen um und gestaltest von Anfang an mit, wie wir künftig arbeiten. Berufserfahrung ist willkommen, aber keine Voraussetzung.\n\nDeine Aufgaben\n * Unser Produkt weiterentwickeln: Du programmierst neue Funktionen, behebst Fehler und schreibst Tests.\n * Module für Kund:innen entwickeln: Du setzt abgegrenzte Erweiterungen für bestehende Web-Anwendungen um.\n * Webseiten umsetzen: Du baust Webseiten und passt bestehende an.\n * Eigene Server mitbetreuen: Du hilfst bei Deployments, Updates, Monitoring und der Kontrolle von Backups.\n * Fragen klären: Du unterstützt Kund:innen bei technischen Anliegen rund um unsere Produkte und Webseiten.\n\nDas bringst du mit\n * Du hast eine technische Ausbildung (z. B. HTL, FH oder Uni), machst sie gerade oder hast dir vergleichbares Können selbst angeeignet.\n * Du programmierst sicher in JavaScript/TypeScript (Browser und Node.js) oder in PHP und hast damit schon ein eigenes Projekt umgesetzt. In die andere Sprache arbeitest du dich gern ein.\n * Du kennst HTML, CSS, Git und die Grundlagen von SQL.\n * Du sprichst und schreibst sehr gut Deutsch, weil du auch mit Kund:innen zu tun hast.\n * Du arbeitest im Homeoffice selbstständig und meldest dich, wenn du nicht weiterkommst.\n\nEin Plus, aber keine Voraussetzung:\n\n * Frontend: React und Next.js, Astro, Tailwind CSS\n * Backend und Datenbanken: Symfony, PostgreSQL, MySQL/MariaDB, Supabase\n * Betrieb: Linux, Docker, Cloudflare\n * CMS: WordPress und Elementor\n * Erfahrung mit KI-gestützter Entwicklung\n\nDu musst nicht alles können. Wichtig ist, dass du eine Sache gut kannst und den Rest lernen willst.\n\nDas bieten wir\n * Arbeit komplett im Homeoffice, die Arbeitszeiten stimmen wir gemeinsam ab\n * einen Laptop nach deinem Wunsch und alle Lizenzen, die du brauchst, auch für KI-Werkzeuge\n * Weiterbildung in der Arbeitszeit\n * kurze Wege: Du besprichst alles direkt mit dem Gründer\n\nGehalt\nEs gilt der IT-Kollektivvertrag, Tätigkeitsfamilie ST1. Das Mindestgehalt beträgt ohne einschlägige Berufserfahrung 3.104 € brutto pro Monat, in der Einstiegsstufe 3.267 € brutto pro Monat, jeweils für Vollzeit (38,5 Stunden). Bei 20 Stunden pro Woche sind das 1.612,47 € bzw. 1.697,14 € brutto pro Monat. Das Gehalt wird 14-mal im Jahr ausbezahlt. Je nach Qualifikation und Erfahrung sind wir zur Überzahlung bereit. Einschlägige Vordienstzeiten rechnen wir an.\n\nArbeitsort /Arbeitszeiten \n * Homeoffice\n * Teilzeit, 20 Stunden pro Woche. Die genauen Arbeitszeiten können individuell im Rahmen der Bürozeiten (Montag bis Freitag von 09:00 bis 17:00 Uhr) vereinbart werden\n\nSo bewirbst du dich\nSchick uns eine E-Mail an jobs@example.org mit:\n\n * deinem Lebenslauf,\n * ein bis drei Projekten, die du umgesetzt hast (Link oder Code), und ein paar Sätzen dazu, was dein Anteil war,\n * deinem möglichen Starttermin.\n\nEin Motivationsschreiben brauchst du nicht. Wir freuen uns auf dich",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2027-01-11"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "UNBEFRISTET",
+    "istGeringfuegigeBeschaeftigung": false,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "KAERNTEN",
+                "land": "OESTERREICH"
+            }
+        }
+    ],
+    "homeofficemoeglich": false,
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-28"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-28",
+    "aenderungsdatum": "2026-12-28T00:00:00.000",
+    "externeURL": "https://jobs.ams.at/public/emps/jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "istBetreut": false,
+    "hauptberuf": "Softwareentwickler/in",
+    "hauptberufId": 15260,
+    "firma": "Muster Software GmbH",
+    "allianzpartnerUrl": "www.ams.at",
+    "allianzpartnerName": "arbeitsmarktservice.at",
+    "referenznummer": "10001-1000000002-S"
+}

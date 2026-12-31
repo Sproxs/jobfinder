@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\AutomatischeBewerbung;
 
 use App\Entity\Anschreiben;
+use App\Entity\Anzeige;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
@@ -15,11 +16,20 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
+use App\Service\AutomatischeBewerbung\AutomatischBewerbenUebersicht;
+use App\Service\AutomatischeBewerbung\AutomatischBewerbenZeile;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsfreigabe;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\AutomatischeBewerbung\Versandausgang;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Postfach\Bewerbungsmailversand;
@@ -135,6 +145,35 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         self::assertSame(AutomatischeBewerbungZustand::Wartet, $this->neu($bewerbung)->getZustand());
     }
 
+    /**
+     * #326, F1: Solange die KI den Anzeigentext noch lesen wird, gilt eine Adresse aus einer früher abgerufenen
+     * Originalanzeige auch in der Anzeige nicht: kein „Abschicken“, kein Empfänger in der Übersicht und in der Rückfrage.
+     * Gelesen wird nur für einen passenden Treffer (hier „Interessant“).
+     */
+    public function testVorDemLesenDesTextsZeigtNichtsDieAdresseAusDerOriginalanzeige(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $text = "Wir suchen eine PHP-Entwicklerin.\nBewerbungen über unsere Karriereseite oder per Mail.";
+        $bewerbung = $this->wartendeBewerbung($anna, [Wartegrund::PruefungNichtBestanden], self::MAILTEXT, beschreibung: $text, stand: Bewerbungsstand::Interessant);
+        $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-326-freigabe', new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em()->persist($anzeige);
+        $gefunden = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@muster-gmbh.example senden.')->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://muster-gmbh.example/jobs/1', new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $gefunden));
+        $this->em()->flush();
+
+        self::assertNotNull($this->freigabe()->sperrgrund($this->neu($bewerbung)), 'die KI hat den Text noch nicht gelesen');
+        self::assertNull($this->freigabe()->empfaenger($this->neu($bewerbung)));
+        self::assertNull($this->zeile($anna)->empfaenger);
+
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($text), Adressauswahl::gewaehlt(null, 'Keine eindeutige Adresse.')));
+        $this->em()->flush();
+
+        self::assertNull($this->freigabe()->sperrgrund($this->neu($bewerbung)), 'die KI fand nichts: dann gilt die Originalanzeige');
+        self::assertSame(self::FIRMA_ADRESSE, $this->freigabe()->empfaenger($this->neu($bewerbung)));
+        self::assertSame(self::FIRMA_ADRESSE, $this->zeile($anna)->empfaenger);
+    }
+
     public function testKeinAbschickenBeiGruendenDieNichtDenTextBetreffen(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
@@ -178,6 +217,15 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         self::assertSame(AutomatischeBewerbungZustand::Wartet, $this->neu($bewerbung)->getZustand());
     }
 
+    private function zeile(Jobsuchender $jobsuchender): AutomatischBewerbenZeile
+    {
+        $this->em()->clear();
+        $wartend = self::getContainer()->get(AutomatischBewerbenUebersicht::class)->fuer($this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail())->wartend;
+        self::assertCount(1, $wartend);
+
+        return $wartend[0];
+    }
+
     private function freigabe(): Bewerbungsfreigabe
     {
         return self::getContainer()->get(Bewerbungsfreigabe::class);
@@ -206,7 +254,7 @@ final class BewerbungsfreigabeTest extends KernelTestCase
      *
      * @param list<Wartegrund> $gruende
      */
-    private function wartendeBewerbung(Jobsuchender $jobsuchender, array $gruende, string $text, string $firma = 'Muster GmbH', string $beschreibung = self::BESCHREIBUNG): AutomatischeBewerbung
+    private function wartendeBewerbung(Jobsuchender $jobsuchender, array $gruende, string $text, string $firma = 'Muster GmbH', string $beschreibung = self::BESCHREIBUNG, ?Bewerbungsstand $stand = null): AutomatischeBewerbung
     {
         $am = new \DateTimeImmutable('2026-12-20 10:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
@@ -214,6 +262,9 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         $stelle->setBeschreibung($beschreibung);
         $sichtung = new Sichtung($konto, $stelle, $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        if (null !== $stand) {
+            $sichtung->standWechseln($stand, $am);
+        }
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern($this->verschluesselung()->verschluesseln($text), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);

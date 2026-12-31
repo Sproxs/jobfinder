@@ -615,7 +615,7 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
-     * Bewerbungsadresse (#299, Konzept § 4.12): Suche im Text jeder Anzeige nur in der App, ohne KI und ohne Abruf; die
+     * Bewerbungsadresse (#299, Konzept § 4.12): Suche im Text jeder Anzeige in der App nach festen Regeln, ohne Abruf (danach liest die KI, #326); die
      * erkannten Adressen verschlüsselt an der Anzeige (Entscheidung des PO vom 29.12.2026), sichtbar nur für freigegebene
      * Konten, gelöscht mit der Anzeige; die Zählung über alle Treffer nur als Zahlen ohne Adressen und ohne Konto; die
      * eigene Adresse verschlüsselt als mögliches Datum Dritter, Löschen und Backups; berechtigtes Interesse.
@@ -626,7 +626,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $bewerbungsadresse = $crawler->filter('#bewerbungsadresse')->text();
-        foreach (['Bewerbungsadresse:', 'im Text jeder Anzeige', 'ohne KI', 'ohne Abruf fremder Seiten', 'verschlüsselt an der Anzeige', 'auch bei Konten, für die das automatische Bewerben nicht freigegeben ist', 'bestimmt sie sie neu', 'Daten Dritter', 'nur, wenn das automatische Bewerben für dein Konto freigegeben ist', 'die du sehen darfst', 'Gelöscht werden sie mit ihrer Anzeige', 'solange die Anzeige gespeichert ist', 'über die Treffer aller Konten', 'auch bei Konten ohne Freigabe', 'nur eine Zählung ohne Adressen und ohne Bezug auf ein Konto', 'die Zählung selbst wird nicht gespeichert', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'In den Backups bleiben die erkannten Adressen'] as $angabe) {
+        foreach (['Bewerbungsadresse:', 'im Text jeder Anzeige', 'nach festen Regeln', 'ohne Abruf fremder Seiten', 'verschlüsselt an der Anzeige', 'auch bei Konten, für die das automatische Bewerben nicht freigegeben ist', 'bestimmt sie sie neu', 'Daten Dritter', 'nur, wenn das automatische Bewerben für dein Konto freigegeben ist', 'die du sehen darfst', 'Gelöscht werden sie mit ihrer Anzeige', 'solange die Anzeige gespeichert ist', 'über die Treffer aller Konten', 'auch bei Konten ohne Freigabe', 'nur eine Zählung ohne Adressen und ohne Bezug auf ein Konto', 'die Zählung selbst wird nicht gespeichert', 'Datum Dritter', 'mit dem Treffer', 'mit dem Konto', 'In den Backups bleiben die erkannten Adressen'] as $angabe) {
             self::assertStringContainsString($angabe, $bewerbungsadresse);
         }
         // Die Entscheidung des PO vom 29.12.2026 (an der Anzeige speichern) hebt „nicht eigens gespeichert“ auf.
@@ -673,6 +673,31 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringNotContainsString('für das Konto des Treffers, für den die Originalanzeige abgerufen wurde', $abschnitt);
         self::assertStringContainsString('bei der Auswahl der Bewerbungsadresse', $crawler->filter('#anthropic-claude-abo')->text());
         self::assertStringContainsString('zur Auswahl der Bewerbungsadresse an Anthropic', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
+     * Die KI liest den Anzeigentext (#326, Konzept § 4.12): der ganze Text samt Kontaktdaten Dritter geht an Anthropic,
+     * auf dem Weg des Anschreibens; das Ergebnis steht verschlüsselt an der Anzeige.
+     */
+    public function testNenntDasLesenDesAnzeigentextsDurchDieKi(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $abschnitt = $crawler->filter('#anthropic-anzeigentext')->text();
+        foreach (['Erkennen die festen Regeln im Text einer Anzeige keine Bewerbungsadresse', 'auch, wenn der Text keine Adresse nennt', 'der ganze Text der Anzeige', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', 'wie bei der Auswahl in der Originalanzeige', 'je Text einer Anzeige einmal'] as $angabe) {
+            self::assertStringContainsString($angabe, $abschnitt);
+        }
+        $bewerbungsadresse = $crawler->filter('li#bewerbungsadresse')->text();
+        self::assertStringNotContainsString('ohne KI', $bewerbungsadresse);
+        self::assertStringContainsString('speichert die App verschlüsselt an der Anzeige und löscht es mit ihr', $bewerbungsadresse);
+        self::assertStringContainsString('solange die Stelle ausgeschrieben ist', $bewerbungsadresse);
+        foreach (['eine Prüfsumme des gelesenen Texts', 'seit wann das Lesen wartet', 'ab wann es erneut versucht wird'] as $angabe) {
+            self::assertStringContainsString($angabe, $bewerbungsadresse);
+        }
+        self::assertSame('Abschnitt 5, „Anthropic“', $crawler->filter('li#bewerbungsadresse a[href="#anthropic-anzeigentext"]')->text());
+        self::assertStringContainsString('beim Lesen des Anzeigentexts', $crawler->filter('#anthropic-claude-abo')->text());
+        self::assertStringContainsString('zum Lesen der Bewerbungsadresse an Anthropic', $crawler->filter('#berechtigtes-interesse')->text());
     }
 
     /**
@@ -921,7 +946,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $anschreiben = $crawler->filter('#anschreiben')->text();
         self::assertStringContainsString('oder beim Vorbereiten einer Bewerbung schreiben lässt', $anschreiben);
         self::assertStringContainsString('ein neuer Entwurf und eine Vorbereitung, die neu schreibt, verwerfen auch die vorige Fassung', $anschreiben);
-        self::assertStringContainsString('das auch für das Vorbereiten automatischer Bewerbungen gilt', $crawler->filter('#api-key')->text());
+        self::assertStringContainsString('das auch für das Vorbereiten automatischer Bewerbungen, die Auswahl der Bewerbungsadresse und das Lesen des Anzeigentexts gilt', $crawler->filter('#api-key')->text());
         self::assertStringContainsString('ohne Passwort, API-Key, Gehaltswunsch und Startdatum', $crawler->filter('#sitzung')->text());
         self::assertStringContainsString('ob eine vorbereitete Bewerbung versandfertig ist oder auf dich wartet', $crawler->filter('#keine-automatisierte-entscheidung')->text());
     }

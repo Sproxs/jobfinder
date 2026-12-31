@@ -6,6 +6,7 @@ namespace App\Tests\Service\AutomatischeBewerbung;
 
 use App\Command\BewerbungenVerschickenCommand;
 use App\Entity\Anschreiben;
+use App\Entity\Anzeige;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
@@ -23,6 +24,13 @@ use App\Service\AutomatischeBewerbung\Bewerbungsanhang;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\AutomatischeBewerbung\Versandausgang;
 use App\Service\AutomatischeBewerbung\Zufall;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Mappe\Qpdf;
@@ -358,6 +366,113 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame(self::MAILTEXT, $this->entschluesselt($this->neu($erkannt)->getVerschickteMails()[0]->getText()), 'der geprüfte Text, ohne neues Schreiben');
         self::assertSame(1, $this->neu($erkannt)->getSchreibversuche(), 'nicht neu geschrieben');
         self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($eigene)->getZustand());
+    }
+
+    /**
+     * #326: Solange die KI den Anzeigentext noch liest, ist die Bewerbung vorbereitet, geht aber nicht raus, auch nicht bei
+     * der Prüfung jede Minute (#333, verschickenWasDranIst()); hat sie die Adresse gewählt, macht der Lauf alle 15 Minuten
+     * die Bewerbung wieder versandfertig (adresseNachgetragen()), und sie geht ohne neues Schreiben raus.
+     */
+    public function testWaehrendDieKiDenTextLiestWartetSieDanachGehtSieAnDieGewaehlteAdresse(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $text = "Ihre Bewerbung richten Sie bitte an:\n\nMuster GmbH\nPersonalabteilung\nMusterstr. 1\n00000 Musterstadt\n\npersonal@muster-gmbh.example";
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text);
+        $stelle = $bewerbung->getSichtung()->getStelle();
+        $anzeige = new Anzeige($stelle, 'ba', 'ba-326', new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em()->persist($anzeige);
+        $ablage = self::getContainer()->get(Textlesungsablage::class);
+        $ablage->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($text), Adressauswahl::offen((int) $bewerbung->getSichtung()->getId(), new \DateTimeImmutable(self::JETZT))));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->versand()->verschickenWasDranIst();
+
+        self::assertCount(0, $this->mailserver->mails, 'die KI liest noch: nichts verschickt');
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($bewerbung)->getGruende());
+
+        self::assertSame(0, $this->versand()->adresseNachgetragen(), 'die KI liest noch: nicht wieder versandfertig');
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($bewerbung)->getGruende());
+
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        $ablage->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($text), Adressauswahl::gewaehlt('personal@muster-gmbh.example', 'Bewerbungen an die Personalabteilung.', fundstelle: 'personal@muster-gmbh.example')));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->versand()->verschickenWasDranIst();
+        self::assertCount(0, $this->mailserver->mails, 'die Prüfung jede Minute trägt keine Adresse nach');
+
+        self::assertSame(1, $this->versand()->adresseNachgetragen());
+        $this->versand()->verschickenWasDranIst();
+
+        self::assertCount(1, $this->mailserver->mails);
+        self::assertSame(['personal@muster-gmbh.example'], self::empfaenger($this->mailserver->mails[0]['mail']));
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($bewerbung)->getZustand());
+    }
+
+    /**
+     * #326, F1: Eine Adresse aus einer früher abgerufenen Originalanzeige gilt erst, wenn die KI den Anzeigentext gelesen
+     * und nichts gefunden hat. Solange ihre Antwort aussteht oder sie für den passenden Treffer noch gar nicht begonnen
+     * hat, geht nichts raus.
+     */
+    public function testDieAdresseAusDerOriginalanzeigeWartetAufDasLesenDesTexts(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $text = "Ihre Bewerbung richten Sie bitte an:\n\nMuster GmbH\nPersonalabteilung\nMusterstr. 1\n00000 Musterstadt\n\npersonal@muster-gmbh.example";
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text, stand: Bewerbungsstand::Interessant);
+        $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-326', new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em()->persist($anzeige);
+        $originalanzeige = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@muster-gmbh.example senden.')->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://muster-gmbh.example/jobs/1', new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $originalanzeige));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->versand()->offeneVerschicken();
+        self::assertCount(0, $this->mailserver->mails, 'die KI hat den Text noch nicht gelesen');
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($bewerbung)->getGruende());
+
+        $ablage = self::getContainer()->get(Textlesungsablage::class);
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        $ablage->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($text), Adressauswahl::offen((int) $bewerbung->getSichtung()->getId(), new \DateTimeImmutable(self::JETZT))));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->versand()->adresseNachgetragen();
+        $this->versand()->offeneVerschicken();
+        self::assertCount(0, $this->mailserver->mails, 'die KI liest noch');
+
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        $ablage->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($text), Adressauswahl::gewaehlt(null, 'Keine eindeutige Adresse.')));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->versand()->adresseNachgetragen();
+        $this->versand()->offeneVerschicken();
+
+        self::assertCount(1, $this->mailserver->mails, 'die KI fand nichts: dann gilt die Originalanzeige');
+        self::assertSame(['jobs@muster-gmbh.example'], self::empfaenger($this->mailserver->mails[0]['mail']));
+    }
+
+    /**
+     * #326: Für einen Treffer, der nicht passt (hier neu ohne Score), liest die KI nicht; dann wartet auch nichts auf sie,
+     * und die Adresse aus der früher abgerufenen Originalanzeige gilt für eine schon vorbereitete Bewerbung.
+     */
+    public function testOhneLesenFuerEinenNichtPassendenTrefferGiltDieOriginalanzeige(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $text = "Ihre Bewerbung richten Sie bitte an:\n\nMuster GmbH\nPersonalabteilung\nMusterstr. 1\n00000 Musterstadt\n\npersonal@muster-gmbh.example";
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text);
+        $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-326-np', new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em()->persist($anzeige);
+        $originalanzeige = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@muster-gmbh.example senden.')->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://muster-gmbh.example/jobs/1', new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $originalanzeige));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->versand()->offeneVerschicken();
+
+        self::assertCount(1, $this->mailserver->mails);
+        self::assertSame(['jobs@muster-gmbh.example'], self::empfaenger($this->mailserver->mails[0]['mail']));
     }
 
     public function testSchonWartendeOhneBewerbungsadresseWerdenBeimNaechstenLaufVersandfertigAuchAusserhalbDerVersandzeit(): void

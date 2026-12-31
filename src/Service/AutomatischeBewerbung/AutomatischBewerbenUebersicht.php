@@ -129,7 +129,8 @@ final readonly class AutomatischBewerbenUebersicht
     {
         $sichtung = $bewerbung->getSichtung();
         $adresse = $this->adressen->amTreffer($sichtung);
-        $empfaenger = $adresse->wirksam();
+        // Wie beim Versand: Ohne eigene Angabe gilt keine Adresse, solange die KI den Anzeigentext noch lesen wird (#326, F1)
+        $empfaenger = !$adresse->eigeneAngabe && $this->adressen->textlesungStehtAus($sichtung) ? null : $adresse->wirksam();
         $freemail = null !== $empfaenger && Bewerbungsadresssuche::istFreemail($empfaenger);
         $link = $adresse->erkannt->bewerbungslink ?? $adresse->originalanzeige?->adressen->bewerbungslink ?? Originalanzeigenlink::fuer($sichtung->getStellenansicht())?->url;
         $zeile = static fn (?Wartegrund $grund, ?string $stand = null): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(

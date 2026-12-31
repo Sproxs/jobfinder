@@ -1,0 +1,42 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Erlebnispädagoge (m/w/d) für das Jugendgästehaus in Musterstadt",
+    "stellenangebotsBeschreibung": "Der Verein Jugendhaus Muster e.V. ist ein freier Träger der Jugendhilfe.\n\nFür unser **Jugendgästehaus in Musterstadt** suchen wir ab sofort einen Erlebnis- bzw. Freizeitpädagogen (m/w/d). Es besteht die Möglichkeit der Unterkunft und Verpflegung während der Vertragslaufzeit. Auch eine Fortsetzung der Beschäftigung in den Folgejahren ist möglich und erwünscht.\n\nDas Jugendgästehaus bietet Klassenfahrten und Ferienlager sowie Tagungs- und Seminarmöglichkeiten an.\n\nWeitere Informationen finden Sie unter: [www.example.org](http://www.example.org).\n\nIhre Aufgaben:\n\nMithilfe bei der Planung, Organisation von Freizeitangeboten für Jugendliche gemäß § 11 KJHG, insbesondere\n\n1. Veranstaltungen im erlebnispädagogischen Bereich\n2. Veranstaltungen der außerschulischen Jugendbildung\n3. Veranstaltungen der Jugenderholung\n4. Touristische Angebots- und Projektentwicklung\n\nDurchführungen von erlebnis- und freizeitpädagogischen Angeboten für Kinder und Jugendlichen im Rahmen von Schul- bzw. Freizeitprojekten vor Ort, wie z.B.\n\n4. Nachtwanderungen\n5. und vieles mehr\n\n**Ihr Profil:**\n\n- Einschlägige Berufserfahrung mindestens als Fachwirt/in Tourismus, erlebnispädagogische Fachkraft oder vergleichbar\n- Wünschenswert ist ein Studium im Bereich Tourismus, Sozialpädagogik (B.A.) oder vergleichbar\n- Selbständige, wirtschaftliche und verantwortungsbewusste Arbeitsweise\n- Team- und Kooperationsfähigkeit\n- Dienstleistungsorientierung, Freundlichkeit und gepflegtes Auftreten\n- Flexibilität und Zuverlässigkeit\n- Belastbarkeit\n\n**Unser Angebot:**\n\n- Ein sehr gutes Betriebsklima\n- Vergütung in Anlehnung an den TVöD\n- 30 Tage Jahresurlaub\n- Einbindung in ein multiprofessionelles Team\n- Regelmäßige Fort- und Weiterbildungen\n- Betriebliche Altersvorsorge\n- Einrichtung von Arbeitszeitkonten\n- Freistellung für vereinsehrenamtliche Aktivitäten in der Kinder- und Jugendarbeit\n\nSie sind interessiert?\n\nWir freuen uns Sie kennenzulernen!\n\nRückfragen und Bewerbungen an Jugendhaus Muster e.V.\n\n                                                              Erika Muster\n\n                                                              Musterstr. 1\n\n                                                              00000 Musterstadt\n\n                                                              Telefon: 00000/000000\n\n                                                              Mail: muster@example.org",
+    "arbeitszeitSchichtNachtWochenende": false,
+    "arbeitszeitTeilzeitAbend": false,
+    "arbeitszeitTeilzeitNachmittag": false,
+    "arbeitszeitTeilzeitVormittag": false,
+    "arbeitszeitTeilzeitFlexibel": false,
+    "arbeitszeitVollzeit": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-28"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "KEINE_ANGABE",
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "ort": "Musterstadt",
+                "region": "MECKLENBURG_VORPOMMERN",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-22"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-22",
+    "aenderungsdatum": "2026-12-28T00:00:00.000",
+    "istBetreut": true,
+    "hauptberuf": "Sozialarbeiter/in / Sozialpädagoge/-pädagogin",
+    "hauptberufId": 58775,
+    "alternativBeruf1": "Erzieher/in",
+    "alternativBeruf1Id": 9159,
+    "firma": "Jugendhaus Muster e.V. GF Erika Muster",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "http://www.arbeitsagentur.de",
+    "allianzpartnerName": "arbeitsagentur.de",
+    "referenznummer": "10001-1000000001-S"
+}

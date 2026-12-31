@@ -63,6 +63,7 @@ framework:
             App\Message\AboErsatz: async
             # Auswahl der Bewerbungsadresse über den API-Key (Korrektur zu #300)
             App\Message\AdressauswahlErsatz: async
+            App\Message\TextlesungErsatz: async
             App\Message\AboAuftraegeErsetzen: async
             # Geplante Aufgabe im Claude-Abo starten: sobald ein Schritt zu warten beginnt und jede Minute (#322)
             App\Message\AboAufgabeStarten: async

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Bewerbungsadresse;
 
 use App\Entity\Sichtung;
+use App\Repository\BewertungRepository;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\ServerSchluesselFehlt;
@@ -13,7 +14,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * Bewerbungsadresse an Treffern (#299, Konzept § 4.12): die erkannte aus dem Anzeigentext, den der Jobsuchende sehen
- * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage), nennt der keine, auch aus der
+ * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage; nach den festen Regeln oder beim
+ * Lesen durch die KI, #326, Textlesungsablage), nennt der keine, auch aus der
  * schon abgerufenen Originalanzeige der Firma (#300, Originalanzeigenablage), und seine eigene Angabe, die vorgeht,
  * verschlüsselt wie Ansprechpartner. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  */
@@ -22,9 +24,11 @@ final readonly class Bewerbungsadressen
     public function __construct(
         private Bewerbungsadressenablage $ablage,
         private Originalanzeigenablage $originalanzeigen,
+        private Textlesungsablage $textlesungen,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private BewertungRepository $bewertungen,
     ) {
     }
 
@@ -33,32 +37,73 @@ final readonly class Bewerbungsadressen
      */
     public function erkannt(Sichtung $sichtung): Adressergebnis
     {
-        return $this->erkanntMit($sichtung, $this->originalanzeigen->fuerAnsicht($sichtung->getStellenansicht()));
+        $ansicht = $sichtung->getStellenansicht();
+        $regeln = $this->ablage->fuerAnsicht($ansicht);
+        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
+
+        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht));
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse
     {
-        $originalanzeige = $this->originalanzeigen->fuerAnsicht($sichtung->getStellenansicht());
-        $erkannt = $this->erkanntMit($sichtung, $originalanzeige);
+        $ansicht = $sichtung->getStellenansicht();
+        $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
+        $regeln = $this->ablage->fuerAnsicht($ansicht);
+        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
+        $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung));
+        $erkannt = self::geltend($regeln, $textlesung, $stehtAus, $originalanzeige);
+        $adresse = static fn (?string $eigene, bool $eigeneAngabe, bool $nichtEntschluesselbar = false): TrefferAdresse => new TrefferAdresse(
+            $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $textlesung?->auswahl, $stehtAus,
+        );
         if (null === $sichtung->getBewerbungsadresseGeaendertAm()) {
-            return new TrefferAdresse($erkannt, null, false, originalanzeige: $originalanzeige);
+            return $adresse(null, false);
         }
         $verschluesselt = $sichtung->getBewerbungsadresse();
         if (null === $verschluesselt) {
-            return new TrefferAdresse($erkannt, null, true, originalanzeige: $originalanzeige);
+            return $adresse(null, true);
         }
         try {
-            return new TrefferAdresse($erkannt, $this->verschluesselung->entschluesseln($verschluesselt), true, originalanzeige: $originalanzeige);
+            return $adresse($this->verschluesselung->entschluesseln($verschluesselt), true);
         } catch (ApiKeyNichtEntschluesselbar) {
-            return new TrefferAdresse($erkannt, null, true, true, $originalanzeige);
+            return $adresse(null, true, true);
         }
     }
 
-    private function erkanntMit(Sichtung $sichtung, ?Originalanzeige $originalanzeige): Adressergebnis
+    /**
+     * Die erkannte Bewerbungsadresse, wie sie gilt (#299, #300, #326), die eine Stelle für Versand, Detailansicht, Seite
+     * „Bewerbungen“, Tagesmail und Zählung: der Text nach den festen Regeln, darauf, was die KI beim Lesen gewählt hat
+     * oder dass die Anzeige Mail ausschließt, und nennt der keine, die Originalanzeige der Firma. F1: Solange das Lesen
+     * aussteht (Textlesungsablage::stehtAus()), gilt aus der Originalanzeige nichts, auch wenn sie früher abgerufen wurde.
+     */
+    public static function geltend(Adressergebnis $regeln, ?Textlesung $textlesung, bool $textlesungStehtAus, ?Originalanzeige $originalanzeige): Adressergebnis
     {
-        $text = $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
+        $text = null === $textlesung ? $regeln : $textlesung->auswahl->anwendenImText($regeln);
+        if (null === $originalanzeige || $textlesungStehtAus) {
+            return $text;
+        }
 
-        return null === $originalanzeige ? $text : $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
+        return $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
+    }
+
+    /**
+     * Ob das Lesen des sichtbaren Anzeigentexts durch die KI aussteht (#326, F1; Textlesungsablage::stehtAus()). Bis
+     * dahin gilt keine Adresse aus der Originalanzeige (geltend()).
+     */
+    public function textlesungStehtAus(Sichtung $sichtung): bool
+    {
+        $ansicht = $sichtung->getStellenansicht();
+
+        return $this->textlesungen->stehtAus($ansicht, $this->textlesungen->fuerAnsicht($ansicht), $this->ablage->fuerAnsicht($ansicht), $this->passt($sichtung));
+    }
+
+    /**
+     * Ob die KI für diesen Treffer liest (PassenderTreffer, mit dem Score der aktuellen Bewertung).
+     */
+    private function passt(Sichtung $sichtung): bool
+    {
+        $id = (int) $sichtung->getId();
+
+        return PassenderTreffer::ist($sichtung, ($this->bewertungen->aktuelleVonSichtungen([$id])[$id] ?? null)?->getScore());
     }
 
     /**

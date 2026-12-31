@@ -9,6 +9,9 @@ namespace App\Service\Bewerbungsadresse;
  */
 final readonly class Bewerbungsadresszahlen
 {
+    /** Wie das Lesen des Anzeigentexts durch die KI ausging (#326), Schlüssel von $textlesungen */
+    public const array TEXTLESUNGEN = ['adresse', 'keine', 'mail_ausgeschlossen', 'aussteht', 'gescheitert'];
+
     /**
      * @param array<string, int> $nachStand         Treffer je Adressstand (Wert des Enums), nur aus dem Anzeigentext
      * @param int                $freemail          davon mit erkannter Bewerbungsadresse bei einem Freemail-Anbieter
@@ -18,8 +21,11 @@ final readonly class Bewerbungsadresszahlen
      * @param int                $adresseOriginal   Treffer mit Bewerbungsadresse in der Originalanzeige allein
      * @param int                $freemailOriginal  davon bei einem Freemail-Anbieter
      * @param int                $bewerbungslink    Treffer mit Bewerbungslink (Formular in der Originalanzeige)
-     * @param int                $insgesamtText     Treffer, deren Bewerbungsadresse aus dem Anzeigentext stammt
+     * @param int                $insgesamtText     Treffer, deren Bewerbungsadresse die festen Regeln im Anzeigentext erkannten
      * @param int                $insgesamtOriginal Treffer, deren Bewerbungsadresse aus der Originalanzeige stammt
+     * @param array<string, int> $textlesungen      Treffer je Ausgang des Lesens durch die KI (TEXTLESUNGEN, #326)
+     * @param int                $insgesamtKi       Treffer, deren Bewerbungsadresse die KI im Anzeigentext gewählt hat;
+     *                                              nicht in $insgesamtText
      */
     public function __construct(
         public int $treffer,
@@ -33,7 +39,19 @@ final readonly class Bewerbungsadresszahlen
         public int $bewerbungslink = 0,
         public int $insgesamtText = 0,
         public int $insgesamtOriginal = 0,
+        public array $textlesungen = [],
+        public int $insgesamtKi = 0,
     ) {
+    }
+
+    public function gelesen(string $ausgang): int
+    {
+        return $this->textlesungen[$ausgang] ?? 0;
+    }
+
+    public function nichtGelesen(): int
+    {
+        return $this->treffer - array_sum($this->textlesungen);
     }
 
     public function anzahl(Adressstand $stand): int

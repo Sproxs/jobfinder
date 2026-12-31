@@ -8,6 +8,7 @@ use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Repository\BewertungRepository;
 use App\Service\Bewerbungsadresse\Abrufausgang;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
@@ -18,17 +19,23 @@ use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Fundort;
 use App\Service\Bewerbungsadresse\Hostdrossel;
+use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungen;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 use App\Tests\AdresswahlAttrappe;
 use App\Tests\SeitenabrufAttrappe;
+use App\Tests\TextwahlAttrappe;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
+use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
 
 /**
@@ -153,6 +160,8 @@ final class OriginalanzeigenabrufTest extends TestCase
     public function testHoechstensEinmalJeAnzeigeAuchUeberKontenHinweg(): void
     {
         [$annasTreffer, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        // Die KI hat den Text gelesen und nichts gefunden (#326, F1): erst dann gilt die Adresse aus der Originalanzeige
+        self::textlesungsablage()->speichern($ba, new Textlesung(Textlesungsablage::pruefsumme('Wir freuen uns auf dich.'), Adressauswahl::gewaehlt(null, 'Keine eindeutige.')));
         $stelle = $annasTreffer->getStelle();
         $bensTreffer = new Sichtung(self::jobsuchender('ben@example.org'), $stelle, new \DateTimeImmutable('2026-12-29'));
         $bensTreffer->manuellAufnehmen(new \DateTimeImmutable('2026-12-29'));
@@ -167,9 +176,11 @@ final class OriginalanzeigenabrufTest extends TestCase
         $adressen = new Bewerbungsadressen(
             new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
             new Originalanzeigenablage($verschluesselung),
+            self::textlesungsablage(),
             $verschluesselung,
             self::createStub(EntityManagerInterface::class),
             $this->uhr,
+            self::createStub(BewertungRepository::class),
         );
         foreach ([$annasTreffer, $bensTreffer] as $sichtung) {
             $adresse = $adressen->erkannt($sichtung)->bewerbungsadresse();
@@ -464,6 +475,7 @@ final class OriginalanzeigenabrufTest extends TestCase
             new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
             new Originalanzeigenablage($verschluesselung),
             $this->wahl,
+            new Textlesungen(new TextwahlAttrappe(), self::textlesungsablage(), new OffeneAdressauswahlen(self::createStub(EntityManagerInterface::class), new Originalanzeigenablage($verschluesselung), self::createStub(BewertungRepository::class), self::textlesungsablage()), new NullLogger()),
             $this->uhr,
             $logger,
         );
@@ -476,10 +488,19 @@ final class OriginalanzeigenabrufTest extends TestCase
         return new Bewerbungsadressen(
             new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
             new Originalanzeigenablage($verschluesselung),
+            self::textlesungsablage(),
             $verschluesselung,
             self::createStub(EntityManagerInterface::class),
             new MockClock('2026-12-29 10:00:00'),
+            self::createStub(BewertungRepository::class),
         );
+    }
+
+    private static function textlesungsablage(): Textlesungsablage
+    {
+        $verschluesselung = new ApiKeyVerschluesselung(self::SCHLUESSEL);
+
+        return new Textlesungsablage($verschluesselung, new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung));
     }
 
     private static function ablage(): Originalanzeigenablage

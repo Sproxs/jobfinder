@@ -15,6 +15,8 @@ use Psr\Log\LoggerInterface;
  * Sucht die Bewerbungsadresse in der verlinkten Originalanzeige der Firma (#300, Konzept § 4.12, Ablauf 2), wenn der
  * Anzeigentext keine nennt:
  *
+ * - vorher liest die KI den Anzeigentext (Textlesungen, #326, F1), auch für Treffer, deren Originalanzeige schon
+ *   abgerufen ist; abgerufen wird erst, wenn sie fertig ist und nichts gefunden hat;
  * - nur der Link der Anzeige selbst oder ein Link in ihrem eigenen Text, nur aus Anzeigen, die der Jobsuchende sehen
  *   darf, nie LinkedIn, StepStone, Indeed, Arbeitnow oder die Jobbörse der BA (Originalanzeigenlink), auch nicht als
  *   Ziel einer Weiterleitung; das Ergebnis steht an dieser Anzeige;
@@ -27,7 +29,8 @@ use Psr\Log\LoggerInterface;
  *   Link Bewerbungslink;
  * - unter den gefundenen Adressen wählt per LLM-Call die KI die Bewerbungsadresse (Adresswahl, Korrektur zu #300), über
  *   den Weg des Anschreibens für das Konto dieses Treffers; über das Claude-Abo steht die Auswahl danach offen, bis die
- *   geplante Aufgabe sie abholt (AboAuftraege).
+ *   geplante Aufgabe sie abholt (AboAuftraege). Schließt die Anzeige laut KI Mail aus, wird nur noch wegen des
+ *   Bewerbungslinks abgerufen, ohne Auswahl.
  *
  * Ob der Treffer in Frage kommt (PassenderTreffer), prüft der Aufrufer. Speichert an der Anzeige, flusht nicht. Ins Log
  * kommt vom Link nur der Host.
@@ -42,6 +45,7 @@ final readonly class Originalanzeigenabruf
         private Bewerbungsadressenablage $textablage,
         private Originalanzeigenablage $ablage,
         private Adresswahl $wahl,
+        private Textlesungen $textlesungen,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
     ) {
@@ -53,6 +57,14 @@ final readonly class Originalanzeigenabruf
             return Abrufausgang::OhneSchluessel;
         }
         $ansicht = $sichtung->getStellenansicht();
+        // Erst liest die KI den Anzeigentext (F1); solange sie liest oder wenn sie eine Adresse fand, wird nicht abgerufen
+        $textlesung = $this->textlesungen->fuerTreffer($sichtung);
+        if (Textlesestand::Aussteht === $textlesung) {
+            return Abrufausgang::KiLiestText;
+        }
+        if (Textlesestand::AdresseGefunden === $textlesung) {
+            return Abrufausgang::AdresseImText;
+        }
         if ($this->ablage->istAbgerufen($ansicht)) {
             return Abrufausgang::SchonAbgerufen;
         }
@@ -82,7 +94,11 @@ final readonly class Originalanzeigenabruf
 
         $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
         $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imText($seite->text())->ausOriginalanzeige($formular ? $url : null));
-        $this->ablage->speichern($link->anzeige, $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige)));
+        // Schließt die Anzeige Mail aus, gilt aus der Originalanzeige ohnehin keine Adresse: keine Auswahl, kein LLM-Call
+        if (Textlesestand::MailAusgeschlossen !== $textlesung) {
+            $originalanzeige = $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige));
+        }
+        $this->ablage->speichern($link->anzeige, $originalanzeige);
 
         return Abrufausgang::Gelesen;
     }

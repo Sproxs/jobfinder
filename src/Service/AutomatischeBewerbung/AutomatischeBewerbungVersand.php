@@ -532,11 +532,17 @@ final readonly class AutomatischeBewerbungVersand
     /**
      * Die Bewerbungsadresse, die am Treffer gilt: die vom Jobsuchenden geänderte oder eingetragene, sonst die erkannte
      * aus der Anzeige (Korrektur aus #298, vom PO am 30.12.2026 entschieden); null, wenn keine erkannt ist, er sie
-     * entfernt hat oder seine Angabe sich nicht entschlüsseln lässt.
+     * entfernt hat oder seine Angabe sich nicht entschlüsseln lässt. Ohne eigene Angabe auch null, solange die KI den
+     * Anzeigentext noch lesen wird oder liest (#326, F1): Erst danach gilt eine Adresse aus der Originalanzeige.
      */
     public function bewerbungsadresse(Sichtung $sichtung): ?string
     {
-        return $this->adressen->amTreffer($sichtung)->wirksam();
+        $adresse = $this->adressen->amTreffer($sichtung);
+        if (!$adresse->eigeneAngabe && $this->adressen->textlesungStehtAus($sichtung)) {
+            return null;
+        }
+
+        return $adresse->wirksam();
     }
 
     /**

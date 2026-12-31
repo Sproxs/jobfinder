@@ -21,16 +21,20 @@ use App\MessageHandler\AboAufgabeStartenMessageHandler;
 use App\MessageHandler\AboAuftraegeErsetzenMessageHandler;
 use App\MessageHandler\AdressauswahlErsatzMessageHandler;
 use App\Service\Bewerbungsadresse\Abrufausgang;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Auswahlstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Hostdrossel;
 use App\Service\Bewerbungsadresse\LlmAdresswahl;
+use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
 use App\Service\Bewerbungsadresse\Originalanzeige;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Bewerbungsadresse\Textlesungen;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\ClaudeAbo\AboAufgabeAnstossen;
 use App\Service\ClaudeAbo\AboAufgabenstart;
 use App\Service\ClaudeAbo\AboAufgabeStarter;
@@ -48,6 +52,7 @@ use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
 use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\TextwahlAttrappe;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
@@ -654,6 +659,8 @@ final class BewerbungsadresseAboTest extends WebTestCase
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
             new LlmAdresswahl($container->get(Llm::class), $container->get(Prompts::class), $uhr, new NullLogger(), $container->get(AboAufgabeAnstossen::class)),
+            // Die KI hat den Anzeigentext schon gelesen und keine Adresse gefunden (#326, F1): erst dann gilt die Originalanzeige
+            new Textlesungen(new TextwahlAttrappe(Adressauswahl::gewaehlt(null, 'Keine eindeutige.')), $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
             $uhr,
             new NullLogger(),
         );
