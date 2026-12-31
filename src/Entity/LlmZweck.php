@@ -28,7 +28,7 @@ enum LlmZweck: string
     /** Die Bewerbungsadresse unter den Adressen der Originalanzeige auswählen (Konzept § 4.12, Korrektur zu #300) */
     case Bewerbungsadresse = 'bewerbungsadresse';
     /** Den Anzeigentext nach der Bewerbungsadresse lesen (Konzept § 4.12, #326) */
-    case BewerbungsadresseText = 'adresse_im_text';
+    case BewerbungsadresseText = 'adresse_aus_text';
 
     /**
      * Zwecke mit eigenem Tageslimit: mit dem eigenen API-Key LLM_TAGESLIMIT_ANSCHREIBEN bzw. der eigene Wert, über die

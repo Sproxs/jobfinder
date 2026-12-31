@@ -111,7 +111,7 @@ final class TextlesungAboTest extends WebTestCase
         self::assertCount(1, $auftraege);
         $auftrag = $auftraege[0];
         self::assertIsArray($auftrag);
-        self::assertSame('adresse_im_text', $auftrag['art']);
+        self::assertSame('adresse_aus_text', $auftrag['art']);
         self::assertSame('Bewerbungsadresse im Anzeigentext suchen', $auftrag['bezeichnung']);
         self::assertSame(LlmTextwahl::schema(), $auftrag['schema']);
         self::assertSame(self::getContainer()->get(Prompts::class)->laden(LlmTextwahl::PROMPT)->text, $auftrag['systemprompt']);
