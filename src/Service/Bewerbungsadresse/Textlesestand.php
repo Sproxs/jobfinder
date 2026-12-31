@@ -10,12 +10,17 @@ namespace App\Service\Bewerbungsadresse;
  */
 enum Textlesestand
 {
-    /** Nicht nötig: kein Text, die festen Regeln nennen eine Bewerbungsadresse, oder die Anzeige verlangt das Portal */
+    /**
+     * Nicht nötig: kein Text, die festen Regeln nennen eine Bewerbungsadresse, die Anzeige verlangt das Portal, oder die
+     * Stelle ist nicht mehr ausgeschrieben (E3).
+     */
     case NichtNoetig;
     /** Die Antwort steht aus (Claude-Abo, Tageslimit, Fehler, oder schon 20 wartende des Kontos); erst danach weiter */
     case Aussteht;
     /** Die KI hat eine Bewerbungsadresse im Text gewählt */
     case AdresseGefunden;
-    /** Gelesen, aber keine Adresse: keine eindeutige, Mail ausgeschlossen oder gescheitert */
+    /** Gelesen: Die Anzeige schließt eine Bewerbung per Mail aus; die Originalanzeige nur noch wegen des Bewerbungslinks */
+    case MailAusgeschlossen;
+    /** Gelesen, aber keine Adresse: keine eindeutige oder gescheitert */
     case KeineAdresse;
 }

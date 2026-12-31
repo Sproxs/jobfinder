@@ -300,6 +300,57 @@ final class TextlesungAboTest extends WebTestCase
         self::assertSame('personal@firma.example', $this->erkannt($treffer));
     }
 
+    /**
+     * E3: nur solange die Stelle ausgeschrieben ist. Eine nicht mehr ausgeschriebene liest die KI nicht, auch eine schon
+     * wartende Lesung nicht (kein Ersatz, keine Übernahme).
+     */
+    public function testNichtMehrAusgeschriebeneStellenLiestDieKiNicht(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        $this->ausschreibungBeenden($anzeige);
+
+        self::assertSame(Textlesestand::NichtNoetig, $this->lesen($treffer));
+        self::assertSame([], $this->anbieter->anfragen, 'kein Call');
+        $this->em()->clear();
+        self::assertNull($this->em()->find(Anzeige::class, $anzeige->getId())?->getTextlesung());
+    }
+
+    public function testEineWartendeLesungEinerNichtMehrAusgeschriebenenStelleBleibtOhneCall(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::AboMitErsatz);
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::ApiKey);
+        [$annasTreffer, $anzeige] = $this->treffer($anna);
+        $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+        self::assertSame(Textlesestand::Aussteht, $this->lesen($annasTreffer));
+        $this->ausschreibungBeenden($anzeige);
+
+        $this->uhrStellen('2026-12-31 14:00:00');
+        $this->ersetzenLaeuft();
+        $this->workerArbeitet();
+
+        self::assertSame([], $this->anbieter->anfragen, 'weder Ersatz noch Übernahme');
+        self::assertSame($annasTreffer->getId(), $this->textlesung($anzeige)->auswahl->sichtungId);
+    }
+
+    /**
+     * Schließt die Anzeige Mail aus, wird die Originalanzeige nur noch wegen des Bewerbungslinks abgerufen: keine
+     * Auswahl der Adresse dort, also auch kein LLM-Call dafür.
+     */
+    public function testNachMailAusgeschlossenKeineAdressauswahlInDerOriginalanzeige(): void
+    {
+        $this->anbieter->daten = ['bewerbungsadresse' => '', 'mail_ausgeschlossen' => true, 'begruendung' => 'Nur über das Portal.'];
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer] = $this->treffer($anna, link: self::LINK);
+        $wahl = new AdresswahlAttrappe();
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abrufen($treffer, $wahl));
+
+        self::assertContains(self::LINK, $this->seiten->urls, 'abgerufen wegen des Bewerbungslinks');
+        self::assertSame([], $wahl->aufrufe, 'keine Adressauswahl');
+        self::assertNull($this->erkannt($treffer));
+    }
+
     public function testDieZaehlungNenntDieFundeDerKiGetrennt(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
@@ -327,7 +378,7 @@ final class TextlesungAboTest extends WebTestCase
         return $stand;
     }
 
-    private function abrufen(Sichtung $treffer): Abrufausgang
+    private function abrufen(Sichtung $treffer, AdresswahlAttrappe $wahl = new AdresswahlAttrappe()): Abrufausgang
     {
         $container = self::getContainer();
         $uhr = $container->get(ClockInterface::class);
@@ -339,7 +390,7 @@ final class TextlesungAboTest extends WebTestCase
             new Bewerbungsadresssuche(),
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
-            new AdresswahlAttrappe(),
+            $wahl,
             $container->get(Textlesungen::class),
             $uhr,
             new NullLogger(),
@@ -366,6 +417,14 @@ final class TextlesungAboTest extends WebTestCase
         $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
 
         return self::getContainer()->get(Textlesungsablage::class)->lesen($frisch) ?? self::fail('keine Textlesung');
+    }
+
+    private function ausschreibungBeenden(Anzeige $anzeige): void
+    {
+        $stelle = $this->em()->find(Stelle::class, $anzeige->getStelle()->getId()) ?? self::fail();
+        $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable('2026-12-30 10:00:00'));
+        $this->em()->flush();
+        $this->em()->clear();
     }
 
     private function trefferLoeschen(Sichtung $treffer): void

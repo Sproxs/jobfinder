@@ -29,7 +29,8 @@ use Psr\Log\LoggerInterface;
  *   Link Bewerbungslink;
  * - unter den gefundenen Adressen wählt per LLM-Call die KI die Bewerbungsadresse (Adresswahl, Korrektur zu #300), über
  *   den Weg des Anschreibens für das Konto dieses Treffers; über das Claude-Abo steht die Auswahl danach offen, bis die
- *   geplante Aufgabe sie abholt (AboAuftraege).
+ *   geplante Aufgabe sie abholt (AboAuftraege). Schließt die Anzeige laut KI Mail aus, wird nur noch wegen des
+ *   Bewerbungslinks abgerufen, ohne Auswahl.
  *
  * Ob der Treffer in Frage kommt (PassenderTreffer), prüft der Aufrufer. Speichert an der Anzeige, flusht nicht. Ins Log
  * kommt vom Link nur der Host.
@@ -93,7 +94,11 @@ final readonly class Originalanzeigenabruf
 
         $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
         $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imText($seite->text())->ausOriginalanzeige($formular ? $url : null));
-        $this->ablage->speichern($link->anzeige, $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige)));
+        // Schließt die Anzeige Mail aus, gilt aus der Originalanzeige ohnehin keine Adresse: keine Auswahl, kein LLM-Call
+        if (Textlesestand::MailAusgeschlossen !== $textlesung) {
+            $originalanzeige = $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige));
+        }
+        $this->ablage->speichern($link->anzeige, $originalanzeige);
 
         return Abrufausgang::Gelesen;
     }

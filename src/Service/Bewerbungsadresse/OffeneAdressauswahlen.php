@@ -13,9 +13,10 @@ use App\Repository\BewertungRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Findet die Auswahlen der Bewerbungsadresse, die ausstehen (Korrektur zu #300), und die Lesungen des Anzeigentexts durch
- * die KI, die ausstehen (#326, imText()), für die Abo-Aufträge und den Ersatz über den API-Key (AboAuftraege). Die Auswahl steht verschlüsselt an der Anzeige; gelesen werden deshalb alle Anzeigen
- * mit abgerufener Originalanzeige.
+ * Findet die Auswahlen der Bewerbungsadresse, die ausstehen (Korrektur zu #300), und die Lesungen des Anzeigentexts
+ * durch die KI, die ausstehen (#326, imText()), für die Abo-Aufträge und den Ersatz über den API-Key (AboAuftraege).
+ * Die Auswahl steht verschlüsselt an der Anzeige; gelesen werden deshalb alle Anzeigen mit abgerufener Originalanzeige
+ * bzw. mit Textlesung.
  *
  * Eine Auswahl gehört zum Treffer, für den sie begann, solange er besteht, passt (PassenderTreffer: neu mit Score ab 75
  * oder „Interessant“, Konto freigegeben und nicht ruhend) und die Anzeige sehen darf. Sonst ist sie verwaist; dann kann
@@ -36,8 +37,8 @@ final readonly class OffeneAdressauswahlen
 
     /**
      * Die Lesungen des Anzeigentexts durch die KI, die ausstehen (#326), nach denselben Regeln wie die Auswahlen in der
-     * Originalanzeige; dazu muss der Treffer genau den gelesenen Text sehen. Eine Lesung für einen Text, den heute
-     * niemand mehr sieht, bleibt ohne Call liegen.
+     * Originalanzeige; dazu muss der Treffer genau den gelesenen Text sehen, und die Stelle muss für ihn noch
+     * ausgeschrieben sein (E3). Eine Lesung für einen Text, den heute niemand mehr so sieht, bleibt ohne Call liegen.
      *
      * @param Jobsuchender|null $nur null = alle Konten, auch verwaiste mit einem Treffer, der sie übernehmen kann
      *
@@ -57,15 +58,16 @@ final readonly class OffeneAdressauswahlen
             if (null === $textlesung || !$textlesung->auswahl->istOffen() || null === $sichtungId) {
                 continue;
             }
-            $siehtText = static fn (Sichtung $sichtung): bool => $textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung());
+            $kannLesen = static fn (Sichtung $sichtung): bool => $sichtung->getStellenansicht()->istAusgeschrieben()
+                && $textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung());
             $sichtung = $this->entityManager->find(Sichtung::class, $sichtungId);
-            if (null !== $sichtung && $this->darf($sichtung, $anzeige) && $siehtText($sichtung)) {
+            if (null !== $sichtung && $this->darf($sichtung, $anzeige) && $kannLesen($sichtung)) {
                 if (null === $nur || $sichtung->getJobsuchender()->getId() === $nur->getId()) {
                     $offene[] = new OffeneTextlesung($anzeige, $textlesung, $sichtung);
                 }
                 continue;
             }
-            $nachfolger = null === $nur ? $this->nachfolger($anzeige, null, $siehtText) : null;
+            $nachfolger = null === $nur ? $this->nachfolger($anzeige, null, $kannLesen) : null;
             if (null !== $nachfolger) {
                 $offene[] = new OffeneTextlesung($anzeige, $textlesung, $nachfolger, true);
             }

@@ -114,8 +114,9 @@ final readonly class LlmTextwahl implements Textwahl
         $json = \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_HEX_TAG;
         $eingabe = implode("\n", [
             '<stelle>',
-            '<titel>'.$ansicht->getTitel().'</titel>',
-            '<firma>'.$ansicht->getFirma().'</firma>',
+            // Wie beim Text (JSON_HEX_TAG): Titel und Firma können die Tags nicht schließen
+            '<titel>'.self::ohneTags($ansicht->getTitel()).'</titel>',
+            '<firma>'.self::ohneTags($ansicht->getFirma()).'</firma>',
             '</stelle>',
             '',
             '<anzeigentext>',
@@ -193,5 +194,10 @@ final readonly class LlmTextwahl implements Textwahl
         }
 
         return Adressauswahl::offen((int) $sichtung->getId(), $this->uhr->now());
+    }
+
+    private static function ohneTags(string $wert): string
+    {
+        return str_replace(['<', '>'], ['\\u003C', '\\u003E'], $wert);
     }
 }

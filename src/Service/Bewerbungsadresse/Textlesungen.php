@@ -10,7 +10,8 @@ use Psr\Log\LoggerInterface;
 /**
  * Stößt für einen passenden Treffer das Lesen des Anzeigentexts durch die KI an (#326, Konzept § 4.12, F1): nach den
  * festen Regeln und vor dem Abruf der Originalanzeige. Ob der Treffer passt (PassenderTreffer), prüft der Aufrufer
- * (Originalanzeigenabruf, im Lauf des automatischen Bewerbens und nach „Interessant“).
+ * (Originalanzeigenabruf, im Lauf des automatischen Bewerbens und nach „Interessant“); dass die Stelle noch
+ * ausgeschrieben ist (E3), prüft diese Klasse.
  *
  * - **Je Anzeige einmal** (F5): Das Ergebnis steht an der Anzeige und gilt für jeden Treffer, der denselben Text sieht;
  *   ändert sich der Text, wird er neu gelesen. Schon eingelesene passende Treffer holt so der Lauf alle 15 Minuten nach,
@@ -46,7 +47,8 @@ final readonly class Textlesungen
             return self::stand($bisher->auswahl);
         }
         $text = $ansicht->getBeschreibung();
-        if (null === $text || null === $this->wahl->anfrage($sichtung)) {
+        // E3: nur solange die Stelle ausgeschrieben ist
+        if (!$ansicht->istAusgeschrieben() || null === $text || null === $this->wahl->anfrage($sichtung)) {
             return Textlesestand::NichtNoetig;
         }
         $anzeige = $this->ablage->anzeigeFuer($ansicht);
@@ -72,6 +74,7 @@ final readonly class Textlesungen
         return match (true) {
             $auswahl->istOffen() => Textlesestand::Aussteht,
             Auswahlstand::Gewaehlt === $auswahl->stand && null !== $auswahl->adresse => Textlesestand::AdresseGefunden,
+            Auswahlstand::Gewaehlt === $auswahl->stand && $auswahl->mailAusgeschlossen => Textlesestand::MailAusgeschlossen,
             Auswahlstand::Regeln === $auswahl->stand => Textlesestand::NichtNoetig,
             default => Textlesestand::KeineAdresse,
         };

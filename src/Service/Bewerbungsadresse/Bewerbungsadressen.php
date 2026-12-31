@@ -66,8 +66,34 @@ final readonly class Bewerbungsadressen
         if (null !== $textlesung) {
             $text = $textlesung->auswahl->anwendenImText($text);
         }
+        // F1: Solange die KI den Text liest, gilt aus der Originalanzeige nichts, auch wenn sie früher abgerufen wurde
+        if (null === $originalanzeige || true === $textlesung?->auswahl->istOffen()) {
+            return $text;
+        }
 
-        return null === $originalanzeige ? $text : $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
+        return $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
+    }
+
+    /**
+     * Ob das Lesen des sichtbaren Anzeigentexts durch die KI aussteht (#326, F1): Ihre Antwort steht aus, oder sie hat
+     * noch nicht begonnen, obwohl sie lesen wird (die festen Regeln nennen keine Bewerbungsadresse und kein Portal, die
+     * Stelle ist ausgeschrieben). Bis dahin geht nichts an eine Adresse aus der Originalanzeige
+     * (AutomatischeBewerbungVersand::bewerbungsadresse()).
+     */
+    public function textlesungStehtAus(Sichtung $sichtung): bool
+    {
+        $ansicht = $sichtung->getStellenansicht();
+        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
+        if (null !== $textlesung) {
+            return $textlesung->auswahl->istOffen();
+        }
+        $text = $ansicht->getBeschreibung();
+        if (!$this->textlesungen->istEingerichtet() || !$ansicht->istAusgeschrieben() || null === $text || '' === trim($text) || [] === $ansicht->getAnzeigen()) {
+            return false;
+        }
+        $regeln = $this->ablage->fuerAnsicht($ansicht);
+
+        return !$regeln->portalVerlangt && Adressstand::Bewerbungsadresse !== $regeln->stand();
     }
 
     /**

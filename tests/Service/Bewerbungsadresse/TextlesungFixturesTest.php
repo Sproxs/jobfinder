@@ -40,16 +40,17 @@ final class TextlesungFixturesTest extends KernelTestCase
      */
     public static function fehlschlaege(): iterable
     {
-        yield 'Adresse nach der Anschrift' => ['adresse-nach-anschrift.md', 'erika.muster@example.org', 'erika.muster@example.org'];
-        yield 'Schick uns eine E-Mail' => ['schick-uns-eine-mail.md', 'team@example.org', 'Kein langes Anschreiben, kein Online-Formular: Schick uns einfach eine E-Mail an team@example.org mit deinem Lebenslauf und wir melden uns innerhalb einer Woche.'];
-        yield 'Rückfragen und Bewerbungen an' => ['rueckfragen-und-bewerbungen.md', 'erika.muster@example.org', 'erika.muster@example.org'];
+        // Echte BA-Anzeige, anonymisiert (#299, tests/Fixtures/bewerbungsadresse/README.md)
+        yield 'Adresse nach der Anschrift' => ['bewerbungsadresse/freemail-3-unklar.json', 'erika.muster.nicht-echt@gmx.at', 'E-Mail: erika.muster.nicht-echt@gmx.at'];
+        yield 'Schick uns eine E-Mail' => ['bewerbungsadresse-ki/schick-uns-eine-mail.md', 'team@example.org', 'Kein langes Anschreiben, kein Online-Formular: Schick uns einfach eine E-Mail an team@example.org mit deinem Lebenslauf und wir melden uns innerhalb einer Woche.'];
+        yield 'Rückfragen und Bewerbungen an' => ['bewerbungsadresse-ki/rueckfragen-und-bewerbungen.md', 'erika.muster@example.org', 'erika.muster@example.org'];
     }
 
     #[DataProvider('fehlschlaege')]
     public function testDieRegelnScheiternDieKiFindetDieAdresse(string $datei, string $adresse, string $fundstelle): void
     {
         self::bootKernel();
-        $text = (string) file_get_contents(__DIR__.'/../../Fixtures/bewerbungsadresse-ki/'.$datei);
+        $text = self::text(__DIR__.'/../../Fixtures/'.$datei);
         $regeln = (new Bewerbungsadresssuche())->imText($text);
         self::assertNotSame(Adressstand::Bewerbungsadresse, $regeln->stand(), 'ein Fehlschlag der festen Regeln');
         self::assertFalse($regeln->portalVerlangt);
@@ -67,6 +68,22 @@ final class TextlesungFixturesTest extends KernelTestCase
         self::assertTrue($ergebnis->vonKi);
         self::assertSame($fundstelle, $ergebnis->fundstelle);
         self::assertStringContainsString(json_encode($text, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_HEX_TAG), $anbieter->anfragen[0]->eingabe, 'der ganze Text');
+    }
+
+    /**
+     * Der Anzeigentext: bei einer gespeicherten BA-Antwort ihre Beschreibung, sonst die Datei selbst.
+     */
+    private static function text(string $pfad): string
+    {
+        $inhalt = (string) file_get_contents($pfad);
+        if (!str_ends_with($pfad, '.json')) {
+            return $inhalt;
+        }
+        $daten = json_decode($inhalt, true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($daten);
+        self::assertIsString($daten['stellenangebotsBeschreibung']);
+
+        return $daten['stellenangebotsBeschreibung'];
     }
 
     private function treffer(string $text): Sichtung
