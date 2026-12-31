@@ -15,6 +15,7 @@ use App\Message\AutomatischBewerben;
 use App\Message\AutomatischeBewerbungenFortsetzen;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
+use App\Message\BewerbungenVerschicken;
 use App\Message\BewertungenNachholen;
 use App\Message\FaelligeKontenLoeschen;
 use App\Message\FaelligeTagesmailsEinplanen;
@@ -107,10 +108,17 @@ final readonly class Schedule implements ScheduleProviderInterface
 
     /**
      * Automatisch bewerben (Konzept § 4.12, #304): alle 15 Minuten Treffer auswählen und vorbereiten lassen,
-     * Originalanzeigen abrufen und in den Versandzeiten (7 bis 22 Uhr) verschicken. Eine versandfertige Bewerbung geht so
-     * höchstens 15 Minuten nach der Vorbereitung raus, abends Fertiges ab 7 Uhr.
+     * Originalanzeigen abrufen und Bewerbungen mit nachgetragener Adresse wieder versandfertig machen (#325). Verschickt
+     * wird seit #333 jede Minute (BEWERBUNGEN_VERSCHICKEN_INTERVALL).
      */
     public const string AUTOMATISCH_BEWERBEN_INTERVALL = '15 minutes';
+
+    /**
+     * Bewerbungen verschicken (Konzept § 4.12, #333): Jede Minute prüft der Worker, welche versandfertige Bewerbung jetzt
+     * dran ist; sie gehen einzeln mit 3 bis 12 Minuten Abstand raus, morgens ab einem zufälligen Beginn zwischen 7:01 und
+     * 7:15 Uhr, also nicht mehr nur zur Viertelstunde.
+     */
+    public const string BEWERBUNGEN_VERSCHICKEN_INTERVALL = '1 minute';
 
     /** Abgelaufene Sessions löscht der Scheduler einmal pro Stunde (Konzept § 4.10) */
     public const string SESSIONS_AUFRAEUMEN_INTERVALL = '1 hour';
@@ -181,6 +189,7 @@ final readonly class Schedule implements ScheduleProviderInterface
             ->add(RecurringMessage::every(self::ABO_AUFTRAEGE_ERSETZEN_INTERVALL, new RedispatchMessage(new AboAuftraegeErsetzen(), self::WORKER)))
             ->add(RecurringMessage::every(self::ABO_AUFGABE_STARTEN_INTERVALL, new RedispatchMessage(new AboAufgabeStarten(), self::WORKER)))
             ->add(RecurringMessage::every(self::AUTOMATISCH_BEWERBEN_INTERVALL, new RedispatchMessage(new AutomatischBewerben(), self::WORKER)))
+            ->add(RecurringMessage::every(self::BEWERBUNGEN_VERSCHICKEN_INTERVALL, new RedispatchMessage(new BewerbungenVerschicken(), self::WORKER)))
             ->add(RecurringMessage::every(self::SESSIONS_AUFRAEUMEN_INTERVALL, new RedispatchMessage(new SessionsAufraeumen(), self::WORKER)))
             ->add(RecurringMessage::every(self::UNBESTAETIGTE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new UnbestaetigteKontenLoeschen(), self::WORKER)))
             ->add(RecurringMessage::every(self::FAELLIGE_KONTEN_LOESCHEN_INTERVALL, new RedispatchMessage(new FaelligeKontenLoeschen(), self::WORKER)))

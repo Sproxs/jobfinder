@@ -20,8 +20,13 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * 2. Originalanzeigen der übrigen passenden Treffer freigegebener Konten, auch bei ausgeschaltetem Versand (vom PO am
  *    29.12.2026 entschieden, #300).
  *
+ * 3. Adresse nachgetragen: Bewerbungen, die nur auf eine Bewerbungsadresse warteten und deren Treffer inzwischen eine
+ *    hat, sind wieder versandfertig (#325, AutomatischeBewerbungVersand::adresseNachgetragen()), rund um die Uhr.
+ *
  * Schritt 1 und 2 rufen zusammen höchstens HOECHSTENS_ABRUFE Seiten der Firmen je Lauf ab (ein Abrufkontingent).
- * 3. Versand: in den Versandzeiten alles Versandfertige, Tagesgrenze je Konto (AutomatischeBewerbungVersand).
+ * Verschickt wird seit #333 nicht mehr hier, sondern jede Minute (BewerbungenVerschicken), damit die Mails einzeln mit
+ * Abstand rausgehen; Schritt 3 bleibt bewusst bei 15 Minuten, damit nicht jede Minute alle wartenden Bewerbungen
+ * durchgesehen werden.
  *
  * Jeder Schritt läuft für sich: Scheitert einer unerwartet, laufen die übrigen trotzdem; die Ausnahme geht danach an den
  * Messenger (Wiederholung, Failure-Transport).
@@ -48,7 +53,7 @@ final readonly class AutomatischBewerbenMessageHandler
         foreach ([
             'Auswahl' => fn (): mixed => $this->auswahl->laufen($kontingent),
             'Originalanzeigen' => fn (): mixed => $this->originalanzeigen->laufen($kontingent),
-            'Versand' => fn (): mixed => $this->versand->offeneVerschicken(),
+            'Adresse nachgetragen' => fn (): mixed => $this->versand->adresseNachgetragen(),
         ] as $schritt => $ausfuehren) {
             try {
                 $ausfuehren();

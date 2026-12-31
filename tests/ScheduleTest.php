@@ -15,6 +15,7 @@ use App\Message\AutomatischBewerben;
 use App\Message\AutomatischeBewerbungenFortsetzen;
 use App\Message\BackupErstellen;
 use App\Message\BaLaufStarten;
+use App\Message\BewerbungenVerschicken;
 use App\Message\BewertungenNachholen;
 use App\Message\FaelligeKontenLoeschen;
 use App\Message\FaelligeTagesmailsEinplanen;
@@ -435,7 +436,7 @@ final class ScheduleTest extends KernelTestCase
 
     /**
      * Automatisch bewerben (#304): Alle 15 Minuten wählt der Worker passende Treffer aus, stößt ihre Vorbereitung an und
-     * verschickt in den Versandzeiten, was versandfertig ist.
+     * ruft Originalanzeigen ab; verschickt wird seit #333 jede Minute (unten).
      */
     public function testAutomatischBewerbenLaeuftAlleViertelstunde(): void
     {
@@ -448,6 +449,24 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(AutomatischBewerben::class, $messages[0]->envelope);
+    }
+
+    /**
+     * Bewerbungen verschicken (#333): Eine eigene Message prüft jede Minute, was dran ist, damit die Mails einzeln mit
+     * Abstand und nicht nur zur Viertelstunde rausgehen. Auswahl und Abruf bleiben beim Takt von 15 Minuten (oben).
+     */
+    public function testBewerbungenWerdenJedeMinuteVerschickt(): void
+    {
+        $verschicken = self::nachricht(BewerbungenVerschicken::class);
+        self::assertSame('every 1 minute', (string) $verschicken->getTrigger());
+
+        $kontext = new MessageContext('default', $verschicken->getId(), $verschicken->getTrigger(), new \DateTimeImmutable());
+        $messages = [...$verschicken->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(BewerbungenVerschicken::class, $messages[0]->envelope);
+        self::assertSame('every 15 minutes', (string) self::nachricht(AutomatischBewerben::class)->getTrigger(), 'Auswahl und Abruf bleiben bei 15 Minuten');
     }
 
     /**

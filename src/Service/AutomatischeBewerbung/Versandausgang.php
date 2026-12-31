@@ -21,7 +21,7 @@ enum Versandausgang: string
     case NichtBegonnen = 'nicht_begonnen';
     /** Vermerkt, und ob die Mail ankam, ist unklar (auch nach der einen Wiederholung); sie wartet und wird nicht mehr wiederholt */
     case Unklar = 'unklar';
-    /** Ein unerwarteter Fehler bei dieser Bewerbung; der Lauf geht mit den übrigen weiter (vor dem Vermerk: der nächste Lauf versucht sie erneut, danach: unklar) */
+    /** Ein unerwarteter Fehler bei dieser Bewerbung; der Lauf geht mit den übrigen weiter (vor dem Vermerk: frühestens nach 15 Minuten ein neuer Versuch, danach: unklar) */
     case Fehler = 'fehler';
 
     public function bezeichnung(): string

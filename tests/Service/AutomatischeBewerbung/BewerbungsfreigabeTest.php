@@ -97,6 +97,8 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         self::assertSame(1, $this->versand()->nachzuholende($konto));
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
+        // Nachgeholt wird aus dem Probelauf mit Abstand, höchstens 12 Minuten nach der vorigen Mail (#333)
+        self::mockTime((new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')))->modify('+12 minutes'));
         self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($this->neu($bewerbung)));
         self::assertSame(self::FIRMA_ADRESSE, $this->mailserver->mails[1]['mail']->getTo()[0]->getAddress());
     }
@@ -115,7 +117,8 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         $this->versand()->offeneVerschicken();
         self::assertSame([], $this->mailserver->mails, 'nicht außerhalb der Versandzeit');
 
-        self::mockTime(new \DateTimeImmutable('2026-12-31 07:00:00', new \DateTimeZone('Europe/Berlin')));
+        // Ab dem Beginn des Tages, spätestens 7:15 (#333)
+        self::mockTime(new \DateTimeImmutable('2026-12-31 07:15:00', new \DateTimeZone('Europe/Berlin')));
         $this->versand()->offeneVerschicken();
         self::assertCount(1, $this->mailserver->mails, 'die Tagesgrenze zählt die freigegebenen mit');
     }

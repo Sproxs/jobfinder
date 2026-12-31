@@ -61,6 +61,11 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  * - Lehnt das Postfach die Anmeldung ab, pausiert der Versand des Kontos, bis der Jobsuchende den Zugang mit einer
  *   neuen Testmail erneuert (Festlegung 10).
  *
+ * - **Einzeln und zu krummen Uhrzeiten** (#333, Versandabstand): je Konto und Tag frühestens ab einem zufälligen Beginn
+ *   zwischen 7:01 und 7:15 Uhr, danach jede Mail 3 bis 12 Minuten nach der vorigen; Treffer bei „Interessant“ und mit
+ *   „Abschicken“ freigegebene Bewerbungen, die heute in den Versandzeiten versandfertig wurden, ohne Abstand. Der
+ *   Abstand wird unter der Sperre des Vermerks geprüft und gesetzt. Muss eine Bewerbung warten, verbraucht das keinen
+ *   Abstand; die nächste kommt im selben Durchgang dran.
  * - Ein unerwarteter Fehler bei einer Bewerbung beendet den Lauf nicht; die übrigen gehen weiter (Versandausgang::Fehler).
  *
  * Ins Log kommen nur IDs und Gründe, nie Adressen, Texte oder Dokumente.
@@ -76,6 +81,12 @@ final readonly class AutomatischeBewerbungVersand
     /** Nach so vielen Minuten gilt ein vermerkter, nicht abgeschlossener Versand als abgebrochen: unklar */
     public const int MINUTEN_BIS_UNKLAR = 15;
 
+    /**
+     * War der Mailserver nicht erreichbar, ließ sich der Anhang gerade nicht bilden oder scheiterte sie unerwartet,
+     * versucht der Versand dieselbe Bewerbung frühestens nach so vielen Minuten erneut, nicht bei jeder Prüfung (#333).
+     */
+    public const int MINUTEN_BIS_NAECHSTER_VERSUCH = 15;
+
     public const string HINWEIS_PAUSIERT = 'Dein Postfach hat die Anmeldung abgelehnt; der Versand pausiert, bis du den Zugang in den Einstellungen mit einer neuen Testmail erneuerst.';
     public const string HINWEIS_NICHT_ERREICHBAR = 'Dein Mailserver war nicht erreichbar; der Jobfinder versucht es später noch einmal.';
     public const string HINWEIS_KEIN_POSTFACH = 'Für den Versand fehlt dein eigenes Postfach; hinterlege es in den Einstellungen.';
@@ -89,6 +100,7 @@ final readonly class AutomatischeBewerbungVersand
         private Postfachhinterlegung $postfaecher,
         private Bewerbungsmailversand $mailversand,
         private ApiKeyVerschluesselung $verschluesselung,
+        private Versandabstand $abstand,
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
@@ -96,16 +108,30 @@ final readonly class AutomatischeBewerbungVersand
     }
 
     /**
-     * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
-     * (Festlegung 6); außerhalb der Versandzeiten keine. Vorher werden abgebrochene Versände als unklar markiert und
-     * Bewerbungen, die nur auf eine Bewerbungsadresse warteten, wieder versandfertig (adresseNachgetragen()).
+     * Für den Befehl `app:bewerbungen:verschicken`: erst Bewerbungen, die nur auf eine Bewerbungsadresse warteten, wieder
+     * versandfertig machen (adresseNachgetragen()), dann verschicken, was dran ist (verschickenWasDranIst()).
      *
      * @return array<string, int> Zahl je Versandausgang
      */
     public function offeneVerschicken(): array
     {
-        $this->versandHaengtAufraeumen();
         $this->adresseNachgetragen();
+
+        return $this->verschickenWasDranIst();
+    }
+
+    /**
+     * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
+     * (Festlegung 6); außerhalb der Versandzeiten keine, vor dem Beginn des Tages keine und ohne eigenes Zutun nur eine
+     * je Abstand (#333). Läuft jede Minute (Message `BewerbungenVerschicken`). Vorher werden abgebrochene Versände als
+     * unklar markiert. Nachgetragene Adressen sieht diese Prüfung nicht durch; das macht der Lauf alle 15 Minuten
+     * (AutomatischBewerben, adresseNachgetragen()).
+     *
+     * @return array<string, int> Zahl je Versandausgang
+     */
+    public function verschickenWasDranIst(): array
+    {
+        $this->versandHaengtAufraeumen();
         $zahlen = array_fill_keys(array_map(static fn (Versandausgang $ausgang): string => $ausgang->value, Versandausgang::cases()), 0);
         if (!Versandzeit::erlaubt($this->uhr->now())) {
             return $zahlen;
@@ -126,8 +152,8 @@ final readonly class AutomatischeBewerbungVersand
     /**
      * Ein unerwarteter Fehler bei einer Bewerbung: ins Log nur Art und Ort, nicht die Meldung (sie kann eine Adresse
      * nennen). Ungespeicherte Änderungen an ihr werden verworfen, damit sie nicht mit der nächsten Bewerbung gespeichert
-     * werden. Brach es vor dem Vermerk ab, versucht es der nächste Lauf erneut; danach wird sie unklar
-     * (versandHaengtAufraeumen()), es geht also nichts doppelt raus.
+     * werden. Brach es vor dem Vermerk ab, versucht es eine Prüfung frühestens nach MINUTEN_BIS_NAECHSTER_VERSUCH erneut;
+     * danach wird sie unklar (versandHaengtAufraeumen()), es geht also nichts doppelt raus.
      */
     private function nachFehler(AutomatischeBewerbung $bewerbung, \Throwable $e): void
     {
@@ -142,6 +168,9 @@ final readonly class AutomatischeBewerbungVersand
         try {
             $this->entityManager->refresh($bewerbung);
             $this->entityManager->refresh($bewerbung->getSichtung());
+            // Nicht bei jeder Prüfung (jede Minute) erneut scheitern und ins Log schreiben
+            $bewerbung->spaeterVersuchen($this->naechsterVersuch());
+            $this->entityManager->flush();
         } catch (\Throwable) {
             // Lässt sie sich nicht neu laden, bleibt es beim Eintrag im Log
         }
@@ -171,7 +200,8 @@ final readonly class AutomatischeBewerbungVersand
      * es die letzte Prüfung vor dem Versand ohnehin entschiede. Nur bei Konten, die verschicken (freigegeben, nicht
      * ruhend, Versand eingeschaltet), und Treffern auf „Neu“ oder „Interessant“ mit ausgeschriebener Stelle; alle übrigen
      * Prüfungen macht weiter erst der Versand (verschicken()). Bewerbungen mit anderen oder weiteren Gründen bleiben, wie
-     * sie sind.
+     * sie sind. Läuft alle 15 Minuten im Lauf des automatischen Bewerbens (AutomatischBewerben), rund um die Uhr, und
+     * vor dem Befehl `app:bewerbungen:verschicken`, nicht bei der Prüfung jede Minute (#333).
      *
      * @return int so viele wieder versandfertig
      */
@@ -301,6 +331,10 @@ final readonly class AutomatischeBewerbungVersand
         if ($this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) >= $jobsuchender->getBewerbungTagesgrenze()) {
             return Versandausgang::Uebersprungen;
         }
+        $naechsterVersuch = $bewerbung->getNaechsterVersuchAb();
+        if (null !== $naechsterVersuch && $jetzt < $naechsterVersuch) {
+            return Versandausgang::Uebersprungen;
+        }
         $postfach = $this->postfaecher->von($jobsuchender);
         if (null === $postfach) {
             return $this->hinweisen($bewerbung, self::HINWEIS_KEIN_POSTFACH);
@@ -323,6 +357,14 @@ final readonly class AutomatischeBewerbungVersand
         if ($this->firmaSchonBeworben($sichtung, $jetzt)) {
             return $this->warten($bewerbung, Wartegrund::FirmaInNeunzigTagen);
         }
+        // Beginn des Tages und Abstand (#333): erst nach den Gründen zu warten, damit eine wartende Bewerbung sofort unter
+        // „Wartet auf dich“ steht und keinen Abstand verbraucht; vor dem Anhang, der Zeit kostet.
+        if (Versandabstand::beginnFehlt($jobsuchender, $jetzt)) {
+            $this->beginnFestlegen($jobsuchender, $jetzt);
+        }
+        if (!Versandabstand::darf($jobsuchender, $bewerbung, $jetzt)) {
+            return Versandausgang::Uebersprungen;
+        }
         try {
             $anhang = $this->anhang->bilden($sichtung);
         } catch (AnhangNichtMoeglich $e) {
@@ -330,7 +372,7 @@ final readonly class AutomatischeBewerbungVersand
         } catch (QpdfGescheitert $e) {
             $this->logger->error('Automatische Bewerbung {bewerbung}: qpdf ist gestört, der Anhang lässt sich gerade nicht bilden. {meldung}', ['bewerbung' => $bewerbung->getId(), 'meldung' => $e->getMessage(), 'exception' => $e]);
 
-            return $this->hinweisen($bewerbung, 'Der Anhang ließ sich gerade nicht bilden; der Jobfinder versucht es später noch einmal.');
+            return $this->hinweisen($bewerbung, 'Der Anhang ließ sich gerade nicht bilden; der Jobfinder versucht es später noch einmal.', spaeterVersuchen: true);
         }
 
         try {
@@ -340,13 +382,14 @@ final readonly class AutomatischeBewerbungVersand
         }
         $ip = $this->postfaecher->oeffentlicheIp($postfach->getServer());
         if (null === $ip) {
-            return $this->hinweisen($bewerbung, self::HINWEIS_NICHT_ERREICHBAR);
+            return $this->hinweisen($bewerbung, self::HINWEIS_NICHT_ERREICHBAR, spaeterVersuchen: true);
         }
         $mail = $this->mail($bewerbung, $postfach, $empfaenger, $text, $anhang, $probelauf);
 
         // Nie doppelt: erst vermerken, dann verschicken. Gelingt der Vermerk nicht, hat ein anderer Lauf sie schon, oder
         // die letzte Prüfung auf frischen Daten lässt sie nicht mehr zu.
-        if (!$this->vermerken($bewerbung, $zustand, $versand, $jetzt)) {
+        $abstandVorher = null;
+        if (!$this->vermerken($bewerbung, $zustand, $versand, $jetzt, $abstandVorher)) {
             return Versandausgang::Uebersprungen;
         }
 
@@ -355,12 +398,15 @@ final readonly class AutomatischeBewerbungVersand
             $this->mailversand->verschicken($angaben, $passwort, $ip, $mail);
         } catch (BewerbungsmailGescheitert $e) {
             if (!$e->vielleichtAngekommen) {
+                $this->abstandZuruecknehmen($jobsuchender, $abstandVorher);
+
                 return $this->gescheitert($bewerbung, $zustand, $postfach, $e);
             }
             if (!$this->einmalWiederholen($bewerbung, $angaben, $passwort, $ip, $mail, $e)) {
                 return Versandausgang::Unklar;
             }
         } catch (BewerbungsadresseAbgelehnt) {
+            $this->abstandZuruecknehmen($jobsuchender, $abstandVorher);
             $bewerbung->adresseAbgelehnt($zustand, $this->uhr->now());
             $this->entityManager->flush();
             $this->logger->info('Automatische Bewerbung {bewerbung}: Der Mailserver nimmt die Empfängeradresse nicht an, nichts ging raus; sie wartet', ['bewerbung' => $bewerbung->getId()]);
@@ -398,9 +444,14 @@ final readonly class AutomatischeBewerbungVersand
      * ausgeschrieben, die Tagesgrenze nicht erreicht und an dieselbe Firma in 90 Tagen noch keine Bewerbung gegangen
      * oder unterwegs ist, und dann vermerkt. Die Sperre auf dem Konto lässt einen gleichzeitigen Lauf erst zählen und
      * prüfen, wenn dieser Vermerk steht, und hält Umschalten und Verwerfen so lange an; so kommen auch zwei Läufe
-     * zusammen nicht über die Tagesgrenze und schicken nicht zweimal an dieselbe Firma.
+     * zusammen nicht über die Tagesgrenze und schicken nicht zweimal an dieselbe Firma. Ebenso Beginn und Abstand (#333):
+     * Geprüft wird auf dem gesperrten Konto, und mit dem Vermerk steht fest, ab wann die nächste Mail raus darf; zwei
+     * gleichzeitige Läufe umgehen den Abstand also nicht.
+     *
+     * @param \DateTimeImmutable|null $abstandVorher bekommt den Abstand vor dem Vermerk, damit ein nicht begonnener
+     *                                               Versand ihn zurücknehmen kann (abstandZuruecknehmen())
      */
-    private function vermerken(AutomatischeBewerbung $bewerbung, AutomatischeBewerbungZustand $zustand, Versandmodus $versand, \DateTimeImmutable $jetzt): bool
+    private function vermerken(AutomatischeBewerbung $bewerbung, AutomatischeBewerbungZustand $zustand, Versandmodus $versand, \DateTimeImmutable $jetzt, ?\DateTimeImmutable &$abstandVorher): bool
     {
         $sichtung = $bewerbung->getSichtung();
         $jobsuchender = $sichtung->getJobsuchender();
@@ -415,9 +466,15 @@ final readonly class AutomatischeBewerbungVersand
                 && $versand === $jobsuchender->getVersand()
                 && self::standUndStelleErlauben($sichtung)
                 && Versandzeit::erlaubt($this->uhr->now())
+                && Versandabstand::darf($jobsuchender, $bewerbung, $this->uhr->now())
                 && $this->bewerbungen->vermerkteSeit($jobsuchender, self::tagesbeginn($jetzt), $probelauf) < $jobsuchender->getBewerbungTagesgrenze()
                 && !$this->firmaSchonBeworben($sichtung, $jetzt)
                 && $this->bewerbungen->versandVermerken($bewerbung, $zustand, $probelauf, $jetzt);
+            if ($vermerkt) {
+                $abstandVorher = $jobsuchender->getNaechsterVersandAb();
+                $this->abstand->nachVersand($jobsuchender, $this->uhr->now());
+                $this->entityManager->flush();
+            }
             $verbindung->commit();
         } catch (\Throwable $e) {
             $verbindung->rollBack();
@@ -426,6 +483,50 @@ final readonly class AutomatischeBewerbungVersand
         }
 
         return $vermerkt;
+    }
+
+    /**
+     * Legt den heutigen Beginn am Konto fest (#333), unter der Sperre des Kontos: Laufen zwei Prüfungen gleichzeitig,
+     * würfelt nur die erste, die zweite übernimmt ihren Beginn.
+     */
+    private function beginnFestlegen(Jobsuchender $jobsuchender, \DateTimeImmutable $jetzt): void
+    {
+        $verbindung = $this->entityManager->getConnection();
+        $verbindung->beginTransaction();
+        try {
+            $this->entityManager->refresh($jobsuchender, LockMode::PESSIMISTIC_WRITE);
+            if ($this->abstand->beginnFestlegen($jobsuchender, $jetzt)) {
+                $this->entityManager->flush();
+            }
+            $verbindung->commit();
+        } catch (\Throwable $e) {
+            $verbindung->rollBack();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Ging nichts raus (Mailserver nicht erreichbar, Anmeldung oder Empfänger abgelehnt), verbraucht das keinen Abstand,
+     * wie es auch nicht für die Tagesgrenze zählt: Der Abstand von vor dem Vermerk gilt wieder. Nur, wenn noch der steht,
+     * den dieser Vermerk gesetzt hat; hat ein gleichzeitiger Lauf seither verschickt, bleibt dessen.
+     */
+    private function abstandZuruecknehmen(Jobsuchender $jobsuchender, ?\DateTimeImmutable $vorher): void
+    {
+        $gesetzt = $jobsuchender->getNaechsterVersandAb();
+        if (null === $gesetzt) {
+            return;
+        }
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE jobsuchender SET naechster_versand_ab = :vorher WHERE id = :id AND naechster_versand_ab = :gesetzt',
+            ['vorher' => $vorher?->format('Y-m-d H:i:s'), 'id' => $jobsuchender->getId(), 'gesetzt' => $gesetzt->format('Y-m-d H:i:s')],
+        );
+        $this->entityManager->refresh($jobsuchender);
+    }
+
+    private function naechsterVersuch(): \DateTimeImmutable
+    {
+        return $this->uhr->now()->modify(\sprintf('+%d minutes', self::MINUTEN_BIS_NAECHSTER_VERSUCH));
     }
 
     /**
@@ -568,6 +669,7 @@ final readonly class AutomatischeBewerbungVersand
         } else {
             $bewerbung->versandNichtBegonnen($vorher, self::HINWEIS_NICHT_ERREICHBAR, $jetzt);
         }
+        $bewerbung->spaeterVersuchen($this->naechsterVersuch());
         $this->entityManager->flush();
         $this->logger->notice('Automatische Bewerbung {bewerbung}: Versand nicht begonnen ({grund})', $kontext);
 
@@ -583,9 +685,16 @@ final readonly class AutomatischeBewerbungVersand
         return Versandausgang::Wartet;
     }
 
-    private function hinweisen(AutomatischeBewerbung $bewerbung, string $hinweis): Versandausgang
+    /**
+     * @param bool $spaeterVersuchen frühestens nach MINUTEN_BIS_NAECHSTER_VERSUCH erneut versuchen (Mailserver nicht
+     *                               erreichbar, Anhang gerade nicht zu bilden)
+     */
+    private function hinweisen(AutomatischeBewerbung $bewerbung, string $hinweis, bool $spaeterVersuchen = false): Versandausgang
     {
         $bewerbung->versandHinweis($hinweis);
+        if ($spaeterVersuchen) {
+            $bewerbung->spaeterVersuchen($this->naechsterVersuch());
+        }
         $this->entityManager->flush();
 
         return Versandausgang::Uebersprungen;

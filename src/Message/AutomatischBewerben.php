@@ -6,7 +6,8 @@ namespace App\Message;
 
 /**
  * Alle 15 Minuten vom Scheduler (Konzept § 4.12, #304): passende Treffer auswählen und ihre Vorbereitung anstoßen,
- * Originalanzeigen abrufen und in den Versandzeiten verschicken, was versandfertig ist.
+ * Originalanzeigen abrufen und Bewerbungen mit nachgetragener Adresse wieder versandfertig machen (#325). Verschickt
+ * wird seit #333 jede Minute (BewerbungenVerschicken).
  */
 final readonly class AutomatischBewerben
 {

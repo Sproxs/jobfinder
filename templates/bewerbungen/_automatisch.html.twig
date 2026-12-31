@@ -10,7 +10,7 @@
         Versand: <strong>{{ automatisch.versand.bezeichnung }}</strong>
         {%- if eingeschaltet %}
             · heute {{ automatisch.heuteVerschickt }} von {{ automatisch.tagesgrenze }} verschickt
-            · {% if automatisch.versandzeitJetzt %}verschickt wird jetzt (7 bis 22 Uhr){% else %}nächster Versand ab {{ automatisch.naechsterVersand|date('d.m.Y, H:i') }} Uhr{% endif %}
+            · {% if automatisch.tagesgrenzeErreicht and automatisch.versandzeitJetzt %}Tagesgrenze erreicht, nächster Versand am {{ automatisch.morgen|date('d.m.Y') }} ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr{% elseif automatisch.versandzeitJetzt %}verschickt wird jetzt (7 bis 22 Uhr){% if automatisch.naechsteMailAb %}, die nächste frühestens um {{ automatisch.naechsteMailAb|date('H:i') }} Uhr{% endif %}{% else %}nächster Versand am {{ automatisch.naechsterVersand|date('d.m.Y') }} ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr{% endif %}
         {%- endif %}
     </p>
     {% if automatisch.tagesmailAus %}
@@ -20,6 +20,7 @@
         <p class="gedaempft">
             {% if automatisch.versand.value == 'probelauf' %}Probelauf: Jede Bewerbung geht an deine eigene Adresse, an keine Firma.{% else %}Bewerbungen gehen an die Firmen.{% endif %}
             <span class="automatisch-auswahl">Vorbereitet werden Treffer mit einem Score ab {{ automatisch.schwelle }}, ältere von vor dem Einschalten erst mit Bewerbungsadresse, und jeder Treffer, den du auf „Interessant“ setzt.</span>
+            <span class="automatisch-zeiten">Verschickt wird einzeln: die erste des Tages zu einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, jede weitere 3 bis 12 Minuten nach der vorigen. „Interessant“ und „Abschicken“ gehen ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden, bei „Interessant“ also erst, wenn die Bewerbung fertig vorbereitet ist; sonst am nächsten Morgen mit Abstand.</span>
             Schwelle und Tagesgrenze stellst du in den <a href="{{ path('einstellungen') }}#versand">Einstellungen</a> ein.
         </p>
         {% if automatisch.kontoSperrgrund %}

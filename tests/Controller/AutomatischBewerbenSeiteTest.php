@@ -119,6 +119,67 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('Freemail', $karte->filter('.wartende-bewerbung-empfaenger')->text());
     }
 
+    /**
+     * #333: Die Seite beschreibt die neuen Zeiten: einzeln, Beginn zwischen 7:01 und 7:15, Abstand, „Interessant“ und
+     * „Abschicken“ ohne Abstand; steht für heute ein Abstand fest, nennt sie die Uhrzeit der nächsten Mail.
+     */
+    public function testDieSeiteBeschreibtDieVersandzeiten(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $this->bewerbung($anna, 'Geplant GmbH', [], self::MAILTEXT);
+        $this->abstandFestlegen($anna);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        $zeiten = $crawler->filter('#automatisch-bewerben .automatisch-zeiten')->text();
+        self::assertStringContainsString('zwischen 7:01 und 7:15 Uhr', $zeiten);
+        self::assertStringContainsString('3 bis 12 Minuten nach der vorigen', $zeiten);
+        self::assertStringContainsString('„Interessant“ und „Abschicken“ gehen ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden', $zeiten);
+        // Die Uhrzeit steht in der Zeitzone von PHP (auf dem Server Europe/Berlin, in der CI UTC), wie die übrigen Zeiten der Seite
+        $uhrzeit = (new \DateTimeImmutable('2026-12-30 14:07:12', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('H:i');
+        self::assertStringContainsString('die nächste frühestens um '.$uhrzeit.' Uhr', $crawler->filter('#automatisch-bewerben .automatisch-versand')->text());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 22:30:00', new \DateTimeZone('Europe/Berlin')));
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        self::assertStringContainsString('nächster Versand am 31.12.2026 ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr', $crawler->filter('#automatisch-bewerben .automatisch-versand')->text());
+    }
+
+    /**
+     * #333, Prüfung: Ohne geplante Bewerbung nennt die Seite keine Uhrzeit der nächsten Mail, es steht ja keine an.
+     */
+    public function testOhneGeplanteBewerbungNenntDieSeiteKeineUhrzeit(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $this->abstandFestlegen($anna);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        $versand = $crawler->filter('#automatisch-bewerben .automatisch-versand')->text();
+        self::assertStringContainsString('verschickt wird jetzt (7 bis 22 Uhr)', $versand);
+        self::assertStringNotContainsString('die nächste frühestens', $versand);
+    }
+
+    /**
+     * #333, Prüfung: Ist die Tagesgrenze erreicht, geht heute nichts mehr raus; die Seite nennt keine Uhrzeit für heute,
+     * sondern den nächsten Morgen.
+     */
+    public function testBeiErreichterTagesgrenzeNenntDieSeiteDenNaechstenMorgen(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->bewerbungsgrenzenAendern(75, 1);
+        $this->em()->flush();
+        $this->bewerbung($anna, 'Geplant GmbH', [], self::MAILTEXT);
+        $verschickt = $this->bewerbung($anna, 'Verschickt GmbH', [], self::MAILTEXT);
+        self::assertTrue(self::getContainer()->get(AutomatischeBewerbungRepository::class)->versandVermerken($this->neuBewerbung($verschickt), AutomatischeBewerbungZustand::Bereit, true, new \DateTimeImmutable('2026-12-30 13:59:00')));
+        $this->abstandFestlegen($anna);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        $versand = $crawler->filter('#automatisch-bewerben .automatisch-versand')->text();
+        self::assertStringContainsString('heute 1 von 1 verschickt', $versand);
+        self::assertStringNotContainsString('die nächste frühestens', $versand);
+        self::assertStringNotContainsString('verschickt wird jetzt', $versand);
+        self::assertStringContainsString('Tagesgrenze erreicht, nächster Versand am 31.12.2026 ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr', $versand);
+    }
+
     public function testAbschickenFragtNachUndGibtFrei(): void
     {
         $anna = $this->anmelden(Versandmodus::Echt);
@@ -134,13 +195,36 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('hier meine Bewerbung.', $crawler->filter('.abschicken-text pre')->text());
         self::assertSame(AutomatischeBewerbungZustand::Wartet, $this->neuBewerbung($bewerbung)->getZustand(), 'die Rückfrage allein ändert nichts');
 
+        self::assertStringContainsString('wartet keinen Abstand zu anderen Bewerbungen ab und geht innerhalb einer Minute raus', $crawler->filter('.abschicken-zeit')->text());
+
         $this->client->submit($crawler->filter('form.abschicken-bestaetigen')->form());
         self::assertResponseRedirects('/bewerbungen#wartet-auf-dich', 303);
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neuBewerbung($bewerbung)->getZustand());
+        self::assertTrue($this->neuBewerbung($bewerbung)->istVonHandFreigegeben());
 
         $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('Freigegeben: Die Bewerbung geht innerhalb einer Minute raus, ohne Abstand', $crawler->filter('.hinweis.erfolg')->text());
         self::assertCount(0, $crawler->filter('#wartende-bewerbung-'.$id));
         self::assertCount(1, $crawler->filter('#geplante-bewerbung-'.$id), 'jetzt geplant');
+    }
+
+    /**
+     * #333: Außerhalb der Versandzeiten freigegeben, geht sie am Morgen einzeln mit Abstand; Rückfrage und Meldung sagen
+     * das.
+     */
+    public function testAbschickenAusserhalbDerVersandzeitNenntDenMorgen(): void
+    {
+        self::mockTime(new \DateTimeImmutable('2026-12-30 23:10:00', new \DateTimeZone('Europe/Berlin')));
+        $anna = $this->anmelden(Versandmodus::Echt);
+        $bewerbung = $this->bewerbung($anna, 'Eigen GmbH', [Wartegrund::EigenesAnschreiben], self::EIGENER_TEXT);
+        $id = $bewerbung->getSichtung()->getId();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$id.'/bewerbung/abschicken');
+        self::assertStringContainsString('Jetzt ist keine Versandzeit: Sie geht am 31.12.2026 einzeln mit den übrigen raus, ab einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr und mit 3 bis 12 Minuten Abstand', $crawler->filter('.abschicken-zeit')->text());
+
+        $this->client->submit($crawler->filter('form.abschicken-bestaetigen')->form());
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('Freigegeben: Die Bewerbung geht am 31.12.2026 einzeln mit den übrigen raus', $crawler->filter('.hinweis.erfolg')->text());
     }
 
     public function testAbschickenMitFalschemTokenErgibt403(): void
@@ -366,6 +450,15 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $this->em()->flush();
 
         return $bewerbung;
+    }
+
+    /** Für heute stehen Beginn (7:09:41) und der Abstand nach der vorigen Mail (14:07:12) fest (#333). */
+    private function abstandFestlegen(Jobsuchender $jobsuchender): void
+    {
+        $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $konto->versandbeginnFestlegen(new \DateTimeImmutable('2026-12-30 07:09:41', new \DateTimeZone('Europe/Berlin')));
+        $konto->naechstenVersandFestlegen(new \DateTimeImmutable('2026-12-30 14:07:12', new \DateTimeZone('Europe/Berlin')));
+        $this->em()->flush();
     }
 
     private function neu(Sichtung $sichtung): Sichtung
