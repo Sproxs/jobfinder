@@ -74,6 +74,9 @@ final readonly class Bewerbungsfreigabe
         if ($adresse->eigeneAngabe || null === $adresse->erkannt->bewerbungsadresse()) {
             return 'Abschicken gibt es nur an der Bewerbungsadresse aus der Anzeige.';
         }
+        if ($this->adressen->textlesungStehtAus($sichtung)) {
+            return 'Abschicken gibt es erst, wenn die KI den Anzeigentext gelesen hat.';
+        }
         if (null === $this->text($bewerbung)) {
             return 'Das Anschreiben ist leer oder lässt sich nicht lesen.';
         }
@@ -82,11 +85,17 @@ final readonly class Bewerbungsfreigabe
     }
 
     /**
-     * Die erkannte Bewerbungsadresse, an die sie nach der Freigabe ginge (für die Rückfrage); null ohne.
+     * Die erkannte Bewerbungsadresse, an die sie nach der Freigabe ginge (für die Rückfrage); null ohne, und solange die KI
+     * den Anzeigentext noch lesen wird oder liest (#326, F1).
      */
     public function empfaenger(AutomatischeBewerbung $bewerbung): ?string
     {
-        return $this->adressen->amTreffer($bewerbung->getSichtung())->erkannt->bewerbungsadresse()?->adresse;
+        $sichtung = $bewerbung->getSichtung();
+        if ($this->adressen->textlesungStehtAus($sichtung)) {
+            return null;
+        }
+
+        return $this->adressen->amTreffer($sichtung)->erkannt->bewerbungsadresse()?->adresse;
     }
 
     /**
