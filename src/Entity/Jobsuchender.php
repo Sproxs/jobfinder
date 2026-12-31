@@ -34,7 +34,7 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     /** So viele Tage vor dem Ende der Zulassungsfrist bekommen die Admins eine Erinnerung (#198). */
     public const int ZULASSUNG_ERINNERUNG_TAGE_VORHER = 7;
 
-    /** Automatisch bewerben (Konzept § 4.12, #304): Schwelle für neue Treffer, Standard und Grenzen der Einstellung */
+    /** Automatisch bewerben (Konzept § 4.12, #304): Schwelle für Treffer bei „Neu“, Standard und Grenzen der Einstellung */
     public const int BEWERBUNG_SCHWELLE_STANDARD = 75;
     public const int BEWERBUNG_SCHWELLE_MIN = 0;
     public const int BEWERBUNG_SCHWELLE_MAX = 100;
@@ -260,14 +260,14 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     /**
      * Seit wann der Versand eingeschaltet ist (Probelauf oder echt; ein Wechsel zwischen beiden ändert es nicht); null =
-     * aus. Neue Treffer kommen erst ab dann für das automatische Bewerben in Frage (#304).
+     * aus. Ältere Treffer von davor kommen erst mit Bewerbungsadresse in Frage (#325).
      */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $versandEingeschaltetAm = null;
 
     /**
-     * Schwelle für das automatische Bewerben (Konzept § 4.12, #304): Neue Treffer mit einem Score ab diesem Wert kommen in
-     * Frage; Treffer bei „Interessant“ ohne Mindest-Score. Standard 75, einstellbar von 0 bis 100.
+     * Schwelle für das automatische Bewerben (Konzept § 4.12, #304): Treffer bei „Neu“ mit einem Score ab diesem Wert kommen
+     * in Frage; Treffer bei „Interessant“ ohne Mindest-Score. Standard 75, einstellbar von 0 bis 100.
      */
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::BEWERBUNG_SCHWELLE_STANDARD])]
     private int $bewerbungSchwelle = self::BEWERBUNG_SCHWELLE_STANDARD;

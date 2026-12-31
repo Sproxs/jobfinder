@@ -71,6 +71,19 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testDerVersandNenntWelcheTrefferVorbereitetWerdenAuchAeltere(): void
+    {
+        $this->anmelden(Versandmodus::Probelauf);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        self::assertResponseIsSuccessful();
+        $satz = $crawler->filter('#automatisch-bewerben .automatisch-auswahl')->text();
+        self::assertStringContainsString('Vorbereitet werden Treffer mit einem Score ab 75', $satz);
+        self::assertStringContainsString('ältere von vor dem Einschalten erst mit Bewerbungsadresse', $satz);
+        self::assertStringContainsString('jeder Treffer, den du auf „Interessant“ setzt', $satz);
+        self::assertStringNotContainsString('neue Treffer', $crawler->filter('#automatisch-bewerben')->text());
+    }
+
     public function testWartetAufDichNenntGrundUndKnoepfe(): void
     {
         $anna = $this->anmelden(Versandmodus::Probelauf);

@@ -14,6 +14,7 @@ use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\BewertungRepository;
 use App\Service\Bewerbungsadresse\Abrufkontingent;
+use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\PassenderTreffer;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,10 +26,15 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Welche Treffer automatisch vorbereitet werden (Konzept § 4.12, Ablauf 1 bis 3, #304), und das Anstoßen:
  *
  * - **Welche Treffer:** bei Konten, die freigegeben sind, nicht ruhen (Löschfrist, wartend) und den Versand eingeschaltet
- *   haben (Probelauf oder echt): neue Treffer, die seit dem Einschalten entstanden sind (`trefferSeit` ab
- *   `versandEingeschaltetAm`), mit Score der aktuellen Bewertung ab der Schwelle des Jobsuchenden, und alle Treffer bei
- *   „Interessant“, ohne Mindest-Score. Nur ausgeschriebene Stellen, nur Treffer ohne automatische Bewerbung.
- * - **Reihenfolge** (Festlegung 6): „Interessant“ zuerst, danach der höhere Score (ohne Bewertung zuletzt).
+ *   haben (Probelauf oder echt): Treffer bei „Neu“ mit Score der aktuellen Bewertung ab der Schwelle des Jobsuchenden und
+ *   alle Treffer bei „Interessant“, ohne Mindest-Score. Nur ausgeschriebene Stellen, nur Treffer ohne automatische
+ *   Bewerbung.
+ * - **Ältere Treffer** (E6, F8 aus #325): Ein Treffer bei „Neu“, der vor dem Einschalten entstand (`trefferSeit` vor
+ *   `versandEingeschaltetAm`), kommt erst in Frage, wenn er eine Bewerbungsadresse hat, erkannt oder eigene Angabe
+ *   (Bewerbungsadressen::amTreffer()); sonst entstünden auf einen Schlag viele Anschreiben, die niemand verschicken kann.
+ *   Neue Treffer werden auch ohne Adresse vorbereitet.
+ * - **Reihenfolge** (Festlegung 6): „Interessant“ zuerst, danach der höhere Score (ohne Bewertung zuletzt), alte und neue
+ *   Treffer zusammen.
  * - **Vorbereiten ohne Tagesgrenze:** Jeder ausgewählte Treffer wird angestoßen; nur das Tageslimit für Anschreiben hält
  *   die Vorbereitung an, der Rest folgt am nächsten Tag (AutomatischeBewerbungenFortsetzen, #302).
  * - **Adresse vor dem Text** (Ablauf 2): Vor dem Anstoßen wird die Originalanzeige abgerufen, wenn der Anzeigentext keine
@@ -51,6 +57,7 @@ final readonly class Bewerbungsauswahl
         private BewertungRepository $bewertungen,
         private Bewerbungsvorbereitung $vorbereitung,
         private Originalanzeigenabruf $originalanzeigen,
+        private Bewerbungsadressen $adressen,
         private MessageBusInterface $bus,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
@@ -69,11 +76,12 @@ final readonly class Bewerbungsauswahl
     }
 
     /**
-     * Ob der Treffer automatisch vorbereitet wird (ohne Blick darauf, ob er schon eine automatische Bewerbung hat).
+     * Ob der Treffer automatisch vorbereitet wird (ohne Blick darauf, ob er schon eine automatische Bewerbung hat). Ein
+     * Treffer bei „Neu“ von vor dem Einschalten nur mit Bewerbungsadresse (F8).
      *
      * @param ?int $score Score der aktuellen Bewertung; null = nicht bewertet
      */
-    public static function kommtInFrage(Sichtung $sichtung, ?int $score): bool
+    public function kommtInFrage(Sichtung $sichtung, ?int $score): bool
     {
         $jobsuchender = $sichtung->getJobsuchender();
         if (!self::kontoBewirbt($jobsuchender) || !PassenderTreffer::ist($sichtung, $score) || !$sichtung->getStellenansicht()->istAusgeschrieben()) {
@@ -83,8 +91,11 @@ final readonly class Bewerbungsauswahl
             return true;
         }
         $trefferSeit = $sichtung->getTrefferSeit();
+        if (null !== $trefferSeit && $trefferSeit >= $jobsuchender->getVersandEingeschaltetAm()) {
+            return true;
+        }
 
-        return null !== $trefferSeit && $trefferSeit >= $jobsuchender->getVersandEingeschaltetAm();
+        return null !== $this->adressen->amTreffer($sichtung)->wirksam();
     }
 
     /**
@@ -107,13 +118,11 @@ final readonly class Bewerbungsauswahl
             'SELECT s, j FROM '.Sichtung::class.' s JOIN s.jobsuchender j
              WHERE s.istTreffer = true AND s.bewerbungsstand IN (:offen)
                AND j.automatischBewerbenFreigegebenAm IS NOT NULL AND j.versand IN (:eingeschaltet) AND j.versandEingeschaltetAm IS NOT NULL
-               AND (s.bewerbungsstand = :interessant OR s.trefferSeit >= j.versandEingeschaltetAm)
                AND NOT EXISTS (SELECT b.id FROM '.AutomatischeBewerbung::class.' b WHERE b.sichtung = s)
              ORDER BY s.id',
         )
             ->setParameter('offen', [Bewerbungsstand::Neu, Bewerbungsstand::Interessant])
             ->setParameter('eingeschaltet', [Versandmodus::Probelauf, Versandmodus::Echt])
-            ->setParameter('interessant', Bewerbungsstand::Interessant)
             ->getResult();
 
         $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $kandidaten));
@@ -121,7 +130,7 @@ final readonly class Bewerbungsauswahl
         $ausgewaehlt = [];
         foreach ($kandidaten as $sichtung) {
             $score = ($bewertungen[(int) $sichtung->getId()] ?? null)?->getScore();
-            if (self::kommtInFrage($sichtung, $score)) {
+            if ($this->kommtInFrage($sichtung, $score)) {
                 $ausgewaehlt[] = $sichtung;
                 $scores[(int) $sichtung->getId()] = $score ?? -1;
             }
@@ -192,7 +201,7 @@ final readonly class Bewerbungsauswahl
     public function einzelnAnstossen(Sichtung $sichtung): bool
     {
         $score = ($this->bewertungen->aktuelleVonSichtungen([(int) $sichtung->getId()])[(int) $sichtung->getId()] ?? null)?->getScore();
-        if (!self::kommtInFrage($sichtung, $score)
+        if (!$this->kommtInFrage($sichtung, $score)
             || null !== $this->bewerbungen->vonSichtung($sichtung)
             || null !== $this->vorbereitung->kontoSperrgrund($sichtung->getJobsuchender())) {
             return false;

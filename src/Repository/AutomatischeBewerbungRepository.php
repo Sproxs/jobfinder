@@ -9,6 +9,7 @@ use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Versandmodus;
+use App\Entity\Wartegrund;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
@@ -170,6 +171,29 @@ class AutomatischeBewerbungRepository extends ServiceEntityRepository
             ->orderBy('b.id', 'ASC')
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Wartende Bewerbungen freigegebener Konten, deren einziger Grund „Keine Bewerbungsadresse“ ist (#325). Gefiltert
+     * wird der Grund in PHP, weil die Gründe als JSON-Liste gespeichert sind.
+     *
+     * @return list<AutomatischeBewerbung>
+     */
+    public function wartenNurAufBewerbungsadresse(): array
+    {
+        /** @var list<AutomatischeBewerbung> $wartende */
+        $wartende = $this->createQueryBuilder('b')
+            ->addSelect('s', 'j')
+            ->join('b.sichtung', 's')
+            ->join('s.jobsuchender', 'j')
+            ->andWhere('j.automatischBewerbenFreigegebenAm IS NOT NULL')
+            ->andWhere('b.zustand = :wartet')
+            ->setParameter('wartet', AutomatischeBewerbungZustand::Wartet)
+            ->orderBy('b.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return array_values(array_filter($wartende, static fn (AutomatischeBewerbung $bewerbung): bool => [Wartegrund::KeineBewerbungsadresse] === $bewerbung->getGruende()));
     }
 
     /**

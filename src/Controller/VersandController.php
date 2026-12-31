@@ -143,7 +143,7 @@ final class VersandController extends AbstractController
             return $this->zurueck();
         }
         $this->entityManager->flush();
-        $this->addFlash('erfolg', \sprintf('Gespeichert: neue Treffer ab Score %d, höchstens %d %s am Tag.', $schwelle, $tagesgrenze, 1 === $tagesgrenze ? 'Bewerbung' : 'Bewerbungen'));
+        $this->addFlash('erfolg', \sprintf('Gespeichert: Treffer ab Score %d, höchstens %d %s am Tag.', $schwelle, $tagesgrenze, 1 === $tagesgrenze ? 'Bewerbung' : 'Bewerbungen'));
 
         return $this->zurueck();
     }

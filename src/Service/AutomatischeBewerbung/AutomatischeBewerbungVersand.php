@@ -97,13 +97,15 @@ final readonly class AutomatischeBewerbungVersand
 
     /**
      * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
-     * (Festlegung 6); außerhalb der Versandzeiten keine. Vorher werden abgebrochene Versände als unklar markiert.
+     * (Festlegung 6); außerhalb der Versandzeiten keine. Vorher werden abgebrochene Versände als unklar markiert und
+     * Bewerbungen, die nur auf eine Bewerbungsadresse warteten, wieder versandfertig (adresseNachgetragen()).
      *
      * @return array<string, int> Zahl je Versandausgang
      */
     public function offeneVerschicken(): array
     {
         $this->versandHaengtAufraeumen();
+        $this->adresseNachgetragen();
         $zahlen = array_fill_keys(array_map(static fn (Versandausgang $ausgang): string => $ausgang->value, Versandausgang::cases()), 0);
         if (!Versandzeit::erlaubt($this->uhr->now())) {
             return $zahlen;
@@ -160,6 +162,44 @@ final readonly class AutomatischeBewerbungVersand
         $this->entityManager->flush();
 
         return \count($haengend);
+    }
+
+    /**
+     * Bewerbungen, die nur mit dem Grund „Keine Bewerbungsadresse“ warten, deren Treffer inzwischen eine hat (erkannt
+     * oder eigene Angabe), sind wieder versandfertig, ohne neues Schreiben oder Prüfen (#325); auch solche, die schon vor
+     * dem Deploy so warteten. Ist der Text nicht mehr der geprüfte, wartet sie stattdessen mit „Eigenes Anschreiben“, wie
+     * es die letzte Prüfung vor dem Versand ohnehin entschiede. Nur bei Konten, die verschicken (freigegeben, nicht
+     * ruhend, Versand eingeschaltet), und Treffern auf „Neu“ oder „Interessant“ mit ausgeschriebener Stelle; alle übrigen
+     * Prüfungen macht weiter erst der Versand (verschicken()). Bewerbungen mit anderen oder weiteren Gründen bleiben, wie
+     * sie sind.
+     *
+     * @return int so viele wieder versandfertig
+     */
+    public function adresseNachgetragen(): int
+    {
+        $jetzt = $this->uhr->now();
+        $versandfertig = 0;
+        foreach ($this->bewerbungen->wartenNurAufBewerbungsadresse() as $bewerbung) {
+            $sichtung = $bewerbung->getSichtung();
+            if (!self::kontoVerschickt($sichtung->getJobsuchender()) || !self::standUndStelleErlauben($sichtung)) {
+                continue;
+            }
+            if (null === $this->bewerbungsadresse($sichtung)) {
+                continue;
+            }
+            if (null === $this->gepruefterText($bewerbung)) {
+                $bewerbung->vorDemVersandWarten(Wartegrund::EigenesAnschreiben, $jetzt);
+                continue;
+            }
+            if (!$bewerbung->adresseNachgetragen($jetzt)) {
+                continue;
+            }
+            ++$versandfertig;
+            $this->logger->info('Automatische Bewerbung {bewerbung}: Der Treffer hat jetzt eine Bewerbungsadresse, sie ist wieder versandfertig', ['bewerbung' => $bewerbung->getId()]);
+        }
+        $this->entityManager->flush();
+
+        return $versandfertig;
     }
 
     /**
