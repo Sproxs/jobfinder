@@ -107,8 +107,9 @@ final readonly class Schedule implements ScheduleProviderInterface
     public const string ABO_AUFGABE_STARTEN_INTERVALL = '1 minute';
 
     /**
-     * Automatisch bewerben (Konzept § 4.12, #304): alle 15 Minuten Treffer auswählen und vorbereiten lassen und
-     * Originalanzeigen abrufen. Verschickt wird seit #333 jede Minute (BEWERBUNGEN_VERSCHICKEN_INTERVALL).
+     * Automatisch bewerben (Konzept § 4.12, #304): alle 15 Minuten Treffer auswählen und vorbereiten lassen,
+     * Originalanzeigen abrufen und Bewerbungen mit nachgetragener Adresse wieder versandfertig machen (#325). Verschickt
+     * wird seit #333 jede Minute (BEWERBUNGEN_VERSCHICKEN_INTERVALL).
      */
     public const string AUTOMATISCH_BEWERBEN_INTERVALL = '15 minutes';
 

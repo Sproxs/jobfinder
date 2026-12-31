@@ -108,17 +108,30 @@ final readonly class AutomatischeBewerbungVersand
     }
 
     /**
-     * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
-     * (Festlegung 6); außerhalb der Versandzeiten keine, vor dem Beginn des Tages keine und ohne eigenes Zutun nur eine
-     * je Abstand (#333). Läuft jede Minute (Message `BewerbungenVerschicken`). Vorher werden abgebrochene Versände als unklar markiert und
-     * Bewerbungen, die nur auf eine Bewerbungsadresse warteten, wieder versandfertig (adresseNachgetragen()).
+     * Für den Befehl `app:bewerbungen:verschicken`: erst Bewerbungen, die nur auf eine Bewerbungsadresse warteten, wieder
+     * versandfertig machen (adresseNachgetragen()), dann verschicken, was dran ist (verschickenWasDranIst()).
      *
      * @return array<string, int> Zahl je Versandausgang
      */
     public function offeneVerschicken(): array
     {
-        $this->versandHaengtAufraeumen();
         $this->adresseNachgetragen();
+
+        return $this->verschickenWasDranIst();
+    }
+
+    /**
+     * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
+     * (Festlegung 6); außerhalb der Versandzeiten keine, vor dem Beginn des Tages keine und ohne eigenes Zutun nur eine
+     * je Abstand (#333). Läuft jede Minute (Message `BewerbungenVerschicken`). Vorher werden abgebrochene Versände als
+     * unklar markiert. Nachgetragene Adressen sieht diese Prüfung nicht durch; das macht der Lauf alle 15 Minuten
+     * (AutomatischBewerben, adresseNachgetragen()).
+     *
+     * @return array<string, int> Zahl je Versandausgang
+     */
+    public function verschickenWasDranIst(): array
+    {
+        $this->versandHaengtAufraeumen();
         $zahlen = array_fill_keys(array_map(static fn (Versandausgang $ausgang): string => $ausgang->value, Versandausgang::cases()), 0);
         if (!Versandzeit::erlaubt($this->uhr->now())) {
             return $zahlen;
@@ -139,8 +152,8 @@ final readonly class AutomatischeBewerbungVersand
     /**
      * Ein unerwarteter Fehler bei einer Bewerbung: ins Log nur Art und Ort, nicht die Meldung (sie kann eine Adresse
      * nennen). Ungespeicherte Änderungen an ihr werden verworfen, damit sie nicht mit der nächsten Bewerbung gespeichert
-     * werden. Brach es vor dem Vermerk ab, versucht es der nächste Lauf erneut; danach wird sie unklar
-     * (versandHaengtAufraeumen()), es geht also nichts doppelt raus.
+     * werden. Brach es vor dem Vermerk ab, versucht es eine Prüfung frühestens nach MINUTEN_BIS_NAECHSTER_VERSUCH erneut;
+     * danach wird sie unklar (versandHaengtAufraeumen()), es geht also nichts doppelt raus.
      */
     private function nachFehler(AutomatischeBewerbung $bewerbung, \Throwable $e): void
     {
@@ -187,7 +200,8 @@ final readonly class AutomatischeBewerbungVersand
      * es die letzte Prüfung vor dem Versand ohnehin entschiede. Nur bei Konten, die verschicken (freigegeben, nicht
      * ruhend, Versand eingeschaltet), und Treffern auf „Neu“ oder „Interessant“ mit ausgeschriebener Stelle; alle übrigen
      * Prüfungen macht weiter erst der Versand (verschicken()). Bewerbungen mit anderen oder weiteren Gründen bleiben, wie
-     * sie sind.
+     * sie sind. Läuft alle 15 Minuten im Lauf des automatischen Bewerbens (AutomatischBewerben), rund um die Uhr, und
+     * vor dem Befehl `app:bewerbungen:verschicken`, nicht bei der Prüfung jede Minute (#333).
      *
      * @return int so viele wieder versandfertig
      */

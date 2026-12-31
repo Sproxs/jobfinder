@@ -384,6 +384,29 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame([self::POSTFACH], self::empfaenger($this->mailserver->mails[0]['mail']), 'im Probelauf an die eigene Adresse');
     }
 
+    /**
+     * #333: Die Prüfung jede Minute (BewerbungenVerschicken) trägt keine Adressen nach; das macht weiter der Lauf alle
+     * 15 Minuten (AutomatischBewerben), damit nicht jede Minute alle wartenden Bewerbungen durchgesehen werden.
+     */
+    public function testDiePruefungJedeMinuteMachtNurAufDieAdresseWartendeNichtVersandfertig(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $bewerbung->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-21 10:00:00'));
+        $this->em()->flush();
+
+        $this->versand()->verschickenWasDranIst();
+
+        self::assertSame([], $this->mailserver->mails);
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($bewerbung)->getGruende(), 'die Prüfung jede Minute sieht wartende nicht durch');
+
+        self::assertSame(1, $this->versand()->adresseNachgetragen());
+        $this->em()->clear();
+        $this->versand()->verschickenWasDranIst();
+        self::assertCount(1, $this->mailserver->mails, 'nach dem Nachtragen geht sie bei der nächsten Prüfung raus');
+    }
+
     public function testKommtEineAdresseDazuAberDerTextIstGeaendertWartetSieWeiter(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
@@ -1301,7 +1324,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $bewerbungen = [];
         foreach (['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte'] as $i => $name) {
-            $bewerbungen[] = $this->bereiteBewerbung($anna, firma: $name.' GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: \sprintf('2026-12-30 2%d:30:00', $i));
+            $bewerbungen[] = $this->bereiteBewerbung($anna, firma: $name.' GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: \sprintf('2026-12-30 22:%d0:00', $i + 1));
         }
         // Beginn 7:07:30, dann 3:00, 12:00, 5:10 und 7:00 Minuten Abstand
         $this->zufall->werte = [7 * 60 + 30, 3 * 60, 12 * 60, 5 * 60 + 10, 7 * 60];
@@ -1638,7 +1661,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         for ($jetzt = self::berlin($von); $jetzt <= self::berlin($bis); $jetzt = $jetzt->modify('+1 minute')) {
             self::mockTime($jetzt);
             $vorher = $this->mailserver->mails;
-            $this->versand()->offeneVerschicken();
+            $this->versand()->verschickenWasDranIst();
             $this->em()->clear();
             foreach (\array_slice($this->mailserver->mails, \count($vorher)) as $mail) {
                 $gesendet[] = $jetzt;
