@@ -23,6 +23,7 @@ use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Bewerbungsadresse\Textlesung;
 use App\Service\Bewerbungsadresse\Textlesungen;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -159,6 +160,8 @@ final class OriginalanzeigenabrufTest extends TestCase
     public function testHoechstensEinmalJeAnzeigeAuchUeberKontenHinweg(): void
     {
         [$annasTreffer, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        // Die KI hat den Text gelesen und nichts gefunden (#326, F1): erst dann gilt die Adresse aus der Originalanzeige
+        self::textlesungsablage()->speichern($ba, new Textlesung(Textlesungsablage::pruefsumme('Wir freuen uns auf dich.'), Adressauswahl::gewaehlt(null, 'Keine eindeutige.')));
         $stelle = $annasTreffer->getStelle();
         $bensTreffer = new Sichtung(self::jobsuchender('ben@example.org'), $stelle, new \DateTimeImmutable('2026-12-29'));
         $bensTreffer->manuellAufnehmen(new \DateTimeImmutable('2026-12-29'));

@@ -19,7 +19,7 @@
             <span class="gedaempft">· erkannt {{ erkannte.fundort.bezeichnung }}{% if erkannte.vonKi %} · <span id="bewerbungsadresse-von-ki">von der KI gewählt</span>{% endif %}</span></p>
         <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ erkannte.fundstelle }}</blockquote>
     {% else %}
-        <p id="bewerbungsadresse-wirksam">Keine erkannt. {{ originalanzeige and originalanzeige.ergebnis.value == 'gelesen' and erkannt.stand.value == 'keine' ? 'Keine Mailadresse im Anzeigentext und in der Originalanzeige der Firma' : erkannt.stand.bezeichnung }}.</p>
+        <p id="bewerbungsadresse-wirksam">Keine erkannt. {{ originalanzeige and originalanzeige.ergebnis.value == 'gelesen' and erkannt.stand.value == 'keine' and not bewerbungsadresse.textlesungStehtAus ? 'Keine Mailadresse im Anzeigentext und in der Originalanzeige der Firma' : erkannt.stand.bezeichnung }}.</p>
     {% endif %}
 
     {% set uebrige = erkannt.funde|filter(f => erkannte is null or f.adresse != erkannte.adresse or bewerbungsadresse.eigeneAngabe) %}
@@ -39,12 +39,17 @@
         </details>
     {% endif %}
 
+    {# Solange das Lesen durch die KI aussteht, gilt keine Adresse aus der Originalanzeige (#326, F1; wie beim Versand) #}
+    {% set original_wartet = bewerbungsadresse.textlesungStehtAus and originalanzeige and originalanzeige.wirksameAdressen.bewerbungsadresse %}
     {% if bewerbungsadresse.textlesung and bewerbungsadresse.textlesung.hinweisImText %}
-        <p class="gedaempft" id="textlesung">{{ bewerbungsadresse.textlesung.hinweisImText }}</p>
+        <p class="gedaempft" id="textlesung">{{ bewerbungsadresse.textlesung.hinweisImText }}{% if original_wartet %} Die Adresse aus der Originalanzeige der Firma ({{ originalanzeige.wirksameAdressen.bewerbungsadresse.adresse }}) gilt erst, wenn die KI im Anzeigentext keine gefunden hat; bis dahin geht nichts an sie.{% endif %}</p>
+    {% elseif bewerbungsadresse.textlesungStehtAus %}
+        <p class="gedaempft" id="textlesung">Die KI hat den Anzeigentext noch nicht gelesen; bis dahin wird eine Bewerbung nur vorbereitet.{% if original_wartet %} Die Adresse aus der Originalanzeige der Firma ({{ originalanzeige.wirksameAdressen.bewerbungsadresse.adresse }}) gilt erst, wenn die KI im Anzeigentext keine gefunden hat; bis dahin geht nichts an sie.{% endif %}</p>
     {% endif %}
 
-    {% if erkannt.bewerbungslink %}
-        <p id="bewerbungslink">Bewerbungslink: <a href="{{ erkannt.bewerbungslink }}" rel="noopener noreferrer" target="_blank">Formular in der Originalanzeige der Firma</a></p>
+    {% set bewerbungslink = erkannt.bewerbungslink ?: (bewerbungsadresse.textlesungStehtAus and originalanzeige ? originalanzeige.adressen.bewerbungslink : null) %}
+    {% if bewerbungslink %}
+        <p id="bewerbungslink">Bewerbungslink: <a href="{{ bewerbungslink }}" rel="noopener noreferrer" target="_blank">Formular in der Originalanzeige der Firma</a></p>
     {% endif %}
     {% if originalanzeige %}
         <p class="gedaempft" id="originalanzeige">Originalanzeige der Firma (<a href="{{ originalanzeige.link }}" rel="noopener noreferrer" target="_blank">{{ originalanzeige.link|split('/')[2]|default(originalanzeige.link) }}</a>): {{ originalanzeige.ergebnis.bezeichnung }}, am {{ originalanzeige.abgerufenAm|date('d.m.Y') }}.</p>

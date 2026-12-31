@@ -9,10 +9,13 @@ use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Originalanzeige;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
@@ -106,7 +109,8 @@ final class BewerbungsadressenZaehlenCommandTest extends KernelTestCase
         // Zusammen, je Fundort
         self::assertStringContainsString('aus dem Anzeigentext (feste Regeln) 1 17 %', $ausgabe);
         self::assertStringContainsString('aus dem Anzeigentext (von der KI gewählt) 0 0 %', $ausgabe);
-        self::assertStringContainsString('nicht gelesen 6 100 %', $ausgabe);
+        self::assertStringContainsString('keine eindeutige 5 83 %', $ausgabe);
+        self::assertStringContainsString('nicht gelesen 1 17 %', $ausgabe);
         self::assertStringContainsString('aus der Originalanzeige der Firma 2 33 %', $ausgabe);
         self::assertStringContainsString('keine Bewerbungsadresse 3 50 %', $ausgabe);
     }
@@ -120,6 +124,8 @@ final class BewerbungsadressenZaehlenCommandTest extends KernelTestCase
         if (null !== $originalanzeige || Abrufergebnis::Gelesen !== $ergebnis) {
             $anzeige = new Anzeige($stelle, 'ba', uniqid('ba-'), new \DateTimeImmutable(self::JETZT));
             self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://karriere.example.com/jobs/1', new \DateTimeImmutable(self::JETZT), $ergebnis, $originalanzeige ?? new Adressergebnis([], false)));
+            // Abgerufen wird erst, nachdem die KI den Anzeigentext gelesen und nichts gefunden hat (#326, F1)
+            self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme((string) $beschreibung), Adressauswahl::gewaehlt(null, 'Keine eindeutige.')));
             $this->em()->persist($anzeige);
         }
         $this->em()->persist($stelle);

@@ -94,6 +94,29 @@ final readonly class Textlesungsablage
     }
 
     /**
+     * Ob das Lesen des sichtbaren Anzeigentexts durch die KI aussteht (#326, F1), die eine Regel für Versand, Anzeige und
+     * Zählung (Bewerbungsadressen::geltend()): Ihre Antwort steht aus, oder sie hat noch nicht begonnen, obwohl sie lesen
+     * wird (die festen Regeln nennen keine Bewerbungsadresse und kein Portal, die Stelle ist ausgeschrieben, etwa bei
+     * schon 20 wartenden). Bis dahin gilt keine Adresse aus der Originalanzeige.
+     *
+     * @param ?Textlesung    $textlesung fuerAnsicht($ansicht)
+     * @param Adressergebnis $regeln     die gespeicherten Adressen des Texts nach den festen Regeln
+     *                                   (Bewerbungsadressenablage::fuerAnsicht($ansicht))
+     */
+    public function stehtAus(Stellenansicht $ansicht, ?Textlesung $textlesung, Adressergebnis $regeln): bool
+    {
+        if (null !== $textlesung) {
+            return $textlesung->auswahl->istOffen();
+        }
+        $text = $ansicht->getBeschreibung();
+        if (!$this->istEingerichtet() || !$ansicht->istAusgeschrieben() || null === $text || '' === trim($text) || [] === $ansicht->getAnzeigen()) {
+            return false;
+        }
+
+        return !$regeln->portalVerlangt && Adressstand::Bewerbungsadresse !== $regeln->stand();
+    }
+
+    /**
      * Das Ergebnis für den Text, den der Jobsuchende der Stellenansicht sieht, an einer der Anzeigen, die er sehen darf;
      * null, wenn dieser Text nicht gelesen wurde.
      */

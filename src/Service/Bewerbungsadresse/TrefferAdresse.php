@@ -16,6 +16,8 @@ final readonly class TrefferAdresse
      * @param bool             $nichtEntschluesselbar die eigene Adresse lässt sich nicht entschlüsseln
      * @param ?Originalanzeige $originalanzeige       der Abruf der Originalanzeige (#300); null = nicht abgerufen
      * @param ?Adressauswahl   $textlesung            was die KI beim Lesen des Anzeigentexts sagte (#326); null = nicht gelesen
+     * @param bool             $textlesungStehtAus    das Lesen durch die KI steht aus, auch wenn es noch nicht begonnen hat
+     *                                                (#326, F1): Bis dahin gilt keine Adresse aus der Originalanzeige
      */
     public function __construct(
         public Adressergebnis $erkannt,
@@ -24,6 +26,7 @@ final readonly class TrefferAdresse
         public bool $nichtEntschluesselbar = false,
         public ?Originalanzeige $originalanzeige = null,
         public ?Adressauswahl $textlesung = null,
+        public bool $textlesungStehtAus = false,
     ) {
     }
 

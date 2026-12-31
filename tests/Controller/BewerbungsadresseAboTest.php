@@ -21,6 +21,7 @@ use App\MessageHandler\AboAufgabeStartenMessageHandler;
 use App\MessageHandler\AboAuftraegeErsetzenMessageHandler;
 use App\MessageHandler\AdressauswahlErsatzMessageHandler;
 use App\Service\Bewerbungsadresse\Abrufausgang;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Auswahlstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
@@ -658,7 +659,8 @@ final class BewerbungsadresseAboTest extends WebTestCase
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
             new LlmAdresswahl($container->get(Llm::class), $container->get(Prompts::class), $uhr, new NullLogger(), $container->get(AboAufgabeAnstossen::class)),
-            new Textlesungen(new TextwahlAttrappe(), $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
+            // Die KI hat den Anzeigentext schon gelesen und keine Adresse gefunden (#326, F1): erst dann gilt die Originalanzeige
+            new Textlesungen(new TextwahlAttrappe(Adressauswahl::gewaehlt(null, 'Keine eindeutige.')), $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
             $uhr,
             new NullLogger(),
         );

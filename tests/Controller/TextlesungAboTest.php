@@ -368,6 +368,63 @@ final class TextlesungAboTest extends WebTestCase
         self::assertStringNotContainsString('personal@firma.example', $ausgabe);
     }
 
+    /**
+     * F1 an allen Stellen gleich (Bewerbungsadressen::geltend()): Solange die KI den Text noch lesen wird (nicht begonnen,
+     * etwa wegen 20 wartender) oder liest, gilt die Adresse einer früher abgerufenen Originalanzeige weder in der
+     * Detailansicht noch in der Zählung; erst nach dem Lesen ohne Fund.
+     */
+    public function testVorDemLesenGiltDieAdresseEinerFrueherAbgerufenenOriginalanzeigeNirgends(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $schluessel = $this->schluesselAnlegen($anna);
+        [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK);
+        // Vor #326 abgerufen: Die Originalanzeige nennt eine Bewerbungsadresse
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        $gefunden = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@firma.example senden.')->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $gefunden));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        // Nicht begonnen
+        $this->keineAdresseAusDerOriginalanzeige($treffer, 'noch nicht gelesen');
+        // Begonnen, die Antwort steht aus
+        self::assertSame(Textlesestand::Aussteht, $this->lesen($treffer));
+        $this->keineAdresseAusDerOriginalanzeige($treffer, 'liest den Anzeigentext noch');
+
+        // Gelesen ohne Fund: Jetzt gilt die Adresse aus der Originalanzeige
+        $this->api('POST', '/api/abo/auftraege/'.$this->einzigeAuftragsId($schluessel), $schluessel, ['antwort' => ['bewerbungsadresse' => '', 'mail_ausgeschlossen' => false, 'begruendung' => 'Keine eindeutige.']]);
+        self::assertResponseIsSuccessful();
+        self::assertSame('jobs@firma.example', $this->erkannt($treffer));
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('jobs@firma.example', $crawler->filter('#bewerbungsadresse-wirksam .bewerbungsadresse-adresse')->text());
+        self::assertMatchesRegularExpression('/aus der Originalanzeige der Firma\s+1\s/', $this->zaehlung());
+    }
+
+    private function keineAdresseAusDerOriginalanzeige(Sichtung $treffer, string $hinweis): void
+    {
+        self::assertNull($this->erkannt($treffer));
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertStringContainsString('Keine erkannt', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertStringNotContainsString('in der Originalanzeige der Firma', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertStringNotContainsString('jobs@firma.example', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertSame('', $crawler->filter('#bewerbungsadresse-eingabe')->attr('value'), 'nicht als geltende Adresse vorbelegt');
+        self::assertCount(0, $crawler->filter('#bewerbungsadresse form.bewerbungsadresse-entfernen'));
+        self::assertStringContainsString($hinweis, $crawler->filter('#bewerbungsadresse #textlesung')->text());
+        self::assertStringContainsString('Die Adresse aus der Originalanzeige der Firma (jobs@firma.example) gilt erst, wenn die KI im Anzeigentext keine gefunden hat; bis dahin geht nichts an sie.', $crawler->filter('#bewerbungsadresse #textlesung')->text());
+        $ausgabe = $this->zaehlung();
+        self::assertMatchesRegularExpression('/aus der Originalanzeige der Firma\s+0\s/', $ausgabe);
+        self::assertMatchesRegularExpression('/keine Bewerbungsadresse\s+1\s/', $ausgabe);
+        self::assertMatchesRegularExpression('/Bewerbungsadresse in der Originalanzeige\s+1\s/', $ausgabe, 'der Abruf selbst zählt weiter');
+    }
+
+    private function zaehlung(): string
+    {
+        $tester = new CommandTester((new Application(self::$kernel ?? self::fail()))->find('app:bewerbungsadressen:zaehlen'));
+        $tester->execute([]);
+
+        return $tester->getDisplay();
+    }
+
     private function lesen(Sichtung $treffer): Textlesestand
     {
         $sichtung = $this->em()->find(Sichtung::class, $treffer->getId()) ?? self::fail();

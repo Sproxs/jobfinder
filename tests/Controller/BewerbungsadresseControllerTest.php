@@ -9,10 +9,13 @@ use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Originalanzeige;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
@@ -358,6 +361,8 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         $anzeige->setUrl('https://karriere.example.com/jobs/4711');
         $adressen = (new Bewerbungsadresssuche())->imText($seitentext)->ausOriginalanzeige($bewerbungslink);
         self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://karriere.example.com/jobs/4711', new \DateTimeImmutable(self::JETZT), $ergebnis, $adressen));
+        // Abgerufen wird erst, nachdem die KI den Anzeigentext gelesen und nichts gefunden hat (#326, F1)
+        self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme((string) $treffer->getStelle()->getBeschreibung()), Adressauswahl::gewaehlt(null, 'Keine eindeutige.')));
         $this->em()->persist($anzeige);
         $this->em()->flush();
     }

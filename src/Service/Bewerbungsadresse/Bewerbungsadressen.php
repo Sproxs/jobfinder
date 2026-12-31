@@ -35,39 +35,48 @@ final readonly class Bewerbungsadressen
      */
     public function erkannt(Sichtung $sichtung): Adressergebnis
     {
-        return $this->erkanntMit($sichtung, $this->originalanzeigen->fuerAnsicht($sichtung->getStellenansicht()));
+        $ansicht = $sichtung->getStellenansicht();
+        $regeln = $this->ablage->fuerAnsicht($ansicht);
+        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
+
+        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln), $this->originalanzeigen->fuerAnsicht($ansicht));
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse
     {
-        $originalanzeige = $this->originalanzeigen->fuerAnsicht($sichtung->getStellenansicht());
-        $erkannt = $this->erkanntMit($sichtung, $originalanzeige);
-        $textlesung = $this->textlesungen->fuerAnsicht($sichtung->getStellenansicht())?->auswahl;
+        $ansicht = $sichtung->getStellenansicht();
+        $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
+        $regeln = $this->ablage->fuerAnsicht($ansicht);
+        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
+        $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln);
+        $erkannt = self::geltend($regeln, $textlesung, $stehtAus, $originalanzeige);
+        $adresse = static fn (?string $eigene, bool $eigeneAngabe, bool $nichtEntschluesselbar = false): TrefferAdresse => new TrefferAdresse(
+            $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $textlesung?->auswahl, $stehtAus,
+        );
         if (null === $sichtung->getBewerbungsadresseGeaendertAm()) {
-            return new TrefferAdresse($erkannt, null, false, originalanzeige: $originalanzeige, textlesung: $textlesung);
+            return $adresse(null, false);
         }
         $verschluesselt = $sichtung->getBewerbungsadresse();
         if (null === $verschluesselt) {
-            return new TrefferAdresse($erkannt, null, true, originalanzeige: $originalanzeige, textlesung: $textlesung);
+            return $adresse(null, true);
         }
         try {
-            return new TrefferAdresse($erkannt, $this->verschluesselung->entschluesseln($verschluesselt), true, originalanzeige: $originalanzeige, textlesung: $textlesung);
+            return $adresse($this->verschluesselung->entschluesseln($verschluesselt), true);
         } catch (ApiKeyNichtEntschluesselbar) {
-            return new TrefferAdresse($erkannt, null, true, true, $originalanzeige, $textlesung);
+            return $adresse(null, true, true);
         }
     }
 
-    private function erkanntMit(Sichtung $sichtung, ?Originalanzeige $originalanzeige): Adressergebnis
+    /**
+     * Die erkannte Bewerbungsadresse, wie sie gilt (#299, #300, #326), die eine Stelle für Versand, Detailansicht, Seite
+     * „Bewerbungen“, Tagesmail und Zählung: der Text nach den festen Regeln, darauf, was die KI beim Lesen gewählt hat
+     * oder dass die Anzeige Mail ausschließt, und nennt der keine, die Originalanzeige der Firma. F1: Solange das Lesen
+     * aussteht (Textlesungsablage::stehtAus()), gilt aus der Originalanzeige nichts, auch wenn sie früher abgerufen wurde.
+     */
+    public static function geltend(Adressergebnis $regeln, ?Textlesung $textlesung, bool $textlesungStehtAus, ?Originalanzeige $originalanzeige): Adressergebnis
     {
-        $ansicht = $sichtung->getStellenansicht();
-        $text = $this->ablage->fuerAnsicht($ansicht);
-        // Was die KI beim Lesen des Texts gewählt hat oder dass die Anzeige Mail ausschließt (#326)
-        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
-        if (null !== $textlesung) {
-            $text = $textlesung->auswahl->anwendenImText($text);
-        }
-        // F1: Solange die KI den Text liest, gilt aus der Originalanzeige nichts, auch wenn sie früher abgerufen wurde
-        if (null === $originalanzeige || true === $textlesung?->auswahl->istOffen()) {
+        $text = null === $textlesung ? $regeln : $textlesung->auswahl->anwendenImText($regeln);
+        if (null === $originalanzeige || $textlesungStehtAus) {
             return $text;
         }
 
@@ -75,25 +84,14 @@ final readonly class Bewerbungsadressen
     }
 
     /**
-     * Ob das Lesen des sichtbaren Anzeigentexts durch die KI aussteht (#326, F1): Ihre Antwort steht aus, oder sie hat
-     * noch nicht begonnen, obwohl sie lesen wird (die festen Regeln nennen keine Bewerbungsadresse und kein Portal, die
-     * Stelle ist ausgeschrieben). Bis dahin geht nichts an eine Adresse aus der Originalanzeige
-     * (AutomatischeBewerbungVersand::bewerbungsadresse()).
+     * Ob das Lesen des sichtbaren Anzeigentexts durch die KI aussteht (#326, F1; Textlesungsablage::stehtAus()). Bis
+     * dahin gilt keine Adresse aus der Originalanzeige (geltend()).
      */
     public function textlesungStehtAus(Sichtung $sichtung): bool
     {
         $ansicht = $sichtung->getStellenansicht();
-        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
-        if (null !== $textlesung) {
-            return $textlesung->auswahl->istOffen();
-        }
-        $text = $ansicht->getBeschreibung();
-        if (!$this->textlesungen->istEingerichtet() || !$ansicht->istAusgeschrieben() || null === $text || '' === trim($text) || [] === $ansicht->getAnzeigen()) {
-            return false;
-        }
-        $regeln = $this->ablage->fuerAnsicht($ansicht);
 
-        return !$regeln->portalVerlangt && Adressstand::Bewerbungsadresse !== $regeln->stand();
+        return $this->textlesungen->stehtAus($ansicht, $this->textlesungen->fuerAnsicht($ansicht), $this->ablage->fuerAnsicht($ansicht));
     }
 
     /**

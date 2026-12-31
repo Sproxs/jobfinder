@@ -12,7 +12,8 @@ use Doctrine\ORM\EntityManagerInterface;
  * nach Anzeigentext und Originalanzeige der Firma (#300) und im Anzeigentext nach festen Regeln und Lesen durch die KI
  * (#326). Gibt keine Adressen aus, nur Zahlen. Je Treffer zählt der
  * Text, den sein Jobsuchender sehen darf, mit den an der Anzeige gespeicherten Adressen (Bewerbungsadressenablage), und
- * der Abruf der Originalanzeige an einer seiner Anzeigen (Originalanzeigenablage). Speichert nichts.
+ * der Abruf der Originalanzeige an einer seiner Anzeigen (Originalanzeigenablage). „Insgesamt“ zählt die Adresse, die
+ * gilt (Bewerbungsadressen::geltend()): solange das Lesen durch die KI aussteht, ohne die Originalanzeige. Speichert nichts.
  */
 final readonly class Bewerbungsadresszaehlung
 {
@@ -48,18 +49,16 @@ final readonly class Bewerbungsadresszaehlung
             $sichtungen = $this->entityManager->getRepository(Sichtung::class)->findBy(['id' => $stapel]);
             foreach ($sichtungen as $sichtung) {
                 $ansicht = $sichtung->getStellenansicht();
-                $ergebnis = $this->ablage->fuerAnsicht($ansicht);
-                ++$nachStand[$ergebnis->stand()->value];
-                if (true === $ergebnis->bewerbungsadresse()?->freemail) {
+                $regeln = $this->ablage->fuerAnsicht($ansicht);
+                ++$nachStand[$regeln->stand()->value];
+                if (true === $regeln->bewerbungsadresse()?->freemail) {
                     ++$freemail;
                 }
-                $textlesung = $this->textlesungen->fuerAnsicht($ansicht)?->auswahl;
+                $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
                 if (null !== $textlesung) {
-                    ++$lesungen[self::lesung($textlesung)];
-                    $ergebnis = $textlesung->anwendenImText($ergebnis);
+                    ++$lesungen[self::lesung($textlesung->auswahl)];
                 }
                 $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
-                $zusammen = $ergebnis;
                 if (null !== $originalanzeige) {
                     $abrufe[$originalanzeige->ergebnis->value] = ($abrufe[$originalanzeige->ergebnis->value] ?? 0) + 1;
                     $firma = $originalanzeige->wirksameAdressen()->bewerbungsadresse();
@@ -67,9 +66,12 @@ final readonly class Bewerbungsadresszaehlung
                         ++$adresseOriginal;
                         $freemailOriginal += $firma->freemail ? 1 : 0;
                     }
-                    $zusammen = $ergebnis->mitOriginalanzeige($originalanzeige->wirksameAdressen());
                 }
-                if (null !== $zusammen->bewerbungslink) {
+                // Dieselbe Regel wie Versand und Detailansicht (F1): Steht das Lesen aus, zählt die Originalanzeige nicht
+                $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln);
+                $zusammen = Bewerbungsadressen::geltend($regeln, $textlesung, $stehtAus, $originalanzeige);
+                // Der Bewerbungslink ist keine Adresse: Er zählt auch, solange das Lesen aussteht
+                if (null !== ($zusammen->bewerbungslink ?? ($stehtAus ? $originalanzeige?->adressen->bewerbungslink : null))) {
                     ++$bewerbungslink;
                 }
                 $bewerbungsadresse = $zusammen->bewerbungsadresse();
