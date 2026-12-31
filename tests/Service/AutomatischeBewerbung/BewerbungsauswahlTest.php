@@ -46,9 +46,9 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 
 /**
- * Auswahl der Treffer für das automatische Bewerben (Konzept § 4.12, #304): neue Treffer ab dem Einschalten des
- * Versands mit Score ab der Schwelle des Jobsuchenden und alle bei „Interessant“, „Interessant“ zuerst, danach nach
- * Score (Festlegung 6). Vorbereitet wird ohne Tagesgrenze; ruhende, nicht freigegebene Konten und Konten mit
+ * Auswahl der Treffer für das automatische Bewerben (Konzept § 4.12, #304, #325): Treffer bei „Neu“ mit Score ab der
+ * Schwelle des Jobsuchenden, die von vor dem Einschalten des Versands nur mit Bewerbungsadresse, und alle bei
+ * „Interessant“, „Interessant“ zuerst, danach nach Score (Festlegung 6), alte und neue zusammen. Vorbereitet wird ohne Tagesgrenze; ruhende, nicht freigegebene Konten und Konten mit
  * ausgeschaltetem Versand bekommen nichts.
  */
 final class BewerbungsauswahlTest extends KernelTestCase
@@ -93,6 +93,89 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::assertNotContains($vorher->getId(), $ausgewaehlt);
         self::assertNotContains($neu74->getId(), $ausgewaehlt);
         self::assertNotContains($neuOhneScore->getId(), $ausgewaehlt);
+    }
+
+    public function testAeltereTrefferKommenMitBewerbungsadresseInFrageOhneNicht(): void
+    {
+        $anna = $this->konto();
+        $imText = $this->treffer($anna, 'Text GmbH', '2026-12-01 10:00:00', score: 90, beschreibung: self::BESCHREIBUNG_MUSTER);
+        $eigene = $this->treffer($anna, 'Eigen GmbH', '2026-12-01 10:00:00', score: 85);
+        $eigene->bewerbungsadresseSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('jobs@eigen.example'), new \DateTimeImmutable(self::JETZT));
+        $ohneAdresse = $this->treffer($anna, 'Ohne GmbH', '2026-12-01 10:00:00', score: 95);
+        $entfernt = $this->treffer($anna, 'Entfernt GmbH', '2026-12-01 10:00:00', score: 95, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@entfernt.example.');
+        $entfernt->bewerbungsadresseSetzen(null, new \DateTimeImmutable(self::JETZT));
+        $unterSchwelle = $this->treffer($anna, 'Knapp GmbH', '2026-12-01 10:00:00', score: 74, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@knapp.example.');
+        $weg = $this->treffer($anna, 'Weg GmbH', '2026-12-01 10:00:00', score: 95, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@weg.example.');
+        $weg->getStelle()->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable('2026-12-30 10:00:00'));
+        $verworfen = $this->treffer($anna, 'Verworfen GmbH', '2026-12-01 10:00:00', score: 95, stand: Bewerbungsstand::Verworfen, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@verworfen.example.');
+        $this->em()->flush();
+
+        $ausgewaehlt = $this->ids($this->auswahl()->auswaehlen());
+
+        self::assertSame([$imText->getId(), $eigene->getId()], $ausgewaehlt, 'ältere Treffer nur mit Bewerbungsadresse, erkannt oder eigene Angabe (F8)');
+        foreach ([$ohneAdresse, $entfernt, $unterSchwelle, $weg, $verworfen] as $nicht) {
+            self::assertNotContains($nicht->getId(), $ausgewaehlt);
+        }
+
+        // Neue Treffer werden wie bisher auch ohne Adresse vorbereitet
+        $neuOhne = $this->treffer($anna, 'Neu GmbH', '2026-12-30 09:00:00', score: 80);
+        self::assertContains($neuOhne->getId(), $this->ids($this->auswahl()->auswaehlen()));
+    }
+
+    public function testAeltereTrefferWerdenVorbereitetSobaldSieEineBewerbungsadresseHaben(): void
+    {
+        $anna = $this->konto();
+        $treffer = $this->treffer($anna, 'Spaeter GmbH', '2026-12-01 10:00:00', score: 90);
+
+        $this->lauf();
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        self::assertNull($repository->vonSichtung($this->neu($treffer)), 'ohne Adresse nicht vorbereitet');
+
+        $sichtung = $this->neu($treffer);
+        $sichtung->bewerbungsadresseSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('jobs@spaeter.example'), new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->lauf();
+
+        self::assertNotNull($repository->vonSichtung($this->neu($treffer)), 'mit eingetragener Adresse beim nächsten Lauf vorbereitet');
+        self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+    }
+
+    public function testAlteUndNeueTrefferInEinerReihenfolgeInteressantZuerstDannScore(): void
+    {
+        $anna = $this->konto();
+        $alt95 = $this->treffer($anna, 'Alt95 GmbH', '2026-12-01 10:00:00', score: 95, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@alt95.example.');
+        $neu80 = $this->treffer($anna, 'Neu80 GmbH', '2026-12-30 09:00:00', score: 80);
+        $alt85 = $this->treffer($anna, 'Alt85 GmbH', '2026-12-01 10:00:00', score: 85, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@alt85.example.');
+        $neu90 = $this->treffer($anna, 'Neu90 GmbH', '2026-12-30 09:00:00', score: 90);
+        $interessant = $this->treffer($anna, 'Wunsch AG', '2026-11-01 10:00:00', score: 30, stand: Bewerbungsstand::Interessant);
+
+        self::assertSame(
+            [$interessant->getId(), $alt95->getId(), $neu90->getId(), $alt85->getId(), $neu80->getId()],
+            $this->ids($this->auswahl()->auswaehlen()),
+        );
+    }
+
+    public function testDieTagesgrenzeGiltFuerAlteUndNeueZusammen(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $anna->bewerbungsgrenzenAendern(75, 2);
+        $this->em()->flush();
+        $this->postfachUndLebenslauf($anna);
+        $alt95 = $this->treffer($anna, 'Alt GmbH', '2026-12-01 10:00:00', score: 95, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@alt.example.');
+        $neu80 = $this->treffer($anna, 'Achtzig GmbH', '2026-12-30 09:00:00', score: 80, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@achtzig.example.');
+        $neu90 = $this->treffer($anna, 'Neunzig GmbH', '2026-12-30 09:00:00', score: 90, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@neunzig.example.');
+
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+
+        $empfaenger = array_map(static fn (array $m): string => $m['mail']->getTo()[0]->getAddress(), $mailserver->mails);
+        self::assertSame(['jobs@alt.example', 'jobs@neunzig.example'], $empfaenger, 'höchstens 2 am Tag, der ältere Treffer mit höherem Score zuerst');
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $repository->vonSichtung($this->neu($neu80))?->getZustand(), 'der dritte wartet auf den nächsten Tag');
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $repository->vonSichtung($this->neu($alt95))?->getZustand());
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $repository->vonSichtung($this->neu($neu90))?->getZustand());
     }
 
     public function testDieSchwelleStelltDerJobsuchendeEin(): void

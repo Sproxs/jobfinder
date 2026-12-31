@@ -298,6 +298,126 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($entfernt)->getGruende());
     }
 
+    public function testKommtZurWartendenOhneBewerbungsadresseEineErkannteOderEigeneDazuGehtSieOhneNeuesSchreibenRaus(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $erkannt = $this->bereiteBewerbung($anna, beschreibung: 'Wir suchen eine PHP-Entwicklerin.');
+        $eigene = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bewerben Sie sich gern bei uns.');
+        $this->versand()->offeneVerschicken();
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($erkannt)->getGruende());
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($eigene)->getGruende());
+
+        // Die Anzeige nennt inzwischen eine Adresse; beim anderen Treffer trägt der Jobsuchende eine ein
+        $this->neu($erkannt)->getSichtung()->getStelle()->setBeschreibung(self::BESCHREIBUNG);
+        $this->em()->flush();
+        $this->neu($eigene)->getSichtung()->bewerbungsadresseSetzen($this->verschluesselung()->verschluesseln('chefin@zweite.example'), new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $zahlen = $this->versand()->offeneVerschicken();
+
+        self::assertSame(2, $zahlen[Versandausgang::Verschickt->value]);
+        $empfaenger = array_map(static fn (array $m): array => self::empfaenger($m['mail']), $this->mailserver->mails);
+        sort($empfaenger);
+        self::assertSame([['chefin@zweite.example'], [self::FIRMA_ADRESSE]], $empfaenger);
+        self::assertSame(self::MAILTEXT, $this->entschluesselt($this->neu($erkannt)->getVerschickteMails()[0]->getText()), 'der geprüfte Text, ohne neues Schreiben');
+        self::assertSame(1, $this->neu($erkannt)->getSchreibversuche(), 'nicht neu geschrieben');
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($eigene)->getZustand());
+    }
+
+    public function testSchonWartendeOhneBewerbungsadresseWerdenBeimNaechstenLaufVersandfertigAuchAusserhalbDerVersandzeit(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        // Wie beim Deploy vorgefunden: wartet nur wegen der fehlenden Adresse, die der Treffer inzwischen hat
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $bewerbung->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-21 10:00:00'));
+        $this->em()->flush();
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 06:00:00', new \DateTimeZone('Europe/Berlin')));
+        $this->versand()->offeneVerschicken();
+
+        $danach = $this->neu($bewerbung);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $danach->getZustand());
+        self::assertSame([], $danach->getGruende());
+        self::assertCount(0, $this->mailserver->mails, 'vor 7 Uhr geht trotzdem nichts raus');
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 07:00:00', new \DateTimeZone('Europe/Berlin')));
+        $this->versand()->offeneVerschicken();
+        self::assertCount(1, $this->mailserver->mails);
+        self::assertSame([self::POSTFACH], self::empfaenger($this->mailserver->mails[0]['mail']), 'im Probelauf an die eigene Adresse');
+    }
+
+    public function testKommtEineAdresseDazuAberDerTextIstGeaendertWartetSieWeiter(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: 'Wir suchen eine PHP-Entwicklerin.');
+        $this->versand()->offeneVerschicken();
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($bewerbung)->getGruende());
+
+        $sichtung = $this->neu($bewerbung)->getSichtung();
+        $sichtung->bewerbungsadresseSetzen($this->verschluesselung()->verschluesseln('chefin@muster-gmbh.example'), new \DateTimeImmutable(self::JETZT));
+        $anschreiben = $this->em()->getRepository(Anschreiben::class)->findOneBy(['sichtung' => $sichtung]) ?? self::fail();
+        $anschreiben->textAendern($this->verschluesselung()->verschluesseln(self::MAILTEXT.' Nachtrag'), new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->versand()->offeneVerschicken();
+
+        self::assertSame([], $this->mailserver->mails);
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $this->neu($bewerbung)->getZustand());
+        self::assertSame([Wartegrund::EigenesAnschreiben], $this->neu($bewerbung)->getGruende(), 'der geänderte Text geht nicht ungeprüft raus');
+    }
+
+    public function testNachDerAdresseGeltenDieUebrigenPruefungenUnveraendert(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $verworfen = $this->bereiteBewerbung($anna, firma: 'Verworfen GmbH');
+        $weg = $this->bereiteBewerbung($anna, firma: 'Weg GmbH');
+        $firma = $this->bereiteBewerbung($anna, firma: 'Dritte GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@dritte.example.');
+        $frueher = $this->bereiteBewerbung($anna, firma: 'Dritte GmbH', titel: 'Backend-Entwickler (m/w/d)', stand: Bewerbungsstand::Beworben);
+        foreach ([$verworfen, $weg, $firma] as $bewerbung) {
+            $bewerbung->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-21 10:00:00'));
+        }
+        $verworfen->getSichtung()->standWechseln(Bewerbungsstand::Verworfen, new \DateTimeImmutable(self::JETZT), 'passt nicht');
+        $weg->getSichtung()->getStelle()->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        self::assertNotNull($frueher->getId());
+
+        $this->versand()->offeneVerschicken();
+
+        self::assertSame([], $this->mailserver->mails, 'Stand, Stelle und 90-Tage-Regel halten sie weiter auf');
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $this->neu($firma)->getGruende());
+    }
+
+    public function testBewerbungenMitAnderenGruendenBleibenUnberuehrt(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $faelle = [
+            [Wartegrund::PruefungNichtBestanden],
+            [Wartegrund::KeineBewerbungsadresse, Wartegrund::GehaltswunschFehlt],
+            [Wartegrund::BewerbungsadresseUngueltig],
+            [Wartegrund::FirmaInNeunzigTagen],
+            [Wartegrund::VersandUnklar],
+        ];
+        $bewerbungen = [];
+        foreach ($faelle as $i => $gruende) {
+            $bewerbung = $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@firma'.$i.'.example.');
+            $bewerbung->abschliessen($gruende, null, new \DateTimeImmutable('2026-12-21 10:00:00'));
+            $bewerbungen[$i] = $bewerbung;
+        }
+        $this->em()->flush();
+
+        $this->versand()->offeneVerschicken();
+
+        self::assertSame([], $this->mailserver->mails);
+        foreach ($faelle as $i => $gruende) {
+            $danach = $this->neu($bewerbungen[$i]);
+            self::assertSame(AutomatischeBewerbungZustand::Wartet, $danach->getZustand());
+            self::assertSame($gruende, $danach->getGruende());
+        }
+    }
+
     public function testAnEineGeaenderteOderSelbstEingetrageneBewerbungsadresseGehtSieAuch(): void
     {
         $anna = $this->konto(Versandmodus::Echt);

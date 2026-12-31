@@ -591,6 +591,21 @@ class AutomatischeBewerbung
     }
 
     /**
+     * Sie wartete nur auf eine Bewerbungsadresse, und der Treffer hat jetzt eine (#325): wieder versandfertig, mit
+     * demselben geprüften Text. Ging sie vorher im Probelauf raus, holt der Versand sie wie eine versandfertige nach.
+     */
+    public function adresseNachgetragen(\DateTimeImmutable $am): void
+    {
+        if (AutomatischeBewerbungZustand::Wartet !== $this->zustand || [Wartegrund::KeineBewerbungsadresse->value] !== $this->gruende) {
+            return;
+        }
+        $this->zustand = AutomatischeBewerbungZustand::Bereit;
+        $this->gruende = [];
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+    }
+
+    /**
      * Ein Hinweis, warum gerade nichts rausgeht (etwa pausierter Versand), ohne den Zustand zu ändern.
      */
     public function versandHinweis(?string $hinweis): void

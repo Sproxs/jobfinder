@@ -78,6 +78,20 @@ final class VersandControllerTest extends WebTestCase
         self::assertSame(['aus', 'probelauf', 'echt'], $crawler->filter('#versand input[name="versand"]')->each(static fn ($feld): ?string => $feld->attr('value')));
     }
 
+    public function testSchalterUndRueckfrageSagenDassAuchAeltereTrefferDabeiSind(): void
+    {
+        $this->anmelden(Versandmodus::Probelauf);
+
+        $crawler = $this->client->request('GET', '/einstellungen');
+        self::assertStringContainsString('auch ältere Treffer von vor dem Einschalten', $crawler->filter('#versand .versand-aeltere')->text());
+        self::assertStringContainsString('wenn sie eine Bewerbungsadresse haben', $crawler->filter('#versand .versand-aeltere')->text());
+        self::assertStringNotContainsString('neue Treffer ab dem Einschalten', $crawler->filter('#versand')->text());
+
+        $crawler = $this->client->request('GET', '/einstellungen/versand/echt');
+        self::assertStringContainsString('Auch ältere Treffer von vor dem Einschalten sind dabei', $crawler->filter('#versand-echt .versand-echt-aeltere')->text());
+        self::assertStringContainsString('sobald er eine Bewerbungsadresse hat', $crawler->filter('#versand-echt .versand-echt-aeltere')->text());
+    }
+
     public function testProbelaufUndAusSchaltenSofortOhneRueckfrage(): void
     {
         $anna = $this->anmelden();

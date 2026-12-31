@@ -12,8 +12,9 @@ use App\Entity\Sichtung;
  * Originalanzeige ab): bei „Neu“ mit Score der aktuellen Bewertung ab der Schwelle, bei „Interessant“ ohne Mindest-Score;
  * nur für Konten, die für das automatische Bewerben freigegeben sind und nicht ruhen (Löschfrist, wartend).
  *
- * Die Schwelle stellt der Jobsuchende ein (Standard 75, #304). „Neue Treffer erst ab dem Einschalten des Versands“
- * prüft die Auswahl (Bewerbungsauswahl::kommtInFrage()), nicht diese Klasse.
+ * Die Schwelle stellt der Jobsuchende ein (Standard 75, #304). Dass ein Treffer von vor dem Einschalten des Versands
+ * erst mit Bewerbungsadresse vorbereitet wird (#325), prüft die Auswahl (Bewerbungsauswahl::kommtInFrage()), nicht diese
+ * Klasse; die Originalanzeige wird auch für ältere passende Treffer abgerufen.
  */
 final class PassenderTreffer
 {
