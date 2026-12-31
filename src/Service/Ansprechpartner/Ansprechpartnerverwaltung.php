@@ -107,10 +107,10 @@ final readonly class Ansprechpartnerverwaltung
         try {
             $angaben = $this->angaben($ansprechpartner);
         } catch (AnsprechpartnerNichtEntschluesselbar) {
-            return new Ansprechpartnereintrag($id, null, null, null, null);
+            return new Ansprechpartnereintrag($id, null, null, null, null, $ansprechpartner->istAusAnzeige());
         }
 
-        return new Ansprechpartnereintrag($id, $angaben->name, $angaben->rolle, $angaben->email, $angaben->telefon);
+        return new Ansprechpartnereintrag($id, $angaben->name, $angaben->rolle, $angaben->email, $angaben->telefon, $ansprechpartner->istAusAnzeige());
     }
 
     /**

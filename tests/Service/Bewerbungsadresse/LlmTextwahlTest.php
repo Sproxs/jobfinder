@@ -111,16 +111,83 @@ final class LlmTextwahlTest extends KernelTestCase
         self::assertNull($auswahl->adresse);
     }
 
-    public function testKeinCallBeiBewerbungsadresseNachDenRegelnOderVerlangtemPortalOderOhneText(): void
+    public function testKeinCallOhneText(): void
+    {
+        $sichtung = $this->treffer($this->konto(), '');
+
+        self::assertNull($this->wahl()->anfrage($sichtung));
+        self::assertSame(Auswahlstand::Regeln, $this->wahl()->waehlen($sichtung)->stand);
+        self::assertSame([], $this->anbieter->anfragen);
+    }
+
+    /**
+     * #331: Auch bei einer Bewerbungsadresse nach den Regeln oder verlangtem Portal liest die KI, wegen der
+     * Ansprechpartner.
+     */
+    public function testLiestAuchBeiBewerbungsadresseNachDenRegelnOderVerlangtemPortal(): void
     {
         $konto = $this->konto();
 
-        foreach (['Bewerbungen bitte an jobs@firma.example senden.', 'Bewerben Sie sich ausschließlich über unser Bewerberportal.', ''] as $nr => $text) {
+        foreach (['Bewerbungen bitte an jobs@firma.example senden.', 'Bewerben Sie sich ausschließlich über unser Bewerberportal.'] as $nr => $text) {
             $sichtung = $this->treffer($konto, $text, 'Stelle '.$nr);
-            self::assertNull($this->wahl()->anfrage($sichtung));
-            self::assertSame(Auswahlstand::Regeln, $this->wahl()->waehlen($sichtung)->stand);
+            self::assertNotNull($this->wahl()->anfrage($sichtung));
+            self::assertSame(Auswahlstand::Gewaehlt, $this->wahl()->waehlen($sichtung)->stand);
         }
-        self::assertSame([], $this->anbieter->anfragen);
+        self::assertCount(2, $this->anbieter->anfragen);
+    }
+
+    /**
+     * #331, F11, F12: höchstens 3 Personen in der Reihenfolge der KI; steht der Name nicht wörtlich im Text, wird die
+     * Person verworfen; stehen E-Mail oder Telefon nicht darin, entfallen nur sie. Leerzeichen und Umbrüche zählen nicht.
+     */
+    public function testAnsprechpartnerNurMitNamenAusDemText(): void
+    {
+        $text = "Ihre Ansprechpartnerin:\nFrau Erika\n  Muster (Personal)\nTel. +49 000\n000 0000\nerika.muster@firma.example\n\nFachlich: Max Beispiel, Tel. 0821 12345\nLisa Platzhalter, Recruiting\nPaul Vierter\nDatenschutz: Dora Schutz, datenschutz@firma.example";
+        $sichtung = $this->treffer($this->konto(), $text);
+
+        $auswahl = $this->wahl()->auswerten($sichtung, ['bewerbungsadresse' => '', 'mail_ausgeschlossen' => false, 'begruendung' => 'Keine.', 'ansprechpartner' => [
+            ['name' => 'Frau Erika Muster', 'rolle' => 'Personal', 'email' => 'Erika.Muster@firma.example', 'telefon' => '+49 000 000 0000'],
+            ['name' => 'Erfundene Person', 'rolle' => 'Recruiting', 'email' => '', 'telefon' => ''],
+            ['name' => 'Dora Schutz', 'rolle' => 'Datenschutzbeauftragte', 'email' => 'datenschutz@firma.example', 'telefon' => ''],
+            ['name' => 'Max Beispiel', 'rolle' => 'Teamleitung', 'email' => 'max@firma.example', 'telefon' => '0821 99999'],
+            ['name' => 'Lisa Platzhalter', 'rolle' => '', 'email' => 'kein-format', 'telefon' => 'ruf an'],
+            ['name' => 'Paul Vierter', 'rolle' => '', 'email' => '', 'telefon' => ''],
+        ]]);
+
+        self::assertSame(Auswahlstand::Gewaehlt, $auswahl->stand);
+        self::assertNotNull($auswahl->personen);
+        self::assertSame([
+            ['name' => 'Frau Erika Muster', 'rolle' => 'Personal', 'email' => 'erika.muster@firma.example', 'telefon' => '+49 000 000 0000'],
+            ['name' => 'Max Beispiel', 'rolle' => 'Teamleitung', 'email' => null, 'telefon' => null],
+            ['name' => 'Lisa Platzhalter', 'rolle' => null, 'email' => null, 'telefon' => null],
+        ], array_map(static fn ($person): array => $person->alsArray(), $auswahl->personen), 'höchstens 3; erfunden und Datenschutz verworfen; E-Mail und Telefon nur aus dem Text');
+    }
+
+    public function testAnsprechpartnerAuchWennMailAusgeschlossenIst(): void
+    {
+        $sichtung = $this->treffer($this->konto(), "Nur über das Portal, nicht per E-Mail.\nFragen an Erika Muster.");
+
+        $auswahl = $this->wahl()->auswerten($sichtung, ['bewerbungsadresse' => '', 'mail_ausgeschlossen' => true, 'begruendung' => 'Nur Portal.', 'ansprechpartner' => [
+            ['name' => 'Erika Muster', 'rolle' => '', 'email' => '', 'telefon' => ''],
+        ]]);
+
+        self::assertTrue($auswahl->mailAusgeschlossen);
+        self::assertSame('Erika Muster', $auswahl->personen[0]->name ?? null);
+    }
+
+    public function testSchemaUndPromptNennenHoechstensDreiAnsprechpartner(): void
+    {
+        $schema = LlmTextwahl::schema();
+        self::assertIsArray($schema['properties']);
+        self::assertIsArray($schema['properties']['ansprechpartner']);
+        self::assertSame(3, $schema['properties']['ansprechpartner']['maxItems'] ?? null);
+        self::assertIsArray($schema['required']);
+        self::assertContains('ansprechpartner', $schema['required']);
+        $prompt = self::getContainer()->get(Prompts::class)->laden(LlmTextwahl::PROMPT);
+        self::assertSame(2, $prompt->version, 'prompt_version erhöht (#331)');
+        foreach (['höchstens 3', 'Zuerst die Personen fürs Bewerben oder aus Recruiting', 'Datenschutz oder für die Schwerbehindertenvertretung', 'Erfinde keinen Vornamen'] as $satz) {
+            self::assertStringContainsString($satz, $prompt->text);
+        }
     }
 
     public function testEineAdresseDieNichtImTextStehtWirdVerworfen(): void

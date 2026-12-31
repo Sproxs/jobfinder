@@ -395,7 +395,7 @@ final readonly class AboAuftraege
             $uebernimmt = $offen->verwaist ? $sichtung : null;
             if (null === $uebernimmt && null === $nur && null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s')
                 && !$this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
-                $uebernimmt = $this->adressauswahlen->nachfolger($offen->anzeige, $sichtung, static fn (Sichtung $andere): bool => $textlesung->giltFuer($andere->getStellenansicht()->getBeschreibung()));
+                $uebernimmt = $this->adressauswahlen->textNachfolger($offen->anzeige, $textlesung, $sichtung);
             }
             if (null !== $uebernimmt) {
                 $textlesung = $this->textUebernehmen($offen->anzeige, $textlesung, $uebernimmt, $am);
@@ -446,8 +446,8 @@ final readonly class AboAuftraege
 
     /**
      * Lässt die KI einen Anzeigentext über den API-Key lesen (TextlesungErsatz, #326): nur, wenn das Lesen noch seit
-     * $seit wartet und die KI für den Treffer noch liest (OffeneAdressauswahlen::kannLesen(): er passt, sieht den
-     * gelesenen Text, die Stelle ist ausgeschrieben), wie beim Ersatzlauf. Sonst bleibt die Lesung ohne Call offen, bis
+     * $seit wartet und die KI für den Treffer noch liest (OffeneAdressauswahlen::kannLesen(): er sieht den gelesenen
+     * Text und passt bei ausgeschriebener Stelle oder ist eine Bewerbung, #331), wie beim Ersatzlauf. Sonst bleibt die Lesung ohne Call offen, bis
      * ein Treffer sie übernimmt. Der Call läuft außerhalb der Sperre; übernommen wird
      * sein Ergebnis nur, wenn es danach noch genauso wartet.
      */

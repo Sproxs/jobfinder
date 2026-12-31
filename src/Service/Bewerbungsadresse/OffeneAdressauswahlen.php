@@ -87,9 +87,10 @@ final readonly class OffeneAdressauswahlen
     }
 
     /**
-     * Die Lesungen des Anzeigentexts durch die KI, die ausstehen (#326), nach denselben Regeln wie die Auswahlen in der
-     * Originalanzeige; dazu muss der Treffer genau den gelesenen Text sehen, und die Stelle muss für ihn noch
-     * ausgeschrieben sein (E3). Eine Lesung für einen Text, den heute niemand mehr so sieht, bleibt ohne Call liegen.
+     * Die Lesungen des Anzeigentexts durch die KI, die ausstehen (#326, #331), nach denselben Regeln wie die Auswahlen in
+     * der Originalanzeige, aber mit kannLesen() statt „passt“: Der Treffer muss genau den gelesenen Text sehen und passen
+     * bei ausgeschriebener Stelle (E3) oder eine Bewerbung sein. Eine Lesung für einen Text, den heute niemand mehr so
+     * sieht, bleibt ohne Call liegen.
      *
      * @param Jobsuchender|null $nur null = alle Konten, auch verwaiste mit einem Treffer, der sie übernehmen kann
      *
@@ -109,7 +110,6 @@ final readonly class OffeneAdressauswahlen
             if (null === $textlesung || !$textlesung->auswahl->istOffen() || null === $sichtungId) {
                 continue;
             }
-            $kannLesen = static fn (Sichtung $sichtung): bool => self::siehtAusgeschrieben($sichtung, $textlesung);
             $sichtung = $this->entityManager->find(Sichtung::class, $sichtungId);
             if (null !== $sichtung && $this->kannLesen($sichtung, $anzeige, $textlesung)) {
                 if (null === $nur || $sichtung->getJobsuchender()->getId() === $nur->getId()) {
@@ -117,7 +117,7 @@ final readonly class OffeneAdressauswahlen
                 }
                 continue;
             }
-            $nachfolger = null === $nur ? $this->nachfolger($anzeige, null, $kannLesen) : null;
+            $nachfolger = null === $nur ? $this->textNachfolger($anzeige, $textlesung) : null;
             if (null !== $nachfolger) {
                 $offene[] = new OffeneTextlesung($anzeige, $textlesung, $nachfolger, true);
             }
@@ -127,18 +127,48 @@ final readonly class OffeneAdressauswahlen
     }
 
     /**
-     * Ob die KI den Text für diesen Treffer (noch) liest: Er passt (PassenderTreffer), darf die Anzeige sehen, sieht genau
-     * den gelesenen Text, und die Stelle ist für ihn ausgeschrieben (E3). Dieselbe Regel für den Ersatzlauf (imText())
-     * und für den Worker unmittelbar vor dem Call (AboAuftraege::textlesungErsetzen()).
+     * Ob die KI den Text für diesen Treffer (noch) liest: Er darf die Anzeige sehen und sieht genau den gelesenen Text,
+     * sein Konto ist freigegeben und ruht nicht, und er passt (PassenderTreffer) bei ausgeschriebener Stelle (E3) oder ist
+     * eine Bewerbung, dann auch abgeschlossen, unter dem Mindest-Score oder nicht mehr ausgeschrieben (#331). Dieselbe
+     * Regel für den Ersatzlauf (imText()) und für den Worker unmittelbar vor dem Call (AboAuftraege::textlesungErsetzen()).
+     *
+     * @param array<int, Bewertung>|null $bewertungen aktuelle Bewertungen nach ID der Sichtung; null = hier lesen
      */
-    public function kannLesen(Sichtung $sichtung, Anzeige $anzeige, Textlesung $textlesung): bool
+    public function kannLesen(Sichtung $sichtung, Anzeige $anzeige, Textlesung $textlesung, ?array $bewertungen = null): bool
     {
-        return $this->darf($sichtung, $anzeige) && self::siehtAusgeschrieben($sichtung, $textlesung);
+        $ansicht = $sichtung->getStellenansicht();
+        if (!$textlesung->giltFuer($ansicht->getBeschreibung()) || !\in_array($anzeige, $ansicht->getAnzeigen(), true)) {
+            return false;
+        }
+        if ($sichtung->istBewerbung()) {
+            $jobsuchender = $sichtung->getJobsuchender();
+
+            return $sichtung->istTreffer() && $jobsuchender->istAutomatischBewerbenFreigegeben() && !$jobsuchender->ruht();
+        }
+
+        return $ansicht->istAusgeschrieben() && $this->darf($sichtung, $anzeige, $bewertungen);
     }
 
-    private static function siehtAusgeschrieben(Sichtung $sichtung, Textlesung $textlesung): bool
+    /**
+     * Wie nachfolger(), für das Lesen des Anzeigentexts (#326, #331): der nächste Treffer zur Stelle der Anzeige, für den
+     * die KI den Text liest (kannLesen()), auch eine Bewerbung.
+     */
+    public function textNachfolger(Anzeige $anzeige, Textlesung $textlesung, ?Sichtung $nach = null): ?Sichtung
     {
-        return $sichtung->getStellenansicht()->istAusgeschrieben() && $textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung());
+        /** @var list<Sichtung> $sichtungen */
+        $sichtungen = $this->entityManager->createQuery(
+            'SELECT s FROM '.Sichtung::class.' s JOIN s.jobsuchender j
+             WHERE s.stelle = :stelle AND s.istTreffer = true AND j.automatischBewerbenFreigegebenAm IS NOT NULL ORDER BY s.id',
+        )->setParameter('stelle', $anzeige->getStelle())->getResult();
+        $sichtungen = self::reihum($sichtungen, $nach);
+        $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $sichtungen));
+        foreach ($sichtungen as $sichtung) {
+            if ($this->kannLesen($sichtung, $anzeige, $textlesung, $bewertungen)) {
+                return $sichtung;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -190,13 +220,7 @@ final readonly class OffeneAdressauswahlen
             'SELECT s FROM '.Sichtung::class.' s JOIN s.jobsuchender j
              WHERE s.stelle = :stelle AND s.istTreffer = true AND s.bewerbungsstand IN (:offen) AND j.automatischBewerbenFreigegebenAm IS NOT NULL ORDER BY s.id',
         )->setParameter('stelle', $anzeige->getStelle())->setParameter('offen', [Bewerbungsstand::Neu, Bewerbungsstand::Interessant])->getResult();
-        if (null !== $nach) {
-            $konto = $nach->getJobsuchender()->getId();
-            $sichtungen = array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getJobsuchender()->getId() !== $konto));
-            // Reihum: erst die nach $nach, dann von vorn
-            $danach = array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getId() > $nach->getId()));
-            $sichtungen = [...$danach, ...array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getId() < $nach->getId()))];
-        }
+        $sichtungen = self::reihum($sichtungen, $nach);
         $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $sichtungen));
         foreach ($sichtungen as $sichtung) {
             if ($this->darf($sichtung, $anzeige, $bewertungen) && (null === $auch || $auch($sichtung))) {
@@ -205,6 +229,25 @@ final readonly class OffeneAdressauswahlen
         }
 
         return null;
+    }
+
+    /**
+     * Ohne $nach unverändert, sonst nur die Treffer anderer Konten, reihum: erst die nach $nach, dann von vorn.
+     *
+     * @param list<Sichtung> $sichtungen nach ID sortiert
+     *
+     * @return list<Sichtung>
+     */
+    private static function reihum(array $sichtungen, ?Sichtung $nach): array
+    {
+        if (null === $nach) {
+            return $sichtungen;
+        }
+        $konto = $nach->getJobsuchender()->getId();
+        $sichtungen = array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getJobsuchender()->getId() !== $konto));
+        $danach = array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getId() > $nach->getId()));
+
+        return [...$danach, ...array_values(array_filter($sichtungen, static fn (Sichtung $sichtung): bool => $sichtung->getId() < $nach->getId()))];
     }
 
     /**

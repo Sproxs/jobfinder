@@ -50,10 +50,18 @@ class Ansprechpartner
     private \DateTimeImmutable $erstelltAm;
 
     /**
+     * Die KI hat ihn aus dem Anzeigentext übernommen (#331, Konzept § 4.11); bleibt auch nach dem Bearbeiten, denn er
+     * stammt von dort.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $ausAnzeige = false;
+
+    /**
      * Alle Angaben verschlüsselt; null = keine Angabe.
      */
-    public function __construct(Sichtung $sichtung, string $name, ?string $rolle, ?string $email, ?string $telefon, \DateTimeImmutable $erstelltAm)
+    public function __construct(Sichtung $sichtung, string $name, ?string $rolle, ?string $email, ?string $telefon, \DateTimeImmutable $erstelltAm, bool $ausAnzeige = false)
     {
+        $this->ausAnzeige = $ausAnzeige;
         $this->sichtung = $sichtung;
         $this->erstelltAm = $erstelltAm;
         $this->name = $name;
@@ -106,5 +114,10 @@ class Ansprechpartner
     public function getErstelltAm(): \DateTimeImmutable
     {
         return $this->erstelltAm;
+    }
+
+    public function istAusAnzeige(): bool
+    {
+        return $this->ausAnzeige;
     }
 }

@@ -8,7 +8,9 @@ use App\Entity\Anzeige;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Repository\AnsprechpartnerRepository;
 use App\Repository\BewertungRepository;
+use App\Service\Ansprechpartner\AnsprechpartnerAusAnzeige;
 use App\Service\Bewerbungsadresse\Abrufausgang;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
@@ -475,7 +477,7 @@ final class OriginalanzeigenabrufTest extends TestCase
             new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung),
             new Originalanzeigenablage($verschluesselung),
             $this->wahl,
-            new Textlesungen(new TextwahlAttrappe(), self::textlesungsablage(), new OffeneAdressauswahlen(self::createStub(EntityManagerInterface::class), new Originalanzeigenablage($verschluesselung), self::createStub(BewertungRepository::class), self::textlesungsablage()), new NullLogger()),
+            new Textlesungen(new TextwahlAttrappe(), self::textlesungsablage(), new OffeneAdressauswahlen(self::createStub(EntityManagerInterface::class), new Originalanzeigenablage($verschluesselung), self::createStub(BewertungRepository::class), self::textlesungsablage()), new Bewerbungsadressenablage(new Bewerbungsadresssuche(), $verschluesselung), new AnsprechpartnerAusAnzeige(self::createStub(AnsprechpartnerRepository::class), $verschluesselung, self::createStub(EntityManagerInterface::class), $this->uhr), new NullLogger()),
             $this->uhr,
             $logger,
         );

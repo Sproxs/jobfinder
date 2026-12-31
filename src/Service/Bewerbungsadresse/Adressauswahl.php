@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Bewerbungsadresse;
 
+use App\Service\Ansprechpartner\GelesenerAnsprechpartner;
+
 /**
  * Die Auswahl der Bewerbungsadresse durch die KI (Konzept § 4.12, Festlegungen 1 und 3): welche Adresse sie gewählt hat
  * oder ob die Auswahl aussteht. Zwei Orte: unter den Adressen der Originalanzeige (Korrektur zu #300; steht verschlüsselt
@@ -31,6 +33,13 @@ final readonly class Adressauswahl
         public bool $mailAusgeschlossen = false,
         /** Gewählt im Anzeigentext (#326): die Zeile des Texts, in der die gewählte Adresse steht */
         public ?string $fundstelle = null,
+        /**
+         * Im Anzeigentext (#331): die Personen, die die KI als Ansprechpartner nannte, geprüft und nach F11 sortiert,
+         * höchstens 3; null = der Text wurde nicht nach Personen gelesen (vor #331 oder offen).
+         *
+         * @var list<GelesenerAnsprechpartner>|null
+         */
+        public ?array $personen = null,
     ) {
     }
 
@@ -39,7 +48,10 @@ final readonly class Adressauswahl
         return new self(Auswahlstand::Regeln);
     }
 
-    public static function gewaehlt(?string $adresse, string $begruendung, bool $mailAusgeschlossen = false, ?string $fundstelle = null): self
+    /**
+     * @param list<GelesenerAnsprechpartner>|null $personen im Anzeigentext (#331); null = nicht nach Personen gelesen
+     */
+    public static function gewaehlt(?string $adresse, string $begruendung, bool $mailAusgeschlossen = false, ?string $fundstelle = null, ?array $personen = null): self
     {
         return new self(
             Auswahlstand::Gewaehlt,
@@ -47,7 +59,18 @@ final readonly class Adressauswahl
             mb_substr(trim($begruendung), 0, self::BEGRUENDUNG_MAX),
             mailAusgeschlossen: $mailAusgeschlossen,
             fundstelle: $mailAusgeschlossen || null === $adresse ? null : $fundstelle,
+            personen: $personen,
         );
+    }
+
+    /**
+     * Dieselbe Auswahl mit den Personen aus dem Anzeigentext (#331).
+     *
+     * @param list<GelesenerAnsprechpartner> $personen
+     */
+    public function mitPersonen(array $personen): self
+    {
+        return new self($this->stand, $this->adresse, $this->begruendung, $this->sichtungId, $this->seit, $this->erneutAb, $this->mailAusgeschlossen, $this->fundstelle, $personen);
     }
 
     public static function offen(int $sichtungId, \DateTimeImmutable $seit, ?\DateTimeImmutable $erneutAb = null): self

@@ -7,6 +7,7 @@ namespace App\Service\Bewerbungsadresse;
 use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
+use App\Service\Ansprechpartner\GelesenerAnsprechpartner;
 use App\Service\ClaudeAbo\AboAufgabeAnstossen;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
@@ -20,8 +21,12 @@ use Psr\Log\LoggerInterface;
 /**
  * Die KI liest den Anzeigentext nach der Bewerbungsadresse (#326, Konzept § 4.12, § 4.6):
  *
- * - **Wann:** für einen Text, in dem die festen Regeln (#299) keine Bewerbungsadresse erkennen und der kein Portal
- *   verlangt, auch ohne jede Adresse: Nur so erkennt sie, ob die Anzeige eine Bewerbung per Mail ausschließt.
+ * - **Wann:** für jeden Text, auch ohne jede Adresse: Nur so erkennt sie, ob die Anzeige eine Bewerbung per Mail
+ *   ausschließt. Seit #331 auch, wenn die festen Regeln (#299) schon eine Bewerbungsadresse oder das Portal melden, denn
+ *   dieselbe Antwort nennt die Ansprechpartner (F9); die Adresse der KI ändert dann nichts
+ *   (Adressauswahl::anwendenImText()).
+ * - **Ansprechpartner** (#331, F11, F12): höchstens 3 Personen mit Name, Rolle, E-Mail und Telefon, zuerst die fürs
+ *   Bewerben oder Recruiting; nur, was wörtlich im Text steht (personen()).
  * - **Was an Anthropic geht:** Titel und Firma der Stelle, der ganze Anzeigentext, den der Jobsuchende sieht, und die
  *   Adressen, die die Regeln darin fanden, mit ihrer Einordnung und Zeile. Der Text kommt als JSON-Zeichenkette, die
  *   die Tags nicht schließen kann; der Prompt behandelt ihn als Inhalt (F3).
@@ -41,7 +46,15 @@ final readonly class LlmTextwahl implements Textwahl
 {
     public const string PROMPT = 'bewerbungsadresse-anzeigentext';
 
-    public const int MAX_TOKENS = 512;
+    public const int MAX_TOKENS = 1024;
+
+    /** Höchstens so viele Ansprechpartner je Anzeige (F11) */
+    public const int HOECHSTENS_PERSONEN = 3;
+
+    /** Höchstlängen wie beim Anlegen von Hand (AnsprechpartnerAngaben) */
+    private const int NAME_MAX = 200;
+    private const int EMAIL_MAX = 254;
+    private const int TELEFON_MAX = 50;
 
     public function __construct(
         private Llm $llm,
@@ -64,8 +77,23 @@ final readonly class LlmTextwahl implements Textwahl
                 'bewerbungsadresse' => ['type' => 'string'],
                 'mail_ausgeschlossen' => ['type' => 'boolean'],
                 'begruendung' => ['type' => 'string'],
+                'ansprechpartner' => [
+                    'type' => 'array',
+                    'maxItems' => self::HOECHSTENS_PERSONEN,
+                    'items' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'name' => ['type' => 'string'],
+                            'rolle' => ['type' => 'string'],
+                            'email' => ['type' => 'string'],
+                            'telefon' => ['type' => 'string'],
+                        ],
+                        'required' => ['name', 'rolle', 'email', 'telefon'],
+                        'additionalProperties' => false,
+                    ],
+                ],
             ],
-            'required' => ['bewerbungsadresse', 'mail_ausgeschlossen', 'begruendung'],
+            'required' => ['bewerbungsadresse', 'mail_ausgeschlossen', 'begruendung', 'ansprechpartner'],
             'additionalProperties' => false,
         ];
     }
@@ -105,10 +133,8 @@ final readonly class LlmTextwahl implements Textwahl
         if (null === $text || '' === trim($text)) {
             return null;
         }
+        // Seit #331 auch, wenn die Regeln schon eine Bewerbungsadresse oder das Portal melden: wegen der Ansprechpartner
         $regeln = $this->textablage->fuerAnsicht($ansicht);
-        if ($regeln->portalVerlangt || Adressstand::Bewerbungsadresse === $regeln->stand()) {
-            return null;
-        }
         $funde = array_map(static fn (Adressfund $fund): array => [
             'adresse' => $fund->adresse,
             'einordnung_der_regeln' => $fund->einordnung->bezeichnung(),
@@ -140,36 +166,116 @@ final readonly class LlmTextwahl implements Textwahl
         $adresse = $daten['bewerbungsadresse'] ?? null;
         $begruendung = $daten['begruendung'] ?? null;
         $ausgeschlossen = $daten['mail_ausgeschlossen'] ?? null;
-        if (!\is_string($adresse) || !\is_string($begruendung) || !\is_bool($ausgeschlossen)) {
+        // Fehlt die Liste ganz (etwa eine Antwort nach dem Schema von vor #331), nennt die Antwort keine Person
+        $liste = $daten['ansprechpartner'] ?? [];
+        if (!\is_string($adresse) || !\is_string($begruendung) || !\is_bool($ausgeschlossen) || !\is_array($liste)) {
             $this->logger->warning('Antwort zum Lesen des Anzeigentexts passt nicht zum Schema; das Lesen ist gescheitert.');
 
             return Adressauswahl::gescheitert();
         }
-        if ($ausgeschlossen) {
-            return Adressauswahl::gewaehlt(null, $begruendung, mailAusgeschlossen: true);
-        }
-        $adresse = mb_strtolower(trim($adresse));
-        if ('' === $adresse) {
-            return Adressauswahl::gewaehlt(null, $begruendung);
-        }
         $text = (string) $sichtung->getStellenansicht()->getBeschreibung();
         $suche = new Bewerbungsadresssuche();
-        if (\in_array($adresse, $suche->nieZumBewerben($text), true)) {
-            $this->logger->warning('Die KI nannte im Anzeigentext von Sichtung {sichtung} eine Adresse für Datenschutz oder zum Teilen der Stelle; verworfen.', ['sichtung' => $sichtung->getId()]);
-
-            return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse für Datenschutz oder zum Teilen der Stelle; verworfen.');
-        }
         // Nur eine vollständige Adresse des Texts zählt, kein Stück davon (z. B. schutz@ aus datenschutz@ oder eine
         // abgeschnittene Domain): Die Regeln finden jede Adresse mit ihren Grenzen, auch verschleiert geschriebene.
         $funde = [...$this->textablage->fuerAnsicht($sichtung->getStellenansicht())->funde, ...$suche->imText($text)->funde];
+        $personen = $this->personen($sichtung, $liste, $text, $funde);
+        if ($ausgeschlossen) {
+            return Adressauswahl::gewaehlt(null, $begruendung, mailAusgeschlossen: true, personen: $personen);
+        }
+        $adresse = mb_strtolower(trim($adresse));
+        if ('' === $adresse) {
+            return Adressauswahl::gewaehlt(null, $begruendung, personen: $personen);
+        }
+        if (\in_array($adresse, $suche->nieZumBewerben($text), true)) {
+            $this->logger->warning('Die KI nannte im Anzeigentext von Sichtung {sichtung} eine Adresse für Datenschutz oder zum Teilen der Stelle; verworfen.', ['sichtung' => $sichtung->getId()]);
+
+            return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse für Datenschutz oder zum Teilen der Stelle; verworfen.', personen: $personen);
+        }
         foreach ($funde as $fund) {
             if ($fund->adresse === $adresse) {
-                return Adressauswahl::gewaehlt($adresse, $begruendung, fundstelle: $fund->fundstelle);
+                return Adressauswahl::gewaehlt($adresse, $begruendung, fundstelle: $fund->fundstelle, personen: $personen);
             }
         }
         $this->logger->warning('Die KI nannte eine Adresse, die nicht im Anzeigentext von Sichtung {sichtung} steht; verworfen.', ['sichtung' => $sichtung->getId()]);
 
-        return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse, die nicht im Anzeigentext steht; verworfen.');
+        return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse, die nicht im Anzeigentext steht; verworfen.', personen: $personen);
+    }
+
+    /**
+     * Die Ansprechpartner aus der Antwort (#331, F11, F12), höchstens 3 in der Reihenfolge der KI: Steht der Name nicht
+     * wörtlich im Text, wird die Person verworfen; stehen E-Mail oder Telefon nicht darin, entfallen nur sie. Verglichen
+     * wird ohne Rücksicht auf Leerzeichen und Umbrüche, die E-Mail ohne Groß- und Kleinschreibung (auch eine Adresse, die
+     * die Regeln aus einer verschleierten Schreibweise wie „(at)“ gelesen haben). Was die Form eines Ansprechpartners nicht
+     * erfüllt (gültige E-Mail, Telefon aus Ziffern, Höchstlängen wie beim Anlegen von Hand), entfällt ebenso; eine zu
+     * lange Rolle wird gekürzt. Personen für Datenschutz oder die Schwerbehindertenvertretung zählen nicht (F11); das sagt
+     * der Prompt, und eine solche Rolle wird hier zusätzlich verworfen.
+     *
+     * @param array<mixed>     $liste
+     * @param list<Adressfund> $funde die Adressen des Texts nach den Regeln
+     *
+     * @return list<GelesenerAnsprechpartner>
+     */
+    private function personen(Sichtung $sichtung, array $liste, string $text, array $funde): array
+    {
+        $ohneLeer = self::ohneLeerraum($text);
+        $adressen = array_map(static fn (Adressfund $fund): string => $fund->adresse, $funde);
+        $personen = [];
+        $namen = [];
+        $verworfen = 0;
+        foreach ($liste as $eintrag) {
+            if (\count($personen) >= self::HOECHSTENS_PERSONEN) {
+                break;
+            }
+            $name = \is_array($eintrag) ? self::einzeilig($eintrag['name'] ?? null) : null;
+            if (null === $name || mb_strlen($name) > self::NAME_MAX || !str_contains($ohneLeer, self::ohneLeerraum($name))) {
+                ++$verworfen;
+                continue;
+            }
+            $rolle = self::einzeilig($eintrag['rolle'] ?? null);
+            if (null !== $rolle && 1 === preg_match('/datenschutz|schwerbehindert/iu', $rolle)) {
+                ++$verworfen;
+                continue;
+            }
+            if (\in_array($name, $namen, true)) {
+                continue;
+            }
+            $email = self::einzeilig($eintrag['email'] ?? null);
+            $email = null === $email ? null : mb_strtolower($email);
+            if (null !== $email && (mb_strlen($email) > self::EMAIL_MAX || false === filter_var($email, \FILTER_VALIDATE_EMAIL)
+                || (!str_contains(mb_strtolower($ohneLeer), self::ohneLeerraum($email)) && !\in_array($email, $adressen, true)))) {
+                $email = null;
+            }
+            $telefon = self::einzeilig($eintrag['telefon'] ?? null);
+            if (null !== $telefon && (mb_strlen($telefon) > self::TELEFON_MAX || 1 !== preg_match('~^\+?[0-9 ()/.\-]*[0-9][0-9 ()/.\-]*$~', $telefon)
+                || !str_contains($ohneLeer, self::ohneLeerraum($telefon)))) {
+                $telefon = null;
+            }
+            $namen[] = $name;
+            $personen[] = new GelesenerAnsprechpartner($name, null === $rolle ? null : mb_substr($rolle, 0, self::NAME_MAX), $email, $telefon);
+        }
+        if ($verworfen > 0) {
+            $this->logger->warning('Die KI nannte im Anzeigentext von Sichtung {sichtung} {anzahl} Personen, die nicht im Text stehen oder nicht zählen; verworfen.', ['sichtung' => $sichtung->getId(), 'anzahl' => $verworfen]);
+        }
+
+        return $personen;
+    }
+
+    private static function ohneLeerraum(string $text): string
+    {
+        return (string) preg_replace('/[\s\x{00A0}\x{2007}\x{202F}]+/u', '', $text);
+    }
+
+    /**
+     * Einzeilig wie beim Anlegen von Hand; leer oder kein Text wird null.
+     */
+    private static function einzeilig(mixed $wert): ?string
+    {
+        if (!\is_string($wert)) {
+            return null;
+        }
+        $wert = trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', (string) preg_replace('/[\x00-\x08\x0E-\x1F\x7F]/u', '', mb_scrub($wert, 'UTF-8'))));
+
+        return '' === $wert ? null : $wert;
     }
 
     /**

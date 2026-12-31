@@ -1,4 +1,4 @@
-{# Ansprechpartner eines Treffers in der Detailansicht (#213, Konzept § 4.11) #}
+{# Ansprechpartner eines Treffers in der Detailansicht (#213, Konzept § 4.11); „aus der Anzeige“ seit #331 #}
 <section class="karte" id="ansprechpartner">
     <h2>Ansprechpartner</h2>
     {% if ansprechpartner is empty %}
@@ -11,6 +11,7 @@
                         <div class="ansprechpartner-kopf">
                             <span class="ansprechpartner-name">{{ person.name }}</span>
                             {% if person.rolle %}<span class="ansprechpartner-rolle gedaempft">{{ person.rolle }}</span>{% endif %}
+                            {% if person.ausAnzeige %}<span class="etikett ansprechpartner-herkunft" title="Die KI hat diesen Ansprechpartner aus dem Anzeigentext übernommen.">aus der Anzeige</span>{% endif %}
                         </div>
                         {% if person.email or person.telefon %}
                             <div class="ansprechpartner-kontakt">
@@ -26,7 +27,7 @@
                             </div>
                         {% endif %}
                     {% else %}
-                        <p class="hinweis fehler ansprechpartner-kaputt">Dieser Ansprechpartner lässt sich nicht entschlüsseln. Du kannst ihn nur löschen.</p>
+                        <p class="hinweis fehler ansprechpartner-kaputt">Dieser Ansprechpartner lässt sich nicht entschlüsseln. Du kannst ihn nur löschen.{% if person.ausAnzeige %} <span class="etikett ansprechpartner-herkunft">aus der Anzeige</span>{% endif %}</p>
                     {% endif %}
                     <div class="ansprechpartner-aktionen gedaempft">
                         {% if person.istEntschluesselbar %}

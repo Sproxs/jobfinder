@@ -15,6 +15,8 @@ final readonly class Ansprechpartnereintrag
         public ?string $rolle,
         public ?string $email,
         public ?string $telefon,
+        /** Von der KI aus dem Anzeigentext übernommen (#331) */
+        public bool $ausAnzeige = false,
     ) {
     }
 

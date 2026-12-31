@@ -21,6 +21,8 @@ use App\MessageHandler\AutomatischBewerbenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\BewertungRepository;
+use App\Service\Ansprechpartner\AnsprechpartnerAusAnzeige;
+use App\Service\Ansprechpartner\Ansprechpartnerlauf;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
@@ -152,10 +154,10 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     }
 
     /**
-     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Die Reihenfolge gilt
-     * je Konto, nicht über alle Konten: innerhalb eines Kontos „Interessant“ zuerst und danach der höhere Score, die
-     * Konten nacheinander (Ben mit 85 nach Annas 80). Solange die KI liest, wird die Originalanzeige nicht abgerufen,
-     * die Bewerbung aber schon vorbereitet.
+     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Seit #331 liest sie im
+     * ersten Schritt des Laufs (Ansprechpartnerlauf) über alle Konten hinweg: „Interessant“ zuerst und danach der höhere
+     * Score (Ben mit 85 vor Annas 80). Solange die KI liest, wird die Originalanzeige nicht abgerufen, die Bewerbung aber
+     * schon vorbereitet.
      */
     public function testDieKiLiestSchonEingeleseneTrefferNachInteressantZuerstUndJeAnzeigeEinmal(): void
     {
@@ -170,7 +172,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         $this->handler(10)(new AutomatischBewerben());
 
         $gelesen = array_map(static fn (array $aufruf): string => $aufruf[0]->getStelle()->getFirma(), $this->textwahl->aufrufe);
-        self::assertSame(['Firma anna-60', 'Firma anna-90', 'Firma anna-80', 'Firma ben-85'], $gelesen);
+        self::assertSame(['Firma anna-60', 'Firma anna-90', 'Firma ben-85', 'Firma anna-80'], $gelesen);
         self::assertSame([], $this->abgerufeneSeiten(), 'solange die KI liest, keine Originalanzeige');
         self::assertEquals(3, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'Annas Bewerbungen sind schon angestoßen');
 
@@ -201,6 +203,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         $container = self::getContainer();
         $uhr = new MockClock(self::JETZT);
         $drossel = new Hostdrossel($uhr);
+        $textlesungen = new Textlesungen($this->textwahl, $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), $container->get(Bewerbungsadressenablage::class), $container->get(AnsprechpartnerAusAnzeige::class), new NullLogger());
         $abruf = new Originalanzeigenabruf(
             $this->seiten,
             new RobotsPruefung($this->seiten, $drossel),
@@ -209,7 +212,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
             $this->wahl,
-            new Textlesungen($this->textwahl, $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
+            $textlesungen,
             $uhr,
             new NullLogger(),
         );
@@ -227,6 +230,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         );
 
         return new AutomatischBewerbenMessageHandler(
+            new Ansprechpartnerlauf($textlesungen, $this->em(), $container->get(BewertungRepository::class)),
             $auswahl,
             new Originalanzeigenlauf($abruf, $this->em(), $container->get(BewertungRepository::class)),
             $container->get(AutomatischeBewerbungVersand::class),
