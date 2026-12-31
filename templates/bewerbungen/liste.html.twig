@@ -5,9 +5,12 @@
 {% block inhalt_klasse %}inhalt breit{% endblock %}
 
 {% block body %}
+    {% set als_tabelle = ansicht.value == 'tabelle' %}
+    {% set zahl = als_tabelle ? tabelle|filter(zeile => not (ohne_abgeschlossene and zeile.abgeschlossen))|length : bewerbungen|length %}
+    <div{% if als_tabelle %} data-controller="bewerbungstabelle"{% endif %}>
     <div class="kopfzeile">
         <h1>Bewerbungen</h1>
-        <span class="gedaempft" id="bewerbungszahl">{{ bewerbungen|length|number_format(0, ',', '.') }} {{ bewerbungen|length == 1 ? 'Bewerbung' : 'Bewerbungen' }}</span>
+        <span class="gedaempft" id="bewerbungszahl"{% if als_tabelle %} data-bewerbungstabelle-target="zahl" aria-live="polite"{% endif %}>{{ zahl|number_format(0, ',', '.') }} {{ zahl == 1 ? 'Bewerbung' : 'Bewerbungen' }}</span>
     </div>
 
     {% if automatisch %}
@@ -40,6 +43,17 @@
         {% endif %}
     </section>
 
+    <form method="post" action="{{ path('bewerbungen_ansicht') }}" class="ansichtswahl" id="ansichtswahl" aria-label="Ansicht">
+        <input type="hidden" name="_token" value="{{ csrf_token('bewerbungen-ansicht') }}">
+        <span class="gedaempft">Ansicht:</span>
+        {% for wahl in ansichten %}
+            <button type="submit" name="ansicht" value="{{ wahl.value }}" id="ansicht-{{ wahl.value }}" class="{{ wahl == ansicht ? 'aktiv' : 'zweitrangig' }}" aria-pressed="{{ wahl == ansicht ? 'true' : 'false' }}">{{ wahl.bezeichnung() }}</button>
+        {% endfor %}
+    </form>
+
+    {% if als_tabelle %}
+        {{ include('bewerbungen/_tabelle.html.twig', {zeilen: tabelle, ohne_abgeschlossene: ohne_abgeschlossene}, with_context = false) }}
+    {% else %}
     <form method="get" action="{{ path('bewerbungen') }}" class="filter karte" id="bewerbungsfilter">
         <div class="ankreuzen">
             <input type="checkbox" name="abgeschlossene" id="filter-abgeschlossene" value="1"{{ abgeschlossene ? ' checked' }}>
@@ -96,4 +110,6 @@
             {%- endif -%}
         </p>
     {% endfor %}
+    {% endif %}
+    </div>
 {% endblock %}

@@ -389,6 +389,13 @@ Seit dem 15.12.2026 gehört zum Jobfinder, Bewerbungen zu verwalten und die Unte
 **Laufende Bewerbungen**
 - Seite **Bewerbungen** (#214; in der Kopfnavigation nach „Sichtungen“): alle laufenden Bewerbungen des Jobsuchenden mit Titel, Firma, Stand, „seit“ (letzter Standwechsel), nächstem Termin (frühester mit Datum ab heute) und dem Hinweis auf Funkstille. Sortiert nach dem nächsten Termin (früheste zuerst, am selben Tag ganztägige vor denen mit Uhrzeit), Treffer ohne künftigen Termin danach nach dem ältesten Standwechsel. Ein Klick führt zur Detailansicht.
 - Filter **„auch abgeschlossene“**: zusätzlich die Treffer bei „Verworfen“ oder „Absage“, die vorher eine laufende Bewerbung waren (im Verlauf Beworben, Gespräch oder Angebot); ein Treffer, der aus „Neu“ oder „Interessant“ verworfen wurde, gehört nicht dazu.
+- **Karten oder Tabelle** (#329, Entscheidungen des PO vom 31.12.2026): Ein Schalter „Karten“ / „Tabelle“ unter „Nächste Termine“ wählt die Ansicht. Die Wahl steht am Konto (`jobsuchender.bewerbungsansicht`), nicht in einem Cookie, und gilt so auf jedem Gerät und nach neuer Anmeldung; ohne Wahl erscheinen die Karten, wie oben beschrieben und unverändert samt ihrem Filter „auch abgeschlossene“. Die Abschnitte „Automatisch bewerben“ und „Nächste Termine“ stehen in beiden Ansichten gleich.
+- **Tabelle:** alle laufenden und abgeschlossenen Bewerbungen des Jobsuchenden (wie „auch abgeschlossene“: Treffer bei „Verworfen“ oder „Absage“ nur, wenn sie vorher eine laufende Bewerbung waren), neueste zuerst, mit den Spalten **Beworben am**, **Firma**, **Ansprechpartner**, **Tätigkeit** (Titel der Stelle mit Link zur Detailansicht) und **Stand** (Funkstille als Etikett daneben). Nächster Termin und „Nachfassen“ bleiben bei den Karten. Nur im Probelauf verschickte Bewerbungen fehlen, denn der Treffer steht dabei nicht auf „Beworben“ (§ 4.12).
+  - **Beworben am** ist der Tag, an dem der Treffer zuletzt von „Neu“ oder „Interessant“ zu einer laufenden Bewerbung wurde (Beworben, Gespräch oder Angebot), sonst der erste Wechsel zu einer laufenden Bewerbung (aus dem Verlauf der Standwechsel). Ein versehentlicher Klick auf „Beworben“ mit Rückweg über „Neu“ verfälscht es nicht, ein Wechsel zwischen laufenden Ständen (Beworben → Gespräch → Beworben) und eine Absage ändern es nicht. Bei gleichem Zeitpunkt steht der zuletzt angelegte Treffer zuerst.
+  - **Ansprechpartner:** der erste in der Reihenfolge des Anlegens, bei mehreren dazu „+1“ (bzw. „+N“) mit Link zum Abschnitt „Ansprechpartner“ der Detailansicht. Ohne Ansprechpartner steht dort „eintragen“ mit demselben Link; ein nicht entschlüsselbarer steht als „nicht lesbar“, ohne Fehler. Die Ansprechpartner, Standwechsel und Termine aller Zeilen kommen mit je einer Abfrage.
+  - Ein Häkchen **„Abgeschlossene ausblenden (Verworfen, Absage)“** blendet die abgeschlossenen aus.
+  - **Sortieren und Suchen laufen im Browser** und schicken nichts an den Server, damit Namen von Ansprechpartnern nicht in Adressen oder Protokollen landen: Ein Klick auf einen Spaltenkopf sortiert, ein weiterer kehrt die Richtung um (Datum als Datum, zuerst neueste; Text nach deutscher Reihenfolge, Groß- und Kleinschreibung egal), auch per Tastatur, mit `aria-sort`. Das Suchfeld filtert beim Tippen nach Firma, Tätigkeit und den Namen aller lesbaren Ansprechpartner, ohne Groß- und Kleinschreibung zu beachten; die Zahl der Bewerbungen oben passt sich an, ohne Fund steht ein Hinweis da. Das Häkchen wirkt mit JavaScript sofort, ohne JavaScript über den Knopf „Filtern“ (Parameter `ohne_abgeschlossene`). Ohne JavaScript steht die ganze Tabelle da, neueste zuerst; Suchfeld und Sortierauswahl erscheinen nur mit JavaScript.
+  - **Schmale Bildschirme** (unter 40rem, also auch 390 px): Jede Bewerbung steht als Block mit den Spaltennamen, nichts scrollt seitlich; sortiert wird dort über eine Auswahl.
 - **Nächste Termine** oben auf der Seite: die Termine an allen Treffern des Jobsuchenden, gleich in welchem Stand, mit Datum von heute bis heute + 14 Tage (beide eingeschlossen), nach Datum und Uhrzeit, jeweils mit Link zum Treffer.
 
 **Funkstille**
@@ -547,7 +554,7 @@ Jobsuchender     (id, email, passwort, ist_admin, wohnort_label, wohnort_lat, wo
                   tagesmail_stunde, tagesmail_wochentage, tagesmail_mindest_score,
                   tagesmail_hinweis_ausgeblendet_am, bewertungsausfall_gemeldet_am,
                   tagesmail_zuletzt_gescheitert_am,
-                  funkstille_tage, registriert_am,
+                  funkstille_tage, bewerbungsansicht, registriert_am,
                   bestaetigt_am, loeschung_beantragt_am, zuletzt_aktiv, zugelassen_am,
                   zulassung_erinnert_am, tageslimit_anschreiben, alert_adresse, alert_mail_zuletzt_am)
                                               -- tagesmail_* (M6, § 4.8, PO 25.12.2026; #260):
@@ -588,6 +595,9 @@ Jobsuchender     (id, email, passwort, ist_admin, wohnort_label, wohnort_lat, wo
                                               -- null = noch keine, eine neue Adresse setzt es zurück;
                                               -- tageslimit_anschreiben (ab M7, § 4.11): null =
                                               -- Standard LLM_TAGESLIMIT_ANSCHREIBEN (20);
+                                              -- bewerbungsansicht (#329, § 4.11): Ansicht der Seite
+                                              -- „Bewerbungen“, karten (Standard, auch in der
+                                              -- Datenbank) oder tabelle;
                                               -- api_key_verschluesselt: eigener API-Key, nur verschlüsselt
                                               -- (ADR 0006); tageslimit null = Standard LLM_TAGESLIMIT;
                                               -- passwort erst mit dem Klick auf den Bestätigungslink

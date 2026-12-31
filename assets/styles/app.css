@@ -1738,3 +1738,82 @@ td.ki-freigabe {
 .bewerbungsliste li + li {
     margin-top: 0.5rem;
 }
+
+/* Bewerbungen (#329): Schalter „Karten“ / „Tabelle“ und die Tabelle der Bewerbungen. Unter 40rem steht jede Bewerbung
+   als Block mit Spaltennamen (.schmal-gestapelt); sortiert wird dort über die Auswahl, weil die Spaltenköpfe nur noch
+   für Screenreader da sind. */
+.ansichtswahl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+}
+
+.ansichtswahl button {
+    margin: 0;
+    padding: 0.35rem 0.9rem;
+}
+
+.tabellenfilter {
+    padding: 0 0 1rem;
+}
+
+/* Elemente, die nur mit bzw. nur ohne JavaScript erscheinen, schaltet der Controller über `hidden` */
+.tabellenfilter > [hidden] {
+    display: none;
+}
+
+.tabellenfilter input[type="search"] {
+    width: 20rem;
+    max-width: 100%;
+    font: inherit;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--rand);
+    border-radius: 6px;
+}
+
+@media (min-width: 40.0625rem) {
+    .tabellenfilter .tabellensortierung {
+        display: none;
+    }
+}
+
+.bewerbungstabelle th[aria-sort] {
+    color: var(--text);
+}
+
+.bewerbungstabelle .sortierknopf {
+    margin: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Ohne JavaScript nur der Spaltenname, mit JavaScript nur der Sortierknopf */
+.bewerbungstabelle th > [hidden] {
+    display: none;
+}
+
+.bewerbungstabelle th[aria-sort="ascending"] .sortierknopf::after {
+    content: " ▲";
+}
+
+.bewerbungstabelle th[aria-sort="descending"] .sortierknopf::after {
+    content: " ▼";
+}
+
+.bewerbungstabelle .etikett + .etikett {
+    margin-left: 0.3rem;
+}
+
+#bewerbungstabelle > .gedaempft {
+    margin: 0.8rem 0 0;
+}
+
+/* Ausgeblendete Zeilen (Suche, Häkchen) bleiben auch gestapelt verborgen */
+.tabelle.bewerbungstabelle tr[hidden] {
+    display: none;
+}
