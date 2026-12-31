@@ -14,7 +14,7 @@ use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 
 /**
  * Tabelle der Bewerbungen (#329, Konzept § 4.11): alle laufenden und abgeschlossenen Bewerbungen des Jobsuchenden mit
- * „Beworben am“ (F2), Firma, Ansprechpartnern, Tätigkeit und Stand samt Funkstille, neueste zuerst. Treffer, Termine,
+ * „Beworben am“ (F2, ein eigenes Datum geht vor, #330), Firma, Ansprechpartnern, Tätigkeit und Stand samt Funkstille, neueste zuerst. Treffer, Termine,
  * Standwechsel und Ansprechpartner kommen mit je einer Abfrage, gleich wie viele Bewerbungen es sind.
  */
 final readonly class Bewerbungstabelle
@@ -50,7 +50,8 @@ final readonly class Bewerbungstabelle
             $zeilen[] = new Tabellenzeile(
                 $sichtung,
                 $sichtung->getStellenansicht(),
-                BeworbenAm::aus($wechsel),
+                // Ein eigenes Datum geht dem automatischen vor (#330, F7)
+                null === ($automatisch = BeworbenAm::aus($wechsel)) ? null : ($sichtung->getBeworbenAmEigen() ?? $automatisch),
                 array_map($this->ansprechpartnerverwaltung->eintrag(...), $ansprechpartner[$id] ?? []),
                 $this->uebersicht->funkstilleBei($sichtung, $termine[$id] ?? []),
                 \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Verworfen, Bewerbungsstand::Absage], true),
