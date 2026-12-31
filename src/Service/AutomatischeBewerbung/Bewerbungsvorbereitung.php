@@ -23,6 +23,7 @@ use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
+use App\Service\ClaudeAbo\AboAufgabeAnstossen;
 use App\Service\ClaudeAbo\AboErgebnis;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -139,6 +140,7 @@ final readonly class Bewerbungsvorbereitung
         private ClockInterface $uhr,
         private LoggerInterface $logger,
         private Bewerbungsfreigabe $freigabe,
+        private AboAufgabeAnstossen $aboAufgabe,
     ) {
     }
 
@@ -653,6 +655,7 @@ final readonly class Bewerbungsvorbereitung
             && (!$weg['ueberApiKey'] || !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit())) {
             $bewerbung->aufAboWarten($this->uhr->now());
             $this->entityManager->flush();
+            $this->aboAufgabe->anstossen($jobsuchender);
             $this->logger->info('Automatische Bewerbung für Sichtung {sichtung} wartet auf das Claude-Abo ({zweck}).', ['sichtung' => $bewerbung->getSichtung()->getId(), 'zweck' => $anfrage->zweck->value]);
 
             return null;

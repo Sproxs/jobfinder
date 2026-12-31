@@ -18,7 +18,7 @@
     <section class="karte" id="claude-abo-anleitung">
         <h2>Anleitung</h2>
         <p class="gedaempft">
-            Geplante Aufgaben gibt es in Claude Code ab dem Pro-Abo; sie laufen in der Cloud, höchstens stündlich, und sind noch eine Vorschau (Stand 28.12.2026, siehe die
+            Geplante Aufgaben gibt es in Claude Code ab dem Pro-Abo; sie laufen in der Cloud, nach Zeitplan höchstens stündlich, über einen API-Trigger auch dazwischen, und sind noch eine Vorschau (Stand 31.12.2026, siehe die
             <a href="https://code.claude.com/docs/en/routines" target="_blank" rel="noopener noreferrer">Dokumentation zu geplanten Aufgaben</a>).
             Deine Zugangsdaten zum Claude-Konto bleiben bei Claude; der Jobfinder bekommt nur die Ergebnisse.
         </p>
@@ -35,16 +35,18 @@
             <li>Lege auf <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai/code/routines</a> eine geplante Aufgabe an:
                 <ul>
                     <li>Prompt: der Text unten.</li>
-                    <li>Modell: am besten Sonnet, wie der Jobfinder es für Anschreiben nutzt.</li>
-                    <li>Trigger: Schedule, stündlich (eine Uhrzeit ein paar Minuten nach der vollen Stunde startet pünktlicher).</li>
+                    <li class="claude-abo-modell">Modell: Opus 5.6 (im Auswahlfeld des Prompts); alles in dieser Aufgabe läuft damit.</li>
+                    <li>Trigger: Schedule, stündlich (eine Uhrzeit ein paar Minuten nach der vollen Stunde startet pünktlicher). Er bleibt als Reserve, auch wenn du Schritt 4 einrichtest.</li>
                     <li>Repository: irgendeines, etwa ein leeres eigenes; Claude Code braucht eins, die Aufgabe ändert daran nichts.</li>
                     <li>Umgebung: die aus Schritt 2.</li>
                 </ul>
             </li>
+            <li class="claude-abo-api-trigger">Damit der Jobfinder die Aufgabe sofort starten kann, statt auf ihren nächsten stündlichen Lauf zu warten: Öffne die Aufgabe auf <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai/code/routines</a> mit <strong>Edit</strong>, klick in der Zeile <strong>Trigger</strong> auf <strong>+</strong> und wähle <strong>API</strong> (<strong>API trigger</strong>). Kopiere die <strong>Fire URL</strong>, klick auf <strong>Generate token</strong> und kopiere das Token sofort; Claude zeigt es nur einmal. Trag beides in den <a href="{{ path('einstellungen') }}#abo-start">Einstellungen</a> unter „Geplante Aufgabe sofort starten“ ein.
+                Das Token kann nur diese Aufgabe starten und nichts lesen. Der Jobfinder startet höchstens alle 5 Minuten und schickt beim Start nichts aus deinen Aufträgen mit; jeder Start zählt gegen die Nutzungsgrenzen deines Abos. Dieser Schritt ist freiwillig; ohne ihn kommt die Aufgabe nur nach ihrem Zeitplan.</li>
             <li>Stell in den Einstellungen „Anschreiben schreiben über“ auf „Claude-Abo“ oder „Claude-Abo mit API-Key als Ersatz nach 4 Stunden“.</li>
             <li>Starte die Aufgabe einmal mit <strong>Run now</strong>. In den Einstellungen steht danach, wann sie zuletzt da war.</li>
         </ol>
-        <p class="gedaempft">Aufhören: Schlüssel in den Einstellungen widerrufen, Aufgabe und Secret bei Claude löschen und „Anschreiben schreiben über“ auf „API-Key“ stellen.</p>
+        <p class="gedaempft">Aufhören: Schlüssel und Start-Token in den Einstellungen widerrufen bzw. löschen, Aufgabe und Secret bei Claude löschen und „Anschreiben schreiben über“ auf „API-Key“ stellen.</p>
     </section>
 
     <section class="karte" id="claude-abo-prompt">

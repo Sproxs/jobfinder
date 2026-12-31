@@ -72,6 +72,10 @@ when@test:
         App\Service\Postfach\Postfachpruefung:
             class: App\Tests\PostfachpruefungAttrappe
             public: true
+        # Kein Start der geplanten Aufgabe bei Anthropic in den Tests (#322); die Attrappe merkt sich jeden Start
+        App\Service\ClaudeAbo\AboAufgabeStarter:
+            class: App\Tests\AboAufgabeStarterAttrappe
+            public: true
         # Kein Versand von Bewerbungen ins Netz in den Tests (#303); die Attrappe merkt sich jede Mail
         App\Service\Postfach\Bewerbungsmailversand:
             class: App\Tests\BewerbungsmailversandAttrappe

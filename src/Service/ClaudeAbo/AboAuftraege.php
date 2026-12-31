@@ -116,6 +116,18 @@ final readonly class AboAuftraege
     }
 
     /**
+     * Ob für das Konto gerade etwas auf das Abo wartet, ohne die Anfragen zu bauen (für den Start der geplanten
+     * Aufgabe, #322).
+     */
+    public function hatOffene(Jobsuchender $jobsuchender): bool
+    {
+        return $jobsuchender->wirksamAnschreibenUeber()->ueberAbo()
+            && ([] !== $this->anschreiben->wartenAufAbo($jobsuchender)
+                || [] !== $this->bewerbungen->wartenAufAbo($jobsuchender)
+                || [] !== $this->adressauswahlen->von($jobsuchender));
+    }
+
+    /**
      * Übernimmt das Ergebnis für den Auftrag, wenn er noch offen ist und zum Konto gehört.
      *
      * @param array<string, mixed> $daten die Antwort nach dem Schema des Auftrags

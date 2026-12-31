@@ -6,8 +6,10 @@ namespace App\Controller;
 
 use App\Entity\AnschreibenUeber;
 use App\Entity\Jobsuchender;
+use App\Service\ClaudeAbo\AboAufgabenstart;
 use App\Service\ClaudeAbo\AboAuftraege;
 use App\Service\ClaudeAbo\AboSchluesselverwaltung;
+use App\Service\ClaudeAbo\AboStartNichtGespeichert;
 use App\Service\Llm\Prompts;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -32,6 +34,7 @@ final class ClaudeAboController extends AbstractController
         private readonly Prompts $prompts,
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $uhr,
+        private readonly AboAufgabenstart $aboStart,
     ) {
     }
 
@@ -86,6 +89,37 @@ final class ClaudeAboController extends AbstractController
             : 'Es gab keinen gültigen Abo-Schlüssel.');
 
         return $this->redirectToRoute('einstellungen', ['_fragment' => 'anschreiben-ueber'], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Hinterlegt Start-Adresse und Start-Token der geplanten Aufgabe (#322). Das Token steht danach nur verschlüsselt in
+     * der Datenbank und wird nie wieder angezeigt, auch nicht bei einem Fehler im Formular.
+     */
+    #[Route('/einstellungen/claude-abo/start', name: 'abo_start_hinterlegen', methods: ['POST'])]
+    public function startHinterlegen(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->freigabePruefen($jobsuchender);
+        $this->csrfPruefen('abo-start', $request);
+        try {
+            $this->aboStart->hinterlegen($jobsuchender, $request->request->getString('start_adresse'), $request->request->getString('start_token'));
+            $this->addFlash('erfolg', 'Start-Adresse und Start-Token sind gespeichert. Wartet etwas auf das Claude-Abo, startet der Jobfinder die geplante Aufgabe jetzt selbst.');
+        } catch (AboStartNichtGespeichert $e) {
+            $this->addFlash('fehler', $e->getMessage());
+        }
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'abo-start'], Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route('/einstellungen/claude-abo/start/loeschen', name: 'abo_start_loeschen', methods: ['POST'])]
+    public function startLoeschen(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $this->freigabePruefen($jobsuchender);
+        $this->csrfPruefen('abo-start-loeschen', $request);
+        $this->addFlash('erfolg', $this->aboStart->loeschen($jobsuchender)
+            ? 'Start-Adresse und Start-Token sind gelöscht; die geplante Aufgabe läuft nur noch nach ihrem Zeitplan. Erzeug bei Claude am besten auch ein neues Token, damit das alte nicht mehr gilt.'
+            : 'Es war nichts hinterlegt.');
+
+        return $this->redirectToRoute('einstellungen', ['_fragment' => 'abo-start'], Response::HTTP_SEE_OTHER);
     }
 
     #[Route('/einstellungen/claude-abo', name: 'claude_abo_anleitung', methods: ['GET'])]
