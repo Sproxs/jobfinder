@@ -36,6 +36,10 @@ final readonly class AutomatischBewerbenZeile
         public ?string $link = null,
         public ?\DateTimeImmutable $verschicktAm = null,
         public bool $probelauf = false,
+        /** Seite der Firma, auf der die Adresse steht, wenn sie von der Webseite der Firma stammt (#327) */
+        public ?string $webseite = null,
+        /** Wann die Webseite der Firma abgerufen wurde (#327) */
+        public ?\DateTimeImmutable $webseiteAm = null,
     ) {
     }
 }

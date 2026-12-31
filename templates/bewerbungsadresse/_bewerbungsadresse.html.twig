@@ -1,8 +1,11 @@
 {# Bewerbungsadresse eines Treffers in der Detailansicht (#299, Konzept § 4.12); dazu, was die KI beim Lesen des
-   Anzeigentexts sagte (#326) und was die Originalanzeige der Firma ergab (#300) #}
+   Anzeigentexts sagte (#326), was die Originalanzeige der Firma ergab (#300) und die Suche auf der Webseite der Firma
+   (#327) #}
 {% set erkannt = bewerbungsadresse.erkannt %}
 {% set erkannte = erkannt.bewerbungsadresse %}
 {% set originalanzeige = bewerbungsadresse.originalanzeige %}
+{% set webseite = bewerbungsadresse.webseite %}
+{% set webseitenfund = bewerbungsadresse.webseitenfund %}
 <section class="karte" id="bewerbungsadresse">
     <h2>Bewerbungsadresse</h2>
     {% if bewerbungsadresse.nichtEntschluesselbar %}
@@ -16,7 +19,7 @@
     {% elseif erkannte %}
         <p id="bewerbungsadresse-wirksam"><a class="bewerbungsadresse-adresse" href="mailto:{{ erkannte.adresse }}">{{ erkannte.adresse }}</a>
             {% if erkannte.freemail %}<span class="marke bewerbungsadresse-freemail">Freemail</span>{% endif %}
-            <span class="gedaempft">· erkannt {{ erkannte.fundort.bezeichnung }}{% if erkannte.vonKi %} · <span id="bewerbungsadresse-von-ki">von der KI gewählt</span>{% endif %}</span></p>
+            <span class="gedaempft">· erkannt {{ erkannte.fundort.bezeichnung }}{% if webseitenfund %} (<a id="bewerbungsadresse-webseite" href="{{ webseitenfund }}" rel="noopener noreferrer" target="_blank">{{ webseitenfund|split('/')[2]|default(webseitenfund) }}</a>{% if webseite.abgerufenAm %}, am {{ webseite.abgerufenAm|date('d.m.Y') }}{% endif %}) · von der KI gewählt{% endif %}{% if erkannte.vonKi %} · <span id="bewerbungsadresse-von-ki">von der KI gewählt</span>{% endif %}</span></p>
         <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ erkannte.fundstelle }}</blockquote>
     {% else %}
         <p id="bewerbungsadresse-wirksam">Keine erkannt. {{ originalanzeige and originalanzeige.ergebnis.value == 'gelesen' and erkannt.stand.value == 'keine' and not bewerbungsadresse.textlesungStehtAus ? 'Keine Mailadresse im Anzeigentext und in der Originalanzeige der Firma' : erkannt.stand.bezeichnung }}.</p>
@@ -30,7 +33,7 @@
                 {% for fund in uebrige %}
                     <li class="bewerbungsadresse-fund">
                         <span class="bewerbungsadresse-fund-adresse">{{ fund.adresse }}</span>
-                        <span class="gedaempft">· {{ fund.einordnung.bezeichnung }}{% if fund.freemail %} · Freemail{% endif %}{% if fund.fundort.value == 'originalanzeige' %} · {{ fund.fundort.bezeichnung }}{% endif %}</span>
+                        <span class="gedaempft">· {{ fund.einordnung.bezeichnung }}{% if fund.freemail %} · Freemail{% endif %}{% if fund.fundort.value != 'anzeigentext' %} · {{ fund.fundort.bezeichnung }}{% endif %}</span>
                         <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ fund.fundstelle }}</blockquote>
                     </li>
                 {% endfor %}
@@ -56,6 +59,10 @@
         {% if originalanzeige.auswahl.hinweis %}
             <p class="gedaempft" id="adressauswahl">{{ originalanzeige.auswahl.hinweis }}</p>
         {% endif %}
+    {% endif %}
+
+    {% if webseite %}
+        <p class="gedaempft" id="webseitensuche">Webseite der Firma{% if webseite.seiten is not empty %} ({% for seite in webseite.seiten %}<a href="{{ seite.url }}" rel="noopener noreferrer" target="_blank">{{ seite.url|replace({'https://': '', 'http://': ''}) }}</a>{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}{% if webseite.abgerufenAm %}, am {{ webseite.abgerufenAm|date('d.m.Y') }}{% endif %}: {{ webseite.hinweis }}</p>
     {% endif %}
 
     <p class="gedaempft">Hier wird nichts verschickt. Ist der Versand automatischer Bewerbungen an, geht eine Bewerbung an die Adresse, die hier gilt, auch an eine, die du geändert oder eingetragen hast.</p>

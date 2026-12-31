@@ -16,9 +16,12 @@ use App\Service\Bewerbungsadresse\Originalanzeige;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Textlesung;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
+use App\Service\Bewerbungsadresse\Webseitenablage;
+use App\Service\Bewerbungsadresse\Webseitensuche;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\Webseitenfund;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -115,7 +118,32 @@ final class BewerbungsadressenZaehlenCommandTest extends KernelTestCase
         self::assertStringContainsString('keine Bewerbungsadresse 3 50 %', $ausgabe);
     }
 
-    private function sichtung(Jobsuchender $jobsuchender, ?string $beschreibung, ?Adressergebnis $originalanzeige = null, Abrufergebnis $ergebnis = Abrufergebnis::Gelesen, bool $treffer = true): Sichtung
+    public function testZaehltDieSucheAufDerWebseiteDerFirmaGetrennt(): void
+    {
+        self::bootKernel();
+        $anna = $this->jobsuchendenAnlegen('anna@example.org');
+        $ohne = (new Bewerbungsadresssuche())->imText('Kein Kontakt.')->ausOriginalanzeige(null);
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', $ohne, webseite: Webseitenfund::gewaehlt('bewerbung@muster-gmbh.example'));
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', $ohne, webseite: Webseitensuche::keineSeite(false, new \DateTimeImmutable(self::JETZT)));
+        $this->sichtung($anna, 'Wir freuen uns auf dich.', $ohne);
+        $this->em()->flush();
+
+        $tester = new CommandTester((new Application(self::$kernel ?? self::fail()))->find('app:bewerbungsadressen:zaehlen'));
+        $tester->execute([]);
+
+        $ausgabe = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
+        self::assertStringNotContainsString('@', $ausgabe);
+        self::assertStringNotContainsString('muster-gmbh', $ausgabe, 'keine Links');
+        self::assertStringContainsString('Webseite der Firma', $ausgabe);
+        self::assertStringContainsString('Bewerbungsadresse gewählt 1 33 %', $ausgabe);
+        self::assertStringContainsString('keine Webseite gefunden 1 33 %', $ausgabe);
+        self::assertStringContainsString('nicht gesucht 1 33 %', $ausgabe);
+        self::assertStringContainsString('von der Webseite der Firma 1 33 %', $ausgabe);
+        self::assertStringContainsString('aus der Originalanzeige der Firma 0 0 %', $ausgabe);
+        self::assertStringContainsString('keine Bewerbungsadresse 2 67 %', $ausgabe);
+    }
+
+    private function sichtung(Jobsuchender $jobsuchender, ?string $beschreibung, ?Adressergebnis $originalanzeige = null, Abrufergebnis $ergebnis = Abrufergebnis::Gelesen, bool $treffer = true, ?Webseitensuche $webseite = null): Sichtung
     {
         $stelle = new Stelle('Beispiel GmbH', 'PHP-Entwickler '.uniqid(), new \DateTimeImmutable(self::JETZT));
         $stelle->setBeschreibung($beschreibung);
@@ -126,6 +154,9 @@ final class BewerbungsadressenZaehlenCommandTest extends KernelTestCase
             self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://karriere.example.com/jobs/1', new \DateTimeImmutable(self::JETZT), $ergebnis, $originalanzeige ?? new Adressergebnis([], false)));
             // Abgerufen wird erst, nachdem die KI den Anzeigentext gelesen und nichts gefunden hat (#326, F1)
             self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme((string) $beschreibung), Adressauswahl::gewaehlt(null, 'Keine eindeutige.')));
+            if (null !== $webseite) {
+                self::getContainer()->get(Webseitenablage::class)->speichern($anzeige, $webseite);
+            }
             $this->em()->persist($anzeige);
         }
         $this->em()->persist($stelle);

@@ -8,6 +8,7 @@ use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
 use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Repository\AutomatischeBewerbungRepository;
@@ -65,10 +66,12 @@ final readonly class Tagesmailbewerbungsauswahl
             $ansicht = $sichtung->getStellenansicht();
             $link = $this->link('treffer_detail', ['id' => $sichtung->getId()]);
 
+            $fundort = null;
             foreach ($bewerbung->getVerschickteMails() as $mail) {
                 if (!$imZeitraum($mail->getVerschicktAm())) {
                     continue;
                 }
+                $fundort ??= $this->fundort($sichtung);
                 $verschickt[] = [$mail->getVerschicktAm(), new Tagesmailbewerbung(
                     (int) $sichtung->getId(),
                     $ansicht->getTitel(),
@@ -77,6 +80,7 @@ final readonly class Tagesmailbewerbungsauswahl
                     $mail->getVerschicktAm()->setTimezone($zone)->format('d.m.Y, H:i').' Uhr',
                     $mail->istProbelauf(),
                     $mail->istFreemail(),
+                    fundort: $fundort,
                 )];
             }
 
@@ -117,6 +121,21 @@ final readonly class Tagesmailbewerbungsauswahl
             $this->link('bewerbungen', ['_fragment' => 'automatisch-bewerben']),
             $this->link('einstellungen', ['_fragment' => 'postfach']),
         );
+    }
+
+    /**
+     * Woher die Bewerbungsadresse stammt, wie sie heute am Treffer gilt (#327): eigene Angabe oder der Fundort der
+     * erkannten; ohne Adresse null.
+     */
+    private function fundort(Sichtung $sichtung): ?string
+    {
+        $adresse = $this->adressen->amTreffer($sichtung);
+        if ($adresse->eigeneAngabe) {
+            return null === $adresse->eigene ? null : 'von dir eingetragen';
+        }
+        $erkannt = $adresse->erkannt->bewerbungsadresse();
+
+        return null === $erkannt ? null : $erkannt->fundort->bezeichnung().($erkannt->vonKi ? ', von der KI gewählt' : '');
     }
 
     /**

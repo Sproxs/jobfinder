@@ -164,6 +164,15 @@ class Anzeige
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $textlesung = null;
 
+    /**
+     * Die Suche nach der Bewerbungsadresse auf der Webseite der Firma (#327, Konzept § 4.12, § 5): Stand (Suche oder Abruf
+     * steht aus, abgerufen, keine Seite), die Links, die abgerufenen Seiten, ob sie den Firmennamen nennen, die Adressen
+     * darauf samt Seite und Fundstelle, die Auswahl der KI und solange etwas aussteht, für welchen Treffer und seit wann;
+     * als JSON verschlüsselt wie die Bewerbungsadressen (Webseitenablage). null = nicht gesucht. Gelöscht mit der Anzeige.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $webseitensuche = null;
+
     public function __construct(
         Stelle $stelle,
         /** Kennung der Quelle, z. B. `ba` (wie in QuellenLauf) */
@@ -331,6 +340,20 @@ class Anzeige
     public function textlesungSetzen(?string $verschluesselt): void
     {
         $this->textlesung = $verschluesselt;
+    }
+
+    /** Verschlüsselt, siehe Webseitenablage */
+    public function getWebseitensuche(): ?string
+    {
+        return $this->webseitensuche;
+    }
+
+    /**
+     * @param ?string $verschluesselt aus Webseitenablage; null = nicht gesucht
+     */
+    public function webseitensucheSetzen(?string $verschluesselt): void
+    {
+        $this->webseitensuche = $verschluesselt;
     }
 
     public function getOriginalanzeige(): ?string

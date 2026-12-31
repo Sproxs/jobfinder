@@ -31,6 +31,7 @@ use App\Service\Bewerbungsadresse\Originalanzeige;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Textlesung;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
+use App\Service\Bewerbungsadresse\Webseitenablage;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Mappe\Qpdf;
@@ -43,10 +44,12 @@ use App\Tests\BewerbungsmailversandAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\Webseitenfund;
 use App\Tests\ZufallAttrappe;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Command\Command;
@@ -408,6 +411,47 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertCount(1, $this->mailserver->mails);
         self::assertSame(['personal@muster-gmbh.example'], self::empfaenger($this->mailserver->mails[0]['mail']));
         self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($bewerbung)->getZustand());
+    }
+
+    /**
+     * #327: Eine Adresse, die die KI auf der Webseite der Firma gewählt hat, gilt wie eine erkannte: Eine Bewerbung, die
+     * ohne Adresse wartete, wird beim Lauf alle 15 Minuten wieder versandfertig (adresseNachgetragen()) und geht
+     * automatisch an sie raus, im Probelauf an die eigene Adresse mit dem Hinweis, an wen sie gegangen wäre.
+     */
+    #[TestWith([Versandmodus::Echt])]
+    #[TestWith([Versandmodus::Probelauf])]
+    public function testEineAdresseVonDerWebseiteDerFirmaGiltWieEineErkannte(Versandmodus $modus): void
+    {
+        $anna = $this->konto($modus);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: 'Wir suchen eine PHP-Entwicklerin. Fragen an personal@muster-gmbh.example.');
+        $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-327', new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em()->persist($anzeige);
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->versand()->verschickenWasDranIst();
+        self::assertCount(0, $this->mailserver->mails, 'ohne Adresse geht nichts raus');
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($bewerbung)->getGruende());
+
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        self::getContainer()->get(Webseitenablage::class)->speichern($anzeige, Webseitenfund::gewaehlt('bewerbung@muster-gmbh.example'));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        self::assertSame(1, $this->versand()->adresseNachgetragen());
+        $this->versand()->verschickenWasDranIst();
+
+        self::assertCount(1, $this->mailserver->mails, $modus->value);
+        $mail = $this->mailserver->mails[0]['mail'];
+        if (Versandmodus::Echt === $modus) {
+            self::assertSame(['bewerbung@muster-gmbh.example'], self::empfaenger($mail));
+            self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($bewerbung)->getZustand());
+        } else {
+            self::assertSame([self::POSTFACH], self::empfaenger($mail), 'im Probelauf an die eigene Adresse');
+            self::assertStringContainsString('bewerbung@muster-gmbh.example', (string) $mail->getTextBody());
+            self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($bewerbung)->getZustand());
+        }
     }
 
     /**

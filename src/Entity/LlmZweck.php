@@ -29,19 +29,26 @@ enum LlmZweck: string
     case Bewerbungsadresse = 'bewerbungsadresse';
     /** Den Anzeigentext nach der Bewerbungsadresse lesen (Konzept § 4.12, #326) */
     case BewerbungsadresseText = 'adresse_aus_text';
+    /**
+     * Die Webseite der Firma im Web suchen (Konzept § 4.12, #327). Nur über das Claude-Abo als Abo-Auftrag, nie als Call
+     * über den API-Key: Ohne Abo nutzt der Jobfinder nur Links und Mail-Domains aus der Anzeige (F6).
+     */
+    case WebseiteSuchen = 'webseite_suchen';
+    /** Die Bewerbungsadresse unter den Adressen auf der Webseite der Firma auswählen (Konzept § 4.12, #327) */
+    case BewerbungsadresseWebseite = 'adresse_von_webseite';
 
     /**
      * Zwecke mit eigenem Tageslimit: mit dem eigenen API-Key LLM_TAGESLIMIT_ANSCHREIBEN bzw. der eigene Wert, über die
      * KI-Freigabe das Tageslimit für Anschreiben der Freigabe (Konzept § 4.11, #288). Schreiben und Prüfen der
      * automatischen Bewerbung zählen mit in dieses Tageslimit (#302), ebenso die Auswahl der Bewerbungsadresse in der
-     * Originalanzeige (Korrektur zu #300) und das Lesen des Anzeigentexts (#326), die wie sie über den Weg des
-     * Anschreibens laufen; nie über die KI-Freigabe.
+     * Originalanzeige (Korrektur zu #300), das Lesen des Anzeigentexts (#326) und die Auswahl auf der Webseite
+     * der Firma (#327), die wie sie über den Weg des Anschreibens laufen; nie über die KI-Freigabe.
      *
      * @return list<self>
      */
     public static function fuerAnschreiben(): array
     {
-        return [self::Anschreiben, self::Ueberarbeiten, self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse, self::BewerbungsadresseText];
+        return [self::Anschreiben, self::Ueberarbeiten, self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse, self::BewerbungsadresseText, self::WebseiteSuchen, self::BewerbungsadresseWebseite];
     }
 
     /**
@@ -49,7 +56,7 @@ enum LlmZweck: string
      */
     public function nurEigenerKey(): bool
     {
-        return \in_array($this, [self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse, self::BewerbungsadresseText], true);
+        return \in_array($this, [self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse, self::BewerbungsadresseText, self::WebseiteSuchen, self::BewerbungsadresseWebseite], true);
     }
 
     /**
@@ -79,6 +86,8 @@ enum LlmZweck: string
             self::BewerbungPruefen => 'Automatische Bewerbung prüfen',
             self::Bewerbungsadresse => 'Bewerbungsadresse auswählen',
             self::BewerbungsadresseText => 'Bewerbungsadresse im Anzeigentext suchen',
+            self::WebseiteSuchen => 'Webseite der Firma suchen',
+            self::BewerbungsadresseWebseite => 'Bewerbungsadresse auf der Webseite der Firma auswählen',
         };
     }
 }

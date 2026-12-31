@@ -18,12 +18,17 @@ use App\Entity\Wartegrund;
 use App\Message\AutomatischeBewerbungAnstossen;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
+use App\Service\Bewerbungsadresse\Webseitenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\Webseitenfund;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -282,6 +287,27 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('jobs@verschickt.example', $zeile->text());
         self::assertCount(1, $zeile->filter('.probelauf'));
         self::assertStringContainsString('heute 1 von 5 verschickt', $crawler->filter('.automatisch-versand')->text());
+    }
+
+    /** #327: Eine Adresse von der Webseite der Firma steht mit Link und Datum an der Bewerbung. */
+    public function testDieAdresseVonDerWebseiteDerFirmaNenntSeiteUndDatum(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $geplant = $this->bewerbung($anna, 'Muster GmbH', [], self::MAILTEXT, beschreibung: 'Wir suchen eine PHP-Entwicklerin.', link: 'https://www.muster-gmbh.example/stelle');
+        $anzeige = $this->em()->getRepository(Anzeige::class)->findOneBy(['stelle' => $geplant->getSichtung()->getStelle()]) ?? self::fail();
+        self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme('Wir suchen eine PHP-Entwicklerin.'), Adressauswahl::gewaehlt(null, 'Keine Adresse.')));
+        self::getContainer()->get(Webseitenablage::class)->speichern($anzeige, Webseitenfund::gewaehlt('bewerbung@muster-gmbh.example'));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+
+        $zeile = $crawler->filter('#geplante-bewerbung-'.$geplant->getSichtung()->getId());
+        self::assertStringContainsString('bewerbung@muster-gmbh.example', $zeile->text());
+        $webseite = $zeile->filter('.webseite-der-firma');
+        self::assertCount(1, $webseite);
+        self::assertStringContainsString('Webseite der Firma', $webseite->text());
+        self::assertStringContainsString('am 30.12.2026', $webseite->text());
+        self::assertSame('https://www.muster-gmbh.example/karriere', $webseite->filter('a')->attr('href'));
     }
 
     public function testDerAusSchalterAufDerSeiteWirktSofort(): void

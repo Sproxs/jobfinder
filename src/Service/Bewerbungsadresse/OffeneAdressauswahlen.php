@@ -32,7 +32,58 @@ final readonly class OffeneAdressauswahlen
         private Originalanzeigenablage $ablage,
         private BewertungRepository $bewertungen,
         private Textlesungsablage $textlesungen,
+        private ?Webseitenablage $webseiten = null,
     ) {
+    }
+
+    /**
+     * Die Suchen auf der Webseite der Firma, bei denen etwas aussteht (#327: Suche, Abruf oder Auswahl), nach denselben
+     * Regeln wie die Auswahlen in der Originalanzeige; dazu muss die Stelle für den Treffer noch ausgeschrieben sein.
+     *
+     * @param Jobsuchender|null $nur null = alle Konten, auch verwaiste mit einem Treffer, der sie übernehmen kann
+     *
+     * @return list<OffeneWebseitensuche>
+     */
+    public function aufWebseite(?Jobsuchender $nur): array
+    {
+        if (null === $this->webseiten) {
+            return [];
+        }
+        /** @var list<Anzeige> $anzeigen */
+        $anzeigen = $this->entityManager->createQuery(
+            'SELECT a FROM '.Anzeige::class.' a WHERE a.webseitensuche IS NOT NULL ORDER BY a.id',
+        )->getResult();
+
+        $offene = [];
+        foreach ($anzeigen as $anzeige) {
+            $suche = $this->webseiten->lesen($anzeige);
+            $sichtungId = $suche?->auswahl->sichtungId;
+            if (null === $suche || !$suche->istOffen() || null === $sichtungId) {
+                continue;
+            }
+            $sichtung = $this->entityManager->find(Sichtung::class, $sichtungId);
+            if (null !== $sichtung && $this->kannSuchen($sichtung, $anzeige)) {
+                if (null === $nur || $sichtung->getJobsuchender()->getId() === $nur->getId()) {
+                    $offene[] = new OffeneWebseitensuche($anzeige, $suche, $sichtung);
+                }
+                continue;
+            }
+            $nachfolger = null === $nur ? $this->nachfolger($anzeige, null, static fn (Sichtung $andere): bool => $andere->getStellenansicht()->istAusgeschrieben()) : null;
+            if (null !== $nachfolger) {
+                $offene[] = new OffeneWebseitensuche($anzeige, $suche, $nachfolger, true);
+            }
+        }
+
+        return $offene;
+    }
+
+    /**
+     * Ob für diesen Treffer (noch) auf der Webseite gesucht wird: Er passt (PassenderTreffer), darf die Anzeige sehen,
+     * und die Stelle ist für ihn ausgeschrieben (E3).
+     */
+    public function kannSuchen(Sichtung $sichtung, Anzeige $anzeige): bool
+    {
+        return $this->darf($sichtung, $anzeige) && $sichtung->getStellenansicht()->istAusgeschrieben();
     }
 
     /**

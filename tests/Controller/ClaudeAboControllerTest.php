@@ -716,6 +716,21 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertCount(0, $crawler->filter('#neuer-abo-schluessel'));
     }
 
+    /** #327: Websuche nur für die Suche nach der Webseite der Firma, nur mit deren Daten, ohne Seiten zu öffnen. */
+    public function testDerPromptErlaubtDieWebsucheNurFuerDieWebseiteDerFirma(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/einstellungen/claude-abo');
+        $prompt = $crawler->filter('textarea.claude-abo-prompt')->text(null, false);
+        self::assertStringContainsString('Nur bei Aufträgen der Art `webseite_suchen` darfst du die Websuche benutzen, und nur mit den Angaben aus der `eingabe` dieses Auftrags', $prompt);
+        self::assertStringContainsString('Öffne dabei keine Seite', $prompt);
+        self::assertStringContainsString('Bei allen anderen Aufträgen benutzt du keine Websuche.', $prompt);
+        $hinweis = $crawler->filter('.claude-abo-prompt-ersetzen')->text();
+        self::assertStringContainsString('ersetze ihren Prompt einmal', $hinweis);
+        self::assertStringContainsString('nur localhost', $hinweis, 'das Netz der Umgebung bleibt beschränkt');
+    }
+
     public function testDatenschutzerklaerungNenntDasClaudeAbo(): void
     {
         $crawler = $this->client->request('GET', '/datenschutz');

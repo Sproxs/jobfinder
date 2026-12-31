@@ -52,6 +52,7 @@
     <section class="karte" id="claude-abo-prompt">
         <h2>Prompt für die geplante Aufgabe</h2>
         <p class="gedaempft">Version {{ prompt_version }}. Kopiere ihn unverändert; die Adresse des Jobfinders ist schon eingesetzt.</p>
+        <p class="hinweis warnung claude-abo-prompt-ersetzen">Seit Version 3 sucht die Aufgabe auch die Webseite einer Firma, wenn eine Anzeige keine Bewerbungsadresse nennt. Hast du die geplante Aufgabe mit einer früheren Version angelegt, ersetze ihren Prompt einmal durch diesen (Aufgabe mit <strong>Edit</strong> öffnen, Prompt ersetzen, speichern). Die Websuche bekommt nur Firmenname, Ort und Links und Mail-Domains aus der Anzeige, nichts von dir; die Seiten ruft der Jobfinder selbst ab. Die Netzwerkeinstellung der Umgebung aus Schritt 2 bleibt, wie sie ist: nur {{ jobfinder_host }}.</p>
         <textarea class="claude-abo-prompt" rows="24" readonly>{{ prompt }}</textarea>
     </section>
 {% endblock %}

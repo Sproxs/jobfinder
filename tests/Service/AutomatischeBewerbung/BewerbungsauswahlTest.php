@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\AutomatischeBewerbung;
 
+use App\Entity\Anzeige;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
@@ -26,6 +27,10 @@ use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\MessageHandler\BewerbungenVerschickenMessageHandler;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
+use App\Service\Bewerbungsadresse\Adressauswahl;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
+use App\Service\Bewerbungsadresse\Webseitenablage;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -42,6 +47,7 @@ use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
 use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\Webseitenfund;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Clock;
@@ -141,6 +147,27 @@ final class BewerbungsauswahlTest extends KernelTestCase
 
         self::assertNotNull($repository->vonSichtung($this->neu($treffer)), 'mit eingetragener Adresse beim nächsten Lauf vorbereitet');
         self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+    }
+
+    /**
+     * #327 mit E6: Ein älterer Treffer von vor dem Einschalten wird vorbereitet, sobald die Webseite der Firma eine
+     * Bewerbungsadresse ergab (nachdem die KI den Anzeigentext gelesen und nichts gefunden hat).
+     */
+    public function testAeltereTrefferMitAdresseVonDerWebseiteDerFirmaKommenInFrage(): void
+    {
+        $anna = $this->konto();
+        $text = 'Wir suchen eine PHP-Entwicklerin.';
+        $treffer = $this->treffer($anna, 'Webseite GmbH', '2026-12-01 10:00:00', score: 90, beschreibung: $text);
+        $anzeige = new Anzeige($treffer->getStelle(), 'ba', 'ba-327', new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em()->persist($anzeige);
+        self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($text), Adressauswahl::gewaehlt(null, 'Keine Adresse.')));
+        $this->em()->flush();
+        self::assertNotContains($treffer->getId(), $this->ids($this->auswahl()->auswaehlen()), 'ohne Adresse nicht');
+
+        self::getContainer()->get(Webseitenablage::class)->speichern($anzeige, Webseitenfund::gewaehlt('bewerbung@webseite-gmbh.example'));
+        $this->em()->flush();
+
+        self::assertContains($treffer->getId(), $this->ids($this->auswahl()->auswaehlen()));
     }
 
     public function testAlteUndNeueTrefferInEinerReihenfolgeInteressantZuerstDannScore(): void

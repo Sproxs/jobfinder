@@ -18,6 +18,7 @@ use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Webseitenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
 use App\Service\Sichtung\Sichtungsergebnis;
@@ -33,6 +34,7 @@ use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
 use App\Tests\MailTransportAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\Webseitenfund;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -146,6 +148,28 @@ final class TagesmailBewerbungenTest extends KernelTestCase
         $html = (string) $mail->getHtmlBody();
         self::assertStringContainsString('Probelauf', $html);
         self::assertSame(1, substr_count($html, 'Freemail'));
+    }
+
+    /**
+     * #327: Bei verschickten Bewerbungen nennt die Tagesmail den Fundort der Adresse, etwa die Webseite der Firma, ohne
+     * die Adresse selbst.
+     */
+    public function testVerschickteNennenDenFundortDerAdresse(): void
+    {
+        $anna = $this->konto('anna@example.org', Versandmodus::Echt);
+        $bewerbung = $this->verschickt($anna, 'Muster GmbH', 'PHP-Entwickler', '2026-12-29 10:00:00', 'bewerbung@muster-gmbh.example');
+        $anzeige = $bewerbung->getSichtung()->getStelle()->getAnzeigen()[0] ?? self::fail('keine Anzeige');
+        self::getContainer()->get(Webseitenablage::class)->speichern($anzeige, Webseitenfund::gewaehlt('bewerbung@muster-gmbh.example'));
+        $this->verschickt($anna, 'Zweite GmbH', 'Symfony-Entwickler', '2026-12-29 11:00:00', 'jobs@zweite.example');
+        $this->em()->flush();
+
+        $this->durchlaufen($anna);
+
+        $text = (string) ($this->mailserver->angenommen[0] ?? self::fail('keine Mail'))->getTextBody();
+        self::assertStringContainsString("PHP-Entwickler\nMuster GmbH\nverschickt am 29.12.2026, 10:00 Uhr, Adresse auf der Webseite der Firma\n", $text);
+        self::assertStringContainsString("Symfony-Entwickler\nZweite GmbH\nverschickt am 29.12.2026, 11:00 Uhr\n", $text, 'ohne Adresse am Treffer kein Fundort');
+        self::assertStringNotContainsString('bewerbung@muster-gmbh.example', $text);
+        self::assertStringContainsString('Adresse auf der Webseite der Firma', (string) $this->mailserver->angenommen[0]->getHtmlBody());
     }
 
     public function testEinPausierterVersandStehtMitGrundDarinUndLoestEinmalAlleinEineMailAus(): void

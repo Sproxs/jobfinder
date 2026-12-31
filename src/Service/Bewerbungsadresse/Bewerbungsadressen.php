@@ -16,7 +16,8 @@ use Psr\Clock\ClockInterface;
  * Bewerbungsadresse an Treffern (#299, Konzept § 4.12): die erkannte aus dem Anzeigentext, den der Jobsuchende sehen
  * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage; nach den festen Regeln oder beim
  * Lesen durch die KI, #326, Textlesungsablage), nennt der keine, auch aus der
- * schon abgerufenen Originalanzeige der Firma (#300, Originalanzeigenablage), und seine eigene Angabe, die vorgeht,
+ * schon abgerufenen Originalanzeige der Firma (#300, Originalanzeigenablage), nennt auch die keine, von der Webseite der
+ * Firma (#327, Webseitenablage), und seine eigene Angabe, die vorgeht,
  * verschlüsselt wie Ansprechpartner. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  */
 final readonly class Bewerbungsadressen
@@ -29,6 +30,7 @@ final readonly class Bewerbungsadressen
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private BewertungRepository $bewertungen,
+        private ?Webseitenablage $webseiten = null,
     ) {
     }
 
@@ -41,7 +43,7 @@ final readonly class Bewerbungsadressen
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
 
-        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht));
+        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht), $this->webseiten?->fuerAnsicht($ansicht));
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse
@@ -51,9 +53,10 @@ final readonly class Bewerbungsadressen
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
         $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung));
-        $erkannt = self::geltend($regeln, $textlesung, $stehtAus, $originalanzeige);
+        $webseite = $this->webseiten?->fuerAnsicht($ansicht);
+        $erkannt = self::geltend($regeln, $textlesung, $stehtAus, $originalanzeige, $webseite);
         $adresse = static fn (?string $eigene, bool $eigeneAngabe, bool $nichtEntschluesselbar = false): TrefferAdresse => new TrefferAdresse(
-            $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $textlesung?->auswahl, $stehtAus,
+            $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $textlesung?->auswahl, $stehtAus, $webseite,
         );
         if (null === $sichtung->getBewerbungsadresseGeaendertAm()) {
             return $adresse(null, false);
@@ -74,15 +77,18 @@ final readonly class Bewerbungsadressen
      * „Bewerbungen“, Tagesmail und Zählung: der Text nach den festen Regeln, darauf, was die KI beim Lesen gewählt hat
      * oder dass die Anzeige Mail ausschließt, und nennt der keine, die Originalanzeige der Firma. F1: Solange das Lesen
      * aussteht (Textlesungsablage::stehtAus()), gilt aus der Originalanzeige nichts, auch wenn sie früher abgerufen wurde.
+     * Nennen Text und Originalanzeige keine Bewerbungsadresse und verlangt keiner das Portal (und schließt die Anzeige Mail
+     * nicht aus), gilt die Adresse, die die KI auf der Webseite der Firma gewählt hat (#327, F1).
      */
-    public static function geltend(Adressergebnis $regeln, ?Textlesung $textlesung, bool $textlesungStehtAus, ?Originalanzeige $originalanzeige): Adressergebnis
+    public static function geltend(Adressergebnis $regeln, ?Textlesung $textlesung, bool $textlesungStehtAus, ?Originalanzeige $originalanzeige, ?Webseitensuche $webseite = null): Adressergebnis
     {
         $text = null === $textlesung ? $regeln : $textlesung->auswahl->anwendenImText($regeln);
-        if (null === $originalanzeige || $textlesungStehtAus) {
+        if ($textlesungStehtAus) {
             return $text;
         }
+        $zusammen = null === $originalanzeige ? $text : $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
 
-        return $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
+        return null === $webseite ? $zusammen : $zusammen->mitWebseite($webseite);
     }
 
     /**

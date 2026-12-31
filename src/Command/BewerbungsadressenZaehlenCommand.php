@@ -8,6 +8,7 @@ use App\Service\Bewerbungsadresse\Abrufausgang;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadresszaehlung;
+use App\Service\Bewerbungsadresse\Bewerbungsadresszahlen;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -59,11 +60,18 @@ final class BewerbungsadressenZaehlenCommand extends Command
             ['  davon Freemail (Originalanzeige)', $zahlen->freemailOriginal, self::anteil($zahlen->freemailOriginal, $gesamt)],
             ['Bewerbungslink (Formular)', $zahlen->bewerbungslink, self::anteil($zahlen->bewerbungslink, $gesamt)],
         ]);
-        $keine = $gesamt - $zahlen->insgesamtText - $zahlen->insgesamtKi - $zahlen->insgesamtOriginal;
+        $webseite = [];
+        foreach (Bewerbungsadresszahlen::WEBSEITEN as $ausgang => $bezeichnung) {
+            $webseite[] = [$bezeichnung, $zahlen->aufWebseite($ausgang), self::anteil($zahlen->aufWebseite($ausgang), $gesamt)];
+        }
+        $webseite[] = ['nicht gesucht', $zahlen->nichtGesucht(), self::anteil($zahlen->nichtGesucht(), $gesamt)];
+        $io->table(['Webseite der Firma', 'Treffer', 'Anteil'], $webseite);
+        $keine = $gesamt - $zahlen->insgesamtText - $zahlen->insgesamtKi - $zahlen->insgesamtOriginal - $zahlen->insgesamtWebseite;
         $io->table(['Bewerbungsadresse insgesamt', 'Treffer', 'Anteil'], [
             ['aus dem Anzeigentext (feste Regeln)', $zahlen->insgesamtText, self::anteil($zahlen->insgesamtText, $gesamt)],
             ['aus dem Anzeigentext (von der KI gewählt)', $zahlen->insgesamtKi, self::anteil($zahlen->insgesamtKi, $gesamt)],
             ['aus der Originalanzeige der Firma', $zahlen->insgesamtOriginal, self::anteil($zahlen->insgesamtOriginal, $gesamt)],
+            ['von der Webseite der Firma', $zahlen->insgesamtWebseite, self::anteil($zahlen->insgesamtWebseite, $gesamt)],
             ['keine Bewerbungsadresse', $keine, self::anteil($keine, $gesamt)],
         ]);
         $io->table(['Eigene Angabe des Jobsuchenden', 'Treffer'], [

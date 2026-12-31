@@ -654,7 +654,29 @@ final class DatenschutzControllerTest extends WebTestCase
             self::assertStringContainsString($angabe, $abschnitt);
         }
         self::assertStringContainsString('nur die Adresse des Servers', $crawler->filter('#originalanzeige-abruf')->text());
-        self::assertStringContainsString('die, die sie in der Originalanzeige der Firma findet', $crawler->filter('#berechtigtes-interesse')->text());
+        self::assertStringContainsString('die, die sie in der Originalanzeige der Firma oder auf der Webseite der Firma findet', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
+     * Webseite der Firma (#327, Konzept § 4.12): Suche nur für passende Treffer, höchstens einmal je Anzeige, Websuche nur
+     * über das Claude-Abo mit Firmenname, Ort, Links und Mail-Domains, Abruf durch den Server mit robots.txt, nie
+     * Jobportale; Ergebnis verschlüsselt an der Anzeige, die Seiten selbst nicht.
+     */
+    public function testNenntDieSucheAufDerWebseiteDerFirma(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $abschnitt = $crawler->filter('#webseite-der-firma')->text();
+        foreach (['Webseite der Firma:', 'höchstens einmal je Anzeige', 'nie, wenn die Anzeige eine Bewerbung per Mail ausschließt', 'Websuche von Anthropic', 'nur die Links und die Domains der Mailadressen aus der Anzeige', 'höchstens 2 weitere Seiten', 'robots.txt', 'nie bei Jobportalen', 'den Namen der Firma', 'verschlüsselt an der Anzeige', 'Die Seiten selbst werden nicht gespeichert', 'Daten Dritter', 'Backups', 'auch für den automatischen Versand'] as $angabe) {
+            self::assertStringContainsString($angabe, $abschnitt);
+        }
+        $anthropic = $crawler->filter('#anthropic-webseite')->text();
+        foreach (['der Name der Firma, der Ort der Stelle und die Links und Domains der Mailadressen', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', 'Über den API-Key gibt es keine Websuche'] as $angabe) {
+            self::assertStringContainsString($angabe, $anthropic);
+        }
+        self::assertStringContainsString('Originalanzeige oder die Webseite einer Firma', $crawler->filter('#originalanzeige-abruf')->text());
+        self::assertStringContainsString('bei der Suche auf der Webseite der Firma statt', $crawler->filter('#anthropic-claude-abo')->text());
     }
 
     /**
@@ -946,7 +968,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $anschreiben = $crawler->filter('#anschreiben')->text();
         self::assertStringContainsString('oder beim Vorbereiten einer Bewerbung schreiben lässt', $anschreiben);
         self::assertStringContainsString('ein neuer Entwurf und eine Vorbereitung, die neu schreibt, verwerfen auch die vorige Fassung', $anschreiben);
-        self::assertStringContainsString('das auch für das Vorbereiten automatischer Bewerbungen, die Auswahl der Bewerbungsadresse und das Lesen des Anzeigentexts gilt', $crawler->filter('#api-key')->text());
+        self::assertStringContainsString('das auch für das Vorbereiten automatischer Bewerbungen, die Auswahl der Bewerbungsadresse, das Lesen des Anzeigentexts und die Auswahl auf der Webseite der Firma gilt', $crawler->filter('#api-key')->text());
         self::assertStringContainsString('ohne Passwort, API-Key, Gehaltswunsch und Startdatum', $crawler->filter('#sitzung')->text());
         self::assertStringContainsString('ob eine vorbereitete Bewerbung versandfertig ist oder auf dich wartet', $crawler->filter('#keine-automatisierte-entscheidung')->text());
     }
