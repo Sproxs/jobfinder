@@ -54,6 +54,7 @@ final class BeworbenAmAendernTest extends WebTestCase
         self::assertSame('', $crawler->filter('input#beworben_am')->attr('value'));
         self::assertSame('date', $crawler->filter('input#beworben_am')->attr('type'));
         self::assertSame('2026-12-15', $crawler->filter('input#beworben_am')->attr('max'));
+        self::assertSame('2000-01-01', $crawler->filter('input#beworben_am')->attr('min'));
 
         $crawler = $this->client->request('GET', '/treffer/'.$abgesagt->getId());
         self::assertSame('20.11.2026', $crawler->filter('.detail-beworben-am-datum')->text(), 'auch abgeschlossene Bewerbungen');
@@ -105,7 +106,7 @@ final class BeworbenAmAendernTest extends WebTestCase
         $bewerbung = $this->treffer($anna, 'Beworben', [[Bewerbungsstand::Beworben, '2026-12-03 10:00']]);
         $this->datumSpeichern($bewerbung, '2026-12-01');
 
-        foreach (['2026-12-16' => 'Das Datum liegt in der Zukunft', '2026-02-30' => 'kein gültiges Datum', 'gestern' => 'kein gültiges Datum'] as $eingabe => $hinweis) {
+        foreach (['2026-12-16' => 'Das Datum liegt in der Zukunft', '2026-02-30' => 'kein gültiges Datum', 'gestern' => 'kein gültiges Datum', '0000-01-01' => 'kein gültiges Datum'] as $eingabe => $hinweis) {
             $this->datumSpeichern($bewerbung, $eingabe);
 
             self::assertResponseRedirects('/treffer/'.$bewerbung->getId());
@@ -178,7 +179,7 @@ final class BeworbenAmAendernTest extends WebTestCase
         $berndsBewerbung = $this->treffer($bernd, 'Bernds Bewerbung', [[Bewerbungsstand::Beworben, '2026-12-03 10:00']]);
         $anna = $this->anmelden('anna@example.org');
         $annasBewerbung = $this->treffer($anna, 'Annas Bewerbung', [[Bewerbungsstand::Beworben, '2026-12-03 10:00']]);
-        $annasNeuer = $this->treffer($anna, 'Annas frühere Bewerbung', [[Bewerbungsstand::Beworben, '2026-12-03 10:00']]);
+        $annasFruehere = $this->treffer($anna, 'Annas frühere Bewerbung', [[Bewerbungsstand::Beworben, '2026-12-03 10:00']]);
         $token = $this->token($annasBewerbung);
         $notizenToken = (string) $this->client->request('GET', '/treffer/'.$annasBewerbung->getId())->filter('form.detail-notizen input[name="_token"]')->attr('value');
 
@@ -195,16 +196,16 @@ final class BeworbenAmAendernTest extends WebTestCase
         self::assertResponseStatusCodeSame(403, 'das Token der Notizen gilt nicht');
 
         // Gültiges Token, solange der Treffer eine Bewerbung war; danach fehlt der Wechsel im Verlauf
-        $nichtMehrToken = $this->token($annasNeuer);
+        $nichtMehrToken = $this->token($annasFruehere);
         $this->em()->createQuery('DELETE FROM '.StandVerlauf::class.' v WHERE v.sichtung = :s AND v.nach = :beworben')
-            ->setParameter('s', $annasNeuer->getId())->setParameter('beworben', Bewerbungsstand::Beworben)->execute();
+            ->setParameter('s', $annasFruehere->getId())->setParameter('beworben', Bewerbungsstand::Beworben)->execute();
         $this->em()->clear();
-        $this->client->request('POST', '/treffer/'.$annasNeuer->getId().'/beworben-am', ['_token' => $nichtMehrToken, 'beworben_am' => '2026-12-01']);
+        $this->client->request('POST', '/treffer/'.$annasFruehere->getId().'/beworben-am', ['_token' => $nichtMehrToken, 'beworben_am' => '2026-12-01']);
         self::assertResponseStatusCodeSame(400);
 
         self::assertNull($this->neuGeladen($berndsBewerbung)->getBeworbenAmEigen());
         self::assertNull($this->neuGeladen($annasBewerbung)->getBeworbenAmEigen());
-        self::assertNull($this->neuGeladen($annasNeuer)->getBeworbenAmEigen());
+        self::assertNull($this->neuGeladen($annasFruehere)->getBeworbenAmEigen());
     }
 
     private function datumSpeichern(Sichtung $sichtung, string $datum): void

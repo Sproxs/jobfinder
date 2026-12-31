@@ -91,6 +91,7 @@ final class DetailansichtController extends AbstractController
             'verlauf' => array_reverse($sichtung->getVerlauf()),
             // „Beworben am“ mit Feld zum Ändern (#330); null = keine Bewerbung, dann fehlt es
             'beworben_am_automatisch' => $sichtung->beworbenAmAutomatisch(),
+            'beworben_am_fruehestens' => BeworbenAmEingabe::FRUEHESTENS,
             'heute' => $this->clock->now()->setTimezone(new \DateTimeZone(BeworbenAmEingabe::ZEITZONE)),
             'staende' => Bewerbungsstand::cases(),
             'bewertung' => $bewertungen[0] ?? null,

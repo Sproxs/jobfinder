@@ -21,6 +21,13 @@ final class BeworbenAmEingabeTest extends TestCase
         self::assertSame('2026-11-20 00:00:00 Europe/Berlin', $tag?->format('Y-m-d H:i:s e'));
     }
 
+    public function testDieUntergrenzeSelbstIstErlaubt(): void
+    {
+        $tag = BeworbenAmEingabe::lesen('2000-01-01', new \DateTimeImmutable('2026-12-15 12:00:00', new \DateTimeZone('Europe/Berlin')));
+
+        self::assertSame('2000-01-01', $tag?->format('Y-m-d'));
+    }
+
     public function testLeerHeisstAutomatisch(): void
     {
         $jetzt = new \DateTimeImmutable('2026-12-15 12:00:00', new \DateTimeZone('Europe/Berlin'));
@@ -63,6 +70,8 @@ final class BeworbenAmEingabeTest extends TestCase
         yield 'Monat 13' => ['2026-13-01'];
         yield 'mit Uhrzeit' => ['2026-11-20 10:00'];
         yield 'ohne führende Null' => ['2026-1-5'];
+        yield 'Jahr 0 (lehnt PostgreSQL ab)' => ['0000-01-01'];
+        yield 'vor der Untergrenze' => ['1999-12-31'];
     }
 
     #[DataProvider('ungueltig')]
