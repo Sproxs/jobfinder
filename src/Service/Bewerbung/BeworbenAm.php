@@ -14,9 +14,11 @@ use App\Entity\Bewerbungsstand;
  */
 final class BeworbenAm
 {
-    private const array LAUFEND = [Bewerbungsstand::Beworben, Bewerbungsstand::Gespraech, Bewerbungsstand::Angebot];
+    /** Laufende Bewerbung */
+    public const array LAUFEND = [Bewerbungsstand::Beworben, Bewerbungsstand::Gespraech, Bewerbungsstand::Angebot];
 
-    private const array VORHER = [Bewerbungsstand::Neu, Bewerbungsstand::Interessant];
+    /** Stände vor einer Bewerbung */
+    public const array VORHER = [Bewerbungsstand::Neu, Bewerbungsstand::Interessant];
 
     /**
      * @param list<array{?Bewerbungsstand, Bewerbungsstand, \DateTimeImmutable}> $verlauf Wechsel als [von, nach, am],

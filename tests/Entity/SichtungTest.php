@@ -11,6 +11,7 @@ use App\Entity\StandVerlauf;
 use App\Entity\Stelle;
 use App\Service\Sichtung\Sichtungsaenderung;
 use App\Service\Sichtung\Sichtungsergebnis;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SichtungTest extends TestCase
@@ -337,6 +338,124 @@ final class SichtungTest extends TestCase
         $sichtung->notizenSetzen('Wieder eine');
         $sichtung->notizenSetzen(null);
         self::assertNull($sichtung->getNotizen());
+    }
+
+    public function testEigenesBeworbenAmOhneVerlaufseintragUndOhneStandwechsel(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T3));
+        self::assertNull($sichtung->getBeworbenAmEigen());
+        self::assertSame(self::T3, $sichtung->beworbenAmAutomatisch()?->format('Y-m-d H:i:s'));
+
+        $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
+
+        self::assertSame('2026-11-20', $sichtung->getBeworbenAmEigen()?->format('Y-m-d'));
+        self::assertSame(self::T3, $sichtung->beworbenAmAutomatisch()?->format('Y-m-d H:i:s'), 'das automatische bleibt');
+        self::assertSame(self::T3, $sichtung->getStandGeaendertAm()?->format('Y-m-d H:i:s'), 'Funkstille rechnet weiter mit dem Standwechsel');
+        self::assertSame([
+            [null, Bewerbungsstand::Neu, self::T1],
+            [Bewerbungsstand::Neu, Bewerbungsstand::Beworben, self::T3],
+        ], self::verlauf($sichtung));
+    }
+
+    public function testLeerenStelltDasAutomatischeWiederHer(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T3));
+        $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
+
+        $sichtung->beworbenAmAendern(null);
+
+        self::assertNull($sichtung->getBeworbenAmEigen());
+    }
+
+    public function testBeworbenAmGibtEsNurBeiEinerBewerbung(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T2));
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T3));
+        self::assertNull($sichtung->beworbenAmAutomatisch());
+
+        $this->expectException(\LogicException::class);
+        $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
+    }
+
+    #[DataProvider('vorBewerbung')]
+    public function testZurueckAufNeuOderInteressantIstKeineBewerbungMehr(Bewerbungsstand $zurueck): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        self::assertTrue($sichtung->istBewerbung());
+
+        $sichtung->standWechseln($zurueck, self::zeit(self::T3));
+
+        self::assertFalse($sichtung->istBewerbung());
+        $this->expectException(\LogicException::class);
+        $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
+    }
+
+    public function testAbsageOderVerworfenNachLaufenderBewerbungBleibtBewerbung(): void
+    {
+        $abgesagt = self::sichtung();
+        $abgesagt->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $abgesagt->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $abgesagt->standWechseln(Bewerbungsstand::Absage, self::zeit(self::T3));
+        self::assertTrue($abgesagt->istBewerbung());
+
+        $verworfen = self::sichtung();
+        $verworfen->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $verworfen->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $verworfen->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T3));
+        $verworfen->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T4));
+        self::assertTrue($verworfen->istBewerbung(), 'wie in der Tabelle: vorher irgendwann laufend');
+
+        $nie = self::sichtung();
+        $nie->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $nie->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T2));
+        self::assertFalse($nie->istBewerbung());
+    }
+
+    /**
+     * @return iterable<string, array{Bewerbungsstand}>
+     */
+    public static function vorBewerbung(): iterable
+    {
+        yield 'Neu' => [Bewerbungsstand::Neu];
+        yield 'Interessant' => [Bewerbungsstand::Interessant];
+    }
+
+    #[DataProvider('vorBewerbung')]
+    public function testErneutZurBewerbungAusNeuOderInteressantEntfaelltDasEigene(Bewerbungsstand $zurueck): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
+
+        $sichtung->standWechseln($zurueck, self::zeit(self::T3));
+        self::assertSame('2026-11-20', $sichtung->getBeworbenAmEigen()?->format('Y-m-d'), 'bleibt, solange es keine neue Bewerbung ist');
+
+        $sichtung->standWechseln(Bewerbungsstand::Gespraech, self::zeit(self::T4));
+        self::assertNull($sichtung->getBeworbenAmEigen());
+    }
+
+    public function testWechselZwischenLaufendenStaendenUndAbsageBehaltenDasEigene(): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
+
+        $sichtung->standWechseln(Bewerbungsstand::Gespraech, self::zeit(self::T3));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T3));
+        $sichtung->standWechseln(Bewerbungsstand::Absage, self::zeit(self::T4));
+        $sichtung->standWechseln(Bewerbungsstand::Angebot, self::zeit(self::T4));
+
+        self::assertSame('2026-11-20', $sichtung->getBeworbenAmEigen()?->format('Y-m-d'));
     }
 
     private static function sichtung(): Sichtung
