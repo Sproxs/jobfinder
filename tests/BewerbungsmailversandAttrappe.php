@@ -45,9 +45,20 @@ final class BewerbungsmailversandAttrappe implements Bewerbungsmailversand
      */
     public ?\Closure $nachJederMail = null;
 
+    /**
+     * Läuft zu Beginn jedes Versuchs, vor einem Scheitern: ändert etwa die Datenbank, als verschicke ein gleichzeitiger
+     * Lauf gerade eine andere Mail.
+     *
+     * @var (\Closure(): void)|null
+     */
+    public ?\Closure $vorJedemVersuch = null;
+
     public function verschicken(PostfachAngaben $angaben, #[\SensitiveParameter] string $passwort, string $ip, Email $mail): void
     {
         ++$this->versuche;
+        if (null !== $this->vorJedemVersuch) {
+            ($this->vorJedemVersuch)();
+        }
         if ($this->versuche > 1 && null !== $this->danachScheitertMit) {
             throw $this->danachScheitertMit;
         }

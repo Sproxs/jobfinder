@@ -25,6 +25,7 @@ use App\Service\AutomatischeBewerbung\Versandausgang;
 use App\Service\AutomatischeBewerbung\Zufall;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
+use App\Service\Mappe\Qpdf;
 use App\Service\Postfach\BewerbungsmailGescheitert;
 use App\Service\Postfach\Bewerbungsmailversand;
 use App\Service\Postfach\PostfachFehlergrund;
@@ -42,6 +43,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Process\Process;
@@ -1483,6 +1485,77 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->jedeMinutePruefen('2026-12-29 14:15:00', '2026-12-29 14:15:00');
         self::assertSame(2, $this->mailserver->versuche);
         self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($bewerbung)->getZustand());
+    }
+
+    /**
+     * #333, Kriterium 7: Lässt sich der Anhang gerade nicht bilden (qpdf gestört), versucht der Versand dieselbe
+     * Bewerbung frühestens nach 15 Minuten erneut, nicht bei jeder Prüfung.
+     */
+    public function testGestoertesQpdfWirdFruehestensNach15MinutenErneutVersucht(): void
+    {
+        $verzeichnis = sys_get_temp_dir().'/qpdf-ersatz-'.bin2hex(random_bytes(6));
+        mkdir($verzeichnis);
+        $aufrufe = $verzeichnis.'/aufrufe';
+        $programm = $verzeichnis.'/qpdf';
+        // Beim ersten Aufruf „nicht ausführbar“ (QpdfGescheitert), danach das echte qpdf
+        file_put_contents($programm, \sprintf("#!/bin/sh\necho x >> %1\$s\nif [ \"$(wc -l < %1\$s)\" -eq 1 ]; then exit 127; fi\nexec qpdf \"\$@\"\n", escapeshellarg($aufrufe)));
+        chmod($programm, 0o700);
+        self::getContainer()->set(Qpdf::class, new Qpdf($programm));
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+
+        try {
+            self::assertSame([], $this->jedeMinutePruefen('2026-12-29 14:00:00', '2026-12-29 14:14:00'));
+            self::assertSame(1, \count((array) file($aufrufe)), 'kein neuer Versuch jede Minute');
+            self::assertSame(0, $this->mailserver->versuche);
+            self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($bewerbung)->getZustand());
+            self::assertEquals(self::berlin('2026-12-29 14:15:00'), $this->neu($bewerbung)->getNaechsterVersuchAb());
+            self::assertStringContainsString('Der Anhang ließ sich gerade nicht bilden', (string) $this->neu($bewerbung)->getHinweis());
+
+            self::assertEquals([self::berlin('2026-12-29 14:15:00')], $this->jedeMinutePruefen('2026-12-29 14:15:00', '2026-12-29 14:15:00'));
+            self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($bewerbung)->getZustand());
+        } finally {
+            (new Filesystem())->remove($verzeichnis);
+        }
+    }
+
+    /**
+     * #333: Ging nichts raus (Mailserver nicht erreichbar), verbraucht das keinen Abstand: Der Abstand von vor dem
+     * Vermerk gilt wieder.
+     */
+    public function testNichtBegonnenerVersandNimmtDenAbstandZurueck(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $this->em()->getConnection()->executeStatement('UPDATE jobsuchender SET naechster_versand_ab = ? WHERE id = ?', [self::berlin('2026-12-29 13:50:00')->format('Y-m-d H:i:s'), $anna->getId()]);
+        $this->mailserver->scheitertMit = new BewerbungsmailGescheitert(PostfachFehlergrund::NichtErreichbar, false);
+
+        self::assertSame(Versandausgang::NichtBegonnen, $this->versand()->verschicken($this->neu($bewerbung)));
+
+        self::assertSame(1, $this->mailserver->versuche);
+        self::assertEquals(self::berlin('2026-12-29 13:50:00'), $this->kontoNeu($anna)->getNaechsterVersandAb());
+    }
+
+    /**
+     * #333: Hat ein gleichzeitiger Lauf seit dem Vermerk eine Mail verschickt und den Abstand neu gesetzt, bleibt dessen
+     * Abstand, auch wenn dieser Versand nicht begann.
+     */
+    public function testNichtBegonnenerVersandLaesstDenAbstandEinesGleichzeitigenLaufs(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $annaId = $anna->getId();
+        $this->mailserver->scheitertMit = new BewerbungsmailGescheitert(PostfachFehlergrund::NichtErreichbar, false);
+        $this->mailserver->vorJedemVersuch = function () use ($annaId): void {
+            $this->em()->getConnection()->executeStatement('UPDATE jobsuchender SET naechster_versand_ab = ? WHERE id = ?', [self::berlin('2026-12-29 14:09:00')->format('Y-m-d H:i:s'), $annaId]);
+        };
+
+        self::assertSame(Versandausgang::NichtBegonnen, $this->versand()->verschicken($this->neu($bewerbung)));
+
+        self::assertEquals(self::berlin('2026-12-29 14:09:00'), $this->kontoNeu($anna)->getNaechsterVersandAb());
     }
 
     public function testOhneOeffentlicheIpDesMailserversFruehestensNach15MinutenErneut(): void

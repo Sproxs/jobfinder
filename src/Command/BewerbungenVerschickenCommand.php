@@ -16,8 +16,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Verschickt die versandfertigen automatischen Bewerbungen aller Konten mit eingeschaltetem Versand (#303, Konzept
  * § 4.12): im Probelauf an die eigene Adresse, echt an die Bewerbungsadresse, nach der letzten Prüfung vor dem Versand
  * und nie doppelt. Gibt nur Zahlen aus; scheitert eine Bewerbung unerwartet, laufen die übrigen weiter und der Befehl
- * endet mit Fehlercode. Automatisch läuft der Versand seit #304 alle 15 Minuten
- * (AutomatischBewerbenMessageHandler).
+ * endet mit Fehlercode. Automatisch prüft seit #333 jede Minute die Message BewerbungenVerschicken, was dran ist
+ * (BewerbungenVerschickenMessageHandler); Beginn und Abstand (Versandabstand) gelten für diesen Befehl genauso.
  */
 #[AsCommand(name: 'app:bewerbungen:verschicken', description: 'Verschickt versandfertige automatische Bewerbungen (Probelauf oder echt)')]
 final class BewerbungenVerschickenCommand extends Command
