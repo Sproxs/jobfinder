@@ -26,7 +26,7 @@ enum KiFunktion: string
         return match ($zweck) {
             LlmZweck::Bewerten => self::Bewerten,
             LlmZweck::Vorausfuellen => self::Vorausfuellen,
-            LlmZweck::Anschreiben, LlmZweck::Ueberarbeiten, LlmZweck::BewerbungSchreiben, LlmZweck::BewerbungPruefen, LlmZweck::Bewerbungsadresse, LlmZweck::BewerbungsadresseText => self::Anschreiben,
+            LlmZweck::Anschreiben, LlmZweck::Ueberarbeiten, LlmZweck::BewerbungSchreiben, LlmZweck::BewerbungPruefen, LlmZweck::Bewerbungsadresse, LlmZweck::BewerbungsadresseText, LlmZweck::WebseiteSuchen, LlmZweck::BewerbungsadresseWebseite => self::Anschreiben,
             LlmZweck::Probe => null,
         };
     }

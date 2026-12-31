@@ -133,6 +133,8 @@ final readonly class AutomatischBewerbenUebersicht
         $empfaenger = !$adresse->eigeneAngabe && $this->adressen->textlesungStehtAus($sichtung) ? null : $adresse->wirksam();
         $freemail = null !== $empfaenger && Bewerbungsadresssuche::istFreemail($empfaenger);
         $link = $adresse->erkannt->bewerbungslink ?? $adresse->originalanzeige?->adressen->bewerbungslink ?? Originalanzeigenlink::fuer($sichtung->getStellenansicht())?->url;
+        $webseite = null === $empfaenger ? null : $adresse->webseitenfund();
+        $webseiteAm = null === $webseite ? null : $adresse->webseite?->abgerufenAm;
         $zeile = static fn (?Wartegrund $grund, ?string $stand = null): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(
             $sichtung,
             $sichtung->getStellenansicht(),
@@ -144,6 +146,8 @@ final readonly class AutomatischBewerbenUebersicht
             false,
             null === $empfaenger,
             null === $empfaenger ? $link : null,
+            webseite: $webseite,
+            webseiteAm: $webseiteAm,
         );
 
         return match ($bewerbung->getZustand()) {
@@ -158,6 +162,8 @@ final readonly class AutomatischBewerbenUebersicht
                 null === $this->freigabe->sperrgrund($bewerbung),
                 null === $empfaenger,
                 null === $empfaenger ? $link : null,
+                webseite: $webseite,
+                webseiteAm: $webseiteAm,
             ),
             AutomatischeBewerbungZustand::Gescheitert => $zeile(null, 'Vorbereitung nicht fertig geworden: '.$bewerbung->getHinweis()),
             AutomatischeBewerbungZustand::WirdVorbereitet => $zeile(null, $bewerbung->wartetAufAbo()
@@ -179,15 +185,21 @@ final readonly class AutomatischBewerbenUebersicht
         $mails = $bewerbung->getVerschickteMails();
         $letzte = [] === $mails ? null : $mails[\count($mails) - 1];
         $sichtung = $bewerbung->getSichtung();
+        $empfaenger = $this->empfaenger($letzte);
+        // Fundort wie heute an der Anzeige: nur, wenn die Mail an die Adresse von der Webseite ging (#327)
+        $adresse = $this->adressen->amTreffer($sichtung);
+        $webseite = null !== $empfaenger && $adresse->wirksam() === $empfaenger ? $adresse->webseitenfund() : null;
 
         return new AutomatischBewerbenZeile(
             $sichtung,
             $sichtung->getStellenansicht(),
             $bewerbung,
-            empfaenger: $this->empfaenger($letzte),
+            empfaenger: $empfaenger,
             freemail: $letzte?->istFreemail() ?? false,
             verschicktAm: $letzte?->getVerschicktAm() ?? $bewerbung->getVersandVermerktAm(),
             probelauf: AutomatischeBewerbungZustand::ProbelaufVerschickt === $bewerbung->getZustand(),
+            webseite: $webseite,
+            webseiteAm: null === $webseite ? null : $adresse->webseite?->abgerufenAm,
         );
     }
 

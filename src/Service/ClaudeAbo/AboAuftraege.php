@@ -16,6 +16,7 @@ use App\Entity\Sichtung;
 use App\Message\AboErsatz;
 use App\Message\AdressauswahlErsatz;
 use App\Message\TextlesungErsatz;
+use App\Message\WebseitenwahlErsatz;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenentwurf;
@@ -29,9 +30,15 @@ use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Textlesung;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Bewerbungsadresse\Textwahl;
+use App\Service\Bewerbungsadresse\Webseitenablage;
+use App\Service\Bewerbungsadresse\Webseitenstand;
+use App\Service\Bewerbungsadresse\Webseitensuche;
+use App\Service\Bewerbungsadresse\Webseitensuchen;
+use App\Service\Bewerbungsadresse\Webseitenwahl;
 use App\Service\Llm\Llm;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -67,6 +74,12 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *
  * **Lesen des Anzeigentexts** (#326): genauso wie die Auswahl in der Originalanzeige, mit eigener Kennung
  * (`anzeigetext-…`), Textlesungsablage statt Originalanzeigenablage und TextlesungErsatz für den Weg über den API-Key.
+ *
+ * **Webseite der Firma** (#327): zwei Arten von Aufträgen. Die Suche (`webseite-…`) lässt die geplante Aufgabe per
+ * Websuche bis zu 3 Links nennen; danach ruft der Worker die Seiten ab (Webseitensuchen). Die Auswahl
+ * (`webseitenadresse-…`) wählt wie in der Originalanzeige unter den Adressen dort. Ersatz und Übernahme wie oben; der
+ * Ersatz der Suche geht ohne Websuche, nur mit den Links und Mail-Domains aus der Anzeige (F6), der Ersatz der Auswahl
+ * als WebseitenwahlErsatz über den API-Key.
  */
 final readonly class AboAuftraege
 {
@@ -84,6 +97,10 @@ final readonly class AboAuftraege
         private Originalanzeigenablage $originalanzeigen,
         private Textwahl $textwahl,
         private Textlesungsablage $textlesungen,
+        private Webseitenablage $webseiten,
+        private Webseitenwahl $webseitenwahl,
+        private Webseitensuchen $webseitensuchen,
+        private ClockInterface $uhr,
     ) {
     }
 
@@ -123,6 +140,17 @@ final readonly class AboAuftraege
         foreach ($this->adressauswahlen->imText($jobsuchender) as $offen) {
             $anfrage = $this->textwahl->anfrage($offen->sichtung);
             $id = self::idText($offen->anzeige, $offen->textlesung);
+            if (null !== $anfrage && null !== $id) {
+                $auftraege[] = new AboAuftrag($id, $anfrage);
+            }
+        }
+        foreach ($this->adressauswahlen->aufWebseite($jobsuchender) as $offen) {
+            $anfrage = match ($offen->suche->stand) {
+                Webseitenstand::SucheOffen => $this->webseitenwahl->suchanfrage($offen->sichtung),
+                Webseitenstand::Abgerufen => $this->webseitenwahl->anfrage($offen->sichtung, $offen->suche),
+                default => null,
+            };
+            $id = self::idWebseite($offen->anzeige, $offen->suche);
             if (null !== $anfrage && null !== $id) {
                 $auftraege[] = new AboAuftrag($id, $anfrage);
             }
@@ -221,9 +249,68 @@ final readonly class AboAuftraege
                     });
                 }
             }
+        } elseif (1 === preg_match('/^webseite(?:nadresse)?-(\d+)-\d{14}$/', $id, $teile)) {
+            foreach ($this->adressauswahlen->aufWebseite($jobsuchender) as $offen) {
+                $anzeige = $offen->anzeige;
+                $sichtung = $offen->sichtung;
+                if ((string) $anzeige->getId() === $teile[1] && self::idWebseite($anzeige, $offen->suche) === $id) {
+                    return $this->webseiteZurueckgeben($anzeige, $sichtung, $id, $daten);
+                }
+            }
         }
 
         return AboRueckgabe::NichtOffen;
+    }
+
+    /**
+     * Übernimmt das Ergebnis eines Auftrags zur Webseite der Firma (#327): bei der Suche die Links (dann ruft der Worker
+     * die Seiten ab), bei der Auswahl die Adresse.
+     *
+     * @param array<string, mixed> $daten
+     */
+    private function webseiteZurueckgeben(Anzeige $anzeige, Sichtung $sichtung, string $id, array $daten): AboRueckgabe
+    {
+        $abrufen = null;
+        $ergebnis = $this->gesperrt($anzeige, function () use ($anzeige, $sichtung, $id, $daten, &$abrufen): AboRueckgabe {
+            $suche = $this->webseiten->lesen($anzeige);
+            if (null === $suche || self::idWebseite($anzeige, $suche) !== $id) {
+                return AboRueckgabe::NichtOffen;
+            }
+            if (Webseitenstand::SucheOffen === $suche->stand) {
+                $links = $this->webseitenwahl->sucheAuswerten($daten);
+                if (null === $links) {
+                    $this->logger->info('Ergebnis aus dem Claude-Abo für die Webseite der Firma an Anzeige {anzeige}: unbrauchbar.', ['anzeige' => $anzeige->getId()]);
+
+                    return AboRueckgabe::Unbrauchbar;
+                }
+                $abrufen = $this->webseitensuchen->mitLinks((int) $sichtung->getId(), $links, true, $this->jetztAufSekunden());
+                $this->webseiten->speichern($anzeige, $abrufen);
+                $this->entityManager->flush();
+                $this->logger->info('Ergebnis aus dem Claude-Abo für die Webseite der Firma an Anzeige {anzeige}: {anzahl} Links.', ['anzeige' => $anzeige->getId(), 'anzahl' => \count($links)]);
+
+                return AboRueckgabe::Uebernommen;
+            }
+            $auswahl = $this->webseitenwahl->auswerten($suche, $daten);
+            $this->webseiten->speichern($anzeige, $suche->mitAuswahl($auswahl));
+            $this->entityManager->flush();
+            $gescheitert = Auswahlstand::Gescheitert === $auswahl->stand;
+            $this->logger->info('Ergebnis aus dem Claude-Abo für die Bewerbungsadresse auf der Webseite an Anzeige {anzeige}: {ergebnis}.', ['anzeige' => $anzeige->getId(), 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
+
+            return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
+        });
+        if ($abrufen instanceof Webseitensuche) {
+            // Nach dem Commit: Der Worker ruft die Seiten ab
+            $this->webseitensuchen->abrufAnstossen($anzeige, $abrufen);
+        }
+
+        return $ergebnis;
+    }
+
+    private function jetztAufSekunden(): \DateTimeImmutable
+    {
+        $jetzt = $this->uhr->now();
+
+        return $jetzt->setTime((int) $jetzt->format('G'), (int) $jetzt->format('i'), (int) $jetzt->format('s'));
     }
 
     /**
@@ -323,6 +410,7 @@ final readonly class AboAuftraege
                 ++$ersetzt;
             }
         }
+        $ersetzt += $this->webseitenErsetzen($jetzt, $grenze, $am, $nur);
         if ($ersetzt > 0) {
             $this->logger->info('{anzahl} Aufträge aus dem Claude-Abo gehen über den API-Key.', ['anzahl' => $ersetzt]);
         }
@@ -381,6 +469,109 @@ final readonly class AboAuftraege
                 $this->textlesungen->speichern($anzeige, $frisch->mitAuswahl($auswahl));
                 $this->entityManager->flush();
             }
+        });
+    }
+
+    /**
+     * Ersatz und Übernahme für die Suche auf der Webseite der Firma (#327), wie beim Lesen des Anzeigentexts: Eine
+     * ausstehende Suche geht ohne Websuche weiter, nur mit den Links und Mail-Domains aus der Anzeige (F6), dann ruft der
+     * Worker die Seiten ab; eine ausstehende Auswahl geht als WebseitenwahlErsatz über den API-Key. Ein wartender Abruf
+     * ist Sache des Workers (Webseitensuchen).
+     */
+    private function webseitenErsetzen(\DateTimeImmutable $jetzt, \DateTimeImmutable $grenze, \DateTimeImmutable $am, ?Jobsuchender $nur): int
+    {
+        $ersetzt = 0;
+        foreach ($this->adressauswahlen->aufWebseite($nur) as $offen) {
+            $suche = $offen->suche;
+            $sichtung = $offen->sichtung;
+            $seit = $suche->auswahl->seit;
+            if (Webseitenstand::AbrufOffen === $suche->stand || null === $seit) {
+                continue;
+            }
+            $uebernimmt = $offen->verwaist ? $sichtung : null;
+            if (null === $uebernimmt && null === $nur && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s')
+                && !$this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
+                $uebernimmt = $this->adressauswahlen->nachfolger($offen->anzeige, $sichtung, static fn (Sichtung $andere): bool => $andere->getStellenansicht()->istAusgeschrieben());
+            }
+            if (null !== $uebernimmt) {
+                $suche = $this->webseiteUebernehmen($offen->anzeige, $suche, $uebernimmt, $am);
+                if (null === $suche) {
+                    continue;
+                }
+                $sichtung = $uebernimmt;
+                $seit = $suche->auswahl->seit;
+            }
+            if (null === $seit || !$suche->auswahl->istFaelligAm($jetzt) || !$this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
+                continue;
+            }
+            if (Webseitenstand::SucheOffen !== $suche->stand) {
+                $this->bus->dispatch(new WebseitenwahlErsatz((int) $offen->anzeige->getId(), $seit));
+                ++$ersetzt;
+                continue;
+            }
+            $anzeige = $offen->anzeige;
+            $neu = $this->gesperrt($anzeige, function () use ($anzeige, $seit, $sichtung, $am): ?Webseitensuche {
+                $frisch = $this->webseiten->lesen($anzeige);
+                if (null === $frisch || Webseitenstand::SucheOffen !== $frisch->stand || !self::wartetSeit($frisch->auswahl, $seit)) {
+                    return null;
+                }
+                $neu = $this->webseitensuchen->ohneWebsuche($sichtung, $am);
+                $this->webseiten->speichern($anzeige, $neu);
+                $this->entityManager->flush();
+
+                return $neu;
+            });
+            if (null !== $neu) {
+                $this->webseitensuchen->abrufAnstossen($anzeige, $neu);
+                ++$ersetzt;
+            }
+        }
+
+        return $ersetzt;
+    }
+
+    /**
+     * Wählt eine ausstehende Bewerbungsadresse auf der Webseite der Firma über den API-Key (WebseitenwahlErsatz, #327):
+     * nur, wenn sie noch seit $seit wartet und für den Treffer noch gesucht wird; übernommen wird das Ergebnis nur, wenn
+     * sie danach noch genauso wartet.
+     */
+    public function webseitenwahlErsetzen(int $anzeigeId, \DateTimeImmutable $seit): void
+    {
+        $anzeige = $this->entityManager->find(Anzeige::class, $anzeigeId);
+        $suche = null === $anzeige ? null : $this->webseiten->lesen($anzeige);
+        if (null === $anzeige || null === $suche || Webseitenstand::Abgerufen !== $suche->stand || !self::wartetSeit($suche->auswahl, $seit)) {
+            return;
+        }
+        $sichtung = $this->entityManager->find(Sichtung::class, (int) $suche->auswahl->sichtungId);
+        if (null === $sichtung || !$this->adressauswahlen->kannSuchen($sichtung, $anzeige)) {
+            return;
+        }
+        $auswahl = $this->webseitenwahl->waehlen($sichtung, $suche, ueberApiKey: true);
+        $this->gesperrt($anzeige, function () use ($anzeige, $seit, $auswahl): void {
+            $frisch = $this->webseiten->lesen($anzeige);
+            if (null !== $frisch && Webseitenstand::Abgerufen === $frisch->stand && self::wartetSeit($frisch->auswahl, $seit)) {
+                $this->webseiten->speichern($anzeige, $frisch->mitAuswahl($auswahl));
+                $this->entityManager->flush();
+            }
+        });
+    }
+
+    /**
+     * Gibt die offene Suche auf der Webseite an $neu (Treffer eines anderen Kontos), wie uebernehmen().
+     */
+    private function webseiteUebernehmen(Anzeige $anzeige, Webseitensuche $bisher, Sichtung $neu, \DateTimeImmutable $am): ?Webseitensuche
+    {
+        return $this->gesperrt($anzeige, function () use ($anzeige, $bisher, $neu, $am): ?Webseitensuche {
+            $frisch = $this->webseiten->lesen($anzeige);
+            if (null === $frisch || null === $bisher->auswahl->seit || !self::wartetSeit($frisch->auswahl, $bisher->auswahl->seit)
+                || $frisch->auswahl->sichtungId !== $bisher->auswahl->sichtungId || $frisch->stand !== $bisher->stand) {
+                return null;
+            }
+            $uebernommen = $frisch->mitAuswahl(Adressauswahl::offen((int) $neu->getId(), $am));
+            $this->webseiten->speichern($anzeige, $uebernommen);
+            $this->entityManager->flush();
+
+            return $uebernommen;
         });
     }
 
@@ -482,6 +673,18 @@ final readonly class AboAuftraege
         $auswahl = $auswahl instanceof Originalanzeige ? $auswahl->auswahl : $auswahl;
 
         return $auswahl->istOffen() && $auswahl->seit?->format('YmdHis') === $seit->format('YmdHis');
+    }
+
+    private static function idWebseite(Anzeige $anzeige, Webseitensuche $suche): ?string
+    {
+        $seit = $suche->istOffen() ? $suche->auswahl->seit : null;
+        $art = match ($suche->stand) {
+            Webseitenstand::SucheOffen => 'webseite',
+            Webseitenstand::Abgerufen => 'webseitenadresse',
+            default => null,
+        };
+
+        return null === $seit || null === $art ? null : \sprintf('%s-%d-%s', $art, (int) $anzeige->getId(), $seit->format('YmdHis'));
     }
 
     private static function idText(Anzeige $anzeige, Textlesung $textlesung): ?string

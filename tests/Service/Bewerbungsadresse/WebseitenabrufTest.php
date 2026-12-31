@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Bewerbungsadresse;
+
+use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adresseinordnung;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\Bewerbungsadresse\Fundort;
+use App\Service\Bewerbungsadresse\Hostdrossel;
+use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Bewerbungsadresse\Webseite;
+use App\Service\Bewerbungsadresse\Webseitenabruf;
+use App\Service\Bewerbungsadresse\Webseitenstand;
+use App\Service\Bewerbungsadresse\Webseitensuche;
+use App\Service\StelleHinzufuegen\AbgerufeneSeite;
+use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
+use App\Tests\SeitenabrufAttrappe;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
+
+/**
+ * Abruf der Webseite der Firma (#327, Konzept § 4.12), ohne Netz: die Links der Suche, höchstens 2 weitere Seiten
+ * derselben Domain, robots.txt und gesperrte Hosts wie bei der Originalanzeige, keine Adresse ohne Firmennamen (F4).
+ */
+final class WebseitenabrufTest extends TestCase
+{
+    private const string START = 'https://www.muster-gmbh.example/';
+
+    private SeitenabrufAttrappe $seiten;
+    private MockClock $uhr;
+
+    protected function setUp(): void
+    {
+        $this->uhr = new MockClock('2026-12-31 10:00:00');
+        $this->seiten = new SeitenabrufAttrappe();
+        $this->seiten->fehler = SeitenabrufFehlgeschlagen::httpStatus(404);
+        foreach (['https://www.muster-gmbh.example/robots.txt', 'https://muster-gmbh.example/robots.txt'] as $robots) {
+            $this->seiten->proUrl[$robots] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        }
+    }
+
+    public function testRuftDieLinksUndHoechstensZweiWeitereSeitenDerselbenDomainAb(): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p><a href="/karriere">Karriere</a> <a href="/kontakt">Kontakt</a> <a href="/jobs">Jobs</a> <a href="https://andere.example/karriere">Karriere woanders</a> <a href="https://www.stepstone.de/cmp/muster/jobs">Jobs</a>');
+        $this->seite(self::START.'karriere', '<p>Bewerbungen bitte an bewerbung@muster-gmbh.example senden.</p>');
+        $this->seite(self::START.'kontakt', '<h2>Impressum</h2><p>Muster GmbH, Handelsregister HRB 1, info@muster-gmbh.example</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertSame(Webseitenstand::Abgerufen, $suche->stand);
+        self::assertSame([self::START, self::START.'karriere', self::START.'kontakt'], array_map(static fn (Webseite $seite): string => $seite->url, $suche->seiten), 'höchstens 2 weitere, nur derselben Domain');
+        self::assertNotContains(self::START.'jobs', $this->seiten->urls);
+        self::assertNotContains('https://andere.example/karriere', $this->seiten->urls);
+        self::assertNotContains('https://www.stepstone.de/cmp/muster/jobs', $this->seiten->urls);
+        self::assertTrue($suche->firmaGenannt());
+        $funde = [];
+        foreach ($suche->adressen->funde as $fund) {
+            $funde[$fund->adresse] = [$fund->einordnung, $fund->fundort, $suche->fundseiten[$fund->adresse] ?? null];
+        }
+        self::assertSame([
+            'bewerbung@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, Fundort::Webseite, self::START.'karriere'],
+            'info@muster-gmbh.example' => [Adresseinordnung::AndererZweck, Fundort::Webseite, self::START.'kontakt'],
+        ], $funde);
+        self::assertEquals($this->uhr->now(), $suche->abgerufenAm, 'Zeitpunkt nach dem Abruf (die Drossel lässt die Uhr laufen)');
+    }
+
+    public function testHoechstensDreiLinksUndNieJobportale(): void
+    {
+        $links = ['https://www.stepstone.de/cmp/muster', 'https://jobs.ams.at/1', 'https://a.example/', 'https://b.example/', 'https://c.example/', 'https://d.example/'];
+        foreach (['a', 'b', 'c', 'd'] as $host) {
+            $this->seiten->proUrl['https://'.$host.'.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+            $this->seite('https://'.$host.'.example/', '<p>Muster GmbH</p>');
+        }
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), $links, true), 'Muster GmbH');
+
+        self::assertSame(['https://a.example/', 'https://b.example/', 'https://c.example/'], array_map(static fn (Webseite $seite): string => $seite->url, $suche->seiten));
+        foreach ($this->seiten->urls as $url) {
+            self::assertStringNotContainsString('stepstone', $url);
+            self::assertStringNotContainsString('ams.at', $url);
+        }
+    }
+
+    public function testOhneFirmennamenAufDenSeitenKeineAdresse(): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Mustermann AG. Bewerbungen bitte an bewerbung@muster-gmbh.example senden.</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertFalse($suche->firmaGenannt());
+        self::assertSame([], $suche->adressen->funde, 'F4: ohne Firmennamen keine Adresse von dort');
+        self::assertCount(1, $suche->seiten);
+    }
+
+    /**
+     * Mangel 6 der Prüfung von PR #338 (F4): Der Firmenname wird je Domain geprüft. Adressen einer Domain, deren Seiten
+     * den Namen nie nennen, zählen nicht, auch wenn eine Seite einer anderen Domain ihn nennt; Kontakt- und
+     * Impressumsseiten derselben Domain zählen mit.
+     */
+    public function testFirmennameZaehltNurFuerSeitenDerselbenDomain(): void
+    {
+        $fremd = 'https://fremd.example/';
+        $this->seiten->proUrl['https://fremd.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p><a href="/kontakt">Kontakt</a>');
+        $this->seite(self::START.'kontakt', '<p>Bewerbungen bitte an jobs@muster-gmbh.example senden.</p>');
+        $this->seite($fremd, '<p>Bewerbungen bitte an bewerbung@fremd.example senden.</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START, $fremd], true), 'Muster GmbH');
+
+        self::assertTrue($suche->firmaGenannt());
+        self::assertSame(['jobs@muster-gmbh.example'], array_map(static fn ($fund): string => $fund->adresse, $suche->adressen->funde), 'nur Adressen der Domain, die den Firmennamen nennt');
+        self::assertArrayNotHasKey('bewerbung@fremd.example', $suche->fundseiten);
+    }
+
+    /**
+     * Mangel 2 der Prüfung von PR #338: Der Abruf der Webseite ist gedrosselt wie bei der Originalanzeige (eine Anfrage
+     * pro Sekunde, an denselben Host eine Seite alle 10 Sekunden).
+     */
+    public function testGedrosselt(): void
+    {
+        $this->seite(self::START, '<p>Muster GmbH</p><a href="/karriere">Karriere</a> <a href="/kontakt">Kontakt</a>');
+        $this->seite(self::START.'karriere', '<p>Muster GmbH</p>');
+        $this->seite(self::START.'kontakt', '<p>Muster GmbH</p>');
+        $start = (float) $this->uhr->now()->format('U.u');
+
+        $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertSame(['https://www.muster-gmbh.example/robots.txt', self::START, self::START.'karriere', self::START.'kontakt'], $this->seiten->urls);
+        // robots.txt sofort, die Startseite 1 s danach, jede weitere Seite desselben Hosts 10 s nach der vorigen
+        self::assertEqualsWithDelta(21.0, (float) $this->uhr->now()->format('U.u') - $start, 0.001);
+    }
+
+    public function testRobotsTxtUndWeiterleitungAufEinJobportal(): void
+    {
+        $this->seiten->proUrl['https://www.muster-gmbh.example/robots.txt'] = new AbgerufeneSeite("User-agent: *\nDisallow: /", 'text/plain', 'utf-8');
+        $this->seiten->proUrl['https://umzug.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $this->seiten->weiterleitungen['https://umzug.example/'] = 'https://www.stepstone.de/cmp/muster';
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START, 'https://umzug.example/'], true), 'Muster GmbH');
+
+        self::assertSame([Abrufergebnis::RobotsVerboten, Abrufergebnis::Fehlgeschlagen], array_map(static fn (Webseite $seite): Abrufergebnis => $seite->ergebnis, $suche->seiten));
+        self::assertNotContains(self::START, $this->seiten->urls, 'nur die robots.txt');
+        self::assertNotContains('https://www.stepstone.de/cmp/muster', $this->seiten->urls, 'nie als Ziel einer Weiterleitung');
+    }
+
+    private function seite(string $url, string $html): void
+    {
+        $this->seiten->proUrl[$url] = new AbgerufeneSeite($html, 'text/html', 'utf-8');
+    }
+
+    private function abruf(): Webseitenabruf
+    {
+        $drossel = new Hostdrossel($this->uhr);
+
+        return new Webseitenabruf($this->seiten, new RobotsPruefung($this->seiten, $drossel), $drossel, new Bewerbungsadresssuche(), $this->uhr, new NullLogger());
+    }
+}

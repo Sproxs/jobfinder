@@ -30,7 +30,9 @@ use Psr\Log\LoggerInterface;
  * - unter den gefundenen Adressen wählt per LLM-Call die KI die Bewerbungsadresse (Adresswahl, Korrektur zu #300), über
  *   den Weg des Anschreibens für das Konto dieses Treffers; über das Claude-Abo steht die Auswahl danach offen, bis die
  *   geplante Aufgabe sie abholt (AboAuftraege). Schließt die Anzeige laut KI Mail aus, wird nur noch wegen des
- *   Bewerbungslinks abgerufen, ohne Auswahl.
+ *   Bewerbungslinks abgerufen, ohne Auswahl;
+ * - nennt danach weder die Anzeige noch die Originalanzeige eine Bewerbungsadresse, sucht der Jobfinder sie auf der
+ *   Webseite der Firma (Webseitensuchen, #327, F1).
  *
  * Ob der Treffer in Frage kommt (PassenderTreffer), prüft der Aufrufer. Speichert an der Anzeige, flusht nicht. Ins Log
  * kommt vom Link nur der Host.
@@ -48,10 +50,22 @@ final readonly class Originalanzeigenabruf
         private Textlesungen $textlesungen,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
+        private ?Webseitensuchen $webseiten = null,
     ) {
     }
 
     public function fuerTreffer(Sichtung $sichtung): Abrufausgang
+    {
+        $ausgang = $this->originalanzeige($sichtung);
+        // Zuletzt die Webseite der Firma (#327, F1): nicht, solange die KI den Text liest oder der Text eine Adresse nennt
+        if (!\in_array($ausgang, [Abrufausgang::OhneSchluessel, Abrufausgang::KiLiestText, Abrufausgang::AdresseImText], true)) {
+            $this->webseiten?->fuerTreffer($sichtung);
+        }
+
+        return $ausgang;
+    }
+
+    private function originalanzeige(Sichtung $sichtung): Abrufausgang
     {
         if (!$this->ablage->istEingerichtet()) {
             return Abrufausgang::OhneSchluessel;

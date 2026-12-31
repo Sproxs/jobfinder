@@ -21,7 +21,7 @@ Im Probelauf gehen Bewerbungen nur an deine eigene Adresse, an keine Firma.
 {% for bewerbung in bewerbungen.verschickt %}
 {{ bewerbung.titel }}
 {{ bewerbung.firma }}
-{% if bewerbung.probelauf %}im Probelauf an dich verschickt{% else %}verschickt{% endif %} am {{ bewerbung.verschicktAm }}{% if bewerbung.freemail %} (an eine Freemail-Adresse){% endif %}
+{% if bewerbung.probelauf %}im Probelauf an dich verschickt{% else %}verschickt{% endif %} am {{ bewerbung.verschicktAm }}{% if bewerbung.freemail %} (an eine Freemail-Adresse){% endif %}{% if bewerbung.fundort %}, Adresse {{ bewerbung.fundort }}{% endif %}
 
 Zur Detailansicht: {{ bewerbung.link }}
 

@@ -60,7 +60,7 @@
                 </ul>
             {% endif %}
             {% if zeile.empfaenger %}
-                <p class="wartende-bewerbung-empfaenger"><span class="gedaempft">An:</span> {{ zeile.empfaenger }}{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}</p>
+                <p class="wartende-bewerbung-empfaenger"><span class="gedaempft">An:</span> {{ zeile.empfaenger }}{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}{% if zeile.webseite %} <span class="gedaempft webseite-der-firma">· Webseite der Firma (<a href="{{ zeile.webseite }}" rel="noopener noreferrer" target="_blank">{{ zeile.webseite|split('/')[2]|default(zeile.webseite) }}</a>{% if zeile.webseiteAm %}, am {{ zeile.webseiteAm|date('d.m.Y') }}{% endif %})</span>{% endif %}</p>
             {% endif %}
             <div class="aktionen wartende-bewerbung-aktionen">
                 {% if zeile.abschickbar %}
@@ -100,7 +100,7 @@
                     <a href="{{ path('treffer_detail', {id: zeile.sichtung.id}) }}#automatische-bewerbung">{{ zeile.stelle.titel }}</a> <span class="gedaempft">· {{ zeile.stelle.firma }}</span>
                     {% if zeile.sichtung.bewerbungsstand.value == 'interessant' %} <span class="etikett">Interessant</span>{% endif %}
                     <br><span class="gedaempft geplante-bewerbung-stand">{{ zeile.stand }}</span>
-                    {%- if zeile.empfaenger %} <span class="gedaempft">· an {{ zeile.empfaenger }}</span>{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}{% endif %}
+                    {%- if zeile.empfaenger %} <span class="gedaempft">· an {{ zeile.empfaenger }}</span>{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}{% if zeile.webseite %} <span class="gedaempft webseite-der-firma">· Webseite der Firma (<a href="{{ zeile.webseite }}" rel="noopener noreferrer" target="_blank">{{ zeile.webseite|split('/')[2]|default(zeile.webseite) }}</a>{% if zeile.webseiteAm %}, am {{ zeile.webseiteAm|date('d.m.Y') }}{% endif %})</span>{% endif %}{% endif %}
                 </li>
             {% endfor %}
         </ul>
@@ -125,6 +125,7 @@
                         {%- if zeile.probelauf %} an dich, gegangen wäre sie an{% else %} an{% endif %} {{ zeile.empfaenger ?? 'eine Adresse, die sich nicht entschlüsseln lässt' -}}
                     </span>
                     {%- if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}
+                    {% if zeile.webseite %} <span class="gedaempft webseite-der-firma">· Webseite der Firma (<a href="{{ zeile.webseite }}" rel="noopener noreferrer" target="_blank">{{ zeile.webseite|split('/')[2]|default(zeile.webseite) }}</a>{% if zeile.webseiteAm %}, am {{ zeile.webseiteAm|date('d.m.Y') }}{% endif %})</span>{% endif %}
                 </li>
             {% endfor %}
         </ul>

@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Bewerbungsadresse;
+
+/**
+ * Die Suche nach der Bewerbungsadresse auf der Webseite der Firma für eine Anzeige (#327, Konzept § 4.12), höchstens
+ * einmal je Anzeige: welche Links (aus der Websuche im Claude-Abo oder nur aus der Anzeige), welche Seiten abgerufen
+ * wurden, welche Adressen darauf stehen und welche die KI gewählt hat. Steht verschlüsselt an der Anzeige
+ * (Webseitenablage).
+ *
+ * Solange etwas aussteht (Suche, Abruf oder Auswahl), ist die Auswahl offen: Sie nennt den Treffer, über dessen Konto es
+ * läuft, und seit wann (wie bei der Auswahl in der Originalanzeige).
+ */
+final readonly class Webseitensuche
+{
+    /**
+     * @param list<string>          $links       die Links, die abgerufen werden (höchstens 3)
+     * @param bool                  $mitWebsuche die Links stammen aus der Websuche im Claude-Abo, nicht nur aus der Anzeige
+     * @param list<Webseite>        $seiten      die abgerufenen Seiten, auch die weiteren derselben Domain
+     * @param Adressergebnis        $adressen    die Adressen auf den Seiten (Fundort Webseite), wie die festen Regeln sie
+     *                                           einordnen; nur von Domains, deren Seiten den Firmennamen nennen
+     *                                           (F4)
+     * @param array<string, string> $fundseiten  Adresse => URL der Seite, auf der sie steht
+     */
+    public function __construct(
+        public Webseitenstand $stand,
+        public Adressauswahl $auswahl,
+        public array $links = [],
+        public bool $mitWebsuche = false,
+        public ?\DateTimeImmutable $abgerufenAm = null,
+        public array $seiten = [],
+        public Adressergebnis $adressen = new Adressergebnis([], false),
+        public array $fundseiten = [],
+    ) {
+    }
+
+    public static function sucheOffen(int $sichtungId, \DateTimeImmutable $seit): self
+    {
+        return new self(Webseitenstand::SucheOffen, Adressauswahl::offen($sichtungId, $seit));
+    }
+
+    /**
+     * @param list<string> $links
+     */
+    public static function abrufOffen(int $sichtungId, \DateTimeImmutable $seit, array $links, bool $mitWebsuche): self
+    {
+        return new self(Webseitenstand::AbrufOffen, Adressauswahl::offen($sichtungId, $seit), $links, $mitWebsuche);
+    }
+
+    public static function keineSeite(bool $mitWebsuche, \DateTimeImmutable $am): self
+    {
+        return new self(Webseitenstand::KeineSeite, Adressauswahl::regeln(), [], $mitWebsuche, $am);
+    }
+
+    /**
+     * @param list<Webseite>        $seiten
+     * @param array<string, string> $fundseiten
+     */
+    public function abgerufen(\DateTimeImmutable $am, array $seiten, Adressergebnis $adressen, array $fundseiten): self
+    {
+        return new self(Webseitenstand::Abgerufen, Adressauswahl::regeln(), $this->links, $this->mitWebsuche, $am, $seiten, $adressen, $fundseiten);
+    }
+
+    public function mitAuswahl(Adressauswahl $auswahl): self
+    {
+        return new self($this->stand, $auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten);
+    }
+
+    /** Ob noch etwas aussteht: die Suche, der Abruf oder die Auswahl durch die KI */
+    public function istOffen(): bool
+    {
+        return $this->auswahl->istOffen();
+    }
+
+    public function firmaGenannt(): bool
+    {
+        foreach ($this->seiten as $seite) {
+            if ($seite->firmaGenannt) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Die Bewerbungsadresse von der Webseite: die Adresse, die die KI gewählt hat, wenn sie auf einer abgerufenen Seite
+     * steht und die festen Regeln sie keinem anderen Zweck zuordnen; sonst null (nur vorbereiten).
+     */
+    public function bewerbungsadresse(): ?Adressfund
+    {
+        if (Webseitenstand::Abgerufen !== $this->stand || Auswahlstand::Gewaehlt !== $this->auswahl->stand || null === $this->auswahl->adresse) {
+            return null;
+        }
+        $fund = $this->adressen->nachAuswahl($this->auswahl->adresse)->bewerbungsadresse();
+
+        return null === $fund ? null : new Adressfund($fund->adresse, Adresseinordnung::ZumBewerben, $fund->fundstelle, $fund->freemail, Fundort::Webseite);
+    }
+
+    /** Die Seite, auf der die gewählte Adresse steht */
+    public function fundseite(): ?string
+    {
+        $fund = $this->bewerbungsadresse();
+
+        return null === $fund ? null : ($this->fundseiten[$fund->adresse] ?? null);
+    }
+
+    /**
+     * Hinweis für die Detailansicht, ohne Adressen außer der gewählten.
+     */
+    public function hinweis(): string
+    {
+        $begruendung = null === $this->auswahl->begruendung || '' === $this->auswahl->begruendung ? '' : ' Begründung: '.rtrim($this->auswahl->begruendung, '.').'.';
+        $wie = $this->mitWebsuche ? 'per Websuche' : 'nur mit den Links und Mail-Domains aus der Anzeige';
+
+        $gewaehlt = $this->bewerbungsadresse();
+
+        return match ($this->stand) {
+            Webseitenstand::SucheOffen => 'Die KI sucht die Webseite der Firma noch; bis dahin wird eine Bewerbung nur vorbereitet.',
+            Webseitenstand::AbrufOffen => 'Der Jobfinder ruft die Webseite der Firma noch ab; bis dahin wird eine Bewerbung nur vorbereitet.',
+            Webseitenstand::KeineSeite => 'Die Webseite der Firma wurde '.$wie.' gesucht, aber nicht gefunden.',
+            Webseitenstand::Abgerufen => match (true) {
+                !$this->firmaGenannt() => 'Keine abgerufene Seite nennt den Firmennamen; ob sie zur Firma gehören, ist unklar, deshalb gilt keine Adresse von dort.',
+                [] === $this->adressen->funde => 'Auf der Webseite der Firma steht keine Mailadresse.',
+                $this->auswahl->istOffen() => 'Die KI wählt die Bewerbungsadresse unter den Adressen auf der Webseite der Firma noch aus; bis dahin gilt keine von ihnen.',
+                Auswahlstand::Gescheitert === $this->auswahl->stand => 'Die Auswahl der Bewerbungsadresse auf der Webseite der Firma durch die KI ist gescheitert; von dort gilt keine Adresse.',
+                Auswahlstand::Regeln === $this->auswahl->stand => 'Auf der Webseite der Firma steht keine Adresse, die in Frage kommt.',
+                null === $gewaehlt => 'Die KI hat auf der Webseite der Firma keine eindeutige Bewerbungsadresse gefunden.'.$begruendung,
+                default => 'Die KI hat '.$gewaehlt->adresse.' auf der Webseite der Firma als Bewerbungsadresse gewählt.'.$begruendung,
+            },
+        };
+    }
+}

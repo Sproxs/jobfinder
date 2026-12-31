@@ -18,6 +18,7 @@ final readonly class TrefferAdresse
      * @param ?Adressauswahl   $textlesung            was die KI beim Lesen des Anzeigentexts sagte (#326); null = nicht gelesen
      * @param bool             $textlesungStehtAus    das Lesen durch die KI steht aus, auch wenn es noch nicht begonnen hat
      *                                                (#326, F1): Bis dahin gilt keine Adresse aus der Originalanzeige
+     * @param ?Webseitensuche  $webseite              die Suche auf der Webseite der Firma (#327); null = nicht gesucht
      */
     public function __construct(
         public Adressergebnis $erkannt,
@@ -27,7 +28,20 @@ final readonly class TrefferAdresse
         public ?Originalanzeige $originalanzeige = null,
         public ?Adressauswahl $textlesung = null,
         public bool $textlesungStehtAus = false,
+        public ?Webseitensuche $webseite = null,
     ) {
+    }
+
+    /**
+     * Die Seite der Firma, auf der die geltende Adresse steht, wenn sie von der Webseite stammt (#327); sonst null.
+     */
+    public function webseitenfund(): ?string
+    {
+        if ($this->eigeneAngabe || Fundort::Webseite !== $this->erkannt->bewerbungsadresse()?->fundort) {
+            return null;
+        }
+
+        return $this->webseite?->fundseite();
     }
 
     /** Die Adresse, die gilt: die eigene, sonst die erkannte; null = keine (auch nach „Entfernen“) */

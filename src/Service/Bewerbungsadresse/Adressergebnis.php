@@ -59,6 +59,31 @@ final readonly class Adressergebnis
     }
 
     /**
+     * Dazu die Bewerbungsadresse von der Webseite der Firma (#327, F1): nur, wenn dieses Ergebnis (Text und
+     * Originalanzeige) keine Bewerbungsadresse nennt und kein Portal verlangt. Dann ist die Adresse von der Webseite die
+     * einzige zum Bewerben; andere Adressen zum Bewerben (etwa mehrere im Text) gelten als unklar.
+     */
+    public function mitWebseite(Webseitensuche $webseite): self
+    {
+        $fund = $webseite->bewerbungsadresse();
+        if (null === $fund || $this->portalVerlangt || Adressstand::Bewerbungsadresse === $this->stand()) {
+            return $this;
+        }
+        $funde = [];
+        foreach ($this->funde as $bisher) {
+            if ($bisher->adresse === $fund->adresse) {
+                continue;
+            }
+            $funde[] = Adresseinordnung::ZumBewerben === $bisher->einordnung
+                ? new Adressfund($bisher->adresse, Adresseinordnung::Unklar, $bisher->fundstelle, $bisher->freemail, $bisher->fundort, $bisher->vonKi)
+                : $bisher;
+        }
+        $funde[] = $fund;
+
+        return new self($funde, false, $this->bewerbungslink);
+    }
+
+    /**
      * Nach der Auswahl durch die KI (Korrektur zu #300): Die gewählte Adresse ist die einzige zum Bewerben, andere
      * Adressen zum Bewerben gelten als unklar. Ohne Auswahl (null) oder mit einer Adresse, die nicht unter den Funden
      * steht, ist keine Adresse zum Bewerben; eine solche Adresse wird verworfen und nicht aufgenommen. Ebenso verworfen

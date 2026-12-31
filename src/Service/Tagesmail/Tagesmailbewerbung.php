@@ -7,7 +7,8 @@ namespace App\Service\Tagesmail;
 /**
  * Eine automatische Bewerbung, wie die Tagesmail sie nennt (Konzept § 4.8, § 4.12, #305): Titel und Firma der Stelle
  * (wie der Jobsuchende sie sieht, Stellenansicht) und der Link zur Detailansicht; bei einer verschickten der Zeitpunkt,
- * ob es ein Probelauf war und ob sie an eine Freemail-Adresse ging, bei einer wartenden die Gründe. Keine Adressen.
+ * ob es ein Probelauf war, ob sie an eine Freemail-Adresse ging und woher die Adresse stammt (#327), bei einer wartenden
+ * die Gründe. Keine Adressen.
  */
 final readonly class Tagesmailbewerbung
 {
@@ -27,6 +28,8 @@ final readonly class Tagesmailbewerbung
         /** Ob die Bewerbungsadresse eine Freemail-Adresse ist (Festlegung 2) */
         public bool $freemail = false,
         public array $gruende = [],
+        /** Bei verschickten: wo die Bewerbungsadresse herkommt, z. B. „auf der Webseite der Firma“ (#327); null = unbekannt */
+        public ?string $fundort = null,
     ) {
     }
 }
