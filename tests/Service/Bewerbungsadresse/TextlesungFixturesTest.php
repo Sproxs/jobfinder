@@ -40,10 +40,10 @@ final class TextlesungFixturesTest extends KernelTestCase
      */
     public static function fehlschlaege(): iterable
     {
-        // Echte BA-Anzeige, anonymisiert (#299, tests/Fixtures/bewerbungsadresse/README.md)
+        // Echte BA-Anzeigen, anonymisiert (#299, tests/Fixtures/bewerbungsadresse/README.md; #326, tests/Fixtures/bewerbungsadresse-ki/README.md)
         yield 'Adresse nach der Anschrift' => ['bewerbungsadresse/freemail-3-unklar.json', 'erika.muster.nicht-echt@gmx.at', 'E-Mail: erika.muster.nicht-echt@gmx.at'];
-        yield 'Schick uns eine E-Mail' => ['bewerbungsadresse-ki/schick-uns-eine-mail.md', 'team@example.org', 'Kein langes Anschreiben, kein Online-Formular: Schick uns einfach eine E-Mail an team@example.org mit deinem Lebenslauf und wir melden uns innerhalb einer Woche.'];
-        yield 'Rückfragen und Bewerbungen an' => ['bewerbungsadresse-ki/rueckfragen-und-bewerbungen.md', 'erika.muster@example.org', 'erika.muster@example.org'];
+        yield 'Schick uns eine E-Mail' => ['bewerbungsadresse-ki/schick-uns-eine-mail.json', 'jobs@example.org', 'Schick uns eine E-Mail an jobs@example.org mit:'];
+        yield 'Rückfragen und Bewerbungen an' => ['bewerbungsadresse-ki/rueckfragen-und-bewerbungen.json', 'muster@example.org', 'Mail: muster@example.org'];
     }
 
     #[DataProvider('fehlschlaege')]
@@ -71,15 +71,11 @@ final class TextlesungFixturesTest extends KernelTestCase
     }
 
     /**
-     * Der Anzeigentext: bei einer gespeicherten BA-Antwort ihre Beschreibung, sonst die Datei selbst.
+     * Der Anzeigentext: die Beschreibung der gespeicherten BA-Antwort.
      */
     private static function text(string $pfad): string
     {
-        $inhalt = (string) file_get_contents($pfad);
-        if (!str_ends_with($pfad, '.json')) {
-            return $inhalt;
-        }
-        $daten = json_decode($inhalt, true, 512, \JSON_THROW_ON_ERROR);
+        $daten = json_decode((string) file_get_contents($pfad), true, 512, \JSON_THROW_ON_ERROR);
         self::assertIsArray($daten);
         self::assertIsString($daten['stellenangebotsBeschreibung']);
 
