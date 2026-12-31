@@ -2,7 +2,7 @@
     Tabelle der Bewerbungen (#329, Konzept § 4.11). Variablen: zeilen (list<Tabellenzeile>, neueste zuerst),
     ohne_abgeschlossene (Häkchen gesetzt). Suchen, Sortieren und das Häkchen wirken mit JavaScript sofort im Browser
     (Stimulus-Controller bewerbungstabelle) und schicken nichts an den Server (F5). Ohne JavaScript steht die ganze
-    Tabelle da, neueste zuerst; das Häkchen geht dann über den Knopf „Filtern“ (Parameter ohne_abgeschlossene).
+    Tabelle da, neueste zuerst, die Spaltenköpfe ohne Sortierknöpfe; das Häkchen geht dann über den Knopf „Filtern“ (Parameter ohne_abgeschlossene).
 #}
 {% set spalten = [
     {schluessel: 'beworben', name: 'Beworben am', art: 'datum'},
@@ -49,7 +49,8 @@
                 <tr>
                     {% for spalte in spalten %}
                         <th scope="col" data-spalte="{{ spalte.schluessel }}" data-art="{{ spalte.art }}" data-bewerbungstabelle-target="kopf"{% if loop.first %} aria-sort="descending"{% endif %}>
-                            <button type="button" class="sortierknopf" data-action="bewerbungstabelle#sortieren">{{ spalte.name }}</button>
+                            <span class="spaltenname" data-bewerbungstabelle-target="nurOhneSkript">{{ spalte.name }}</span>
+                            <button type="button" class="sortierknopf" data-action="bewerbungstabelle#sortieren" data-bewerbungstabelle-target="nurMitSkript" hidden>{{ spalte.name }}</button>
                         </th>
                     {% endfor %}
                 </tr>

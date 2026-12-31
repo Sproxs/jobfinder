@@ -1792,6 +1792,11 @@ td.ki-freigabe {
     white-space: nowrap;
 }
 
+/* Ohne JavaScript nur der Spaltenname, mit JavaScript nur der Sortierknopf */
+.bewerbungstabelle th > [hidden] {
+    display: none;
+}
+
 .bewerbungstabelle th[aria-sort="ascending"] .sortierknopf::after {
     content: " ▲";
 }

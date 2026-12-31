@@ -113,7 +113,7 @@ final class BewerbungstabelleTest extends WebTestCase
         $crawler = $this->client->request('GET', '/bewerbungen');
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['Beworben am', 'Firma', 'Ansprechpartner', 'Tätigkeit', 'Stand'], $crawler->filter('#bewerbungstabelle thead th')->each(static fn (Crawler $th): string => trim($th->text())));
+        self::assertSame(['Beworben am', 'Firma', 'Ansprechpartner', 'Tätigkeit', 'Stand'], $crawler->filter('#bewerbungstabelle thead th .spaltenname')->each(static fn (Crawler $name): string => trim($name->text())));
         self::assertSame(['Angebot', 'Beworben', 'Gespräch', 'Verworfen', 'Absage'], $this->taetigkeiten($crawler));
         self::assertSame('5 Bewerbungen', trim($crawler->filter('#bewerbungszahl')->text()));
         self::assertSame('descending', $crawler->filter('#bewerbungstabelle thead th')->first()->attr('aria-sort'));
@@ -134,6 +134,8 @@ final class BewerbungstabelleTest extends WebTestCase
         self::assertCount(0, $crawler->filter('#bewerbungstabelle tr.bewerbungszeile[hidden]'));
         self::assertNotNull($crawler->filter('#bewerbungssuche')->closest('[hidden]'));
         self::assertNotNull($crawler->filter('#bewerbungssortierung')->closest('[hidden]'));
+        self::assertCount(5, $crawler->filter('#bewerbungstabelle thead th .sortierknopf[hidden]'));
+        self::assertCount(0, $crawler->filter('#bewerbungstabelle thead th .spaltenname[hidden]'));
         self::assertNotNull($crawler->filter('#bewerbungen-kein-fund')->attr('hidden'));
         self::assertCount(1, $crawler->filter('#bewerbungszeile-'.$beworben->getId()));
     }
@@ -180,6 +182,19 @@ final class BewerbungstabelleTest extends WebTestCase
             self::assertSame($datum, trim($crawler->filter('#bewerbungszeile-'.$sichtung->getId().' .spalte-beworben')->text()), (string) $sichtung->getStelle()->getTitel());
         }
         self::assertSame(['Direkt Gespräch', 'Versehentlich', 'Hin und her', 'Direkt', 'Absage'], $this->taetigkeiten($crawler));
+    }
+
+    public function testBeiGleichemBeworbenAmStehtDerZuletztAngelegteTrefferZuerst(): void
+    {
+        $anna = $this->tabelleWaehlen($this->anmelden('anna@example.org'));
+        $this->bewerbung($anna, 'Erster', [[Bewerbungsstand::Beworben, '2026-12-05 09:00']]);
+        $this->bewerbung($anna, 'Zweiter', [[Bewerbungsstand::Beworben, '2026-12-05 09:00']]);
+        $this->bewerbung($anna, 'Früher', [[Bewerbungsstand::Beworben, '2026-12-04 09:00']]);
+        $this->bewerbung($anna, 'Dritter', [[Bewerbungsstand::Beworben, '2026-12-05 09:00']]);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+
+        self::assertSame(['Dritter', 'Zweiter', 'Erster', 'Früher'], $this->taetigkeiten($crawler));
     }
 
     public function testHaekchenBlendetAbgeschlosseneAus(): void

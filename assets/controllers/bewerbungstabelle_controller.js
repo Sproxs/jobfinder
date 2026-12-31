@@ -45,7 +45,7 @@ export default class extends Controller {
         const faktor = richtung === 'absteigend' ? -1 : 1;
         const zeilen = [...this.zeileTargets];
         // Array.prototype.sort ist stabil: bei Gleichstand bleibt die bisherige Reihenfolge
-        zeilen.sort((a, b) => faktor * this.vergleichen(this.wert(a, index), this.wert(b, index), art));
+        zeilen.sort((a, b) => this.vergleichen(this.wert(a, index), this.wert(b, index), art, faktor));
         zeilen.forEach((zeile) => this.koerperTarget.appendChild(zeile));
 
         this.kopfTargets.forEach((kopf, i) => {
@@ -64,16 +64,17 @@ export default class extends Controller {
         return zeile.cells[index].dataset.wert ?? '';
     }
 
-    // Datum als ISO-Text (Y-m-d H:i:s) vergleichbar, Text nach deutscher Reihenfolge; leere Werte stehen am Ende
-    vergleichen(a, b, art) {
+    // Datum als ISO-Text (Y-m-d H:i:s) vergleichbar, Text nach deutscher Reihenfolge. Leere Werte (z. B. „eintragen“,
+    // „nicht lesbar“) stehen in beiden Richtungen am Ende, deshalb wirkt der Faktor der Richtung nur auf gefüllte Werte.
+    vergleichen(a, b, art, faktor) {
         if (a === '' || b === '') {
             return (a === '') - (b === '');
         }
         if (art === 'datum') {
-            return a < b ? -1 : (a > b ? 1 : 0);
+            return faktor * (a < b ? -1 : (a > b ? 1 : 0));
         }
 
-        return this.sortierer.compare(a, b);
+        return faktor * this.sortierer.compare(a, b);
     }
 
     filtern() {
