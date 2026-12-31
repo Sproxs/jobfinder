@@ -425,7 +425,7 @@ class AutomatischeBewerbung
         $this->gruende = array_values(array_unique(array_map(static fn (Wartegrund $grund): string => $grund->value, $gruende)));
         $this->maengel = $maengel;
         $this->zustand = [] === $this->gruende ? AutomatischeBewerbungZustand::Bereit : AutomatischeBewerbungZustand::Wartet;
-        $this->versandfertigAm = AutomatischeBewerbungZustand::Bereit === $this->zustand ? $am : null;
+        $this->versandfertigAm = AutomatischeBewerbungZustand::Bereit === $this->zustand ? self::inPhpZeitzone($am) : null;
         $this->vorbereitetAm = $am;
         $this->geaendertAm = $am;
         $this->tageslimitErreichtAm = null;
@@ -480,7 +480,16 @@ class AutomatischeBewerbung
      */
     public function spaeterVersuchen(\DateTimeImmutable $ab): void
     {
-        $this->naechsterVersuchAb = $ab;
+        $this->naechsterVersuchAb = self::inPhpZeitzone($ab);
+    }
+
+    /**
+     * Gespeichert wird die Uhrzeit ohne Zeitzone und in der Zeitzone von PHP gelesen; ein Zeitpunkt aus einer anderen
+     * Zeitzone (etwa einer Uhr in Europe/Berlin, während PHP in UTC läuft) wird deshalb vorher umgerechnet (#333).
+     */
+    private static function inPhpZeitzone(\DateTimeImmutable $zeitpunkt): \DateTimeImmutable
+    {
+        return $zeitpunkt->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
 
     public function istProbelauf(): bool
@@ -535,7 +544,7 @@ class AutomatischeBewerbung
         $this->gruende = [];
         $this->geaendertAm = $am;
         $this->hinweis = null;
-        $this->versandfertigAm = $am;
+        $this->versandfertigAm = self::inPhpZeitzone($am);
         $this->vonHandFreigegeben = true;
         $this->naechsterVersuchAb = null;
     }
@@ -655,7 +664,7 @@ class AutomatischeBewerbung
         $this->gruende = [];
         $this->geaendertAm = $am;
         $this->hinweis = null;
-        $this->versandfertigAm = $am;
+        $this->versandfertigAm = self::inPhpZeitzone($am);
 
         return true;
     }

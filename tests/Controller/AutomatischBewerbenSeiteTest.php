@@ -136,7 +136,9 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('zwischen 7:01 und 7:15 Uhr', $zeiten);
         self::assertStringContainsString('3 bis 12 Minuten nach der vorigen', $zeiten);
         self::assertStringContainsString('„Interessant“ und „Abschicken“ gehen tagsüber ohne Abstand innerhalb einer Minute raus', $zeiten);
-        self::assertStringContainsString('die nächste frühestens um 14:07 Uhr', $crawler->filter('#automatisch-bewerben .automatisch-versand')->text());
+        // Die Uhrzeit steht in der Zeitzone von PHP (auf dem Server Europe/Berlin, in der CI UTC), wie die übrigen Zeiten der Seite
+        $uhrzeit = (new \DateTimeImmutable('2026-12-30 14:07:12', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('H:i');
+        self::assertStringContainsString('die nächste frühestens um '.$uhrzeit.' Uhr', $crawler->filter('#automatisch-bewerben .automatisch-versand')->text());
 
         self::mockTime(new \DateTimeImmutable('2026-12-30 22:30:00', new \DateTimeZone('Europe/Berlin')));
         $crawler = $this->client->request('GET', '/bewerbungen');

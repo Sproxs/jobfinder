@@ -529,7 +529,8 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function versandbeginnFestlegen(\DateTimeImmutable $beginn): void
     {
-        $this->versandbeginn = $beginn;
+        // Gespeichert ohne Zeitzone, gelesen in der von PHP (#333)
+        $this->versandbeginn = $beginn->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
 
     public function getNaechsterVersandAb(): ?\DateTimeImmutable
@@ -539,7 +540,7 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function naechstenVersandFestlegen(?\DateTimeImmutable $ab): void
     {
-        $this->naechsterVersandAb = $ab;
+        $this->naechsterVersandAb = $ab?->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
 
     public function getBewerbungSchwelle(): int
