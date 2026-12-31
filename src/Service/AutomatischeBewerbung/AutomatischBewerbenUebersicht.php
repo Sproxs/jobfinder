@@ -88,11 +88,14 @@ final readonly class AutomatischBewerbenUebersicht
             <=> [Bewerbungsstand::Interessant === $a->sichtung->getBewerbungsstand(), $scores[(int) $a->sichtung->getId()] ?? -1, (int) $b->sichtung->getId()]);
         usort($verschickt, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [$b->verschicktAm, (int) $b->sichtung->getId()] <=> [$a->verschicktAm, (int) $a->sichtung->getId()]);
 
+        $heuteVerschickt = $versand->istEingeschaltet() ? $this->bewerbungen->vermerkteSeit($jobsuchender, Kalendertag::beginn($jetzt), Versandmodus::Probelauf === $versand) : 0;
+        $tagesgrenzeErreicht = $versand->istEingeschaltet() && $heuteVerschickt >= $jobsuchender->getBewerbungTagesgrenze();
+
         return new AutomatischBewerbenStand(
             $versand,
             $jobsuchender->getBewerbungSchwelle(),
             $jobsuchender->getBewerbungTagesgrenze(),
-            $versand->istEingeschaltet() ? $this->bewerbungen->vermerkteSeit($jobsuchender, Kalendertag::beginn($jetzt), Versandmodus::Probelauf === $versand) : 0,
+            $heuteVerschickt,
             Versandzeit::erlaubt($jetzt),
             Versandzeit::naechsterBeginn($jetzt),
             $versand->istEingeschaltet() ? $this->vorbereitung->kontoSperrgrund($jobsuchender) : null,
@@ -101,14 +104,16 @@ final readonly class AutomatischBewerbenUebersicht
             $geplant,
             $verschickt,
             null === $jobsuchender->getTagesmailEingeschaltetAm(),
-            $versand->istEingeschaltet() ? self::naechsteMailAb($jobsuchender, $jetzt) : null,
+            $versand->istEingeschaltet() && !$tagesgrenzeErreicht && [] !== $geplant ? self::naechsteMailAb($jobsuchender, $jetzt) : null,
+            $tagesgrenzeErreicht,
+            Versandzeit::naechsterBeginn(Kalendertag::beginn($jetzt)->modify('+1 day')),
         );
     }
 
     /**
      * Ab wann heute die nächste Mail ohne eigenes Zutun frühestens rausgeht (#333): der heutige Beginn, wenn er noch
      * kommt, sonst der Abstand nach der vorigen; null, wenn das schon vorbei ist, gerade keine Versandzeit ist oder für
-     * heute noch kein Beginn feststeht.
+     * heute noch kein Beginn feststeht. Nur gefragt, wenn eine Bewerbung geplant und die Tagesgrenze nicht erreicht ist.
      */
     private static function naechsteMailAb(Jobsuchender $jobsuchender, \DateTimeImmutable $jetzt): ?\DateTimeImmutable
     {

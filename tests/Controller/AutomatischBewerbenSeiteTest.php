@@ -126,10 +126,8 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
     public function testDieSeiteBeschreibtDieVersandzeiten(): void
     {
         $anna = $this->anmelden(Versandmodus::Probelauf);
-        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
-        $konto->versandbeginnFestlegen(new \DateTimeImmutable('2026-12-30 07:09:41', new \DateTimeZone('Europe/Berlin')));
-        $konto->naechstenVersandFestlegen(new \DateTimeImmutable('2026-12-30 14:07:12', new \DateTimeZone('Europe/Berlin')));
-        $this->em()->flush();
+        $this->bewerbung($anna, 'Geplant GmbH', [], self::MAILTEXT);
+        $this->abstandFestlegen($anna);
 
         $crawler = $this->client->request('GET', '/bewerbungen');
         $zeiten = $crawler->filter('#automatisch-bewerben .automatisch-zeiten')->text();
@@ -143,6 +141,43 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::mockTime(new \DateTimeImmutable('2026-12-30 22:30:00', new \DateTimeZone('Europe/Berlin')));
         $crawler = $this->client->request('GET', '/bewerbungen');
         self::assertStringContainsString('nächster Versand am 31.12.2026 ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr', $crawler->filter('#automatisch-bewerben .automatisch-versand')->text());
+    }
+
+    /**
+     * #333, Prüfung: Ohne geplante Bewerbung nennt die Seite keine Uhrzeit der nächsten Mail, es steht ja keine an.
+     */
+    public function testOhneGeplanteBewerbungNenntDieSeiteKeineUhrzeit(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $this->abstandFestlegen($anna);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        $versand = $crawler->filter('#automatisch-bewerben .automatisch-versand')->text();
+        self::assertStringContainsString('verschickt wird jetzt (7 bis 22 Uhr)', $versand);
+        self::assertStringNotContainsString('die nächste frühestens', $versand);
+    }
+
+    /**
+     * #333, Prüfung: Ist die Tagesgrenze erreicht, geht heute nichts mehr raus; die Seite nennt keine Uhrzeit für heute,
+     * sondern den nächsten Morgen.
+     */
+    public function testBeiErreichterTagesgrenzeNenntDieSeiteDenNaechstenMorgen(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->bewerbungsgrenzenAendern(75, 1);
+        $this->em()->flush();
+        $this->bewerbung($anna, 'Geplant GmbH', [], self::MAILTEXT);
+        $verschickt = $this->bewerbung($anna, 'Verschickt GmbH', [], self::MAILTEXT);
+        self::assertTrue(self::getContainer()->get(AutomatischeBewerbungRepository::class)->versandVermerken($this->neuBewerbung($verschickt), AutomatischeBewerbungZustand::Bereit, true, new \DateTimeImmutable('2026-12-30 13:59:00')));
+        $this->abstandFestlegen($anna);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        $versand = $crawler->filter('#automatisch-bewerben .automatisch-versand')->text();
+        self::assertStringContainsString('heute 1 von 1 verschickt', $versand);
+        self::assertStringNotContainsString('die nächste frühestens', $versand);
+        self::assertStringNotContainsString('verschickt wird jetzt', $versand);
+        self::assertStringContainsString('Tagesgrenze erreicht, nächster Versand am 31.12.2026 ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr', $versand);
     }
 
     public function testAbschickenFragtNachUndGibtFrei(): void
@@ -415,6 +450,15 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $this->em()->flush();
 
         return $bewerbung;
+    }
+
+    /** Für heute stehen Beginn (7:09:41) und der Abstand nach der vorigen Mail (14:07:12) fest (#333). */
+    private function abstandFestlegen(Jobsuchender $jobsuchender): void
+    {
+        $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $konto->versandbeginnFestlegen(new \DateTimeImmutable('2026-12-30 07:09:41', new \DateTimeZone('Europe/Berlin')));
+        $konto->naechstenVersandFestlegen(new \DateTimeImmutable('2026-12-30 14:07:12', new \DateTimeZone('Europe/Berlin')));
+        $this->em()->flush();
     }
 
     private function neu(Sichtung $sichtung): Sichtung

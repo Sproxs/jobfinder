@@ -10,7 +10,7 @@
         Versand: <strong>{{ automatisch.versand.bezeichnung }}</strong>
         {%- if eingeschaltet %}
             · heute {{ automatisch.heuteVerschickt }} von {{ automatisch.tagesgrenze }} verschickt
-            · {% if automatisch.versandzeitJetzt %}verschickt wird jetzt (7 bis 22 Uhr){% if automatisch.naechsteMailAb %}, die nächste frühestens um {{ automatisch.naechsteMailAb|date('H:i') }} Uhr{% endif %}{% else %}nächster Versand am {{ automatisch.naechsterVersand|date('d.m.Y') }} ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr{% endif %}
+            · {% if automatisch.tagesgrenzeErreicht and automatisch.versandzeitJetzt %}Tagesgrenze erreicht, nächster Versand am {{ automatisch.morgen|date('d.m.Y') }} ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr{% elseif automatisch.versandzeitJetzt %}verschickt wird jetzt (7 bis 22 Uhr){% if automatisch.naechsteMailAb %}, die nächste frühestens um {{ automatisch.naechsteMailAb|date('H:i') }} Uhr{% endif %}{% else %}nächster Versand am {{ automatisch.naechsterVersand|date('d.m.Y') }} ab einer Uhrzeit zwischen 7:01 und 7:15 Uhr{% endif %}
         {%- endif %}
     </p>
     {% if automatisch.tagesmailAus %}
