@@ -191,7 +191,9 @@ final readonly class AutomatischeBewerbungVersand
                 $bewerbung->vorDemVersandWarten(Wartegrund::EigenesAnschreiben, $jetzt);
                 continue;
             }
-            $bewerbung->adresseNachgetragen($jetzt);
+            if (!$bewerbung->adresseNachgetragen($jetzt)) {
+                continue;
+            }
             ++$versandfertig;
             $this->logger->info('Automatische Bewerbung {bewerbung}: Der Treffer hat jetzt eine Bewerbungsadresse, sie ist wieder versandfertig', ['bewerbung' => $bewerbung->getId()]);
         }

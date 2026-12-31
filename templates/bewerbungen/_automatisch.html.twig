@@ -19,7 +19,7 @@
     {% if eingeschaltet %}
         <p class="gedaempft">
             {% if automatisch.versand.value == 'probelauf' %}Probelauf: Jede Bewerbung geht an deine eigene Adresse, an keine Firma.{% else %}Bewerbungen gehen an die Firmen.{% endif %}
-            Vorbereitet werden Treffer mit einem Score ab {{ automatisch.schwelle }}, ältere von vor dem Einschalten erst mit Bewerbungsadresse, und jeder Treffer, den du auf „Interessant“ setzt.
+            <span class="automatisch-auswahl">Vorbereitet werden Treffer mit einem Score ab {{ automatisch.schwelle }}, ältere von vor dem Einschalten erst mit Bewerbungsadresse, und jeder Treffer, den du auf „Interessant“ setzt.</span>
             Schwelle und Tagesgrenze stellst du in den <a href="{{ path('einstellungen') }}#versand">Einstellungen</a> ein.
         </p>
         {% if automatisch.kontoSperrgrund %}

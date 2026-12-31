@@ -417,6 +417,20 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame([Wartegrund::KeineBewerbungsadresse], $danach->getGruende());
     }
 
+    public function testEinUnbekannterAlterGrundZaehltNichtAlsWiederVersandfertig(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $bewerbung->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-21 10:00:00'));
+        $this->em()->flush();
+        $this->em()->getConnection()->executeStatement('UPDATE automatische_bewerbung SET gruende = ? WHERE id = ?', ['["keine_bewerbungsadresse","alter_grund"]', $bewerbung->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(0, $this->versand()->adresseNachgetragen(), 'die Entität ändert nichts, also zählt sie nicht');
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $this->neu($bewerbung)->getZustand());
+    }
+
     public function testBewerbungenMitAnderenGruendenBleibenUnberuehrt(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
