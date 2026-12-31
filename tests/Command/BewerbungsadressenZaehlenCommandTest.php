@@ -104,7 +104,9 @@ final class BewerbungsadressenZaehlenCommandTest extends KernelTestCase
         self::assertStringContainsString('davon Freemail (Originalanzeige) 1 17 %', $ausgabe);
         self::assertStringContainsString('Bewerbungslink (Formular) 1 17 %', $ausgabe);
         // Zusammen, je Fundort
-        self::assertStringContainsString('aus dem Anzeigentext 1 17 %', $ausgabe);
+        self::assertStringContainsString('aus dem Anzeigentext (feste Regeln) 1 17 %', $ausgabe);
+        self::assertStringContainsString('aus dem Anzeigentext (von der KI gewählt) 0 0 %', $ausgabe);
+        self::assertStringContainsString('nicht gelesen 6 100 %', $ausgabe);
         self::assertStringContainsString('aus der Originalanzeige der Firma 2 33 %', $ausgabe);
         self::assertStringContainsString('keine Bewerbungsadresse 3 50 %', $ausgabe);
     }

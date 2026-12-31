@@ -13,7 +13,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * Bewerbungsadresse an Treffern (#299, Konzept § 4.12): die erkannte aus dem Anzeigentext, den der Jobsuchende sehen
- * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage), nennt der keine, auch aus der
+ * darf (Stellenansicht, ADR 0007; gespeichert an der Anzeige, Bewerbungsadressenablage; nach den festen Regeln oder beim
+ * Lesen durch die KI, #326, Textlesungsablage), nennt der keine, auch aus der
  * schon abgerufenen Originalanzeige der Firma (#300, Originalanzeigenablage), und seine eigene Angabe, die vorgeht,
  * verschlüsselt wie Ansprechpartner. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  */
@@ -22,6 +23,7 @@ final readonly class Bewerbungsadressen
     public function __construct(
         private Bewerbungsadressenablage $ablage,
         private Originalanzeigenablage $originalanzeigen,
+        private Textlesungsablage $textlesungen,
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -40,23 +42,30 @@ final readonly class Bewerbungsadressen
     {
         $originalanzeige = $this->originalanzeigen->fuerAnsicht($sichtung->getStellenansicht());
         $erkannt = $this->erkanntMit($sichtung, $originalanzeige);
+        $textlesung = $this->textlesungen->fuerAnsicht($sichtung->getStellenansicht())?->auswahl;
         if (null === $sichtung->getBewerbungsadresseGeaendertAm()) {
-            return new TrefferAdresse($erkannt, null, false, originalanzeige: $originalanzeige);
+            return new TrefferAdresse($erkannt, null, false, originalanzeige: $originalanzeige, textlesung: $textlesung);
         }
         $verschluesselt = $sichtung->getBewerbungsadresse();
         if (null === $verschluesselt) {
-            return new TrefferAdresse($erkannt, null, true, originalanzeige: $originalanzeige);
+            return new TrefferAdresse($erkannt, null, true, originalanzeige: $originalanzeige, textlesung: $textlesung);
         }
         try {
-            return new TrefferAdresse($erkannt, $this->verschluesselung->entschluesseln($verschluesselt), true, originalanzeige: $originalanzeige);
+            return new TrefferAdresse($erkannt, $this->verschluesselung->entschluesseln($verschluesselt), true, originalanzeige: $originalanzeige, textlesung: $textlesung);
         } catch (ApiKeyNichtEntschluesselbar) {
-            return new TrefferAdresse($erkannt, null, true, true, $originalanzeige);
+            return new TrefferAdresse($erkannt, null, true, true, $originalanzeige, $textlesung);
         }
     }
 
     private function erkanntMit(Sichtung $sichtung, ?Originalanzeige $originalanzeige): Adressergebnis
     {
-        $text = $this->ablage->fuerAnsicht($sichtung->getStellenansicht());
+        $ansicht = $sichtung->getStellenansicht();
+        $text = $this->ablage->fuerAnsicht($ansicht);
+        // Was die KI beim Lesen des Texts gewählt hat oder dass die Anzeige Mail ausschließt (#326)
+        $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
+        if (null !== $textlesung) {
+            $text = $textlesung->auswahl->anwendenImText($text);
+        }
 
         return null === $originalanzeige ? $text : $text->mitOriginalanzeige($originalanzeige->wirksameAdressen());
     }

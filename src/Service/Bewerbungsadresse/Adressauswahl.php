@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Service\Bewerbungsadresse;
 
 /**
- * Die Auswahl der Bewerbungsadresse unter den Adressen der Originalanzeige durch die KI (Korrektur zu #300, Konzept
- * § 4.12, Festlegungen 1 und 3): welche Adresse sie gewählt hat oder ob die Auswahl aussteht. Steht verschlüsselt mit
- * dem Ergebnis des Abrufs an der Anzeige (Originalanzeigenablage).
+ * Die Auswahl der Bewerbungsadresse durch die KI (Konzept § 4.12, Festlegungen 1 und 3): welche Adresse sie gewählt hat
+ * oder ob die Auswahl aussteht. Zwei Orte: unter den Adressen der Originalanzeige (Korrektur zu #300; steht verschlüsselt
+ * mit dem Ergebnis des Abrufs an der Anzeige, Originalanzeigenablage) und beim Lesen des ganzen Anzeigentexts (#326;
+ * dann auch mit Fundstelle und ob die Anzeige eine Bewerbung per Mail ausschließt, Textlesungsablage).
  */
 final readonly class Adressauswahl
 {
@@ -26,6 +27,10 @@ final readonly class Adressauswahl
         public ?\DateTimeImmutable $seit = null,
         /** Offen: nach einem Fehler der Anfrage (LlmFehlergrund::Anfrage) frühestens dann wieder über den API-Key */
         public ?\DateTimeImmutable $erneutAb = null,
+        /** Gewählt im Anzeigentext (#326): Die Anzeige schließt eine Bewerbung per Mail aus; dann gilt keine Adresse */
+        public bool $mailAusgeschlossen = false,
+        /** Gewählt im Anzeigentext (#326): die Zeile des Texts, in der die gewählte Adresse steht */
+        public ?string $fundstelle = null,
     ) {
     }
 
@@ -34,9 +39,15 @@ final readonly class Adressauswahl
         return new self(Auswahlstand::Regeln);
     }
 
-    public static function gewaehlt(?string $adresse, string $begruendung): self
+    public static function gewaehlt(?string $adresse, string $begruendung, bool $mailAusgeschlossen = false, ?string $fundstelle = null): self
     {
-        return new self(Auswahlstand::Gewaehlt, $adresse, mb_substr(trim($begruendung), 0, self::BEGRUENDUNG_MAX));
+        return new self(
+            Auswahlstand::Gewaehlt,
+            $mailAusgeschlossen ? null : $adresse,
+            mb_substr(trim($begruendung), 0, self::BEGRUENDUNG_MAX),
+            mailAusgeschlossen: $mailAusgeschlossen,
+            fundstelle: $mailAusgeschlossen || null === $adresse ? null : $fundstelle,
+        );
     }
 
     public static function offen(int $sichtungId, \DateTimeImmutable $seit, ?\DateTimeImmutable $erneutAb = null): self
@@ -74,6 +85,64 @@ final readonly class Adressauswahl
             Auswahlstand::Regeln => $adressen,
             Auswahlstand::Gewaehlt => $adressen->nachAuswahl($this->adresse),
             Auswahlstand::Offen, Auswahlstand::Gescheitert => $adressen->nachAuswahl(null),
+        };
+    }
+
+    /**
+     * Die Adressen des Anzeigentexts nach dem Lesen durch die KI (#326, Konzept § 4.12): Nennen die festen Regeln schon
+     * eine Bewerbungsadresse oder verlangt die Anzeige das Portal, bleibt es dabei. Schließt die Anzeige laut KI eine
+     * Bewerbung per Mail aus, gilt das wie „Portal verlangt“: keine Bewerbungsadresse, auch nicht aus der Originalanzeige.
+     * Sonst wird die gewählte Adresse die einzige zum Bewerben (als Wahl der KI kenntlich), andere zum Bewerben gelten als
+     * unklar. Offen, gescheitert oder „keine“ ändern nichts. Ob die Adresse im Text steht und keinem festen anderen Zweck
+     * dient, hat LlmTextwahl::auswerten() vor dem Speichern geprüft.
+     */
+    public function anwendenImText(Adressergebnis $regeln): Adressergebnis
+    {
+        if (Auswahlstand::Gewaehlt !== $this->stand || $regeln->portalVerlangt || Adressstand::Bewerbungsadresse === $regeln->stand()) {
+            return $regeln;
+        }
+        if ($this->mailAusgeschlossen) {
+            return new Adressergebnis($regeln->funde, true, $regeln->bewerbungslink);
+        }
+        $gewaehlt = $this->adresse;
+        if (null === $gewaehlt) {
+            return $regeln;
+        }
+        $dabei = false;
+        $funde = [];
+        foreach ($regeln->funde as $fund) {
+            if ($fund->adresse === $gewaehlt) {
+                $dabei = true;
+                $funde[] = new Adressfund($fund->adresse, Adresseinordnung::ZumBewerben, $fund->fundstelle, $fund->freemail, $fund->fundort, true);
+            } else {
+                $funde[] = Adresseinordnung::ZumBewerben === $fund->einordnung
+                    ? new Adressfund($fund->adresse, Adresseinordnung::Unklar, $fund->fundstelle, $fund->freemail, $fund->fundort)
+                    : $fund;
+            }
+        }
+        if (!$dabei) {
+            $funde[] = new Adressfund($gewaehlt, Adresseinordnung::ZumBewerben, $this->fundstelle ?? $gewaehlt, Bewerbungsadresssuche::istFreemail($gewaehlt), Fundort::Anzeigentext, true);
+        }
+
+        return new Adressergebnis($funde, false, $regeln->bewerbungslink);
+    }
+
+    /**
+     * Hinweis zum Lesen des Anzeigentexts für die Detailansicht (#326); null nach den Regeln (keine KI beteiligt).
+     */
+    public function hinweisImText(): ?string
+    {
+        $begruendung = null === $this->begruendung || '' === $this->begruendung ? '' : ' Begründung: '.rtrim($this->begruendung, '.').'.';
+
+        return match ($this->stand) {
+            Auswahlstand::Regeln => null,
+            Auswahlstand::Gewaehlt => match (true) {
+                $this->mailAusgeschlossen => 'Die KI hat den Anzeigentext gelesen: Die Anzeige schließt eine Bewerbung per Mail aus, deshalb gilt keine Bewerbungsadresse.'.$begruendung,
+                null === $this->adresse => 'Die KI hat im Anzeigentext keine eindeutige Bewerbungsadresse gefunden.'.$begruendung,
+                default => 'Die KI hat '.$this->adresse.' im Anzeigentext als Bewerbungsadresse gewählt.'.$begruendung,
+            },
+            Auswahlstand::Offen => 'Die KI liest den Anzeigentext noch nach einer Bewerbungsadresse; bis dahin wird die Bewerbung nur vorbereitet, nicht verschickt.',
+            Auswahlstand::Gescheitert => 'Das Lesen des Anzeigentexts durch die KI ist gescheitert; es gelten die festen Regeln.',
         };
     }
 

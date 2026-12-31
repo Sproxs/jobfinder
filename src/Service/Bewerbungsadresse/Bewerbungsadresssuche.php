@@ -158,6 +158,37 @@ final readonly class Bewerbungsadresssuche
     }
 
     /**
+     * Adressen des Texts, die nie eine Bewerbungsadresse sein können, gleich was eine KI sagt (#326, F2): Links zum Teilen
+     * der Stelle und Datenschutz-Adressen (Lokalteil wie `datenschutz@` oder Datenschutz im Satz). Rückfragen gehören
+     * nicht dazu, denn eine Person aus dem Recruiting, die als Kontakt genannt ist, kann die Bewerbungsadresse sein (E8).
+     *
+     * @return list<string> in Kleinbuchstaben
+     */
+    public function nieZumBewerben(string $text): array
+    {
+        $zeilen = preg_split('/\R/u', $text) ?: [];
+        $nie = [];
+        foreach ($zeilen as $nr => $zeile) {
+            $entschleiert = self::entschleiern($zeile);
+            if (false === preg_match_all(self::ADRESSE, $entschleiert, $treffer, \PREG_OFFSET_CAPTURE)) {
+                continue;
+            }
+            foreach ($treffer[0] as [$schreibweise, $byteOffset]) {
+                $adresse = mb_strtolower($schreibweise);
+                $nachher = substr($entschleiert, $byteOffset + \strlen($schreibweise));
+                [, $satz] = $this->satz($zeilen, $nr, $entschleiert, $byteOffset, \strlen($schreibweise));
+                if (1 === preg_match('/^[^\s)>\]]*\?[^\s)>]*body=/iu', $nachher) || 1 === preg_match(self::TEILEN, mb_strtolower($entschleiert))
+                    || 1 === preg_match(self::LOKAL_DATENSCHUTZ, substr($adresse, 0, (int) strpos($adresse, '@')))
+                    || 1 === preg_match(self::DATENSCHUTZ, $satz)) {
+                    $nie[$adresse] = true;
+                }
+            }
+        }
+
+        return array_keys($nie);
+    }
+
+    /**
      * Nennt der Text eine Adresse zum Bewerben, dienen unklare allgemeine Adressen (info@, kontakt@ …) einem anderen
      * Zweck, etwa info@ im Firmenblock unter der Anschrift.
      *

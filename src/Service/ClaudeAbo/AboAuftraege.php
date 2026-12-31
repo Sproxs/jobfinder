@@ -15,6 +15,7 @@ use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Message\AboErsatz;
 use App\Message\AdressauswahlErsatz;
+use App\Message\TextlesungErsatz;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenentwurf;
@@ -25,6 +26,9 @@ use App\Service\Bewerbungsadresse\Auswahlstand;
 use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
 use App\Service\Bewerbungsadresse\Originalanzeige;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
+use App\Service\Bewerbungsadresse\Textlesung;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
+use App\Service\Bewerbungsadresse\Textwahl;
 use App\Service\Llm\Llm;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -60,6 +64,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * freigegebenen Kontos. Ebenso eine liegengebliebene: Wartet sie seit 4 Stunden für einen Treffer, dessen Konto keinen
  * einsatzfähigen Weg über den API-Key hat (Claude-Abo, ohne gültigen eigenen Key, Tageslimit erreicht), übernimmt der
  * nächste passende Treffer eines anderen Kontos, reihum (Entscheidung des PO vom 30.12.2026).
+ *
+ * **Lesen des Anzeigentexts** (#326): genauso wie die Auswahl in der Originalanzeige, mit eigener Kennung
+ * (`anzeigetext-…`), Textlesungsablage statt Originalanzeigenablage und TextlesungErsatz für den Weg über den API-Key.
  */
 final readonly class AboAuftraege
 {
@@ -75,6 +82,8 @@ final readonly class AboAuftraege
         private OffeneAdressauswahlen $adressauswahlen,
         private Adresswahl $adresswahl,
         private Originalanzeigenablage $originalanzeigen,
+        private Textwahl $textwahl,
+        private Textlesungsablage $textlesungen,
     ) {
     }
 
@@ -107,6 +116,13 @@ final readonly class AboAuftraege
         foreach ($this->adressauswahlen->von($jobsuchender) as $offen) {
             $anfrage = $this->adresswahl->anfrage($offen->sichtung, $offen->originalanzeige);
             $id = self::idAdresse($offen->anzeige, $offen->originalanzeige);
+            if (null !== $anfrage && null !== $id) {
+                $auftraege[] = new AboAuftrag($id, $anfrage);
+            }
+        }
+        foreach ($this->adressauswahlen->imText($jobsuchender) as $offen) {
+            $anfrage = $this->textwahl->anfrage($offen->sichtung);
+            $id = self::idText($offen->anzeige, $offen->textlesung);
             if (null !== $anfrage && null !== $id) {
                 $auftraege[] = new AboAuftrag($id, $anfrage);
             }
@@ -180,6 +196,26 @@ final readonly class AboAuftraege
                         $this->entityManager->flush();
                         $gescheitert = Auswahlstand::Gescheitert === $auswahl->stand;
                         $this->logger->info('Ergebnis aus dem Claude-Abo für die Bewerbungsadresse an Anzeige {anzeige}: {ergebnis}.', ['anzeige' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
+
+                        return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
+                    });
+                }
+            }
+        } elseif (1 === preg_match('/^anzeigetext-(\d+)-\d{14}$/', $id, $teile)) {
+            foreach ($this->adressauswahlen->imText($jobsuchender) as $offen) {
+                $anzeige = $offen->anzeige;
+                $sichtung = $offen->sichtung;
+                if ((string) $anzeige->getId() === $teile[1] && self::idText($anzeige, $offen->textlesung) === $id) {
+                    return $this->gesperrt($anzeige, function () use ($anzeige, $sichtung, $id, $daten, $teile): AboRueckgabe {
+                        $textlesung = $this->textlesungen->lesen($anzeige);
+                        if (null === $textlesung || self::idText($anzeige, $textlesung) !== $id) {
+                            return AboRueckgabe::NichtOffen;
+                        }
+                        $auswahl = $this->textwahl->auswerten($sichtung, $daten);
+                        $this->textlesungen->speichern($anzeige, $textlesung->mitAuswahl($auswahl));
+                        $this->entityManager->flush();
+                        $gescheitert = Auswahlstand::Gescheitert === $auswahl->stand;
+                        $this->logger->info('Ergebnis aus dem Claude-Abo für den Anzeigentext von Anzeige {anzeige}: {ergebnis}.', ['anzeige' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
 
                         return $gescheitert ? AboRueckgabe::Unbrauchbar : AboRueckgabe::Uebernommen;
                     });
@@ -265,6 +301,28 @@ final readonly class AboAuftraege
                 ++$ersetzt;
             }
         }
+        foreach ($this->adressauswahlen->imText($nur) as $offen) {
+            $textlesung = $offen->textlesung;
+            $sichtung = $offen->sichtung;
+            $seit = $textlesung->auswahl->seit;
+            $uebernimmt = $offen->verwaist ? $sichtung : null;
+            if (null === $uebernimmt && null === $nur && null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s')
+                && !$this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
+                $uebernimmt = $this->adressauswahlen->nachfolger($offen->anzeige, $sichtung, static fn (Sichtung $andere): bool => $textlesung->giltFuer($andere->getStellenansicht()->getBeschreibung()));
+            }
+            if (null !== $uebernimmt) {
+                $textlesung = $this->textUebernehmen($offen->anzeige, $textlesung, $uebernimmt, $am);
+                if (null === $textlesung) {
+                    continue;
+                }
+                $sichtung = $uebernimmt;
+                $seit = $textlesung->auswahl->seit;
+            }
+            if (null !== $seit && $textlesung->auswahl->istFaelligAm($jetzt) && $this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
+                $this->bus->dispatch(new TextlesungErsatz((int) $offen->anzeige->getId(), $seit));
+                ++$ersetzt;
+            }
+        }
         if ($ersetzt > 0) {
             $this->logger->info('{anzahl} Aufträge aus dem Claude-Abo gehen über den API-Key.', ['anzahl' => $ersetzt]);
         }
@@ -295,6 +353,51 @@ final readonly class AboAuftraege
                 $this->originalanzeigen->aktualisieren($anzeige, $frisch->mitAuswahl($auswahl));
                 $this->entityManager->flush();
             }
+        });
+    }
+
+    /**
+     * Lässt die KI einen Anzeigentext über den API-Key lesen (TextlesungErsatz, #326): nur, wenn das Lesen noch seit
+     * $seit wartet und der Treffer den gelesenen Text noch sieht. Der Call läuft außerhalb der Sperre; übernommen wird
+     * sein Ergebnis nur, wenn es danach noch genauso wartet.
+     */
+    public function textlesungErsetzen(int $anzeigeId, \DateTimeImmutable $seit): void
+    {
+        $anzeige = $this->entityManager->find(Anzeige::class, $anzeigeId);
+        $textlesung = null === $anzeige ? null : $this->textlesungen->lesen($anzeige);
+        if (null === $anzeige || null === $textlesung || !self::wartetSeit($textlesung->auswahl, $seit)) {
+            return;
+        }
+        $sichtung = $this->entityManager->find(Sichtung::class, (int) $textlesung->auswahl->sichtungId);
+        if (null === $sichtung || !$textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung())) {
+            return;
+        }
+        $auswahl = $this->textwahl->waehlen($sichtung, $textlesung->auswahl, ueberApiKey: true);
+        $this->gesperrt($anzeige, function () use ($anzeige, $seit, $auswahl): void {
+            $frisch = $this->textlesungen->lesen($anzeige);
+            if (null !== $frisch && self::wartetSeit($frisch->auswahl, $seit)) {
+                $this->textlesungen->speichern($anzeige, $frisch->mitAuswahl($auswahl));
+                $this->entityManager->flush();
+            }
+        });
+    }
+
+    /**
+     * Gibt das offene Lesen des Anzeigentexts an $neu (Treffer eines anderen Kontos), wie uebernehmen().
+     */
+    private function textUebernehmen(Anzeige $anzeige, Textlesung $bisher, Sichtung $neu, \DateTimeImmutable $am): ?Textlesung
+    {
+        return $this->gesperrt($anzeige, function () use ($anzeige, $bisher, $neu, $am): ?Textlesung {
+            $frisch = $this->textlesungen->lesen($anzeige);
+            if (null === $frisch || null === $bisher->auswahl->seit || !self::wartetSeit($frisch->auswahl, $bisher->auswahl->seit)
+                || $frisch->auswahl->sichtungId !== $bisher->auswahl->sichtungId) {
+                return null;
+            }
+            $uebernommen = $frisch->mitAuswahl(Adressauswahl::offen((int) $neu->getId(), $am));
+            $this->textlesungen->speichern($anzeige, $uebernommen);
+            $this->entityManager->flush();
+
+            return $uebernommen;
         });
     }
 
@@ -372,9 +475,18 @@ final readonly class AboAuftraege
             && $this->llm->restAnschreibenHeute($jobsuchender) > 0;
     }
 
-    private static function wartetSeit(Originalanzeige $originalanzeige, \DateTimeImmutable $seit): bool
+    private static function wartetSeit(Originalanzeige|Adressauswahl $auswahl, \DateTimeImmutable $seit): bool
     {
-        return $originalanzeige->auswahl->istOffen() && $originalanzeige->auswahl->seit?->format('YmdHis') === $seit->format('YmdHis');
+        $auswahl = $auswahl instanceof Originalanzeige ? $auswahl->auswahl : $auswahl;
+
+        return $auswahl->istOffen() && $auswahl->seit?->format('YmdHis') === $seit->format('YmdHis');
+    }
+
+    private static function idText(Anzeige $anzeige, Textlesung $textlesung): ?string
+    {
+        $seit = $textlesung->auswahl->istOffen() ? $textlesung->auswahl->seit : null;
+
+        return null === $seit ? null : \sprintf('anzeigetext-%d-%s', (int) $anzeige->getId(), $seit->format('YmdHis'));
     }
 
     private static function idAdresse(Anzeige $anzeige, Originalanzeige $originalanzeige): ?string

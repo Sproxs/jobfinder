@@ -15,10 +15,13 @@ use App\Repository\BewertungRepository;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Hostdrossel;
+use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\Originalanzeigenlauf;
 use App\Service\Bewerbungsadresse\RobotsPruefung;
+use App\Service\Bewerbungsadresse\Textlesungen;
+use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
@@ -27,6 +30,7 @@ use App\Tests\AdresswahlAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\TextwahlAttrappe;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -133,6 +137,7 @@ final class OriginalanzeigenAbrufenCommandTest extends KernelTestCase
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
             new AdresswahlAttrappe(),
+            new Textlesungen(new TextwahlAttrappe(), $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
             $uhr,
             new NullLogger(),
         );

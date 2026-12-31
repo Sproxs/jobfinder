@@ -15,8 +15,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Zählt über den Bestand, wie viele Treffer eine Bewerbungsadresse im Anzeigentext (#299) und in der Originalanzeige der
- * Firma (#300) haben (Konzept § 4.12), ohne Adressen oder Links auszugeben. Ändert nichts.
+ * Zählt über den Bestand, wie viele Treffer eine Bewerbungsadresse im Anzeigentext (#299, von der KI gelesen #326) und in
+ * der Originalanzeige der Firma (#300) haben (Konzept § 4.12), ohne Adressen oder Links auszugeben. Ändert nichts.
  */
 #[AsCommand(name: 'app:bewerbungsadressen:zaehlen', description: 'Zählt Treffer mit Bewerbungsadresse im Anzeigentext und in der Originalanzeige, ohne Adressen auszugeben')]
 final class BewerbungsadressenZaehlenCommand extends Command
@@ -42,6 +42,14 @@ final class BewerbungsadressenZaehlenCommand extends Command
         $zeilen[] = ['Treffer gesamt', $zahlen->treffer, ''];
         $io->table(['Anzeigentext', 'Treffer', 'Anteil'], $zeilen);
         $gesamt = $zahlen->treffer;
+        $io->table(['Anzeigentext, gelesen von der KI', 'Treffer', 'Anteil'], [
+            ['Bewerbungsadresse gewählt', $zahlen->gelesen('adresse'), self::anteil($zahlen->gelesen('adresse'), $gesamt)],
+            ['keine eindeutige', $zahlen->gelesen('keine'), self::anteil($zahlen->gelesen('keine'), $gesamt)],
+            ['Mail ausgeschlossen', $zahlen->gelesen('mail_ausgeschlossen'), self::anteil($zahlen->gelesen('mail_ausgeschlossen'), $gesamt)],
+            ['steht aus', $zahlen->gelesen('aussteht'), self::anteil($zahlen->gelesen('aussteht'), $gesamt)],
+            ['gescheitert', $zahlen->gelesen('gescheitert'), self::anteil($zahlen->gelesen('gescheitert'), $gesamt)],
+            ['nicht gelesen', $zahlen->nichtGelesen(), self::anteil($zahlen->nichtGelesen(), $gesamt)],
+        ]);
         $io->table(['Originalanzeige der Firma', 'Treffer', 'Anteil'], [
             [Abrufausgang::Gelesen->bezeichnung(), $zahlen->abgerufen(Abrufergebnis::Gelesen), self::anteil($zahlen->abgerufen(Abrufergebnis::Gelesen), $gesamt)],
             [Abrufausgang::RobotsVerboten->bezeichnung(), $zahlen->abgerufen(Abrufergebnis::RobotsVerboten), self::anteil($zahlen->abgerufen(Abrufergebnis::RobotsVerboten), $gesamt)],
@@ -51,9 +59,10 @@ final class BewerbungsadressenZaehlenCommand extends Command
             ['  davon Freemail (Originalanzeige)', $zahlen->freemailOriginal, self::anteil($zahlen->freemailOriginal, $gesamt)],
             ['Bewerbungslink (Formular)', $zahlen->bewerbungslink, self::anteil($zahlen->bewerbungslink, $gesamt)],
         ]);
-        $keine = $gesamt - $zahlen->insgesamtText - $zahlen->insgesamtOriginal;
+        $keine = $gesamt - $zahlen->insgesamtText - $zahlen->insgesamtKi - $zahlen->insgesamtOriginal;
         $io->table(['Bewerbungsadresse insgesamt', 'Treffer', 'Anteil'], [
-            ['aus dem Anzeigentext', $zahlen->insgesamtText, self::anteil($zahlen->insgesamtText, $gesamt)],
+            ['aus dem Anzeigentext (feste Regeln)', $zahlen->insgesamtText, self::anteil($zahlen->insgesamtText, $gesamt)],
+            ['aus dem Anzeigentext (von der KI gewählt)', $zahlen->insgesamtKi, self::anteil($zahlen->insgesamtKi, $gesamt)],
             ['aus der Originalanzeige der Firma', $zahlen->insgesamtOriginal, self::anteil($zahlen->insgesamtOriginal, $gesamt)],
             ['keine Bewerbungsadresse', $keine, self::anteil($keine, $gesamt)],
         ]);

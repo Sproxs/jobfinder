@@ -27,18 +27,21 @@ enum LlmZweck: string
     case BewerbungPruefen = 'bewerbung_pruefen';
     /** Die Bewerbungsadresse unter den Adressen der Originalanzeige auswählen (Konzept § 4.12, Korrektur zu #300) */
     case Bewerbungsadresse = 'bewerbungsadresse';
+    /** Den Anzeigentext nach der Bewerbungsadresse lesen (Konzept § 4.12, #326) */
+    case BewerbungsadresseText = 'adresse_im_text';
 
     /**
      * Zwecke mit eigenem Tageslimit: mit dem eigenen API-Key LLM_TAGESLIMIT_ANSCHREIBEN bzw. der eigene Wert, über die
      * KI-Freigabe das Tageslimit für Anschreiben der Freigabe (Konzept § 4.11, #288). Schreiben und Prüfen der
      * automatischen Bewerbung zählen mit in dieses Tageslimit (#302), ebenso die Auswahl der Bewerbungsadresse in der
-     * Originalanzeige (Korrektur zu #300), die wie sie über den Weg des Anschreibens läuft; nie über die KI-Freigabe.
+     * Originalanzeige (Korrektur zu #300) und das Lesen des Anzeigentexts (#326), die wie sie über den Weg des
+     * Anschreibens laufen; nie über die KI-Freigabe.
      *
      * @return list<self>
      */
     public static function fuerAnschreiben(): array
     {
-        return [self::Anschreiben, self::Ueberarbeiten, self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse];
+        return [self::Anschreiben, self::Ueberarbeiten, self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse, self::BewerbungsadresseText];
     }
 
     /**
@@ -46,7 +49,7 @@ enum LlmZweck: string
      */
     public function nurEigenerKey(): bool
     {
-        return \in_array($this, [self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse], true);
+        return \in_array($this, [self::BewerbungSchreiben, self::BewerbungPruefen, self::Bewerbungsadresse, self::BewerbungsadresseText], true);
     }
 
     /**
@@ -75,6 +78,7 @@ enum LlmZweck: string
             self::BewerbungSchreiben => 'Automatische Bewerbung schreiben',
             self::BewerbungPruefen => 'Automatische Bewerbung prüfen',
             self::Bewerbungsadresse => 'Bewerbungsadresse auswählen',
+            self::BewerbungsadresseText => 'Bewerbungsadresse im Anzeigentext suchen',
         };
     }
 }

@@ -1,5 +1,5 @@
-{# Bewerbungsadresse eines Treffers in der Detailansicht (#299, Konzept § 4.12); dazu, was die Originalanzeige der
-   Firma ergab (#300) #}
+{# Bewerbungsadresse eines Treffers in der Detailansicht (#299, Konzept § 4.12); dazu, was die KI beim Lesen des
+   Anzeigentexts sagte (#326) und was die Originalanzeige der Firma ergab (#300) #}
 {% set erkannt = bewerbungsadresse.erkannt %}
 {% set erkannte = erkannt.bewerbungsadresse %}
 {% set originalanzeige = bewerbungsadresse.originalanzeige %}
@@ -16,7 +16,7 @@
     {% elseif erkannte %}
         <p id="bewerbungsadresse-wirksam"><a class="bewerbungsadresse-adresse" href="mailto:{{ erkannte.adresse }}">{{ erkannte.adresse }}</a>
             {% if erkannte.freemail %}<span class="marke bewerbungsadresse-freemail">Freemail</span>{% endif %}
-            <span class="gedaempft">· erkannt {{ erkannte.fundort.bezeichnung }}</span></p>
+            <span class="gedaempft">· erkannt {{ erkannte.fundort.bezeichnung }}{% if erkannte.vonKi %} · <span id="bewerbungsadresse-von-ki">von der KI gewählt</span>{% endif %}</span></p>
         <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ erkannte.fundstelle }}</blockquote>
     {% else %}
         <p id="bewerbungsadresse-wirksam">Keine erkannt. {{ originalanzeige and originalanzeige.ergebnis.value == 'gelesen' and erkannt.stand.value == 'keine' ? 'Keine Mailadresse im Anzeigentext und in der Originalanzeige der Firma' : erkannt.stand.bezeichnung }}.</p>
@@ -37,6 +37,10 @@
             </ul>
             {% if erkannt.portalVerlangt %}<p class="gedaempft">Die Anzeige verlangt eine Bewerbung über das Portal oder ein Formular.</p>{% endif %}
         </details>
+    {% endif %}
+
+    {% if bewerbungsadresse.textlesung and bewerbungsadresse.textlesung.hinweisImText %}
+        <p class="gedaempft" id="textlesung">{{ bewerbungsadresse.textlesung.hinweisImText }}</p>
     {% endif %}
 
     {% if erkannt.bewerbungslink %}

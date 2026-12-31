@@ -155,6 +155,15 @@ class Anzeige
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $originalanzeigeAbgerufenAm = null;
 
+    /**
+     * Was die KI beim Lesen des Anzeigentexts zur Bewerbungsadresse gesagt hat (#326, Konzept § 4.12, § 5): Prüfsumme des
+     * gelesenen Texts, Stand (gewählt, offen, gescheitert), gewählte Adresse samt Fundstelle und Begründung, ob die
+     * Anzeige eine Bewerbung per Mail ausschließt, und solange sie aussteht, für welchen Treffer und seit wann; als JSON
+     * verschlüsselt wie die Bewerbungsadressen (Textlesungsablage). null = nicht gelesen. Gelöscht mit der Anzeige.
+     */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $textlesung = null;
+
     public function __construct(
         Stelle $stelle,
         /** Kennung der Quelle, z. B. `ba` (wie in QuellenLauf) */
@@ -308,6 +317,20 @@ class Anzeige
     public function bewerbungsadressenSetzen(?string $verschluesselt): void
     {
         $this->bewerbungsadressen = $verschluesselt;
+    }
+
+    /** Verschlüsselt, siehe Textlesungsablage */
+    public function getTextlesung(): ?string
+    {
+        return $this->textlesung;
+    }
+
+    /**
+     * @param ?string $verschluesselt aus Textlesungsablage; null = nicht gelesen
+     */
+    public function textlesungSetzen(?string $verschluesselt): void
+    {
+        $this->textlesung = $verschluesselt;
     }
 
     public function getOriginalanzeige(): ?string

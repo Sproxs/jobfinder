@@ -9,7 +9,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Zählt über alle Treffer, wie viele eine Bewerbungsadresse haben (#299, `app:bewerbungsadressen:zaehlen`), getrennt
- * nach Anzeigentext und Originalanzeige der Firma (#300). Gibt keine Adressen aus, nur Zahlen. Je Treffer zählt der
+ * nach Anzeigentext und Originalanzeige der Firma (#300) und im Anzeigentext nach festen Regeln und Lesen durch die KI
+ * (#326). Gibt keine Adressen aus, nur Zahlen. Je Treffer zählt der
  * Text, den sein Jobsuchender sehen darf, mit den an der Anzeige gespeicherten Adressen (Bewerbungsadressenablage), und
  * der Abruf der Originalanzeige an einer seiner Anzeigen (Originalanzeigenablage). Speichert nichts.
  */
@@ -20,6 +21,7 @@ final readonly class Bewerbungsadresszaehlung
     public function __construct(
         private Bewerbungsadressenablage $ablage,
         private Originalanzeigenablage $originalanzeigen,
+        private Textlesungsablage $textlesungen,
         private EntityManagerInterface $entityManager,
     ) {
     }
@@ -39,6 +41,8 @@ final readonly class Bewerbungsadresszaehlung
         $freemailOriginal = 0;
         $bewerbungslink = 0;
         $insgesamt = array_fill_keys(array_map(static fn (Fundort $fundort): string => $fundort->value, Fundort::cases()), 0);
+        $lesungen = array_fill_keys(Bewerbungsadresszahlen::TEXTLESUNGEN, 0);
+        $insgesamtKi = 0;
         foreach (array_chunk($ids, self::STAPEL) as $stapel) {
             /** @var list<Sichtung> $sichtungen */
             $sichtungen = $this->entityManager->getRepository(Sichtung::class)->findBy(['id' => $stapel]);
@@ -48,6 +52,11 @@ final readonly class Bewerbungsadresszaehlung
                 ++$nachStand[$ergebnis->stand()->value];
                 if (true === $ergebnis->bewerbungsadresse()?->freemail) {
                     ++$freemail;
+                }
+                $textlesung = $this->textlesungen->fuerAnsicht($ansicht)?->auswahl;
+                if (null !== $textlesung) {
+                    ++$lesungen[self::lesung($textlesung)];
+                    $ergebnis = $textlesung->anwendenImText($ergebnis);
                 }
                 $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
                 $zusammen = $ergebnis;
@@ -63,9 +72,9 @@ final readonly class Bewerbungsadresszaehlung
                 if (null !== $zusammen->bewerbungslink) {
                     ++$bewerbungslink;
                 }
-                $fundort = $zusammen->bewerbungsadresse()?->fundort;
-                if (null !== $fundort) {
-                    ++$insgesamt[$fundort->value];
+                $bewerbungsadresse = $zusammen->bewerbungsadresse();
+                if (null !== $bewerbungsadresse) {
+                    $bewerbungsadresse->vonKi ? ++$insgesamtKi : ++$insgesamt[$bewerbungsadresse->fundort->value];
                 }
                 if (null !== $sichtung->getBewerbungsadresseGeaendertAm()) {
                     null === $sichtung->getBewerbungsadresse() ? ++$entfernt : ++$geaendert;
@@ -78,6 +87,18 @@ final readonly class Bewerbungsadresszaehlung
             \count($ids), $nachStand, $freemail, $geaendert, $entfernt,
             $abrufe, $adresseOriginal, $freemailOriginal, $bewerbungslink,
             $insgesamt[Fundort::Anzeigentext->value], $insgesamt[Fundort::Originalanzeige->value],
+            $lesungen, $insgesamtKi,
         );
+    }
+
+    private static function lesung(Adressauswahl $auswahl): string
+    {
+        return match (true) {
+            $auswahl->istOffen() => 'aussteht',
+            Auswahlstand::Gescheitert === $auswahl->stand => 'gescheitert',
+            $auswahl->mailAusgeschlossen => 'mail_ausgeschlossen',
+            null !== $auswahl->adresse => 'adresse',
+            default => 'keine',
+        };
     }
 }
