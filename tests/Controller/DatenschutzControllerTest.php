@@ -271,7 +271,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $anthropic = $this->client->getCrawler()->filter('#anthropic')->text();
         self::assertStringContainsString('Nur wenn du einen eigenen API-Key hinterlegt hast oder der jeweiligen Funktion einer KI-Freigabe des Betreibers zugestimmt hast', $anthropic);
         self::assertStringContainsString('über dein eigenes Anthropic-Konto', $anthropic);
-        self::assertStringContainsString('ohne Key und ohne KI-Freigabe geht nichts an Anthropic', $anthropic);
+        self::assertStringContainsString('ohne Key, ohne KI-Freigabe und ohne Claude-Abo (siehe unten) geht nichts an Anthropic.', $anthropic);
         // Nach dem Löschen des eigenen Keys springt bei zugestimmter KI-Freigabe der Key des Betreibers ein (ADR 0008, F1)
         self::assertStringNotContainsString('Löschst du den Key, gehen keine weiteren Daten an Anthropic', $anthropic);
         self::assertStringContainsString('Löschst du den Key, gehen über deinen Key keine weiteren Daten an Anthropic', $anthropic);
@@ -498,7 +498,7 @@ final class DatenschutzControllerTest extends WebTestCase
             // #264: Funkstille einmal, wenn sie beginnt, und was dazu gespeichert wird
             'Darunter steht einmal, wenn sie beginnt, jede Funkstille an deinen Bewerbungen',
             'je Bewerbung Titel und Firma der Stelle, wann du dich beworben hast, und ein Link zum Treffer',
-            'Gibt es weder neue Treffer noch Termine noch Funkstille noch Neues zum automatischen Bewerben, kommt keine Mail, außer der letzten nach 60 Tagen ohne Nutzung und einer Probemail, die du selbst anforderst',
+            'Gibt es weder neue Treffer noch Termine noch Funkstille noch Neues zum automatischen Bewerben noch einen Hinweis auf eine ausgefallene KI-Bewertung, kommt keine Mail, außer der letzten nach 60 Tagen ohne Nutzung und einer Probemail, die du selbst anforderst',
             // #305: automatisch bewerben ganz oben, ohne Adresse und Text
             'Ist für dein Konto das automatische Bewerben freigegeben, steht ganz oben, welche Bewerbungen der Jobfinder seit der letzten Tagesmail verschickt hat (auch im Probelauf, dann so gekennzeichnet) und welche seitdem neu auf dich warten',
             'ohne Bewerbungsadresse und ohne den Text der Bewerbung',
@@ -1023,5 +1023,52 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('ob und seit wann ein Admin es für das Konto freigegeben hat', $crawler->filter('#kontenliste')->text());
         self::assertStringContainsString('dein eigenes Postfach für das automatische Bewerben', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         self::assertStringContainsString('bis du es in den Einstellungen löschst oder dein Konto gelöscht wird', $crawler->filter('#speicherdauer-postfach')->text());
+    }
+
+    /**
+     * Berichtigung zum automatischen Bewerben und Claude-Abo, dazu Termine und Bewertungsausfall in der Tagesmail (#324).
+     */
+    public function testBerichtigungZumAutomatischenBewerbenUndClaudeAbo(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $anthropic = $crawler->filter('#anthropic')->text();
+        self::assertStringContainsString('ohne Key, ohne KI-Freigabe und ohne Claude-Abo (siehe unten) geht nichts an Anthropic.', $anthropic);
+        self::assertStringNotContainsString('ohne Key und ohne KI-Freigabe geht nichts an Anthropic', $anthropic);
+
+        $vertrag = $crawler->filter('#rechtsgrundlage-vertrag')->text();
+        self::assertStringContainsString('dem Schreiben und Prüfen mit deinem eigenen API-Key oder über dein eigenes Claude-Abo', $vertrag);
+        self::assertStringContainsString('deine Anschreiben und ihre Entwürfe mit deinem eigenen API-Key oder über dein eigenes Claude-Abo', $vertrag);
+        self::assertStringContainsString('dein Abo-Schlüssel', $vertrag);
+        self::assertStringContainsString('deine Termine', $vertrag);
+        self::assertStringContainsString('die Bewertung mit deinem eigenen API-Key sowie', $vertrag);
+        self::assertStringNotContainsString('die Bewertung mit deinem eigenen API-Key oder', $vertrag);
+
+        self::assertStringContainsString(
+            'Schaltest du auf „Echt“, verschickt die App auch die noch passenden Bewerbungen aus dem Probelauf, die du danach nicht bearbeitet hast, und die bereits versandfertigen an die Firmen; wie viele es sind, zeigt sie dir vorher.',
+            $crawler->filter('#bewerbung-versand')->text(),
+        );
+        self::assertStringContainsString(
+            'Abruf und Auswahl der Adresse durch die KI geschehen auch, wenn der Versand auf „Aus“ steht.',
+            $crawler->filter('#originalanzeige')->text(),
+        );
+        self::assertStringContainsString(
+            'Es sammelt Stellenanzeigen, prüft sie gegen die Suchprofile seiner Nutzer und hilft, Anschreiben zu schreiben und den Stand der eigenen Bewerbungen festzuhalten. Für freigegebene Konten bereitet es Bewerbungen vor und verschickt sie auf Wunsch über das eigene Postfach.',
+            $crawler->filter('#zweck')->text(),
+        );
+        self::assertStringContainsString(
+            'Termine: Termine, die du an einem Treffer einträgst, mit Art, Datum und, wenn du sie angibst, Uhrzeit, Dauer, Ort oder Link und Notiz. Die App speichert sie unverschlüsselt und zeigt sie nur dir. Einen Termin löschst du selbst in der Detailansicht des Treffers; mit dem Treffer und mit dem Konto werden seine Termine gelöscht. In den Backups bleiben sie, bis diese rotiert sind (Abschnitt 7).',
+            $crawler->filter('#termine')->text(),
+        );
+
+        $tagesmail = $crawler->filter('#tagesmail')->text();
+        self::assertStringContainsString('Warten Treffer seit mehr als 24 Stunden auf ihre KI-Bewertung, steht darin auch, wie viele es sind und warum.', $tagesmail);
+        self::assertStringContainsString('noch Neues zum automatischen Bewerben noch einen Hinweis auf eine ausgefallene KI-Bewertung', $tagesmail);
+
+        self::assertStringContainsString(
+            'Anthropic speichert auch den Verlauf der geplanten Aufgabe mit diesen Daten, nach eigenen Angaben 30 Tage oder, wenn du in deinem Claude-Konto die Nutzung zum Training erlaubst, 5 Jahre (Stand Dezember 2026). Einzelne Verläufe kannst du in deinem Claude-Konto löschen.',
+            $crawler->filter('#anthropic-claude-abo')->text(),
+        );
     }
 }
