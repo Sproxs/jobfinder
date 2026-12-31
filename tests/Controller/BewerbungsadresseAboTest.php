@@ -21,6 +21,7 @@ use App\MessageHandler\AboAufgabeStartenMessageHandler;
 use App\MessageHandler\AboAuftraegeErsetzenMessageHandler;
 use App\MessageHandler\AdressauswahlErsatzMessageHandler;
 use App\Service\Bewerbungsadresse\Abrufausgang;
+use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Auswahlstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
@@ -175,6 +176,46 @@ final class BewerbungsadresseAboTest extends WebTestCase
         $this->uhrStellen('2026-12-30 10:05:01');
         self::getContainer()->get(AboAufgabeStartenMessageHandler::class)(new AboAufgabeStarten());
         self::assertCount(2, $anthropic->starts);
+    }
+
+    /**
+     * Wartet eine Auswahl, für die sich keine Anfrage bauen lässt (hier verlangt die Anzeige inzwischen das Portal),
+     * liefert die Abholung sie nicht aus. Dann startet auch nichts: sonst holte die Aufgabe alle 5 Minuten eine leere
+     * Liste ab und würde gleich wieder gestartet (#322, Kriterium 4).
+     */
+    public function testEineWartendeAuswahlOhneBaubareAnfrageStartetNichts(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $schluessel = $this->schluesselAnlegen($anna);
+        [$treffer, $anzeige] = $this->trefferMitLink($anna);
+        $this->abrufen($treffer);
+        $bisher = $this->originalanzeige($anzeige);
+        self::assertTrue($bisher->auswahl->istOffen());
+        $verwaltet = $this->em()->find(Anzeige::class, $anzeige->getId());
+        self::assertNotNull($verwaltet);
+        self::getContainer()->get(Originalanzeigenablage::class)->aktualisieren($verwaltet, new Originalanzeige(
+            $bisher->link,
+            $bisher->abgerufenAm,
+            $bisher->ergebnis,
+            new Adressergebnis($bisher->adressen->funde, true),
+            $bisher->auswahl,
+        ));
+        $this->em()->flush();
+        $this->em()->clear();
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId());
+        self::assertNotNull($konto);
+        self::getContainer()->get(AboAufgabenstart::class)->hinterlegen($konto, 'https://api.anthropic.com/v1/claude_code/routines/trig_01ABCdefGHI/fire', 'sk-ant-oat01-Startgeheimnis_1234567890');
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        self::assertSame(['auftraege' => []], $this->jsonAntwort());
+        $anthropic = $this->anthropic();
+
+        foreach (['10:00:01', '10:05:01', '11:10:00'] as $uhrzeit) {
+            $this->uhrStellen('2026-12-30 '.$uhrzeit);
+            self::getContainer()->get(AboAufgabeStartenMessageHandler::class)(new AboAufgabeStarten());
+            $this->em()->clear();
+            self::assertSame([], $anthropic->starts, $uhrzeit);
+        }
+        self::assertTrue($this->originalanzeige($anzeige)->auswahl->istOffen(), 'die Auswahl bleibt, wie sie ist');
     }
 
     public function testEineAdresseAusDemAboDieNichtInDerAnzeigeStehtWirdVerworfen(): void

@@ -21,13 +21,15 @@ use Psr\Log\LoggerInterface;
  * stündliche Lauf bleibt als Reserve.
  *
  * Gestartet wird nur, wenn das Konto für das automatische Bewerben freigegeben ist, nicht ruht, auf einem Abo-Wert
- * steht, einen Abo-Schlüssel hat und etwas auf das Abo wartet, und wenn die Startregel es zulässt (AboStartregel: höchstens alle 5 Minuten,
- * eine Stunde nach einem Start ohne Abholung, nach 429 Retry-After). Der Start trägt keine Inhalte aus Aufträgen.
+ * steht, einen Abo-Schlüssel hat und die Abholung etwas ausliefern würde (AboAuftraege::hatOffene), und wenn die
+ * Startregel es zulässt (AboStartregel: höchstens alle 5 Minuten, eine Stunde nach einem Start ohne Abholung, nach 429
+ * Retry-After). Der Start trägt keine Inhalte aus Aufträgen.
  * 401, 403 und 404 schalten das Starten ab, bis ein neues Token hinterlegt wird; die Einstellungen sagen das.
  *
- * Gleichzeitige Starts schließt eine Zeilensperre aus: Unter der Sperre wird entschieden und der Start vermerkt, erst
- * danach geht der Aufruf an Anthropic. Sein Ausgang wird wieder unter der Sperre vermerkt, nur für das Token, mit dem
- * gestartet wurde. Im Lauf jede Minute hält ein Fehler bei einem Konto die übrigen nicht auf.
+ * Gleichzeitige Starts schließt eine Zeilensperre aus: Unter der Sperre wird entschieden, das Token frisch gelesen und
+ * entschlüsselt und der Start vermerkt, erst danach geht der Aufruf an Anthropic. Sein Ausgang wird wieder unter der
+ * Sperre vermerkt, nur für das Token, mit dem gestartet wurde. Im Lauf jede Minute hält ein Fehler bei einem Konto die
+ * übrigen nicht auf.
  */
 final readonly class AboAufgabenstart
 {
@@ -127,27 +129,20 @@ final readonly class AboAufgabenstart
     {
         $start = $this->starts->von($jobsuchender);
         if (null === $start || $start->istAbgeschaltet() || !$jobsuchender->istAutomatischBewerbenFreigegeben()
-            || $jobsuchender->ruht() || !$this->auftraege->hatOffene($jobsuchender)) {
-            return null;
-        }
-        try {
-            $token = $this->verschluesselung->entschluesseln($start->getStartTokenVerschluesselt());
-        } catch (ApiKeyNichtEntschluesselbar) {
-            $this->logger->warning('Start-Token für die geplante Aufgabe von Konto {konto} lässt sich nicht entschlüsseln; nicht gestartet.', ['konto' => $jobsuchender->getId()]);
-
+            || $jobsuchender->ruht()) {
             return null;
         }
         // Ohne Abo-Schlüssel kommt die Aufgabe nicht herein; ein Start kostete nur Abo-Kontingent
         $schluessel = $this->schluessel->gueltigerVon($jobsuchender);
-        if (null === $schluessel) {
+        if (null === $schluessel || !$this->auftraege->hatOffene($jobsuchender)) {
             return null;
         }
         $jetzt = $this->jetzt();
-        if (!$this->vermerken($start, $jetzt, $schluessel->getZuletztGenutztAm())) {
+        $gestartetMit = $this->vermerken($start, $jetzt, $schluessel->getZuletztGenutztAm());
+        if (null === $gestartetMit) {
             return null;
         }
-
-        $verwendet = $start->getStartTokenVerschluesselt();
+        [$verwendet, $token] = $gestartetMit;
         $antwort = $this->starter->starten($start->getStartAdresse(), $token);
         $this->ausgangVermerken($start, $verwendet, $antwort, $jetzt);
         $this->logger->info('Geplante Aufgabe im Claude-Abo für Konto {konto} gestartet: {ergebnis}.', ['konto' => $jobsuchender->getId(), 'ergebnis' => $antwort->ergebnis->name.(null === $antwort->status ? '' : ' (HTTP '.$antwort->status.')')]);
@@ -157,18 +152,28 @@ final readonly class AboAufgabenstart
 
     /**
      * Entscheidet unter der Sperre, frisch gelesen, ob gestartet wird, und vermerkt den Start; danach sieht ein
-     * gleichzeitiger Versuch ihn und startet nicht ein zweites Mal.
+     * gleichzeitiger Versuch ihn und startet nicht ein zweites Mal. Das Token wird erst hier entschlüsselt, aus dem frisch
+     * gelesenen Stand: So geht nie ein inzwischen ersetztes an Anthropic.
+     *
+     * @return array{string, string}|null das verschlüsselte und das entschlüsselte Token, mit dem gestartet wird; null =
+     *                                    nicht gestartet
      */
-    private function vermerken(AboStart $start, \DateTimeImmutable $jetzt, ?\DateTimeImmutable $zuletztDa): bool
+    private function vermerken(AboStart $start, \DateTimeImmutable $jetzt, ?\DateTimeImmutable $zuletztDa): ?array
     {
         $verbindung = $this->entityManager->getConnection();
         $verbindung->beginTransaction();
         try {
             $this->entityManager->refresh($start, LockMode::PESSIMISTIC_WRITE);
-            $faellig = !$start->istAbgeschaltet() && AboStartregel::faellig($jetzt, $start->getLetzterStartAm(), $zuletztDa, $start->getPauseBis());
-            if ($faellig) {
-                $start->gestartet($jetzt);
-                $this->entityManager->flush();
+            $gestartetMit = null;
+            if (!$start->istAbgeschaltet() && AboStartregel::faellig($jetzt, $start->getLetzterStartAm(), $zuletztDa, $start->getPauseBis())) {
+                $verwendet = $start->getStartTokenVerschluesselt();
+                try {
+                    $gestartetMit = [$verwendet, $this->verschluesselung->entschluesseln($verwendet)];
+                    $start->gestartet($jetzt);
+                    $this->entityManager->flush();
+                } catch (ApiKeyNichtEntschluesselbar) {
+                    $this->logger->warning('Start-Token für die geplante Aufgabe von Konto {konto} lässt sich nicht entschlüsseln; nicht gestartet.', ['konto' => $start->getJobsuchender()->getId()]);
+                }
             }
             $verbindung->commit();
         } catch (\Throwable $e) {
@@ -177,7 +182,7 @@ final readonly class AboAufgabenstart
             throw $e;
         }
 
-        return $faellig;
+        return $gestartetMit;
     }
 
     /**

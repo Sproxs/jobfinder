@@ -116,15 +116,14 @@ final readonly class AboAuftraege
     }
 
     /**
-     * Ob für das Konto gerade etwas auf das Abo wartet, ohne die Anfragen zu bauen (für den Start der geplanten
-     * Aufgabe, #322).
+     * Ob die Abholung für das Konto gerade etwas ausliefern würde (für den Start der geplanten Aufgabe, #322). Zählt
+     * genau, was offene() liefert: Ein wartender Schritt ohne baubare Anfrage löst keinen Start aus, sonst holte die
+     * Aufgabe alle 5 Minuten eine leere Liste ab. Wie beim Abholen scheitert dabei ein Schritt, dessen Anfrage sich
+     * nicht mehr bauen lässt.
      */
     public function hatOffene(Jobsuchender $jobsuchender): bool
     {
-        return $jobsuchender->wirksamAnschreibenUeber()->ueberAbo()
-            && ([] !== $this->anschreiben->wartenAufAbo($jobsuchender)
-                || [] !== $this->bewerbungen->wartenAufAbo($jobsuchender)
-                || [] !== $this->adressauswahlen->von($jobsuchender));
+        return [] !== $this->offene($jobsuchender);
     }
 
     /**

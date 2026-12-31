@@ -19,6 +19,7 @@ use App\MessageHandler\AnschreibenEntwerfenMessageHandler;
 use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
+use App\Service\ClaudeAbo\AboAufgabenstart;
 use App\Service\ClaudeAbo\AboAufgabeStarter;
 use App\Service\ClaudeAbo\AboStartantwort;
 use App\Service\ClaudeAbo\AboStartergebnis;
@@ -340,6 +341,36 @@ final class AboStartTest extends WebTestCase
         self::assertNotNull($start);
         self::assertSame($neu, $start->getStartTokenVerschluesselt());
         self::assertFalse($start->istAbgeschaltet(), 'die Ablehnung galt dem alten Token');
+    }
+
+    /**
+     * Ersetzt ein anderer Prozess das Token, nachdem das Konto gelesen wurde, aber bevor der Start unter der Sperre
+     * vermerkt ist, geht das neue Token an Anthropic, nie das alte: Sonst schaltete eine Ablehnung des alten das neue ab.
+     */
+    public function testEinVorDemVermerkenErsetztesTokenGehtAnAnthropic(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $this->schluesselDirektAnlegen($anna);
+        $this->entwurfAnfordern($this->trefferAnlegen($anna));
+        $this->workerArbeitet();
+        $this->hinterlegen($anna);
+        $this->anthropic->antwort = new AboStartantwort(AboStartergebnis::Abgelehnt, 401);
+        $neuesToken = 'sk-ant-oat01-NeuesGeheimnis_0987654321';
+        $neu = self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln($neuesToken);
+
+        // Konto und Start sind schon gelesen (wie im Lauf jede Minute), dann hinterlegt ein anderer Prozess ein neues Token
+        $this->em()->clear();
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId());
+        self::assertNotNull($konto);
+        self::assertNotNull($this->em()->getRepository(AboStart::class)->findOneBy(['jobsuchender' => $anna->getId()]));
+        $this->em()->getConnection()->executeStatement('UPDATE abo_start SET start_token_verschluesselt = ? WHERE jobsuchender_id = ?', [$neu, $anna->getId()]);
+        self::getContainer()->get(AboAufgabenstart::class)->starten($konto);
+
+        self::assertSame([['adresse' => self::ADRESSE, 'token' => $neuesToken]], $this->anthropic->starts);
+        $start = $this->start($anna);
+        self::assertNotNull($start);
+        self::assertTrue($start->istAbgeschaltet(), 'abgelehnt wurde das neue Token, das gesendet wurde');
     }
 
     public function testEinFehlerBeiEinemKontoHaeltDenLaufFuerDieUebrigenNichtAuf(): void
