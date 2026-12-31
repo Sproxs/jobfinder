@@ -34,6 +34,15 @@ final readonly class AutomatischBewerbenStand
         public array $verschickt,
         /** Ob die Tagesmail aus ist; dann meldet sie Verschicktes und Wartendes nicht (#305) */
         public bool $tagesmailAus = false,
+        /**
+         * Ab wann heute die nächste Mail ohne eigenes Zutun frühestens rausgeht (Beginn des Tages oder Abstand nach der
+         * vorigen, #333); null = schon jetzt, noch nicht festgelegt, nichts geplant oder Tagesgrenze erreicht.
+         */
+        public ?\DateTimeImmutable $naechsteMailAb = null,
+        /** Ob heute schon so viele vermerkt sind, wie die Tagesgrenze erlaubt; dann geht heute nichts mehr raus */
+        public bool $tagesgrenzeErreicht = false,
+        /** Beginn der Versandzeiten am nächsten Kalendertag (7:00 Europe/Berlin) */
+        public ?\DateTimeImmutable $morgen = null,
     ) {
     }
 }

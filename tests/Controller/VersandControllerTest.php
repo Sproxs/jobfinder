@@ -88,10 +88,15 @@ final class VersandControllerTest extends WebTestCase
         self::assertStringNotContainsString('neue Treffer ab dem Einschalten', $crawler->filter('#versand')->text());
         self::assertStringNotContainsString('Neue Treffer', $crawler->filter('#bewerbung_schwelle_hilfe')->text());
         self::assertStringContainsString('ältere von vor dem Einschalten erst mit Bewerbungsadresse', $crawler->filter('#bewerbung_schwelle_hilfe')->text());
+        $zeiten = $crawler->filter('#versand .versand-zeiten')->text();
+        self::assertStringContainsString('die erste des Tages frühestens zu einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, jede weitere 3 bis 12 Minuten nach der vorigen', $zeiten);
+        self::assertStringContainsString('„Abschicken“ frei, geht sie ohne Abstand innerhalb einer Minute raus', $zeiten);
+        self::assertStringNotContainsString('geht ab 7 Uhr raus', $crawler->filter('#versand')->text());
 
         $crawler = $this->client->request('GET', '/einstellungen/versand/echt');
         self::assertStringContainsString('Auch ältere Treffer von vor dem Einschalten sind dabei', $crawler->filter('#versand-echt .versand-echt-aeltere')->text());
         self::assertStringContainsString('sobald er eine Bewerbungsadresse hat', $crawler->filter('#versand-echt .versand-echt-aeltere')->text());
+        self::assertStringContainsString('Sie gehen einzeln raus, auch die nachgeholten', $crawler->filter('#versand-echt .versand-echt-zeiten')->text());
     }
 
     public function testProbelaufUndAusSchaltenSofortOhneRueckfrage(): void

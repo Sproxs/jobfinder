@@ -19,9 +19,11 @@ use App\Entity\Wartegrund;
 use App\Message\AutomatischBewerben;
 use App\Message\AutomatischeBewerbungAnstossen;
 use App\Message\AutomatischeBewerbungVorbereiten;
+use App\Message\BewerbungenVerschicken;
 use App\MessageHandler\AutomatischBewerbenMessageHandler;
 use App\MessageHandler\AutomatischeBewerbungAnstossenMessageHandler;
 use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
+use App\MessageHandler\BewerbungenVerschickenMessageHandler;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\Bewertung\Bewertungsantwort;
@@ -42,6 +44,7 @@ use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 
@@ -390,10 +393,21 @@ final class BewerbungsauswahlTest extends KernelTestCase
         );
     }
 
+    /**
+     * Ein Lauf alle 15 Minuten (Auswahl und Abruf) samt den Prüfungen jede Minute bis zum nächsten, die verschicken
+     * (#333); die Uhr steht danach 15 Minuten später.
+     */
     private function lauf(): void
     {
         self::getContainer()->get(AutomatischBewerbenMessageHandler::class)(new AutomatischBewerben());
         $this->em()->clear();
+        $jetzt = Clock::get()->now();
+        for ($minute = 0; $minute < 15; ++$minute) {
+            self::mockTime($jetzt->modify(\sprintf('+%d minutes', $minute)));
+            self::getContainer()->get(BewerbungenVerschickenMessageHandler::class)(new BewerbungenVerschicken());
+            $this->em()->clear();
+        }
+        self::mockTime($jetzt->modify('+15 minutes'));
     }
 
     /**

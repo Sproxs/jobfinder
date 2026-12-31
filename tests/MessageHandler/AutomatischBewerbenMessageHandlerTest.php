@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\MessageHandler;
 
+use App\Entity\Anschreiben;
 use App\Entity\Anzeige;
+use App\Entity\AutomatischeBewerbung;
+use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
@@ -12,6 +15,7 @@ use App\Entity\Kandidatenprofil;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Entity\Versandmodus;
+use App\Entity\Wartegrund;
 use App\Message\AutomatischBewerben;
 use App\MessageHandler\AutomatischBewerbenMessageHandler;
 use App\Repository\AnschreibenRepository;
@@ -33,6 +37,7 @@ use App\Service\Bewerbungsadresse\RobotsPruefung;
 use App\Service\Bewerbungsadresse\Textlesungen;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Bewertung\Bewertungsantwort;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
@@ -174,6 +179,23 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         self::assertSame([], $this->textwahl->aufrufe, 'je Anzeige einmal');
     }
 
+    /**
+     * #333: Bewerbungen, die nur auf eine Bewerbungsadresse warten, macht weiter der Lauf alle 15 Minuten wieder
+     * versandfertig (#325), nicht die Prüfung jede Minute (BewerbungenVerschicken).
+     */
+    public function testDerLaufMachtNurAufDieAdresseWartendeWiederVersandfertig(): void
+    {
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $bewerbung = $this->wartendeOhneAdresse($anna, 'Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.');
+
+        $this->handler(3)(new AutomatischBewerben());
+
+        $this->em()->clear();
+        $danach = $this->em()->find(AutomatischeBewerbung::class, $bewerbung->getId()) ?? self::fail();
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $danach->getZustand());
+        self::assertSame([], $danach->getGruende());
+    }
+
     private function handler(int $hoechstensAbrufe): AutomatischBewerbenMessageHandler
     {
         $container = self::getContainer();
@@ -255,6 +277,31 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
             'score' => $score, 'begruendung' => 'Passt.', 'pro' => [], 'contra' => [], 'datengrundlage' => 'gut', 'aus_text' => [],
         ]), 'claude-haiku-5-5', 1, $am));
         $this->em()->flush();
+    }
+
+    /**
+     * Eine geprüfte Bewerbung, die nur mit „Keine Bewerbungsadresse“ wartet; der Text der Stelle nennt inzwischen eine.
+     */
+    private function wartendeOhneAdresse(Jobsuchender $jobsuchender, string $beschreibung): AutomatischeBewerbung
+    {
+        $am = new \DateTimeImmutable('2026-12-20 10:00:00');
+        $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $stelle = new Stelle('Muster GmbH', 'PHP-Entwickler (m/w/d)', $am);
+        $stelle->setBeschreibung($beschreibung);
+        $sichtung = new Sichtung($konto, $stelle, $am);
+        $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        $text = 'Sehr geehrte Damen und Herren, ich bewerbe mich.';
+        $anschreiben = new Anschreiben($sichtung, $am);
+        $anschreiben->textAendern(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln($text), $am);
+        $bewerbung = new AutomatischeBewerbung($sichtung, $am);
+        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme($text), 'Bewerbung als PHP-Entwickler', false, false, $am);
+        $bewerbung->abschliessen([Wartegrund::KeineBewerbungsadresse], null, $am);
+        foreach ([$stelle, $sichtung, $anschreiben, $bewerbung] as $neu) {
+            $this->em()->persist($neu);
+        }
+        $this->em()->flush();
+
+        return $bewerbung;
     }
 
     private function em(): EntityManagerInterface

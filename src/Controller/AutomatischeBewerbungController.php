@@ -140,7 +140,11 @@ final class AutomatischeBewerbungController extends AbstractController
         }
         $bewerbung = $this->bewerbungen->vonSichtung($sichtung) ?? throw $this->createNotFoundException('Keine automatische Bewerbung.');
         if ($this->freigabe->freigeben($bewerbung, $request->request->getString('pruefsumme'))) {
-            $this->addFlash('erfolg', \sprintf('Freigegeben: Die Bewerbung geht mit dem nächsten Versand raus%s, in den Versandzeiten von %d bis %d Uhr und im Rahmen deiner Tagesgrenze.', 'probelauf' === $jobsuchender->getVersand()->value ? ' (im Probelauf an deine eigene Adresse)' : '', Versandzeit::AB_STUNDE, Versandzeit::BIS_STUNDE));
+            $probelauf = 'probelauf' === $jobsuchender->getVersand()->value ? ' (im Probelauf an deine eigene Adresse)' : '';
+            $jetzt = $this->uhr->now();
+            $this->addFlash('erfolg', Versandzeit::erlaubt($jetzt)
+                ? \sprintf('Freigegeben: Die Bewerbung geht innerhalb einer Minute raus%s, ohne Abstand zu anderen Bewerbungen und im Rahmen deiner Tagesgrenze; morgens erst ab der ersten Uhrzeit des Tages (zwischen 7:01 und 7:15 Uhr). Ist bis dahin 22 Uhr vorbei, geht sie am nächsten Morgen einzeln mit Abstand raus.', $probelauf)
+                : \sprintf('Freigegeben: Die Bewerbung geht am %s einzeln mit den übrigen raus%s, ab einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, mit Abstand und im Rahmen deiner Tagesgrenze.', Versandzeit::naechsterBeginn($jetzt)->format('d.m.Y'), $probelauf));
         } else {
             $this->addFlash('fehler', $this->freigabe->sperrgrund($bewerbung) ?? 'Das Anschreiben hat sich seit der Rückfrage geändert. Sieh es dir noch einmal an.');
         }

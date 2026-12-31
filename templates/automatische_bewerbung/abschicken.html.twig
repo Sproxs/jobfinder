@@ -54,8 +54,12 @@
         </details>
 
         <p class="gedaempft">
-            Nach der Freigabe geht die Bewerbung wie eine automatische raus: mit Lebenslauf und Zeugnissen im Anhang, in den Versandzeiten von 7 bis 22 Uhr
-            {%- if not versandzeit_jetzt %} (also ab {{ naechster_versand|date('d.m.Y, H:i') }} Uhr){% endif %}, in der Reihenfolge und im Rahmen deiner Tagesgrenze.
+            Nach der Freigabe geht die Bewerbung wie eine automatische raus: mit Lebenslauf und Zeugnissen im Anhang, in den Versandzeiten von 7 bis 22 Uhr und im Rahmen deiner Tagesgrenze.
+            {% if versandzeit_jetzt -%}
+                <span class="abschicken-zeit">Sie wartet keinen Abstand zu anderen Bewerbungen ab und geht innerhalb einer Minute raus, morgens aber erst ab der ersten Uhrzeit des Tages (zufällig zwischen 7:01 und 7:15 Uhr). Ist bis dahin 22 Uhr vorbei, geht sie am nächsten Morgen einzeln mit Abstand raus.</span>
+            {%- else -%}
+                <span class="abschicken-zeit">Jetzt ist keine Versandzeit: Sie geht am {{ naechster_versand|date('d.m.Y') }} einzeln mit den übrigen raus, ab einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr und mit 3 bis 12 Minuten Abstand zur vorigen.</span>
+            {%- endif %}
             Unmittelbar vorher prüft der Jobfinder noch einmal, ob die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht.
             {% if versand.value == 'probelauf' %}Im Probelauf geht sie an deine eigene Adresse; schaltest du auf „Echt“, holt der Jobfinder sie nach.{% else %}Danach steht der Treffer auf „Beworben“.{% endif %}
             Änderst du den Text danach noch, geht sie nicht raus, bis du erneut abschickst.

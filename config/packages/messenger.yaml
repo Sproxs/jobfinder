@@ -69,6 +69,7 @@ framework:
             App\Message\AboAufgabeStarten: async
             # Automatisch bewerben alle 15 Minuten und sofort nach „Interessant“ (#304)
             App\Message\AutomatischBewerben: async
+            App\Message\BewerbungenVerschicken: async
             App\Message\AutomatischeBewerbungAnstossen: async
             # Stündliches Löschen abgelaufener Sessions (#141)
             App\Message\SessionsAufraeumen: async
