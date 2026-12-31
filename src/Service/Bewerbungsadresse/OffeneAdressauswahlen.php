@@ -58,10 +58,9 @@ final readonly class OffeneAdressauswahlen
             if (null === $textlesung || !$textlesung->auswahl->istOffen() || null === $sichtungId) {
                 continue;
             }
-            $kannLesen = static fn (Sichtung $sichtung): bool => $sichtung->getStellenansicht()->istAusgeschrieben()
-                && $textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung());
+            $kannLesen = static fn (Sichtung $sichtung): bool => self::siehtAusgeschrieben($sichtung, $textlesung);
             $sichtung = $this->entityManager->find(Sichtung::class, $sichtungId);
-            if (null !== $sichtung && $this->darf($sichtung, $anzeige) && $kannLesen($sichtung)) {
+            if (null !== $sichtung && $this->kannLesen($sichtung, $anzeige, $textlesung)) {
                 if (null === $nur || $sichtung->getJobsuchender()->getId() === $nur->getId()) {
                     $offene[] = new OffeneTextlesung($anzeige, $textlesung, $sichtung);
                 }
@@ -74,6 +73,21 @@ final readonly class OffeneAdressauswahlen
         }
 
         return $offene;
+    }
+
+    /**
+     * Ob die KI den Text für diesen Treffer (noch) liest: Er passt (PassenderTreffer), darf die Anzeige sehen, sieht genau
+     * den gelesenen Text, und die Stelle ist für ihn ausgeschrieben (E3). Dieselbe Regel für den Ersatzlauf (imText())
+     * und für den Worker unmittelbar vor dem Call (AboAuftraege::textlesungErsetzen()).
+     */
+    public function kannLesen(Sichtung $sichtung, Anzeige $anzeige, Textlesung $textlesung): bool
+    {
+        return $this->darf($sichtung, $anzeige) && self::siehtAusgeschrieben($sichtung, $textlesung);
+    }
+
+    private static function siehtAusgeschrieben(Sichtung $sichtung, Textlesung $textlesung): bool
+    {
+        return $sichtung->getStellenansicht()->istAusgeschrieben() && $textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung());
     }
 
     /**

@@ -358,7 +358,9 @@ final readonly class AboAuftraege
 
     /**
      * Lässt die KI einen Anzeigentext über den API-Key lesen (TextlesungErsatz, #326): nur, wenn das Lesen noch seit
-     * $seit wartet und der Treffer den gelesenen Text noch sieht. Der Call läuft außerhalb der Sperre; übernommen wird
+     * $seit wartet und die KI für den Treffer noch liest (OffeneAdressauswahlen::kannLesen(): er passt, sieht den
+     * gelesenen Text, die Stelle ist ausgeschrieben), wie beim Ersatzlauf. Sonst bleibt die Lesung ohne Call offen, bis
+     * ein Treffer sie übernimmt. Der Call läuft außerhalb der Sperre; übernommen wird
      * sein Ergebnis nur, wenn es danach noch genauso wartet.
      */
     public function textlesungErsetzen(int $anzeigeId, \DateTimeImmutable $seit): void
@@ -369,7 +371,7 @@ final readonly class AboAuftraege
             return;
         }
         $sichtung = $this->entityManager->find(Sichtung::class, (int) $textlesung->auswahl->sichtungId);
-        if (null === $sichtung || !$textlesung->giltFuer($sichtung->getStellenansicht()->getBeschreibung())) {
+        if (null === $sichtung || !$this->adressauswahlen->kannLesen($sichtung, $anzeige, $textlesung)) {
             return;
         }
         $auswahl = $this->textwahl->waehlen($sichtung, $textlesung->auswahl, ueberApiKey: true);

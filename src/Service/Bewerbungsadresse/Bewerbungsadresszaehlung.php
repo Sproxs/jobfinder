@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Bewerbungsadresse;
 
 use App\Entity\Sichtung;
+use App\Repository\BewertungRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -24,6 +25,7 @@ final readonly class Bewerbungsadresszaehlung
         private Originalanzeigenablage $originalanzeigen,
         private Textlesungsablage $textlesungen,
         private EntityManagerInterface $entityManager,
+        private BewertungRepository $bewertungen,
     ) {
     }
 
@@ -47,6 +49,7 @@ final readonly class Bewerbungsadresszaehlung
         foreach (array_chunk($ids, self::STAPEL) as $stapel) {
             /** @var list<Sichtung> $sichtungen */
             $sichtungen = $this->entityManager->getRepository(Sichtung::class)->findBy(['id' => $stapel]);
+            $bewertungen = $this->bewertungen->aktuelleVonSichtungen($stapel);
             foreach ($sichtungen as $sichtung) {
                 $ansicht = $sichtung->getStellenansicht();
                 $regeln = $this->ablage->fuerAnsicht($ansicht);
@@ -68,7 +71,8 @@ final readonly class Bewerbungsadresszaehlung
                     }
                 }
                 // Dieselbe Regel wie Versand und Detailansicht (F1): Steht das Lesen aus, zählt die Originalanzeige nicht
-                $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln);
+                $passt = PassenderTreffer::ist($sichtung, ($bewertungen[(int) $sichtung->getId()] ?? null)?->getScore());
+                $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $passt);
                 $zusammen = Bewerbungsadressen::geltend($regeln, $textlesung, $stehtAus, $originalanzeige);
                 // Der Bewerbungslink ist keine Adresse: Er zählt auch, solange das Lesen aussteht
                 if (null !== ($zusammen->bewerbungslink ?? ($stehtAus ? $originalanzeige?->adressen->bewerbungslink : null))) {

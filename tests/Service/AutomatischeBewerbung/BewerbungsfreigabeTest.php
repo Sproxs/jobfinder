@@ -145,12 +145,13 @@ final class BewerbungsfreigabeTest extends KernelTestCase
     /**
      * #326, F1: Solange die KI den Anzeigentext noch lesen wird, gilt eine Adresse aus einer früher abgerufenen
      * Originalanzeige auch in der Anzeige nicht: kein „Abschicken“, kein Empfänger in der Übersicht und in der Rückfrage.
+     * Gelesen wird nur für einen passenden Treffer (hier „Interessant“).
      */
     public function testVorDemLesenDesTextsZeigtNichtsDieAdresseAusDerOriginalanzeige(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
         $text = "Wir suchen eine PHP-Entwicklerin.\nBewerbungen über unsere Karriereseite oder per Mail.";
-        $bewerbung = $this->wartendeBewerbung($anna, [Wartegrund::PruefungNichtBestanden], self::MAILTEXT, beschreibung: $text);
+        $bewerbung = $this->wartendeBewerbung($anna, [Wartegrund::PruefungNichtBestanden], self::MAILTEXT, beschreibung: $text, stand: Bewerbungsstand::Interessant);
         $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-326-freigabe', new \DateTimeImmutable('2026-12-01 10:00:00'));
         $this->em()->persist($anzeige);
         $gefunden = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@muster-gmbh.example senden.')->ausOriginalanzeige(null);
@@ -250,7 +251,7 @@ final class BewerbungsfreigabeTest extends KernelTestCase
      *
      * @param list<Wartegrund> $gruende
      */
-    private function wartendeBewerbung(Jobsuchender $jobsuchender, array $gruende, string $text, string $firma = 'Muster GmbH', string $beschreibung = self::BESCHREIBUNG): AutomatischeBewerbung
+    private function wartendeBewerbung(Jobsuchender $jobsuchender, array $gruende, string $text, string $firma = 'Muster GmbH', string $beschreibung = self::BESCHREIBUNG, ?Bewerbungsstand $stand = null): AutomatischeBewerbung
     {
         $am = new \DateTimeImmutable('2026-12-20 10:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
@@ -258,6 +259,9 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         $stelle->setBeschreibung($beschreibung);
         $sichtung = new Sichtung($konto, $stelle, $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
+        if (null !== $stand) {
+            $sichtung->standWechseln($stand, $am);
+        }
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern($this->verschluesselung()->verschluesseln($text), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);

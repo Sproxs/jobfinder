@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Bewerbungsadresse;
 
 use App\Entity\Sichtung;
+use App\Repository\BewertungRepository;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\ServerSchluesselFehlt;
@@ -27,6 +28,7 @@ final readonly class Bewerbungsadressen
         private ApiKeyVerschluesselung $verschluesselung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private BewertungRepository $bewertungen,
     ) {
     }
 
@@ -39,7 +41,7 @@ final readonly class Bewerbungsadressen
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
 
-        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln), $this->originalanzeigen->fuerAnsicht($ansicht));
+        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht));
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse
@@ -48,7 +50,7 @@ final readonly class Bewerbungsadressen
         $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
-        $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln);
+        $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung));
         $erkannt = self::geltend($regeln, $textlesung, $stehtAus, $originalanzeige);
         $adresse = static fn (?string $eigene, bool $eigeneAngabe, bool $nichtEntschluesselbar = false): TrefferAdresse => new TrefferAdresse(
             $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $textlesung?->auswahl, $stehtAus,
@@ -91,7 +93,17 @@ final readonly class Bewerbungsadressen
     {
         $ansicht = $sichtung->getStellenansicht();
 
-        return $this->textlesungen->stehtAus($ansicht, $this->textlesungen->fuerAnsicht($ansicht), $this->ablage->fuerAnsicht($ansicht));
+        return $this->textlesungen->stehtAus($ansicht, $this->textlesungen->fuerAnsicht($ansicht), $this->ablage->fuerAnsicht($ansicht), $this->passt($sichtung));
+    }
+
+    /**
+     * Ob die KI für diesen Treffer liest (PassenderTreffer, mit dem Score der aktuellen Bewertung).
+     */
+    private function passt(Sichtung $sichtung): bool
+    {
+        $id = (int) $sichtung->getId();
+
+        return PassenderTreffer::ist($sichtung, ($this->bewertungen->aktuelleVonSichtungen([$id])[$id] ?? null)?->getScore());
     }
 
     /**

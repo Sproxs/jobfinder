@@ -180,6 +180,7 @@ final class OriginalanzeigenabrufTest extends TestCase
             $verschluesselung,
             self::createStub(EntityManagerInterface::class),
             $this->uhr,
+            self::createStub(BewertungRepository::class),
         );
         foreach ([$annasTreffer, $bensTreffer] as $sichtung) {
             $adresse = $adressen->erkannt($sichtung)->bewerbungsadresse();
@@ -491,6 +492,7 @@ final class OriginalanzeigenabrufTest extends TestCase
             $verschluesselung,
             self::createStub(EntityManagerInterface::class),
             new MockClock('2026-12-29 10:00:00'),
+            self::createStub(BewertungRepository::class),
         );
     }
 

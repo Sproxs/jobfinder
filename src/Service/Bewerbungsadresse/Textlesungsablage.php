@@ -95,21 +95,23 @@ final readonly class Textlesungsablage
 
     /**
      * Ob das Lesen des sichtbaren Anzeigentexts durch die KI aussteht (#326, F1), die eine Regel für Versand, Anzeige und
-     * Zählung (Bewerbungsadressen::geltend()): Ihre Antwort steht aus, oder sie hat noch nicht begonnen, obwohl sie lesen
-     * wird (die festen Regeln nennen keine Bewerbungsadresse und kein Portal, die Stelle ist ausgeschrieben, etwa bei
-     * schon 20 wartenden). Bis dahin gilt keine Adresse aus der Originalanzeige.
+     * Zählung (Bewerbungsadressen::geltend()): Ihre Antwort steht aus, oder sie hat noch nicht begonnen, obwohl sie für
+     * diesen Treffer lesen wird (er passt, PassenderTreffer; die festen Regeln nennen keine Bewerbungsadresse und kein
+     * Portal; die Stelle ist ausgeschrieben; etwa bei schon 20 wartenden). Bis dahin gilt keine Adresse aus der
+     * Originalanzeige. Für einen Treffer, der nicht passt, liest die KI nicht; dann steht nichts aus.
      *
-     * @param ?Textlesung    $textlesung fuerAnsicht($ansicht)
-     * @param Adressergebnis $regeln     die gespeicherten Adressen des Texts nach den festen Regeln
-     *                                   (Bewerbungsadressenablage::fuerAnsicht($ansicht))
+     * @param ?Textlesung    $textlesung       fuerAnsicht($ansicht)
+     * @param Adressergebnis $regeln           die gespeicherten Adressen des Texts nach den festen Regeln
+     *                                         (Bewerbungsadressenablage::fuerAnsicht($ansicht))
+     * @param bool           $passenderTreffer der Treffer der Stellenansicht passt (PassenderTreffer::ist())
      */
-    public function stehtAus(Stellenansicht $ansicht, ?Textlesung $textlesung, Adressergebnis $regeln): bool
+    public function stehtAus(Stellenansicht $ansicht, ?Textlesung $textlesung, Adressergebnis $regeln, bool $passenderTreffer): bool
     {
         if (null !== $textlesung) {
             return $textlesung->auswahl->istOffen();
         }
         $text = $ansicht->getBeschreibung();
-        if (!$this->istEingerichtet() || !$ansicht->istAusgeschrieben() || null === $text || '' === trim($text) || [] === $ansicht->getAnzeigen()) {
+        if (!$passenderTreffer || !$this->istEingerichtet() || !$ansicht->istAusgeschrieben() || null === $text || '' === trim($text) || [] === $ansicht->getAnzeigen()) {
             return false;
         }
 

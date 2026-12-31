@@ -396,14 +396,15 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
     /**
      * #326, F1: Eine Adresse aus einer früher abgerufenen Originalanzeige gilt erst, wenn die KI den Anzeigentext gelesen
-     * und nichts gefunden hat. Solange ihre Antwort aussteht oder sie noch gar nicht begonnen hat, geht nichts raus.
+     * und nichts gefunden hat. Solange ihre Antwort aussteht oder sie für den passenden Treffer noch gar nicht begonnen
+     * hat, geht nichts raus.
      */
     public function testDieAdresseAusDerOriginalanzeigeWartetAufDasLesenDesTexts(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $text = "Ihre Bewerbung richten Sie bitte an:\n\nMuster GmbH\nPersonalabteilung\nMusterstr. 1\n00000 Musterstadt\n\npersonal@muster-gmbh.example";
-        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text);
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text, stand: Bewerbungsstand::Interessant);
         $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-326', new \DateTimeImmutable('2026-12-01 10:00:00'));
         $this->em()->persist($anzeige);
         $originalanzeige = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@muster-gmbh.example senden.')->ausOriginalanzeige(null);
@@ -432,6 +433,29 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->versand()->offeneVerschicken();
 
         self::assertCount(1, $this->mailserver->mails, 'die KI fand nichts: dann gilt die Originalanzeige');
+        self::assertSame(['jobs@muster-gmbh.example'], self::empfaenger($this->mailserver->mails[0]['mail']));
+    }
+
+    /**
+     * #326: Für einen Treffer, der nicht passt (hier neu ohne Score), liest die KI nicht; dann wartet auch nichts auf sie,
+     * und die Adresse aus der früher abgerufenen Originalanzeige gilt für eine schon vorbereitete Bewerbung.
+     */
+    public function testOhneLesenFuerEinenNichtPassendenTrefferGiltDieOriginalanzeige(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $text = "Ihre Bewerbung richten Sie bitte an:\n\nMuster GmbH\nPersonalabteilung\nMusterstr. 1\n00000 Musterstadt\n\npersonal@muster-gmbh.example";
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text);
+        $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-326-np', new \DateTimeImmutable('2026-12-01 10:00:00'));
+        $this->em()->persist($anzeige);
+        $originalanzeige = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@muster-gmbh.example senden.')->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://muster-gmbh.example/jobs/1', new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $originalanzeige));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->versand()->offeneVerschicken();
+
+        self::assertCount(1, $this->mailserver->mails);
         self::assertSame(['jobs@muster-gmbh.example'], self::empfaenger($this->mailserver->mails[0]['mail']));
     }
 

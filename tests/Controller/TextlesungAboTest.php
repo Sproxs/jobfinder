@@ -378,12 +378,7 @@ final class TextlesungAboTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
         $schluessel = $this->schluesselAnlegen($anna);
         [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK);
-        // Vor #326 abgerufen: Die Originalanzeige nennt eine Bewerbungsadresse
-        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
-        $gefunden = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@firma.example senden.')->ausOriginalanzeige(null);
-        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $gefunden));
-        $this->em()->flush();
-        $this->em()->clear();
+        $this->originalanzeigeFrueherAbgerufen($anzeige);
 
         // Nicht begonnen
         $this->keineAdresseAusDerOriginalanzeige($treffer, 'noch nicht gelesen');
@@ -398,6 +393,76 @@ final class TextlesungAboTest extends WebTestCase
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertSame('jobs@firma.example', $crawler->filter('#bewerbungsadresse-wirksam .bewerbungsadresse-adresse')->text());
         self::assertMatchesRegularExpression('/aus der Originalanzeige der Firma\s+1\s/', $this->zaehlung());
+    }
+
+    /**
+     * F1 nur, wo die KI wirklich lesen wird: Sie liest nur für passende Treffer (neu mit Score ab der Schwelle oder
+     * „Interessant“). Für einen Treffer, der nicht passt und dessen Text niemand liest, steht nichts aus; die Adresse aus
+     * der früher abgerufenen Originalanzeige gilt, und die Detailansicht kündigt kein Lesen an.
+     */
+    public function testFuerEinenNichtPassendenTrefferStehtKeinLesenAus(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK, stand: Bewerbungsstand::Neu);
+        $this->originalanzeigeFrueherAbgerufen($anzeige);
+
+        self::assertSame('jobs@firma.example', $this->erkannt($treffer), 'neu ohne Score passt nicht');
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame('jobs@firma.example', $crawler->filter('#bewerbungsadresse-wirksam .bewerbungsadresse-adresse')->text());
+        self::assertCount(0, $crawler->filter('#bewerbungsadresse #textlesung'), 'kein angekündigtes Lesen');
+        self::assertMatchesRegularExpression('/aus der Originalanzeige der Firma\s+1\s/', $this->zaehlung());
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId()) ?? self::fail();
+        self::assertFalse(self::getContainer()->get(Bewerbungsadressen::class)->textlesungStehtAus($sichtung));
+    }
+
+    /**
+     * Zwischen dem Ersatzlauf und dem Worker kann der Treffer aufhören zu passen oder die Ausschreibung enden: Dann geht
+     * kein Call über den API-Key, wie beim Ersatzlauf selbst (OffeneAdressauswahlen::imText()).
+     */
+    public function testDerErsatzLiestNichtMehrFuerEinenTrefferDerNichtMehrPasst(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::AboMitErsatz);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        self::assertSame(Textlesestand::Aussteht, $this->lesen($treffer));
+        $this->uhrStellen('2026-12-31 14:00:01');
+        $this->ersetzenLaeuft();
+        self::assertCount(1, $this->asyncNachrichten(TextlesungErsatz::class));
+
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId()) ?? self::fail();
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, new \DateTimeImmutable('2026-12-31 14:00:02'));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->workerArbeitet();
+
+        self::assertSame([], $this->anbieter->anfragen, 'kein Call');
+        self::assertTrue($this->textlesung($anzeige)->auswahl->istOffen());
+    }
+
+    public function testDerErsatzLiestNichtMehrNachEndeDerAusschreibung(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::AboMitErsatz);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        self::assertSame(Textlesestand::Aussteht, $this->lesen($treffer));
+        $this->uhrStellen('2026-12-31 14:00:01');
+        $this->ersetzenLaeuft();
+        self::assertCount(1, $this->asyncNachrichten(TextlesungErsatz::class));
+
+        $this->ausschreibungBeenden($anzeige);
+        $this->workerArbeitet();
+
+        self::assertSame([], $this->anbieter->anfragen, 'kein Call');
+    }
+
+    /**
+     * Vor #326 abgerufen: Die Originalanzeige nennt eine Bewerbungsadresse.
+     */
+    private function originalanzeigeFrueherAbgerufen(Anzeige $anzeige): void
+    {
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        $gefunden = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@firma.example senden.')->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $gefunden));
+        $this->em()->flush();
+        $this->em()->clear();
     }
 
     private function keineAdresseAusDerOriginalanzeige(Sichtung $treffer, string $hinweis): void
@@ -589,11 +654,11 @@ final class TextlesungAboTest extends WebTestCase
     }
 
     /**
-     * Ein Treffer bei „Interessant“ (passend) zu einer BA-Anzeige mit dem Text.
+     * Ein Treffer, ohne $stand bei „Interessant“ (passend), zu einer BA-Anzeige mit dem Text.
      *
      * @return array{Sichtung, Anzeige}
      */
-    private function treffer(Jobsuchender $jobsuchender, string $firma = 'Muster GmbH', ?string $link = null, string $text = self::TEXT): array
+    private function treffer(Jobsuchender $jobsuchender, string $firma = 'Muster GmbH', ?string $link = null, string $text = self::TEXT, Bewerbungsstand $stand = Bewerbungsstand::Interessant): array
     {
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');
         $stelle = new Stelle($firma, 'PHP-Entwickler (m/w/d)', $am);
@@ -605,7 +670,7 @@ final class TextlesungAboTest extends WebTestCase
         $anzeige->setRohdaten(['suche' => [], 'details' => ['stellenangebotsBeschreibung' => $text]]);
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
-        $sichtung = $this->weitererTreffer($jobsuchender, $stelle, Bewerbungsstand::Interessant);
+        $sichtung = $this->weitererTreffer($jobsuchender, $stelle, $stand);
 
         return [$sichtung, $anzeige];
     }
