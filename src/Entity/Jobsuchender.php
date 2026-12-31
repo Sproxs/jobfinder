@@ -279,6 +279,22 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::BEWERBUNG_TAGESGRENZE_STANDARD])]
     private int $bewerbungTagesgrenze = self::BEWERBUNG_TAGESGRENZE_STANDARD;
 
+    /**
+     * Ab wann heute die erste automatische Bewerbung rausgehen darf (Konzept § 4.12, #333): je Kalendertag einmal zufällig
+     * zwischen 7:01 und 7:15 Uhr (Europe/Berlin) festgelegt, beim ersten Versuch des Tages (Versandabstand); null = noch
+     * nie festgelegt. Liegt er vor dem heutigen Beginn der Versandzeiten, ist er von einem früheren Tag.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $versandbeginn = null;
+
+    /**
+     * Ab wann die nächste automatische Bewerbung rausgehen darf (Konzept § 4.12, #333): nach jeder verschickten Mail
+     * zufällig 3 bis 12 Minuten später, gesetzt unter der Sperre des Vermerks; null = noch keine verschickt. Treffer bei
+     * „Interessant“ und mit „Abschicken“ freigegebene Bewerbungen warten ihn nicht ab (Versandabstand::sofort()).
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $naechsterVersandAb = null;
+
     public function __construct(string $email, \DateTimeImmutable $registriertAm)
     {
         $this->email = self::normalisiereEmail($email);
@@ -504,6 +520,26 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
             $this->versandEingeschaltetAm = $am;
         }
         $this->versand = $versand;
+    }
+
+    public function getVersandbeginn(): ?\DateTimeImmutable
+    {
+        return $this->versandbeginn;
+    }
+
+    public function versandbeginnFestlegen(\DateTimeImmutable $beginn): void
+    {
+        $this->versandbeginn = $beginn;
+    }
+
+    public function getNaechsterVersandAb(): ?\DateTimeImmutable
+    {
+        return $this->naechsterVersandAb;
+    }
+
+    public function naechstenVersandFestlegen(?\DateTimeImmutable $ab): void
+    {
+        $this->naechsterVersandAb = $ab;
     }
 
     public function getBewerbungSchwelle(): int

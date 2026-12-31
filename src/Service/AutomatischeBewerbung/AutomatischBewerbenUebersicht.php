@@ -101,7 +101,23 @@ final readonly class AutomatischBewerbenUebersicht
             $geplant,
             $verschickt,
             null === $jobsuchender->getTagesmailEingeschaltetAm(),
+            $versand->istEingeschaltet() ? self::naechsteMailAb($jobsuchender, $jetzt) : null,
         );
+    }
+
+    /**
+     * Ab wann heute die nächste Mail ohne eigenes Zutun frühestens rausgeht (#333): der heutige Beginn, wenn er noch
+     * kommt, sonst der Abstand nach der vorigen; null, wenn das schon vorbei ist, gerade keine Versandzeit ist oder für
+     * heute noch kein Beginn feststeht.
+     */
+    private static function naechsteMailAb(Jobsuchender $jobsuchender, \DateTimeImmutable $jetzt): ?\DateTimeImmutable
+    {
+        if (!Versandzeit::erlaubt($jetzt) || Versandabstand::beginnFehlt($jobsuchender, $jetzt)) {
+            return null;
+        }
+        $ab = max($jobsuchender->getVersandbeginn(), $jobsuchender->getNaechsterVersandAb());
+
+        return null !== $ab && $ab > $jetzt && Versandzeit::erlaubt($ab) ? $ab : null;
     }
 
     private function offen(AutomatischeBewerbung $bewerbung, \DateTimeImmutable $jetzt): ?AutomatischBewerbenZeile

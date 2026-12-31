@@ -16,7 +16,6 @@ use App\MessageHandler\AutomatischBewerbenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\BewertungRepository;
-use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
@@ -170,7 +169,6 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         return new AutomatischBewerbenMessageHandler(
             $auswahl,
             new Originalanzeigenlauf($abruf, $this->em(), $container->get(BewertungRepository::class)),
-            $container->get(AutomatischeBewerbungVersand::class),
             new NullLogger(),
             $hoechstensAbrufe,
         );

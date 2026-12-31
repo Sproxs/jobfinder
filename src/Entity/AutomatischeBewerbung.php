@@ -142,6 +142,26 @@ class AutomatischeBewerbung
     private bool $probelauf = false;
 
     /**
+     * Wann sie zuletzt versandfertig wurde (#333): nach der Vorbereitung, nach „Abschicken“ oder weil der Treffer eine
+     * Bewerbungsadresse bekam; null = nicht versandfertig oder vor #333. Ein nicht begonnener Versand ändert es nicht.
+     * Wurde sie am selben Tag in den Versandzeiten versandfertig, wartet sie bei „Interessant“ und nach „Abschicken“
+     * keinen Abstand ab (Versandabstand::sofort()).
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $versandfertigAm = null;
+
+    /** Ob der Jobsuchende sie mit „Abschicken“ freigegeben hat (#333); „Erneut vorbereiten“ setzt es zurück */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $vonHandFreigegeben = false;
+
+    /**
+     * Technisch (#333): Vor diesem Zeitpunkt versucht der Versand sie nicht erneut, etwa nachdem der Mailserver nicht
+     * erreichbar war oder der Anhang sich gerade nicht bilden ließ; null = sofort.
+     */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $naechsterVersuchAb = null;
+
+    /**
      * Jede verschickte Mail, älteste zuerst; keine wird überschrieben oder gelöscht, solange die Bewerbung besteht.
      *
      * @var Collection<int, VerschickteMail>
@@ -322,6 +342,9 @@ class AutomatischeBewerbung
         $this->tageslimitErreichtAm = null;
         $this->vorbereitetAm = null;
         $this->hinweis = null;
+        $this->versandfertigAm = null;
+        $this->vonHandFreigegeben = false;
+        $this->naechsterVersuchAb = null;
     }
 
     /**
@@ -402,6 +425,7 @@ class AutomatischeBewerbung
         $this->gruende = array_values(array_unique(array_map(static fn (Wartegrund $grund): string => $grund->value, $gruende)));
         $this->maengel = $maengel;
         $this->zustand = [] === $this->gruende ? AutomatischeBewerbungZustand::Bereit : AutomatischeBewerbungZustand::Wartet;
+        $this->versandfertigAm = AutomatischeBewerbungZustand::Bereit === $this->zustand ? $am : null;
         $this->vorbereitetAm = $am;
         $this->geaendertAm = $am;
         $this->tageslimitErreichtAm = null;
@@ -434,6 +458,29 @@ class AutomatischeBewerbung
     public function getVersandVermerktAm(): ?\DateTimeImmutable
     {
         return $this->versandVermerktAm;
+    }
+
+    public function getVersandfertigAm(): ?\DateTimeImmutable
+    {
+        return $this->versandfertigAm;
+    }
+
+    public function istVonHandFreigegeben(): bool
+    {
+        return $this->vonHandFreigegeben;
+    }
+
+    public function getNaechsterVersuchAb(): ?\DateTimeImmutable
+    {
+        return $this->naechsterVersuchAb;
+    }
+
+    /**
+     * Der Versand versucht sie frühestens ab dann erneut (#333), etwa nach einem nicht erreichbaren Mailserver.
+     */
+    public function spaeterVersuchen(\DateTimeImmutable $ab): void
+    {
+        $this->naechsterVersuchAb = $ab;
     }
 
     public function istProbelauf(): bool
@@ -488,6 +535,9 @@ class AutomatischeBewerbung
         $this->gruende = [];
         $this->geaendertAm = $am;
         $this->hinweis = null;
+        $this->versandfertigAm = $am;
+        $this->vonHandFreigegeben = true;
+        $this->naechsterVersuchAb = null;
     }
 
     /**
@@ -605,6 +655,7 @@ class AutomatischeBewerbung
         $this->gruende = [];
         $this->geaendertAm = $am;
         $this->hinweis = null;
+        $this->versandfertigAm = $am;
 
         return true;
     }

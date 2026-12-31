@@ -22,6 +22,7 @@ use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsanhang;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\AutomatischeBewerbung\Versandausgang;
+use App\Service\AutomatischeBewerbung\Zufall;
 use App\Service\Dokument\Dokumentenablage;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Postfach\BewerbungsmailGescheitert;
@@ -33,6 +34,7 @@ use App\Tests\BewerbungsmailversandAttrappe;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
+use App\Tests\ZufallAttrappe;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -62,6 +64,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
     private const string MAILTEXT = "Sehr geehrte Damen und Herren,\n\nich bewerbe mich als PHP-Entwicklerin.\n\nMit freundlichen Grüßen\nErika Musterfrau";
 
     private BewerbungsmailversandAttrappe $mailserver;
+    private ZufallAttrappe $zufall;
 
     protected function setUp(): void
     {
@@ -69,6 +72,9 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::mockTime(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')));
         $this->mailserver = new BewerbungsmailversandAttrappe();
         self::getContainer()->set(Bewerbungsmailversand::class, $this->mailserver);
+        // Ohne festgelegte Werte: Beginn 7:01, Abstand 3 Minuten (jeweils das Minimum)
+        $this->zufall = new ZufallAttrappe();
+        self::getContainer()->set(Zufall::class, $this->zufall);
         self::getContainer()->set(Namensaufloesung::class, new NamensaufloesungAttrappe(['smtp.example.org' => '93.184.216.34']));
     }
 
@@ -138,7 +144,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $erste = $this->bereiteBewerbung($anna);
         $zweite = $this->bereiteBewerbung($anna, titel: 'Backend-Entwickler (m/w/d)');
 
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(2, $zahlen[Versandausgang::ProbelaufVerschickt->value], 'eine Bewerbung im Probelauf zählt nicht für die 90 Tage');
         self::assertSame([[self::POSTFACH], [self::POSTFACH]], array_map(static fn (array $m): array => self::empfaenger($m['mail']), $this->mailserver->mails));
@@ -185,7 +191,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $bleibt = $this->bereiteBewerbung($anna);
         $verworfen = $this->bereiteBewerbung($anna, firma: 'Andere AG', titel: 'PHP-Entwickler', beschreibung: 'Bitte senden Sie Ihre Bewerbung an karriere@andere-ag.example.');
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(2, $this->mailserver->mails);
         self::assertSame(2, $this->versand()->nachzuholende($this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail()));
 
@@ -198,7 +204,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(1, $zahlen[Versandausgang::Verschickt->value]);
         self::assertCount(3, $this->mailserver->mails);
@@ -208,7 +214,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame(Bewerbungsstand::Verworfen, $this->neu($verworfen)->getSichtung()->getBewerbungsstand());
 
         // Ein zweiter Lauf schickt nichts doppelt
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(3, $this->mailserver->mails);
     }
 
@@ -239,7 +245,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         }
         $interessant = $this->bereiteBewerbung($anna, firma: 'Wunschfirma', stand: Bewerbungsstand::Interessant, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@wunschfirma.example.');
 
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(AutomatischeBewerbungVersand::TAGESGRENZE, $zahlen[Versandausgang::Verschickt->value]);
         self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE, $this->mailserver->mails);
@@ -249,7 +255,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         // Am nächsten Tag geht sie raus
         self::mockTime(new \DateTimeImmutable('2026-12-30 08:00:00', new \DateTimeZone('Europe/Berlin')));
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE + 1, $this->mailserver->mails);
     }
 
@@ -304,7 +310,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $erkannt = $this->bereiteBewerbung($anna, beschreibung: 'Wir suchen eine PHP-Entwicklerin.');
         $eigene = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bewerben Sie sich gern bei uns.');
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($erkannt)->getGruende());
         self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($eigene)->getGruende());
 
@@ -313,7 +319,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->em()->flush();
         $this->neu($eigene)->getSichtung()->bewerbungsadresseSetzen($this->verschluesselung()->verschluesseln('chefin@zweite.example'), new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(2, $zahlen[Versandausgang::Verschickt->value]);
         $empfaenger = array_map(static fn (array $m): array => self::empfaenger($m['mail']), $this->mailserver->mails);
@@ -334,15 +340,16 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->em()->flush();
 
         self::mockTime(new \DateTimeImmutable('2026-12-30 06:00:00', new \DateTimeZone('Europe/Berlin')));
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
 
         $danach = $this->neu($bewerbung);
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $danach->getZustand());
         self::assertSame([], $danach->getGruende());
         self::assertCount(0, $this->mailserver->mails, 'vor 7 Uhr geht trotzdem nichts raus');
 
-        self::mockTime(new \DateTimeImmutable('2026-12-30 07:00:00', new \DateTimeZone('Europe/Berlin')));
-        $this->versand()->offeneVerschicken();
+        // Ab dem Beginn des Tages, spätestens 7:15 (#333)
+        self::mockTime(new \DateTimeImmutable('2026-12-30 07:15:00', new \DateTimeZone('Europe/Berlin')));
+        $this->allesVerschicken();
         self::assertCount(1, $this->mailserver->mails);
         self::assertSame([self::POSTFACH], self::empfaenger($this->mailserver->mails[0]['mail']), 'im Probelauf an die eigene Adresse');
     }
@@ -470,7 +477,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $eingetragen->getSichtung()->bewerbungsadresseSetzen($this->verschluesselung()->verschluesseln('muster.jobs@gmx.de'), new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
 
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(2, $zahlen[Versandausgang::Verschickt->value]);
         $empfaenger = array_map(static fn (array $m): array => self::empfaenger($m['mail']), $this->mailserver->mails);
@@ -487,7 +494,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $bewerbung = $this->bereiteBewerbung($anna);
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertStringContainsString('wäre an '.self::FIRMA_ADRESSE.' gegangen', (string) $this->mailserver->mails[0]['mail']->getTextBody());
 
         $sichtung = $this->neu($bewerbung)->getSichtung();
@@ -499,7 +506,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
 
         self::assertCount(2, $this->mailserver->mails);
         self::assertSame(['chefin@muster-gmbh.example'], self::empfaenger($this->mailserver->mails[1]['mail']));
@@ -654,6 +661,8 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame(AutomatischeBewerbungVersand::HINWEIS_NICHT_ERREICHBAR, $this->neu($bewerbung)->getHinweis());
 
         $this->mailserver->scheitertMit = null;
+        // Der nächste Versuch frühestens nach 15 Minuten (#333)
+        self::mockTime(self::berlin('2026-12-29 14:15:00'));
         $this->versand()->offeneVerschicken();
         self::assertCount(1, $this->mailserver->mails);
         self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($bewerbung)->getZustand());
@@ -667,7 +676,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
         $this->mailserver->scheitertMit = new BewerbungsmailGescheitert(PostfachFehlergrund::AnmeldungAbgelehnt, false);
 
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(1, $zahlen[Versandausgang::NichtBegonnen->value], 'nach der ersten Ablehnung pausiert der Versand');
         self::assertSame(1, $zahlen[Versandausgang::Uebersprungen->value]);
@@ -681,7 +690,9 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $postfach = $this->em()->getRepository(Postfach::class)->findOneBy([]) ?? self::fail();
         $postfach->ersetzen(self::POSTFACH, $this->verschluesselung()->verschluesseln('neues-app-passwort'), 'smtp.example.org', 465, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
-        $this->versand()->offeneVerschicken();
+        // Die erste versucht der Versand frühestens nach 15 Minuten erneut (#333)
+        self::mockTime(self::berlin('2026-12-29 14:15:00'));
+        $this->allesVerschicken();
         self::assertCount(2, $this->mailserver->mails);
         self::assertSame('neues-app-passwort', $this->mailserver->mails[0]['passwort']);
         self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($zweite)->getZustand());
@@ -756,8 +767,9 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
     {
         $anna = $this->konto(Versandmodus::Echt);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
-        $this->bereiteBewerbung($anna);
-        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
+        // Beide heute bei „Interessant“ versandfertig: Sie warten keinen Abstand ab und kämen im selben Lauf dran (#333)
+        $this->bereiteBewerbung($anna, stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:00:00');
+        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:00:00');
         $this->mailserver->nachJederMail = function () use ($anna): void {
             $this->em()->getConnection()->executeStatement("UPDATE jobsuchender SET versand = 'probelauf' WHERE id = ?", [$anna->getId()]);
         };
@@ -766,7 +778,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         self::assertSame([[self::FIRMA_ADRESSE]], array_map(static fn (array $m): array => self::empfaenger($m['mail']), $this->mailserver->mails), 'nach dem Umschalten geht keine Mail mehr an eine Firma');
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($zweite)->getZustand());
-        self::assertSame(Bewerbungsstand::Neu, $this->neu($zweite)->getSichtung()->getBewerbungsstand());
+        self::assertSame(Bewerbungsstand::Interessant, $this->neu($zweite)->getSichtung()->getBewerbungsstand());
 
         // Der nächste Lauf schickt sie im Probelauf an die eigene Adresse
         $this->mailserver->nachJederMail = null;
@@ -837,14 +849,16 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         }
         $this->mailserver->scheitertMit = new BewerbungsmailGescheitert(PostfachFehlergrund::NichtErreichbar, false);
 
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(AutomatischeBewerbungVersand::TAGESGRENZE + 1, $zahlen[Versandausgang::NichtBegonnen->value], 'jede wird versucht, keine verbraucht die Tagesgrenze');
         $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
         self::assertSame(0, $this->repository()->vermerkteSeit($konto, new \DateTimeImmutable('2026-12-29 00:00:00'), false));
 
         $this->mailserver->scheitertMit = null;
-        $zahlen = $this->versand()->offeneVerschicken();
+        // Erneut versucht wird frühestens nach 15 Minuten (#333)
+        self::mockTime(self::berlin('2026-12-29 14:15:00'));
+        $zahlen = $this->allesVerschicken();
         self::assertSame(AutomatischeBewerbungVersand::TAGESGRENZE, $zahlen[Versandausgang::Verschickt->value]);
     }
 
@@ -853,7 +867,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $bewerbung = $this->bereiteBewerbung($anna);
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
@@ -898,7 +912,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $bewerbung = $this->bereiteBewerbung($anna);
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
 
         // Erneut vorbereiten mit neuem Text, danach auf „Echt“ und nachholen
         $neuerText = self::MAILTEXT."\n\nPS: Ich freue mich auf Ihre Antwort.";
@@ -930,7 +944,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $bleibt = $this->bereiteBewerbung($anna);
         $bearbeitet = $this->bereiteBewerbung($anna, firma: 'Andere AG', titel: 'PHP-Entwickler', beschreibung: 'Bitte senden Sie Ihre Bewerbung an karriere@andere-ag.example.');
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(2, $this->mailserver->mails);
 
         // Im Probelauf bearbeitet der Jobsuchende das Anschreiben
@@ -944,7 +958,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(1, $zahlen[Versandausgang::Verschickt->value]);
         self::assertSame(1, $zahlen[Versandausgang::Wartet->value]);
@@ -1110,7 +1124,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $this->bereiteBewerbung($anna, titel: 'Backend-Entwickler (m/w/d)');
         $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
         $this->bereiteBewerbung($anna, firma: 'Dritte GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@dritte.example.');
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(4, $this->mailserver->mails);
         // Nach dem Probelauf bewirbt sich der Jobsuchende von Hand bei der Dritten GmbH
         $frueher = $this->treffer($anna, 'Dritte GmbH', 'Frontend-Entwickler', self::BESCHREIBUNG);
@@ -1122,7 +1136,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
         self::assertSame(2, $zahlen[Versandausgang::Verschickt->value], 'so viele, wie die Rückfrage nennt');
     }
 
@@ -1144,7 +1158,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
             }
             self::mockTime((new \DateTimeImmutable('2026-12-30 07:30:00', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone('UTC')));
 
-            $zahlen = $this->versand()->offeneVerschicken();
+            $zahlen = $this->allesVerschicken();
 
             self::assertSame(AutomatischeBewerbungVersand::TAGESGRENZE - 2, $zahlen[Versandausgang::Verschickt->value]);
             self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE - 2, $this->mailserver->mails);
@@ -1163,7 +1177,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
             $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
         }
 
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
 
         self::assertSame(2, $zahlen[Versandausgang::Verschickt->value]);
         self::assertCount(2, $this->mailserver->mails);
@@ -1178,7 +1192,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         for ($i = 1; $i <= 3; ++$i) {
             $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
         }
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(3, $this->mailserver->mails, 'alle drei im Probelauf');
 
         $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
@@ -1186,8 +1200,8 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
 
-        self::assertSame(2, $this->versand()->offeneVerschicken()[Versandausgang::Verschickt->value]);
-        self::assertSame(0, $this->versand()->offeneVerschicken()[Versandausgang::Verschickt->value], 'der dritte folgt erst am nächsten Tag');
+        self::assertSame(2, $this->allesVerschicken()[Versandausgang::Verschickt->value]);
+        self::assertSame(0, $this->allesVerschicken()[Versandausgang::Verschickt->value], 'der dritte folgt erst am nächsten Tag');
         self::assertCount(5, $this->mailserver->mails);
     }
 
@@ -1200,21 +1214,24 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $berlin = new \DateTimeZone('Europe/Berlin');
 
         self::mockTime(new \DateTimeImmutable('2026-12-30 06:59:59', $berlin));
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertSame(Versandausgang::Uebersprungen, $this->versand()->verschicken($this->neu($bewerbung)), 'auch einzeln nicht vor 7 Uhr');
         self::assertSame([], $this->mailserver->mails);
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($bewerbung)->getZustand());
 
+        // Die erste Mail des Tages frühestens ab dem Beginn zwischen 7:01 und 7:15 (#333)
         self::mockTime(new \DateTimeImmutable('2026-12-30 07:00:00', $berlin));
+        self::assertSame(Versandausgang::Uebersprungen, $this->versand()->verschicken($this->neu($bewerbung)), 'der Beginn ist hier 7:01');
+        self::mockTime(new \DateTimeImmutable('2026-12-30 07:01:00', $berlin));
         self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($this->neu($bewerbung)));
 
         self::mockTime(new \DateTimeImmutable('2026-12-30 22:00:00', $berlin));
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(1, $this->mailserver->mails, 'ab 22 Uhr nicht mehr');
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($zweite)->getZustand());
 
         self::mockTime(new \DateTimeImmutable('2026-12-30 21:59:59', $berlin));
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(2, $this->mailserver->mails);
     }
 
@@ -1223,7 +1240,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $this->bereiteBewerbung($anna);
-        $this->versand()->offeneVerschicken();
+        $this->allesVerschicken();
         self::assertCount(1, $this->mailserver->mails);
         // Danach vorbereitet, aber noch nicht an die eigene Adresse verschickt
         $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.');
@@ -1240,8 +1257,306 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
-        $zahlen = $this->versand()->offeneVerschicken();
+        $zahlen = $this->allesVerschicken();
         self::assertSame(2, $zahlen[Versandausgang::Verschickt->value], 'so viele, wie die Rückfrage zusammen nennt');
+    }
+
+    /**
+     * #333, Regeln 1, 2 und 4: Über Nacht Fertiges geht einzeln raus, die erste zwischen 7:01 und 7:15, jede weitere 3
+     * bis 12 Minuten nach der vorigen (plus höchstens eine Minute bis zur nächsten Prüfung), auch bei „Interessant“.
+     */
+    public function testFuenfUeberNachtVersandfertigeGehenEinzelnMitAbstandRausAuchBeiInteressant(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbungen = [];
+        foreach (['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte'] as $i => $name) {
+            $bewerbungen[] = $this->bereiteBewerbung($anna, firma: $name.' GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: \sprintf('2026-12-30 2%d:30:00', $i));
+        }
+        // Beginn 7:07:30, dann 3:00, 12:00, 5:10 und 7:00 Minuten Abstand
+        $this->zufall->werte = [7 * 60 + 30, 3 * 60, 12 * 60, 5 * 60 + 10, 7 * 60];
+
+        $gesendet = $this->jedeMinutePruefen('2026-12-31 06:58:00', '2026-12-31 08:00:00');
+
+        self::assertSame(['07:08', '07:11', '07:23', '07:29', '07:36'], array_map(static fn (\DateTimeImmutable $am): string => $am->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('H:i'), $gesendet));
+        self::assertGreaterThanOrEqual(self::berlin('2026-12-31 07:01:00'), $gesendet[0]);
+        self::assertLessThanOrEqual(self::berlin('2026-12-31 07:16:00'), $gesendet[0]);
+        for ($i = 1; $i < \count($gesendet); ++$i) {
+            $abstand = $gesendet[$i]->getTimestamp() - $gesendet[$i - 1]->getTimestamp();
+            self::assertGreaterThanOrEqual(3 * 60, $abstand);
+            self::assertLessThanOrEqual(13 * 60, $abstand, 'höchstens 12 Minuten plus eine bis zur nächsten Prüfung');
+        }
+        foreach ($bewerbungen as $bewerbung) {
+            self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($bewerbung)->getZustand());
+        }
+    }
+
+    /**
+     * #333: Der Beginn steht je Konto und Tag einmal fest und wird nicht bei jeder Prüfung neu gewürfelt; am nächsten Tag
+     * gilt ein neuer.
+     */
+    public function testDerBeginnWirdJeKontoUndTagEinmalFestgelegt(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna, versandfertigAm: '2026-12-30 21:00:00');
+        $this->zufall->werte = [14 * 60, 3 * 60, 60];
+
+        $this->jedeMinutePruefen('2026-12-31 07:00:00', '2026-12-31 07:13:00');
+
+        self::assertSame([], $this->mailserver->mails, 'vor dem Beginn um 7:14 geht nichts raus');
+        self::assertCount(1, $this->zufall->aufrufe, 'einmal gewürfelt, nicht bei jeder Prüfung');
+        self::assertEquals(self::berlin('2026-12-31 07:14:00'), $this->kontoNeu($anna)->getVersandbeginn());
+
+        $this->jedeMinutePruefen('2026-12-31 07:14:00', '2026-12-31 07:14:00');
+        self::assertCount(1, $this->mailserver->mails);
+
+        $this->bereiteBewerbung($anna, firma: 'Andere AG', versandfertigAm: '2026-12-31 23:00:00');
+        $this->jedeMinutePruefen('2027-01-01 07:00:00', '2027-01-01 07:01:00');
+        self::assertEquals(self::berlin('2027-01-01 07:01:00'), $this->kontoNeu($anna)->getVersandbeginn(), 'am nächsten Tag neu gewürfelt');
+        self::assertCount(2, $this->mailserver->mails);
+    }
+
+    /**
+     * #333, Regel 3 (E2): Wird ein Treffer bei „Interessant“ tagsüber versandfertig, geht er bei der nächsten Prüfung raus,
+     * auch wenn der Abstand noch läuft; eine neue Bewerbung ohne eigenes Zutun wartet ihn ab.
+     */
+    public function testInteressantTagsueberGehtTrotzLaufendemAbstandRausNeueOhneZutunWartet(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna, firma: 'Erste GmbH', versandfertigAm: '2026-12-31 09:00:00');
+        $this->zufall->werte = [60, 12 * 60, 12 * 60, 12 * 60];
+        $this->jedeMinutePruefen('2026-12-31 10:00:00', '2026-12-31 10:00:00');
+        self::assertCount(1, $this->mailserver->mails);
+        self::assertEquals(self::berlin('2026-12-31 10:12:00'), $this->kontoNeu($anna)->getNaechsterVersandAb());
+
+        $neu = $this->bereiteBewerbung($anna, firma: 'Neue GmbH', versandfertigAm: '2026-12-31 10:01:00');
+        $interessant = $this->bereiteBewerbung($anna, firma: 'Interessante GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-31 10:01:00');
+        $gesendet = $this->jedeMinutePruefen('2026-12-31 10:02:00', '2026-12-31 10:11:00');
+
+        self::assertCount(1, $gesendet, 'nur „Interessant“ geht vor Ablauf des Abstands raus');
+        self::assertEquals(self::berlin('2026-12-31 10:02:00'), $gesendet[0]);
+        self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($interessant)->getZustand());
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($neu)->getZustand(), 'die neue wartet den Abstand ab');
+
+        // Auch „Interessant“ setzt den Abstand neu: 10:02 + 12 Minuten
+        $gesendet = $this->jedeMinutePruefen('2026-12-31 10:12:00', '2026-12-31 10:20:00');
+        self::assertEquals([self::berlin('2026-12-31 10:14:00')], $gesendet);
+        self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($neu)->getZustand());
+    }
+
+    /**
+     * #333, Regel 3 (E2): Mehrere selbst angestoßene gehen dicht hintereinander raus, im selben Durchgang.
+     */
+    public function testMehrereInteressanteGehenDichtHintereinanderRaus(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna, firma: 'Erste GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:50:00');
+        $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:55:00');
+
+        $zahlen = $this->versand()->offeneVerschicken();
+
+        self::assertSame(2, $zahlen[Versandausgang::ProbelaufVerschickt->value]);
+    }
+
+    /**
+     * #333, Regel 3 (E2): Eine mit „Abschicken“ freigegebene Bewerbung geht bei der nächsten Prüfung raus, auch wenn der
+     * Abstand noch läuft. Außerhalb der Versandzeiten freigegeben, geht sie am Morgen mit Abstand.
+     */
+    public function testAbschickenGehtTrotzLaufendemAbstandRaus(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna, firma: 'Erste GmbH', versandfertigAm: '2026-12-31 09:00:00');
+        $this->zufall->werte = [60, 12 * 60];
+        $this->jedeMinutePruefen('2026-12-31 10:00:00', '2026-12-31 10:00:00');
+        self::assertCount(1, $this->mailserver->mails);
+
+        $wartend = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', versandfertigAm: '2026-12-31 10:01:00');
+        $wartend = $this->neu($wartend);
+        $wartend->vorDemVersandWarten(Wartegrund::PruefungNichtBestanden, self::berlin('2026-12-31 10:01:00'));
+        $wartend->freigeben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), self::berlin('2026-12-31 10:02:30'));
+        $this->em()->flush();
+
+        $gesendet = $this->jedeMinutePruefen('2026-12-31 10:03:00', '2026-12-31 10:03:00');
+
+        self::assertEquals([self::berlin('2026-12-31 10:03:00')], $gesendet);
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($wartend)->getZustand());
+    }
+
+    public function testNachtsFreigegebenGehtMorgensMitAbstand(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->bereiteBewerbung($anna, firma: 'Erste GmbH', versandfertigAm: '2026-12-30 23:00:00');
+        $freigegeben = $this->neu($this->bereiteBewerbung($anna, firma: 'Zweite GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-30 23:00:00'));
+        $freigegeben->vorDemVersandWarten(Wartegrund::PruefungNichtBestanden, self::berlin('2026-12-30 23:00:00'));
+        $freigegeben->freigeben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), self::berlin('2026-12-31 06:30:00'));
+        $this->em()->flush();
+        $this->zufall->werte = [60, 5 * 60];
+
+        $gesendet = $this->jedeMinutePruefen('2026-12-31 07:00:00', '2026-12-31 07:10:00');
+
+        self::assertEquals([self::berlin('2026-12-31 07:01:00'), self::berlin('2026-12-31 07:06:00')], $gesendet, 'vor 7 Uhr freigegeben: mit Abstand wie Liegengebliebenes');
+    }
+
+    /**
+     * #333: Der Abstand wird unter der Sperre in vermerken() geprüft. Vermerkt ein gleichzeitiger Lauf nach der ersten
+     * Prüfung eine Mail und setzt den Abstand, geht diese nicht mehr raus.
+     */
+    public function testZweiGleichzeitigeLaeufeUmgehenDenAbstandNicht(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $annaId = $anna->getId();
+        $aufloesung = self::getContainer()->get(Namensaufloesung::class);
+        self::assertInstanceOf(NamensaufloesungAttrappe::class, $aufloesung);
+        $aufloesung->beiAufloesung = function () use ($annaId): void {
+            $this->em()->getConnection()->executeStatement('UPDATE jobsuchender SET naechster_versand_ab = ? WHERE id = ?', ['2026-12-29 14:05:00', $annaId]);
+        };
+
+        self::assertSame(Versandausgang::Uebersprungen, $this->versand()->verschicken($bewerbung));
+
+        self::assertSame([], $this->mailserver->mails);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($bewerbung)->getZustand());
+        self::assertNull($this->neu($bewerbung)->getVersandVermerktAm());
+    }
+
+    public function testDerVermerkSetztDenAbstandAmKonto(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $this->zufall->werte = [60, 7 * 60 + 11];
+
+        self::assertSame(Versandausgang::ProbelaufVerschickt, $this->versand()->verschicken($this->bereiteBewerbung($anna)));
+
+        self::assertEquals(self::berlin('2026-12-29 14:07:11'), $this->kontoNeu($anna)->getNaechsterVersandAb());
+        self::assertEquals(self::berlin('2026-12-29 07:01:00'), $this->kontoNeu($anna)->getVersandbeginn());
+    }
+
+    /**
+     * #333: Muss die erste in der Reihe warten, kommt im selben Durchgang die nächste dran; Warten verbraucht keinen
+     * Abstand.
+     */
+    public function testWartetDieErsteKommtImSelbenDurchgangDieNaechsteDran(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $ohneAdresse = $this->bereiteBewerbung($anna, firma: 'Ohne GmbH', stand: Bewerbungsstand::Interessant, beschreibung: 'Bewirb dich über unser Portal.');
+        // Schon eine Bewerbung an die Firma in 90 Tagen
+        $beworben = $this->treffer($anna, 'Neunzig GmbH', 'Früher', self::BESCHREIBUNG);
+        $beworben->standWechseln(Bewerbungsstand::Beworben, self::berlin('2026-12-01 10:00:00'));
+        $this->em()->flush();
+        $firmaSchon = $this->bereiteBewerbung($anna, firma: 'Neunzig GmbH', stand: Bewerbungsstand::Interessant);
+        $naechste = $this->bereiteBewerbung($anna, firma: 'Dritte GmbH');
+        $danach = $this->bereiteBewerbung($anna, firma: 'Vierte GmbH');
+
+        $zahlen = $this->versand()->offeneVerschicken();
+
+        self::assertSame(2, $zahlen[Versandausgang::Wartet->value]);
+        self::assertSame(1, $zahlen[Versandausgang::Verschickt->value]);
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($ohneAdresse)->getGruende());
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $this->neu($firmaSchon)->getGruende());
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($naechste)->getZustand(), 'kein Abstand nach den wartenden');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($danach)->getZustand(), 'nach der verschickten wartet die nächste den Abstand ab');
+    }
+
+    /**
+     * #333: Ist der Mailserver nicht erreichbar, versucht der Versand dieselbe Bewerbung frühestens nach 15 Minuten
+     * erneut, nicht bei jeder Prüfung.
+     */
+    public function testNichtErreichbarerMailserverWirdFruehestensNach15MinutenErneutVersucht(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $this->mailserver->scheitertMit = new BewerbungsmailGescheitert(PostfachFehlergrund::NichtErreichbar, false);
+        $this->mailserver->scheitertNurSoOft = 1;
+
+        $this->jedeMinutePruefen('2026-12-29 14:00:00', '2026-12-29 14:14:00');
+        self::assertSame(1, $this->mailserver->versuche, 'kein neuer Versuch jede Minute');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($bewerbung)->getZustand());
+
+        $this->jedeMinutePruefen('2026-12-29 14:15:00', '2026-12-29 14:15:00');
+        self::assertSame(2, $this->mailserver->versuche);
+        self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($bewerbung)->getZustand());
+    }
+
+    public function testOhneOeffentlicheIpDesMailserversFruehestensNach15MinutenErneut(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $this->em()->getConnection()->executeStatement("UPDATE postfach SET server = 'unbekannt.example.org'");
+
+        self::assertSame(Versandausgang::Uebersprungen, $this->versand()->verschicken($this->neu($bewerbung)));
+        self::assertEquals(self::berlin('2026-12-29 14:15:00'), $this->neu($bewerbung)->getNaechsterVersuchAb());
+        self::assertSame(AutomatischeBewerbungVersand::HINWEIS_NICHT_ERREICHBAR, $this->neu($bewerbung)->getHinweis());
+    }
+
+    /**
+     * Verschickt alles, was dran ist, ohne den Abstand zwischen zwei Mails abzuwarten (#333): wie mehrere Prüfungen
+     * hintereinander, zwischen denen der Abstand jeweils abgelaufen ist. Für Tests, in denen es um anderes geht; Beginn
+     * und Abstand prüfen eigene Tests. Gezählt wird wie bei einem Lauf; übersprungen sind die, die am Ende noch übrig
+     * sind.
+     *
+     * @return array<string, int>
+     */
+    private function allesVerschicken(): array
+    {
+        $summe = null;
+        do {
+            $this->em()->getConnection()->executeStatement('UPDATE jobsuchender SET naechster_versand_ab = NULL');
+            $this->em()->clear();
+            $zahlen = $this->versand()->offeneVerschicken();
+            $vermerkt = $zahlen[Versandausgang::Verschickt->value] + $zahlen[Versandausgang::ProbelaufVerschickt->value] + $zahlen[Versandausgang::Unklar->value];
+            if (null === $summe) {
+                $summe = $zahlen;
+            } else {
+                foreach ($zahlen as $ausgang => $anzahl) {
+                    $summe[$ausgang] = Versandausgang::Uebersprungen->value === $ausgang ? $anzahl : $summe[$ausgang] + $anzahl;
+                }
+            }
+        } while ($vermerkt > 0);
+
+        return $summe;
+    }
+
+    /**
+     * Prüft jede volle Minute von $von bis $bis (Europe/Berlin), wie die Message `BewerbungenVerschicken`, und gibt die
+     * Zeitpunkte der neu vermerkten Versände zurück.
+     *
+     * @return list<\DateTimeImmutable>
+     */
+    private function jedeMinutePruefen(string $von, string $bis): array
+    {
+        $gesendet = [];
+        for ($jetzt = self::berlin($von); $jetzt <= self::berlin($bis); $jetzt = $jetzt->modify('+1 minute')) {
+            self::mockTime($jetzt);
+            $vorher = $this->mailserver->mails;
+            $this->versand()->offeneVerschicken();
+            $this->em()->clear();
+            foreach (\array_slice($this->mailserver->mails, \count($vorher)) as $mail) {
+                $gesendet[] = $jetzt;
+            }
+        }
+
+        return $gesendet;
+    }
+
+    private function kontoNeu(Jobsuchender $jobsuchender): Jobsuchender
+    {
+        $this->em()->clear();
+
+        return $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+    }
+
+    private static function berlin(string $zeit): \DateTimeImmutable
+    {
+        return (new \DateTimeImmutable($zeit, new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
 
     private function versand(): AutomatischeBewerbungVersand
@@ -1284,6 +1599,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         string $titel = 'PHP-Entwickler (m/w/d)',
         string $beschreibung = self::BESCHREIBUNG,
         Bewerbungsstand $stand = Bewerbungsstand::Neu,
+        string $versandfertigAm = '2026-12-20 10:00:00',
     ): AutomatischeBewerbung {
         $sichtung = $this->treffer($jobsuchender, $firma, $titel, $beschreibung);
         if (Bewerbungsstand::Neu !== $stand) {
@@ -1294,7 +1610,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anschreiben->textAendern($this->verschluesselung()->verschluesseln(self::MAILTEXT), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
         $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 'Bewerbung als '.$titel, false, false, $am);
-        $bewerbung->abschliessen([], null, $am);
+        $bewerbung->abschliessen([], null, self::berlin($versandfertigAm));
         $this->em()->persist($anschreiben);
         $this->em()->persist($bewerbung);
         $this->em()->flush();
