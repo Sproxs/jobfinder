@@ -141,7 +141,7 @@ final readonly class Adressauswahl
                 null === $this->adresse => 'Die KI hat im Anzeigentext keine eindeutige Bewerbungsadresse gefunden.'.$begruendung,
                 default => 'Die KI hat '.$this->adresse.' im Anzeigentext als Bewerbungsadresse gewählt.'.$begruendung,
             },
-            Auswahlstand::Offen => 'Die KI liest den Anzeigentext noch nach einer Bewerbungsadresse; bis dahin wird die Bewerbung nur vorbereitet, nicht verschickt.',
+            Auswahlstand::Offen => 'Die KI liest den Anzeigentext noch nach einer Bewerbungsadresse; bis dahin wird eine Bewerbung nur vorbereitet.',
             Auswahlstand::Gescheitert => 'Das Lesen des Anzeigentexts durch die KI ist gescheitert; es gelten die festen Regeln.',
         };
     }

@@ -132,6 +132,38 @@ final class LlmTextwahlTest extends KernelTestCase
         self::assertStringContainsString('nicht im Anzeigentext', (string) $auswahl->begruendung);
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function teilstueckeEinerAdresse(): iterable
+    {
+        yield 'abgeschnittene Domain' => ['erika.muster@firma.ex'];
+        yield 'Teilstück einer Datenschutz-Adresse' => ['schutz@firma.example'];
+        yield 'abgeschnittener Lokalteil' => ['muster@firma.example'];
+    }
+
+    /**
+     * „Steht im Text“ heißt: die vollständige Adresse, nicht ein Stück davon (F3, Konzept § 4.12).
+     */
+    #[DataProvider('teilstueckeEinerAdresse')]
+    public function testEinTeilstueckEinerAdresseImTextWirdVerworfen(string $adresse): void
+    {
+        $auswahl = $this->wahl()->auswerten($this->treffer($this->konto()), ['bewerbungsadresse' => $adresse, 'begruendung' => 'Steht doch da.', 'mail_ausgeschlossen' => false]);
+
+        self::assertSame(Auswahlstand::Gewaehlt, $auswahl->stand);
+        self::assertNull($auswahl->adresse);
+        self::assertStringContainsString('nicht im Anzeigentext', (string) $auswahl->begruendung);
+    }
+
+    public function testEineVerschleierteAdresseImTextGilt(): void
+    {
+        $text = "Wir suchen einen PHP-Entwickler (m/w/d).\nIhre Unterlagen senden Sie bitte an Erika Muster: erika.muster (at) firma (punkt) example";
+
+        $auswahl = $this->wahl()->auswerten($this->treffer($this->konto(), $text), ['bewerbungsadresse' => 'erika.muster@firma.example', 'begruendung' => '…', 'mail_ausgeschlossen' => false]);
+
+        self::assertSame('erika.muster@firma.example', $auswahl->adresse);
+    }
+
     public function testGrossschreibungUndLeerraumZaehlenNicht(): void
     {
         $auswahl = $this->wahl()->auswerten($this->treffer($this->konto()), ['bewerbungsadresse' => ' Erika.Muster@Firma.example ', 'begruendung' => '…', 'mail_ausgeschlossen' => false]);

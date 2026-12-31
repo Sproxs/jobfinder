@@ -30,9 +30,9 @@ use Psr\Log\LoggerInterface;
  *   zählen den Call, über das Abo nicht. Fehler wie dort: offen bei fehlendem Key, Tageslimit, Guthabenpause und
  *   vorübergehenden Fehlern, nach einem Fehler der Anfrage frühestens nach 24 Stunden wieder, gescheitert nur bei einer
  *   unbrauchbaren Antwort.
- * - **Nur, was im Text steht** (F3): Eine Adresse, die weder die Regeln fanden noch wörtlich im Text steht, wird
- *   verworfen, ebenso eine Datenschutz-Adresse oder ein Link zum Teilen der Stelle (Bewerbungsadresssuche::nieZumBewerben()),
- *   damit das nicht allein am Prompt hängt. Schließt die Anzeige Mail aus, gilt keine Adresse (E4).
+ * - **Nur, was im Text steht** (F3): Eine Adresse, die nicht vollständig im Text steht (die Regeln finden jede Adresse
+ *   mit ihren Grenzen), wird verworfen, auch ein Stück einer längeren Adresse, ebenso eine Datenschutz-Adresse oder
+ *   ein Link zum Teilen der Stelle (Bewerbungsadresssuche::nieZumBewerben()), damit das nicht allein am Prompt hängt. Schließt die Anzeige Mail aus, gilt keine Adresse (E4).
  */
 final readonly class LlmTextwahl implements Textwahl
 {
@@ -156,14 +156,12 @@ final readonly class LlmTextwahl implements Textwahl
 
             return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse für Datenschutz oder zum Teilen der Stelle; verworfen.');
         }
-        foreach ($this->textablage->fuerAnsicht($sichtung->getStellenansicht())->funde as $fund) {
+        // Nur eine vollständige Adresse des Texts zählt, kein Stück davon (z. B. schutz@ aus datenschutz@ oder eine
+        // abgeschnittene Domain): Die Regeln finden jede Adresse mit ihren Grenzen, auch verschleiert geschriebene.
+        $funde = [...$this->textablage->fuerAnsicht($sichtung->getStellenansicht())->funde, ...$suche->imText($text)->funde];
+        foreach ($funde as $fund) {
             if ($fund->adresse === $adresse) {
                 return Adressauswahl::gewaehlt($adresse, $begruendung, fundstelle: $fund->fundstelle);
-            }
-        }
-        foreach (preg_split('/\R/u', $text) ?: [] as $zeile) {
-            if (false !== mb_stripos($zeile, $adresse)) {
-                return Adressauswahl::gewaehlt($adresse, $begruendung, fundstelle: mb_substr(trim($zeile), 0, 300));
             }
         }
         $this->logger->warning('Die KI nannte eine Adresse, die nicht im Anzeigentext von Sichtung {sichtung} steht; verworfen.', ['sichtung' => $sichtung->getId()]);
