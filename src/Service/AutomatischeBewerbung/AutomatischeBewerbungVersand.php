@@ -168,8 +168,10 @@ final readonly class AutomatischeBewerbungVersand
      * Bewerbungen, die nur mit dem Grund „Keine Bewerbungsadresse“ warten, deren Treffer inzwischen eine hat (erkannt
      * oder eigene Angabe), sind wieder versandfertig, ohne neues Schreiben oder Prüfen (#325); auch solche, die schon vor
      * dem Deploy so warteten. Ist der Text nicht mehr der geprüfte, wartet sie stattdessen mit „Eigenes Anschreiben“, wie
-     * es die letzte Prüfung vor dem Versand ohnehin entschiede. Alle übrigen Prüfungen macht weiter erst der Versand
-     * (verschicken()); Bewerbungen mit anderen oder weiteren Gründen bleiben, wie sie sind.
+     * es die letzte Prüfung vor dem Versand ohnehin entschiede. Nur bei Konten, die verschicken (freigegeben, nicht
+     * ruhend, Versand eingeschaltet), und Treffern auf „Neu“ oder „Interessant“ mit ausgeschriebener Stelle; alle übrigen
+     * Prüfungen macht weiter erst der Versand (verschicken()). Bewerbungen mit anderen oder weiteren Gründen bleiben, wie
+     * sie sind.
      *
      * @return int so viele wieder versandfertig
      */
@@ -178,7 +180,11 @@ final readonly class AutomatischeBewerbungVersand
         $jetzt = $this->uhr->now();
         $versandfertig = 0;
         foreach ($this->bewerbungen->wartenNurAufBewerbungsadresse() as $bewerbung) {
-            if (null === $this->bewerbungsadresse($bewerbung->getSichtung())) {
+            $sichtung = $bewerbung->getSichtung();
+            if (!self::kontoVerschickt($sichtung->getJobsuchender()) || !self::standUndStelleErlauben($sichtung)) {
+                continue;
+            }
+            if (null === $this->bewerbungsadresse($sichtung)) {
                 continue;
             }
             if (null === $this->gepruefterText($bewerbung)) {

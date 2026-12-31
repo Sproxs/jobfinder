@@ -387,6 +387,34 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
         self::assertSame([], $this->mailserver->mails, 'Stand, Stelle und 90-Tage-Regel halten sie weiter auf');
         self::assertSame([Wartegrund::FirmaInNeunzigTagen], $this->neu($firma)->getGruende());
+        foreach ([$verworfen, $weg] as $bewerbung) {
+            $danach = $this->neu($bewerbung);
+            self::assertSame(AutomatischeBewerbungZustand::Wartet, $danach->getZustand(), 'verworfene und nicht mehr ausgeschriebene werden nicht versandfertig');
+            self::assertSame([Wartegrund::KeineBewerbungsadresse], $danach->getGruende());
+        }
+    }
+
+    public function testRuhendeUndAusgeschalteteKontenBleibenBeimNachtragenUnberuehrt(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $bewerbung = $this->bereiteBewerbung($anna);
+        $bewerbung->vorDemVersandWarten(Wartegrund::KeineBewerbungsadresse, new \DateTimeImmutable('2026-12-21 10:00:00'));
+        $anna->loeschungBeantragen(new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        self::assertSame(0, $this->versand()->adresseNachgetragen(), 'ruhendes Konto');
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $this->neu($bewerbung)->getGruende());
+
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->loeschungAbbrechen();
+        $konto->versandSchalten(Versandmodus::Aus, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+
+        self::assertSame(0, $this->versand()->adresseNachgetragen(), 'Versand aus');
+        $danach = $this->neu($bewerbung);
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $danach->getZustand());
+        self::assertSame([Wartegrund::KeineBewerbungsadresse], $danach->getGruende());
     }
 
     public function testBewerbungenMitAnderenGruendenBleibenUnberuehrt(): void

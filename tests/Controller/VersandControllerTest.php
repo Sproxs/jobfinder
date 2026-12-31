@@ -86,6 +86,8 @@ final class VersandControllerTest extends WebTestCase
         self::assertStringContainsString('auch ältere Treffer von vor dem Einschalten', $crawler->filter('#versand .versand-aeltere')->text());
         self::assertStringContainsString('wenn sie eine Bewerbungsadresse haben', $crawler->filter('#versand .versand-aeltere')->text());
         self::assertStringNotContainsString('neue Treffer ab dem Einschalten', $crawler->filter('#versand')->text());
+        self::assertStringNotContainsString('Neue Treffer', $crawler->filter('#bewerbung_schwelle_hilfe')->text());
+        self::assertStringContainsString('ältere von vor dem Einschalten erst mit Bewerbungsadresse', $crawler->filter('#bewerbung_schwelle_hilfe')->text());
 
         $crawler = $this->client->request('GET', '/einstellungen/versand/echt');
         self::assertStringContainsString('Auch ältere Treffer von vor dem Einschalten sind dabei', $crawler->filter('#versand-echt .versand-echt-aeltere')->text());

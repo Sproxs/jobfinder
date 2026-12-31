@@ -45,7 +45,7 @@
         <div>
             <label for="bewerbung_schwelle">Schwelle</label>
             <input type="number" id="bewerbung_schwelle" name="schwelle" min="{{ bewerbung_grenzen.schwelle_min }}" max="{{ bewerbung_grenzen.schwelle_max }}" step="1" inputmode="numeric" required value="{{ bewerbung_schwelle }}" aria-describedby="bewerbung_schwelle_hilfe">
-            <p class="help-text" id="bewerbung_schwelle_hilfe">Neue Treffer mit einem Score ab diesem Wert bekommen eine Bewerbung; ganze Zahl von {{ bewerbung_grenzen.schwelle_min }} bis {{ bewerbung_grenzen.schwelle_max }}, Standard {{ bewerbung_grenzen.schwelle_standard }}. Treffer bei „Interessant“ brauchen keinen Mindest-Score.</p>
+            <p class="help-text" id="bewerbung_schwelle_hilfe">Treffer bei „Neu“ mit einem Score ab diesem Wert bekommen eine Bewerbung, ältere von vor dem Einschalten erst mit Bewerbungsadresse; ganze Zahl von {{ bewerbung_grenzen.schwelle_min }} bis {{ bewerbung_grenzen.schwelle_max }}, Standard {{ bewerbung_grenzen.schwelle_standard }}. Treffer bei „Interessant“ brauchen keinen Mindest-Score.</p>
         </div>
         <div>
             <label for="bewerbung_tagesgrenze">Tagesgrenze</label>
