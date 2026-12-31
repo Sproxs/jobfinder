@@ -383,6 +383,42 @@ final class SichtungTest extends TestCase
         $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
     }
 
+    #[DataProvider('vorBewerbung')]
+    public function testZurueckAufNeuOderInteressantIstKeineBewerbungMehr(Bewerbungsstand $zurueck): void
+    {
+        $sichtung = self::sichtung();
+        $sichtung->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $sichtung->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        self::assertTrue($sichtung->istBewerbung());
+
+        $sichtung->standWechseln($zurueck, self::zeit(self::T3));
+
+        self::assertFalse($sichtung->istBewerbung());
+        $this->expectException(\LogicException::class);
+        $sichtung->beworbenAmAendern(self::zeit('2026-11-20 00:00:00'));
+    }
+
+    public function testAbsageOderVerworfenNachLaufenderBewerbungBleibtBewerbung(): void
+    {
+        $abgesagt = self::sichtung();
+        $abgesagt->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $abgesagt->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $abgesagt->standWechseln(Bewerbungsstand::Absage, self::zeit(self::T3));
+        self::assertTrue($abgesagt->istBewerbung());
+
+        $verworfen = self::sichtung();
+        $verworfen->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $verworfen->standWechseln(Bewerbungsstand::Beworben, self::zeit(self::T2));
+        $verworfen->standWechseln(Bewerbungsstand::Interessant, self::zeit(self::T3));
+        $verworfen->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T4));
+        self::assertTrue($verworfen->istBewerbung(), 'wie in der Tabelle: vorher irgendwann laufend');
+
+        $nie = self::sichtung();
+        $nie->ergebnisUebernehmen(self::bestanden(), self::zeit(self::T1));
+        $nie->standWechseln(Bewerbungsstand::Verworfen, self::zeit(self::T2));
+        self::assertFalse($nie->istBewerbung());
+    }
+
     /**
      * @return iterable<string, array{Bewerbungsstand}>
      */

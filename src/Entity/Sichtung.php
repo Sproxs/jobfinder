@@ -247,11 +247,11 @@ class Sichtung
      * Eigenes Datum „Beworben am“ setzen oder mit null das automatische wiederherstellen (#330). Ohne Verlaufseintrag
      * und ohne Standwechsel. Ob der Tag in der Zukunft liegt, prüft der Aufrufer (BeworbenAmEingabe).
      *
-     * @throws \LogicException wenn der Treffer nie eine laufende Bewerbung war
+     * @throws \LogicException wenn der Treffer keine Bewerbung ist (istBewerbung)
      */
     public function beworbenAmAendern(?\DateTimeImmutable $tag): void
     {
-        if (null === $this->beworbenAmAutomatisch()) {
+        if (!$this->istBewerbung()) {
             throw new \LogicException('Nur eine Bewerbung hat ein Datum „Beworben am“.');
         }
 
@@ -262,6 +262,21 @@ class Sichtung
     public function getBeworbenAmEigen(): ?\DateTimeImmutable
     {
         return $this->beworbenAmEigen;
+    }
+
+    /**
+     * Ob der Treffer eine Bewerbung ist (Glossar: ein Treffer ab „Beworben“), so wie die Tabelle der Bewerbungen sie
+     * führt (#329, SichtungRepository::bewerbungen): eine laufende Bewerbung oder „Absage“/„Verworfen“ nach einer
+     * laufenden Bewerbung. Ein Treffer zurück auf „Neu“ oder „Interessant“ ist keine (#330).
+     */
+    public function istBewerbung(): bool
+    {
+        if (\in_array($this->bewerbungsstand, BeworbenAm::LAUFEND, true)) {
+            return true;
+        }
+
+        return \in_array($this->bewerbungsstand, [Bewerbungsstand::Absage, Bewerbungsstand::Verworfen], true)
+            && null !== $this->beworbenAmAutomatisch();
     }
 
     /**

@@ -90,7 +90,7 @@ final class DetailansichtController extends AbstractController
             'bestandeneSuchprofile' => $this->bestandeneSuchprofile($sichtung, $jobsuchender),
             'verlauf' => array_reverse($sichtung->getVerlauf()),
             // „Beworben am“ mit Feld zum Ändern (#330); null = keine Bewerbung, dann fehlt es
-            'beworben_am_automatisch' => $sichtung->beworbenAmAutomatisch(),
+            'beworben_am_automatisch' => $sichtung->istBewerbung() ? $sichtung->beworbenAmAutomatisch() : null,
             'beworben_am_fruehestens' => BeworbenAmEingabe::FRUEHESTENS,
             'heute' => $this->clock->now()->setTimezone(new \DateTimeZone(BeworbenAmEingabe::ZEITZONE)),
             'staende' => Bewerbungsstand::cases(),
@@ -179,7 +179,7 @@ final class DetailansichtController extends AbstractController
     {
         $sichtung = $this->eigenerTreffer($id, $jobsuchender);
         $this->csrfPruefen('treffer-beworben-am-'.$id, $request);
-        if (null === $sichtung->beworbenAmAutomatisch()) {
+        if (!$sichtung->istBewerbung()) {
             throw new BadRequestHttpException('Der Treffer ist keine Bewerbung.');
         }
 
