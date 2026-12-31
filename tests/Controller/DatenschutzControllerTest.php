@@ -692,6 +692,9 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringNotContainsString('ohne KI', $bewerbungsadresse);
         self::assertStringContainsString('speichert die App verschlüsselt an der Anzeige und löscht es mit ihr', $bewerbungsadresse);
         self::assertStringContainsString('solange die Stelle ausgeschrieben ist', $bewerbungsadresse);
+        foreach (['eine Prüfsumme des gelesenen Texts', 'seit wann das Lesen wartet', 'ab wann es erneut versucht wird'] as $angabe) {
+            self::assertStringContainsString($angabe, $bewerbungsadresse);
+        }
         self::assertSame('Abschnitt 5, „Anthropic“', $crawler->filter('li#bewerbungsadresse a[href="#anthropic-anzeigentext"]')->text());
         self::assertStringContainsString('beim Lesen des Anzeigentexts', $crawler->filter('#anthropic-claude-abo')->text());
         self::assertStringContainsString('zum Lesen der Bewerbungsadresse an Anthropic', $crawler->filter('#berechtigtes-interesse')->text());
