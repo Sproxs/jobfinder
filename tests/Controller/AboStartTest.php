@@ -13,9 +13,12 @@ use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Message\AboAufgabeStarten;
 use App\Message\AnschreibenEntwerfen;
+use App\Message\AutomatischeBewerbungVorbereiten;
 use App\MessageHandler\AboAufgabeStartenMessageHandler;
 use App\MessageHandler\AnschreibenEntwerfenMessageHandler;
+use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\Repository\AnschreibenRepository;
+use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\ClaudeAbo\AboAufgabeStarter;
 use App\Service\ClaudeAbo\AboStartantwort;
 use App\Service\ClaudeAbo\AboStartergebnis;
@@ -160,6 +163,41 @@ final class AboStartTest extends WebTestCase
         self::assertStringContainsString('Zuletzt gestartet am 31.12.2026, 10:00 Uhr', $crawler->filter('.abo-start-stand')->text());
     }
 
+    /**
+     * Auch eine automatische Bewerbung, die auf das Abo zu warten beginnt, startet die Aufgabe sofort, und solange sie
+     * wartet, startet der Lauf jede Minute erneut, sobald die Startregel es zulässt (AboAuftraege::hatOffene).
+     */
+    public function testWartendeAutomatischeBewerbungLoestEinenStartAus(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $this->hinterlegen($anna);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        $knopf = $crawler->filter('#automatische-bewerbung form.automatische-bewerbung-vorbereiten button');
+        self::assertNull($knopf->attr('disabled'));
+        $this->client->submit($knopf->form());
+        self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+        $this->workerArbeitet();
+
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId());
+        self::assertNotNull($sichtung);
+        self::assertTrue(self::getContainer()->get(AutomatischeBewerbungRepository::class)->vonSichtung($sichtung)?->wartetAufAbo());
+        self::assertSame([], self::getContainer()->get(AnschreibenRepository::class)->wartenAufAbo($this->frisch($anna)), 'nur die Bewerbung wartet');
+        self::assertCount(1, $this->anthropic->starts);
+        self::assertSame(['adresse' => self::ADRESSE, 'token' => self::TOKEN], $this->anthropic->starts[0]);
+
+        // Die Aufgabe holt ab, die Bewerbung wartet weiter: nach 5 Minuten startet der Lauf erneut
+        $this->uhrStellen('2026-12-31 10:02:00');
+        $this->client->request('GET', '/api/abo/auftraege', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$schluessel]);
+        self::assertResponseIsSuccessful();
+        $this->uhrStellen('2026-12-31 10:05:00');
+        $this->jedeMinute();
+        self::assertCount(2, $this->anthropic->starts);
+    }
+
     public function testMehrereSchritteKurzHintereinanderLoesenNurEinenStartAusUndNachFuenfMinutenErneut(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -281,6 +319,55 @@ final class AboStartTest extends WebTestCase
         }
     }
 
+    public function testEinWaehrendDesAufrufsErsetztesTokenBleibtTrotzAblehnungDesAltenAn(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $this->hinterlegen($anna);
+        $this->schluesselDirektAnlegen($anna);
+        $this->anthropic->antwort = new AboStartantwort(AboStartergebnis::Abgelehnt, 401);
+        $neu = self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('sk-ant-oat01-NeuesGeheimnis_0987654321');
+        // Ein anderer Prozess hinterlegt ein neues Token, während der Start mit dem alten läuft
+        $this->anthropic->waehrendDesAufrufs = function () use ($anna, $neu): void {
+            $this->em()->getConnection()->executeStatement('UPDATE abo_start SET start_token_verschluesselt = ?, letzter_start_am = NULL WHERE jobsuchender_id = ?', [$neu, $anna->getId()]);
+        };
+
+        $this->entwurfAnfordern($this->trefferAnlegen($anna));
+        $this->workerArbeitet();
+
+        self::assertCount(1, $this->anthropic->starts);
+        $start = $this->start($anna);
+        self::assertNotNull($start);
+        self::assertSame($neu, $start->getStartTokenVerschluesselt());
+        self::assertFalse($start->istAbgeschaltet(), 'die Ablehnung galt dem alten Token');
+    }
+
+    public function testEinFehlerBeiEinemKontoHaeltDenLaufFuerDieUebrigenNichtAuf(): void
+    {
+        $konten = [];
+        foreach (['anna@example.org', 'berta@example.org'] as $email) {
+            $konto = $this->anmelden($email);
+            $this->einstellen($konto, AnschreibenUeber::Abo);
+            $this->hinterlegen($konto);
+            $this->schluesselDirektAnlegen($konto, zuletztDa: '2026-12-31 10:01:00');
+            $this->entwurfAnfordern($this->trefferAnlegen($konto));
+            $this->workerArbeitet();
+            $konten[] = $konto;
+        }
+        self::assertCount(2, $this->anthropic->starts);
+
+        $this->anthropic->waehrendDesAufrufs = static function (): void {
+            throw new \RuntimeException('Verbindung weg');
+        };
+        $this->uhrStellen('2026-12-31 10:05:00');
+        $this->jedeMinute();
+
+        self::assertCount(4, $this->anthropic->starts, 'beide Konten versucht, obwohl der erste Start scheiterte');
+        foreach ($konten as $konto) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-31 10:05:00'), $this->start($konto)?->getLetzterStartAm());
+        }
+    }
+
     public function testOhneTokenBleibtAllesWieBisher(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -347,6 +434,7 @@ final class AboStartTest extends WebTestCase
         $crawler = $this->client->request('GET', '/datenschutz');
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Start-Token', $crawler->filter('#claude-abo')->text());
+        self::assertStringContainsString('weil Anthropic um eine Pause gebeten hat oder weil die App Anthropic beim letzten Start nicht oder nur mit einem Serverfehler erreicht hat', $crawler->filter('#claude-abo-start')->text());
         self::assertStringContainsString('keine Inhalte aus deinen Aufträgen', $crawler->filter('#anthropic-claude-abo')->text());
         self::assertStringContainsString('Start-Token', $crawler->filter('#speicherdauer-claude-abo')->text());
     }
@@ -396,6 +484,7 @@ final class AboStartTest extends WebTestCase
                 $nachricht = $umschlag->getMessage();
                 match (true) {
                     $nachricht instanceof AnschreibenEntwerfen => $container->get(AnschreibenEntwerfenMessageHandler::class)($nachricht),
+                    $nachricht instanceof AutomatischeBewerbungVorbereiten => $container->get(AutomatischeBewerbungVorbereitenMessageHandler::class)($nachricht),
                     $nachricht instanceof AboAufgabeStarten => $container->get(AboAufgabeStartenMessageHandler::class)($nachricht),
                     default => null,
                 };

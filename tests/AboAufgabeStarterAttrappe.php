@@ -18,6 +18,9 @@ final class AboAufgabeStarterAttrappe implements AboAufgabeStarter
 
     public AboStartantwort $antwort;
 
+    /** Läuft während des Aufrufs, etwa um gleichzeitig ein neues Token zu hinterlegen oder einen Fehler zu werfen */
+    public ?\Closure $waehrendDesAufrufs = null;
+
     public function __construct()
     {
         $this->antwort = new AboStartantwort(AboStartergebnis::Gestartet, 200);
@@ -26,6 +29,9 @@ final class AboAufgabeStarterAttrappe implements AboAufgabeStarter
     public function starten(string $adresse, #[\SensitiveParameter] string $token): AboStartantwort
     {
         $this->starts[] = ['adresse' => $adresse, 'token' => $token];
+        if (null !== $this->waehrendDesAufrufs) {
+            ($this->waehrendDesAufrufs)();
+        }
 
         return $this->antwort;
     }

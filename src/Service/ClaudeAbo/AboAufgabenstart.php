@@ -26,7 +26,8 @@ use Psr\Log\LoggerInterface;
  * 401, 403 und 404 schalten das Starten ab, bis ein neues Token hinterlegt wird; die Einstellungen sagen das.
  *
  * Gleichzeitige Starts schließt eine Zeilensperre aus: Unter der Sperre wird entschieden und der Start vermerkt, erst
- * danach geht der Aufruf an Anthropic.
+ * danach geht der Aufruf an Anthropic. Sein Ausgang wird wieder unter der Sperre vermerkt, nur für das Token, mit dem
+ * gestartet wurde. Im Lauf jede Minute hält ein Fehler bei einem Konto die übrigen nicht auf.
  */
 final readonly class AboAufgabenstart
 {
@@ -104,8 +105,13 @@ final readonly class AboAufgabenstart
     {
         $gestartet = 0;
         foreach ($this->starts->aktive() as $start) {
-            if (null !== $this->starten($start->getJobsuchender())) {
-                ++$gestartet;
+            // Ein Fehler bei einem Konto hält die übrigen nicht auf
+            try {
+                if (null !== $this->starten($start->getJobsuchender())) {
+                    ++$gestartet;
+                }
+            } catch (\Throwable $e) {
+                $this->logger->error('Start der geplanten Aufgabe für Konto {konto} gescheitert: {fehler}.', ['konto' => $start->getJobsuchender()->getId(), 'fehler' => $e::class]);
             }
         }
 
@@ -141,14 +147,9 @@ final readonly class AboAufgabenstart
             return null;
         }
 
+        $verwendet = $start->getStartTokenVerschluesselt();
         $antwort = $this->starter->starten($start->getStartAdresse(), $token);
-        match ($antwort->ergebnis) {
-            AboStartergebnis::Abgelehnt => $start->abschalten((int) $antwort->status, $jetzt),
-            AboStartergebnis::Gedrosselt => $start->pausieren($antwort->wiederAb ?? $jetzt->modify(\sprintf('+%d minutes', AboStartregel::OHNE_ABHOLUNG_MINUTEN))),
-            AboStartergebnis::Voruebergehend => $start->pausieren($jetzt->modify(\sprintf('+%d minutes', self::PAUSE_VORUEBERGEHEND_MINUTEN))),
-            AboStartergebnis::Gestartet, AboStartergebnis::Fehler => null,
-        };
-        $this->entityManager->flush();
+        $this->ausgangVermerken($start, $verwendet, $antwort, $jetzt);
         $this->logger->info('Geplante Aufgabe im Claude-Abo für Konto {konto} gestartet: {ergebnis}.', ['konto' => $jobsuchender->getId(), 'ergebnis' => $antwort->ergebnis->name.(null === $antwort->status ? '' : ' (HTTP '.$antwort->status.')')]);
 
         return $antwort->ergebnis;
@@ -177,6 +178,34 @@ final readonly class AboAufgabenstart
         }
 
         return $faellig;
+    }
+
+    /**
+     * Vermerkt unter der Sperre, frisch gelesen, wie der Start ausging, aber nur, solange noch dasselbe Token
+     * hinterlegt ist: Wurde es während des Aufrufs ersetzt, gilt eine Ablehnung oder Pause für das alte Token nicht
+     * für das neue.
+     */
+    private function ausgangVermerken(AboStart $start, string $verwendet, AboStartantwort $antwort, \DateTimeImmutable $jetzt): void
+    {
+        $verbindung = $this->entityManager->getConnection();
+        $verbindung->beginTransaction();
+        try {
+            $this->entityManager->refresh($start, LockMode::PESSIMISTIC_WRITE);
+            if ($start->getStartTokenVerschluesselt() === $verwendet) {
+                match ($antwort->ergebnis) {
+                    AboStartergebnis::Abgelehnt => $start->abschalten((int) $antwort->status, $jetzt),
+                    AboStartergebnis::Gedrosselt => $start->pausieren($antwort->wiederAb ?? $jetzt->modify(\sprintf('+%d minutes', AboStartregel::OHNE_ABHOLUNG_MINUTEN))),
+                    AboStartergebnis::Voruebergehend => $start->pausieren($jetzt->modify(\sprintf('+%d minutes', self::PAUSE_VORUEBERGEHEND_MINUTEN))),
+                    AboStartergebnis::Gestartet, AboStartergebnis::Fehler => null,
+                };
+                $this->entityManager->flush();
+            }
+            $verbindung->commit();
+        } catch (\Throwable $e) {
+            $verbindung->rollBack();
+
+            throw $e;
+        }
     }
 
     /**
