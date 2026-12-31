@@ -139,6 +139,13 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     private int $funkstilleTage = Funkstille::STANDARD_TAGE;
 
     /**
+     * Ansicht der Seite „Bewerbungen“ (#329, Konzept § 4.11): Karten (Standard) oder Tabelle. Steht am Konto, nicht in
+     * einem Cookie, damit sie auf jedem Gerät und nach neuer Anmeldung gilt (F4).
+     */
+    #[ORM\Column(length: 10, enumType: Bewerbungsansicht::class, options: ['default' => 'karten'])]
+    private Bewerbungsansicht $bewerbungsansicht = Bewerbungsansicht::Karten;
+
+    /**
      * Kalendertag (Europe/Berlin) der letzten angemeldeten Anfrage, für die Kontenliste des Admins (#195);
      * null = unbekannt (Konten von vor #195, bis sie aktiv werden).
      */
@@ -454,6 +461,16 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
     public function anschreibenUeberAendern(AnschreibenUeber $wert): void
     {
         $this->anschreibenUeber = $wert;
+    }
+
+    public function getBewerbungsansicht(): Bewerbungsansicht
+    {
+        return $this->bewerbungsansicht;
+    }
+
+    public function bewerbungsansichtWaehlen(Bewerbungsansicht $ansicht): void
+    {
+        $this->bewerbungsansicht = $ansicht;
     }
 
     /**

@@ -36,6 +36,36 @@ class AnsprechpartnerRepository extends ServiceEntityRepository
     }
 
     /**
+     * Die Ansprechpartner mehrerer Treffer mit einer Abfrage (Tabelle der Bewerbungen, #329), je Treffer in der
+     * Reihenfolge des Anlegens.
+     *
+     * @param list<Sichtung> $sichtungen
+     *
+     * @return array<int, list<Ansprechpartner>> nach ID der Sichtung; Treffer ohne Ansprechpartner fehlen
+     */
+    public function vonSichtungen(array $sichtungen): array
+    {
+        if ([] === $sichtungen) {
+            return [];
+        }
+
+        /** @var list<Ansprechpartner> $alle */
+        $alle = $this->createQueryBuilder('ap')
+            ->where('ap.sichtung IN (:sichtungen)')
+            ->setParameter('sichtungen', $sichtungen)
+            ->orderBy('ap.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $nachSichtung = [];
+        foreach ($alle as $ansprechpartner) {
+            $nachSichtung[(int) $ansprechpartner->getSichtung()->getId()][] = $ansprechpartner;
+        }
+
+        return $nachSichtung;
+    }
+
+    /**
      * Ein Ansprechpartner dieses Treffers; null, wenn es ihn nicht gibt oder er zu einem anderen Treffer gehört.
      */
     public function vonSichtungMitId(Sichtung $sichtung, int $id): ?Ansprechpartner
