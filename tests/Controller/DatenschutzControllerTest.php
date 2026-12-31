@@ -1071,4 +1071,21 @@ final class DatenschutzControllerTest extends WebTestCase
             $crawler->filter('#anthropic-claude-abo')->text(),
         );
     }
+
+    /**
+     * Ältere Treffer beim automatischen Bewerben (#325): nicht mehr nur „neue Treffer ab deiner Schwelle“.
+     */
+    public function testAeltereTrefferBeimAutomatischenBewerben(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $vorbereiten = $crawler->filter('#automatische-bewerbung')->text();
+        self::assertStringContainsString('(Treffer bei „Neu“ ab deiner Schwelle, ältere von vor dem Einschalten erst, wenn sie eine Bewerbungsadresse haben, und Treffer, die du auf „Interessant“ setzt)', $vorbereiten);
+        self::assertStringNotContainsString('neue Treffer ab deiner Schwelle', $vorbereiten);
+
+        $originalanzeige = $crawler->filter('#originalanzeige')->text();
+        self::assertStringContainsString('(nur bei Konten mit Freigabe; Treffer bei „Neu“ ab deiner Schwelle, auch ältere, und Treffer bei „Interessant“)', $originalanzeige);
+        self::assertStringNotContainsString('neue Treffer ab deiner Schwelle', $originalanzeige);
+    }
 }
