@@ -1,0 +1,88 @@
+{#
+    Tabelle der Bewerbungen (#329, Konzept § 4.11). Variablen: zeilen (list<Tabellenzeile>, neueste zuerst),
+    ohne_abgeschlossene (Häkchen gesetzt). Suchen, Sortieren und das Häkchen wirken mit JavaScript sofort im Browser
+    (Stimulus-Controller bewerbungstabelle) und schicken nichts an den Server (F5). Ohne JavaScript steht die ganze
+    Tabelle da, neueste zuerst; das Häkchen geht dann über den Knopf „Filtern“ (Parameter ohne_abgeschlossene).
+#}
+{% set spalten = [
+    {schluessel: 'beworben', name: 'Beworben am', art: 'datum'},
+    {schluessel: 'firma', name: 'Firma', art: 'text'},
+    {schluessel: 'ansprechpartner', name: 'Ansprechpartner', art: 'text'},
+    {schluessel: 'taetigkeit', name: 'Tätigkeit', art: 'text'},
+    {schluessel: 'stand', name: 'Stand', art: 'text'},
+] %}
+<section class="karte" id="bewerbungstabelle">
+    <h2 class="unsichtbar">Bewerbungen als Tabelle</h2>
+    <form method="get" action="{{ path('bewerbungen') }}" class="filter tabellenfilter" id="tabellenfilter">
+        <div class="tabellensuche" data-bewerbungstabelle-target="nurMitSkript" hidden>
+            <label for="bewerbungssuche">Suchen</label>
+            <input type="search" id="bewerbungssuche" placeholder="Firma, Tätigkeit oder Ansprechpartner" autocomplete="off" data-bewerbungstabelle-target="suche" data-action="input->bewerbungstabelle#filtern">
+        </div>
+        <div class="tabellensortierung" data-bewerbungstabelle-target="nurMitSkript" hidden>
+            <label for="bewerbungssortierung">Sortieren</label>
+            <select id="bewerbungssortierung" data-bewerbungstabelle-target="auswahl" data-action="bewerbungstabelle#auswaehlen">
+                {% for spalte in spalten %}
+                    {% if spalte.art == 'datum' %}
+                        <option value="{{ spalte.schluessel }}:absteigend" selected>{{ spalte.name }}, neueste zuerst</option>
+                        <option value="{{ spalte.schluessel }}:aufsteigend">{{ spalte.name }}, älteste zuerst</option>
+                    {% else %}
+                        <option value="{{ spalte.schluessel }}:aufsteigend">{{ spalte.name }}, A–Z</option>
+                        <option value="{{ spalte.schluessel }}:absteigend">{{ spalte.name }}, Z–A</option>
+                    {% endif %}
+                {% endfor %}
+            </select>
+        </div>
+        <div class="ankreuzen">
+            <input type="checkbox" name="ohne_abgeschlossene" id="filter-ohne-abgeschlossene" value="1"{{ ohne_abgeschlossene ? ' checked' }} data-bewerbungstabelle-target="ohneAbgeschlossene" data-action="bewerbungstabelle#filtern">
+            <label for="filter-ohne-abgeschlossene">Abgeschlossene ausblenden (Verworfen, Absage)</label>
+        </div>
+        <div class="filter-aktionen" data-bewerbungstabelle-target="nurOhneSkript">
+            <button type="submit">Filtern</button>
+        </div>
+    </form>
+
+    {% if zeilen is empty %}
+        <p class="gedaempft" id="bewerbungen-leer">Noch keine Bewerbungen. Eine Bewerbung läuft, sobald ein Treffer auf „Beworben“, „Gespräch“ oder „Angebot“ steht.</p>
+    {% else %}
+        <table class="tabelle schmal-gestapelt bewerbungstabelle">
+            <thead>
+                <tr>
+                    {% for spalte in spalten %}
+                        <th scope="col" data-spalte="{{ spalte.schluessel }}" data-art="{{ spalte.art }}" data-bewerbungstabelle-target="kopf"{% if loop.first %} aria-sort="descending"{% endif %}>
+                            <button type="button" class="sortierknopf" data-action="bewerbungstabelle#sortieren">{{ spalte.name }}</button>
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody data-bewerbungstabelle-target="koerper">
+                {% for zeile in zeilen %}
+                    {% set sichtung = zeile.sichtung %}
+                    {% set erster = zeile.ersterAnsprechpartner() %}
+                    <tr id="bewerbungszeile-{{ sichtung.id }}" class="bewerbungszeile" data-bewerbungstabelle-target="zeile" data-suche="{{ zeile.suchtext() }}" data-abgeschlossen="{{ zeile.abgeschlossen ? '1' : '0' }}"{{ ohne_abgeschlossene and zeile.abgeschlossen ? ' hidden' }}>
+                        <td class="zeit spalte-beworben" data-spalte="Beworben am" data-wert="{{ zeile.beworbenAm ? zeile.beworbenAm|date('Y-m-d H:i:s') : '' }}">{{ zeile.beworbenAm ? zeile.beworbenAm|date('d.m.Y') : '–' }}</td>
+                        <td class="spalte-firma" data-spalte="Firma" data-wert="{{ zeile.stelle.firma }}">{{ zeile.stelle.firma }}</td>
+                        <td class="spalte-ansprechpartner" data-spalte="Ansprechpartner" data-wert="{{ erster ? erster.name ?? '' : '' }}">
+                            {%- if erster is null -%}
+                                <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#ansprechpartner" class="ansprechpartner-eintragen">eintragen</a>
+                            {%- else -%}
+                                {%- if erster.istEntschluesselbar() -%}
+                                    <span class="tabelle-ansprechpartner">{{ erster.name }}</span>
+                                {%- else -%}
+                                    <span class="gedaempft ansprechpartner-nicht-lesbar">nicht lesbar</span>
+                                {%- endif -%}
+                                {%- if zeile.weitereAnsprechpartner() > 0 %} <a href="{{ path('treffer_detail', {id: sichtung.id}) }}#ansprechpartner" class="ansprechpartner-weitere" title="{{ zeile.weitereAnsprechpartner() }} weitere">+{{ zeile.weitereAnsprechpartner() }}</a>{% endif -%}
+                            {%- endif -%}
+                        </td>
+                        <td class="spalte-taetigkeit" data-spalte="Tätigkeit" data-wert="{{ zeile.stelle.titel }}"><a href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ zeile.stelle.titel }}</a></td>
+                        <td class="spalte-stand" data-spalte="Stand" data-wert="{{ sichtung.bewerbungsstand.bezeichnung() }}">
+                            <span class="etikett bewerbung-stand">{{ sichtung.bewerbungsstand.bezeichnung() }}</span>
+                            {%- if zeile.funkstille %} <span class="etikett warnung bewerbung-funkstille">Funkstille</span>{% endif -%}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% set sichtbar = zeilen|filter(zeile => not (ohne_abgeschlossene and zeile.abgeschlossen))|length %}
+        <p class="gedaempft" id="bewerbungen-kein-fund" data-bewerbungstabelle-target="keinFund"{{ sichtbar > 0 ? ' hidden' }}>Keine Bewerbung passt zu Suche und Filter.</p>
+    {% endif %}
+</section>

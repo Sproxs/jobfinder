@@ -602,6 +602,39 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
+     * Die Standwechsel mehrerer Sichtungen mit einer Abfrage (Tabelle der Bewerbungen, #329), je Sichtung nach
+     * Zeitpunkt, bei Gleichstand in der Reihenfolge des Anlegens.
+     *
+     * @param list<Sichtung> $sichtungen
+     *
+     * @return array<int, list<StandVerlauf>> nach ID der Sichtung
+     */
+    public function verlaufVon(array $sichtungen): array
+    {
+        if ([] === $sichtungen) {
+            return [];
+        }
+
+        /** @var list<StandVerlauf> $wechsel */
+        $wechsel = $this->getEntityManager()->createQueryBuilder()
+            ->select('v')
+            ->from(StandVerlauf::class, 'v')
+            ->where('v.sichtung IN (:sichtungen)')
+            ->setParameter('sichtungen', $sichtungen)
+            ->orderBy('v.am', 'ASC')
+            ->addOrderBy('v.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $nachSichtung = [];
+        foreach ($wechsel as $eintrag) {
+            $nachSichtung[(int) $eintrag->getSichtung()->getId()][] = $eintrag;
+        }
+
+        return $nachSichtung;
+    }
+
+    /**
      * Eine Sichtung des Jobsuchenden; null, wenn es sie nicht gibt oder sie einem anderen gehört.
      */
     public function sichtungDes(int $id, Jobsuchender $jobsuchender): ?Sichtung
