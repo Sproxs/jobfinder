@@ -147,9 +147,10 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     }
 
     /**
-     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal, „Interessant“ zuerst und
-     * danach der höhere Score (F5); solange sie liest, wird die Originalanzeige nicht abgerufen, die Bewerbung aber
-     * schon vorbereitet.
+     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Die Reihenfolge gilt
+     * je Konto, nicht über alle Konten: innerhalb eines Kontos „Interessant“ zuerst und danach der höhere Score, die
+     * Konten nacheinander (Ben mit 85 nach Annas 80). Solange die KI liest, wird die Originalanzeige nicht abgerufen,
+     * die Bewerbung aber schon vorbereitet.
      */
     public function testDieKiLiestSchonEingeleseneTrefferNachInteressantZuerstUndJeAnzeigeEinmal(): void
     {

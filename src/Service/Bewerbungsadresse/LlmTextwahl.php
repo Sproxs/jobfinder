@@ -32,7 +32,10 @@ use Psr\Log\LoggerInterface;
  *   unbrauchbaren Antwort.
  * - **Nur, was im Text steht** (F3): Eine Adresse, die nicht vollständig im Text steht (die Regeln finden jede Adresse
  *   mit ihren Grenzen), wird verworfen, auch ein Stück einer längeren Adresse, ebenso eine Datenschutz-Adresse oder
- *   ein Link zum Teilen der Stelle (Bewerbungsadresssuche::nieZumBewerben()), damit das nicht allein am Prompt hängt. Schließt die Anzeige Mail aus, gilt keine Adresse (E4).
+ *   ein Link zum Teilen der Stelle (Bewerbungsadresssuche::nieZumBewerben(): Lokalteil, Datenschutz im Satz oder davor in
+ *   ihrem Block, Teilen in ihrer Zeile oder davor in ihrem Block), damit das nicht allein am Prompt hängt; steht
+ *   Datenschutz nur in einem anderen Absatz weiter oben, hängt es am Prompt. Schließt die Anzeige Mail aus, gilt keine
+ *   Adresse (E4).
  */
 final readonly class LlmTextwahl implements Textwahl
 {

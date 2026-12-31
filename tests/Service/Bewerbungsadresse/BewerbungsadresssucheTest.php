@@ -550,6 +550,53 @@ final class BewerbungsadresssucheTest extends TestCase
         self::assertSame(Adressstand::Keine, $ergebnis->stand());
     }
 
+    /**
+     * Datenschutz oder Teilen vor der Adresse in ihrem Absatz oder Block (#326, F2): einleitende Zeile, Überschrift
+     * über einem Namensblock, auch über eine Leerzeile hinweg, wenn die Zeile davor eine Überschrift oder Einleitung
+     * mit Doppelpunkt ist.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function nieZumBewerbenImBlock(): iterable
+    {
+        yield 'Einleitung, Name, Adresse (Prüfung 7)' => ["Bei Fragen zum Datenschutz wenden Sie sich an:\nMax Muster\nmax.muster@firma.example", 'max.muster@firma.example'];
+        yield 'Überschrift ohne Zeichen über Namensblock' => ["Datenschutzbeauftragter\nMax Muster\nMusterstr. 1, 00000 Musterstadt\nmax.muster@firma.example", 'max.muster@firma.example'];
+        yield 'Markdown-Überschrift und Leerzeile' => ["Wir suchen dich!\n\n## Datenschutz\n\nMax Muster\nmax.muster@firma.example", 'max.muster@firma.example'];
+        yield 'fette Überschrift, Einleitung, E-Mail:' => ["**Datenschutz**\n\nUnser Beauftragter:\nMax Muster\nE-Mail: max.muster@firma.example", 'max.muster@firma.example'];
+        yield 'Überschrift, Einleitung mit Doppelpunkt, je Leerzeile' => ["### Datenschutzbeauftragter\n\nBei Fragen wenden Sie sich an:\n\nMax Muster\nmax.muster (at) firma (punkt) example", 'max.muster@firma.example'];
+        yield 'nach einem Absatz zum Bewerben' => ["Ihre Bewerbung senden Sie bitte an:\nErika Muster\nerika.muster@firma.example\n\nDatenschutz\nMax Muster\nmax.muster@firma.example", 'max.muster@firma.example'];
+        yield 'Teilen als Überschrift' => ["## Stelle teilen\n\nkollegin@firma.example", 'kollegin@firma.example'];
+        yield 'Teilen als Einleitung' => ["Diese Anzeige weiterempfehlen:\nMax Muster\nmax.muster@firma.example", 'max.muster@firma.example'];
+    }
+
+    #[DataProvider('nieZumBewerbenImBlock')]
+    public function testNieZumBewerbenErkenntDatenschutzUndTeilenVorDerAdresseImBlock(string $text, string $adresse): void
+    {
+        self::assertContains($adresse, $this->suche->nieZumBewerben($text));
+    }
+
+    /**
+     * Gegenproben: Eine Adresse zum Bewerben in einem anderen Absatz oder hinter einer eigenen Einleitung zum Bewerben
+     * bleibt möglich.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function zumBewerbenTrotzDatenschutzDavor(): iterable
+    {
+        yield 'späterer Absatz mit eigener Überschrift' => ["## Datenschutz\nWir verarbeiten Ihre Daten nach der DSGVO.\n\n## Kontakt\nErika Muster\nerika.muster@firma.example", 'erika.muster@firma.example'];
+        yield 'späterer Absatz nach einem Satz' => ["Hinweise zum Datenschutz finden Sie in unserer Datenschutzerklärung.\n\nErika Muster\nPersonalabteilung\nerika.muster@firma.example", 'erika.muster@firma.example'];
+        yield 'Einleitung zum Bewerben näher an der Adresse' => ["Informationen zum Datenschutz erhalten Sie mit der Eingangsbestätigung.\nIhre Bewerbung senden Sie bitte an:\nErika Muster\nerika.muster@firma.example", 'erika.muster@firma.example'];
+        yield 'andere Adresse dazwischen' => ["Datenschutz: datenschutz@firma.example\nErika Muster\nerika.muster@firma.example", 'erika.muster@firma.example'];
+        yield 'Rückfragen und Bewerbungen' => ["Rückfragen und Bewerbungen an:\nMuster GmbH\nErika Muster, Personalabteilung\nMusterstr. 1, 00000 Musterstadt\nerika.muster@firma.example\n\nHinweise zum Datenschutz: datenschutz@firma.example", 'erika.muster@firma.example'];
+        yield 'teilen als gewöhnliches Wort' => ["Wir teilen unsere Begeisterung für PHP.\nErika Muster\nerika.muster@firma.example", 'erika.muster@firma.example'];
+    }
+
+    #[DataProvider('zumBewerbenTrotzDatenschutzDavor')]
+    public function testNieZumBewerbenVerwirftKeineAdresseAusEinemAnderenAbsatz(string $text, string $adresse): void
+    {
+        self::assertNotContains($adresse, $this->suche->nieZumBewerben($text));
+    }
+
     private static function beschreibung(string $datei): string
     {
         $daten = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/'.$datei), true, flags: \JSON_THROW_ON_ERROR);

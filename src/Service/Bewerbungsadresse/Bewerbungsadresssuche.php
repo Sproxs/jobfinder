@@ -55,6 +55,9 @@ final readonly class Bewerbungsadresssuche
     private const int UMFELD_VORHER = 200;
     private const int UMFELD_NACHHER = 60;
 
+    /** Nicht leere Zeilen vor der Adresse, in denen nieZumBewerben() nach Datenschutz oder Teilen sucht */
+    private const int BLOCK_ZEILEN = 8;
+
     /** @var list<string> */
     private const array PORTAL = [
         '/(?<!nicht\s)\b(?:ausschlie(?:ß|ss)lich|nur(?:\s+noch)?)\s+(?:über|ueber|via|per|mit)\s+(?:unser\w*\s+|das\s+|den\s+|die\s+)?(?:online[- ]?)?\w*(?:portal|formular|plattform|karriereseite|button)\b/u',
@@ -72,6 +75,11 @@ final readonly class Bewerbungsadresssuche
     ];
 
     private const string TEILEN = '/teilen\b|weiterempfehlen|\bshare\b/u';
+    /**
+     * Teilen der Stelle in einer Zeile vor der Adresse: „Stelle teilen“, „Diese Anzeige weiterempfehlen“, „Teilen:“,
+     * „Jetzt teilen“, „Share“; nicht „mitteilen“ oder „Wir teilen unsere Begeisterung“.
+     */
+    private const string TEILEN_DAVOR = '/\b(?:stelle|anzeige|job|stellenangebot|stellenanzeige|jobangebot)\w*\b[^.!?]{0,40}?\b(?:teilen|weiterempfehlen|weiterleiten)\b|^[\W_]*(?:jetzt\s+)?teilen\b|\bteilen[\W_]*$|weiterempfehlen|\bshare\b/u';
     private const string DATENSCHUTZ = '/datenschutz|privacy|dsgvo|\bgdpr\b/u';
     private const string BARRIERE = '/barrierefrei|schwerbehind|behinderung|inklusion|accessibility/u';
     private const string IMPRESSUM = '/impressum|handelsregister|registergericht|amtsgericht|\bhrb\b|\bhra\b|ust\.?-?id|umsatzsteuer|geschäftsführ|geschaeftsfuehr|sitz der gesellschaft|vertretungsberechtigt/u';
@@ -159,8 +167,10 @@ final readonly class Bewerbungsadresssuche
 
     /**
      * Adressen des Texts, die nie eine Bewerbungsadresse sein können, gleich was eine KI sagt (#326, F2): Links zum Teilen
-     * der Stelle und Datenschutz-Adressen (Lokalteil wie `datenschutz@` oder Datenschutz im Satz). Rückfragen gehören
-     * nicht dazu, denn eine Person aus dem Recruiting, die als Kontakt genannt ist, kann die Bewerbungsadresse sein (E8).
+     * der Stelle und Datenschutz-Adressen. Erkannt am Lokalteil (`datenschutz@`, `dsb@` …), an `mailto:…?body=`, an
+     * Datenschutz im Satz der Adresse, an „teilen“ in ihrer Zeile oder an Datenschutz oder Teilen davor in ihrem Block
+     * (siehe zweckDavor()). Rückfragen gehören nicht dazu, denn eine Person aus dem Recruiting, die als Kontakt genannt
+     * ist, kann die Bewerbungsadresse sein (E8).
      *
      * @return list<string> in Kleinbuchstaben
      */
@@ -179,13 +189,82 @@ final readonly class Bewerbungsadresssuche
                 [, $satz] = $this->satz($zeilen, $nr, $entschleiert, $byteOffset, \strlen($schreibweise));
                 if (1 === preg_match('/^[^\s)>\]]*\?[^\s)>]*body=/iu', $nachher) || 1 === preg_match(self::TEILEN, mb_strtolower($entschleiert))
                     || 1 === preg_match(self::LOKAL_DATENSCHUTZ, substr($adresse, 0, (int) strpos($adresse, '@')))
-                    || 1 === preg_match(self::DATENSCHUTZ, $satz)) {
+                    || 1 === preg_match(self::DATENSCHUTZ, $satz)
+                    || $this->zweckDavor($zeilen, $nr, $adresse, substr($entschleiert, 0, $byteOffset))) {
                     $nie[$adresse] = true;
                 }
             }
         }
 
         return array_keys($nie);
+    }
+
+    /**
+     * Nennt eine Zeile vor der Adresse in ihrem Block Datenschutz oder das Teilen der Stelle, etwa „Bei Fragen zum
+     * Datenschutz wenden Sie sich an:“ oder die Überschrift „Datenschutzbeauftragter“ über Name und Adresse?
+     *
+     * Geprüft wird Zeile für Zeile nach oben, die nächste zuerst, höchstens BLOCK_ZEILEN nicht leere Zeilen. Schluss
+     * ist, ohne Treffer, an einer Zeile, die zum Bewerben einleitet („Bewerbung“, „Unterlagen“, „bewerben Sie sich“ …;
+     * auch schon vor der Adresse in ihrer Zeile), an einer Zeile mit einer anderen Adresse (auch vor der Adresse in
+     * ihrer Zeile) und nach einer Markdown-Überschrift („#“). An einer Leerzeile geht es nur weiter, wenn die nächste
+     * nicht leere Zeile davor eine Überschrift ist (Markdown, ganz fett oder höchstens vier Wörter ohne Satzzeichen;
+     * nur diese Zeile zählt dann noch) oder mit einem Doppelpunkt einleitet (dann weiter wie im Block).
+     *
+     * @param list<string> $zeilen
+     */
+    private function zweckDavor(array $zeilen, int $nr, string $adresse, string $vorher): bool
+    {
+        $vorher = mb_strtolower($vorher);
+        if (1 === preg_match(self::ADRESSE, $vorher) || 1 === preg_match(self::BEWERBUNG, $vorher) || 1 === preg_match(self::BEWERBEN, $vorher)) {
+            return false;
+        }
+        $geprueft = 0;
+        $nurDieseZeile = false;
+        for ($i = $nr - 1; $i >= 0 && $geprueft < self::BLOCK_ZEILEN; --$i) {
+            $zeile = trim(self::entschleiern($zeilen[$i]));
+            if ('' === $zeile) {
+                $j = $i - 1;
+                while ($j >= 0 && '' === trim($zeilen[$j])) {
+                    --$j;
+                }
+                if ($j < 0) {
+                    return false;
+                }
+                $davor = trim(self::entschleiern($zeilen[$j]));
+                $ueberschrift = self::istUeberschrift($davor);
+                if (!$ueberschrift && !str_ends_with($davor, ':')) {
+                    return false;
+                }
+                $nurDieseZeile = $ueberschrift;
+                $i = $j + 1;
+                continue;
+            }
+            ++$geprueft;
+            $klein = mb_strtolower($zeile);
+            if (false !== preg_match_all(self::ADRESSE, $klein, $andere) && [] !== array_diff($andere[0], [$adresse])) {
+                return false;
+            }
+            if (1 === preg_match(self::DATENSCHUTZ, $klein) || 1 === preg_match(self::TEILEN_DAVOR, $klein)) {
+                return true;
+            }
+            if ($nurDieseZeile || str_starts_with($zeile, '#') || 1 === preg_match(self::BEWERBUNG, $klein) || 1 === preg_match(self::BEWERBEN, $klein)) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Markdown-Überschrift, ganz fette Zeile oder kurze Zeile (höchstens vier Wörter) ohne Satzzeichen und Adresse.
+     */
+    private static function istUeberschrift(string $zeile): bool
+    {
+        if (str_starts_with($zeile, '#') || 1 === preg_match('/^(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?$/u', $zeile)) {
+            return true;
+        }
+
+        return 1 !== preg_match('/[.!?…,;@]/u', $zeile) && (int) preg_match_all('/[\p{L}\p{N}]+/u', $zeile) <= 4;
     }
 
     /**
