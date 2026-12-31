@@ -10,6 +10,7 @@ use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Repository\KandidatenprofilRepository;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
+use App\Service\ClaudeAbo\AboAufgabeAnstossen;
 use App\Service\ClaudeAbo\AboErgebnis;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -80,6 +81,7 @@ final readonly class Anschreibenentwurf
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
+        private AboAufgabeAnstossen $aboAufgabe,
     ) {
     }
 
@@ -253,6 +255,7 @@ final readonly class Anschreibenentwurf
             // eigenen gültigen Key, sonst wartet der Schritt weiter auf das Abo
             $anschreiben->aufAboWarten($this->uhr->now());
             $this->entityManager->flush();
+            $this->aboAufgabe->anstossen($jobsuchender);
 
             return false;
         }

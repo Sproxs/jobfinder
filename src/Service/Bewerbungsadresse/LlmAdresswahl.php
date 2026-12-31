@@ -7,6 +7,7 @@ namespace App\Service\Bewerbungsadresse;
 use App\Entity\KiFunktion;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
+use App\Service\ClaudeAbo\AboAufgabeAnstossen;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
 use App\Service\Llm\LlmFehler;
@@ -50,6 +51,7 @@ final readonly class LlmAdresswahl implements Adresswahl
         private Prompts $prompts,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
+        private AboAufgabeAnstossen $aboAufgabe,
     ) {
     }
 
@@ -183,6 +185,12 @@ final readonly class LlmAdresswahl implements Adresswahl
         $bisher = $originalanzeige->auswahl;
         if ($bisher->istOffen() && $bisher->sichtungId === $sichtung->getId()) {
             return $bisher;
+        }
+
+        // Wartet neu: Die geplante Aufgabe im Claude-Abo darf sofort kommen (#322). Gespeichert wird die Auswahl vom
+        // Aufrufer; die Message läuft danach im Worker, und sonst holt der Lauf jede Minute den Start nach.
+        if ($sichtung->getJobsuchender()->wirksamAnschreibenUeber()->ueberAbo()) {
+            $this->aboAufgabe->anstossen($sichtung->getJobsuchender());
         }
 
         return Adressauswahl::offen((int) $sichtung->getId(), $this->uhr->now());

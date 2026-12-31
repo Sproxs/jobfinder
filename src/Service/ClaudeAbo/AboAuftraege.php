@@ -116,6 +116,17 @@ final readonly class AboAuftraege
     }
 
     /**
+     * Ob die Abholung für das Konto gerade etwas ausliefern würde (für den Start der geplanten Aufgabe, #322). Zählt
+     * genau, was offene() liefert: Ein wartender Schritt ohne baubare Anfrage löst keinen Start aus, sonst holte die
+     * Aufgabe alle 5 Minuten eine leere Liste ab. Wie beim Abholen scheitert dabei ein Schritt, dessen Anfrage sich
+     * nicht mehr bauen lässt.
+     */
+    public function hatOffene(Jobsuchender $jobsuchender): bool
+    {
+        return [] !== $this->offene($jobsuchender);
+    }
+
+    /**
      * Übernimmt das Ergebnis für den Auftrag, wenn er noch offen ist und zum Konto gehört.
      *
      * @param array<string, mixed> $daten die Antwort nach dem Schema des Auftrags

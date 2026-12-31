@@ -64,6 +64,8 @@ framework:
             # Auswahl der Bewerbungsadresse über den API-Key (Korrektur zu #300)
             App\Message\AdressauswahlErsatz: async
             App\Message\AboAuftraegeErsetzen: async
+            # Geplante Aufgabe im Claude-Abo starten: sobald ein Schritt zu warten beginnt und jede Minute (#322)
+            App\Message\AboAufgabeStarten: async
             # Automatisch bewerben alle 15 Minuten und sofort nach „Interessant“ (#304)
             App\Message\AutomatischBewerben: async
             App\Message\AutomatischeBewerbungAnstossen: async

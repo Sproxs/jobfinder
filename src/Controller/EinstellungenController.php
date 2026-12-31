@@ -16,7 +16,9 @@ use App\Service\AlertMail\AlertAdressen;
 use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\AutomatischeBewerbung\Bewerbungsangaben;
 use App\Service\Bewerbung\Funkstille;
+use App\Service\ClaudeAbo\AboAufgabenstart;
 use App\Service\ClaudeAbo\AboSchluesselverwaltung;
+use App\Service\ClaudeAbo\AboStartregel;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Konto\Kontoloeschung;
@@ -75,6 +77,7 @@ final class EinstellungenController extends AbstractController
 
     public function __construct(
         private readonly AboSchluesselverwaltung $aboSchluessel,
+        private readonly AboAufgabenstart $aboStart,
         private readonly Registrierung $registrierung,
         private readonly Zulassung $zulassung,
         private readonly ApiKeyHinterlegung $apiKeyHinterlegung,
@@ -171,6 +174,9 @@ final class EinstellungenController extends AbstractController
             'anschreiben_ueber_werte' => AnschreibenUeber::cases(),
             'abo_schluessel' => $freigegeben ? $this->aboSchluessel->gueltigerVon($jobsuchender) : null,
             'abo_ersatz_stunden' => AnschreibenUeber::ABO_ERSATZ_STUNDEN,
+            // Start-Adresse und Start-Token der geplanten Aufgabe (#322); das Token selbst nie
+            'abo_start' => $freigegeben ? $this->aboStart->stand($jobsuchender) : null,
+            'abo_start_abstand' => AboStartregel::ABSTAND_MINUTEN,
             // Der Ersatz läuft nur über den eigenen gültigen Key (Frage 3 des PO vom 30.12.2026)
             'abo_ersatz_ohne_key' => AnschreibenUeber::AboMitErsatz === $jobsuchender->getAnschreibenUeber()
                 && !$this->llm->zustand($jobsuchender, KiFunktion::Anschreiben)->eigenerKey->istBereit(),

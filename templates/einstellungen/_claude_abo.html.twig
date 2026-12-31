@@ -72,5 +72,46 @@
             <button type="submit">Schlüssel erzeugen</button>
         </form>
     {% endif %}
+    <h3 id="abo-start">Geplante Aufgabe sofort starten</h3>
+    <p class="gedaempft">
+        Mit Start-Adresse und Start-Token ihres API-Triggers startet der Jobfinder die geplante Aufgabe selbst, sobald etwas auf das Abo wartet, statt auf ihren nächsten stündlichen Lauf zu warten; der stündliche Lauf bleibt als Reserve.
+        Höchstens ein Start alle {{ abo_start_abstand }} Minuten; hat die Aufgabe nach einem Start nichts abgeholt (etwa weil das Limit deines Abos erreicht ist), erst eine Stunde später. Jeder Start zählt gegen die Nutzungsgrenzen deines Abos.
+        Das Token kann nur diese eine Aufgabe starten und nichts lesen. Der Jobfinder speichert es verschlüsselt und zeigt es nie wieder; der Start enthält nichts aus deinen Aufträgen.
+    </p>
+    {% if abo_start %}
+        {% if abo_start.istAbgeschaltet() %}
+            <p class="hinweis warnung abo-start-abgeschaltet">
+                Starten abgeschaltet: Anthropic hat den Start am {{ abo_start.abgeschaltetAm|date('d.m.Y, H:i') }} Uhr abgelehnt (HTTP {{ abo_start.abgeschaltetStatus }}{% if abo_start.abgeschaltetStatus == 404 %}, die Aufgabe gibt es nicht mehr{% elseif abo_start.abgeschaltetStatus == 401 %}, das Token gilt nicht mehr{% else %}, kein Zugang{% endif %}).
+                Die geplante Aufgabe holt Aufträge weiter nach ihrem Zeitplan ab. Trag unten eine neue Start-Adresse und ein neues Token ein, dann startet der Jobfinder sie wieder.
+            </p>
+        {% else %}
+            <p class="hinweis erfolg abo-start-stand">
+                Hinterlegt am {{ abo_start.hinterlegtAm|date('d.m.Y, H:i') }} Uhr für <code>{{ abo_start.startAdresse }}</code>.
+                {% if abo_start.letzterStartAm -%}
+                    Zuletzt gestartet am {{ abo_start.letzterStartAm|date('d.m.Y, H:i') }} Uhr.
+                {%- else -%}
+                    Noch nicht gestartet.
+                {%- endif %}
+                {% if abo_start.pauseBis %} Nächster Start frühestens am {{ abo_start.pauseBis|date('d.m.Y, H:i') }} Uhr.{% endif %}
+            </p>
+        {% endif %}
+        <form method="post" action="{{ path('abo_start_loeschen') }}" class="abo-start-loeschen">
+            <input type="hidden" name="_token" value="{{ csrf_token('abo-start-loeschen') }}">
+            <div class="aktionen">
+                <button type="submit" class="zweitrangig" data-turbo-confirm="Der Jobfinder startet die Aufgabe danach nicht mehr selbst. Löschen?">Start-Token löschen</button>
+            </div>
+        </form>
+    {% endif %}
+    <form method="post" action="{{ path('abo_start_hinterlegen') }}" class="formular abo-start-formular" autocomplete="off">
+        <input type="hidden" name="_token" value="{{ csrf_token('abo-start') }}">
+        <label for="abo-start-adresse">Start-Adresse</label>
+        <input type="url" id="abo-start-adresse" name="start_adresse" required maxlength="200" placeholder="https://api.anthropic.com/v1/claude_code/routines/trig_…/fire" value="{{ abo_start ? abo_start.startAdresse }}">
+        <label for="abo-start-token">Start-Token</label>
+        <input type="password" id="abo-start-token" name="start_token" required maxlength="500" autocomplete="new-password" placeholder="sk-ant-oat01-…">
+        <p class="help-text">Beides zeigt Claude, wenn du der geplanten Aufgabe einen API-Trigger hinzufügst (Schritt in der Anleitung); das Token nur einmal.{% if abo_start %} Ein neues ersetzt das bisherige.{% endif %}</p>
+        <div class="aktionen">
+            <button type="submit">{{ abo_start ? 'Ersetzen' : 'Speichern' }}</button>
+        </div>
+    </form>
     <p><a href="{{ path('claude_abo_anleitung') }}">Anleitung und fertiger Prompt für die geplante Aufgabe</a></p>
 </section>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Entity\QuellenLaufArt;
+use App\Message\AboAufgabeStarten;
 use App\Message\AboAuftraegeErsetzen;
 use App\Message\AlertPostfachLesen;
 use App\Message\AnzeigenAusMailLaufzeitPruefen;
@@ -464,6 +465,24 @@ final class ScheduleTest extends KernelTestCase
         self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
         self::assertSame('async', $messages[0]->transportNames);
         self::assertInstanceOf(AboAuftraegeErsetzen::class, $messages[0]->envelope);
+    }
+
+    /**
+     * Die geplante Aufgabe im Claude-Abo startet der Worker erneut, sobald die Startregel es zulässt; dafür prüft der
+     * Scheduler jede Minute alle Konten mit Start-Token (#322).
+     */
+    public function testAboAufgabeWirdJedeMinuteAufEinenStartGeprueft(): void
+    {
+        $starten = self::nachricht(AboAufgabeStarten::class);
+        self::assertSame('every 1 minute', (string) $starten->getTrigger());
+
+        $kontext = new MessageContext('default', $starten->getId(), $starten->getTrigger(), new \DateTimeImmutable());
+        $messages = [...$starten->getMessages($kontext)];
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(RedispatchMessage::class, $messages[0]);
+        self::assertSame('async', $messages[0]->transportNames);
+        self::assertInstanceOf(AboAufgabeStarten::class, $messages[0]->envelope);
+        self::assertNull($messages[0]->envelope->jobsuchenderId, 'alle Konten');
     }
 
     /**

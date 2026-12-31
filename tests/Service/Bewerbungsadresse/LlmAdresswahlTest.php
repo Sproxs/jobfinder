@@ -20,6 +20,7 @@ use App\Service\Bewerbungsadresse\Auswahlstand;
 use App\Service\Bewerbungsadresse\Fundort;
 use App\Service\Bewerbungsadresse\LlmAdresswahl;
 use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\ClaudeAbo\AboAufgabeAnstossen;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmFehler;
 use App\Service\Llm\LlmFehlergrund;
@@ -268,7 +269,7 @@ final class LlmAdresswahlTest extends KernelTestCase
             }
         };
 
-        return new LlmAdresswahl($this->llm(), self::getContainer()->get(Prompts::class), self::getContainer()->get(ClockInterface::class), $logger);
+        return new LlmAdresswahl($this->llm(), self::getContainer()->get(Prompts::class), self::getContainer()->get(ClockInterface::class), $logger, self::getContainer()->get(AboAufgabeAnstossen::class));
     }
 
     private function llm(): Llm
