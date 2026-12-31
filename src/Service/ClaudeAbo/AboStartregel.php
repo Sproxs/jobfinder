@@ -44,6 +44,7 @@ final class AboStartregel
     {
         $fruehestens = self::fruehestens($letzterStart, $zuletztDa, $pauseBis);
 
-        return null === $fruehestens || $jetzt >= $fruehestens;
+        // Als Uhrzeit verglichen, wie die Zeitpunkte ohne Zeitzone in der Datenbank stehen (wie in AboAuftraege)
+        return null === $fruehestens || $jetzt->format('Y-m-d H:i:s') >= $fruehestens->format('Y-m-d H:i:s');
     }
 }

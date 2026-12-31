@@ -66,7 +66,7 @@ final class AnthropicAboAufgabeStarterTest extends TestCase
 
         $ergebnis = $sekunden->starten(self::ADRESSE, self::TOKEN);
         self::assertSame(AboStartergebnis::Gedrosselt, $ergebnis->ergebnis);
-        self::assertEquals(new \DateTimeImmutable('2026-12-31 10:20:00'), $ergebnis->wiederAb);
+        self::assertEquals(new \DateTimeImmutable('2026-12-31 10:20:00', new \DateTimeZone('Europe/Berlin')), $ergebnis->wiederAb);
 
         // 09:40 GMT ist 10:40 in Europe/Berlin (Winterzeit)
         $ergebnis = $datum->starten(self::ADRESSE, self::TOKEN);
@@ -76,7 +76,7 @@ final class AnthropicAboAufgabeStarterTest extends TestCase
         // Ohne lesbares Retry-After: eine Stunde
         $ergebnis = $ohne->starten(self::ADRESSE, self::TOKEN);
         self::assertSame(AboStartergebnis::Gedrosselt, $ergebnis->ergebnis);
-        self::assertEquals(new \DateTimeImmutable('2026-12-31 11:00:00'), $ergebnis->wiederAb);
+        self::assertEquals(new \DateTimeImmutable('2026-12-31 11:00:00', new \DateTimeZone('Europe/Berlin')), $ergebnis->wiederAb);
         self::assertStringContainsString('"status":429', self::alles($logger));
     }
 
