@@ -49,6 +49,22 @@ final class LlmWebseitenwahlTest extends KernelTestCase
         self::assertFalse($auswahl->istOffen());
     }
 
+    /**
+     * Kriterium 2: Aus der Antwort auf den Suchauftrag übernimmt der Jobfinder höchstens 3 Links, nur solche, die er
+     * abrufen darf; keiner ist eine gültige Antwort, eine ohne Liste nicht.
+     */
+    public function testAusDerSucheHoechstensDreiLinksOderKeiner(): void
+    {
+        $wahl = $this->wahl();
+
+        self::assertSame(
+            ['https://a.example/', 'https://b.example/', 'https://c.example/'],
+            $wahl->sucheAuswerten(['links' => ['https://www.stepstone.de/cmp/muster', 'https://a.example/', 'https://a.example/', 'https://b.example/', 'https://c.example/', 'https://d.example/'], 'begruendung' => 'Gefunden.']),
+        );
+        self::assertSame([], $wahl->sucheAuswerten(['links' => [], 'begruendung' => 'Keine Webseite gefunden.']));
+        self::assertNull($wahl->sucheAuswerten(['begruendung' => 'Ohne Liste.']));
+    }
+
     private function suche(string $text): Webseitensuche
     {
         $seite = 'https://www.muster-gmbh.example/karriere';

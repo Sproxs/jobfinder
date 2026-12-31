@@ -20,9 +20,13 @@ use App\Message\WebseitenwahlErsatz;
 use App\MessageHandler\AboAuftraegeErsetzenMessageHandler;
 use App\MessageHandler\WebseiteAbrufenMessageHandler;
 use App\MessageHandler\WebseitenwahlErsatzMessageHandler;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\LlmWebseitenwahl;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Textlesung;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Bewerbungsadresse\Webseitenablage;
@@ -189,31 +193,128 @@ final class WebseitensucheTest extends WebTestCase
         self::assertStringContainsString('nicht gefunden', $crawler->filter('#webseitensuche')->text());
     }
 
-    public function testGesuchtWirdNurOhneEigeneAngabeOhneAdresseAusTextUndOriginalanzeigeUndNieBeiAusgeschlossenerMail(): void
+    public function testNichtGesuchtBeiEigenerAngabeAuchEntfernt(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
-
         [$eigene] = $this->treffer($anna, 'Eigen GmbH');
         $sichtung = $this->em()->find(Sichtung::class, $eigene->getId()) ?? self::fail();
         self::getContainer()->get(Bewerbungsadressen::class)->entfernen($sichtung);
-        self::assertNull($this->suchen($eigene), 'eigene Angabe (auch entfernt) geht vor');
 
+        self::assertNull($this->suchen($eigene), 'F7: eigene Angabe (auch entfernt) geht vor');
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    public function testNichtGesuchtWennDerTextEineAdresseNennt(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
         [$imText] = $this->treffer($anna, 'Text GmbH', text: 'Bitte senden Sie Ihre Bewerbung an jobs@text-gmbh.example.');
+
         self::assertNull($this->suchen($imText), 'Adresse im Text');
+        self::assertSame([], $this->seiten->urls);
+    }
 
+    public function testNieGesuchtWennDieAnzeigeMailAusschliesst(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
         [$ausgeschlossen] = $this->treffer($anna, 'Portal GmbH', lesung: Adressauswahl::gewaehlt(null, 'Nur über das Portal.', true));
+
         self::assertNull($this->suchen($ausgeschlossen), 'E4: die Anzeige schließt Mail aus');
+        self::assertSame([], $this->seiten->urls);
+    }
 
+    public function testNichtGesuchtSolangeDieKiDenTextNochLiest(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
         [$liestNoch] = $this->treffer($anna, 'Liest GmbH', lesung: Adressauswahl::offen(1, new \DateTimeImmutable(self::JETZT)));
-        self::assertNull($this->suchen($liestNoch), 'F1: die KI liest den Text noch');
 
+        self::assertNull($this->suchen($liestNoch), 'F1: die KI liest den Text noch');
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    public function testNurSolangeDieStelleAusgeschriebenIst(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
         [$beendet, $anzeige] = $this->treffer($anna, 'Beendet GmbH');
         $stelle = $this->em()->find(Stelle::class, $anzeige->getStelle()->getId()) ?? self::fail();
         $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable('2026-12-30 10:00:00'));
         $this->em()->flush();
-        self::assertNull($this->suchen($beendet), 'E3: nur solange die Stelle ausgeschrieben ist');
 
+        self::assertNull($this->suchen($beendet), 'E3: nur solange die Stelle ausgeschrieben ist');
         self::assertSame([], $this->seiten->urls);
+    }
+
+    /**
+     * Kriterium 10 (F5): höchstens einmal je Anzeige, auch nach „nicht gefunden“ nicht erneut.
+     */
+    public function testHoechstensEinmalJeAnzeigeAuchNachNichtGefunden(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$gefunden] = $this->treffer($anna);
+        self::assertSame(Webseitenstand::AbrufOffen, $this->suchen($gefunden)?->stand);
+        $this->workerArbeitet();
+        $this->seiten->urls = [];
+        $anfragen = \count($this->anbieter->anfragen);
+
+        self::assertSame(Webseitenstand::Abgerufen, $this->suchen($gefunden)?->stand);
+        $this->workerArbeitet();
+        self::assertSame([], $this->seiten->urls, 'nichts erneut abgerufen');
+        self::assertCount($anfragen, $this->anbieter->anfragen, 'keine zweite Auswahl');
+
+        [$nichtGefunden] = $this->treffer($anna, 'Leer GmbH', text: 'Wir suchen einen PHP-Entwickler (m/w/d).');
+        $erste = $this->suchen($nichtGefunden);
+        self::assertSame(Webseitenstand::KeineSeite, $erste?->stand);
+        $erneut = $this->suchen($nichtGefunden) ?? self::fail('keine Suche');
+        self::assertSame(Webseitenstand::KeineSeite, $erneut->stand, 'auch nach „nicht gefunden“ nicht erneut');
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    /**
+     * Mangel 1 der Prüfung von PR #338: Nennt die Originalanzeige eine Bewerbungsadresse oder verlangt sie das Portal,
+     * wird nicht gesucht und nichts abgerufen.
+     */
+    public function testNichtGesuchtWennDieOriginalanzeigeEineAdresseNennt(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        $this->originalanzeigeSpeichern($anzeige, 'Bewerbungen bitte an jobs@muster-gmbh.example senden.');
+
+        self::assertSame('jobs@muster-gmbh.example', $this->erkannt($treffer), 'Adresse aus der Originalanzeige');
+        self::assertNull($this->suchen($treffer));
+        self::assertNull($this->em()->find(Anzeige::class, $anzeige->getId())?->getWebseitensuche());
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    public function testNichtGesuchtWennDieOriginalanzeigeDasPortalVerlangt(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        $this->originalanzeigeSpeichern($anzeige, 'Bitte bewerben Sie sich ausschließlich über unser Bewerberportal.');
+
+        self::assertNull($this->suchen($treffer), 'E4: die Originalanzeige schließt Mail aus');
+        self::assertNull($this->em()->find(Anzeige::class, $anzeige->getId())?->getWebseitensuche());
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    /**
+     * Hinweis der Prüfung von PR #338: Passt der Treffer nicht mehr, wenn der Worker die Seiten abgerufen hat, wählt die
+     * KI nicht (kein Call); die Auswahl bleibt offen, bis ein passender Treffer sie übernimmt.
+     */
+    public function testKeineAuswahlWennDerTrefferNachDemAbrufNichtMehrPasst(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        self::assertSame(Webseitenstand::AbrufOffen, $this->suchen($treffer)?->stand);
+        $sichtung = $this->em()->find(Sichtung::class, $treffer->getId()) ?? self::fail();
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->workerArbeitet();
+
+        $suche = $this->suche($anzeige);
+        self::assertSame(Webseitenstand::Abgerufen, $suche->stand);
+        self::assertTrue($suche->auswahl->istOffen(), 'wartet auf einen passenden Treffer');
+        self::assertSame([], $this->anbieter->anfragen, 'kein Call für einen Treffer, der nicht mehr passt');
     }
 
     public function testNurFuerPassendeTrefferImLaufDesAbrufs(): void
@@ -307,6 +408,15 @@ final class WebseitensucheTest extends WebTestCase
         $this->em()->clear();
 
         return [$sichtung, $anzeige];
+    }
+
+    private function originalanzeigeSpeichern(Anzeige $anzeige, string $text): void
+    {
+        $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        $adressen = (new Bewerbungsadresssuche())->imText($text)->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($frisch, new Originalanzeige('https://muster-gmbh.example/jobs/1', new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $adressen));
+        $this->em()->flush();
+        $this->em()->clear();
     }
 
     private function weitererTreffer(Jobsuchender $jobsuchender, Stelle $stelle, Bewerbungsstand $stand): Sichtung

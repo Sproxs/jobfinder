@@ -20,7 +20,8 @@ final readonly class Webseitensuche
      * @param bool                  $mitWebsuche die Links stammen aus der Websuche im Claude-Abo, nicht nur aus der Anzeige
      * @param list<Webseite>        $seiten      die abgerufenen Seiten, auch die weiteren derselben Domain
      * @param Adressergebnis        $adressen    die Adressen auf den Seiten (Fundort Webseite), wie die festen Regeln sie
-     *                                           einordnen; leer, wenn keine Seite den Firmennamen nennt (F4)
+     *                                           einordnen; nur von Domains, deren Seiten den Firmennamen nennen
+     *                                           (F4)
      * @param array<string, string> $fundseiten  Adresse => URL der Seite, auf der sie steht
      */
     public function __construct(

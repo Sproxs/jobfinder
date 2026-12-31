@@ -171,6 +171,21 @@ final class Firmenwebseite
         return str_contains(' '.$normalisierung->firma($text).' ', ' '.$name.' ');
     }
 
+    /**
+     * Ob zwei Links zur selben Domain gehören, wie bei den weiteren Seiten: Hosts ohne „www.“ gleich, oder der eine ist
+     * eine Subdomain des anderen.
+     */
+    public static function dieselbeDomain(string $a, string $b): bool
+    {
+        $hostA = self::domain((string) parse_url($a, \PHP_URL_HOST));
+        $hostB = self::domain((string) parse_url($b, \PHP_URL_HOST));
+        if ('' === $hostA || '' === $hostB) {
+            return false;
+        }
+
+        return $hostA === $hostB || str_ends_with($hostA, '.'.$hostB) || str_ends_with($hostB, '.'.$hostA);
+    }
+
     /** Der Host ohne „www.“ */
     private static function domain(string $host): string
     {

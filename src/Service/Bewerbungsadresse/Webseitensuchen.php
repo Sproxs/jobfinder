@@ -171,8 +171,12 @@ final readonly class Webseitensuchen
         }
         $abgerufen = $this->abruf->abrufen($suche, $anzeige->getStelle()->getFirma());
         $sichtung = $this->entityManager->find(Sichtung::class, (int) $suche->auswahl->sichtungId);
+        if (null !== $sichtung && !$this->offene->kannSuchen($sichtung, $anzeige)) {
+            // Passt der Treffer nicht mehr (E3), wählt die KI nicht über sein Konto; wie ohne Treffer
+            $sichtung = null;
+        }
         $auswahl = null === $sichtung
-            // Ohne Treffer bleibt die Auswahl offen; ein passender Treffer eines anderen Kontos übernimmt sie
+            // Ohne (passenden) Treffer bleibt die Auswahl offen; ein passender Treffer eines anderen Kontos übernimmt sie
             ? ([] === $abgerufen->adressen->funde || $abgerufen->adressen->portalVerlangt ? Adressauswahl::regeln() : Adressauswahl::offen((int) $suche->auswahl->sichtungId, $this->uhr->now()))
             // Kamen die Links ohne Websuche (Ersatz nach 4 Stunden), geht auch die Auswahl gleich über den eigenen Key
             : $this->wahl->waehlen($sichtung, $abgerufen, ueberApiKey: !$suche->mitWebsuche);

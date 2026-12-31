@@ -95,6 +95,44 @@ final class WebseitenabrufTest extends TestCase
         self::assertCount(1, $suche->seiten);
     }
 
+    /**
+     * Mangel 6 der Prüfung von PR #338 (F4): Der Firmenname wird je Domain geprüft. Adressen einer Domain, deren Seiten
+     * den Namen nie nennen, zählen nicht, auch wenn eine Seite einer anderen Domain ihn nennt; Kontakt- und
+     * Impressumsseiten derselben Domain zählen mit.
+     */
+    public function testFirmennameZaehltNurFuerSeitenDerselbenDomain(): void
+    {
+        $fremd = 'https://fremd.example/';
+        $this->seiten->proUrl['https://fremd.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p><a href="/kontakt">Kontakt</a>');
+        $this->seite(self::START.'kontakt', '<p>Bewerbungen bitte an jobs@muster-gmbh.example senden.</p>');
+        $this->seite($fremd, '<p>Bewerbungen bitte an bewerbung@fremd.example senden.</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START, $fremd], true), 'Muster GmbH');
+
+        self::assertTrue($suche->firmaGenannt());
+        self::assertSame(['jobs@muster-gmbh.example'], array_map(static fn ($fund): string => $fund->adresse, $suche->adressen->funde), 'nur Adressen der Domain, die den Firmennamen nennt');
+        self::assertArrayNotHasKey('bewerbung@fremd.example', $suche->fundseiten);
+    }
+
+    /**
+     * Mangel 2 der Prüfung von PR #338: Der Abruf der Webseite ist gedrosselt wie bei der Originalanzeige (eine Anfrage
+     * pro Sekunde, an denselben Host eine Seite alle 10 Sekunden).
+     */
+    public function testGedrosselt(): void
+    {
+        $this->seite(self::START, '<p>Muster GmbH</p><a href="/karriere">Karriere</a> <a href="/kontakt">Kontakt</a>');
+        $this->seite(self::START.'karriere', '<p>Muster GmbH</p>');
+        $this->seite(self::START.'kontakt', '<p>Muster GmbH</p>');
+        $start = (float) $this->uhr->now()->format('U.u');
+
+        $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertSame(['https://www.muster-gmbh.example/robots.txt', self::START, self::START.'karriere', self::START.'kontakt'], $this->seiten->urls);
+        // robots.txt sofort, die Startseite 1 s danach, jede weitere Seite desselben Hosts 10 s nach der vorigen
+        self::assertEqualsWithDelta(21.0, (float) $this->uhr->now()->format('U.u') - $start, 0.001);
+    }
+
     public function testRobotsTxtUndWeiterleitungAufEinJobportal(): void
     {
         $this->seiten->proUrl['https://www.muster-gmbh.example/robots.txt'] = new AbgerufeneSeite("User-agent: *\nDisallow: /", 'text/plain', 'utf-8');

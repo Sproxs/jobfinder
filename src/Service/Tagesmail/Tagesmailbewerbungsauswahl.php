@@ -14,6 +14,8 @@ use App\Entity\Wartegrund;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Llm\ApiKeyNichtEntschluesselbar;
+use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Kalendertag;
 use App\Service\Postfach\Postfachhinterlegung;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -41,6 +43,7 @@ final readonly class Tagesmailbewerbungsauswahl
         private AutomatischeBewerbungRepository $bewerbungen,
         private Postfachhinterlegung $postfaecher,
         private Bewerbungsadressen $adressen,
+        private ApiKeyVerschluesselung $verschluesselung,
         private UrlGeneratorInterface $urlGenerator,
         #[Autowire(env: 'DEFAULT_URI')]
         private string $basisAdresse,
@@ -66,12 +69,11 @@ final readonly class Tagesmailbewerbungsauswahl
             $ansicht = $sichtung->getStellenansicht();
             $link = $this->link('treffer_detail', ['id' => $sichtung->getId()]);
 
-            $fundort = null;
             foreach ($bewerbung->getVerschickteMails() as $mail) {
                 if (!$imZeitraum($mail->getVerschicktAm())) {
                     continue;
                 }
-                $fundort ??= $this->fundort($sichtung);
+                $fundort = $this->fundort($sichtung, $mail->getEmpfaenger());
                 $verschickt[] = [$mail->getVerschicktAm(), new Tagesmailbewerbung(
                     (int) $sichtung->getId(),
                     $ansicht->getTitel(),
@@ -124,18 +126,29 @@ final readonly class Tagesmailbewerbungsauswahl
     }
 
     /**
-     * Woher die Bewerbungsadresse stammt, wie sie heute am Treffer gilt (#327): eigene Angabe oder der Fundort der
-     * erkannten; ohne Adresse null.
+     * Woher die Bewerbungsadresse stammt (#327): eigene Angabe oder der Fundort der erkannten, wie sie heute am Treffer
+     * gilt, aber nur, wenn das die Adresse ist, an die die Mail ging (im Probelauf: gegangen wäre); sonst null. So nennt
+     * die Tagesmail nie den Fundort einer Adresse, die erst nach dem Versand galt.
+     *
+     * @param string $empfaenger verschlüsselt
      */
-    private function fundort(Sichtung $sichtung): ?string
+    private function fundort(Sichtung $sichtung, string $empfaenger): ?string
     {
+        try {
+            $empfaenger = $this->verschluesselung->entschluesseln($empfaenger);
+        } catch (ApiKeyNichtEntschluesselbar) {
+            return null;
+        }
         $adresse = $this->adressen->amTreffer($sichtung);
         if ($adresse->eigeneAngabe) {
-            return null === $adresse->eigene ? null : 'von dir eingetragen';
+            return null !== $adresse->eigene && 0 === strcasecmp($adresse->eigene, $empfaenger) ? 'von dir eingetragen' : null;
         }
         $erkannt = $adresse->erkannt->bewerbungsadresse();
+        if (null === $erkannt || 0 !== strcasecmp($erkannt->adresse, $empfaenger)) {
+            return null;
+        }
 
-        return null === $erkannt ? null : $erkannt->fundort->bezeichnung().($erkannt->vonKi ? ', von der KI gewählt' : '');
+        return $erkannt->fundort->bezeichnung().($erkannt->vonKi ? ', von der KI gewählt' : '');
     }
 
     /**

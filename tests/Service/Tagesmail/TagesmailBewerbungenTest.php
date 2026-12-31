@@ -161,6 +161,10 @@ final class TagesmailBewerbungenTest extends KernelTestCase
         $anzeige = $bewerbung->getSichtung()->getStelle()->getAnzeigen()[0] ?? self::fail('keine Anzeige');
         self::getContainer()->get(Webseitenablage::class)->speichern($anzeige, Webseitenfund::gewaehlt('bewerbung@muster-gmbh.example'));
         $this->verschickt($anna, 'Zweite GmbH', 'Symfony-Entwickler', '2026-12-29 11:00:00', 'jobs@zweite.example');
+        // Hinweis der Prüfung von PR #338: Gilt heute eine andere Adresse als die, an die die Mail ging, kein Fundort
+        $andere = $this->verschickt($anna, 'Dritte GmbH', 'Go-Entwickler', '2026-12-29 12:00:00', 'alt@dritte.example');
+        $andereAnzeige = $andere->getSichtung()->getStelle()->getAnzeigen()[0] ?? self::fail('keine Anzeige');
+        self::getContainer()->get(Webseitenablage::class)->speichern($andereAnzeige, Webseitenfund::gewaehlt('bewerbung@muster-gmbh.example'));
         $this->em()->flush();
 
         $this->durchlaufen($anna);
@@ -168,6 +172,7 @@ final class TagesmailBewerbungenTest extends KernelTestCase
         $text = (string) ($this->mailserver->angenommen[0] ?? self::fail('keine Mail'))->getTextBody();
         self::assertStringContainsString("PHP-Entwickler\nMuster GmbH\nverschickt am 29.12.2026, 10:00 Uhr, Adresse auf der Webseite der Firma\n", $text);
         self::assertStringContainsString("Symfony-Entwickler\nZweite GmbH\nverschickt am 29.12.2026, 11:00 Uhr\n", $text, 'ohne Adresse am Treffer kein Fundort');
+        self::assertStringContainsString("Go-Entwickler\nDritte GmbH\nverschickt am 29.12.2026, 12:00 Uhr\n", $text, 'Fundort nur für die Adresse, an die die Mail ging');
         self::assertStringNotContainsString('bewerbung@muster-gmbh.example', $text);
         self::assertStringContainsString('Adresse auf der Webseite der Firma', (string) $this->mailserver->angenommen[0]->getHtmlBody());
     }

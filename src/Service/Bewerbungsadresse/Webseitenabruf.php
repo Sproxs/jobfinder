@@ -20,7 +20,8 @@ use Psr\Log\LoggerInterface;
  * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf), gedrosselt (Hostdrossel) und nur, wenn die robots.txt es
  *   erlaubt (RobotsPruefung), wie bei der Originalanzeige;
  * - durchsucht nach den festen Regeln aus #299 (Bewerbungsadresssuche); nennt keine Seite den Firmennamen, gilt keine
- *   Adresse von dort (F4).
+ *   Adresse von dort (F4), und zwar je Domain: Adressen zählen nur von Seiten einer Domain, deren Seiten den Namen
+ *   nennen.
  *
  * Speichert nichts. Ins Log kommt vom Link nur der Host.
  */
@@ -48,9 +49,8 @@ final readonly class Webseitenabruf
         $links = \array_slice(array_values(array_filter($suche->links, Firmenwebseite::istErlaubt(...))), 0, self::HOECHSTENS_LINKS);
         $weitere = [];
         $seiten = [];
-        /** @var array<string, array{Adressfund, string}> $funde */
-        $funde = [];
-        $portal = false;
+        /** @var list<array{string, Adressergebnis}> $ergebnisse URL der Seite, Adressen darauf */
+        $ergebnisse = [];
         $reihe = $links;
         for ($i = 0; $i < \count($reihe); ++$i) {
             $url = $reihe[$i];
@@ -67,14 +67,7 @@ final readonly class Webseitenabruf
             }
             $text = $seite->text();
             $seiten[] = new Webseite($url, Abrufergebnis::Gelesen, Firmenwebseite::nenntFirma($text, $firma));
-            $ergebnis = $this->suche->imText($text);
-            $portal = $portal || $ergebnis->portalVerlangt;
-            foreach ($ergebnis->funde as $fund) {
-                $bisher = $funde[$fund->adresse] ?? null;
-                if (null === $bisher || $fund->einordnung->rang() > $bisher[0]->einordnung->rang()) {
-                    $funde[$fund->adresse] = [new Adressfund($fund->adresse, $fund->einordnung, $fund->fundstelle, $fund->freemail, Fundort::Webseite), $url];
-                }
-            }
+            $ergebnisse[] = [$url, $this->suche->imText($text)];
             if ('text/plain' === $seite->inhaltstyp || \count($weitere) >= self::HOECHSTENS_WEITERE) {
                 continue;
             }
@@ -86,10 +79,23 @@ final readonly class Webseitenabruf
             }
         }
 
-        $ergebnis = $suche->abgerufen($this->uhr->now(), $seiten, new Adressergebnis([], false), []);
-        if (!$ergebnis->firmaGenannt()) {
-            // F4: Ist unklar, ob die Seiten zur Firma gehören, gilt keine Adresse von dort
-            return $ergebnis;
+        // F4 je Domain: Adressen zählen nur von Seiten einer Domain, deren Seiten den Firmennamen nennen (so zählen
+        // Kontakt und Impressum derselben Domain mit, eine fremde Domain nie)
+        $mitFirma = array_map(static fn (Webseite $seite): string => $seite->url, array_filter($seiten, static fn (Webseite $seite): bool => $seite->firmaGenannt));
+        /** @var array<string, array{Adressfund, string}> $funde */
+        $funde = [];
+        $portal = false;
+        foreach ($ergebnisse as [$url, $ergebnis]) {
+            if (!$this->domainNenntFirma($url, $mitFirma)) {
+                continue;
+            }
+            $portal = $portal || $ergebnis->portalVerlangt;
+            foreach ($ergebnis->funde as $fund) {
+                $bisher = $funde[$fund->adresse] ?? null;
+                if (null === $bisher || $fund->einordnung->rang() > $bisher[0]->einordnung->rang()) {
+                    $funde[$fund->adresse] = [new Adressfund($fund->adresse, $fund->einordnung, $fund->fundstelle, $fund->freemail, Fundort::Webseite), $url];
+                }
+            }
         }
 
         return $suche->abgerufen(
@@ -98,6 +104,20 @@ final readonly class Webseitenabruf
             new Adressergebnis(array_values(array_map(static fn (array $fund): Adressfund => $fund[0], $funde)), $portal),
             array_map(static fn (array $fund): string => $fund[1], $funde),
         );
+    }
+
+    /**
+     * @param array<string> $mitFirma URLs der Seiten, die den Firmennamen nennen
+     */
+    private function domainNenntFirma(string $url, array $mitFirma): bool
+    {
+        foreach ($mitFirma as $andere) {
+            if (Firmenwebseite::dieselbeDomain($url, $andere)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

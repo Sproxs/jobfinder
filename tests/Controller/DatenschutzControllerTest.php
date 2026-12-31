@@ -668,7 +668,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#webseite-der-firma')->text();
-        foreach (['Webseite der Firma:', 'höchstens einmal je Anzeige', 'nie, wenn die Anzeige eine Bewerbung per Mail ausschließt', 'Websuche von Anthropic', 'nur die Links und die Domains der Mailadressen aus der Anzeige', 'höchstens 2 weitere Seiten', 'robots.txt', 'nie bei Jobportalen', 'den Namen der Firma', 'verschlüsselt an der Anzeige', 'Die Seiten selbst werden nicht gespeichert', 'Daten Dritter', 'Backups', 'auch für den automatischen Versand'] as $angabe) {
+        foreach (['Webseite der Firma:', 'höchstens einmal je Anzeige', 'nie, wenn die Anzeige eine Bewerbung per Mail ausschließt', 'Websuche von Anthropic', 'Steht es auf dem API-Key, nimmt die App ohne Websuche nur die Links und die Domains der Mailadressen aus der Anzeige', 'bei „Claude-Abo mit API-Key als Ersatz“, wenn die geplante Aufgabe nach 4 Stunden nicht geantwortet hat, du einen gültigen eigenen API-Key hast', 'Bei „Claude-Abo“ ohne Ersatz (und beim Ersatz ohne gültigen Key) wartet die Suche weiter auf die geplante Aufgabe', 'ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen', 'deren Seiten den Namen der Firma nennen', 'höchstens 2 weitere Seiten', 'robots.txt', 'nie bei Jobportalen', 'verschlüsselt an der Anzeige', 'Die Seiten selbst werden nicht gespeichert', 'Daten Dritter', 'Backups', 'auch für den automatischen Versand'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         $anthropic = $crawler->filter('#anthropic-webseite')->text();
@@ -677,6 +677,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         self::assertStringContainsString('Originalanzeige oder die Webseite einer Firma', $crawler->filter('#originalanzeige-abruf')->text());
         self::assertStringContainsString('bei der Suche auf der Webseite der Firma statt', $crawler->filter('#anthropic-claude-abo')->text());
+        self::assertStringContainsString('woher die Adresse stammt (etwa „auf der Webseite der Firma“)', $crawler->filter('#tagesmail-bewerbungen')->text());
     }
 
     /**
