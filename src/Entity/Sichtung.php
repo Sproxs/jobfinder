@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\SichtungRepository;
+use App\Service\Bewerbung\BeworbenAm;
 use App\Service\Sichtung\Sichtungsaenderung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -117,6 +118,14 @@ class Sichtung
      */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $bewerbungsadresseGeaendertAm = null;
+
+    /**
+     * Eigenes Datum „Beworben am“ (#330, Konzept § 4.11): geht in der Tabelle der Bewerbungen dem automatischen aus
+     * dem Verlauf vor (Anzeige und Sortierung); null = automatisch. Funkstille und 90-Tage-Regel rechnen weiter mit den
+     * Standwechseln (F7). Entfällt, wenn der Treffer von „Neu“ oder „Interessant“ erneut zur Bewerbung wird.
+     */
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $beworbenAmEigen = null;
 
     /** @var Collection<int, StandVerlauf> */
     #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
@@ -235,6 +244,38 @@ class Sichtung
     }
 
     /**
+     * Eigenes Datum „Beworben am“ setzen oder mit null das automatische wiederherstellen (#330). Ohne Verlaufseintrag
+     * und ohne Standwechsel. Ob der Tag in der Zukunft liegt, prüft der Aufrufer (BeworbenAmEingabe).
+     *
+     * @throws \LogicException wenn der Treffer nie eine laufende Bewerbung war
+     */
+    public function beworbenAmAendern(?\DateTimeImmutable $tag): void
+    {
+        if (null === $this->beworbenAmAutomatisch()) {
+            throw new \LogicException('Nur eine Bewerbung hat ein Datum „Beworben am“.');
+        }
+
+        $this->beworbenAmEigen = $tag;
+    }
+
+    /** Das eigene Datum „Beworben am“; null = automatisch */
+    public function getBeworbenAmEigen(): ?\DateTimeImmutable
+    {
+        return $this->beworbenAmEigen;
+    }
+
+    /**
+     * „Beworben am“ aus dem Verlauf (BeworbenAm, F2); null, wenn der Treffer nie eine laufende Bewerbung war.
+     */
+    public function beworbenAmAutomatisch(): ?\DateTimeImmutable
+    {
+        return BeworbenAm::aus(array_map(
+            static fn (StandVerlauf $v): array => [$v->getVon(), $v->getNach(), $v->getAm()],
+            $this->getVerlauf(),
+        ));
+    }
+
+    /**
      * Ob die Stelle beim letzten Sichten mindestens ein aktives Suchprofil bestanden hat. Bei einem Treffer
      * heißt false: „erfüllt Suchprofile nicht mehr“ (oder nie, wenn manuell aufgenommen).
      */
@@ -254,6 +295,11 @@ class Sichtung
     {
         if ($nach === $this->bewerbungsstand) {
             return;
+        }
+
+        // Erneut zur Bewerbung aus „Neu“ oder „Interessant“: Das eigene „Beworben am“ gehörte zur vorigen (#330)
+        if (\in_array($this->bewerbungsstand, BeworbenAm::VORHER, true) && \in_array($nach, BeworbenAm::LAUFEND, true)) {
+            $this->beworbenAmEigen = null;
         }
 
         $this->verlauf->add(new StandVerlauf($this, $this->bewerbungsstand, $nach, $am));

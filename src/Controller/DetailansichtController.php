@@ -20,6 +20,7 @@ use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\Bewerbung\Bewerbungsuebersicht;
+use App\Service\Bewerbung\BeworbenAmEingabe;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewertung\NeuBewerten;
 use App\Service\Dokument\Dokumentenablage;
@@ -31,6 +32,7 @@ use App\Service\Sichtung\Entfernungsmessung;
 use App\Service\Termin\TerminAngaben;
 use App\Service\Zuordnung\VorschlaegeZumTrennen;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -43,7 +45,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf, Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Bewerbungsadresse (BewerbungsadresseController), Ansprechpartner (AnsprechpartnerController), Anschreiben (AnschreibenController), Bewerbungsmappe samt Anschreiben als PDF (MappeController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf und „Beworben am“ (#330), Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Bewerbungsadresse (BewerbungsadresseController), Ansprechpartner (AnsprechpartnerController), Anschreiben (AnschreibenController), Bewerbungsmappe samt Anschreiben als PDF (MappeController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -67,6 +69,7 @@ final class DetailansichtController extends AbstractController
         private readonly VorschlaegeZumTrennen $vorschlaegeZumTrennen,
         private readonly Bewerbungsadressen $bewerbungsadressen,
         private readonly Bewerbungsvorbereitung $bewerbungsvorbereitung,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -86,6 +89,9 @@ final class DetailansichtController extends AbstractController
             'orte' => $this->entfernungsmessung->orteMitEntfernung($jobsuchender, $stelle),
             'bestandeneSuchprofile' => $this->bestandeneSuchprofile($sichtung, $jobsuchender),
             'verlauf' => array_reverse($sichtung->getVerlauf()),
+            // „Beworben am“ mit Feld zum Ändern (#330); null = keine Bewerbung, dann fehlt es
+            'beworben_am_automatisch' => $sichtung->beworbenAmAutomatisch(),
+            'heute' => $this->clock->now()->setTimezone(new \DateTimeZone(BeworbenAmEingabe::ZEITZONE)),
             'staende' => Bewerbungsstand::cases(),
             'bewertung' => $bewertungen[0] ?? null,
             'fruehere_bewertungen' => \array_slice($bewertungen, 1),
@@ -159,6 +165,34 @@ final class DetailansichtController extends AbstractController
 
         $this->wechsel->wechseln($sichtung, $nach, $verwerfgrund);
         $this->addFlash('erfolg', \sprintf('„%s“ bei %s steht jetzt auf „%s“.', $sichtung->getStellenansicht()->getTitel(), $sichtung->getStellenansicht()->getFirma(), $nach->bezeichnung()));
+
+        return $this->zurueck($sichtung);
+    }
+
+    /**
+     * Eigenes Datum „Beworben am“ (#330, Konzept § 4.11): leer stellt das automatische wieder her; ein ungültiges oder
+     * eines in der Zukunft (nach Europe/Berlin) wird mit Hinweis abgelehnt. Nur bei Bewerbungen (sonst 400).
+     */
+    #[Route('/treffer/{id}/beworben-am', name: 'treffer_beworben_am', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function beworbenAm(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $this->csrfPruefen('treffer-beworben-am-'.$id, $request);
+        if (null === $sichtung->beworbenAmAutomatisch()) {
+            throw new BadRequestHttpException('Der Treffer ist keine Bewerbung.');
+        }
+
+        try {
+            $tag = BeworbenAmEingabe::lesen($request->request->getString('beworben_am'), $this->clock->now());
+        } catch (\InvalidArgumentException $e) {
+            $this->addFlash('fehler', $e->getMessage());
+
+            return $this->zurueck($sichtung);
+        }
+
+        $sichtung->beworbenAmAendern($tag);
+        $this->entityManager->flush();
+        $this->addFlash('erfolg', null === $tag ? '„Beworben am“ ist wieder automatisch.' : \sprintf('„Beworben am“ ist jetzt der %s.', $tag->format('d.m.Y')));
 
         return $this->zurueck($sichtung);
     }

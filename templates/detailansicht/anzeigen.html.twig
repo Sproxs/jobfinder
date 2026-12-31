@@ -219,6 +219,23 @@
                     <p>Verwerfgrund: <span class="detail-verwerfgrund">{{ sichtung.verwerfgrund }}</span></p>
                 {% endif %}
 
+                {% if beworben_am_automatisch %}
+                    {% set beworben_am = sichtung.beworbenAmEigen ?? beworben_am_automatisch %}
+                    <form method="post" action="{{ path('treffer_beworben_am', {id: sichtung.id}) }}" class="formular detail-beworben-am" id="beworben-am">
+                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-beworben-am-' ~ sichtung.id) }}">
+                        <p>Beworben am <strong class="detail-beworben-am-datum">{{ beworben_am|date('d.m.Y') }}</strong>
+                            {% if sichtung.beworbenAmEigen %}(eigenes Datum, automatisch: <span class="detail-beworben-am-automatisch">{{ beworben_am_automatisch|date('d.m.Y') }}</span>){% else %}(automatisch){% endif %}</p>
+                        <div>
+                            <label for="beworben_am">Datum ändern</label>
+                            <input type="date" name="beworben_am" id="beworben_am" max="{{ heute|date('Y-m-d', false) }}" value="{{ sichtung.beworbenAmEigen ? sichtung.beworbenAmEigen|date('Y-m-d') }}">
+                            <div class="help-text">Gilt für die Tabelle der Bewerbungen. Leer lassen für das automatische Datum ({{ beworben_am_automatisch|date('d.m.Y') }}).</div>
+                        </div>
+                        <div class="aktionen">
+                            <button type="submit">Datum speichern</button>
+                        </div>
+                    </form>
+                {% endif %}
+
                 <h3>Verlauf</h3>
                 <div class="tabelle-rahmen">
                     <table class="tabelle detail-verlauf">

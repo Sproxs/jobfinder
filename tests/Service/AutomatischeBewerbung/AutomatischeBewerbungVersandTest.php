@@ -282,6 +282,34 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($this->bereiteBewerbung($anna)));
     }
 
+    public function testEinEigenesBeworbenAmAendertDie90TageRegelNicht(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        // Vor 30 Tagen beworben, das eigene Datum (#330) liegt mehr als 90 Tage zurück: Die Regel rechnet mit dem Wechsel
+        $frueher = $this->treffer($anna, 'Muster GmbH', 'Frontend-Entwickler', self::BESCHREIBUNG);
+        $frueher->standWechseln(Bewerbungsstand::Beworben, new \DateTimeImmutable('2026-11-29 10:00:00'));
+        $frueher->beworbenAmAendern(new \DateTimeImmutable('2026-08-01'));
+        $this->em()->flush();
+        $bewerbung = $this->bereiteBewerbung($anna);
+
+        self::assertSame(Versandausgang::Wartet, $this->versand()->verschicken($bewerbung));
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $this->neu($bewerbung)->getGruende());
+    }
+
+    public function testEinEigenesBeworbenAmInnerhalbVon90TagenSperrtDieFirmaNicht(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        // Vor über 90 Tagen beworben, das eigene Datum (#330) ist gestern: Die Regel rechnet mit dem Wechsel
+        $alt = $this->treffer($anna, 'Muster GmbH', 'Frontend-Entwickler', self::BESCHREIBUNG);
+        $alt->standWechseln(Bewerbungsstand::Beworben, new \DateTimeImmutable('2026-09-29 10:00:00'));
+        $alt->beworbenAmAendern(new \DateTimeImmutable('2026-12-28'));
+        $this->em()->flush();
+
+        self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($this->bereiteBewerbung($anna)));
+    }
+
     public function testOhneBewerbungsadresseOderNachEntfernenWartetSie(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
