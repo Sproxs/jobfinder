@@ -48,14 +48,19 @@ final class Firmenwebseite
     /** Rang einer weiteren Seite zu Bewerbung, offenen Stellen oder Kontakt */
     public const int RANG_BEWERBUNG = 1;
 
-    /** Rang einer übrigen Karriereseite */
+    /** Rang der Karriereseite selbst (der Übersicht der Stellen) */
     public const int RANG_KARRIERE = 2;
 
     /** Bezug auf Bewerbung, offene Stellen oder Kontakt im Link oder seinem Text */
     private const string BEWERBUNG_ODER_KONTAKT = '/bewerb|bewirb|apply|application|offene[\s_-]*stellen|stellenangebot|stellenausschreibung|stellenanzeige|vacanc|open[\s_-]*positions?|jobs?(?![a-z])|stellen(?![a-z])|kontakt|contact/iu';
 
-    /** Bezug auf Karriere im Link oder seinem Text */
-    private const string KARRIERE = '/karriere|career/iu';
+    /**
+     * Die Karriereseite selbst: Ihr Ziel endet auf „karriere“ oder „career(s)“ (auch mit Endung wie „.html“), oder ihr
+     * Linktext ist nur „Karriere“ oder „Career(s)“. Unterseiten wie „/karriere/benefits“ („Unser Paket für
+     * Mitarbeitende“) oder „/karriere/arbeiten-bei-uns“ sind es nicht (#364, Abnahmekriterium 1).
+     */
+    private const string KARRIERESEITE_ZIEL = '#/(?:karriere|careers?)(?:\.[a-z0-9]+)?/?$#iu';
+    private const string KARRIERESEITE_TEXT = '/^\s*(?:karriere|careers?)\s*$/iu';
 
     /**
      * Erkennbar die Seite einer Stelle: eine Angabe zum Geschlecht wie „(m/w/d)“ im Linktext oder im Ziel, oder eine
@@ -155,9 +160,9 @@ final class Firmenwebseite
     /**
      * Die Links einer HTML-Seite auf weitere Seiten derselben Domain (samt Subdomains, ohne „www.“), absolut und ohne
      * Anker, nach Rang (#364, Regel 1): zuerst die Seite, deren Linktext oder Ziel zum Titel der Stelle passt, dann Seiten
-     * zu Bewerbung, offenen Stellen und Kontakt, zuletzt übrige Karriereseiten; bei gleichem Rang in der Reihenfolge der
-     * Seite. Erkennbare Seiten anderer Stellen („… (m/w/d)“, die nicht zum Titel passen) und Links ohne solchen Bezug
-     * fehlen.
+     * zu Bewerbung, offenen Stellen und Kontakt, zuletzt die Karriereseite selbst; bei gleichem Rang in der Reihenfolge
+     * der Seite. Erkennbare Seiten anderer Stellen („… (m/w/d)“, die nicht zum Titel passen) und Links ohne solchen Bezug
+     * fehlen, auch Unterseiten der Karriere wie „Unser Paket für Mitarbeitende“ oder „Arbeiten bei uns“.
      *
      * @return list<string>
      */
@@ -219,7 +224,9 @@ final class Firmenwebseite
 
         return match (true) {
             1 === preg_match(self::BEWERBUNG_ODER_KONTAKT, $pfad.' '.$text) => self::RANG_BEWERBUNG,
-            1 === preg_match(self::KARRIERE, $pfad.' '.$text) => self::RANG_KARRIERE,
+            1 === preg_match(self::KARRIERESEITE_ZIEL, rawurldecode((string) parse_url($url, \PHP_URL_PATH))),
+            1 === preg_match(self::KARRIERESEITE_TEXT, $text) => self::RANG_KARRIERE,
+            // Übrige Seiten, auch Unterseiten der Karriere ohne Bezug auf Stelle, Bewerbung oder Kontakt
             default => null,
         };
     }

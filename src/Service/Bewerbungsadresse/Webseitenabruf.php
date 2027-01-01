@@ -14,8 +14,9 @@ use Psr\Log\LoggerInterface;
  * Ruft die Webseite der Firma ab und sammelt die Adressen darauf (#327, Konzept § 4.12):
  *
  * - die Links der Suche (höchstens 3), dazu höchstens 3 weitere Seiten derselben Domain (seit #364; vorher 2): zuerst
- *   die Seite der Stelle, dann Bewerbung, offene Stellen und Kontakt, zuletzt übrige Karriereseiten, nie erkennbare
- *   Seiten anderer Stellen (Firmenwebseite::weitereKandidaten()), also höchstens 6 Seiten je Suche;
+ *   die Seite der Stelle, dann Bewerbung, offene Stellen und Kontakt, zuletzt die Karriereseite selbst, nie erkennbare
+ *   Seiten anderer Stellen und Unterseiten der Karriere wie „Unser Paket für Mitarbeitende“
+ *   (Firmenwebseite::weitereKandidaten()), also höchstens 6 Seiten je Suche;
  * - nie Jobportale, Verzeichnisse und die bei der Originalanzeige gesperrten Hosts (Firmenwebseite::istErlaubt()), auch
  *   nicht als Ziel einer Weiterleitung;
  * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf), gedrosselt (Hostdrossel) und nur, wenn die robots.txt es
@@ -49,7 +50,7 @@ final readonly class Webseitenabruf
      *
      * Erst die Links der Suche in ihrer Reihenfolge, dann höchstens HOECHSTENS_WEITERE weitere Seiten derselben Domain,
      * immer die mit dem besten Rang unter allen bisher gefundenen (#364, Regel 1): die Seite der Stelle, dann Bewerbung,
-     * offene Stellen und Kontakt, zuletzt übrige Karriereseiten. So kommt nach einer Übersicht noch die Seite der Stelle
+     * offene Stellen und Kontakt, zuletzt die Karriereseite selbst. So kommt nach einer Übersicht noch die Seite der Stelle
      * dran (Regel 2). Weitere Seiten, die die robots.txt verbietet, zählen nicht mit und werden nicht abgerufen.
      *
      * @param list<string> $orte  die Orte der Stelle, für den Firmennamen ohne Ort (#363, K4)
