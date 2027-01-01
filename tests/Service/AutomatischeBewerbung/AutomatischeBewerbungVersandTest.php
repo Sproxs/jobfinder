@@ -169,7 +169,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
     {
         $anna = $this->konto(Versandmodus::Echt);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf Erika');
-        $bewerbung = $this->bereiteBewerbung($anna, stand: Bewerbungsstand::Interessant);
+        $bewerbung = $this->bereiteBewerbung($anna, stand: Bewerbungsstand::Interessant, bewerben: true);
 
         self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($bewerbung));
 
@@ -248,7 +248,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($gespraech)->getZustand());
     }
 
-    public function testLetztePruefungTagesgrenzeInteressantZuerst(): void
+    public function testLetztePruefungTagesgrenzeWunschBewerbenZuerst(): void
     {
         $anna = $this->konto(Versandmodus::Echt);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
@@ -256,13 +256,13 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         for ($i = 1; $i <= AutomatischeBewerbungVersand::TAGESGRENZE; ++$i) {
             $neue[] = $this->bereiteBewerbung($anna, firma: 'Firma '.$i, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
         }
-        $interessant = $this->bereiteBewerbung($anna, firma: 'Wunschfirma', stand: Bewerbungsstand::Interessant, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@wunschfirma.example.');
+        $interessant = $this->bereiteBewerbung($anna, firma: 'Wunschfirma', stand: Bewerbungsstand::Interessant, bewerben: true, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@wunschfirma.example.');
 
         $zahlen = $this->allesVerschicken();
 
         self::assertSame(AutomatischeBewerbungVersand::TAGESGRENZE, $zahlen[Versandausgang::Verschickt->value]);
         self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE, $this->mailserver->mails);
-        self::assertSame(['jobs@wunschfirma.example'], self::empfaenger($this->mailserver->mails[0]['mail']), 'Treffer bei „Interessant“ gehen vor');
+        self::assertSame(['jobs@wunschfirma.example'], self::empfaenger($this->mailserver->mails[0]['mail']), 'Treffer mit Wunsch „Bewerben“ gehen vor');
         self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($interessant)->getZustand());
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($neue[AutomatischeBewerbungVersand::TAGESGRENZE - 1])->getZustand(), 'die sechste wartet auf morgen');
 
@@ -464,7 +464,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anna = $this->konto(Versandmodus::Echt);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $text = "Ihre Bewerbung richten Sie bitte an:\n\nMuster GmbH\nPersonalabteilung\nMusterstr. 1\n00000 Musterstadt\n\npersonal@muster-gmbh.example";
-        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text, stand: Bewerbungsstand::Interessant);
+        $bewerbung = $this->bereiteBewerbung($anna, beschreibung: $text, stand: Bewerbungsstand::Interessant, bewerben: true);
         $anzeige = new Anzeige($bewerbung->getSichtung()->getStelle(), 'ba', 'ba-326', new \DateTimeImmutable('2026-12-01 10:00:00'));
         $this->em()->persist($anzeige);
         $originalanzeige = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@muster-gmbh.example senden.')->ausOriginalanzeige(null);
@@ -979,9 +979,9 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
     {
         $anna = $this->konto(Versandmodus::Echt);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
-        // Beide heute bei „Interessant“ versandfertig: Sie warten keinen Abstand ab und kämen im selben Lauf dran (#333)
-        $this->bereiteBewerbung($anna, stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:00:00');
-        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:00:00');
+        // Beide heute mit Wunsch „Bewerben“ versandfertig: Sie warten keinen Abstand ab und kämen im selben Lauf dran (#333)
+        $this->bereiteBewerbung($anna, stand: Bewerbungsstand::Interessant, bewerben: true, versandfertigAm: '2026-12-29 13:00:00');
+        $zweite = $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@zweite.example.', stand: Bewerbungsstand::Interessant, bewerben: true, versandfertigAm: '2026-12-29 13:00:00');
         $this->mailserver->nachJederMail = function () use ($anna): void {
             $this->em()->getConnection()->executeStatement("UPDATE jobsuchender SET versand = 'probelauf' WHERE id = ?", [$anna->getId()]);
         };
@@ -1475,15 +1475,15 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
 
     /**
      * #333, Regeln 1, 2 und 4: Über Nacht Fertiges geht einzeln raus, die erste zwischen 7:01 und 7:15, jede weitere 3
-     * bis 12 Minuten nach der vorigen (plus höchstens eine Minute bis zur nächsten Prüfung), auch bei „Interessant“.
+     * bis 12 Minuten nach der vorigen (plus höchstens eine Minute bis zur nächsten Prüfung), auch nach „Bewerben“.
      */
-    public function testFuenfUeberNachtVersandfertigeGehenEinzelnMitAbstandRausAuchBeiInteressant(): void
+    public function testFuenfUeberNachtVersandfertigeGehenEinzelnMitAbstandRausAuchNachBewerben(): void
     {
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $bewerbungen = [];
         foreach (['Erste', 'Zweite', 'Dritte', 'Vierte', 'Fünfte'] as $i => $name) {
-            $bewerbungen[] = $this->bereiteBewerbung($anna, firma: $name.' GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: \sprintf('2026-12-30 22:%d0:00', $i + 1));
+            $bewerbungen[] = $this->bereiteBewerbung($anna, firma: $name.' GmbH', stand: Bewerbungsstand::Interessant, bewerben: true, versandfertigAm: \sprintf('2026-12-30 22:%d0:00', $i + 1));
         }
         // Beginn 7:07:30, dann 3:00, 12:00, 5:10 und 7:00 Minuten Abstand
         $this->zufall->werte = [7 * 60 + 30, 3 * 60, 12 * 60, 5 * 60 + 10, 7 * 60];
@@ -1530,10 +1530,10 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
     }
 
     /**
-     * #333, Regel 3 (E2): Wird ein Treffer bei „Interessant“ tagsüber versandfertig, geht er bei der nächsten Prüfung raus,
+     * #333, Regel 3 (E2): Wird ein Treffer mit Wunsch „Bewerben“ (#344; bis dahin „Interessant“) tagsüber versandfertig, geht er bei der nächsten Prüfung raus,
      * auch wenn der Abstand noch läuft; eine neue Bewerbung ohne eigenes Zutun wartet ihn ab.
      */
-    public function testInteressantTagsueberGehtTrotzLaufendemAbstandRausNeueOhneZutunWartet(): void
+    public function testBewerbenTagsueberGehtTrotzLaufendemAbstandRausNeueOhneZutunWartet(): void
     {
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
@@ -1544,15 +1544,15 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertEquals(self::berlin('2026-12-31 10:12:00'), $this->kontoNeu($anna)->getNaechsterVersandAb());
 
         $neu = $this->bereiteBewerbung($anna, firma: 'Neue GmbH', versandfertigAm: '2026-12-31 10:01:00');
-        $interessant = $this->bereiteBewerbung($anna, firma: 'Interessante GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-31 10:01:00');
+        $interessant = $this->bereiteBewerbung($anna, firma: 'Interessante GmbH', stand: Bewerbungsstand::Interessant, bewerben: true, versandfertigAm: '2026-12-31 10:01:00');
         $gesendet = $this->jedeMinutePruefen('2026-12-31 10:02:00', '2026-12-31 10:11:00');
 
-        self::assertCount(1, $gesendet, 'nur „Interessant“ geht vor Ablauf des Abstands raus');
+        self::assertCount(1, $gesendet, 'nur „Bewerben“ geht vor Ablauf des Abstands raus');
         self::assertEquals(self::berlin('2026-12-31 10:02:00'), $gesendet[0]);
         self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($interessant)->getZustand());
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($neu)->getZustand(), 'die neue wartet den Abstand ab');
 
-        // Auch „Interessant“ setzt den Abstand neu: 10:02 + 12 Minuten
+        // Auch „Bewerben“ setzt den Abstand neu: 10:02 + 12 Minuten
         $gesendet = $this->jedeMinutePruefen('2026-12-31 10:12:00', '2026-12-31 10:20:00');
         self::assertEquals([self::berlin('2026-12-31 10:14:00')], $gesendet);
         self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $this->neu($neu)->getZustand());
@@ -1561,12 +1561,12 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
     /**
      * #333, Regel 3 (E2): Mehrere selbst angestoßene gehen dicht hintereinander raus, im selben Durchgang.
      */
-    public function testMehrereInteressanteGehenDichtHintereinanderRaus(): void
+    public function testMehrereMitWunschGehenDichtHintereinanderRaus(): void
     {
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
-        $this->bereiteBewerbung($anna, firma: 'Erste GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:50:00');
-        $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-29 13:55:00');
+        $this->bereiteBewerbung($anna, firma: 'Erste GmbH', stand: Bewerbungsstand::Interessant, bewerben: true, versandfertigAm: '2026-12-29 13:50:00');
+        $this->bereiteBewerbung($anna, firma: 'Zweite GmbH', stand: Bewerbungsstand::Interessant, bewerben: true, versandfertigAm: '2026-12-29 13:55:00');
 
         $zahlen = $this->versand()->offeneVerschicken();
 
@@ -1603,7 +1603,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anna = $this->konto(Versandmodus::Probelauf);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
         $this->bereiteBewerbung($anna, firma: 'Erste GmbH', versandfertigAm: '2026-12-30 23:00:00');
-        $freigegeben = $this->neu($this->bereiteBewerbung($anna, firma: 'Zweite GmbH', stand: Bewerbungsstand::Interessant, versandfertigAm: '2026-12-30 23:00:00'));
+        $freigegeben = $this->neu($this->bereiteBewerbung($anna, firma: 'Zweite GmbH', stand: Bewerbungsstand::Interessant, bewerben: true, versandfertigAm: '2026-12-30 23:00:00'));
         $freigegeben->vorDemVersandWarten(Wartegrund::PruefungNichtBestanden, self::berlin('2026-12-30 23:00:00'));
         $freigegeben->freigeben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), self::berlin('2026-12-31 06:30:00'));
         $this->em()->flush();
@@ -1657,12 +1657,12 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
     {
         $anna = $this->konto(Versandmodus::Echt);
         $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
-        $ohneAdresse = $this->bereiteBewerbung($anna, firma: 'Ohne GmbH', stand: Bewerbungsstand::Interessant, beschreibung: 'Bewirb dich über unser Portal.');
+        $ohneAdresse = $this->bereiteBewerbung($anna, firma: 'Ohne GmbH', stand: Bewerbungsstand::Interessant, bewerben: true, beschreibung: 'Bewirb dich über unser Portal.');
         // Schon eine Bewerbung an die Firma in 90 Tagen
         $beworben = $this->treffer($anna, 'Neunzig GmbH', 'Früher', self::BESCHREIBUNG);
         $beworben->standWechseln(Bewerbungsstand::Beworben, self::berlin('2026-12-01 10:00:00'));
         $this->em()->flush();
-        $firmaSchon = $this->bereiteBewerbung($anna, firma: 'Neunzig GmbH', stand: Bewerbungsstand::Interessant);
+        $firmaSchon = $this->bereiteBewerbung($anna, firma: 'Neunzig GmbH', stand: Bewerbungsstand::Interessant, bewerben: true);
         $naechste = $this->bereiteBewerbung($anna, firma: 'Dritte GmbH');
         $danach = $this->bereiteBewerbung($anna, firma: 'Vierte GmbH');
 
@@ -1883,10 +1883,14 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         string $beschreibung = self::BESCHREIBUNG,
         Bewerbungsstand $stand = Bewerbungsstand::Neu,
         string $versandfertigAm = '2026-12-20 10:00:00',
+        bool $bewerben = false,
     ): AutomatischeBewerbung {
         $sichtung = $this->treffer($jobsuchender, $firma, $titel, $beschreibung);
         if (Bewerbungsstand::Neu !== $stand) {
             $sichtung->standWechseln($stand, new \DateTimeImmutable('2026-12-02 10:00:00'));
+        }
+        if ($bewerben) {
+            $sichtung->bewerbenWuenschen(new \DateTimeImmutable('2026-12-02 10:00:00'));
         }
         $am = new \DateTimeImmutable('2026-12-20 10:00:00');
         $anschreiben = new Anschreiben($sichtung, $am);

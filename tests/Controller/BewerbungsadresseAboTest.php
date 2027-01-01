@@ -546,6 +546,7 @@ final class BewerbungsadresseAboTest extends WebTestCase
         $bensTreffer = $this->em()->getRepository(Sichtung::class)->findOneBy(['jobsuchender' => $ben->getId()]);
         self::assertNotNull($bensTreffer);
         $bensTreffer->standWechseln(Bewerbungsstand::Interessant, new \DateTimeImmutable(self::JETZT));
+        $bensTreffer->bewerbenWuenschen(new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
         $this->ersetzenLaeuft();
         self::assertSame($bensTreffer->getId(), $this->originalanzeige($anzeige)->auswahl->sichtungId);
@@ -807,6 +808,10 @@ final class BewerbungsadresseAboTest extends WebTestCase
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
         if (null !== $stand) {
             $sichtung->standWechseln($stand, $am);
+        }
+        // „Gemerkt“ allein passt seit #344 nur ab der Schwelle; passend ohne Score macht erst der Wunsch „Bewerben“
+        if (Bewerbungsstand::Interessant === $stand) {
+            $sichtung->bewerbenWuenschen($am);
         }
         $this->em()->persist($sichtung);
         $this->em()->flush();

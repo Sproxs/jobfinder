@@ -265,6 +265,10 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         if (null !== $stand) {
             $sichtung->standWechseln($stand, $am);
         }
+        // „Gemerkt“ allein zählt seit #344 nur ab der Schwelle; Vorrang und kein Mindest-Score gelten mit dem Wunsch „Bewerben“
+        if (Bewerbungsstand::Interessant === $stand) {
+            $sichtung->bewerbenWuenschen($am);
+        }
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern($this->verschluesselung()->verschluesseln($text), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);

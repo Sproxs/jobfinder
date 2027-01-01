@@ -9,11 +9,11 @@
         <h1>Alle offenen neu bewerten?</h1>
 
         {% if rueckfrage.anzahl == 0 %}
-            <p class="rueckfrage-anzahl">Es gibt keine offenen Treffer (Neu, Interessant) zum Neubewerten.</p>
+            <p class="rueckfrage-anzahl">Es gibt keine offenen Treffer (Neu, Gemerkt) zum Neubewerten.</p>
         {% else %}
             <p class="rueckfrage-anzahl">
                 {{ rueckfrage.anzahl|number_format(0, ',', '.') }}
-                {{ rueckfrage.anzahl == 1 ? 'offener Treffer (Neu, Interessant) wird' : 'offene Treffer (Neu, Interessant) werden' }}
+                {{ rueckfrage.anzahl == 1 ? 'offener Treffer (Neu, Gemerkt) wird' : 'offene Treffer (Neu, Gemerkt) werden' }}
                 neu bewertet, mit einem LLM-Call pro Treffer. Die bisherigen Bewertungen bleiben erhalten.
             </p>
             <p class="rueckfrage-tageslimit">

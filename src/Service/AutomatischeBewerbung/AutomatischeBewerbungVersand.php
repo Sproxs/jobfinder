@@ -10,7 +10,6 @@ use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Postfach;
 use App\Entity\Sichtung;
-use App\Entity\StandVerlauf;
 use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Repository\AnschreibenRepository;
@@ -44,7 +43,7 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  *   wäre; Bewerbungsstand und 90-Tage-Regel bleiben unberührt) oder Echt (an die Bewerbungsadresse, danach „Beworben“
  *   mit Verlauf). Nach dem Umschalten auf „Echt“ werden Bewerbungen aus dem Probelauf nachgeholt.
  * - **Letzte Prüfung direkt vor dem Versand** (Festlegung 5): Konto freigegeben und nicht ruhend, Versand an, Stelle noch
- *   ausgeschrieben, Stand noch „Neu“ oder „Interessant“, Versandzeit (7 bis 22 Uhr in Europe/Berlin, #304), Tagesgrenze
+ *   ausgeschrieben, Stand noch „Neu“ oder „Gemerkt“, Versandzeit (7 bis 22 Uhr in Europe/Berlin, #304), Tagesgrenze
  *   (je Konto einstellbar, je Kalendertag in Europe/Berlin, Probelauf und echt getrennt gezählt), Postfach hinterlegt und nicht pausiert; dann wartet sie, wenn der Text nicht mehr der
  *   geprüfte ist, der Treffer keine Bewerbungsadresse hat (erkannt oder vom Jobsuchenden geändert oder eingetragen)
  *   oder sie als Empfänger ungültig ist, an dieselbe Firma in 90 Tagen schon eine Bewerbung ging (auch eine von Hand, eine gerade laufende
@@ -64,7 +63,7 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  *   neuen Testmail erneuert (Festlegung 10).
  *
  * - **Einzeln und zu krummen Uhrzeiten** (#333, Versandabstand): je Konto und Tag frühestens ab einem zufälligen Beginn
- *   zwischen 7:01 und 7:15 Uhr, danach jede Mail 3 bis 12 Minuten nach der vorigen; Treffer bei „Interessant“ und mit
+ *   zwischen 7:01 und 7:15 Uhr, danach jede Mail 3 bis 12 Minuten nach der vorigen; Treffer mit Wunsch „Bewerben“ und mit
  *   „Abschicken“ freigegebene Bewerbungen, die heute in den Versandzeiten versandfertig wurden, ohne Abstand. Der
  *   Abstand wird unter der Sperre des Vermerks geprüft und gesetzt. Muss eine Bewerbung warten, verbraucht das keinen
  *   Abstand; die nächste kommt im selben Durchgang dran.
@@ -78,7 +77,7 @@ final readonly class AutomatischeBewerbungVersand
     public const int TAGESGRENZE = Jobsuchender::BEWERBUNG_TAGESGRENZE_STANDARD;
 
     /** An dieselbe Firma höchstens eine Bewerbung in so vielen Tagen */
-    public const int TAGE_JE_FIRMA = 90;
+    public const int TAGE_JE_FIRMA = FirmaInNeunzigTagen::TAGE;
 
     /** Nach so vielen Minuten gilt ein vermerkter, nicht abgeschlossener Versand als abgebrochen: unklar */
     public const int MINUTEN_BIS_UNKLAR = 15;
@@ -103,6 +102,7 @@ final readonly class AutomatischeBewerbungVersand
         private Bewerbungsmailversand $mailversand,
         private ApiKeyVerschluesselung $verschluesselung,
         private Versandabstand $abstand,
+        private FirmaInNeunzigTagen $firmaInNeunzigTagen,
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
@@ -123,7 +123,7 @@ final readonly class AutomatischeBewerbungVersand
     }
 
     /**
-     * Verschickt alle Bewerbungen, die gerade dran sind: Treffer bei „Interessant“ zuerst, danach nach Score
+     * Verschickt alle Bewerbungen, die gerade dran sind: Treffer mit Wunsch „Bewerben“ zuerst, danach nach Score
      * (Festlegung 6); außerhalb der Versandzeiten keine, vor dem Beginn des Tages keine und ohne eigenes Zutun nur eine
      * je Abstand (#333). Läuft jede Minute (Message `BewerbungenVerschicken`). Vorher werden abgebrochene Versände als
      * unklar markiert. Nachgetragene Adressen sieht diese Prüfung nicht durch; das macht der Lauf alle 15 Minuten
@@ -200,7 +200,7 @@ final readonly class AutomatischeBewerbungVersand
      * oder eigene Angabe), sind wieder versandfertig, ohne neues Schreiben oder Prüfen (#325); auch solche, die schon vor
      * dem Deploy so warteten. Ist der Text nicht mehr der geprüfte, wartet sie stattdessen mit „Eigenes Anschreiben“, wie
      * es die letzte Prüfung vor dem Versand ohnehin entschiede. Nur bei Konten, die verschicken (freigegeben, nicht
-     * ruhend, Versand eingeschaltet), und Treffern auf „Neu“ oder „Interessant“ mit ausgeschriebener Stelle; alle übrigen
+     * ruhend, Versand eingeschaltet), und Treffern auf „Neu“ oder „Gemerkt“ mit ausgeschriebener Stelle; alle übrigen
      * Prüfungen macht weiter erst der Versand (verschicken()). Bewerbungen mit anderen oder weiteren Gründen bleiben, wie
      * sie sind. Läuft alle 15 Minuten im Lauf des automatischen Bewerbens (AutomatischBewerben), rund um die Uhr, und
      * vor dem Befehl `app:bewerbungen:verschicken`, nicht bei der Prüfung jede Minute (#333).
@@ -236,7 +236,7 @@ final readonly class AutomatischeBewerbungVersand
 
     /**
      * Wie viele Bewerbungen aus dem Probelauf nach dem Umschalten auf „Echt“ nachgeholt würden: im Probelauf verschickt,
-     * Treffer noch auf „Neu“ oder „Interessant“, die Stelle noch ausgeschrieben (Festlegung 5), nicht bearbeitet
+     * Treffer noch auf „Neu“ oder „Gemerkt“, die Stelle noch ausgeschrieben (Festlegung 5), nicht bearbeitet
      * (imProbelaufBearbeitete()) und nach der 90-Tage-Regel: keine an eine Firma, an die in 90 Tagen schon eine echte
      * Bewerbung ging, und je Firma höchstens eine. Tagesgrenze, Postfach und Anhang prüft erst die letzte Prüfung vor
      * dem Versand; die Tagesgrenze verteilt die Bewerbungen nur auf mehrere Tage.
@@ -446,7 +446,7 @@ final readonly class AutomatischeBewerbungVersand
      * Letzte Prüfung und Vermerk in einer Transaktion, auf frisch geladenen Daten (Festlegung 4 und 5): Das Konto und der
      * Treffer werden gesperrt neu geladen (SELECT … FOR UPDATE), die Stelle neu gelesen. Erst dann wird geprüft, ob das
      * Konto noch verschickt, der Versand noch derselbe ist, mit dem die Mail gebaut wurde (nach einem Wechsel von „Echt“
-     * auf „Probelauf“ geht also nichts mehr an eine Firma), der Stand noch „Neu“ oder „Interessant“, die Stelle noch
+     * auf „Probelauf“ geht also nichts mehr an eine Firma), der Stand noch „Neu“ oder „Gemerkt“, die Stelle noch
      * ausgeschrieben, die Tagesgrenze nicht erreicht und an dieselbe Firma in 90 Tagen noch keine Bewerbung gegangen
      * oder unterwegs ist, und dann vermerkt. Die Sperre auf dem Konto lässt einen gleichzeitigen Lauf erst zählen und
      * prüfen, wenn dieser Vermerk steht, und hält Umschalten und Verwerfen so lange an; so kommen auch zwei Läufe
@@ -600,37 +600,12 @@ final readonly class AutomatischeBewerbungVersand
     }
 
     /**
-     * Ob an dieselbe Firma (normalisiert, wie der Jobsuchende sie sieht) in den letzten 90 Tagen schon eine Bewerbung
-     * ging (§ 4.12): Ein anderer Treffer wechselte auf „Beworben“, automatisch oder von Hand, gleich in welchem Stand er
-     * heute ist; oder für einen anderen Treffer ist ein echter Versand vermerkt, der gerade läuft oder bei dem unklar
-     * ist, ob er ankam (dessen Treffer bleibt auf „Neu“ oder „Interessant“). Eine Mail im Probelauf zählt nicht.
+     * Ob an dieselbe Firma in den letzten 90 Tagen schon eine Bewerbung ging, die für diesen Treffer zählt
+     * (FirmaInNeunzigTagen; nach einer bestätigten Rückfrage zu „Bewerben“ nur spätere, #344).
      */
     private function firmaSchonBeworben(Sichtung $sichtung, \DateTimeImmutable $jetzt): bool
     {
-        $firma = $sichtung->getStellenansicht()->getFirmaNormalisiert();
-        $seit = $jetzt->modify(\sprintf('-%d days', self::TAGE_JE_FIRMA));
-        foreach ($this->bewerbungen->echtVermerkteSeit($sichtung->getJobsuchender(), $seit, $sichtung) as $andere) {
-            if ($andere->getSichtung()->getStellenansicht()->getFirmaNormalisiert() === $firma) {
-                return true;
-            }
-        }
-        /** @var list<StandVerlauf> $wechsel */
-        $wechsel = $this->entityManager->createQuery(
-            'SELECT v, s FROM '.StandVerlauf::class.' v JOIN v.sichtung s
-             WHERE s.jobsuchender = :jobsuchender AND s.id <> :sichtung AND v.nach = :beworben AND v.am >= :seit',
-        )
-            ->setParameter('jobsuchender', $sichtung->getJobsuchender())
-            ->setParameter('sichtung', $sichtung->getId())
-            ->setParameter('beworben', Bewerbungsstand::Beworben)
-            ->setParameter('seit', $seit)
-            ->getResult();
-        foreach ($wechsel as $eintrag) {
-            if ($eintrag->getSichtung()->getStellenansicht()->getFirmaNormalisiert() === $firma) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->firmaInNeunzigTagen->schonBeworben($sichtung, $jetzt);
     }
 
     private function mail(AutomatischeBewerbung $bewerbung, Postfach $postfach, string $empfaenger, string $text, Anhang $anhang, bool $probelauf): Email
@@ -665,7 +640,7 @@ final readonly class AutomatischeBewerbungVersand
 
     public static function probelaufHinweis(string $empfaenger): string
     {
-        return \sprintf("Probelauf des Jobfinders: Diese Bewerbung wäre an %s gegangen. An die Firma ging nichts.\nSchaltest du den Versand auf „Echt“, holt der Jobfinder sie nach, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht.\n\n----------", $empfaenger);
+        return \sprintf("Probelauf des Jobfinders: Diese Bewerbung wäre an %s gegangen. An die Firma ging nichts.\nSchaltest du den Versand auf „Echt“, holt der Jobfinder sie nach, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Gemerkt“ steht.\n\n----------", $empfaenger);
     }
 
     /**
@@ -717,9 +692,14 @@ final readonly class AutomatischeBewerbungVersand
         return $jobsuchender->istAutomatischBewerbenFreigegeben() && !$jobsuchender->ruht() && $jobsuchender->getVersand()->istEingeschaltet();
     }
 
+    /**
+     * Stand noch „Neu“ oder „Gemerkt“, Stelle noch ausgeschrieben und nicht gestoppt (#344: „Stoppen“ und „Verwerfen“
+     * halten sie in jedem Zustand vor dem Verschicken an).
+     */
     private static function standUndStelleErlauben(Sichtung $sichtung): bool
     {
         return \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)
+            && !$sichtung->istBewerbungGestoppt()
             && $sichtung->getStellenansicht()->istAusgeschrieben();
     }
 
@@ -747,8 +727,8 @@ final readonly class AutomatischeBewerbungVersand
             $sa = $a->getSichtung();
             $sb = $b->getSichtung();
 
-            return [Bewerbungsstand::Interessant === $sb->getBewerbungsstand(), $scores[(int) $sb->getId()] ?? -1, (int) $sa->getId()]
-                <=> [Bewerbungsstand::Interessant === $sa->getBewerbungsstand(), $scores[(int) $sa->getId()] ?? -1, (int) $sb->getId()];
+            return [$sb->istBewerbenGewuenscht(), $scores[(int) $sb->getId()] ?? -1, (int) $sa->getId()]
+                <=> [$sa->istBewerbenGewuenscht(), $scores[(int) $sa->getId()] ?? -1, (int) $sb->getId()];
         });
 
         return $bewerbungen;

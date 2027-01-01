@@ -154,7 +154,7 @@ class AutomatischeBewerbung
     /**
      * Wann sie zuletzt versandfertig wurde (#333): nach der Vorbereitung, nach „Abschicken“ oder weil der Treffer eine
      * Bewerbungsadresse bekam; null = nicht versandfertig oder vor #333. Ein nicht begonnener Versand ändert es nicht.
-     * Wurde sie am selben Tag in den Versandzeiten versandfertig, wartet sie bei „Interessant“ und nach „Abschicken“
+     * Wurde sie am selben Tag in den Versandzeiten versandfertig, wartet sie mit Wunsch „Bewerben“ und nach „Abschicken“
      * keinen Abstand ab (Versandabstand::sofort()).
      */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
@@ -674,6 +674,26 @@ class AutomatischeBewerbung
     public function adresseNachgetragen(\DateTimeImmutable $am): bool
     {
         if (AutomatischeBewerbungZustand::Wartet !== $this->zustand || [Wartegrund::KeineBewerbungsadresse->value] !== $this->gruende) {
+            return false;
+        }
+        $this->zustand = AutomatischeBewerbungZustand::Bereit;
+        $this->gruende = [];
+        $this->geaendertAm = $am;
+        $this->hinweis = null;
+        $this->versandfertigAm = self::inPhpZeitzone($am);
+
+        return true;
+    }
+
+    /**
+     * Sie wartete nur, weil an dieselbe Firma in 90 Tagen schon eine Bewerbung ging, und der Jobsuchende hat nach
+     * „Bewerben“ bestätigt, dass sie trotzdem rausgehen soll (#344): wieder versandfertig, mit demselben geprüften Text.
+     *
+     * @return bool ob sie jetzt wieder versandfertig ist (false: sie wartete nicht nur darauf)
+     */
+    public function firmaBestaetigt(\DateTimeImmutable $am): bool
+    {
+        if (AutomatischeBewerbungZustand::Wartet !== $this->zustand || [Wartegrund::FirmaInNeunzigTagen->value] !== $this->gruende) {
             return false;
         }
         $this->zustand = AutomatischeBewerbungZustand::Bereit;

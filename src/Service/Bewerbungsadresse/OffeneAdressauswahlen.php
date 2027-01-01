@@ -19,7 +19,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * bzw. mit Textlesung.
  *
  * Eine Auswahl gehört zum Treffer, für den sie begann, solange er besteht, passt (PassenderTreffer: neu mit Score ab 75
- * oder „Interessant“, Konto freigegeben und nicht ruhend) und die Anzeige sehen darf. Sonst ist sie verwaist; dann kann
+ * oder „Gemerkt“, Konto freigegeben und nicht ruhend) und die Anzeige sehen darf. Sonst ist sie verwaist; dann kann
  * sie ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen, der sie sehen darf (nur bei der Suche
  * über alle Konten). Gibt es keinen, bleibt sie offen, ohne Call, bis einer dazukommt. Liegen bleibt sie auch, wenn der
  * Treffer passt, sie über sein Konto aber nicht vorankommt; dann sucht AboAuftraege::ersetzen() mit nachfolger() reihum

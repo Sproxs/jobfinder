@@ -19,8 +19,8 @@
     {% if eingeschaltet %}
         <p class="gedaempft">
             {% if automatisch.versand.value == 'probelauf' %}Probelauf: Jede Bewerbung geht an deine eigene Adresse, an keine Firma.{% else %}Bewerbungen gehen an die Firmen.{% endif %}
-            <span class="automatisch-auswahl">Vorbereitet werden Treffer mit einem Score ab {{ automatisch.schwelle }}, ältere von vor dem Einschalten erst mit Bewerbungsadresse, und jeder Treffer, den du auf „Interessant“ setzt.</span>
-            <span class="automatisch-zeiten">Verschickt wird einzeln: die erste des Tages zu einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, jede weitere 3 bis 12 Minuten nach der vorigen. „Interessant“ und „Abschicken“ gehen ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden, bei „Interessant“ also erst, wenn die Bewerbung fertig vorbereitet ist; sonst am nächsten Morgen mit Abstand.</span>
+            <span class="automatisch-auswahl">Vorbereitet werden Treffer bei „Neu“ und „Gemerkt“ mit einem Score ab {{ automatisch.schwelle }}, ältere von vor dem Einschalten erst mit Bewerbungsadresse, und jeder Treffer, bei dem du „Bewerben“ tippst, ohne Mindest-Score. „Merken“ allein startet nichts; „Stoppen“ hält eine Bewerbung an.</span>
+            <span class="automatisch-zeiten">Verschickt wird einzeln: die erste des Tages zu einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, jede weitere 3 bis 12 Minuten nach der vorigen. „Bewerben“ und „Abschicken“ gehen vor den übrigen und ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden, bei „Bewerben“ also erst, wenn die Bewerbung fertig vorbereitet ist; sonst am nächsten Morgen als Erste.</span>
             Schwelle und Tagesgrenze stellst du in den <a href="{{ path('einstellungen') }}#versand">Einstellungen</a> ein.
         </p>
         {% if automatisch.kontoSperrgrund %}
@@ -98,9 +98,16 @@
             {% for zeile in automatisch.geplant %}
                 <li class="geplante-bewerbung" id="geplante-bewerbung-{{ zeile.sichtung.id }}">
                     <a href="{{ path('treffer_detail', {id: zeile.sichtung.id}) }}#automatische-bewerbung">{{ zeile.stelle.titel }}</a> <span class="gedaempft">· {{ zeile.stelle.firma }}</span>
-                    {% if zeile.sichtung.bewerbungsstand.value == 'interessant' %} <span class="etikett">Interessant</span>{% endif %}
+                    {% if zeile.sichtung.bewerbenGewuenschtAm %} <span class="etikett geplante-bewerbung-gewuenscht">Bewerben</span>{% endif %}
                     <br><span class="gedaempft geplante-bewerbung-stand">{{ zeile.stand }}</span>
                     {%- if zeile.empfaenger %} <span class="gedaempft">· an {{ zeile.empfaenger }}</span>{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}{% if zeile.webseite %} <span class="gedaempft webseite-der-firma">· Webseite der Firma (<a href="{{ zeile.webseite }}" rel="noopener noreferrer" target="_blank">{{ zeile.webseite|split('/')[2]|default(zeile.webseite) }}</a>{% if zeile.webseiteAm %}, am {{ zeile.webseiteAm|date('d.m.Y') }}{% endif %})</span>{% endif %}{% endif %}
+                    {% if zeile.bewerbung.zustand.value != 'wird_verschickt' %}
+                        <form method="post" action="{{ path('treffer_bewerbung_stoppen', {id: zeile.sichtung.id}) }}" class="aktion-stoppen">
+                            <input type="hidden" name="_token" value="{{ csrf_token('treffer-bewerbung-stoppen-' ~ zeile.sichtung.id) }}">
+                            <input type="hidden" name="ziel" value="bewerbungen">
+                            <button type="submit" class="zweitrangig">Stoppen</button>
+                        </form>
+                    {% endif %}
                 </li>
             {% endfor %}
         </ul>

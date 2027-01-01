@@ -2,10 +2,10 @@
 <section class="karte" id="versand">
     <h2>Versand der Bewerbungen</h2>
     <p class="gedaempft">
-        Ist der Versand eingeschaltet, bereitet der Jobfinder Bewerbungen von selbst vor: für Treffer mit einem Score ab deiner Schwelle und für jeden Treffer, den du auf „Interessant“ setzt, ohne Mindest-Score.
+        Ist der Versand eingeschaltet, bereitet der Jobfinder Bewerbungen von selbst vor: für Treffer bei „Neu“ und „Gemerkt“ mit einem Score ab deiner Schwelle und für jeden Treffer, bei dem du „Bewerben“ tippst, ohne Mindest-Score. „Merken“ allein startet keine Bewerbung; „Stoppen“ hält eine an, bevor sie rausgeht.
         <span class="versand-aeltere">Dabei sind auch ältere Treffer von vor dem Einschalten, solange sie auf „Neu“ stehen und die Stelle ausgeschrieben ist; sie kommen erst dran, wenn sie eine Bewerbungsadresse haben, aus der Anzeige oder von dir eingetragen.</span>
-        Versandfertige Bewerbungen schickt er aus deinem eigenen Postfach, jeden Tag von 7 bis 22 Uhr und höchstens so viele am Tag, wie deine Tagesgrenze erlaubt. „Interessant“ geht vor, danach der höhere Score.
-        <span class="versand-zeiten">Sie gehen einzeln raus, zu krummen Uhrzeiten: die erste des Tages frühestens zu einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, jede weitere 3 bis 12 Minuten nach der vorigen. Was abends oder nachts fertig wird, geht so am Morgen nacheinander raus. Wird ein Treffer, den du auf „Interessant“ gesetzt hast, tagsüber versandfertig oder gibst du eine Bewerbung mit „Abschicken“ frei, geht sie ohne Abstand innerhalb einer Minute raus, morgens aber auch erst ab dieser Uhrzeit.</span>
+        Versandfertige Bewerbungen schickt er aus deinem eigenen Postfach, jeden Tag von 7 bis 22 Uhr und höchstens so viele am Tag, wie deine Tagesgrenze erlaubt. Was du mit „Bewerben“ angestoßen hast, geht vor, danach der höhere Score; ist die Tagesgrenze erreicht, geht es am nächsten Tag als Erstes raus.
+        <span class="versand-zeiten">Sie gehen einzeln raus, zu krummen Uhrzeiten: die erste des Tages frühestens zu einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, jede weitere 3 bis 12 Minuten nach der vorigen. Was abends oder nachts fertig wird, geht so am Morgen nacheinander raus. Wird ein Treffer, bei dem du „Bewerben“ getippt hast, tagsüber versandfertig oder gibst du eine Bewerbung mit „Abschicken“ frei, geht sie ohne Abstand innerhalb einer Minute raus, morgens aber auch erst ab dieser Uhrzeit.</span>
         Im <strong>Probelauf</strong> geht jede Bewerbung samt Anhang an deine eigene Adresse, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht dann nichts, und der Stand deiner Treffer bleibt, wie er ist.
         Auf <strong>Echt</strong> gehen sie an die Bewerbungsadresse des Treffers: die aus der Anzeige oder die, die du dort geändert oder eingetragen hast; danach steht der Treffer auf „Beworben“.
         Was wartet, geplant oder verschickt ist, steht auf der Seite <a href="{{ path('bewerbungen') }}#automatisch-bewerben">Bewerbungen</a>.
@@ -46,7 +46,7 @@
         <div>
             <label for="bewerbung_schwelle">Schwelle</label>
             <input type="number" id="bewerbung_schwelle" name="schwelle" min="{{ bewerbung_grenzen.schwelle_min }}" max="{{ bewerbung_grenzen.schwelle_max }}" step="1" inputmode="numeric" required value="{{ bewerbung_schwelle }}" aria-describedby="bewerbung_schwelle_hilfe">
-            <p class="help-text" id="bewerbung_schwelle_hilfe">Treffer bei „Neu“ mit einem Score ab diesem Wert bekommen eine Bewerbung, ältere von vor dem Einschalten erst mit Bewerbungsadresse; ganze Zahl von {{ bewerbung_grenzen.schwelle_min }} bis {{ bewerbung_grenzen.schwelle_max }}, Standard {{ bewerbung_grenzen.schwelle_standard }}. Treffer bei „Interessant“ brauchen keinen Mindest-Score.</p>
+            <p class="help-text" id="bewerbung_schwelle_hilfe">Treffer bei „Neu“ und „Gemerkt“ mit einem Score ab diesem Wert bekommen eine Bewerbung, ältere von vor dem Einschalten erst mit Bewerbungsadresse; ganze Zahl von {{ bewerbung_grenzen.schwelle_min }} bis {{ bewerbung_grenzen.schwelle_max }}, Standard {{ bewerbung_grenzen.schwelle_standard }}. Nach „Bewerben“ gilt kein Mindest-Score.</p>
         </div>
         <div>
             <label for="bewerbung_tagesgrenze">Tagesgrenze</label>

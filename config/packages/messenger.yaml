@@ -70,7 +70,7 @@ framework:
             App\Message\AboAuftraegeErsetzen: async
             # Geplante Aufgabe im Claude-Abo starten: sobald ein Schritt zu warten beginnt und jede Minute (#322)
             App\Message\AboAufgabeStarten: async
-            # Automatisch bewerben alle 15 Minuten und sofort nach „Interessant“ (#304)
+            # Automatisch bewerben alle 15 Minuten und sofort nach „Bewerben“ (#304, #344)
             App\Message\AutomatischBewerben: async
             App\Message\BewerbungenVerschicken: async
             App\Message\AutomatischeBewerbungAnstossen: async

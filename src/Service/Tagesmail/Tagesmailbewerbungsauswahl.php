@@ -25,7 +25,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * Wählt aus, was die Tagesmail zum automatischen Bewerben meldet (Konzept § 4.8, § 4.12, #305), nur bei Konten, die
  * dafür freigegeben sind:
  * - **verschickt:** jede Mail, die im Zeitraum rausging (VerschickteMail), auch im Probelauf, dann so gekennzeichnet;
- * - **neu wartend:** Bewerbungen, die im Zeitraum zu wartenden wurden, nur an Treffern bei „Neu“ oder „Interessant“,
+ * - **neu wartend:** Bewerbungen, die im Zeitraum zu wartenden wurden, nur an Treffern bei „Neu“ oder „Gemerkt“,
  *   dieselben wie unter „Wartet auf dich“ (Zustand „wartet“ mit ihren Gründen, eine gescheiterte Vorbereitung und eine
  *   versandfertige oder, bei Versand „Echt“, im Probelauf verschickte ohne Bewerbungsadresse; wann sie zu warten
  *   begann, sagt wartetSeit()); wird eine Bewerbung nach erneutem Vorbereiten wieder zu einer wartenden, steht sie
@@ -86,7 +86,7 @@ final readonly class Tagesmailbewerbungsauswahl
                 )];
             }
 
-            if (!\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)) {
+            if (!\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true) || $sichtung->istBewerbungGestoppt()) {
                 continue;
             }
             $wartet = $this->wartetSeit($bewerbung, $jobsuchender->getVersand());

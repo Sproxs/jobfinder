@@ -17,8 +17,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Bewerbungen einzeln und zu krummen Uhrzeiten (Konzept § 4.12, #333): Beginn je Konto und Tag zwischen 7:01 und 7:15,
- * danach 3 bis 12 Minuten Abstand; „Interessant“ und „Abschicken“ ohne Abstand, wenn am selben Tag in den Versandzeiten
- * versandfertig geworden.
+ * danach 3 bis 12 Minuten Abstand; Wunsch „Bewerben“ (#344) und „Abschicken“ ohne Abstand, wenn am selben Tag in den
+ * Versandzeiten versandfertig geworden. „Gemerkt“ allein wartet den Abstand ab wie „Neu“.
  */
 final class VersandabstandTest extends TestCase
 {
@@ -32,13 +32,16 @@ final class VersandabstandTest extends TestCase
         return new Jobsuchender('anna@example.org', self::zeit('2026-12-01 10:00'));
     }
 
-    private static function bewerbung(Jobsuchender $konto, string $versandfertigAm, Bewerbungsstand $stand = Bewerbungsstand::Neu, bool $vonHand = false): AutomatischeBewerbung
+    private static function bewerbung(Jobsuchender $konto, string $versandfertigAm, Bewerbungsstand $stand = Bewerbungsstand::Neu, bool $vonHand = false, bool $bewerben = false): AutomatischeBewerbung
     {
         $am = self::zeit('2026-12-01 10:00');
         $sichtung = new Sichtung($konto, new Stelle('Muster GmbH', 'PHP-Entwickler', $am), $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
         if (Bewerbungsstand::Neu !== $stand) {
             $sichtung->standWechseln($stand, $am);
+        }
+        if ($bewerben) {
+            $sichtung->bewerbenWuenschen($am);
         }
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
         if ($vonHand) {
@@ -73,11 +76,11 @@ final class VersandabstandTest extends TestCase
         self::assertEquals(self::zeit('2027-01-01 07:15:00'), $konto->getVersandbeginn());
     }
 
-    public function testVorDemBeginnGehtNichtsRausAuchNichtBeiInteressant(): void
+    public function testVorDemBeginnGehtNichtsRausAuchNichtNachBewerben(): void
     {
         $abstand = new Versandabstand(new ZufallAttrappe([10 * 60]));
         $konto = self::konto();
-        $interessant = self::bewerbung($konto, '2026-12-31 07:00:30', Bewerbungsstand::Interessant);
+        $interessant = self::bewerbung($konto, '2026-12-31 07:00:30', bewerben: true);
         $abstand->beginnFestlegen($konto, self::zeit('2026-12-31 07:01:00'));
 
         self::assertTrue(Versandabstand::sofort($interessant, self::zeit('2026-12-31 07:05:00')));
@@ -114,7 +117,7 @@ final class VersandabstandTest extends TestCase
         self::assertTrue(Versandabstand::darf($konto, $bewerbung, self::zeit('2026-12-31 07:05:07')));
     }
 
-    public function testInteressantUndAbschickenWartenKeinenAbstandAbWennHeuteInDenVersandzeitenVersandfertig(): void
+    public function testBewerbenUndAbschickenWartenKeinenAbstandAbWennHeuteInDenVersandzeitenVersandfertigGemerktSchon(): void
     {
         $abstand = new Versandabstand(new ZufallAttrappe([60, 12 * 60]));
         $konto = self::konto();
@@ -122,17 +125,21 @@ final class VersandabstandTest extends TestCase
         $abstand->nachVersand($konto, self::zeit('2026-12-31 10:00'));
         $jetzt = self::zeit('2026-12-31 10:01');
 
-        $interessant = self::bewerbung($konto, '2026-12-31 09:30', Bewerbungsstand::Interessant);
+        $gewuenscht = self::bewerbung($konto, '2026-12-31 09:30', bewerben: true);
+        $gemerktGewuenscht = self::bewerbung($konto, '2026-12-31 09:30', Bewerbungsstand::Interessant, bewerben: true);
         $abgeschickt = self::bewerbung($konto, '2026-12-31 09:30', vonHand: true);
         $neu = self::bewerbung($konto, '2026-12-31 09:30');
-        self::assertTrue(Versandabstand::darf($konto, $interessant, $jetzt));
+        $gemerkt = self::bewerbung($konto, '2026-12-31 09:30', Bewerbungsstand::Interessant);
+        self::assertTrue(Versandabstand::darf($konto, $gewuenscht, $jetzt));
+        self::assertTrue(Versandabstand::darf($konto, $gemerktGewuenscht, $jetzt));
         self::assertTrue(Versandabstand::darf($konto, $abgeschickt, $jetzt));
         self::assertFalse(Versandabstand::darf($konto, $neu, $jetzt), 'ohne eigenes Zutun wartet sie den Abstand ab');
+        self::assertFalse(Versandabstand::darf($konto, $gemerkt, $jetzt), 'gemerkt ohne „Bewerben“ auch (#344)');
 
-        // Über Nacht oder gestern versandfertig: auch bei „Interessant“ und „Abschicken“ mit Abstand
-        self::assertFalse(Versandabstand::sofort(self::bewerbung($konto, '2026-12-31 06:59', Bewerbungsstand::Interessant), $jetzt));
-        self::assertFalse(Versandabstand::sofort(self::bewerbung($konto, '2026-12-30 21:00', Bewerbungsstand::Interessant), $jetzt));
+        // Über Nacht oder gestern versandfertig: auch nach „Bewerben“ und „Abschicken“ mit Abstand
+        self::assertFalse(Versandabstand::sofort(self::bewerbung($konto, '2026-12-31 06:59', bewerben: true), $jetzt));
+        self::assertFalse(Versandabstand::sofort(self::bewerbung($konto, '2026-12-30 21:00', bewerben: true), $jetzt));
         self::assertFalse(Versandabstand::sofort(self::bewerbung($konto, '2026-12-30 22:30', vonHand: true), $jetzt));
-        self::assertFalse(Versandabstand::darf($konto, self::bewerbung($konto, '2026-12-30 21:00', Bewerbungsstand::Interessant), $jetzt));
+        self::assertFalse(Versandabstand::darf($konto, self::bewerbung($konto, '2026-12-30 21:00', bewerben: true), $jetzt));
     }
 }

@@ -6,7 +6,6 @@ namespace App\Service\AutomatischeBewerbung;
 
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
-use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Service\Llm\Kalendertag;
 
@@ -18,10 +17,11 @@ use App\Service\Llm\Kalendertag;
  *   (Europe/Berlin) raus. Er wird beim ersten Versuch des Tages einmal festgelegt und steht am Konto (`versandbeginn`).
  * - **Abstand:** Nach jeder verschickten Mail darf die nächste frühestens 3 bis 12 Minuten später raus, zufällig
  *   (`naechster_versand_ab` am Konto, gesetzt unter der Sperre des Vermerks).
- * - **Sofort:** Treffer bei „Interessant“ und mit „Abschicken“ freigegebene Bewerbungen warten keinen Abstand ab, wenn sie
- *   am selben Tag in den Versandzeiten versandfertig wurden; vor dem Beginn geht auch von ihnen nichts raus.
- *   Liegengebliebenes (über Nacht fertig, wegen der Tagesgrenze liegen geblieben, aus dem Probelauf nachgeholt) geht
- *   immer mit Abstand.
+ * - **Sofort:** Treffer mit Wunsch „Bewerben“ (#344; bis dahin Treffer bei „Interessant“) und mit „Abschicken“
+ *   freigegebene Bewerbungen warten keinen Abstand ab, wenn sie am selben Tag in den Versandzeiten versandfertig wurden;
+ *   vor dem Beginn geht auch von ihnen nichts raus. Liegengebliebenes (über Nacht fertig, wegen der Tagesgrenze liegen
+ *   geblieben, aus dem Probelauf nachgeholt) geht immer mit Abstand; als Erstes des Tages, wenn der Wunsch gilt
+ *   (Reihenfolge im Versand).
  */
 final readonly class Versandabstand
 {
@@ -93,8 +93,8 @@ final readonly class Versandabstand
 
     /**
      * Ob sie keinen Abstand abwartet (E2): versandfertig (nicht aus dem Probelauf nachgeholt), heute in den
-     * Versandzeiten versandfertig geworden, und der Treffer steht auf „Interessant“ oder sie ist mit „Abschicken“
-     * freigegeben.
+     * Versandzeiten versandfertig geworden, und am Treffer gilt der Wunsch „Bewerben“ (#344) oder sie ist mit
+     * „Abschicken“ freigegeben.
      */
     public static function sofort(AutomatischeBewerbung $bewerbung, \DateTimeImmutable $jetzt): bool
     {
@@ -106,6 +106,6 @@ final readonly class Versandabstand
             return false;
         }
 
-        return Bewerbungsstand::Interessant === $bewerbung->getSichtung()->getBewerbungsstand() || $bewerbung->istVonHandFreigegeben();
+        return $bewerbung->getSichtung()->istBewerbenGewuenscht() || $bewerbung->istVonHandFreigegeben();
     }
 }

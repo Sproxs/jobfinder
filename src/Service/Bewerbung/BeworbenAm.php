@@ -8,7 +8,7 @@ use App\Entity\Bewerbungsstand;
 
 /**
  * „Beworben am“ in der Tabelle der Bewerbungen (#329, F2, Konzept § 4.11): der Zeitpunkt, an dem der Treffer zuletzt
- * von „Neu“ oder „Interessant“ zu einer laufenden Bewerbung (Beworben, Gespräch, Angebot) wurde, sonst der erste
+ * von „Neu“ oder „Gemerkt“ zu einer laufenden Bewerbung (Beworben, Gespräch, Angebot) wurde, sonst der erste
  * Wechsel zu einer laufenden Bewerbung. Ein versehentlicher Klick mit Rückweg über „Neu“ zählt so nicht, ein Wechsel
  * zwischen laufenden Ständen (Beworben → Gespräch → Beworben) auch nicht.
  */

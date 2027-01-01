@@ -108,7 +108,7 @@ final class TagesmailTermineTest extends KernelTestCase
 
         $termine = $this->auswahl()->auswaehlen($anna, self::berlin(self::SEIT))->termine;
 
-        self::assertSame(['Neu', 'Interessant', 'Beworben', 'Gespräch', 'Angebot'], $this->orte($termine));
+        self::assertSame(['Neu', 'Gemerkt', 'Beworben', 'Gespräch', 'Angebot'], $this->orte($termine));
     }
 
     public function testJeTerminArtUhrzeitTitelFirmaOrtOderLinkUndLinkZumTrefferAberKeineNotiz(): void
