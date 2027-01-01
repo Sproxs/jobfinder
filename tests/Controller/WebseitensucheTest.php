@@ -217,6 +217,27 @@ final class WebseitensucheTest extends WebTestCase
         self::assertSame('bewerbung@muster-gmbh.example', $this->erkannt($treffer));
     }
 
+    /**
+     * #364, Regel 1: Der Abruf im Worker bekommt den Titel der Stelle. Auf einer Übersicht mit mehreren Stellen ruft er
+     * so die Seite der passenden Stelle ab, nicht die einer anderen.
+     */
+    public function testDerAbrufBekommtDenTitelUndRuftDieSeiteDerStelleAb(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        $this->seiten->proUrl[self::MAILDOMAIN.'karriere'] = new AbgerufeneSeite('<h1>Karriere bei der Muster GmbH</h1><ul>'
+            .'<li><a href="/karriere/stellen/lagerist">Lagerist (m/w/d)</a></li>'
+            .'<li><a href="/karriere/stellen/php-entwickler">PHP-Entwickler (m/w/d)</a></li></ul>', 'text/html', 'utf-8');
+        $this->seiten->proUrl[self::MAILDOMAIN.'karriere/stellen/php-entwickler'] = new AbgerufeneSeite('<h1>PHP-Entwickler (m/w/d)</h1><p>Bewerbungen bitte an bewerbung@muster-gmbh.example senden.</p>', 'text/html', 'utf-8');
+
+        $this->suchen($treffer);
+        $this->workerArbeitet();
+
+        self::assertContains(self::MAILDOMAIN.'karriere/stellen/php-entwickler', $this->seiten->urls, 'die Seite der Stelle „PHP-Entwickler (m/w/d)“');
+        self::assertNotContains(self::MAILDOMAIN.'karriere/stellen/lagerist', $this->seiten->urls);
+        self::assertSame(self::MAILDOMAIN.'karriere/stellen/php-entwickler', $this->suche($anzeige)->fundseiten['bewerbung@muster-gmbh.example'] ?? null);
+    }
+
     public function testDieDetailansichtNenntSeitenMitKaumTextNichtLesbar(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);

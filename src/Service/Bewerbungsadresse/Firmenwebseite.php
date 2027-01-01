@@ -48,19 +48,37 @@ final class Firmenwebseite
     /** Rang einer weiteren Seite zu Bewerbung, offenen Stellen oder Kontakt */
     public const int RANG_BEWERBUNG = 1;
 
-    /** Rang der Karriereseite selbst (der Übersicht der Stellen) */
+    /** Rang der Karriereseite selbst (der Übersicht der Stellen), auch wenn sie „Arbeiten bei uns“ heißt */
     public const int RANG_KARRIERE = 2;
+
+    /** Rang übriger Karriereseiten (etwa „/karriere/team“): zuletzt, nur wenn noch Plätze frei sind */
+    public const int RANG_UEBRIGE_KARRIERE = 3;
 
     /** Bezug auf Bewerbung, offene Stellen oder Kontakt im Link oder seinem Text */
     private const string BEWERBUNG_ODER_KONTAKT = '/bewerb|bewirb|apply|application|offene[\s_-]*stellen|stellenangebot|stellenausschreibung|stellenanzeige|vacanc|open[\s_-]*positions?|jobs?(?![a-z])|stellen(?![a-z])|kontakt|contact/iu';
 
     /**
-     * Die Karriereseite selbst: Ihr Ziel endet auf „karriere“ oder „career(s)“ (auch mit Endung wie „.html“), oder ihr
-     * Linktext ist nur „Karriere“ oder „Career(s)“. Unterseiten wie „/karriere/benefits“ („Unser Paket für
-     * Mitarbeitende“) oder „/karriere/arbeiten-bei-uns“ sind es nicht (#364, Abnahmekriterium 1).
+     * Ein Abschnitt des Pfads, der die Karriere meint: „karriere“, „career(s)“ oder „arbeiten-bei-uns“, auch mit Endung
+     * wie „.html“.
      */
-    private const string KARRIERESEITE_ZIEL = '#/(?:karriere|careers?)(?:\.[a-z0-9]+)?/?$#iu';
-    private const string KARRIERESEITE_TEXT = '/^\s*(?:karriere|careers?)\s*$/iu';
+    private const string KARRIERE_ABSCHNITT = '/^(?:karriere|careers?|arbeiten[-_]bei[-_]uns)(?:\.[a-z0-9]+)?$/iu';
+
+    /**
+     * Die Karriereseite selbst, wenn ihr Linktext nur „Karriere“, „Career(s)“ oder „Arbeiten bei uns“ ist und sie nicht
+     * unter einem Karriere-Abschnitt liegt (#364, Abnahmekriterium 1).
+     */
+    private const string KARRIERESEITE_TEXT = '/^\s*(?:karriere|careers?|arbeiten\s+bei\s+uns)\s*$/iu';
+
+    /** Hinweis auf die Karriere im Host („karriere.muster.de“) oder im Linktext */
+    private const string KARRIERE_HOST = '/^(?:karriere|careers?|jobs)\./iu';
+    private const string KARRIERE_TEXT = '/karriere|career/iu';
+
+    /**
+     * Seiten, mit denen sich die Firma als Arbeitgeber vorstellt, ohne etwas zur Bewerbung zu sagen: Benefits, „Unser
+     * Paket für Mitarbeitende“, „Was wir bieten“, Vorteile und eine Unterseite „Arbeiten bei uns“ innerhalb der Karriere.
+     * Sie werden gezielt nie abgerufen (#364, Abnahmekriterium 1), die Karriereseite selbst schon.
+     */
+    private const string VORSTELLUNG_ALS_ARBEITGEBER = '/benefit|paket|vorteil|zusatzleistung|sozialleistung|perks|wir[\s_-]+bieten|arbeiten[\s_-]+bei[\s_-]+uns/iu';
 
     /**
      * Erkennbar die Seite einer Stelle: eine Angabe zum Geschlecht wie „(m/w/d)“ im Linktext oder im Ziel, oder eine
@@ -160,9 +178,10 @@ final class Firmenwebseite
     /**
      * Die Links einer HTML-Seite auf weitere Seiten derselben Domain (samt Subdomains, ohne „www.“), absolut und ohne
      * Anker, nach Rang (#364, Regel 1): zuerst die Seite, deren Linktext oder Ziel zum Titel der Stelle passt, dann Seiten
-     * zu Bewerbung, offenen Stellen und Kontakt, zuletzt die Karriereseite selbst; bei gleichem Rang in der Reihenfolge
-     * der Seite. Erkennbare Seiten anderer Stellen („… (m/w/d)“, die nicht zum Titel passen) und Links ohne solchen Bezug
-     * fehlen, auch Unterseiten der Karriere wie „Unser Paket für Mitarbeitende“ oder „Arbeiten bei uns“.
+     * zu Bewerbung, offenen Stellen und Kontakt, dann die Karriereseite selbst (auch als „Arbeiten bei uns“), zuletzt
+     * übrige Karriereseiten; bei gleichem Rang in der Reihenfolge der Seite. Erkennbare Seiten anderer Stellen („…
+     * (m/w/d)“, die nicht zum Titel passen), Seiten wie Benefits oder „Unser Paket für Mitarbeitende“ und Links ohne
+     * solchen Bezug fehlen.
      *
      * @return list<string>
      */
@@ -175,7 +194,8 @@ final class Firmenwebseite
     }
 
     /**
-     * Wie weitereLinks(), aber mit Rang (RANG_STELLE, RANG_BEWERBUNG, RANG_KARRIERE) in der Reihenfolge der Seite.
+     * Wie weitereLinks(), aber mit Rang (RANG_STELLE, RANG_BEWERBUNG, RANG_KARRIERE, RANG_UEBRIGE_KARRIERE) in der
+     * Reihenfolge der Seite.
      *
      * @return array<string, int> URL => Rang
      */
@@ -207,7 +227,8 @@ final class Firmenwebseite
     }
 
     /**
-     * Rang eines Links; null, wenn er nicht abgerufen wird (Seite einer anderen Stelle oder kein Bezug).
+     * Rang eines Links; null, wenn er nicht abgerufen wird (Seite einer anderen Stelle, Vorstellung als Arbeitgeber wie
+     * Benefits oder kein Bezug).
      *
      * @param list<string> $titelwoerter
      */
@@ -222,11 +243,20 @@ final class Firmenwebseite
             return null;
         }
 
+        $abschnitte = array_values(array_filter(explode('/', rawurldecode((string) parse_url($url, \PHP_URL_PATH))), static fn (string $abschnitt): bool => '' !== $abschnitt));
+        $letzter = array_pop($abschnitte);
+        $unterKarriere = [] !== array_filter($abschnitte, static fn (string $abschnitt): bool => 1 === preg_match(self::KARRIERE_ABSCHNITT, $abschnitt));
+        $karriereseite = !$unterKarriere && ((null !== $letzter && 1 === preg_match(self::KARRIERE_ABSCHNITT, $letzter)) || 1 === preg_match(self::KARRIERESEITE_TEXT, $text));
+        if (!$karriereseite && 1 === preg_match(self::VORSTELLUNG_ALS_ARBEITGEBER, $text.' '.(string) $letzter)) {
+            return null;
+        }
+
         return match (true) {
             1 === preg_match(self::BEWERBUNG_ODER_KONTAKT, $pfad.' '.$text) => self::RANG_BEWERBUNG,
-            1 === preg_match(self::KARRIERESEITE_ZIEL, rawurldecode((string) parse_url($url, \PHP_URL_PATH))),
-            1 === preg_match(self::KARRIERESEITE_TEXT, $text) => self::RANG_KARRIERE,
-            // Übrige Seiten, auch Unterseiten der Karriere ohne Bezug auf Stelle, Bewerbung oder Kontakt
+            $karriereseite => self::RANG_KARRIERE,
+            $unterKarriere, 1 === preg_match(self::KARRIERE_HOST, (string) parse_url($url, \PHP_URL_HOST)),
+            1 === preg_match(self::KARRIERE_TEXT, $text) => self::RANG_UEBRIGE_KARRIERE,
+            // Seiten ohne Bezug auf Stelle, Bewerbung, Kontakt oder Karriere
             default => null,
         };
     }

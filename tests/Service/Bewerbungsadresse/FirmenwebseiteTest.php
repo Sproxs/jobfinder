@@ -89,27 +89,53 @@ final class FirmenwebseiteTest extends TestCase
     }
 
     /**
-     * #364, Abnahmekriterium 1: Unterseiten der Karriere ohne Bezug auf die Stelle, Bewerbung oder Kontakt (Benefits,
-     * „Arbeiten bei uns“, Team) werden nie abgerufen, auch wenn sonst nichts da ist. Die Karriereseite selbst schon, auch
-     * wenn ihr Link „Arbeiten bei uns“ heißt.
+     * #364, Regel 1 und Abnahmekriterium 1: Übrige Karriereseiten (hier „Unser Team“) kommen zuletzt, nach der
+     * Karriereseite selbst, auch wenn ihr Link „Arbeiten bei uns“ heißt. Seiten wie „Unser Paket für Mitarbeitende“,
+     * Benefits oder eine Unterseite „Arbeiten bei uns“ innerhalb der Karriere sind gezielt ausgeschlossen.
      */
-    public function testUnterseitenDerKarriereOhneBezugNie(): void
+    public function testUebrigeKarriereseitenZuletztSeitenWieBenefitsNie(): void
     {
         $html = '<a href="/karriere/benefits">Unser Paket für Mitarbeitende</a>'
-            .' <a href="/karriere/arbeiten-bei-uns">Arbeiten bei uns</a>'
             .' <a href="/careers/team">Unser Team</a>'
+            .' <a href="/karriere/arbeiten-bei-uns">Arbeiten bei uns</a>'
+            .' <a href="/karriere/vorteile">Deine Vorteile</a>'
+            .' <a href="/karriere/was-wir-bieten">Was wir bieten</a>'
             .' <a href="/karriere/">Arbeiten bei uns</a>'
             .' <a href="https://karriere.muster-gmbh.example/de/career.html">Karriere</a>'
-            .' <a href="/unternehmen/arbeiten-bei-der-muster-gmbh">Karriere</a>';
+            .' <a href="/unternehmen/arbeiten-bei-der-muster-gmbh">Karriere</a>'
+            .' <a href="/karriere/standorte">Standorte</a>';
 
         self::assertSame(
             [
                 'https://www.muster-gmbh.example/karriere/',
                 'https://karriere.muster-gmbh.example/de/career.html',
                 'https://www.muster-gmbh.example/unternehmen/arbeiten-bei-der-muster-gmbh',
+                'https://www.muster-gmbh.example/careers/team',
+                'https://www.muster-gmbh.example/karriere/standorte',
             ],
-            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/karriere', 'Buchhalter Kreditoren (m/w/d)'),
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhalter Kreditoren (m/w/d)'),
         );
+        $kandidaten = Firmenwebseite::weitereKandidaten($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhalter Kreditoren (m/w/d)');
+        self::assertSame(Firmenwebseite::RANG_UEBRIGE_KARRIERE, $kandidaten['https://www.muster-gmbh.example/careers/team']);
+        self::assertGreaterThan(Firmenwebseite::RANG_KARRIERE, Firmenwebseite::RANG_UEBRIGE_KARRIERE);
+    }
+
+    /**
+     * #364, Abnahmekriterium 1: Heißt die Übersicht „Arbeiten bei uns“, ist sie die Karriereseite selbst und kommt dran.
+     */
+    public function testDieUebersichtAuchAlsArbeitenBeiUns(): void
+    {
+        $html = '<a href="/arbeiten-bei-uns">Arbeiten bei uns</a> <a href="/ueber-uns/arbeiten-bei-uns.html">Jobs &amp; mehr</a> <a href="/produkte">Produkte</a>';
+
+        self::assertSame(
+            [
+                'https://www.muster-gmbh.example/ueber-uns/arbeiten-bei-uns.html',
+                'https://www.muster-gmbh.example/arbeiten-bei-uns',
+            ],
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhalter Kreditoren (m/w/d)'),
+        );
+        $kandidaten = Firmenwebseite::weitereKandidaten($html, 'utf-8', 'https://www.muster-gmbh.example/');
+        self::assertSame(Firmenwebseite::RANG_KARRIERE, $kandidaten['https://www.muster-gmbh.example/arbeiten-bei-uns']);
     }
 
     public function testDieSeiteDerStelleAuchOhneHinweisAufKarriereImLink(): void

@@ -100,7 +100,8 @@ final class WebseitenabrufTest extends TestCase
 
     /**
      * #364, Abnahmekriterium 1: Ist die Übersicht selbst ein Link der Suche, bleiben Plätze frei; trotzdem ruft der
-     * Jobfinder weder „Unser Paket für Mitarbeitende“ noch „Arbeiten bei uns“ noch die Seite einer anderen Stelle ab.
+     * Jobfinder weder „Unser Paket für Mitarbeitende“ noch die Unterseite „Arbeiten bei uns“ innerhalb der Karriere
+     * (gezielt ausgeschlossen wie Benefits) noch die Seite einer anderen Stelle ab.
      */
     public function testUebersichtAlsLinkDerSucheMitFreienPlaetzen(): void
     {
@@ -123,6 +124,34 @@ final class WebseitenabrufTest extends TestCase
         foreach (['karriere/benefits', 'karriere/arbeiten-bei-uns', 'karriere/stellen/lagerist', 'karriere/stellen/werkstudent-marketing'] as $nicht) {
             self::assertNotContains(self::START.$nicht, $this->seiten->urls);
         }
+    }
+
+    /**
+     * #364, Regel 1 und 2: Verlinkt die Startseite die Übersicht als „Arbeiten bei uns“, kommt sie dran und danach die
+     * Seite der Stelle; übrige Karriereseiten („Unser Team“) nehmen zuletzt einen freien Platz, „Unser Paket für
+     * Mitarbeitende“ nie.
+     */
+    public function testUebersichtAlsArbeitenBeiUnsUndUebrigeKarriereseitenZuletzt(): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p><nav><a href="/arbeiten-bei-uns">Arbeiten bei uns</a> <a href="/produkte">Produkte</a></nav>');
+        $this->seite(self::START.'arbeiten-bei-uns', '<h1>Arbeiten bei der Muster GmbH</h1><ul>'
+            .'<li><a href="/arbeiten-bei-uns/team">Unser Team</a></li>'
+            .'<li><a href="/arbeiten-bei-uns/benefits">Unser Paket für Mitarbeitende</a></li>'
+            .'<li><a href="/arbeiten-bei-uns/stellen/lagerist">Lagerist (m/w/d)</a></li>'
+            .'<li><a href="/arbeiten-bei-uns/stellen/buchhalter-kreditoren">Buchhalter Kreditoren (m/w/d)</a></li></ul>');
+        $this->seite(self::START.'arbeiten-bei-uns/stellen/buchhalter-kreditoren', '<h1>Buchhalter Kreditoren (m/w/d)</h1><p>Muster GmbH</p>'
+            .'<p>Fragen zur Bewerbung? jobs@muster-gmbh.example</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH', [], 'Buchhalter Kreditoren (m/w/d)');
+
+        self::assertSame(
+            [self::START, self::START.'arbeiten-bei-uns', self::START.'arbeiten-bei-uns/stellen/buchhalter-kreditoren', self::START.'arbeiten-bei-uns/team'],
+            array_map(static fn (Webseite $seite): string => $seite->url, $suche->seiten),
+        );
+        foreach (['arbeiten-bei-uns/benefits', 'arbeiten-bei-uns/stellen/lagerist', 'produkte'] as $nicht) {
+            self::assertNotContains(self::START.$nicht, $this->seiten->urls);
+        }
+        self::assertSame(self::START.'arbeiten-bei-uns/stellen/buchhalter-kreditoren', $suche->fundseiten['jobs@muster-gmbh.example'] ?? null);
     }
 
     /**
