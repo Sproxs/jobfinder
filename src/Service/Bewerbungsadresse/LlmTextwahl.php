@@ -34,9 +34,9 @@ use Psr\Log\LoggerInterface;
  * - **Weg:** wie die Auswahl in der Originalanzeige (LlmAdresswahl): über das Claude-Abo wartet das Lesen (Offen), über
  *   den API-Key nur den eigenen, nie über die KI-Freigabe; Modell LLM_MODELL; Verbrauch und Tageslimit für Anschreiben
  *   zählen den Call, über das Abo nicht. Liest die KI nur wegen der Ansprechpartner (#331), beginnt das über den
- *   API-Key nur bis zur Hälfte des Tageslimits für Anschreiben (nurWegenAnsprechpartnernErlaubt(), prüft der Aufrufer). Fehler wie dort: offen bei fehlendem Key, Tageslimit, Guthabenpause und
- *   vorübergehenden Fehlern, nach einem Fehler der Anfrage frühestens nach 24 Stunden wieder, gescheitert nur bei einer
- *   unbrauchbaren Antwort.
+ *   API-Key nur bis zur Hälfte des Tageslimits für Anschreiben (nurWegenAnsprechpartnernErlaubt(), prüft der
+ *   Aufrufer). Fehler wie dort: offen bei fehlendem Key, Tageslimit, Guthabenpause und vorübergehenden Fehlern, nach
+ *   einem Fehler der Anfrage frühestens nach 24 Stunden wieder, gescheitert nur bei einer unbrauchbaren Antwort.
  * - **Nur, was im Text steht** (F3): Eine Adresse, die nicht vollständig im Text steht (die Regeln finden jede Adresse
  *   mit ihren Grenzen), wird verworfen, auch ein Stück einer längeren Adresse, ebenso eine Datenschutz-Adresse oder
  *   ein Link zum Teilen der Stelle (Bewerbungsadresssuche::nieZumBewerben(): Lokalteil, Datenschutz im Satz oder davor in
@@ -216,12 +216,14 @@ final readonly class LlmTextwahl implements Textwahl
 
     /**
      * Die Ansprechpartner aus der Antwort (#331, F11, F12), höchstens 3 in der Reihenfolge der KI: Steht der Name nicht
-     * wörtlich im Text, wird die Person verworfen; stehen E-Mail oder Telefon nicht darin, entfallen nur sie. Verglichen
-     * wird ohne Rücksicht auf Leerzeichen und Umbrüche, die E-Mail ohne Groß- und Kleinschreibung (auch eine Adresse, die
-     * die Regeln aus einer verschleierten Schreibweise wie „(at)“ gelesen haben). Was die Form eines Ansprechpartners nicht
-     * erfüllt (gültige E-Mail, Telefon aus Ziffern, Höchstlängen wie beim Anlegen von Hand), entfällt ebenso; eine zu
-     * lange Rolle wird gekürzt. Personen für Datenschutz oder die Schwerbehindertenvertretung zählen nicht (F11); das sagt
-     * der Prompt, und eine solche Rolle wird hier zusätzlich verworfen.
+     * wörtlich im Text, wird die Person verworfen; stehen E-Mail oder Telefon nicht darin, entfallen nur sie. Ein Stück
+     * reicht nicht: Der Name muss vollständig mit Wortgrenzen dastehen, die Nummer vollständig mit Ziffer-Grenzen
+     * (beide ohne Rücksicht auf Leerzeichen und Umbrüche), die E-Mail muss ohne Groß- und Kleinschreibung eine der
+     * vollständigen Adressen sein, die die Regeln im Text finden (auch aus einer verschleierten Schreibweise wie
+     * „(at)“). Was die Form eines Ansprechpartners nicht erfüllt (gültige E-Mail, Telefon aus Ziffern, Höchstlängen
+     * wie beim Anlegen von Hand), entfällt ebenso; eine zu lange Rolle wird gekürzt. Personen für Datenschutz oder die
+     * Schwerbehindertenvertretung zählen nicht (F11); das sagt der Prompt, und eine solche Rolle wird hier zusätzlich
+     * verworfen.
      *
      * @param array<mixed>     $liste
      * @param list<Adressfund> $funde die Adressen des Texts nach den Regeln
@@ -240,7 +242,7 @@ final readonly class LlmTextwahl implements Textwahl
                 break;
             }
             $name = \is_array($eintrag) ? self::einzeilig($eintrag['name'] ?? null) : null;
-            if (null === $name || mb_strlen($name) > self::NAME_MAX || !str_contains($ohneLeer, self::ohneLeerraum($name))) {
+            if (null === $name || mb_strlen($name) > self::NAME_MAX || !self::nameImText($name, $text)) {
                 ++$verworfen;
                 continue;
             }
@@ -255,12 +257,12 @@ final readonly class LlmTextwahl implements Textwahl
             $email = self::einzeilig($eintrag['email'] ?? null);
             $email = null === $email ? null : mb_strtolower($email);
             if (null !== $email && (mb_strlen($email) > self::EMAIL_MAX || false === filter_var($email, \FILTER_VALIDATE_EMAIL)
-                || (!str_contains(mb_strtolower($ohneLeer), self::ohneLeerraum($email)) && !\in_array($email, $adressen, true)))) {
+                || !\in_array($email, $adressen, true))) {
                 $email = null;
             }
             $telefon = self::einzeilig($eintrag['telefon'] ?? null);
             if (null !== $telefon && (mb_strlen($telefon) > self::TELEFON_MAX || 1 !== preg_match('~^\+?[0-9 ()/.\-]*[0-9][0-9 ()/.\-]*$~', $telefon)
-                || !str_contains($ohneLeer, self::ohneLeerraum($telefon)))) {
+                || 1 !== preg_match('/(?<!\d)'.preg_quote(self::ohneLeerraum($telefon), '/').'(?!\d)/u', $ohneLeer))) {
                 $telefon = null;
             }
             $namen[] = $name;
@@ -271,6 +273,17 @@ final readonly class LlmTextwahl implements Textwahl
         }
 
         return $personen;
+    }
+
+    /**
+     * Steht der Name vollständig im Text, mit Wortgrenzen davor und dahinter? Leerzeichen und Umbrüche zählen nicht.
+     */
+    private static function nameImText(string $name, string $text): bool
+    {
+        $zeichen = mb_str_split(self::ohneLeerraum($name));
+        $muster = implode('[\s\x{00A0}\x{2007}\x{202F}]*', array_map(static fn (string $z): string => preg_quote($z, '/'), $zeichen));
+
+        return 1 === preg_match('/(?<![\p{L}\p{N}])'.$muster.'(?![\p{L}\p{N}])/u', $text);
     }
 
     private static function ohneLeerraum(string $text): string

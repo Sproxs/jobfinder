@@ -138,7 +138,8 @@ final class LlmTextwahlTest extends KernelTestCase
 
     /**
      * #331, F11, F12: höchstens 3 Personen in der Reihenfolge der KI; steht der Name nicht wörtlich im Text, wird die
-     * Person verworfen; stehen E-Mail oder Telefon nicht darin, entfallen nur sie. Leerzeichen und Umbrüche zählen nicht.
+     * Person verworfen; stehen E-Mail oder Telefon nicht darin, entfallen nur sie. Leerzeichen und Umbrüche
+     * zählen nicht.
      */
     public function testAnsprechpartnerNurMitNamenAusDemText(): void
     {
@@ -161,6 +162,37 @@ final class LlmTextwahlTest extends KernelTestCase
             ['name' => 'Max Beispiel', 'rolle' => 'Teamleitung', 'email' => null, 'telefon' => null],
             ['name' => 'Lisa Platzhalter', 'rolle' => null, 'email' => null, 'telefon' => null],
         ], array_map(static fn ($person): array => $person->alsArray(), $auswahl->personen), 'höchstens 3; erfunden und Datenschutz verworfen; E-Mail und Telefon nur aus dem Text');
+    }
+
+    /**
+     * F12: Ein Stück aus dem Text reicht nicht. Die E-Mail muss eine vollständige Adresse des Texts sein, die Nummer
+     * vollständig mit Ziffer-Grenzen, der Name vollständig mit Wortgrenzen dastehen.
+     *
+     * @return iterable<string, array{array{name: string, rolle: string, email: string, telefon: string}, array{name: string, rolle: null, email: string|null, telefon: string|null}|null}>
+     */
+    public static function stueckeAusDemText(): iterable
+    {
+        yield 'Domain abgeschnitten' => [['name' => 'Erika Mustermann', 'rolle' => '', 'email' => 'erika.mustermann@firma.ex', 'telefon' => ''], ['name' => 'Erika Mustermann', 'rolle' => null, 'email' => null, 'telefon' => null]];
+        yield 'Lokalteil verkürzt' => [['name' => 'Erika Mustermann', 'rolle' => '', 'email' => 'a.mustermann@firma.example', 'telefon' => ''], ['name' => 'Erika Mustermann', 'rolle' => null, 'email' => null, 'telefon' => null]];
+        yield 'Nummer abgeschnitten' => [['name' => 'Erika Mustermann', 'rolle' => '', 'email' => '', 'telefon' => '0821 123'], ['name' => 'Erika Mustermann', 'rolle' => null, 'email' => null, 'telefon' => null]];
+        yield 'Vorwahl fehlt' => [['name' => 'Erika Mustermann', 'rolle' => '', 'email' => '', 'telefon' => '123456'], ['name' => 'Erika Mustermann', 'rolle' => null, 'email' => null, 'telefon' => null]];
+        yield 'Name abgeschnitten' => [['name' => 'Erika Must', 'rolle' => '', 'email' => '', 'telefon' => ''], null];
+        yield 'Vorname verkürzt' => [['name' => 'rika Mustermann', 'rolle' => '', 'email' => '', 'telefon' => ''], null];
+        yield 'alles vollständig' => [['name' => 'Erika Mustermann', 'rolle' => '', 'email' => 'erika.mustermann@firma.example', 'telefon' => '0821 123456'], ['name' => 'Erika Mustermann', 'rolle' => null, 'email' => 'erika.mustermann@firma.example', 'telefon' => '0821 123456']];
+    }
+
+    /**
+     * @param array{name: string, rolle: string, email: string, telefon: string}              $person
+     * @param array{name: string, rolle: null, email: string|null, telefon: string|null}|null $erwartet
+     */
+    #[DataProvider('stueckeAusDemText')]
+    public function testEinStueckAusDemTextReichtNicht(array $person, ?array $erwartet): void
+    {
+        $sichtung = $this->treffer($this->konto(), "Ihre Ansprechpartnerin: Frau Erika Mustermann\nTel. 0821 123456\nerika.mustermann@firma.example");
+
+        $auswahl = $this->wahl()->auswerten($sichtung, ['bewerbungsadresse' => '', 'mail_ausgeschlossen' => false, 'begruendung' => 'Keine.', 'ansprechpartner' => [$person]]);
+
+        self::assertSame(null === $erwartet ? [] : [$erwartet], array_map(static fn ($p): array => $p->alsArray(), $auswahl->personen ?? []));
     }
 
     public function testAnsprechpartnerAuchWennMailAusgeschlossenIst(): void
