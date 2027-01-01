@@ -88,7 +88,7 @@ final class BewerbungPromptTest extends TestCase
         $prompt = $this->prompt(Bewerbungsvorbereitung::PROMPT_SCHREIBEN);
         $text = $prompt->text;
 
-        self::assertSame(3, $prompt->version);
+        self::assertSame(4, $prompt->version);
         self::assertStringContainsString('Ob die Anzeige danach fragt, entscheidest du selbst', $text);
         self::assertStringContainsString('Nenn einen Wert nur, wenn die Anzeige danach fragt', $text);
         self::assertStringContainsString('Steht dort „(nicht angegeben)“, nennst du dazu nichts, auch nicht aus den Prioritäten.', $text);
@@ -114,7 +114,7 @@ final class BewerbungPromptTest extends TestCase
         self::assertStringContainsString('`falsche_anrede`: Die Anrede passt nicht: ein Name, der nicht in der Anzeige steht', $pruefen);
         self::assertStringNotContainsString('<ansprechpartner>', $pruefen);
 
-        self::assertSame(3, $schreiben->version);
+        self::assertSame(4, $schreiben->version);
         self::assertSame(1, preg_match_all('/^- Anrede: (.*)$/mu', $schreiben->text, $treffer), 'genau eine Zeile zur Anrede');
         $anrede = $treffer[1][0];
         self::assertStringContainsString('Sprich eine Person nur mit einem Namen an, der in der Anzeige steht', $anrede);
