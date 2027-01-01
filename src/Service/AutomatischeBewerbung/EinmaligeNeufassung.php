@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\AutomatischeBewerbung;
 
-use App\Entity\Anschreiben;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
@@ -14,7 +13,6 @@ use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use Doctrine\DBAL\LockMode;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -25,8 +23,8 @@ use Psr\Log\LoggerInterface;
  *
  * - **Betroffen** (betroffen()): eine automatische Bewerbung eines freigegebenen Kontos, deren Mailtext die Vorbereitung
  *   selbst geschrieben hat (Prüfsumme passt, kein übernommener Text, nicht mit „Abschicken“ freigegeben) mit einer
- *   prompt_version unter PROMPT_VERSION (die der Vorbereitung, nicht einer späteren Überarbeitung; ist sie nach
- *   „Überarbeiten“ und „Rückgängig“ unbekannt, entscheidet der STICHTAG: alterGepruefterText()),
+ *   prompt_version unter PROMPT_VERSION (die der Vorbereitung, als Merker an der Bewerbung, nicht die am Anschreiben,
+ *   die nach „Überarbeiten“ zur Überarbeitung gehört: alterGepruefterText()),
  *   die bereit ist, wartet (nicht wegen unklarem Versand) oder im Probelauf verschickt ist, und deren Treffer noch auf
  *   „Neu“ oder „Interessant“ steht. Eine laufende Vorbereitung kommt dran, sobald sie fertig ist.
  * - **Einmal:** Die Grenze ist fest; angestoßen wird über Bewerbungsvorbereitung::anstossen() wie mit „Erneut
@@ -44,15 +42,6 @@ final readonly class EinmaligeNeufassung
 {
     /** Mailtexte unter dieser prompt_version werden einmal neu geschrieben; spätere Änderungen am Prompt lösen nichts aus */
     public const int PROMPT_VERSION = 4;
-
-    /**
-     * Seit dem Deployment von #340 (01.01.2027, 13:08 UTC) schreibt die Vorbereitung mit Version 4; gewählt ist ein
-     * etwas späterer Zeitpunkt, der sicher vor dem Deployment von #341 liegt. Eine Vorbereitung, die ab hier angestoßen
-     * wurde (`angestossenAm`, auch beim Fortsetzen und bei der Neufassung gesetzt), hat ihren Text also mit Version 4
-     * geschrieben. Eine davor angestoßene, deren Text nach „Überarbeiten“ und „Rückgängig“ keine Version mehr zeigt, wird
-     * vorsichtshalber einmal neu geschrieben, auch wenn sie erst nach dem Deployment von #340 schrieb.
-     */
-    public const string STICHTAG = '2027-01-01T13:45:00+00:00';
 
     public const string HINWEIS = 'Der Jobfinder schreibt diese Bewerbung einmal im neuen, flüssigeren Stil neu und prüft sie, bevor sie rausgeht.';
 
@@ -73,32 +62,19 @@ final readonly class EinmaligeNeufassung
      * Anschreiben noch diesen Text trägt (das prüft der Aufrufer über die Prüfsumme). Übernommene und mit „Abschicken“
      * freigegebene Texte zählen nicht.
      *
-     * Die prompt_version am Anschreiben ist die des letzten KI-Schritts. Sie gehört nur dann zum Text der Vorbereitung,
-     * wenn dieser Schritt kein „Überarbeiten“ war: Nur eine Überarbeitung hinterlässt eine vorige Fassung, ein Entwurf
-     * der Vorbereitung verwirft sie. Gibt es eine vorige Fassung, hat der Jobsuchende den Text der Vorbereitung
-     * überarbeitet und mit „Rückgängig“ zurückgeholt; mit welcher Version die Vorbereitung ihn schrieb, ist dann nicht
-     * mehr bekannt. Er gilt vorsichtshalber als alt, wenn die Vorbereitung vor STICHTAG angestoßen wurde; danach
-     * angestoßene schreiben immer mit Version 4, auch die Neufassung selbst.
+     * Entscheidet nach dem Merker an der Bewerbung (AutomatischeBewerbung::getMailtextPromptVersion()), nicht nach der
+     * prompt_version am Anschreiben: Die ist nach „Überarbeiten“ die der Überarbeitung und bleibt es nach „Rückgängig“.
+     * Ohne Merker (nur Bewerbungen von vor #341, deren Anschreiben überarbeitet war) ist die Version unbekannt; der Text
+     * gilt dann als alt.
      */
-    public static function alterGepruefterText(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben): bool
+    public static function alterGepruefterText(AutomatischeBewerbung $bewerbung): bool
     {
-        $version = $anschreiben?->getPromptVersion();
-        if (null === $version || $bewerbung->istMailtextUebernommen() || $bewerbung->istVonHandFreigegeben()) {
+        if (null === $bewerbung->getMailtextPruefsumme() || $bewerbung->istMailtextUebernommen() || $bewerbung->istVonHandFreigegeben()) {
             return false;
         }
+        $version = $bewerbung->getMailtextPromptVersion();
 
-        return null === $anschreiben->getVorigeFassung()
-            ? $version < self::PROMPT_VERSION
-            : $bewerbung->getAngestossenAm() < self::stichtag();
-    }
-
-    /**
-     * Ab hier angestoßene Vorbereitungen schreiben mit Version 4 (Regeln an STICHTAG); in der Zeitzone von PHP, in der
-     * Doctrine die Zeitpunkte ohne Zeitzone speichert und liest.
-     */
-    public static function stichtag(): \DateTimeImmutable
-    {
-        return new \DateTimeImmutable(self::STICHTAG)->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+        return null === $version || $version < self::PROMPT_VERSION;
     }
 
     /**
@@ -114,7 +90,7 @@ final readonly class EinmaligeNeufassung
             return false;
         }
         $anschreiben = $this->anschreiben->vonSichtung($sichtung);
-        if (!self::alterGepruefterText($bewerbung, $anschreiben) || null === $anschreiben?->getText()) {
+        if (!self::alterGepruefterText($bewerbung) || null === $anschreiben?->getText()) {
             return false;
         }
         try {
@@ -180,8 +156,8 @@ final readonly class EinmaligeNeufassung
     }
 
     /**
-     * IDs der Bewerbungen, die nach Zustand, Stand, Konto, prompt_version, voriger Fassung und Stichtag in Frage kommen, älteste zuerst; Prüfsumme
-     * und Gründe prüft betroffen().
+     * IDs der Bewerbungen, die nach Zustand, Stand, Konto und Merker (alterGepruefterText()) in Frage kommen, älteste
+     * zuerst; Anschreiben, Prüfsumme und Gründe prüft betroffen().
      *
      * @return list<int>
      */
@@ -189,18 +165,16 @@ final readonly class EinmaligeNeufassung
     {
         /** @var list<array{id: int}> $zeilen */
         $zeilen = $this->entityManager->createQuery(
-            'SELECT b.id FROM '.AutomatischeBewerbung::class.' b JOIN b.sichtung s JOIN s.jobsuchender j, '.Anschreiben::class.' a
-             WHERE a.sichtung = s AND b.zustand IN (:zustaende) AND s.bewerbungsstand IN (:offen)
+            'SELECT b.id FROM '.AutomatischeBewerbung::class.' b JOIN b.sichtung s JOIN s.jobsuchender j
+             WHERE b.zustand IN (:zustaende) AND s.bewerbungsstand IN (:offen)
                AND j.automatischBewerbenFreigegebenAm IS NOT NULL
-               AND b.mailtextUebernommen = false AND b.vonHandFreigegeben = false
-               AND a.promptVersion IS NOT NULL
-               AND ((a.vorigeFassung IS NULL AND a.promptVersion < :version) OR (a.vorigeFassung IS NOT NULL AND b.angestossenAm < :stichtag))
+               AND b.mailtextPruefsumme IS NOT NULL AND b.mailtextUebernommen = false AND b.vonHandFreigegeben = false
+               AND (b.mailtextPromptVersion IS NULL OR b.mailtextPromptVersion < :version)
              ORDER BY b.id',
         )
             ->setParameter('zustaende', self::ZUSTAENDE)
             ->setParameter('offen', [Bewerbungsstand::Neu, Bewerbungsstand::Interessant])
             ->setParameter('version', self::PROMPT_VERSION)
-            ->setParameter('stichtag', self::stichtag(), Types::DATETIME_IMMUTABLE)
             ->getArrayResult();
 
         return array_map(static fn (array $zeile): int => (int) $zeile['id'], $zeilen);

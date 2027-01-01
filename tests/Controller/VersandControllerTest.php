@@ -322,7 +322,7 @@ final class VersandControllerTest extends WebTestCase
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern($verschluesselung->verschluesseln($text), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
-        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme($text), 'Bewerbung als PHP-Entwickler', false, false, $am);
+        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme($text), 4, 'Bewerbung als PHP-Entwickler', false, false, $am);
         $bewerbung->abschliessen([], null, $am);
         if (!$verschickt) {
             foreach ([$stelle, $sichtung, $anschreiben, $bewerbung] as $entitaet) {

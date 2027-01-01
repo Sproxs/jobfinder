@@ -1107,7 +1107,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         // Der Jobsuchende bereitet sie am selben Tag neu vor
         $gespeichert = $this->neu($bewerbung);
         $gespeichert->neuAnstossen(new \DateTimeImmutable(self::JETZT));
-        $gespeichert->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, new \DateTimeImmutable(self::JETZT));
+        $gespeichert->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 4, 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, new \DateTimeImmutable(self::JETZT));
         $gespeichert->abschliessen([], null, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
 
@@ -1132,7 +1132,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anschreiben->textAendern($this->verschluesselung()->verschluesseln($neuerText), new \DateTimeImmutable(self::JETZT));
         $gespeichert = $this->em()->find(AutomatischeBewerbung::class, $bewerbung->getId()) ?? self::fail();
         $gespeichert->neuAnstossen(new \DateTimeImmutable(self::JETZT));
-        $gespeichert->geschrieben(Bewerbungsvorbereitung::pruefsumme($neuerText), 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, new \DateTimeImmutable(self::JETZT));
+        $gespeichert->geschrieben(Bewerbungsvorbereitung::pruefsumme($neuerText), 4, 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, new \DateTimeImmutable(self::JETZT));
         $gespeichert->abschliessen([], null, new \DateTimeImmutable(self::JETZT));
         $gespeichert->getSichtung()->getJobsuchender()->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
@@ -1892,7 +1892,7 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern($this->verschluesselung()->verschluesseln(self::MAILTEXT), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
-        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 'Bewerbung als '.$titel, false, false, $am);
+        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 4, 'Bewerbung als '.$titel, false, false, $am);
         $bewerbung->abschliessen([], null, self::berlin($versandfertigAm));
         $this->em()->persist($anschreiben);
         $this->em()->persist($bewerbung);

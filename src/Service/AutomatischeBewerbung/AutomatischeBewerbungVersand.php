@@ -350,7 +350,7 @@ final readonly class AutomatischeBewerbungVersand
             return $this->warten($bewerbung, Wartegrund::EigenesAnschreiben);
         }
         // Ein Mailtext im alten Stil geht nicht mehr raus; die einmalige Neufassung stößt ihn neu an (#341)
-        if (EinmaligeNeufassung::alterGepruefterText($bewerbung, $this->anschreiben->vonSichtung($sichtung))) {
+        if (EinmaligeNeufassung::alterGepruefterText($bewerbung)) {
             return $this->hinweisen($bewerbung, EinmaligeNeufassung::HINWEIS);
         }
         $empfaenger = $this->bewerbungsadresse($sichtung);
