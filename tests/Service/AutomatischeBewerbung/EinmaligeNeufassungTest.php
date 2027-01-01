@@ -116,6 +116,10 @@ final class EinmaligeNeufassungTest extends KernelTestCase
             'neuer Prompt' => $this->alteBewerbung($anna, 'Neu GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION),
             'eigener Text' => $this->alteBewerbung($anna, 'Eigen GmbH', anschreibenText: 'Mein eigener Text.'),
             'von Hand geschrieben' => $this->alteBewerbung($anna, 'Hand GmbH', promptVersion: null),
+            // „Entwerfen“ (prompts/anschreiben.md, Version unter 4): vor der Vorbereitung entworfen, die ihn nur geprüft hat
+            'entworfen, nur geprüft' => $this->alteBewerbung($anna, 'Entwurf GmbH', gruende: [Wartegrund::EigenesAnschreiben], promptVersion: 3, nurGeprueft: true),
+            // … oder nach der Vorbereitung per Entwurf ersetzt: die Prüfsumme gehört zum Text der Vorbereitung
+            'entworfen, danach ersetzt' => $this->alteBewerbung($anna, 'Ersetzt GmbH', entwurfDanach: 'Ein entworfenes Anschreiben.'),
             'übernommen' => $this->alteBewerbung($anna, 'Uebernommen GmbH', uebernommen: true),
             'Abschicken' => $this->alteBewerbung($anna, 'Abschicken GmbH', gruende: [Wartegrund::EigenesAnschreiben], freigeben: true),
             'Beworben' => $this->alteBewerbung($anna, 'Beworben GmbH', stand: Bewerbungsstand::Beworben),
@@ -427,6 +431,8 @@ final class EinmaligeNeufassungTest extends KernelTestCase
         string $beschreibung = self::BESCHREIBUNG,
         ?int $ueberarbeitetUndZurueckgeholtMit = null,
         \DateTimeImmutable $am = new \DateTimeImmutable('2026-12-20 10:00:00'),
+        bool $nurGeprueft = false,
+        ?string $entwurfDanach = null,
     ): AutomatischeBewerbung {
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
         $stelle = new Stelle($firma, 'PHP-Entwickler (m/w/d)', new \DateTimeImmutable('2026-12-01 10:00:00'));
@@ -444,7 +450,12 @@ final class EinmaligeNeufassungTest extends KernelTestCase
             $anschreiben->entwurfUebernehmen($verschluesselt, 'claude-sonnet-5-5', $promptVersion, $am);
         }
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
-        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::ALTER_TEXT), 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, $am);
+        if ($nurGeprueft) {
+            // Ein Anschreiben gab es schon vorher: Die Vorbereitung schreibt nicht und hinterlässt keine Prüfsumme
+            $bewerbung->ohneSchreibenPruefen('Bewerbung als PHP-Entwickler (m/w/d)', $am);
+        } else {
+            $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::ALTER_TEXT), 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, $am);
+        }
         if ($uebernommen) {
             $bewerbung->geprueftenTextUebernehmen(Bewerbungsvorbereitung::pruefsumme(self::ALTER_TEXT));
         }
@@ -465,6 +476,10 @@ final class EinmaligeNeufassungTest extends KernelTestCase
             // „Überarbeiten“ (eigener Prompt, eigene prompt_version), danach „Rückgängig“: der Text der Vorbereitung ist zurück
             $anschreiben->ueberarbeitungUebernehmen($this->verschluesselung()->verschluesseln('Überarbeiteter Text.'), 'claude-sonnet-5-5', $ueberarbeitetUndZurueckgeholtMit, $am->modify('+1 day'));
             self::assertTrue($anschreiben->rueckgaengig($am->modify('+1 day +1 minute')));
+        }
+        if (null !== $entwurfDanach) {
+            // „Neu entwerfen“ mit prompts/anschreiben.md (Version unter 4) ersetzt den Text der Vorbereitung
+            $anschreiben->entwurfUebernehmen($this->verschluesselung()->verschluesseln($entwurfDanach), 'claude-sonnet-5-5', 3, $am->modify('+1 day'));
         }
         if (null !== $anschreibenText) {
             $anschreiben->textAendern($this->verschluesselung()->verschluesseln($anschreibenText), $am);
