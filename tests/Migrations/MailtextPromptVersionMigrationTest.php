@@ -36,18 +36,25 @@ final class MailtextPromptVersionMigrationTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testBestehendeBewerbungenBekommenDieVersionDerVorbereitungSofernSieBekanntIst(): void
+    /**
+     * Die Migration belegt den Merker für den Bestand nicht vor: Aus den Daten lässt sich nicht sicher ablesen, mit
+     * welcher prompt_version die Vorbereitung den Text schrieb. Jeder Bestandstext gilt damit als alt (lieber einmal
+     * unnötig neu geschrieben als ein alter Text an eine Firma).
+     */
+    public function testBestehendeBewerbungenBekommenKeinenMerker(): void
     {
         $pruefsumme = str_repeat('a', 64);
-        // Letzter KI-Schritt war der Entwurf der Vorbereitung: seine Version ist die des Texts
+        // Letzter KI-Schritt am Anschreiben war ein Entwurf
         $this->bewerbung(1, $pruefsumme, anschreibenVersion: 2);
         $this->bewerbung(2, $pruefsumme, anschreibenVersion: 3);
+        // „Neu entwerfen“ (prompts/anschreiben.md, prompt_version 4) leert die vorige Fassung; speichert der
+        // Jobsuchende danach den Text der Vorbereitung (Version 2 oder 3) von Hand wieder ein, bleibt die 4 am
+        // Anschreiben stehen und die Prüfsumme passt wieder: Der Merker darf nicht 4 werden
         $this->bewerbung(3, $pruefsumme, anschreibenVersion: 4);
-        // Überarbeitet (vorige Fassung): Die Version am Anschreiben ist die der Überarbeitung, die der Vorbereitung
-        // unbekannt; der Merker bleibt leer, der Text gilt damit als alt
+        // Überarbeitet (vorige Fassung): Die Version am Anschreiben ist die der Überarbeitung
         $this->bewerbung(4, $pruefsumme, anschreibenVersion: 3, vorigeFassung: true);
         $this->bewerbung(5, $pruefsumme, anschreibenVersion: 4, vorigeFassung: true);
-        // Kein von der KI geschriebener Text: kein Merker
+        // Kein von der KI geschriebener Text
         $this->bewerbung(6, null, anschreibenVersion: 3);
         $this->bewerbung(7, $pruefsumme, anschreibenVersion: 2, uebernommen: true);
         $this->bewerbung(8, $pruefsumme, anschreibenVersion: null);
@@ -55,18 +62,11 @@ final class MailtextPromptVersionMigrationTest extends KernelTestCase
 
         $this->migrieren();
 
-        self::assertSame([
-            ['id' => 1, 'mailtext_prompt_version' => 2],
-            ['id' => 2, 'mailtext_prompt_version' => 3],
-            ['id' => 3, 'mailtext_prompt_version' => 4],
-            ['id' => 4, 'mailtext_prompt_version' => null],
-            ['id' => 5, 'mailtext_prompt_version' => null],
-            ['id' => 6, 'mailtext_prompt_version' => null],
-            ['id' => 7, 'mailtext_prompt_version' => null],
-            ['id' => 8, 'mailtext_prompt_version' => null],
-            ['id' => 9, 'mailtext_prompt_version' => null],
-        ], $this->verbindung->fetchAllAssociative('SELECT id, mailtext_prompt_version FROM automatische_bewerbung ORDER BY id'));
-        self::assertSame(['prompt_version' => 3], $this->verbindung->fetchAssociative('SELECT prompt_version FROM anschreiben WHERE id = 4'), 'am Anschreiben ändert sich nichts');
+        self::assertSame(
+            array_map(static fn (int $id): array => ['id' => $id, 'mailtext_prompt_version' => null], range(1, 9)),
+            $this->verbindung->fetchAllAssociative('SELECT id, mailtext_prompt_version FROM automatische_bewerbung ORDER BY id'),
+        );
+        self::assertSame(['prompt_version' => 4], $this->verbindung->fetchAssociative('SELECT prompt_version FROM anschreiben WHERE id = 3'), 'am Anschreiben ändert sich nichts');
     }
 
     private function bewerbung(int $id, ?string $pruefsumme, ?int $anschreibenVersion, bool $vorigeFassung = false, bool $uebernommen = false): void
