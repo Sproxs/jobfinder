@@ -19,6 +19,13 @@ use App\Service\StelleHinzufuegen\Seitentext;
  *   festen Regeln sie wie im Anzeigentext erkennen (Leerraum und Klammern im Ziel kodiert); Links ohne Empfänger bleiben bloßer Linktext;
  * - Links und Knöpfe zum Teilen (mit „teilen“, „weiterempfehlen“, „share“ im Text oder `body=` im Ziel) stehen mit ihrer
  *   Adresse in einer eigenen Zeile, damit sie die Einordnung benachbarter Adressen nicht färben;
+ * - Linkleisten (Links und Knöpfe nebeneinander, nur durch Leerraum, Trennzeichen wie „·“, „|“, „/“, „,“ oder leere
+ *   Elemente getrennt, auch als Liste; oder ein einzelner Link, der nicht in einem Satz steht): Links und Knöpfe ohne
+ *   Mailadresse darin zählen nicht zum Text, die übrigen stehen durch „; “ getrennt in einer Zeile. So färbt kein
+ *   Nachbarlink wie „Jetzt bewerben“ in Fuß, Navigation oder Knopfleiste die Einordnung einer Adresse, und der Linktext
+ *   eines Mail-Links zählt nur für seine eigene Adresse. Die weggelassenen Linktexte zählen weiter für den Firmennamen und
+ *   dafür, ob die Seite lesbar ist. Ein Link in einem Satz („… über unser Bewerberportal entgegen.“) bleibt im Text, in
+ *   Überschriften bleiben Links immer;
  * - zwischen Nachbar-Elementen ohne Leerraum dazwischen steht ein Leerzeichen;
  * - Adressen hinter dem Spamschutz von Cloudflare (`data-cfemail`, `/cdn-cgi/l/email-protection#…`) werden
  *   entschlüsselt. Skripte führt der Jobfinder nicht aus.
@@ -51,11 +58,25 @@ final readonly class Adresstext
 
     private const string ADRESSE = '/^[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/u';
 
+    /** Nur Leerraum und Trennzeichen, wie sie zwischen Links einer Linkleiste stehen */
+    private const string TRENNER = '/^[\s\x{00A0}\x{2000}-\x{200B}\x{202F}\x{205F}\x{3000}·•|\/\\\\,;–—\-]*$/u';
+
+    /** Eine Mailadresse, auch verschleiert („(at)“), irgendwo im Text */
+    private const string MIT_ADRESSE = '/@|[(\[{]\s*(?:at|ät)\s*[)\]}]/iu';
+
+    /**
+     * Elemente, die eine eigene Zeile bekommen: Steht eins in einer Linkleiste, ist sie ein eigener Absatz. Tabellenzellen
+     * stehen in der Zeile ihrer Tabellenzeile und zählen wie Text daneben.
+     */
+    private const array ZEILE = ['li', 'tr', 'dt', 'dd', 'br'];
+
     public function __construct(
         /** Der Text für die festen Regeln */
         public string $text,
         /** Der Seitentitel (`title`), leer ohne */
         public string $titel = '',
+        /** Texte der Links und Knöpfe aus Linkleisten, die nicht im Text stehen (für Firmenname und Lesbarkeit) */
+        public string $linktexte = '',
     ) {
     }
 
@@ -81,28 +102,30 @@ final readonly class Adresstext
         }
 
         $text = '';
+        $linktexte = [];
         if (null !== $dokument->body) {
-            self::knotenLesen($dokument->body, $text);
+            self::knotenLesen($dokument->body, $text, $linktexte);
         }
         $text = self::aufraeumen($text);
+        $linktexte = trim((string) preg_replace(self::LEERRAUM, ' ', implode(' ', $linktexte)));
 
         if ('' !== $titel && null === $dokument->querySelector('h1')) {
             $text = '' === $text ? '# '.$titel : '# '.$titel."\n\n".$text;
         }
 
-        return new self($text, $titel);
+        return new self($text, $titel, $linktexte);
     }
 
     /** Ob die Seite genug Text ergab; sonst heißt sie in der Detailansicht „nicht lesbar“ */
     public function istLesbar(): bool
     {
-        return mb_strlen($this->text) >= self::MIN_TEXT;
+        return mb_strlen('' === $this->linktexte ? $this->text : $this->text."\n".$this->linktexte) >= self::MIN_TEXT;
     }
 
-    /** Text und Titel, für den Firmennamen */
+    /** Text, Titel und weggelassene Linktexte, für den Firmennamen */
     public function mitTitel(): string
     {
-        return '' === $this->titel ? $this->text : $this->titel."\n".$this->text;
+        return implode("\n", array_filter([$this->titel, $this->text, $this->linktexte], static fn (string $teil): bool => '' !== $teil));
     }
 
     /**
@@ -133,9 +156,49 @@ final readonly class Adresstext
         return \Dom\HTMLDocument::createFromString($html, \LIBXML_NOERROR);
     }
 
-    private static function knotenLesen(\Dom\Node $knoten, string &$text): void
+    /**
+     * @param list<string> $linktexte die weggelassenen Texte von Links und Knöpfen aus Linkleisten
+     * @param bool         $imSatz    innerhalb eines Links, einer Überschrift oder eines Links in einem Satz: keine Linkleisten suchen
+     */
+    private static function knotenLesen(\Dom\Node $knoten, string &$text, array &$linktexte, bool $imSatz = false): void
     {
-        foreach ($knoten->childNodes as $kind) {
+        $kinder = iterator_to_array($knoten->childNodes, false);
+        $arten = $imSatz ? [] : array_map(self::art(...), $kinder);
+        for ($i = 0; $i < \count($kinder); ++$i) {
+            $kind = $kinder[$i];
+
+            // Eine Linkleiste: Links und Knöpfe nebeneinander, nur durch Trenner getrennt
+            if (!$imSatz && 'link' === $arten[$i]) {
+                $bis = $i;
+                for ($j = $i + 1; $j < \count($kinder) && \in_array($arten[$j], ['link', 'trenner'], true); ++$j) {
+                    if ('link' === $arten[$j]) {
+                        $bis = $j;
+                    }
+                }
+                $leiste = \array_slice($kinder, $i, $bis - $i + 1);
+                $links = [];
+                foreach ($leiste as $teil) {
+                    if ($teil instanceof \Dom\Element) {
+                        array_push($links, ...self::linksDarin($teil));
+                    }
+                }
+                if (\count($links) >= 2 || !self::stehtImSatz($kinder, $arten, $i, $bis)) {
+                    self::leisteLesen($leiste, $links, $text, $linktexte);
+                    $i = $bis;
+
+                    continue;
+                }
+                // Ein einzelner Link in einem Satz: wie jedes Element, ohne weiter nach Linkleisten zu suchen
+                if ($kind->previousSibling instanceof \Dom\Element) {
+                    $text .= ' ';
+                }
+                if ($kind instanceof \Dom\Element) {
+                    self::elementLesen($kind, $text, $linktexte, true);
+                }
+
+                continue;
+            }
+
             if ($kind instanceof \Dom\Text) {
                 $text .= preg_replace(self::LEERRAUM, ' ', $kind->data);
             } elseif ($kind instanceof \Dom\Element) {
@@ -143,12 +206,144 @@ final readonly class Adresstext
                 if ($kind->previousSibling instanceof \Dom\Element) {
                     $text .= ' ';
                 }
-                self::elementLesen($kind, $text);
+                self::elementLesen($kind, $text, $linktexte, $imSatz);
             }
         }
     }
 
-    private static function elementLesen(\Dom\Element $element, string &$text): void
+    /**
+     * Was ein Knoten für die Suche nach Linkleisten ist: „link“ (ein Link, ein Knopf oder ein Element, das außer Links und
+     * Knöpfen nur Trenner enthält, etwa ein Listenpunkt), „trenner“ (Leerraum, Trennzeichen, leere Elemente wie `br` oder
+     * Bilder) oder „text“.
+     */
+    private static function art(\Dom\Node $knoten): string
+    {
+        if ($knoten instanceof \Dom\Text) {
+            return 1 === preg_match(self::TRENNER, $knoten->data) ? 'trenner' : 'text';
+        }
+        if (!$knoten instanceof \Dom\Element) {
+            return 'trenner';
+        }
+        $name = strtolower($knoten->localName);
+        if (1 === preg_match('/^h[1-6]$/', $name)) {
+            return 'text';
+        }
+        if ('a' === $name || 'button' === $name) {
+            return 'link';
+        }
+        if (1 !== preg_match(self::TRENNER, self::textOhneLinks($knoten))) {
+            return 'text';
+        }
+
+        return [] === self::linksDarin($knoten) ? 'trenner' : 'link';
+    }
+
+    /** Der Text eines Elements ohne den Text seiner Links und Knöpfe; ein Element mit Spamschutz von Cloudflare zählt als Text */
+    private static function textOhneLinks(\Dom\Element $element): string
+    {
+        $text = '';
+        foreach ($element->childNodes as $kind) {
+            if ($kind instanceof \Dom\Text) {
+                $text .= $kind->data;
+            } elseif ($kind instanceof \Dom\Element) {
+                $name = strtolower($kind->localName);
+                if (null !== $kind->getAttribute('data-cfemail') || 1 === preg_match('/^h[1-6]$/', $name)) {
+                    $text .= 'x';
+                } elseif ('a' !== $name && 'button' !== $name) {
+                    $text .= self::textOhneLinks($kind);
+                }
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Die äußersten Links und Knöpfe in einem Element (das Element selbst, wenn es einer ist).
+     *
+     * @return list<\Dom\Element>
+     */
+    private static function linksDarin(\Dom\Element $element): array
+    {
+        $name = strtolower($element->localName);
+        if ('a' === $name || 'button' === $name) {
+            return [$element];
+        }
+        $links = [];
+        foreach ($element->children as $kind) {
+            array_push($links, ...self::linksDarin($kind));
+        }
+
+        return $links;
+    }
+
+    /**
+     * Steht die Folge von Kindern $von bis $bis in einem Satz? Das heißt: Direkt davor oder danach (über Trenner hinweg)
+     * steht Text, der nicht als eigener Absatz oder eigene Zeile steht.
+     *
+     * @param list<\Dom\Node> $kinder
+     * @param list<string>    $arten
+     */
+    private static function stehtImSatz(array $kinder, array $arten, int $von, int $bis): bool
+    {
+        foreach ([[$von - 1, -1], [$bis + 1, 1]] as [$i, $schritt]) {
+            for (; $i >= 0 && $i < \count($kinder) && 'trenner' === $arten[$i]; $i += $schritt) {
+            }
+            if ($i < 0 || $i >= \count($kinder) || 'text' !== $arten[$i]) {
+                continue;
+            }
+            $nachbar = $kinder[$i];
+            if ($nachbar instanceof \Dom\Text || ($nachbar instanceof \Dom\Element && !self::stehtFuerSich($nachbar))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Ein Element, das als eigener Absatz, eigene Zeile oder Überschrift steht */
+    private static function stehtFuerSich(\Dom\Element $element): bool
+    {
+        $name = strtolower($element->localName);
+
+        return \in_array($name, self::ABSATZ, true) || \in_array($name, self::ZEILE, true) || 1 === preg_match('/^h[1-6]$/', $name);
+    }
+
+    /**
+     * Eine Linkleiste: Nur Links und Knöpfe mit Mailadresse kommen in den Text, durch „; “ getrennt; die übrigen zählen
+     * nur als Linktexte. Steht darin ein Absatz oder eine Zeile (etwa eine Liste), steht die Leiste als eigener Absatz.
+     *
+     * @param list<\Dom\Node>    $leiste
+     * @param list<\Dom\Element> $links
+     * @param list<string>       $linktexte
+     */
+    private static function leisteLesen(array $leiste, array $links, string &$text, array &$linktexte): void
+    {
+        $absatz = false;
+        foreach ($leiste as $teil) {
+            if ($teil instanceof \Dom\Element && (self::stehtFuerSich($teil) || null !== $teil->querySelector(implode(', ', [...self::ABSATZ, ...self::ZEILE])))) {
+                $absatz = true;
+            }
+        }
+
+        $stehen = [];
+        foreach ($links as $link) {
+            $gelesen = '';
+            self::elementLesen($link, $gelesen, $linktexte, true);
+            if (1 === preg_match(self::MIT_ADRESSE, $gelesen)) {
+                $stehen[] = $gelesen;
+            } else {
+                $linktexte[] = $gelesen;
+            }
+        }
+
+        $text .= ($absatz ? "\n\n" : ' ').implode('; ', $stehen).($absatz ? "\n\n" : ' ');
+    }
+
+    /**
+     * @param list<string> $linktexte
+     */
+    private static function elementLesen(\Dom\Element $element, string &$text, array &$linktexte, bool $imSatz = false): void
     {
         $name = strtolower($element->localName);
 
@@ -166,15 +361,15 @@ final readonly class Adresstext
         // Adressen färbt (Regel 3 der Regeln zum Lesen, Mängelliste PR #367).
         if (('a' === $name || 'button' === $name) && self::istZumTeilen($element)) {
             $teilen = '';
-            if ('a' !== $name || !self::linkLesen($element, $teilen)) {
-                self::knotenLesen($element, $teilen);
+            if ('a' !== $name || !self::linkLesen($element, $teilen, $linktexte)) {
+                self::knotenLesen($element, $teilen, $linktexte, true);
             }
             $text .= "\n".$teilen."\n";
 
             return;
         }
 
-        if ('a' === $name && self::linkLesen($element, $text)) {
+        if ('a' === $name && self::linkLesen($element, $text, $linktexte)) {
             return;
         }
 
@@ -186,7 +381,7 @@ final readonly class Adresstext
 
         if (1 === preg_match('/^h([1-6])$/', $name, $treffer)) {
             $text .= "\n\n".str_repeat('#', (int) $treffer[1]).' ';
-            self::knotenLesen($element, $text);
+            self::knotenLesen($element, $text, $linktexte, true);
             $text .= "\n\n";
 
             return;
@@ -200,7 +395,7 @@ final readonly class Adresstext
             default => null,
         };
 
-        self::knotenLesen($element, $text);
+        self::knotenLesen($element, $text, $linktexte, $imSatz || 'a' === $name || 'button' === $name);
 
         if (\in_array($name, self::ABSATZ, true)) {
             $text .= "\n\n";
@@ -223,7 +418,10 @@ final readonly class Adresstext
      * Ein Link auf eine Mailadresse (`mailto:` oder der Spamschutz von Cloudflare): Linktext und Ziel. False, wenn der
      * Link keiner ist; dann wird er gelesen wie jedes Element.
      */
-    private static function linkLesen(\Dom\Element $link, string &$text): bool
+    /**
+     * @param list<string> $linktexte
+     */
+    private static function linkLesen(\Dom\Element $link, string &$text, array &$linktexte): bool
     {
         $href = trim((string) $link->getAttribute('href'));
         $query = '';
@@ -241,7 +439,7 @@ final readonly class Adresstext
         }
 
         $linktext = '';
-        self::knotenLesen($link, $linktext);
+        self::knotenLesen($link, $linktext, $linktexte, true);
         $linktext = trim((string) preg_replace(self::LEERRAUM, ' ', $linktext));
 
         if ([] === $adressen) {
@@ -280,7 +478,7 @@ final readonly class Adresstext
         foreach (preg_split('/\R/u', $text) ?: [] as $zeile) {
             $zeile = trim((string) preg_replace(self::LEERRAUM, ' ', $zeile));
             // Trennpunkte am Rand, etwa vor einem Link zum Teilen in eigener Zeile („Datenschutz ·“)
-            $zeile = trim((string) preg_replace('/^[·•]\s*|\s*[·•]$/u', '', $zeile));
+            $zeile = trim((string) preg_replace('/^(?:[·•;]\s*)+|(?:\s*[·•;])+$/u', '', $zeile));
             if (1 === preg_match('/^(?:#+|-|\|)$/', $zeile)) {
                 $zeile = '';
             }

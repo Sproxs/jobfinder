@@ -190,7 +190,95 @@ final class AdresstextTest extends TestCase
     public function testZwischenNachbarElementenStehtEinLeerzeichen(): void
     {
         self::assertSame('Jetzt bewerben Mehr erfahren', Adresstext::ausHtml('<p><span>Jetzt bewerben</span><span>Mehr erfahren</span></p>')->text);
-        self::assertSame('Jetzt bewerben (jobs@muster.example) Mehr erfahren', Adresstext::ausHtml('<p><a href="mailto:jobs@muster.example">Jetzt bewerben</a><a href="/mehr">Mehr erfahren</a></p>')->text);
+        self::assertSame('Jetzt bewerben (jobs@muster.example) Mehr erfahren', Adresstext::ausHtml('<p><a href="mailto:jobs@muster.example">Jetzt bewerben</a><span>Mehr erfahren</span></p>')->text);
+    }
+
+    /**
+     * @return iterable<string, array{string}> Fuß, Navigation oder Knopfleiste nach dem Hauptteil
+     */
+    public static function linkleisten(): iterable
+    {
+        yield 'Fuß mit Trennpunkten' => ['<footer><a href="/karriere">Jetzt bewerben</a> · <a href="/impressum">Impressum</a> · <a href="mailto:info@muster.example">Kontakt</a></footer>'];
+        yield 'Navigation' => ['<nav><a href="/bewerben">Jetzt bewerben</a> <a href="mailto:info@muster.example">Kontakt</a></nav>'];
+        yield 'Navigation als Liste' => ['<nav><ul><li><a href="/bewerben">Jetzt bewerben</a></li><li><a href="mailto:info@muster.example">Kontakt</a></li></ul></nav>'];
+        yield 'Fuß als Liste mit Trennstrichen' => ['<footer><ul><li><a href="/karriere">Jetzt bewerben</a> |</li><li><a href="mailto:info@muster.example">Kontakt</a></li></ul></footer>'];
+        yield 'Knopfleiste' => ['<div class="aktionen"><button type="button">Jetzt bewerben</button> <a href="mailto:info@muster.example">Kontakt</a></div>'];
+        yield 'Links in Spans ohne Leerraum' => ['<footer><span><a href="/karriere">Jetzt bewerben</a></span><span><a href="mailto:info@muster.example">Kontakt</a></span></footer>'];
+        yield 'Kontakt vor dem Link' => ['<footer><a href="mailto:info@muster.example">Kontakt</a> · <a href="/karriere">Jetzt bewerben</a></footer>'];
+        yield 'Text vor der Leiste' => ['<footer><p>© 2026 Muster GmbH <a href="/karriere">Jetzt bewerben</a> · <a href="mailto:info@muster.example">Kontakt</a></p></footer>'];
+        yield 'Bezeichnung vor der Leiste' => ['<footer><p>Folgen Sie uns: <a href="/karriere">Jetzt bewerben</a> <a href="mailto:info@muster.example">Kontakt</a></p></footer>'];
+        yield 'Frage vor der Leiste' => ['<footer><p>Noch Fragen? <a href="/karriere">Jetzt bewerben</a> <a href="mailto:info@muster.example">Kontakt</a></p></footer>'];
+        yield 'Knopf allein vor dem Fuß' => ['<p><a class="knopf" href="/karriere">Jetzt bewerben</a></p><footer><p>E-Mail: <a href="mailto:info@muster.example">info@muster.example</a></p></footer>'];
+        yield 'Knopf ohne Absatz vor dem Fuß' => ['<a class="knopf" href="/karriere">Jetzt bewerben</a><footer><p>Kontakt: <a href="mailto:info@muster.example">info@muster.example</a></p></footer>'];
+    }
+
+    /**
+     * Mängelliste PR #367 (3. Prüfung): Nebeneinander stehende Links in Fuß, Navigation oder Knopfleisten färben die
+     * Einordnung einer Adresse nicht. Links ohne Mailadresse, die nicht in einem Satz stehen, zählen nicht zum Text.
+     */
+    #[DataProvider('linkleisten')]
+    public function testLinkleisteFaerbtBenachbarteAdresseNicht(string $leiste): void
+    {
+        $html = '<main><h1>PHP-Entwickler (m/w/d)</h1><p>Wir suchen Verstärkung für unser Team in Musterstadt.</p></main>'.$leiste;
+
+        $ergebnis = (new Bewerbungsadresssuche())->imText(Adresstext::ausHtml($html)->text);
+
+        self::assertNotSame(Adresseinordnung::ZumBewerben, self::fund($ergebnis->funde, 'info@muster.example')->einordnung);
+        self::assertNull($ergebnis->bewerbungsadresse());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function mailLinksNebeneinander(): iterable
+    {
+        yield 'Fuß, Kontakt zuerst' => ['<footer><a href="mailto:info@muster.example">Kontakt</a> · <a href="mailto:jobs@muster.example">Jetzt bewerben</a></footer>'];
+        yield 'Fuß, Bewerben zuerst' => ['<footer><a href="mailto:jobs@muster.example">Jetzt bewerben</a> · <a href="mailto:info@muster.example">Kontakt</a></footer>'];
+        yield 'Liste, Bewerben zuerst' => ['<nav><ul><li><a href="mailto:jobs@muster.example">Jetzt bewerben</a></li><li><a href="mailto:info@muster.example">Kontakt</a></li></ul></nav>'];
+        yield 'Liste, Kontakt zuerst' => ['<nav><ul><li><a href="mailto:info@muster.example">Kontakt</a></li><li><a href="mailto:jobs@muster.example">Jetzt bewerben</a></li></ul></nav>'];
+    }
+
+    /**
+     * Zwei Mail-Links nebeneinander: Der Linktext zählt für die eigene Adresse, nicht für die daneben.
+     */
+    #[DataProvider('mailLinksNebeneinander')]
+    public function testMailLinksNebeneinanderFaerbenSichNicht(string $leiste): void
+    {
+        $html = '<main><h1>PHP-Entwickler (m/w/d)</h1><p>Wir suchen Verstärkung für unser Team in Musterstadt.</p></main>'.$leiste;
+
+        $ergebnis = (new Bewerbungsadresssuche())->imText(Adresstext::ausHtml($html)->text);
+
+        self::assertNotSame(Adresseinordnung::ZumBewerben, self::fund($ergebnis->funde, 'info@muster.example')->einordnung);
+        self::assertSame('jobs@muster.example', $ergebnis->bewerbungsadresse()?->adresse);
+    }
+
+    /**
+     * Ein Link in einem Satz bleibt Teil des Satzes: „Portal verlangt“ greift weiter, wie im gleichen Text ohne HTML.
+     */
+    public function testLinkImSatzBleibtImText(): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        $html = '<main><h1>Entwickler (m/w/d)</h1><p>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p></main>'
+            .'<footer><p>Bewerbungen nehmen wir ausschließlich über unser <a href="/portal">Bewerberportal</a> entgegen.</p></footer>';
+
+        $text = Adresstext::ausHtml($html)->text;
+
+        self::assertStringContainsString('ausschließlich über unser Bewerberportal entgegen.', $text);
+        self::assertTrue($suche->imText($text)->portalVerlangt);
+    }
+
+    /**
+     * Weggelassene Linktexte (etwa das Logo als Link mit dem Firmennamen) zählen weiter für den Firmennamen und dafür, ob die
+     * Seite lesbar ist.
+     */
+    public function testWeggelasseneLinktexteZaehlenFuerFirmaUndLesbarkeit(): void
+    {
+        $navigation = '<nav>'.str_repeat('<a href="/seite">Unsere Leistungen im Überblick</a> ', 8).'</nav>';
+        $seite = Adresstext::ausHtml('<header><a href="/">Muster GmbH</a></header>'.$navigation.'<main><p>Kurz.</p></main>');
+
+        self::assertStringNotContainsString('Muster GmbH', $seite->text);
+        self::assertStringContainsString('Muster GmbH', $seite->mitTitel());
+        self::assertTrue($seite->istLesbar(), 'mit den Linktexten über 200 Zeichen');
     }
 
     /**
