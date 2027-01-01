@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\MessageHandler;
 
 use App\Message\AutomatischBewerben;
+use App\Service\Ansprechpartner\Ansprechpartnerlauf;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\Bewerbungsadresse\Abrufkontingent;
@@ -17,6 +18,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *
  * 1. Auswahl: passende Treffer der Konten mit eingeschaltetem Versand bekommen ihre Vorbereitung angestoßen, vorher wird
  *    für jeden die Originalanzeige abgerufen, wenn der Anzeigentext keine Bewerbungsadresse nennt (Bewerbungsauswahl).
+ * 1a. Ansprechpartner: Die KI liest die Anzeigentexte der Bewerbungen und passenden Treffer freigegebener Konten nach
+ *    Ansprechpartnern, Bewerbungen zuerst (Ansprechpartnerlauf, #331); dieselbe Antwort nennt die Bewerbungsadresse.
+ *    Erst nach der Auswahl und über den API-Key höchstens bis zur Hälfte des Tageslimits für Anschreiben, damit das
+ *    Vorbereiten nicht darauf wartet (F13, Entscheidung des PO vom 01.01.2027).
  * 2. Originalanzeigen der übrigen passenden Treffer freigegebener Konten, auch bei ausgeschaltetem Versand (vom PO am
  *    29.12.2026 entschieden, #300).
  *
@@ -38,6 +43,7 @@ final readonly class AutomatischBewerbenMessageHandler
     public const int HOECHSTENS_ABRUFE = 100;
 
     public function __construct(
+        private Ansprechpartnerlauf $ansprechpartner,
         private Bewerbungsauswahl $auswahl,
         private Originalanzeigenlauf $originalanzeigen,
         private AutomatischeBewerbungVersand $versand,
@@ -52,6 +58,7 @@ final readonly class AutomatischBewerbenMessageHandler
         $kontingent = new Abrufkontingent($this->hoechstensAbrufe);
         foreach ([
             'Auswahl' => fn (): mixed => $this->auswahl->laufen($kontingent),
+            'Ansprechpartner' => fn (): mixed => $this->ansprechpartner->laufen(),
             'Originalanzeigen' => fn (): mixed => $this->originalanzeigen->laufen($kontingent),
             'Adresse nachgetragen' => fn (): mixed => $this->versand->adresseNachgetragen(),
         ] as $schritt => $ausfuehren) {

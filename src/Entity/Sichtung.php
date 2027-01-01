@@ -127,6 +127,13 @@ class Sichtung
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $beworbenAmEigen = null;
 
+    /**
+     * Wann die Ansprechpartner aus dem Anzeigentext für diesen Treffer berücksichtigt wurden (#331, F12); null = noch
+     * nicht. Danach legt die KI hier nie wieder einen an: Bearbeitete bleiben, gelöschte kommen nicht wieder.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $ansprechpartnerAusAnzeigeAm = null;
+
     /** @var Collection<int, StandVerlauf> */
     #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
     #[ORM\OrderBy(['am' => 'ASC', 'id' => 'ASC'])]
@@ -256,6 +263,16 @@ class Sichtung
         }
 
         $this->beworbenAmEigen = $tag;
+    }
+
+    public function getAnsprechpartnerAusAnzeigeAm(): ?\DateTimeImmutable
+    {
+        return $this->ansprechpartnerAusAnzeigeAm;
+    }
+
+    public function ansprechpartnerAusAnzeigeBeruecksichtigt(\DateTimeImmutable $am): void
+    {
+        $this->ansprechpartnerAusAnzeigeAm ??= $am;
     }
 
     /** Das eigene Datum „Beworben am“; null = automatisch */

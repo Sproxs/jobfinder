@@ -21,6 +21,8 @@ use App\MessageHandler\AutomatischBewerbenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\BewertungRepository;
+use App\Service\Ansprechpartner\AnsprechpartnerAusAnzeige;
+use App\Service\Ansprechpartner\Ansprechpartnerlauf;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
@@ -152,10 +154,10 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     }
 
     /**
-     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Die Reihenfolge gilt
-     * je Konto, nicht über alle Konten: innerhalb eines Kontos „Interessant“ zuerst und danach der höhere Score, die
-     * Konten nacheinander (Ben mit 85 nach Annas 80). Solange die KI liest, wird die Originalanzeige nicht abgerufen,
-     * die Bewerbung aber schon vorbereitet.
+     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Die Auswahl kommt
+     * zuerst: innerhalb eines Kontos mit Versand „Interessant“ zuerst und danach der höhere Score; erst danach liest der
+     * Schritt „Ansprechpartner“ (#331) die übrigen (Ben mit 85 nach Annas 80). Solange die KI liest, wird die
+     * Originalanzeige nicht abgerufen, die Bewerbung aber schon vorbereitet.
      */
     public function testDieKiLiestSchonEingeleseneTrefferNachInteressantZuerstUndJeAnzeigeEinmal(): void
     {
@@ -180,6 +182,48 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     }
 
     /**
+     * F13 (#331, Entscheidung des PO vom 01.01.2027): Das Vorbereiten wartet nicht auf die Ansprechpartner. Die Auswahl
+     * läuft vor dem Schritt „Ansprechpartner“, und ist das halbe Tageslimit für Anschreiben schon verbraucht, liest die KI
+     * nur wegen der Ansprechpartner nicht mehr (hier: die Bewerbung), der passende Treffer wird trotzdem gelesen und
+     * vorbereitet.
+     */
+    public function testDasVorbereitenWartetNichtAufDieAnsprechpartner(): void
+    {
+        $this->textwahl->auswahl = Adressauswahl::gewaehlt(null, 'Keine eindeutige.', personen: []);
+        $this->textwahl->nurWegenAnsprechpartnernErlaubt = false;
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $this->treffer($anna, 'anna-beworben', 90, Bewerbungsstand::Beworben);
+        $this->treffer($anna, 'anna-90', 90);
+
+        $this->handler(10)(new AutomatischBewerben());
+
+        $gelesen = array_map(static fn (array $aufruf): string => $aufruf[0]->getStelle()->getFirma(), $this->textwahl->aufrufe);
+        self::assertSame(['Firma anna-90'], $gelesen, 'nur das Lesen für die Adresse, nicht das nur wegen der Ansprechpartner');
+        self::assertEquals(1, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'die Bewerbung ist angestoßen');
+    }
+
+    /**
+     * F13 und Entscheidung des PO vom 01.01.2027 (Frage 1, „der Schritt läuft nach der Auswahl“): Nennt der Text nach
+     * den Regeln schon eine Bewerbungsadresse und ist das halbe Tageslimit frei, liest die KI nur wegen der
+     * Ansprechpartner, und zwar erst im Schritt „Ansprechpartner“: Die Vorbereitung ist dann schon angestoßen.
+     */
+    public function testBeiAdresseNachDenRegelnLiestDieKiErstNachDemAnstossen(): void
+    {
+        $this->textwahl->auswahl = Adressauswahl::gewaehlt(null, 'Keine eindeutige.', personen: []);
+        $this->textwahl->nurWegenAnsprechpartnernErlaubt = true;
+        $angestossenBeimLesen = [];
+        $this->textwahl->beimWaehlen = function () use (&$angestossenBeimLesen): void {
+            $angestossenBeimLesen[] = \count($this->em()->getConnection()->fetchFirstColumn('SELECT id FROM automatische_bewerbung'));
+        };
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $this->treffer($anna, 'anna-90', 90, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.');
+
+        $this->handler(10)(new AutomatischBewerben());
+
+        self::assertSame([1], $angestossenBeimLesen, 'genau eine Lesung, und die erst, nachdem die Vorbereitung angestoßen ist');
+    }
+
+    /**
      * #333: Bewerbungen, die nur auf eine Bewerbungsadresse warten, macht weiter der Lauf alle 15 Minuten wieder
      * versandfertig (#325), nicht die Prüfung jede Minute (BewerbungenVerschicken).
      */
@@ -201,6 +245,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         $container = self::getContainer();
         $uhr = new MockClock(self::JETZT);
         $drossel = new Hostdrossel($uhr);
+        $textlesungen = new Textlesungen($this->textwahl, $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), $container->get(Bewerbungsadressenablage::class), $container->get(AnsprechpartnerAusAnzeige::class), new NullLogger());
         $abruf = new Originalanzeigenabruf(
             $this->seiten,
             new RobotsPruefung($this->seiten, $drossel),
@@ -209,7 +254,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
             $this->wahl,
-            new Textlesungen($this->textwahl, $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
+            $textlesungen,
             $uhr,
             new NullLogger(),
         );
@@ -227,6 +272,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         );
 
         return new AutomatischBewerbenMessageHandler(
+            new Ansprechpartnerlauf($textlesungen, $this->em(), $container->get(BewertungRepository::class)),
             $auswahl,
             new Originalanzeigenlauf($abruf, $this->em(), $container->get(BewertungRepository::class)),
             $container->get(AutomatischeBewerbungVersand::class),
@@ -256,12 +302,12 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         return $jobsuchender;
     }
 
-    private function treffer(Jobsuchender $jobsuchender, string $name, int $score, ?Bewerbungsstand $stand = null): void
+    private function treffer(Jobsuchender $jobsuchender, string $name, int $score, ?Bewerbungsstand $stand = null, string $beschreibung = 'Wir freuen uns auf dich.'): void
     {
         $am = new \DateTimeImmutable('2026-12-30 09:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
         $stelle = new Stelle('Firma '.$name, 'PHP-Entwickler (m/w/d)', $am);
-        $stelle->setBeschreibung('Wir freuen uns auf dich.', $am);
+        $stelle->setBeschreibung($beschreibung, $am);
         $anzeige = new Anzeige($stelle, 'ba', 'ba-'.$name, $am);
         $anzeige->setUrl('https://'.$name.'.firma.example/stelle');
         $this->seiten->proUrl['https://'.$name.'.firma.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);

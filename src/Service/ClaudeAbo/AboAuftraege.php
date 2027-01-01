@@ -240,7 +240,7 @@ final readonly class AboAuftraege
                             return AboRueckgabe::NichtOffen;
                         }
                         $auswahl = $this->textwahl->auswerten($sichtung, $daten);
-                        $this->textlesungen->speichern($anzeige, $textlesung->mitAuswahl($auswahl));
+                        $this->textlesungen->speichern($anzeige, self::fuerTreffer($textlesung, $sichtung)->mitAuswahl($auswahl));
                         $this->entityManager->flush();
                         $gescheitert = Auswahlstand::Gescheitert === $auswahl->stand;
                         $this->logger->info('Ergebnis aus dem Claude-Abo für den Anzeigentext von Anzeige {anzeige}: {ergebnis}.', ['anzeige' => $teile[1], 'ergebnis' => $gescheitert ? 'unbrauchbar' : 'übernommen']);
@@ -395,7 +395,7 @@ final readonly class AboAuftraege
             $uebernimmt = $offen->verwaist ? $sichtung : null;
             if (null === $uebernimmt && null === $nur && null !== $seit && $seit->format('Y-m-d H:i:s') <= $grenze->format('Y-m-d H:i:s')
                 && !$this->adresseFaellig($sichtung->getJobsuchender(), $seit, $grenze)) {
-                $uebernimmt = $this->adressauswahlen->nachfolger($offen->anzeige, $sichtung, static fn (Sichtung $andere): bool => $textlesung->giltFuer($andere->getStellenansicht()->getBeschreibung()));
+                $uebernimmt = $this->adressauswahlen->textNachfolger($offen->anzeige, $textlesung, $sichtung);
             }
             if (null !== $uebernimmt) {
                 $textlesung = $this->textUebernehmen($offen->anzeige, $textlesung, $uebernimmt, $am);
@@ -446,8 +446,9 @@ final readonly class AboAuftraege
 
     /**
      * Lässt die KI einen Anzeigentext über den API-Key lesen (TextlesungErsatz, #326): nur, wenn das Lesen noch seit
-     * $seit wartet und die KI für den Treffer noch liest (OffeneAdressauswahlen::kannLesen(): er passt, sieht den
-     * gelesenen Text, die Stelle ist ausgeschrieben), wie beim Ersatzlauf. Sonst bleibt die Lesung ohne Call offen, bis
+     * $seit wartet und die KI für den Treffer noch liest (OffeneAdressauswahlen::kannLesen(): er sieht den gelesenen
+     * Text und passt bei ausgeschriebener Stelle oder ist eine Bewerbung, #331), wie beim Ersatzlauf, und eine Lesung nur
+     * wegen der Ansprechpartner nur bis zur Hälfte des Tageslimits für Anschreiben. Sonst bleibt die Lesung ohne Call offen, bis
      * ein Treffer sie übernimmt. Der Call läuft außerhalb der Sperre; übernommen wird
      * sein Ergebnis nur, wenn es danach noch genauso wartet.
      */
@@ -462,11 +463,16 @@ final readonly class AboAuftraege
         if (null === $sichtung || !$this->adressauswahlen->kannLesen($sichtung, $anzeige, $textlesung)) {
             return;
         }
+        // Nur wegen der Ansprechpartner höchstens bis zur Hälfte des Tageslimits für Anschreiben (PO, 01.01.2027); sonst
+        // bleibt sie offen bis zu einem späteren Ersatzlauf
+        if (self::fuerTreffer($textlesung, $sichtung)->nurWegenAnsprechpartnern() && !$this->textwahl->nurWegenAnsprechpartnernErlaubt($sichtung, ueberApiKey: true)) {
+            return;
+        }
         $auswahl = $this->textwahl->waehlen($sichtung, $textlesung->auswahl, ueberApiKey: true);
-        $this->gesperrt($anzeige, function () use ($anzeige, $seit, $auswahl): void {
+        $this->gesperrt($anzeige, function () use ($anzeige, $seit, $auswahl, $sichtung): void {
             $frisch = $this->textlesungen->lesen($anzeige);
             if (null !== $frisch && self::wartetSeit($frisch->auswahl, $seit)) {
-                $this->textlesungen->speichern($anzeige, $frisch->mitAuswahl($auswahl));
+                $this->textlesungen->speichern($anzeige, self::fuerTreffer($frisch, $sichtung)->mitAuswahl($auswahl));
                 $this->entityManager->flush();
             }
         });
@@ -586,12 +592,22 @@ final readonly class AboAuftraege
                 || $frisch->auswahl->sichtungId !== $bisher->auswahl->sichtungId) {
                 return null;
             }
-            $uebernommen = $frisch->mitAuswahl(Adressauswahl::offen((int) $neu->getId(), $am));
+            $uebernommen = self::fuerTreffer($frisch, $neu)->mitAuswahl(Adressauswahl::offen((int) $neu->getId(), $am));
             $this->textlesungen->speichern($anzeige, $uebernommen);
             $this->entityManager->flush();
 
             return $uebernommen;
         });
+    }
+
+    /**
+     * Geht eine Lesung für eine Bewerbung weiter (Übernahme, Ersatz oder Abo), dann nur wegen der Ansprechpartner: Eine
+     * Bewerbung ist kein passender Treffer, für sie hätte #326 nicht gelesen. Die Lesung bekommt das Kennzeichen, über den
+     * API-Key gilt das halbe Tageslimit, und ihre Adresse gilt nicht (Entscheidungen des PO vom 01.01.2027, E3).
+     */
+    private static function fuerTreffer(Textlesung $textlesung, Sichtung $sichtung): Textlesung
+    {
+        return $sichtung->istBewerbung() && !$textlesung->nurAnsprechpartner ? $textlesung->nurFuerAnsprechpartner() : $textlesung;
     }
 
     /**

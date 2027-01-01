@@ -1,0 +1,43 @@
+{
+    "stellenangebotsart": "ARBEIT",
+    "stellenangebotsTitel": "Webentwickler TYPO3 (m/w/d)",
+    "quereinstiegGeeignet": false,
+    "stellenangebotsBeschreibung": "Die Musterhochschule bietet abwechslungsreiche und zukunftssichere Tätigkeitsfelder in einem innovativen Forschungs-, Lehr- und Arbeitsumfeld.   \n\nIn der **Abteilung Digital Services** ist **zum nächstmöglichen Zeitpunkt** eine **befristete Teilzeitstelle (50%)** als  \n\n**Webentwickler TYPO3 (m/w/d)  \nKennziffer XX000000X**  \n\nzu besetzen. Die Stelle ist**aufgrund einer Elternzeitvertretung 2 Jahre befristet. **\n\nIhre Aufgaben werden sein:\n\n- Konzeption, Programmierung und Pflege von maßgeschneiderten TYPO3-Extensions (Extbase/Fluid), Site-Packages sowie komplexen Datenstrukturen und Schnittstellen\n- Umsetzung und Weiterentwicklung responsiver, barrierearmer Weboberflächen auf Basis von HTML5, CSS3, Bootstrap und JavaScript\n- Objekt- und datenbankorientierte Entwicklung mit modernem PHP sowie Pflege und Optimierung relationaler Datenbankabfragen (SQL / MySQL / MariaDB)\n- Versionsverwaltung und kollaborative Entwicklung mittels Git (Feature-Branches, Code-Reviews, Deployment-Pipelines)\n\nDas sollten Sie mitbringen:\n\n- Einen einschlägigen Studienabschluss (z. B. Bachelor in Informatik, Medieninformatik oder Wirtschaftsinformatik), eine abgeschlossene Ausbildung als Fachinformatikerin/Fachinformatiker (Anwendungsentwicklung) oder gleichwertige Fähigkeiten und Erfahrungen\n- Fundierte Kenntnisse in aktuellen TYPO3-LTS-Versionen, TypoScript, Fluid-Templating und der Entwicklung eigener Extensions\n- Sehr gute Kenntnisse in PHP sowie sicherer Umgang mit HTML5, CSS3 (inkl. Bootstrap), modernem JavaScript (ES6+ / Vanilla JS) und relationalen Datenbanken (SQL)\n- Routine im Umgang mit Git und idealerweise Erfahrung mit lokalen Entwicklungsumgebungen (z. B. Docker / DDEV) sowie Composer-basierten Setups\n- Ein gutes Gespür für Web-Standards, IT-Sicherheit, Performance und digitale Barrierefreiheit (BITV 2.0 / WCAG)\n- Strukturierte, eigenverantwortliche Arbeitsweise, Kommunikationsstärke an der Schnittstelle zwischen Technik und Redaktion sowie gute Deutschkenntnisse (mind. C1)\n- Teamfähigkeit sowie die Bereitschaft, sich in neue Themenfelder einzuarbeiten\n\nWir bieten Ihnen:\n\n- Eine interessante und vielseitige Tätigkeit in einem innovativen Hochschulumfeld auf dem Campus in Musterstadt\n- Einen krisensicheren Arbeitsplatz mit einer Bezahlung nach**Entgeltgruppe 10 TV-L** und sonstigen Leistungen des öffentlichen Dienstes auf Grundlage des TV-L, wie z.B. Zusatzrente (VBL), vermögenswirksame Leistungen und Jahressonderzahlungen, Zuschusszahlung zum JobTicket BW/Deutschlandticket\n- Flexibilität durch Gleitzeitregelungen bei der Arbeitszeit sowie die Möglichkeit zur mobilen Arbeit\n- Persönliche und fachliche (Inhouse) Fort- und Weiterbildungsmöglichkeiten sowie weitere Angebote aus der Personalentwicklung, die zu einer besseren Work-Life-Balance beitragen und die Vereinbarkeit von Familie und Beruf unterstützen\n- Vielseitige Angebote des betrieblichen Gesundheitsmanagements\n- Gute Anbindung an öffentliche Verkehrsmittel sowie eine schnelle Erreichbarkeit mit dem Auto\n\nFür inhaltliche Fragen steht Ihnen **Herr Muster**, unter der **Rufnummer +49 000 0000000** und per Mail <muster@example.org> gerne zur Verfügung.  \n\nFragen zum Bewerbungsverfahren beantwortet Ihnen **Frau Erika Beispiel** aus der Personalabteilung, Telefon +49 000 0000001, E-Mail <personal@example.org>.  \n\nAnsprechperson der Schwerbehindertenvertretung: Lisa Vertretung, <sbv@example.org>.  \n\nWir fördern Vielfalt und Inklusion – bei gleicher Eignung berücksichtigen wir Bewerbende mit Schwerbehinderung bevorzugt.  \n\nDie Musterhochschule strebt eine Erhöhung des Frauenanteils an und fordert qualifizierte Frauen daher ausdrücklich auf, sich zu bewerben.  \n\nWir freuen uns auf Ihre Bewerbung! Bitte bewerben Sie sich **ausschließlich** über unser Bewerbungsportal unter [https://www.example.org/karriere/](https://www.example.org/karriere/) bis zum **10.01.2027**.",
+    "arbeitszeitTeilzeitNachmittag": true,
+    "arbeitszeitTeilzeitVormittag": true,
+    "eintrittszeitraum": {
+        "von": "2026-12-10"
+    },
+    "verguetungsangabe": "KEINE_ANGABEN",
+    "vertragsdauer": "KEINE_ANGABE",
+    "istGeringfuegigeBeschaeftigung": true,
+    "istBehinderungGefordert": false,
+    "stellenlokationen": [
+        {
+            "adresse": {
+                "strasse": "Musterstr.",
+                "plz": "00000",
+                "ort": "Musterstadt",
+                "region": "BADEN_WUERTTEMBERG",
+                "land": "DEUTSCHLAND"
+            },
+            "breite": 51.0,
+            "laenge": 10.0
+        }
+    ],
+    "istPrivateArbeitsvermittlung": false,
+    "istArbeitnehmerUeberlassung": false,
+    "veroeffentlichungszeitraum": {
+        "von": "2026-12-10"
+    },
+    "datumErsteVeroeffentlichung": "2026-12-10",
+    "aenderungsdatum": "2026-12-10T15:06:52.340",
+    "istBetreut": false,
+    "hauptberuf": "Web Developer",
+    "hauptberufId": 134997,
+    "firma": "Musterhochschule",
+    "arbeitgeberKundennummerHash": "anonymisiert",
+    "allianzpartnerUrl": "www.example.org",
+    "allianzpartnerName": "Musterhochschule",
+    "referenznummer": "10001-1000000017-S"
+}

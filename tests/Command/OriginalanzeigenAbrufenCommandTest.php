@@ -12,6 +12,7 @@ use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
 use App\Repository\BewertungRepository;
+use App\Service\Ansprechpartner\AnsprechpartnerAusAnzeige;
 use App\Service\Bewerbungsadresse\Bewerbungsadressenablage;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Hostdrossel;
@@ -137,7 +138,7 @@ final class OriginalanzeigenAbrufenCommandTest extends KernelTestCase
             $container->get(Bewerbungsadressenablage::class),
             $container->get(Originalanzeigenablage::class),
             new AdresswahlAttrappe(),
-            new Textlesungen(new TextwahlAttrappe(), $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), new NullLogger()),
+            new Textlesungen(new TextwahlAttrappe(), $container->get(Textlesungsablage::class), $container->get(OffeneAdressauswahlen::class), $container->get(Bewerbungsadressenablage::class), $container->get(AnsprechpartnerAusAnzeige::class), new NullLogger()),
             $uhr,
             new NullLogger(),
         );

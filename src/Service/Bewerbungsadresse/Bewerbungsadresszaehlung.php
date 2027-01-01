@@ -60,8 +60,11 @@ final readonly class Bewerbungsadresszaehlung
                     ++$freemail;
                 }
                 $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
-                if (null !== $textlesung) {
-                    ++$lesungen[self::lesung($textlesung->auswahl)];
+                // Las die KI nur wegen der Ansprechpartner (#331: die Regeln nennen schon eine Adresse oder das Portal), zählt
+                // das hier nicht
+                $lesung = $textlesung?->adressauswahlNach($regeln);
+                if (null !== $lesung) {
+                    ++$lesungen[self::lesung($lesung)];
                 }
                 $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
                 if (null !== $originalanzeige) {

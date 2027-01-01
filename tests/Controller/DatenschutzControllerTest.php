@@ -708,7 +708,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#anthropic-anzeigentext')->text();
-        foreach (['Erkennen die festen Regeln im Text einer Anzeige keine Bewerbungsadresse', 'auch, wenn der Text keine Adresse nennt', 'der ganze Text der Anzeige', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', 'wie bei der Auswahl in der Originalanzeige', 'je Text einer Anzeige einmal'] as $angabe) {
+        foreach (['um die Bewerbungsadresse zu finden', 'die Ansprechpartner zu nennen', 'auch, wenn der Text keine Adresse nennt', 'die festen Regeln schon eine Bewerbungsadresse erkannt haben', 'für deine Bewerbungen', 'einmal nachgelesen', 'der ganze Text der Anzeige', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', 'wie bei der Auswahl in der Originalanzeige', 'auch eine Bewerbung eines anderen freigegebenen Kontos', 'auch eine abgeschlossene', 'über deren Weg weiter (ihren API-Key oder ihr Claude-Abo)', 'nur noch für eine Bewerbung weiter, zählen davon nur die Ansprechpartner', 'je Text einer Anzeige einmal'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         $bewerbungsadresse = $crawler->filter('li#bewerbungsadresse')->text();
@@ -720,7 +720,25 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         self::assertSame('Abschnitt 5, „Anthropic“', $crawler->filter('li#bewerbungsadresse a[href="#anthropic-anzeigentext"]')->text());
         self::assertStringContainsString('beim Lesen des Anzeigentexts', $crawler->filter('#anthropic-claude-abo')->text());
-        self::assertStringContainsString('zum Lesen der Bewerbungsadresse an Anthropic', $crawler->filter('#berechtigtes-interesse')->text());
+        self::assertStringContainsString('zum Lesen der Bewerbungsadresse und der Ansprechpartner an Anthropic', $crawler->filter('#berechtigtes-interesse')->text());
+    }
+
+    /**
+     * Die KI liest den Ansprechpartner aus der Anzeige (#331, Konzept § 4.11): bis zu 3 Personen, nur was wörtlich im Text
+     * steht, verschlüsselt an der Anzeige und gelöscht mit ihr; am Treffer nur, wenn er noch keinen hat, und nur einmal;
+     * nur bei freigegebenen Konten; Rechtsgrundlage berechtigtes Interesse.
+     */
+    public function testNenntDieAnsprechpartnerAusDerAnzeige(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $abschnitt = $crawler->filter('#ansprechpartner-aus-der-anzeige')->text();
+        foreach (['für das automatische Bewerben freigegeben', 'bis zu 3 Personen', 'Name, Rolle, E-Mail-Adresse und Telefonnummer', 'deren Name wörtlich im Text steht', 'verschlüsselt an der Anzeige', 'löscht sie mit der Anzeige', '„aus der Anzeige“', 'noch keinen hat', 'was du löschst, kommt nicht wieder', 'Bei Konten ohne Freigabe legt die App keine an'] as $angabe) {
+            self::assertStringContainsString($angabe, $abschnitt);
+        }
+        self::assertStringContainsString('die genannten Ansprechpartner', $crawler->filter('li#bewerbungsadresse')->text());
+        self::assertStringContainsString('die die App daraus an der Anzeige speichert und an deinen Treffern einträgt', $crawler->filter('#berechtigtes-interesse')->text());
     }
 
     /**

@@ -16,7 +16,8 @@ use Psr\Log\LoggerInterface;
  * Anzeigentext keine nennt:
  *
  * - vorher liest die KI den Anzeigentext (Textlesungen, #326, F1), auch für Treffer, deren Originalanzeige schon
- *   abgerufen ist; abgerufen wird erst, wenn sie fertig ist und nichts gefunden hat;
+ *   abgerufen ist; abgerufen wird erst, wenn sie fertig ist und nichts gefunden hat; hier beginnt nur das Lesen für die
+ *   Adresse, eine Lesung nur wegen der Ansprechpartner (#331) erst im Schritt „Ansprechpartner“ nach der Auswahl (F13);
  * - nur der Link der Anzeige selbst oder ein Link in ihrem eigenen Text, nur aus Anzeigen, die der Jobsuchende sehen
  *   darf, nie LinkedIn, StepStone, Indeed, Arbeitnow oder die Jobbörse der BA (Originalanzeigenlink), auch nicht als
  *   Ziel einer Weiterleitung; das Ergebnis steht an dieser Anzeige;
@@ -72,7 +73,8 @@ final readonly class Originalanzeigenabruf
         }
         $ansicht = $sichtung->getStellenansicht();
         // Erst liest die KI den Anzeigentext (F1); solange sie liest oder wenn sie eine Adresse fand, wird nicht abgerufen
-        $textlesung = $this->textlesungen->fuerTreffer($sichtung);
+        // Nur das Lesen für die Adresse (#326); nur wegen der Ansprechpartner liest die KI erst nach der Auswahl (F13)
+        $textlesung = $this->textlesungen->fuerTreffer($sichtung, auchNurWegenAnsprechpartnern: false);
         if (Textlesestand::Aussteht === $textlesung) {
             return Abrufausgang::KiLiestText;
         }
