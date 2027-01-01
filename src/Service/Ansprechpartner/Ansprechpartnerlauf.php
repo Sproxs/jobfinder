@@ -18,9 +18,10 @@ use Doctrine\ORM\EntityManagerInterface;
  * die für das automatische Bewerben freigegeben sind und nicht ruhen (F10).
  *
  * Reihenfolge: Bewerbungen zuerst, dann „Interessant“, dann der höhere Score. So holt der Lauf auch schon eingelesene
- * Anzeigen nach, je Anzeige einmal (Textlesungen), im Rahmen der höchstens 20 wartenden Lesungen je Konto und des
- * Tageslimits. Ein Treffer, für den die Ansprechpartner schon berücksichtigt sind (F12), wird übersprungen. Speichert
- * nach jedem Treffer.
+ * Anzeigen nach, je Anzeige einmal (Textlesungen), im Rahmen der höchstens 20 wartenden Lesungen je Konto; über den
+ * API-Key liest die KI nur wegen der Ansprechpartner höchstens, bis heute die Hälfte des Tageslimits für Anschreiben
+ * verbraucht ist (Entscheidung des PO vom 01.01.2027). Der Schritt läuft nach der Auswahl (F13). Ein Treffer, für den
+ * die Ansprechpartner schon berücksichtigt sind (F12), wird übersprungen. Speichert nach jedem Treffer.
  */
 final readonly class Ansprechpartnerlauf
 {

@@ -82,7 +82,8 @@ final readonly class Bewerbungsadressen
      */
     public static function geltend(Adressergebnis $regeln, ?Textlesung $textlesung, bool $textlesungStehtAus, ?Originalanzeige $originalanzeige, ?Webseitensuche $webseite = null): Adressergebnis
     {
-        $text = null === $textlesung ? $regeln : $textlesung->adressauswahl()->anwendenImText($regeln);
+        // Eine Lesung nur wegen der Ansprechpartner (#331) ändert nichts (Textlesung::adressauswahlNach())
+        $text = $textlesung?->adressauswahlNach($regeln)?->anwendenImText($regeln) ?? $regeln;
         if ($textlesungStehtAus) {
             return $text;
         }

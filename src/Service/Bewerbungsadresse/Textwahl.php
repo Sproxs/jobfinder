@@ -24,6 +24,16 @@ interface Textwahl
     public function waehlen(Sichtung $sichtung, ?Adressauswahl $bisher = null, bool $ueberApiKey = false): Adressauswahl;
 
     /**
+     * Ob ein Lesen nur wegen der Ansprechpartner (#331, Textlesung::nurWegenAnsprechpartnern()) für das Konto des
+     * Treffers jetzt beginnen darf (Entscheidung des PO vom 01.01.2027, Frage 1): über das Claude-Abo immer (kein Call
+     * hier, kein Verbrauch), über den API-Key nur, solange heute weniger als die Hälfte des Tageslimits für Anschreiben
+     * verbraucht ist. Die andere Hälfte bleibt der Vorbereitung und dem Lesen für die Adresse (F13).
+     *
+     * @param bool $ueberApiKey der Ersatz nach 4 Stunden bei „Claude-Abo mit API-Key als Ersatz“
+     */
+    public function nurWegenAnsprechpartnernErlaubt(Sichtung $sichtung, bool $ueberApiKey = false): bool;
+
+    /**
      * Die Anfrage für das Konto des Treffers, wie sie über den API-Key oder als Abo-Auftrag gestellt wird; null, wenn
      * kein Lesen nötig ist.
      */

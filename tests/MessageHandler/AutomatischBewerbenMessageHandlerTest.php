@@ -154,10 +154,10 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     }
 
     /**
-     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Seit #331 liest sie im
-     * ersten Schritt des Laufs (Ansprechpartnerlauf) über alle Konten hinweg: „Interessant“ zuerst und danach der höhere
-     * Score (Ben mit 85 vor Annas 80). Solange die KI liest, wird die Originalanzeige nicht abgerufen, die Bewerbung aber
-     * schon vorbereitet.
+     * #326: Schon eingelesene passende Treffer liest die KI im Lauf nach, je Anzeige einmal (F5). Die Auswahl kommt
+     * zuerst: innerhalb eines Kontos mit Versand „Interessant“ zuerst und danach der höhere Score; erst danach liest der
+     * Schritt „Ansprechpartner“ (#331) die übrigen (Ben mit 85 nach Annas 80). Solange die KI liest, wird die
+     * Originalanzeige nicht abgerufen, die Bewerbung aber schon vorbereitet.
      */
     public function testDieKiLiestSchonEingeleseneTrefferNachInteressantZuerstUndJeAnzeigeEinmal(): void
     {
@@ -172,13 +172,34 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         $this->handler(10)(new AutomatischBewerben());
 
         $gelesen = array_map(static fn (array $aufruf): string => $aufruf[0]->getStelle()->getFirma(), $this->textwahl->aufrufe);
-        self::assertSame(['Firma anna-60', 'Firma anna-90', 'Firma ben-85', 'Firma anna-80'], $gelesen);
+        self::assertSame(['Firma anna-60', 'Firma anna-90', 'Firma anna-80', 'Firma ben-85'], $gelesen);
         self::assertSame([], $this->abgerufeneSeiten(), 'solange die KI liest, keine Originalanzeige');
         self::assertEquals(3, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'Annas Bewerbungen sind schon angestoßen');
 
         $this->textwahl->aufrufe = [];
         $this->handler(10)(new AutomatischBewerben());
         self::assertSame([], $this->textwahl->aufrufe, 'je Anzeige einmal');
+    }
+
+    /**
+     * F13 (#331, Entscheidung des PO vom 01.01.2027): Das Vorbereiten wartet nicht auf die Ansprechpartner. Die Auswahl
+     * läuft vor dem Schritt „Ansprechpartner“, und ist das halbe Tageslimit für Anschreiben schon verbraucht, liest die KI
+     * nur wegen der Ansprechpartner nicht mehr (hier: die Bewerbung), der passende Treffer wird trotzdem gelesen und
+     * vorbereitet.
+     */
+    public function testDasVorbereitenWartetNichtAufDieAnsprechpartner(): void
+    {
+        $this->textwahl->auswahl = Adressauswahl::gewaehlt(null, 'Keine eindeutige.', personen: []);
+        $this->textwahl->nurWegenAnsprechpartnernErlaubt = false;
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $this->treffer($anna, 'anna-beworben', 90, Bewerbungsstand::Beworben);
+        $this->treffer($anna, 'anna-90', 90);
+
+        $this->handler(10)(new AutomatischBewerben());
+
+        $gelesen = array_map(static fn (array $aufruf): string => $aufruf[0]->getStelle()->getFirma(), $this->textwahl->aufrufe);
+        self::assertSame(['Firma anna-90'], $gelesen, 'nur das Lesen für die Adresse, nicht das nur wegen der Ansprechpartner');
+        self::assertEquals(1, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'die Bewerbung ist angestoßen');
     }
 
     /**

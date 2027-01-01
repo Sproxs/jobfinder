@@ -447,7 +447,8 @@ final readonly class AboAuftraege
     /**
      * Lässt die KI einen Anzeigentext über den API-Key lesen (TextlesungErsatz, #326): nur, wenn das Lesen noch seit
      * $seit wartet und die KI für den Treffer noch liest (OffeneAdressauswahlen::kannLesen(): er sieht den gelesenen
-     * Text und passt bei ausgeschriebener Stelle oder ist eine Bewerbung, #331), wie beim Ersatzlauf. Sonst bleibt die Lesung ohne Call offen, bis
+     * Text und passt bei ausgeschriebener Stelle oder ist eine Bewerbung, #331), wie beim Ersatzlauf, und eine Lesung nur
+     * wegen der Ansprechpartner nur bis zur Hälfte des Tageslimits für Anschreiben. Sonst bleibt die Lesung ohne Call offen, bis
      * ein Treffer sie übernimmt. Der Call läuft außerhalb der Sperre; übernommen wird
      * sein Ergebnis nur, wenn es danach noch genauso wartet.
      */
@@ -460,6 +461,11 @@ final readonly class AboAuftraege
         }
         $sichtung = $this->entityManager->find(Sichtung::class, (int) $textlesung->auswahl->sichtungId);
         if (null === $sichtung || !$this->adressauswahlen->kannLesen($sichtung, $anzeige, $textlesung)) {
+            return;
+        }
+        // Nur wegen der Ansprechpartner höchstens bis zur Hälfte des Tageslimits für Anschreiben (PO, 01.01.2027); sonst
+        // bleibt sie offen bis zu einem späteren Ersatzlauf
+        if ($textlesung->nurWegenAnsprechpartnern() && !$this->textwahl->nurWegenAnsprechpartnernErlaubt($sichtung, ueberApiKey: true)) {
             return;
         }
         $auswahl = $this->textwahl->waehlen($sichtung, $textlesung->auswahl, ueberApiKey: true);

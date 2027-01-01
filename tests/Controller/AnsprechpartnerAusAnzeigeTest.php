@@ -8,26 +8,42 @@ use App\Entity\AboSchluessel;
 use App\Entity\AnschreibenUeber;
 use App\Entity\Ansprechpartner;
 use App\Entity\Anzeige;
+use App\Entity\AutomatischeBewerbung;
+use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Bewertung;
 use App\Entity\Jobsuchender;
+use App\Entity\Kandidatenprofil;
 use App\Entity\LlmVerbrauch;
 use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\Stelle;
+use App\Message\AboAuftraegeErsetzen;
+use App\Message\AutomatischeBewerbungVorbereiten;
+use App\Message\TextlesungErsatz;
+use App\MessageHandler\AboAuftraegeErsetzenMessageHandler;
+use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
+use App\MessageHandler\TextlesungErsatzMessageHandler;
 use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerlauf;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
+use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Textlesestand;
 use App\Service\Bewerbungsadresse\Textlesung;
 use App\Service\Bewerbungsadresse\Textlesungen;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
 use App\Service\Bewertung\Bewertungsantwort;
 use App\Service\Llm\Llm;
+use App\Service\Llm\LlmAnfrage;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
 use App\Tests\LlmBauen;
@@ -36,6 +52,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 
 /**
  * Die KI liest den Ansprechpartner aus der Anzeige (#331, Konzept § 4.11, F9 bis F13): Dieselbe Antwort wie beim Lesen
@@ -45,12 +62,15 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
  */
 final class AnsprechpartnerAusAnzeigeTest extends WebTestCase
 {
+    use AsyncNachrichten;
     use ClockSensitiveTrait;
     use JobsuchendeAnlegen;
     use LlmBauen;
     use TestzustandZuruecksetzen;
 
     private const string JETZT = '2026-12-31 10:00:00';
+    private const string LINK = 'https://karriere.firma.example/jobs/4711';
+    private const string MIT_REGELADRESSE = self::TEXT."\n\nIhre Bewerbung senden Sie bitte an jobs@firma.example.";
     private const string TEXT = "Wir suchen einen PHP-Entwickler (m/w/d).\n\nIhre Ansprechpartnerin:\nFrau Erika\nMuster, Personalreferentin\nTelefon: +49 000 0000000\nerika.muster@firma.example\n\nFachliche Fragen beantwortet Max Beispiel, Teamleitung Entwicklung.";
     private const array PERSONEN = [
         ['name' => 'Frau Erika Muster', 'rolle' => 'Personalreferentin', 'email' => 'erika.muster@firma.example', 'telefon' => '+49 000 0000000'],
@@ -139,13 +159,19 @@ final class AnsprechpartnerAusAnzeigeTest extends WebTestCase
         self::assertNull($this->erkannt($treffer));
     }
 
+    /**
+     * Je Fall ein eigener Treffer: abgeschlossen (sonst passend), nicht mehr ausgeschrieben (sonst passend), unter dem
+     * Mindest-Score und laufend; dazu, was nicht gelesen wird.
+     */
     public function testFuerBewerbungenAuchAbgeschlosseneNichtMehrAusgeschriebeneUndUnterDemMindestScore(): void
     {
         $anna = $this->anmelden('anna@example.org');
-        [$abgeschlossen, $anzeige] = $this->treffer($anna, 'Absage GmbH', stand: Bewerbungsstand::Beworben, score: 40);
+        [$abgeschlossen] = $this->treffer($anna, 'Absage GmbH', stand: Bewerbungsstand::Beworben, score: 90);
         $this->standWechseln($abgeschlossen, Bewerbungsstand::Absage);
-        $this->ausschreibungBeenden($anzeige);
-        [$laufend] = $this->treffer($anna, 'Laufend GmbH', stand: Bewerbungsstand::Gespraech, score: 10);
+        [$nichtAusgeschrieben, $beendet] = $this->treffer($anna, 'Beendet GmbH', stand: Bewerbungsstand::Beworben, score: 90);
+        $this->ausschreibungBeenden($beendet);
+        [$unterScore] = $this->treffer($anna, 'Score GmbH', stand: Bewerbungsstand::Beworben, score: 40);
+        [$laufend] = $this->treffer($anna, 'Laufend GmbH', stand: Bewerbungsstand::Gespraech, score: 90);
         [$nichtPassend] = $this->treffer($anna, 'Neu GmbH', stand: Bewerbungsstand::Neu, score: 40);
         [$passendNichtAusgeschrieben, $alt] = $this->treffer($anna, 'Alt GmbH', score: 90);
         $this->ausschreibungBeenden($alt);
@@ -153,12 +179,227 @@ final class AnsprechpartnerAusAnzeigeTest extends WebTestCase
 
         $this->laufen();
 
-        self::assertCount(2, $this->anbieter->anfragen, 'nur die beiden Bewerbungen');
-        self::assertCount(2, $this->ansprechpartner($abgeschlossen));
+        self::assertCount(4, $this->anbieter->anfragen, 'nur die vier Bewerbungen');
+        self::assertCount(2, $this->ansprechpartner($abgeschlossen), 'abgeschlossen');
+        self::assertCount(2, $this->ansprechpartner($nichtAusgeschrieben), 'nicht mehr ausgeschrieben');
+        self::assertCount(2, $this->ansprechpartner($unterScore), 'unter dem Mindest-Score');
         self::assertCount(2, $this->ansprechpartner($laufend));
         self::assertSame([], $this->ansprechpartner($nichtPassend), 'unter dem Mindest-Score und keine Bewerbung');
         self::assertSame([], $this->ansprechpartner($passendNichtAusgeschrieben), 'ein passender Treffer nur, solange ausgeschrieben (E3)');
         self::assertSame([], $this->ansprechpartner($ohneText), 'ohne Beschreibung übersprungen');
+    }
+
+    /**
+     * F13 und Entscheidung des PO vom 01.01.2027 (Frage 1): Lesungen nur wegen der Ansprechpartner (Bewerbungen, Adresse
+     * nach den Regeln) laufen über den API-Key nur, solange heute weniger als die Hälfte des Tageslimits für Anschreiben
+     * verbraucht ist; sie zählen in Tageslimit und Verbrauch. Die andere Hälfte bleibt der Vorbereitung, die deshalb
+     * auch bei knappem Tageslimit schreibt und prüft. Den Rest holt ein späterer Tag nach.
+     */
+    public function testNurWegenDerAnsprechpartnerHoechstensDasHalbeTageslimitDieVorbereitungLaeuftTrotzdem(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(4));
+        $this->profilAnlegen($anna);
+        [$erste] = $this->treffer($anna, 'Beworben 1', stand: Bewerbungsstand::Beworben);
+        [$zweite] = $this->treffer($anna, 'Beworben 2', stand: Bewerbungsstand::Beworben);
+        [$dritte] = $this->treffer($anna, 'Beworben 3', stand: Bewerbungsstand::Beworben);
+        [$passend] = $this->treffer($anna, 'Regeladresse GmbH', text: self::MIT_REGELADRESSE);
+
+        $this->laufen();
+
+        self::assertCount(2, $this->anbieter->anfragen, 'die Hälfte von 4');
+        self::assertSame(2, $this->llm()->callsAnschreibenHeute($anna), 'zählt im Tageslimit für Anschreiben');
+        self::assertSame(2, $this->em()->getRepository(LlmVerbrauch::class)->count(['zweck' => LlmZweck::BewerbungsadresseText]), 'und im Verbrauch');
+        self::assertCount(2, $this->ansprechpartner($erste));
+        self::assertCount(2, $this->ansprechpartner($zweite));
+        self::assertSame([], $this->ansprechpartner($dritte), 'scheitert am halben Tageslimit');
+        self::assertSame([], $this->ansprechpartner($passend), 'auch bei einer Adresse nach den Regeln');
+        self::assertSame([], self::getContainer()->get(OffeneAdressauswahlen::class)->imText($anna), 'nichts wartet');
+        self::assertSame('jobs@firma.example', $this->erkannt($passend));
+        $this->laufen();
+        self::assertCount(2, $this->anbieter->anfragen, 'heute nicht mehr');
+
+        // Die Vorbereitung hat die andere Hälfte: Schreiben und Prüfen
+        $this->anbieter->beiAnfrage = function (LlmAnfrage $anfrage): void {
+            $this->anbieter->daten = match ($anfrage->zweck) {
+                LlmZweck::BewerbungSchreiben => ['anschreiben' => "Sehr geehrte Damen und Herren,\n\nich arbeite seit 2015 mit PHP.\n\nMit freundlichen Grüßen\nErika Musterfrau", 'referenznummer' => '', 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false],
+                LlmZweck::BewerbungPruefen => ['bestanden' => true, 'maengel' => []],
+                default => self::antwort(''),
+            };
+        };
+        self::getContainer()->get(Bewerbungsvorbereitung::class)->anstossen($this->frisch($passend));
+        $this->em()->flush();
+        $this->workerArbeitet();
+
+        self::assertSame([LlmZweck::BewerbungSchreiben, LlmZweck::BewerbungPruefen], array_map(static fn (LlmAnfrage $anfrage): LlmZweck => $anfrage->zweck, \array_slice($this->anbieter->anfragen, 2)));
+        $bewerbung = $this->em()->getRepository(AutomatischeBewerbung::class)->findOneBy(['sichtung' => $passend->getId()]) ?? self::fail();
+        self::assertContains($bewerbung->getZustand(), [AutomatischeBewerbungZustand::Bereit, AutomatischeBewerbungZustand::Wartet], 'vorbereitet, nicht am Tageslimit angehalten');
+
+        // Am nächsten Tag holt der Lauf den Rest nach
+        $this->uhrStellen('2027-01-01 10:00:00');
+        $this->laufen();
+        self::assertCount(6, $this->anbieter->anfragen);
+        self::assertCount(2, $this->ansprechpartner($dritte));
+        self::assertCount(2, $this->ansprechpartner($passend));
+    }
+
+    /**
+     * Das Lesen für die Adresse (#326: passender Treffer, ausgeschrieben, keine Adresse nach den Regeln) bleibt
+     * unverändert: Es läuft auch, wenn die Hälfte des Tageslimits schon verbraucht ist, bis zum Tageslimit.
+     */
+    public function testDasLesenFuerDieAdresseBleibtAuchUeberDemHalbenTageslimit(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(4));
+        [$erste] = $this->treffer($anna, 'Beworben 1', stand: Bewerbungsstand::Beworben);
+        $this->treffer($anna, 'Beworben 2', stand: Bewerbungsstand::Beworben);
+        [$dritte] = $this->treffer($anna, 'Beworben 3', stand: Bewerbungsstand::Beworben);
+        [$passend] = $this->treffer($anna, 'Passend GmbH');
+
+        $this->laufen();
+
+        self::assertCount(3, $this->anbieter->anfragen, 'zwei Bewerbungen, dann der passende Treffer');
+        self::assertCount(2, $this->ansprechpartner($erste));
+        self::assertSame([], $this->ansprechpartner($dritte));
+        self::assertCount(2, $this->ansprechpartner($passend));
+        self::assertSame(LlmZweck::BewerbungsadresseText, $this->anbieter->anfragen[2]->zweck);
+        self::assertStringContainsString('Passend GmbH', $this->anbieter->anfragen[2]->eingabe, 'der dritte Call liest für den passenden Treffer');
+    }
+
+    /**
+     * Entscheidung des PO vom 01.01.2027 (Frage 2), E3: Liest die KI nur für eine Bewerbung bei nicht mehr
+     * ausgeschriebener Stelle, gilt ihre Adresse nicht, auch nicht ihr „Mail ausgeschlossen“. Die Lesung trägt das
+     * Kennzeichen „nur wegen der Ansprechpartner“ und sperrt, solange sie offen ist, die Adresse aus der Originalanzeige
+     * nicht.
+     */
+    public function testDieAdresseDerKiGiltNichtBeiEinerLesungNurFuerEineBewerbung(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        [$gelesen, $anzeige] = $this->treffer($anna, 'Key GmbH', stand: Bewerbungsstand::Beworben);
+        $this->originalanzeigeFrueherAbgerufen($anzeige);
+        $this->ausschreibungBeenden($anzeige);
+        [$ausgeschlossen, $zweite] = $this->treffer($anna, 'Portal GmbH', stand: Bewerbungsstand::Beworben);
+        $this->originalanzeigeFrueherAbgerufen($zweite);
+        $this->ausschreibungBeenden($zweite);
+        $this->anbieter->daten = self::antwort('erika.muster@firma.example');
+
+        self::assertSame(Textlesestand::NichtNoetig, $this->lesen($gelesen));
+        $this->anbieter->daten = ['bewerbungsadresse' => '', 'mail_ausgeschlossen' => true, 'begruendung' => 'Nur über das Portal.', 'ansprechpartner' => self::PERSONEN];
+        self::assertSame(Textlesestand::NichtNoetig, $this->lesen($ausgeschlossen));
+
+        self::assertCount(2, $this->anbieter->anfragen);
+        self::assertTrue($this->textlesung($anzeige)->nurAnsprechpartner);
+        self::assertSame('erika.muster@firma.example', $this->textlesung($anzeige)->auswahl->adresse, 'die Antwort steht an der Anzeige');
+        self::assertSame('jobs@firma.example', $this->erkannt($gelesen), 'die Adresse der KI gilt nicht (E3), die der Originalanzeige schon');
+        self::assertSame('jobs@firma.example', $this->erkannt($ausgeschlossen), 'auch „Mail ausgeschlossen“ gilt nicht');
+        self::assertCount(2, $this->ansprechpartner($gelesen));
+        $crawler = $this->client->request('GET', '/treffer/'.$gelesen->getId());
+        self::assertCount(0, $crawler->filter('#textlesung'), 'kein Hinweis auf eine Wahl der KI, die nicht gilt');
+
+        // Über das Abo offen: sperrt die Adresse aus der Originalanzeige nicht
+        $ben = $this->anmelden('ben@example.org', AnschreibenUeber::Abo, apiKey: false);
+        [$offen, $dritte] = $this->treffer($ben, 'Abo GmbH', stand: Bewerbungsstand::Beworben);
+        $this->originalanzeigeFrueherAbgerufen($dritte);
+        $this->ausschreibungBeenden($dritte);
+
+        self::assertSame(Textlesestand::NichtNoetig, $this->lesen($offen));
+
+        self::assertTrue($this->textlesung($dritte)->auswahl->istOffen());
+        self::assertTrue($this->textlesung($dritte)->nurAnsprechpartner);
+        self::assertFalse($this->bewerbungsadressen()->textlesungStehtAus($this->frisch($offen)));
+        self::assertSame('jobs@firma.example', $this->erkannt($offen));
+    }
+
+    /**
+     * Entscheidung des PO vom 01.01.2027 (Frage 2): Sieht später ein passender Treffer bei ausgeschriebener Stelle den
+     * Text, den die KI nur für eine Bewerbung gelesen hat, gilt ihre Adresse aus derselben Antwort ab dann wie in #326,
+     * ohne neuen Call.
+     */
+    public function testSiehtEinPassenderTrefferDenTextGiltDieAdresseOhneNeuenCall(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        [$bewerbung, $anzeige] = $this->treffer($anna, stand: Bewerbungsstand::Beworben);
+        $this->anbieter->daten = self::antwort('erika.muster@firma.example');
+        $this->laufen();
+        self::assertTrue($this->textlesung($anzeige)->nurAnsprechpartner);
+        self::assertNull($this->erkannt($bewerbung));
+
+        $ben = $this->anmelden('ben@example.org');
+        $passend = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Interessant);
+
+        self::assertSame(Textlesestand::AdresseGefunden, $this->lesen($passend));
+
+        self::assertCount(1, $this->anbieter->anfragen, 'ohne neuen Call');
+        self::assertFalse($this->textlesung($anzeige)->nurAnsprechpartner);
+        self::assertSame('erika.muster@firma.example', $this->erkannt($passend));
+        self::assertSame('erika.muster@firma.example', $this->erkannt($bewerbung), 'ab dann für jeden, der den Text sieht');
+        self::assertCount(2, $this->ansprechpartner($passend));
+    }
+
+    /**
+     * Ersatz nach 4 Stunden (wie in #326) auch für eine Bewerbung bei nicht mehr ausgeschriebener Stelle, ohne passenden
+     * Treffer; über den API-Key nur bis zur Hälfte des Tageslimits für Anschreiben (hier 2: ein Call).
+     */
+    public function testErsatzNachVierStundenFuerEineBewerbungBeiNichtMehrAusgeschriebenerStelle(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::AboMitErsatz);
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(2));
+        [$erste, $anzeige] = $this->treffer($anna, 'Erste GmbH', stand: Bewerbungsstand::Beworben);
+        $this->standWechseln($erste, Bewerbungsstand::Absage);
+        $this->ausschreibungBeenden($anzeige);
+        [$zweite, $andere] = $this->treffer($anna, 'Zweite GmbH', stand: Bewerbungsstand::Beworben);
+        $this->ausschreibungBeenden($andere);
+        $this->laufen();
+        self::assertCount(2, self::getContainer()->get(OffeneAdressauswahlen::class)->imText($anna));
+
+        $this->uhrStellen('2026-12-31 13:59:00');
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(TextlesungErsatz::class), 'vor 4 Stunden kein Ersatz');
+
+        $this->uhrStellen('2026-12-31 14:00:01');
+        $this->ersetzenLaeuft();
+        self::assertCount(2, $this->asyncNachrichten(TextlesungErsatz::class));
+        $this->workerArbeitet();
+
+        self::assertCount(1, $this->anbieter->anfragen, 'die zweite erst, wenn wieder weniger als die Hälfte verbraucht ist');
+        self::assertSame([self::TEST_API_KEY], $this->anbieter->apiKeys);
+        self::assertSame(1, $this->em()->getRepository(LlmVerbrauch::class)->count(['zweck' => LlmZweck::BewerbungsadresseText]));
+        self::assertFalse($this->textlesung($anzeige)->auswahl->istOffen());
+        self::assertTrue($this->textlesung($andere)->auswahl->istOffen());
+        $this->laufen();
+        self::assertCount(2, $this->ansprechpartner($erste));
+        self::assertSame([], $this->ansprechpartner($zweite));
+    }
+
+    /**
+     * Übernahme (wie in #326) auch für eine Bewerbung bei nicht mehr ausgeschriebener Stelle: Die Lesung des gelöschten
+     * Treffers übernimmt die Bewerbung eines anderen freigegebenen Kontos; das Kennzeichen bleibt.
+     */
+    public function testUebernahmeFuerEineBewerbungBeiNichtMehrAusgeschriebenerStelle(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $ben = $this->anmelden('ben@example.org');
+        [$annasTreffer, $anzeige] = $this->treffer($anna, stand: Bewerbungsstand::Beworben);
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Beworben);
+        $this->standWechseln($bensTreffer, Bewerbungsstand::Absage);
+        $this->ausschreibungBeenden($anzeige);
+        $this->anbieter->daten = self::antwort('erika.muster@firma.example');
+        self::assertSame(Textlesestand::NichtNoetig, $this->lesen($annasTreffer));
+        self::assertSame($annasTreffer->getId(), $this->textlesung($anzeige)->auswahl->sichtungId);
+
+        $this->em()->remove($this->frisch($annasTreffer));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->textlesung($anzeige)->auswahl->sichtungId);
+        $this->workerArbeitet();
+
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertSame($ben->getId(), $this->anbieter->anfragen[0]->jobsuchender->getId());
+        self::assertTrue($this->textlesung($anzeige)->nurAnsprechpartner, 'das Kennzeichen bleibt');
+        self::assertNull($this->erkannt($bensTreffer), 'die Adresse der KI gilt nicht (E3)');
+        $this->laufen();
+        self::assertCount(2, $this->ansprechpartner($bensTreffer));
     }
 
     public function testEinKontoOhneFreigabeBekommtKeinenUndLoestKeinenKiSchrittAus(): void
@@ -458,6 +699,69 @@ final class AnsprechpartnerAusAnzeigeTest extends WebTestCase
         $stelle->setBeschreibung($text, new \DateTimeImmutable('2026-12-31 09:00:00'));
         $this->em()->flush();
         $this->em()->clear();
+    }
+
+    private function profilAnlegen(Jobsuchender $jobsuchender): void
+    {
+        $verwaltet = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $this->em()->persist(new Kandidatenprofil($verwaltet, 'Erika Musterfrau, PHP seit 2015', 'Remote bevorzugt', new \DateTimeImmutable('2026-12-01 09:00:00')));
+        $this->em()->flush();
+    }
+
+    /**
+     * Vor #326 abgerufen: Die Originalanzeige nennt eine Bewerbungsadresse.
+     */
+    private function originalanzeigeFrueherAbgerufen(Anzeige $anzeige): void
+    {
+        $anzeige = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        $anzeige->setUrl(self::LINK);
+        $gefunden = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@firma.example senden.')->ausOriginalanzeige(null);
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $gefunden));
+        $this->em()->flush();
+        $this->em()->clear();
+    }
+
+    private function textlesung(Anzeige $anzeige): Textlesung
+    {
+        $this->em()->clear();
+        $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+
+        return self::getContainer()->get(Textlesungsablage::class)->lesen($frisch) ?? self::fail('keine Textlesung');
+    }
+
+    private function ersetzenLaeuft(): void
+    {
+        self::getContainer()->get(AboAuftraegeErsetzenMessageHandler::class)(new AboAuftraegeErsetzen());
+        $this->em()->clear();
+    }
+
+    /**
+     * Der Worker: Ersatz über den API-Key und Vorbereitungen.
+     */
+    private function workerArbeitet(): void
+    {
+        $async = self::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(ListableReceiverInterface::class, $async);
+        foreach ([...$async->all()] as $umschlag) {
+            $nachricht = $umschlag->getMessage();
+            if ($nachricht instanceof TextlesungErsatz) {
+                self::getContainer()->get(TextlesungErsatzMessageHandler::class)($nachricht);
+            } elseif ($nachricht instanceof AutomatischeBewerbungVorbereiten) {
+                self::getContainer()->get(AutomatischeBewerbungVorbereitenMessageHandler::class)($nachricht);
+            }
+            $async->ack($umschlag);
+        }
+        $this->em()->clear();
+    }
+
+    private function uhrStellen(string $zeit): void
+    {
+        self::mockTime(new \DateTimeImmutable($zeit, new \DateTimeZone('Europe/Berlin')));
+    }
+
+    private function llm(): Llm
+    {
+        return self::getContainer()->get(Llm::class);
     }
 
     private function em(): EntityManagerInterface

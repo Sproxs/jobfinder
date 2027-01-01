@@ -32,7 +32,8 @@ use Psr\Log\LoggerInterface;
  *   die Tags nicht schließen kann; der Prompt behandelt ihn als Inhalt (F3).
  * - **Weg:** wie die Auswahl in der Originalanzeige (LlmAdresswahl): über das Claude-Abo wartet das Lesen (Offen), über
  *   den API-Key nur den eigenen, nie über die KI-Freigabe; Modell LLM_MODELL; Verbrauch und Tageslimit für Anschreiben
- *   zählen den Call, über das Abo nicht. Fehler wie dort: offen bei fehlendem Key, Tageslimit, Guthabenpause und
+ *   zählen den Call, über das Abo nicht. Liest die KI nur wegen der Ansprechpartner (#331), beginnt das über den
+ *   API-Key nur bis zur Hälfte des Tageslimits für Anschreiben (nurWegenAnsprechpartnernErlaubt(), prüft der Aufrufer). Fehler wie dort: offen bei fehlendem Key, Tageslimit, Guthabenpause und
  *   vorübergehenden Fehlern, nach einem Fehler der Anfrage frühestens nach 24 Stunden wieder, gescheitert nur bei einer
  *   unbrauchbaren Antwort.
  * - **Nur, was im Text steht** (F3): Eine Adresse, die nicht vollständig im Text steht (die Regeln finden jede Adresse
@@ -124,6 +125,17 @@ final readonly class LlmTextwahl implements Textwahl
         }
 
         return $this->auswerten($sichtung, $antwort->daten);
+    }
+
+    public function nurWegenAnsprechpartnernErlaubt(Sichtung $sichtung, bool $ueberApiKey = false): bool
+    {
+        $jobsuchender = $sichtung->getJobsuchender();
+        if (!$ueberApiKey && $jobsuchender->wirksamAnschreibenUeber()->ueberAbo()) {
+            return true;
+        }
+
+        // Weniger als die Hälfte verbraucht: Tageslimit − Rest < Tageslimit / 2
+        return 2 * $this->llm->restAnschreibenHeute($jobsuchender) > $this->llm->tageslimitAnschreiben($jobsuchender);
     }
 
     public function anfrage(Sichtung $sichtung): ?LlmAnfrage

@@ -25,6 +25,13 @@ use Psr\Log\LoggerInterface;
  *   einmal nachgelesen; seine Adresse bleibt (Textlesung::nachlesen()).
  * - **Höchstens 20 wartende je Konto:** Stehen für das Konto schon so viele Lesungen aus (etwa über das Claude-Abo),
  *   beginnt keine weitere; der Treffer wartet bis zu einem späteren Lauf.
+ * - **Nur wegen der Ansprechpartner** (Entscheidungen des PO vom 01.01.2027): Liest die KI nicht für einen passenden
+ *   Treffer bei ausgeschriebener Stelle ohne Adresse nach den Regeln (das Lesen aus #326), sondern für eine Bewerbung,
+ *   bei einer Adresse oder dem Portal nach den Regeln oder als Nachlesen, beginnt das über den API-Key nur, solange heute
+ *   weniger als die Hälfte des Tageslimits für Anschreiben verbraucht ist (Textwahl::nurWegenAnsprechpartnernErlaubt());
+ *   sonst holt es ein späterer Tag nach. Eine solche Lesung trägt das Kennzeichen „nur wegen der Ansprechpartner“ (außer
+ *   beim Nachlesen): Ihre Adresse gilt nicht (E3), bis ein passender Treffer bei ausgeschriebener Stelle den Text sieht
+ *   (fuerAdresse()). Das Lesen für die Adresse (#326) bleibt unverändert.
  * - Wartet das Lesen, wird die Bewerbung schon vorbereitet, aber nicht verschickt: Ohne erkannte Adresse gibt es nichts
  *   zu verschicken. Wartet es nur wegen der Ansprechpartner, wartet weder Vorbereiten noch Versand (F13).
  *
@@ -54,7 +61,7 @@ final readonly class Textlesungen
         $regeln = $this->regelablage->fuerAnsicht($ansicht);
         $bisher = $this->ablage->fuerAnsicht($ansicht);
         if (null !== $bisher && !$bisher->mussNachlesen()) {
-            return $this->fertig($sichtung, $bisher, $regeln);
+            return $this->fertig($sichtung, $this->fuerAdresse($sichtung, $bisher, $regeln), $regeln);
         }
         $text = $ansicht->getBeschreibung();
         // E3: für einen passenden Treffer nur, solange die Stelle ausgeschrieben ist; eine Bewerbung auch danach (#331)
@@ -65,19 +72,50 @@ final readonly class Textlesungen
         if (null === $anzeige) {
             return Textlesestand::NichtNoetig;
         }
+        // Nicht das Lesen aus #326 (passender Treffer, ausgeschrieben, keine Adresse nach den Regeln): nur wegen der
+        // Ansprechpartner; beim Nachlesen bleibt die Adresse ohnehin die bisherige
+        $kennzeichen = $sichtung->istBewerbung() || self::nachRegeln($regeln);
+        $nurAnsprechpartner = $kennzeichen || null !== $bisher;
         if (\count($this->offene->imText($sichtung->getJobsuchender())) >= self::HOECHSTENS_WARTEND) {
             $this->logger->info('Lesen des Anzeigentexts für Sichtung {sichtung} zurückgestellt: schon {anzahl} wartende des Kontos.', ['sichtung' => $sichtung->getId(), 'anzahl' => self::HOECHSTENS_WARTEND]);
 
-            return null !== $bisher ? self::stand($bisher, $regeln) : (self::nachRegeln($regeln) ? Textlesestand::NichtNoetig : Textlesestand::Aussteht);
+            return null !== $bisher ? self::stand($bisher, $regeln) : ($nurAnsprechpartner ? Textlesestand::NichtNoetig : Textlesestand::Aussteht);
+        }
+        if ($nurAnsprechpartner && !$this->wahl->nurWegenAnsprechpartnernErlaubt($sichtung)) {
+            $this->logger->info('Lesen des Anzeigentexts für Sichtung {sichtung} nur wegen der Ansprechpartner zurückgestellt: heute ist schon die Hälfte des Tageslimits für Anschreiben verbraucht.', ['sichtung' => $sichtung->getId()]);
+
+            return null !== $bisher ? self::stand($bisher, $regeln) : Textlesestand::NichtNoetig;
         }
         $auswahl = $this->wahl->waehlen($sichtung);
         if (Auswahlstand::Regeln === $auswahl->stand) {
             return Textlesestand::NichtNoetig;
         }
-        $textlesung = null === $bisher ? Textlesung::neu(Textlesungsablage::pruefsumme($text), $auswahl) : $bisher->nachlesen($auswahl);
+        $textlesung = null === $bisher ? Textlesung::neu(Textlesungsablage::pruefsumme($text), $auswahl, $kennzeichen) : $bisher->nachlesen($auswahl);
         $this->ablage->speichern($anzeige, $textlesung);
 
         return $this->fertig($sichtung, $textlesung, $regeln);
+    }
+
+    /**
+     * Sieht ein passender Treffer bei ausgeschriebener Stelle ohne Adresse nach den Regeln einen Text, den die KI nur
+     * wegen der Ansprechpartner gelesen hat oder liest, fällt das Kennzeichen weg: Ab dann gilt ihre Adresse wie in #326,
+     * ohne neuen Call (Entscheidung des PO vom 01.01.2027, Frage 2). Ob der Treffer passt, prüft der Aufrufer; keine
+     * Bewerbung heißt hier: passender Treffer.
+     */
+    private function fuerAdresse(Sichtung $sichtung, Textlesung $textlesung, Adressergebnis $regeln): Textlesung
+    {
+        $ansicht = $sichtung->getStellenansicht();
+        if (!$textlesung->nurAnsprechpartner || $sichtung->istBewerbung() || !$ansicht->istAusgeschrieben() || self::nachRegeln($regeln)) {
+            return $textlesung;
+        }
+        $anzeige = $this->ablage->anzeigeFuer($ansicht);
+        if (null === $anzeige) {
+            return $textlesung;
+        }
+        $freigegeben = $textlesung->fuerAdresse();
+        $this->ablage->speichern($anzeige, $freigegeben);
+
+        return $freigegeben;
     }
 
     /**

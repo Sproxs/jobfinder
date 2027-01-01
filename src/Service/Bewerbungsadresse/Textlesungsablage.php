@@ -51,6 +51,7 @@ final readonly class Textlesungsablage
             'text' => $textlesung->textPruefsumme,
             ...self::auswahlAlsArray($textlesung->auswahl),
             'bisher' => null === $textlesung->bisher ? null : self::auswahlAlsArray($textlesung->bisher),
+            'nur_ansprechpartner' => $textlesung->nurAnsprechpartner,
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)));
     }
 
@@ -85,7 +86,13 @@ final readonly class Textlesungsablage
             }
         }
 
-        return new Textlesung($daten['text'], $auswahl, $bisher);
+        // Fehlt das Kennzeichen (Format 1 oder vor der Entscheidung des PO vom 01.01.2027), gilt die Adresse wie in #326
+        $nurAnsprechpartner = self::FORMAT === $format ? ($daten['nur_ansprechpartner'] ?? false) : false;
+        if (!\is_bool($nurAnsprechpartner)) {
+            return null;
+        }
+
+        return new Textlesung($daten['text'], $auswahl, $bisher, $nurAnsprechpartner);
     }
 
     /**
@@ -168,7 +175,8 @@ final readonly class Textlesungsablage
             return false;
         }
         if (null !== $textlesung) {
-            return $textlesung->adressauswahl()->istOffen();
+            // Eine Lesung nur wegen der Ansprechpartner sperrt die Adresse aus der Originalanzeige nicht (PO, 01.01.2027)
+            return !$textlesung->nurAnsprechpartner && $textlesung->adressauswahl()->istOffen();
         }
         $text = $ansicht->getBeschreibung();
         if (!$passenderTreffer || !$this->istEingerichtet() || !$ansicht->istAusgeschrieben() || null === $text || '' === trim($text) || [] === $ansicht->getAnzeigen()) {

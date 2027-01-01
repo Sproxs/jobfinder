@@ -15,6 +15,13 @@ use App\Service\Ansprechpartner\GelesenerAnsprechpartner;
  * Ein Text, den die KI vor #331 nur nach der Adresse gelesen hat, wird einmal nachgelesen (nachlesen()); seine Adresse
  * bleibt dabei, wie sie war ($bisher), damit sich an Versand und Detailansicht nichts ändert. Solange das Nachlesen
  * aussteht, ist $auswahl offen (für Abo-Auftrag, Ersatz und Übernahme), die Adresse aber die bisherige.
+ *
+ * Kennzeichen „nur wegen der Ansprechpartner“ ($nurAnsprechpartner, Entscheidung des PO vom 01.01.2027, Frage 2): Die
+ * Lesung begann nicht für einen passenden Treffer bei ausgeschriebener Stelle ohne Adresse nach den Regeln (das Lesen aus
+ * #326), sondern nur für eine Bewerbung oder bei einer Adresse oder dem Portal nach den Regeln. Dann gilt ihre Adresse
+ * nicht (E3), und solange sie offen ist, sperrt sie die Adresse aus der Originalanzeige nicht. Sieht später ein
+ * passender Treffer bei ausgeschriebener Stelle denselben Text, fällt das Kennzeichen weg (fuerAdresse()), und die
+ * Adresse aus derselben Antwort gilt ab dann wie in #326, ohne neuen Call.
  */
 final readonly class Textlesung
 {
@@ -24,6 +31,8 @@ final readonly class Textlesung
         public Adressauswahl $auswahl,
         /** Beim Nachlesen (#331): die Adresse aus dem Lesen vor #331; sie gilt, solange es aussteht, und danach */
         public ?Adressauswahl $bisher = null,
+        /** Die Lesung begann nur wegen der Ansprechpartner (#331); ihre Adresse gilt nicht, siehe oben */
+        public bool $nurAnsprechpartner = false,
     ) {
     }
 
@@ -31,9 +40,9 @@ final readonly class Textlesung
      * Ein neues Ergebnis. Ist es fertig, aber ohne Personen (etwa gescheitert), gilt der Text als gelesen, ohne
      * Ansprechpartner, und wird nicht erneut gelesen.
      */
-    public static function neu(string $textPruefsumme, Adressauswahl $auswahl): self
+    public static function neu(string $textPruefsumme, Adressauswahl $auswahl, bool $nurAnsprechpartner = false): self
     {
-        return new self($textPruefsumme, self::fertig($auswahl));
+        return new self($textPruefsumme, self::fertig($auswahl), nurAnsprechpartner: $nurAnsprechpartner);
     }
 
     /**
@@ -43,13 +52,32 @@ final readonly class Textlesung
     public function mitAuswahl(Adressauswahl $auswahl): self
     {
         if ($auswahl->istOffen()) {
-            return new self($this->textPruefsumme, $auswahl, $this->bisher);
+            return new self($this->textPruefsumme, $auswahl, $this->bisher, $this->nurAnsprechpartner);
         }
         if (null !== $this->bisher) {
-            return new self($this->textPruefsumme, $this->bisher->mitPersonen($auswahl->personen ?? []));
+            return new self($this->textPruefsumme, $this->bisher->mitPersonen($auswahl->personen ?? []), nurAnsprechpartner: $this->nurAnsprechpartner);
         }
 
-        return new self($this->textPruefsumme, self::fertig($auswahl));
+        return new self($this->textPruefsumme, self::fertig($auswahl), nurAnsprechpartner: $this->nurAnsprechpartner);
+    }
+
+    /**
+     * Dieselbe Lesung ohne das Kennzeichen „nur wegen der Ansprechpartner“: Ein passender Treffer bei ausgeschriebener
+     * Stelle sieht den Text, ab dann gilt ihre Adresse wie in #326.
+     */
+    public function fuerAdresse(): self
+    {
+        return new self($this->textPruefsumme, $this->auswahl, $this->bisher);
+    }
+
+    /**
+     * Ob die Lesung nur wegen der Ansprechpartner läuft (#331): mit Kennzeichen oder als Nachlesen, bei dem die Adresse
+     * ohnehin die bisherige bleibt. Für sie gilt über den API-Key höchstens das halbe Tageslimit für Anschreiben
+     * (Entscheidung des PO vom 01.01.2027, Frage 1).
+     */
+    public function nurWegenAnsprechpartnern(): bool
+    {
+        return $this->nurAnsprechpartner || null !== $this->bisher;
     }
 
     /**
@@ -66,10 +94,10 @@ final readonly class Textlesung
     public function nachlesen(Adressauswahl $auswahl): self
     {
         if ($auswahl->istOffen()) {
-            return new self($this->textPruefsumme, $auswahl, $this->auswahl);
+            return new self($this->textPruefsumme, $auswahl, $this->auswahl, $this->nurAnsprechpartner);
         }
 
-        return new self($this->textPruefsumme, $this->auswahl->mitPersonen($auswahl->personen ?? []));
+        return new self($this->textPruefsumme, $this->auswahl->mitPersonen($auswahl->personen ?? []), nurAnsprechpartner: $this->nurAnsprechpartner);
     }
 
     /**
@@ -81,12 +109,12 @@ final readonly class Textlesung
     }
 
     /**
-     * Die Adresse, wenn sie zählt: null, wenn schon die festen Regeln eine Bewerbungsadresse oder das Portal melden; dann
-     * las die KI nur wegen der Ansprechpartner (#331), und ihre Adresse ändert nichts (Adressauswahl::anwendenImText()).
+     * Die Adresse, wenn sie zählt: null, wenn schon die festen Regeln eine Bewerbungsadresse oder das Portal melden oder
+     * die Lesung das Kennzeichen „nur wegen der Ansprechpartner“ trägt; dann ändert ihre Adresse nichts (#331, E3).
      */
     public function adressauswahlNach(Adressergebnis $regeln): ?Adressauswahl
     {
-        return $regeln->portalVerlangt || Adressstand::Bewerbungsadresse === $regeln->stand() ? null : $this->adressauswahl();
+        return $this->nurAnsprechpartner || $regeln->portalVerlangt || Adressstand::Bewerbungsadresse === $regeln->stand() ? null : $this->adressauswahl();
     }
 
     /**

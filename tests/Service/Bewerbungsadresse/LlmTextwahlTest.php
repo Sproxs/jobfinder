@@ -323,6 +323,35 @@ final class LlmTextwahlTest extends KernelTestCase
         self::assertSame([], $this->anbieter->anfragen);
     }
 
+    /**
+     * Entscheidung des PO vom 01.01.2027 (Frage 1): Nur wegen der Ansprechpartner liest die KI über den API-Key, solange
+     * heute weniger als die Hälfte des Tageslimits für Anschreiben verbraucht ist; über das Claude-Abo immer (ohne Call).
+     */
+    public function testNurWegenDerAnsprechpartnerHoechstensBisZurHaelfteDesTageslimits(): void
+    {
+        $anna = $this->konto();
+        $this->jobsuchenderAendern($anna, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(4));
+        $erster = $this->treffer($anna);
+
+        self::assertTrue($this->wahl()->nurWegenAnsprechpartnernErlaubt($erster), '0 von 4');
+        $this->wahl()->waehlen($erster);
+        self::assertTrue($this->wahl()->nurWegenAnsprechpartnernErlaubt($erster), '1 von 4');
+        $this->wahl()->waehlen($this->treffer($anna, titel: 'Zweite'));
+        self::assertFalse($this->wahl()->nurWegenAnsprechpartnernErlaubt($erster), '2 von 4: die andere Hälfte bleibt der Vorbereitung');
+        self::assertSame(2, $this->llm()->restAnschreibenHeute($anna));
+
+        $berta = $this->konto(email: 'berta@example.org');
+        $this->jobsuchenderAendern($berta, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(5));
+        $this->wahl()->waehlen($this->treffer($berta, titel: 'Dritte'));
+        $this->wahl()->waehlen($this->treffer($berta, titel: 'Vierte'));
+        self::assertTrue($this->wahl()->nurWegenAnsprechpartnernErlaubt($this->treffer($berta, titel: 'Fünfte')), '2 von 5 ist weniger als die Hälfte');
+
+        $abo = $this->konto(ueber: AnschreibenUeber::AboMitErsatz, email: 'abo@example.org');
+        $this->jobsuchenderAendern($abo, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(0));
+        self::assertTrue($this->wahl()->nurWegenAnsprechpartnernErlaubt($this->treffer($abo, titel: 'Abo')), 'über das Abo kein Call');
+        self::assertFalse($this->wahl()->nurWegenAnsprechpartnernErlaubt($this->treffer($abo, titel: 'Ersatz'), ueberApiKey: true), 'der Ersatz geht über den API-Key');
+    }
+
     public function testFehlerWieBeiDerAuswahlInDerOriginalanzeige(): void
     {
         $sichtung = $this->treffer($this->konto());
