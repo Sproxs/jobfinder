@@ -52,6 +52,9 @@
             {% if zeile.stand %}
                 <p class="hinweis fehler wartende-bewerbung-hinweis">{{ zeile.stand }}</p>
             {% endif %}
+            {% if zeile.pruefungOffen %}
+                <p class="gedaempft wartende-bewerbung-pruefung-offen">Die Prüfung wartet auf die geplante Aufgabe in deinem Claude-Abo; jeder weitere Lauf versucht es erneut, über den API-Key geht dafür nichts. Kommt das Ergebnis, verschwindet der Hinweis von selbst.</p>
+            {% endif %}
             {% if zeile.gruende is not empty %}
                 <ul class="wartende-bewerbung-gruende">
                     {% for grund in zeile.gruende %}
