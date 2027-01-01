@@ -101,6 +101,16 @@ class AutomatischeBewerbung
     private ?string $mailtextPruefsumme = null;
 
     /**
+     * prompt_version von `prompts/bewerbung-mail.md`, mit der die Vorbereitung den geprüften Mailtext geschrieben hat
+     * (#341, Entscheidung des PO vom 01.01.2027). Anders als die prompt_version am Anschreiben bleibt sie bei
+     * „Überarbeiten“ und „Rückgängig“ stehen. null = kein von der KI geschriebener Text oder eine Bewerbung von vor #341
+     * (die Migration belegt den Merker nicht vor, weil die Version nicht sicher bekannt ist); ein solcher Text gilt für
+     * die einmalige Neufassung als alt (EinmaligeNeufassung::alterGepruefterText()).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?int $mailtextPromptVersion = null;
+
+    /**
      * Ob der geprüfte Mailtext ein im Probelauf bearbeiteter Text des Jobsuchenden ist, der die Prüfung bestanden hat
      * (#303). Dann trägt er zwar die Prüfsumme, die KI schreibt ihn aber nie neu. false = von der KI geschrieben.
      */
@@ -245,6 +255,11 @@ class AutomatischeBewerbung
         return $this->mailtextPruefsumme;
     }
 
+    public function getMailtextPromptVersion(): ?int
+    {
+        return $this->mailtextPromptVersion;
+    }
+
     public function istMailtextUebernommen(): bool
     {
         return $this->mailtextUebernommen;
@@ -362,12 +377,13 @@ class AutomatischeBewerbung
 
     /**
      * Die KI hat den Mailtext geschrieben und gemeldet, ob die Anzeige nach Gehaltswunsch und Startdatum fragt; als
-     * Nächstes wird geprüft.
+     * Nächstes wird geprüft. `$promptVersion` ist die von `prompts/bewerbung-mail.md`.
      */
-    public function geschrieben(string $pruefsumme, string $betreff, bool $anzeigeFragtGehaltswunsch, bool $anzeigeFragtStartdatum, \DateTimeImmutable $am): void
+    public function geschrieben(string $pruefsumme, int $promptVersion, string $betreff, bool $anzeigeFragtGehaltswunsch, bool $anzeigeFragtStartdatum, \DateTimeImmutable $am): void
     {
         $this->aboAuftragSeit = null;
         $this->mailtextPruefsumme = $pruefsumme;
+        $this->mailtextPromptVersion = $promptVersion;
         $this->mailtextUebernommen = false;
         $this->anzeigeFragtGehaltswunsch = $anzeigeFragtGehaltswunsch;
         $this->anzeigeFragtStartdatum = $anzeigeFragtStartdatum;

@@ -7,6 +7,7 @@ namespace App\MessageHandler;
 use App\Message\AutomatischeBewerbungenFortsetzen;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\AutomatischeBewerbung\EinmaligeNeufassung;
 use App\Service\Llm\Kalendertag;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -18,6 +19,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * für Anschreiben angehalten hat (Konzept § 4.12, #302): je eine Message an den Worker, älteste zuerst. Reicht das
  * Tageslimit heute nicht für alle, hält der Rest wieder an und folgt am nächsten Tag; ohne Call, weil Llm das Limit vor
  * dem Call prüft. Konten, die nicht mehr freigegeben sind oder ruhen (Löschfrist, wartend), bleiben angehalten.
+ *
+ * Danach stößt er einmal die Bewerbungen neu an, deren Mailtext noch im alten Stil steht (EinmaligeNeufassung, #341);
+ * so geschieht das nach dem Deployment von selbst, ohne Befehl auf dem Server.
  */
 #[AsMessageHandler]
 final readonly class AutomatischeBewerbungenFortsetzenMessageHandler
@@ -25,6 +29,7 @@ final readonly class AutomatischeBewerbungenFortsetzenMessageHandler
     public function __construct(
         private AutomatischeBewerbungRepository $bewerbungen,
         private Bewerbungsvorbereitung $vorbereitung,
+        private EinmaligeNeufassung $neufassung,
         private EntityManagerInterface $entityManager,
         private ClockInterface $uhr,
         private LoggerInterface $logger,
@@ -48,5 +53,6 @@ final readonly class AutomatischeBewerbungenFortsetzenMessageHandler
         if ($fortgesetzt > 0) {
             $this->logger->info('{anzahl} automatische Bewerbungen nach dem Tageslimit fortgesetzt.', ['anzahl' => $fortgesetzt]);
         }
+        $this->neufassung->anstossen();
     }
 }
