@@ -430,6 +430,22 @@
     </section>
 
     {% if is_granted('ROLE_ADMIN') %}
+        {# Schalter für das neue Design (#346): nur für Admins, gilt je Gerät (Cookie) #}
+        {% set neues_design_an = neues_design_eingeschaltet() %}
+        <section class="karte" id="neues-design">
+            <h2>Neues Design</h2>
+            <p>
+                Das neue Design ist auf diesem Gerät <strong>{{ neues_design_an ? 'an' : 'aus' }}</strong>. Es gilt nur
+                hier, auch auf der Anmeldung und den Seiten ohne Anmeldung. Alle anderen sehen weiter das bisherige
+                Design.
+            </p>
+            <form method="post" action="{{ path('einstellungen_neues_design') }}" data-turbo="false">
+                <input type="hidden" name="_token" value="{{ csrf_token('neues-design') }}">
+                <input type="hidden" name="an" value="{{ neues_design_an ? '0' : '1' }}">
+                <button type="submit" role="switch" aria-checked="{{ neues_design_an ? 'true' : 'false' }}">Neues Design ansehen</button>
+            </form>
+        </section>
+
         <section class="karte" id="registrierung">
             <h2>Registrierung</h2>
             <p>Die Registrierung ist zurzeit <strong>{{ registrierung_offen ? 'offen' : 'zu' }}</strong>.</p>

@@ -1,0 +1,78 @@
+/*
+ * Farbwelt Wald des neuen Designs (#346, docs/design/regeln.md § 2). Alle Farben des neuen Designs stehen hier, in
+ * hell und dunkel als light-dark(hell, dunkel); eine Farbe ohne light-dark() gilt in beiden. Hell oder dunkel folgt
+ * dem Gerät, die Wahl im Kontomenü (data-darstellung am body) stellt es fest. tests/Styles/FarbpaletteTest.php prüft
+ * die Kontraste.
+ *
+ * Technische Namen weichen vom Entwurf ab, wo app.css denselben Namen schon anders nutzt: --gross ist --feld des
+ * Entwurfs (große Flächen), --umriss ist --rand (Ränder von Bedienelementen).
+ *
+ * Der zweite Teil setzt die Variablen von app.css auf diese Farbwelt um, damit alte Seiten im neuen Rahmen zu ihm
+ * passen und der Wahl im Kontomenü folgen.
+ */
+body.neu {
+    color-scheme: light dark;
+
+    /* Jobsuchender, Akzent, Fokusrahmen */
+    --du: #ffab2e;
+    /* Stelle, gewählter Punkt der Navigation */
+    --job: #a5d8b6;
+    /* Überdeckung im Passungszeichen */
+    --deck: #0d4a3b;
+    --bg: light-dark(#ffffff, #071a15);
+    --ink: light-dark(#0a2a22, #e5f6ec);
+    /* Nebentext, Hilfetexte, Platzhalter */
+    --matt: light-dark(#48645b, #a3c4b6);
+    /* Große Flächen: Bühne, Kacheln, Kopf der Stelle */
+    --gross: light-dark(#d8eedf, #15402f);
+    /* Zarte Flächen: Filter, Erklärungen, Kalendertage */
+    --zart: light-dark(#f0f8f3, #0e2920);
+    --linie: light-dark(#d2e2d8, #234a3c);
+    /* Ränder von Feldern, Chips, Schaltern */
+    --umriss: light-dark(#688a7d, #76a08f);
+    --leiste: light-dark(#0d4a3b, #0c3328);
+    /* Nicht gewählte Punkte der Navigation */
+    --leiste-matt: light-dark(#c4dcd2, #b6d0c5);
+    /* Knöpfe, Links */
+    --knopf: light-dark(#0d4a3b, #a5d8b6);
+    --knopftext: light-dark(#ffffff, #05261c);
+    /* Schrift auf den festen Farben --du und --job */
+    --auf-hell: #0a2a22;
+    /* Schrift auf --deck und in der Navigationsleiste */
+    --weiss: #ffffff;
+    /* Grund hinter Dialogen */
+    --schleier: #071a158c;
+    --fehler-neu: light-dark(#a32016, #ffb4a8);
+    --fehler-flaeche: light-dark(#fcefed, #3a1512);
+    --warnung-neu: light-dark(#7a5200, #ffd18a);
+    --warnung-flaeche: light-dark(#fff4e0, #2e2410);
+
+    /* Variablen aus app.css */
+    --text: var(--ink);
+    --gedaempft: var(--matt);
+    --rand: var(--linie);
+    --hintergrund: var(--bg);
+    --flaeche: var(--bg);
+    --flaeche-inaktiv: var(--zart);
+    --feld: var(--bg);
+    --auswahl: var(--zart);
+    --akzent: var(--knopf);
+    --akzent-text: var(--knopftext);
+    --fehler: var(--fehler-neu);
+    --erfolg: var(--knopf);
+    --warnung: var(--warnung-neu);
+    --hinweis-hintergrund: var(--zart);
+    --fehler-hintergrund: var(--fehler-flaeche);
+    --erfolg-hintergrund: var(--zart);
+    --warnung-hintergrund: var(--warnung-flaeche);
+    --etikett-warnung: var(--warnung-neu);
+    --etikett-warnung-hintergrund: var(--warnung-flaeche);
+}
+
+body.neu[data-darstellung="hell"] {
+    color-scheme: light;
+}
+
+body.neu[data-darstellung="dunkel"] {
+    color-scheme: dark;
+}
