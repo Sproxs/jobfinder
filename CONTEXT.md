@@ -145,7 +145,7 @@ Der Jobsuchende will sich die Stelle merken (Knopf „Merken“). Bis #344 hieß
 _Avoid_: Interessant (alter Name), Favorit, Merkliste, Vorgemerkt
 
 **Bewerben** (Knopf):
-Der Jobsuchende will sich bewerben, bei einem Treffer im Stand „Neu“ oder „Gemerkt“. Der Wunsch steht am Treffer; der Stand bleibt. Bei eingeschaltetem Versand schreibt die KI, die zweite KI prüft, und die Bewerbung geht von selbst raus, ohne Mindest-Score, ohne Abstand und vor den übrigen. Ist der Versand aus, geht nichts von selbst raus (Konzept § 4.12).
+Der Jobsuchende will sich bewerben, bei einem Treffer im Stand „Neu“ oder „Gemerkt“, dessen Stelle noch ausgeschrieben ist. Der Wunsch steht am Treffer; der Stand bleibt. Bei eingeschaltetem Versand schreibt die KI, die zweite KI prüft, und die Bewerbung geht von selbst raus, ohne Mindest-Score, ohne Abstand und vor den übrigen. Ist der Versand aus, geht nichts von selbst raus (Konzept § 4.12).
 _Avoid_: Interessant, bitte bewerben
 
 **Stoppen** (Knopf):
