@@ -223,7 +223,9 @@
                             <button type="submit" aria-describedby="detail-bewerben-hinweis">Bewerben</button>
                         </div>
                         <p class="help-text" id="detail-bewerben-hinweis">
-                            {%- if not versand_an -%}
+                            {%- if not app.user.istAutomatischBewerbenFreigegeben() or app.user.ruht() -%}
+                                Von selbst geht nichts raus. Du schreibst das Anschreiben und bewirbst dich selbst.
+                            {%- elseif not versand_an -%}
                                 Der Versand ist aus: Von selbst geht nichts raus. Du schreibst das Anschreiben und bewirbst dich selbst.
                             {%- else -%}
                                 Ein Tipp genügt: Die KI schreibt, eine zweite KI prüft, danach geht die Bewerbung von selbst raus, ohne Mindest-Score, ohne Abstand und vor den übrigen. Fehlt etwas, steht sie unter „Wartet auf dich“.

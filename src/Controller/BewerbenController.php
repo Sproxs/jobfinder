@@ -37,6 +37,7 @@ final class BewerbenController extends AbstractController
 {
     public const string MELDUNG_NICHTS_VON_SELBST = 'Der Versand deiner Bewerbungen ist aus, deshalb geht nichts von selbst raus. Schreib hier das Anschreiben und bewirb dich selbst, oder schalte den Versand in den Einstellungen ein.';
     public const string MELDUNG_NICHT_FREIGEGEBEN = 'Automatisch bewerben ist für dein Konto nicht freigegeben, deshalb geht nichts von selbst raus. Schreib hier das Anschreiben und bewirb dich selbst.';
+    public const string MELDUNG_KONTO_RUHT = 'Dein Konto ruht, deshalb geht nichts von selbst raus. Schreib hier das Anschreiben und bewirb dich selbst.';
 
     public function __construct(
         private readonly SichtungRepository $sichtungen,
@@ -58,7 +59,11 @@ final class BewerbenController extends AbstractController
             return $this->zurueck($sichtung, $request, $jobsuchender);
         }
         if (!Bewerbungsauswahl::kontoBewirbt($jobsuchender)) {
-            $this->addFlash('fehler', $jobsuchender->istAutomatischBewerbenFreigegeben() && !$jobsuchender->ruht() ? self::MELDUNG_NICHTS_VON_SELBST : self::MELDUNG_NICHT_FREIGEGEBEN);
+            $this->addFlash('fehler', match (true) {
+                !$jobsuchender->istAutomatischBewerbenFreigegeben() => self::MELDUNG_NICHT_FREIGEGEBEN,
+                $jobsuchender->ruht() => self::MELDUNG_KONTO_RUHT,
+                default => self::MELDUNG_NICHTS_VON_SELBST,
+            });
 
             return $this->redirect($this->generateUrl('treffer_detail', ['id' => $sichtung->getId()]).'#anschreiben', Response::HTTP_SEE_OTHER);
         }

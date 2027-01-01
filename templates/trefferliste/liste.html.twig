@@ -209,7 +209,8 @@
                                 {% endfor %}
                                 <button type="submit" aria-describedby="bewerben-hinweis-{{ sichtung.id }}">Bewerben</button>
                                 <small class="gedaempft bewerben-hinweis" id="bewerben-hinweis-{{ sichtung.id }}">
-                                    {%- if not versand_an %}Versand aus: führt zum Anschreiben, nichts geht von selbst raus
+                                    {%- if not app.user.istAutomatischBewerbenFreigegeben() or app.user.ruht() %}führt zum Anschreiben, nichts geht von selbst raus
+                                    {%- elseif not versand_an %}Versand aus: führt zum Anschreiben, nichts geht von selbst raus
                                     {%- elseif app.user.versand.value == 'probelauf' %}Probelauf: geprüft an deine eigene Adresse
                                     {%- else %}geht geprüft von selbst raus{% endif -%}
                                 </small>

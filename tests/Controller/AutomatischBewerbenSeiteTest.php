@@ -487,6 +487,38 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
     }
 
     /**
+     * Ein freigegebenes, aber ruhendes Konto (wartend) führt „Bewerben“ ebenso zum Anschreiben; die Meldung nennt das
+     * Ruhen statt einer fehlenden Freigabe. Der Hinweis am Knopf spricht ohne Freigabe oder beim Ruhen nicht vom Versand.
+     */
+    public function testBewerbenBeiRuhendemFreigegebenemKontoNenntDasRuhen(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Echt, zugelassen: false);
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertStringNotContainsString('Versand', $crawler->filter('#detail-bewerben-hinweis')->text());
+        $this->client->submit($crawler->filter('form.detail-bewerben')->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#anschreiben', 303);
+        self::assertNull($this->em()->find(Sichtung::class, $sichtung->getId())?->getBewerbenGewuenschtAm());
+        $crawler = $this->client->followRedirect();
+        self::assertSame(BewerbenController::MELDUNG_KONTO_RUHT, $crawler->filter('.hinweis.fehler')->text());
+    }
+
+    public function testHinweisAmKnopfOhneFreigabeSprichtNichtVomVersand(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Aus, freigegeben: false);
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/');
+        $hinweis = $crawler->filter('#bewerben-hinweis-'.$sichtung->getId())->text();
+        self::assertStringNotContainsString('Versand aus', $hinweis);
+        self::assertStringContainsString('Anschreiben', $hinweis);
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertStringNotContainsString('Versand', $crawler->filter('#detail-bewerben-hinweis')->text());
+    }
+
+    /**
      * #344, Regel 7: Ging an dieselbe Firma in den letzten 90 Tagen schon eine Bewerbung, kommt vor „Bewerben“ eine eigene
      * Seite (auch ohne JavaScript) mit Stelle und Datum. „Abbrechen“ ändert nichts, „Ja“ bewirbt mit Bestätigung.
      */
@@ -559,9 +591,9 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('Nichts geändert', $crawler->filter('.flash-fehler, .flash.fehler, [class*="fehler"]')->text());
     }
 
-    private function anmelden(Versandmodus $versand, bool $freigegeben = true): Jobsuchender
+    private function anmelden(Versandmodus $versand, bool $freigegeben = true, bool $zugelassen = true): Jobsuchender
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('anna@example.org');
+        $jobsuchender = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: $zugelassen);
         if ($freigegeben) {
             $jobsuchender->automatischBewerbenFreigeben(new \DateTimeImmutable('2026-12-28 09:00:00'));
         }
