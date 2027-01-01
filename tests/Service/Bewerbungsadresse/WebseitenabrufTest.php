@@ -167,8 +167,8 @@ final class WebseitenabrufTest extends TestCase
             'karriere@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bitte senden Sie Ihre Bewerbung per E-Mail (karriere@muster-gmbh.example).'],
             'jobs@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.'],
             'personal@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bewerben Sie sich auch gern an personal@muster-gmbh.example.'],
-            'datenschutz@muster-gmbh.example' => [Adresseinordnung::AndererZweck, 'Datenschutz (datenschutz@muster-gmbh.example) · Seite teilen'],
-        ], $funde);
+            'datenschutz@muster-gmbh.example' => [Adresseinordnung::AndererZweck, 'Datenschutz (datenschutz@muster-gmbh.example)'],
+        ], $funde, 'der Link zum Teilen steht für sich (Mängelliste PR #367)');
         self::assertArrayNotHasKey('jobs@nullmuster-gmbh.example', $funde, 'die falsche Adresse aus dem versteckten Teil entsteht nicht');
     }
 

@@ -109,7 +109,10 @@ final class OriginalanzeigenabrufTest extends TestCase
         yield 'im footer' => ['<p>Wir freuen uns auf dich.</p><footer>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</footer>'];
         yield 'im form' => ['<form><p>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p></form>'];
         yield 'im button' => ['<button>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</button>'];
+        yield 'in nav' => ['<nav><a href="/">Start</a></nav><nav>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</nav>'];
         yield 'Cloudflare-Spamschutz' => ['<p>Bitte senden Sie Ihre Bewerbung an <span class="__cf_email__" data-cfemail="'.$hex.'">[email&#160;protected]</span>.</p>'];
+        yield 'Cloudflare-Spamschutz (Link)' => ['<p>Bitte senden Sie Ihre Bewerbung <a href="/cdn-cgi/l/email-protection#'.$hex.'">per E-Mail</a>.</p>'];
+        yield 'mailto-Bewerben neben Link zum Teilen' => ['<p>Bitte bewerben Sie sich: <a href="mailto:jobs@firma.example?subject=Bewerbung">per E-Mail</a><a href="https://teilen.example/share?u=1">Stelle teilen</a></p>'];
         yield 'noscript' => ['<noscript>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</noscript>'];
         yield 'versteckter Teil' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs@<span style="display: none">null</span>firma.example.</p>'];
     }

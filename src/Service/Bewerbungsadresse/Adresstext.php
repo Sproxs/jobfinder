@@ -17,6 +17,9 @@ use App\Service\StelleHinzufuegen\Seitentext;
  * - `mailto:`-Links stehen mit ihrem Ziel da: „Linktext (adresse)“, wenn der Linktext die Adresse nicht schon nennt.
  *   Links mit vorgegebenem Text (`body=`) sind Links zum Teilen der Stelle und stehen als Markdown-Link da, damit die
  *   festen Regeln sie wie im Anzeigentext erkennen (Leerraum und Klammern im Ziel kodiert); Links ohne Empfänger bleiben bloßer Linktext;
+ * - Links und Knöpfe zum Teilen (mit „teilen“, „weiterempfehlen“, „share“ im Text oder `body=` im Ziel) stehen mit ihrer
+ *   Adresse in einer eigenen Zeile, damit sie die Einordnung benachbarter Adressen nicht färben;
+ * - zwischen Nachbar-Elementen ohne Leerraum dazwischen steht ein Leerzeichen;
  * - Adressen hinter dem Spamschutz von Cloudflare (`data-cfemail`, `/cdn-cgi/l/email-protection#…`) werden
  *   entschlüsselt. Skripte führt der Jobfinder nicht aus.
  *
@@ -136,6 +139,10 @@ final readonly class Adresstext
             if ($kind instanceof \Dom\Text) {
                 $text .= preg_replace(self::LEERRAUM, ' ', $kind->data);
             } elseif ($kind instanceof \Dom\Element) {
+                // Nachbar-Elemente ohne Leerraum dazwischen („<span>…</span><span>…</span>“) stehen nicht zusammengeschrieben da.
+                if ($kind->previousSibling instanceof \Dom\Element) {
+                    $text .= ' ';
+                }
                 self::elementLesen($kind, $text);
             }
         }
@@ -153,6 +160,18 @@ final readonly class Adresstext
 
                 return;
             }
+        }
+
+        // Ein Link oder Knopf zum Teilen steht für sich in einer eigenen Zeile, damit „teilen“ nicht die Einordnung benachbarter
+        // Adressen färbt (Regel 3 der Regeln zum Lesen, Mängelliste PR #367).
+        if (('a' === $name || 'button' === $name) && self::istZumTeilen($element)) {
+            $teilen = '';
+            if ('a' !== $name || !self::linkLesen($element, $teilen)) {
+                self::knotenLesen($element, $teilen);
+            }
+            $text .= "\n".$teilen."\n";
+
+            return;
         }
 
         if ('a' === $name && self::linkLesen($element, $text)) {
@@ -186,6 +205,18 @@ final readonly class Adresstext
         if (\in_array($name, self::ABSATZ, true)) {
             $text .= "\n\n";
         }
+    }
+
+    /**
+     * Ein Link oder Knopf zum Teilen der Stelle: „teilen“, „weiterempfehlen“ oder „share“ im Text wie in den festen Regeln,
+     * oder ein `mailto:`-Link mit vorgegebenem Text (`body=`).
+     */
+    private static function istZumTeilen(\Dom\Element $element): bool
+    {
+        $href = trim((string) $element->getAttribute('href'));
+
+        return 1 === preg_match(Bewerbungsadresssuche::TEILEN, mb_strtolower((string) $element->textContent))
+            || 1 === preg_match('/^mailto:[^?]*\?(?:.*&)?body=/is', $href);
     }
 
     /**
@@ -241,13 +272,15 @@ final readonly class Adresstext
     }
 
     /**
-     * Leerraum pro Zeile zusammenfassen, leere Überschriften und Listenpunkte entfernen, höchstens eine Leerzeile.
+     * Leerraum pro Zeile zusammenfassen, Trennpunkte (·, •) am Zeilenrand weg, leere Überschriften und Listenpunkte entfernen, höchstens eine Leerzeile.
      */
     private static function aufraeumen(string $text): string
     {
         $zeilen = [];
         foreach (preg_split('/\R/u', $text) ?: [] as $zeile) {
             $zeile = trim((string) preg_replace(self::LEERRAUM, ' ', $zeile));
+            // Trennpunkte am Rand, etwa vor einem Link zum Teilen in eigener Zeile („Datenschutz ·“)
+            $zeile = trim((string) preg_replace('/^[·•]\s*|\s*[·•]$/u', '', $zeile));
             if (1 === preg_match('/^(?:#+|-|\|)$/', $zeile)) {
                 $zeile = '';
             }

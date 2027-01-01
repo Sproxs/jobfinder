@@ -217,7 +217,7 @@ final class WebseitensucheTest extends WebTestCase
         self::assertSame('bewerbung@muster-gmbh.example', $this->erkannt($treffer));
     }
 
-    public function testDieDetailansichtNenntGeleseneSeiten(): void
+    public function testDieDetailansichtNenntSeitenMitKaumTextNichtLesbar(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
         [$treffer] = $this->treffer($anna);

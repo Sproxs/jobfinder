@@ -74,7 +74,8 @@ final readonly class Bewerbungsadresssuche
         '/\b(?:we\s+do\s+not|we\s+don\'t|cannot|can\'t)\s+accept\s+applications\s+(?:via|by)\s+e-?mail\b/u',
     ];
 
-    private const string TEILEN = '/teilen\b|weiterempfehlen|\bshare\b/u';
+    /** „teilen“ in der Zeile der Adresse (auch für Adresstext, #363) */
+    public const string TEILEN = '/teilen\b|weiterempfehlen|\bshare\b/u';
     /**
      * Teilen der Stelle in einer Zeile vor der Adresse: „Stelle teilen“, „Diese Anzeige weiterempfehlen“, „Teilen:“,
      * „Jetzt teilen“, „Share“; nicht „mitteilen“ oder „Wir teilen unsere Begeisterung“.

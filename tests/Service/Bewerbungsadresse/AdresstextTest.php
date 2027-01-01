@@ -128,6 +128,91 @@ final class AdresstextTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string, string}> HTML mit Link zum Teilen, dasselbe HTML ohne ihn
+     */
+    public static function teilenDaneben(): iterable
+    {
+        $bewerben = '<a href="mailto:jobs@muster.example?subject=Bewerbung">Per E-Mail bewerben</a>';
+        yield 'mailto-Bewerben neben mailto-Teilen' => [
+            '<p>'.$bewerben.' <a href="mailto:freund@muster.example?subject=Job&amp;body=Schau%20mal">Stelle teilen</a></p>',
+            '<p>'.$bewerben.'</p>',
+        ];
+        yield 'mailto-Bewerben neben mailto-Teilen ohne Empfänger' => [
+            '<p>'.$bewerben.' <a href="mailto:?subject=Job&amp;body=https%3A%2F%2Fmuster.example%2Fjobs%2F1">Stelle teilen</a></p>',
+            '<p>'.$bewerben.'</p>',
+        ];
+        yield 'neben einem Teilen-Link ohne Mail, ohne Leerraum dazwischen' => [
+            '<p><span><a href="mailto:jobs@muster.example">Jetzt bewerben</a></span><span><a href="https://teilen.example/share?u=1">Auf Facebook teilen</a></span></p>',
+            '<p><span><a href="mailto:jobs@muster.example">Jetzt bewerben</a></span></p>',
+        ];
+        yield 'im Fuß' => [
+            '<footer><p>Bewerbungen an <a href="mailto:jobs@muster.example">jobs@muster.example</a> · <a href="https://teilen.example/share?u=1">Seite teilen</a></p></footer>',
+            '<footer><p>Bewerbungen an <a href="mailto:jobs@muster.example">jobs@muster.example</a></p></footer>',
+        ];
+        yield 'Teilen-Link davor' => [
+            '<p><a href="https://teilen.example/share?u=1">Stelle teilen</a> '.$bewerben.'</p>',
+            '<p>'.$bewerben.'</p>',
+        ];
+    }
+
+    /**
+     * Mängelliste PR #367: Ein Link zum Teilen steht mit seiner Adresse für sich und färbt die Einordnung benachbarter
+     * Adressen nicht (Regel 3 der Regeln zum Lesen).
+     */
+    #[DataProvider('teilenDaneben')]
+    public function testLinkZumTeilenFaerbtBenachbarteAdressenNicht(string $mitTeilen, string $ohneTeilen): void
+    {
+        $suche = new Bewerbungsadresssuche();
+
+        $mit = $suche->imText(Adresstext::ausHtml($mitTeilen)->text)->funde;
+        $ohne = self::fund($suche->imText(Adresstext::ausHtml($ohneTeilen)->text)->funde, 'jobs@muster.example');
+
+        self::assertSame($ohne->einordnung, self::fund($mit, 'jobs@muster.example')->einordnung, 'wie ohne den Link zum Teilen');
+        self::assertSame($ohne->fundstelle, self::fund($mit, 'jobs@muster.example')->fundstelle, 'die Fundstelle ohne den Link zum Teilen');
+        foreach ($mit as $fund) {
+            if ('jobs@muster.example' !== $fund->adresse) {
+                self::assertSame(Adresseinordnung::AndererZweck, $fund->einordnung, 'die Adresse des Links zum Teilen bleibt anderer Zweck');
+            }
+        }
+    }
+
+    public function testImFussWirdDieAdresseNebenDemTeilenLinkZurBewerbungsadresse(): void
+    {
+        $html = '<main><h1>Entwickler (m/w/d)</h1><p>Wir freuen uns auf dich.</p></main>'
+            .'<footer><p>Bewerbungen an <a href="mailto:jobs@muster.example">jobs@muster.example</a> · <a href="https://teilen.example/share?u=1">Seite teilen</a></p></footer>';
+
+        $ergebnis = (new Bewerbungsadresssuche())->imText(Adresstext::ausHtml($html)->text);
+
+        self::assertSame('jobs@muster.example', $ergebnis->bewerbungsadresse()?->adresse);
+    }
+
+    public function testZwischenNachbarElementenStehtEinLeerzeichen(): void
+    {
+        self::assertSame('Jetzt bewerben Mehr erfahren', Adresstext::ausHtml('<p><span>Jetzt bewerben</span><span>Mehr erfahren</span></p>')->text);
+        self::assertSame('Jetzt bewerben (jobs@muster.example) Mehr erfahren', Adresstext::ausHtml('<p><a href="mailto:jobs@muster.example">Jetzt bewerben</a><a href="/mehr">Mehr erfahren</a></p>')->text);
+    }
+
+    /**
+     * Regel 7 der Regeln zum Lesen: „Portal verlangt“ bleibt, wie es ist. Weil Fuß und Navigation jetzt mitgelesen werden,
+     * greift es auch durch einen Satz dort, so wie im gleichen Text ohne HTML.
+     */
+    public function testPortalVerlangtDurchFussUndNavigationWieImText(): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        $satz = 'Bewerbungen nehmen wir ausschließlich über unser Bewerberportal entgegen.';
+        $haupt = '<main><h1>Entwickler (m/w/d)</h1><p>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p></main>';
+
+        self::assertTrue($suche->imText("Bitte senden Sie Ihre Bewerbung an jobs@muster.example.\n\n".$satz)->portalVerlangt);
+        foreach (['<footer><p>'.$satz.'</p></footer>', '<nav>'.$satz.'</nav>'] as $teil) {
+            $ergebnis = $suche->imText(Adresstext::ausHtml($haupt.$teil)->text);
+
+            self::assertTrue($ergebnis->portalVerlangt, $teil);
+            self::assertNull($ergebnis->bewerbungsadresse(), $teil);
+        }
+        self::assertFalse($suche->imText(Adresstext::ausHtml($haupt.'<footer><p>Alle Stellen finden Sie in unserem Karriereportal.</p></footer>')->text)->portalVerlangt, 'ein bloßer Hinweis aufs Portal im Fuß genügt nicht');
+    }
+
     public function testInfoImImpressumIstNieBewerbungsadresse(): void
     {
         $suche = new Bewerbungsadresssuche();
