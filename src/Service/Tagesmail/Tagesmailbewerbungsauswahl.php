@@ -13,6 +13,7 @@ use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
+use App\Service\AutomatischeBewerbung\OffenePruefung;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Llm\ApiKeyNichtEntschluesselbar;
 use App\Service\Llm\ApiKeyVerschluesselung;
@@ -29,7 +30,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  *   dieselben wie unter „Wartet auf dich“ (Zustand „wartet“ mit ihren Gründen, eine gescheiterte Vorbereitung und eine
  *   versandfertige oder, bei Versand „Echt“, im Probelauf verschickte ohne Bewerbungsadresse; wann sie zu warten
  *   begann, sagt wartetSeit()); wird eine Bewerbung nach erneutem Vorbereiten wieder zu einer wartenden, steht sie
- *   wieder darin;
+ *   wieder darin; dazu einmal eine, deren Prüfung bei „Claude-Abo“ seit 4 Stunden offen ist (#368, OffenePruefung),
+ *   zum Zeitpunkt 4 Stunden nach Beginn des Wartens;
  * - **pausiert:** bei eingeschaltetem Versand, wenn das Postfach die Anmeldung abgelehnt hat oder fehlt.
  *
  * Der Zeitraum geht vom Beginn (ausschließlich) bis zum Ende (einschließlich). So steht jede Bewerbung genau in einer
@@ -163,6 +165,11 @@ final readonly class Tagesmailbewerbungsauswahl
      */
     private function wartetSeit(AutomatischeBewerbung $bewerbung, Versandmodus $versand): ?array
     {
+        $pruefungOffen = OffenePruefung::gemeldetAb($bewerbung);
+        $hinweis = OffenePruefung::hinweis($bewerbung);
+        if (null !== $pruefungOffen && null !== $hinweis) {
+            return [$pruefungOffen, [$hinweis]];
+        }
         $zustand = $bewerbung->getZustand();
         if (AutomatischeBewerbungZustand::Gescheitert === $zustand) {
             return [$bewerbung->getGeaendertAm(), [self::GESCHEITERT]];
