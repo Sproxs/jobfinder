@@ -245,7 +245,19 @@ final class NeuesDesignTest extends WebTestCase
             static fn (Crawler $punkt): string => trim((string) preg_replace('/\s+/', ' ', $punkt->text())),
         ));
         self::assertSame('1', $crawler->filter('.kontomenue summary .zahl')->text());
-        self::assertSame('Kontomenü, 1 offene Anfragen', $crawler->filter('.kontomenue summary')->attr('aria-label'));
+        self::assertSame('Kontomenü, 1 offene Anfrage', $crawler->filter('.kontomenue summary')->attr('aria-label'));
+    }
+
+    public function testDasLabelDesKontomenuesNenntMehrereOffeneAnfragenInDerMehrzahl(): void
+    {
+        $this->jobsuchendenAnlegen('wartet@example.org', zugelassen: false);
+        $this->jobsuchendenAnlegen('wartet-auch@example.org', zugelassen: false);
+        $this->mitNeuemDesignAnmelden(istAdmin: true);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+
+        self::assertSame('2', $crawler->filter('.kontomenue summary .zahl')->text());
+        self::assertSame('Kontomenü, 2 offene Anfragen', $crawler->filter('.kontomenue summary')->attr('aria-label'));
     }
 
     public function testEinAdminSiehtOhneOffeneAnfragenKeineZahl(): void

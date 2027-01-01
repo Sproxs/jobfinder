@@ -476,6 +476,12 @@ body.neu dialog.dialog::backdrop {
     background: var(--schleier);
 }
 
+/* Abstände macht allein das Raster (gap), wie im Entwurf */
+body.neu dialog.dialog > *,
+body.neu .dialog-kopf h2 {
+    margin: 0;
+}
+
 body.neu .dialog-kopf {
     display: flex;
     align-items: center;

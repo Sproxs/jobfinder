@@ -89,7 +89,7 @@
                 {# Zahl wartender Konten (#198) und offener Anfragen der KI-Freigabe (#197), zusammengezählt #}
                 {% set offene_anfragen = ist_admin ? wartende_konten_zahl() + ki_freigabe_anfragen_offen() : 0 %}
                 <details class="kontomenue" data-controller="kontomenue">
-                    <summary aria-label="Kontomenü{{ offene_anfragen > 0 ? ', ' ~ offene_anfragen ~ ' offene Anfragen' }}">
+                    <summary aria-label="Kontomenü{{ offene_anfragen > 0 ? ', ' ~ offene_anfragen ~ (offene_anfragen == 1 ? ' offene Anfrage' : ' offene Anfragen') }}">
                         <span class="initialen" aria-hidden="true">{{ app.user.userIdentifier|initialen }}</span>
                         {% if offene_anfragen > 0 %}<span class="zahl" aria-hidden="true">{{ offene_anfragen }}</span>{% endif %}
                     </summary>

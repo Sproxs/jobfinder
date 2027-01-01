@@ -108,6 +108,33 @@ final class BausteineTest extends KernelTestCase
         self::assertCount(1, $dialog->filter('form[method="dialog"] button[aria-label="Schließen"]'));
     }
 
+    /**
+     * Tastatur (Kriterium 9): Der Auslöser ist ein Link, also mit Tab erreichbar und mit Enter auszulösen. Der Dialog
+     * ist ein natives <dialog>, das mit showModal() aufgeht: Der Browser setzt den Fokus hinein, hält ihn dort, schließt
+     * mit Escape und gibt den Fokus danach an den Auslöser zurück. „Schließen“ ist ein echter Knopf, der ohne Skript
+     * schließt. Im Browser geprüft (Screenshots im PR #373).
+     */
+    public function testDialogLaesstSichMitDerTastaturBedienen(): void
+    {
+        $crawler = $this->rendern(
+            "{{ b.dialog_ausloeser('postfach-loeschen', 'Postfach löschen', '/einstellungen/postfach/loeschen') }}"
+            ."{% embed 'neu/_dialog.html.twig' with {id: 'postfach-loeschen', titel: 'Postfach löschen?'} %}{% block inhalt %}<p>Text</p>{% endblock %}{% endembed %}",
+        );
+
+        $ausloeser = $crawler->filter('a[aria-haspopup="dialog"]');
+        self::assertNotSame('', (string) $ausloeser->attr('href'), 'ein Link ohne href ist nicht fokussierbar');
+        self::assertNull($ausloeser->attr('tabindex'));
+        self::assertSame('dialog#oeffnen', $ausloeser->attr('data-action'), 'Stimulus hört bei einem Link auf click, und Enter auf einem Link löst click aus');
+        self::assertSame('DIALOG', strtoupper($crawler->filter('#postfach-loeschen')->nodeName()));
+        $schliessen = $crawler->filter('dialog#postfach-loeschen form[method="dialog"] button');
+        self::assertSame('submit', $schliessen->attr('type'));
+        self::assertNull($schliessen->attr('tabindex'));
+
+        $controller = (string) file_get_contents(\dirname(__DIR__, 2).'/assets/controllers/dialog_controller.js');
+        self::assertStringContainsString('dialog.showModal()', $controller, 'nur showModal() fängt den Fokus und schließt mit Escape');
+        self::assertStringNotContainsString('.show()', $controller);
+    }
+
     public function testMeldungMitRueckgaengig(): void
     {
         $crawler = $this->rendern("{{ b.meldung('Stelle verworfen', {url: '/treffer/1/zurueckholen', token: 'zurueckholen'}) }}");
