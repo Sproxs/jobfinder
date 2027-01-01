@@ -141,23 +141,55 @@ final class EinmaligeNeufassungTest extends KernelTestCase
         self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
     }
 
-    public function testNachUeberarbeitenUndRueckgaengigZaehltDieVersionDerVorbereitungNichtDieDerUeberarbeitung(): void
+    public function testNachUeberarbeitenUndRueckgaengigGiltEinTextAusEinerVorbereitungVorDemStichtagAlsAlt(): void
     {
         $anna = $this->konto(Versandmodus::Probelauf);
-        // Die Vorbereitung schrieb mit Version 4; die Überarbeitung mit Version 3 hinterlässt ihre Version am Anschreiben
-        $neu = $this->alteBewerbung($anna, 'Neu GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3);
-        // Bekannte Lücke (PROGRESS.md): Die Version der Vorbereitung ist dann nicht mehr bekannt, auch ein alter Text gilt
-        // nach „Überarbeiten“ und „Rückgängig“ nicht als alt
+        // Die Vorbereitung schrieb vor dem Stichtag mit Version 2; die Überarbeitung (eigener Prompt, Version 3) hinterlässt
+        // ihre Version am Anschreiben, „Rückgängig“ holt den Text der Vorbereitung zurück
         $alt = $this->alteBewerbung($anna, 'Alt GmbH', promptVersion: 2, ueberarbeitetUndZurueckgeholtMit: 3);
-        self::assertSame(self::ALTER_TEXT, $this->text($neu));
-        self::assertSame(3, $this->anschreiben($neu)->getPromptVersion());
-        self::assertFalse(EinmaligeNeufassung::alterGepruefterText($this->neu($neu), $this->anschreiben($neu)), 'der Versand hält ihn nicht zurück');
+        // Nach dem Stichtag begonnen: mit Version 4 geschrieben, auch wenn das Anschreiben das nicht mehr zeigt
+        $neu = $this->alteBewerbung($anna, 'Neu GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3, am: new \DateTimeImmutable('2027-01-02 10:00:00'));
+        self::assertSame(self::ALTER_TEXT, $this->text($alt));
+        self::assertSame(3, $this->anschreiben($alt)->getPromptVersion());
+        self::assertTrue(EinmaligeNeufassung::alterGepruefterText($this->neu($alt), $this->anschreiben($alt)), 'der Versand hält den alten Text zurück');
+        self::assertFalse(EinmaligeNeufassung::alterGepruefterText($this->neu($neu), $this->anschreiben($neu)), 'der Versand hält den neuen Text nicht zurück');
 
+        self::mockTime(new \DateTimeImmutable('2027-01-05 10:00:00', new \DateTimeZone('Europe/Berlin')));
         $this->stuendlicherLauf();
 
+        self::assertSame(AutomatischeBewerbungZustand::WirdVorbereitet, $this->neu($alt)->getZustand());
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($neu)->getZustand());
+        self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+
+        // Neu geschrieben und danach wieder überarbeitet und zurückgeholt: kein zweites Mal
+        $this->workerArbeitet();
+        self::assertSame(self::NEUER_TEXT, $this->text($alt));
+        $anschreiben = $this->anschreiben($alt);
+        $anschreiben->ueberarbeitungUebernehmen($this->verschluesselung()->verschluesseln('Überarbeiteter Text.'), 'claude-sonnet-5-5', 3, new \DateTimeImmutable('2027-01-05 11:00:00'));
+        self::assertTrue($anschreiben->rueckgaengig(new \DateTimeImmutable('2027-01-05 11:01:00')));
+        $this->em()->flush();
+        $this->em()->clear();
+        self::assertFalse(EinmaligeNeufassung::alterGepruefterText($this->neu($alt), $this->anschreiben($alt)));
+        $this->stuendlicherLauf();
         self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($alt)->getZustand());
         self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+    }
+
+    public function testDerStichtagGiltAufDieMinuteInDerZeitzoneVonPhp(): void
+    {
+        $anna = $this->konto(Versandmodus::Aus);
+        $berlin = new \DateTimeZone('Europe/Berlin');
+        // STICHTAG ist 13:45 UTC, also 14:45 in Berlin
+        $davor = $this->alteBewerbung($anna, 'Davor GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3, am: new \DateTimeImmutable('2027-01-01 14:44:00', $berlin));
+        $danach = $this->alteBewerbung($anna, 'Danach GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3, am: new \DateTimeImmutable('2027-01-01 14:46:00', $berlin));
+        self::assertTrue(EinmaligeNeufassung::alterGepruefterText($this->neu($davor), $this->anschreiben($davor)));
+        self::assertFalse(EinmaligeNeufassung::alterGepruefterText($this->neu($danach), $this->anschreiben($danach)));
+
+        self::mockTime(new \DateTimeImmutable('2027-01-05 10:00:00', $berlin));
+        $this->stuendlicherLauf();
+
+        self::assertSame(AutomatischeBewerbungZustand::WirdVorbereitet, $this->neu($davor)->getZustand(), 'vorsichtshalber einmal neu');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($danach)->getZustand());
     }
 
     public function testEineLaufendeVorbereitungMitAltemTextKommtDranSobaldSieFertigIst(): void
@@ -281,6 +313,7 @@ final class EinmaligeNeufassungTest extends KernelTestCase
         $this->em()->flush();
         $erste = $this->alteBewerbung($anna, 'Erste GmbH', probelaufVerschickt: true);
         $zweite = $this->alteBewerbung($anna, 'Zweite GmbH', probelaufVerschickt: true);
+        self::assertSame(2, $this->versand()->nachzuholende($anna), 'die Rückfrage vor „Echt“ zählt sie vor dem Neuschreiben als nachzuholende');
 
         $this->stuendlicherLauf();
         $this->workerArbeitet();
@@ -393,8 +426,8 @@ final class EinmaligeNeufassungTest extends KernelTestCase
         bool $gescheitert = false,
         string $beschreibung = self::BESCHREIBUNG,
         ?int $ueberarbeitetUndZurueckgeholtMit = null,
+        \DateTimeImmutable $am = new \DateTimeImmutable('2026-12-20 10:00:00'),
     ): AutomatischeBewerbung {
-        $am = new \DateTimeImmutable('2026-12-20 10:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
         $stelle = new Stelle($firma, 'PHP-Entwickler (m/w/d)', new \DateTimeImmutable('2026-12-01 10:00:00'));
         $stelle->setBeschreibung($beschreibung);
