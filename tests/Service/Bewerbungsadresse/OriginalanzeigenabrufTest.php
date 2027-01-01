@@ -35,6 +35,7 @@ use App\Tests\AdresswahlAttrappe;
 use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TextwahlAttrappe;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
@@ -93,6 +94,92 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertSame(Fundort::Originalanzeige, $originalanzeige->adressen->bewerbungsadresse()->fundort);
         self::assertSame('Bitte senden Sie Ihre Bewerbung an jobs@firma.example.', $originalanzeige->adressen->bewerbungsadresse()->fundstelle);
         self::assertNull($originalanzeige->adressen->bewerbungslink);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function befund(): iterable
+    {
+        $hex = '5a';
+        foreach (str_split('jobs@firma.example') as $zeichen) {
+            $hex .= \sprintf('%02x', \ord($zeichen) ^ 0x5A);
+        }
+        yield 'mailto mit anderem Linktext und subject' => ['<p>Bitte senden Sie Ihre Bewerbung <a href="mailto:jobs@firma.example?subject=Bewerbung">per E-Mail</a>.</p>'];
+        yield 'im footer' => ['<p>Wir freuen uns auf dich.</p><footer>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</footer>'];
+        yield 'im form' => ['<form><p>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p></form>'];
+        yield 'im button' => ['<button>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</button>'];
+        yield 'in nav' => ['<nav><a href="/">Start</a></nav><nav>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</nav>'];
+        yield 'Cloudflare-Spamschutz' => ['<p>Bitte senden Sie Ihre Bewerbung an <span class="__cf_email__" data-cfemail="'.$hex.'">[email&#160;protected]</span>.</p>'];
+        yield 'Cloudflare-Spamschutz (Link)' => ['<p>Bitte senden Sie Ihre Bewerbung <a href="/cdn-cgi/l/email-protection#'.$hex.'">per E-Mail</a>.</p>'];
+        yield 'mailto-Bewerben neben Link zum Teilen' => ['<p>Bitte bewerben Sie sich: <a href="mailto:jobs@firma.example?subject=Bewerbung">per E-Mail</a><a href="https://teilen.example/share?u=1">Stelle teilen</a></p>'];
+        yield 'noscript' => ['<noscript>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</noscript>'];
+        yield 'versteckter Teil' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs@<span style="display: none">null</span>firma.example.</p>'];
+        yield 'versteckter Teil (aria-hidden)' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs@<span aria-hidden="true">null</span>firma.example.</p>'];
+    }
+
+    /**
+     * #363: Auch die Originalanzeige wird vollständig gelesen, mit Linkzielen und Spamschutz, ohne versteckte Teile; die
+     * Adresse wird eingeordnet wie im gleichen Satz ohne Link oder Schutz.
+     */
+    #[DataProvider('befund')]
+    public function testLiestDieGanzeOriginalanzeige(string $html): void
+    {
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<html><body><h1>PHP-Entwickler</h1>'.$html.'</body></html>', 'text/html', 'utf-8');
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        $originalanzeige = self::ablage()->lesen($ba);
+        self::assertNotNull($originalanzeige);
+        self::assertSame(['jobs@firma.example'], array_map(static fn ($fund): string => $fund->adresse, $originalanzeige->adressen->funde));
+        self::assertSame('jobs@firma.example', $originalanzeige->adressen->bewerbungsadresse()?->adresse, 'zum Bewerben wie im gleichen Satz ohne Link oder Schutz');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function portalLinks(): iterable
+    {
+        yield 'alleinstehender Link' => ['<p><a href="/portal">Bewerbungen nehmen wir ausschließlich über unser Bewerberportal entgegen.</a></p>'];
+        yield 'Knopf-Link' => ['<a class="knopf" href="/portal">Bewerbung ausschließlich über unser Online-Portal</a>'];
+    }
+
+    /**
+     * Mängelliste PR #367 (4. Prüfung): Ein alleinstehender Link oder Knopf-Link, der das Portal verlangt, löst „Portal
+     * verlangt“ aus wie im Seitentext vor #363; die Adresse wird keine Bewerbungsadresse.
+     */
+    #[DataProvider('portalLinks')]
+    public function testAlleinstehenderPortalLinkInDerOriginalanzeige(string $link): void
+    {
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<html><body><h1>PHP-Entwickler</h1><p>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p>'.$link.'</body></html>', 'text/html', 'utf-8');
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+
+        $this->abruf()->fuerTreffer($sichtung);
+
+        $adressen = self::ablage()->lesen($ba)?->adressen;
+        self::assertNotNull($adressen);
+        self::assertTrue($adressen->portalVerlangt);
+        self::assertSame(Adressstand::PortalVerlangt, $adressen->stand());
+        self::assertNull($adressen->bewerbungsadresse());
+    }
+
+    public function testLinkZumTeilenUndDatenschutzImFussDerOriginalanzeige(): void
+    {
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<html><body><h1>PHP-Entwickler</h1><p>Wir freuen uns auf dich.</p>'
+            .'<a href="mailto:freund@firma.example?subject=Job&amp;body=Schau%20mal">Stelle per Mail teilen</a>'
+            .'<footer><a href="mailto:datenschutz@firma.example">Datenschutz</a> · Firma GmbH · info@firma.example</footer></body></html>', 'text/html', 'utf-8');
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+
+        $this->abruf()->fuerTreffer($sichtung);
+
+        $originalanzeige = self::ablage()->lesen($ba);
+        self::assertNotNull($originalanzeige);
+        self::assertNull($originalanzeige->adressen->bewerbungsadresse());
+        self::assertSame(
+            ['freund@firma.example' => 'anderer_zweck', 'datenschutz@firma.example' => 'anderer_zweck', 'info@firma.example' => 'anderer_zweck'],
+            array_combine(array_map(static fn ($fund): string => $fund->adresse, $originalanzeige->adressen->funde), array_map(static fn ($fund): string => $fund->einordnung->value, $originalanzeige->adressen->funde)),
+        );
     }
 
     /**

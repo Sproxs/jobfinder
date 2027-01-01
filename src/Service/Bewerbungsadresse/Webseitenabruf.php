@@ -19,9 +19,11 @@ use Psr\Log\LoggerInterface;
  *   nicht als Ziel einer Weiterleitung;
  * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf), gedrosselt (Hostdrossel) und nur, wenn die robots.txt es
  *   erlaubt (RobotsPruefung), wie bei der Originalanzeige;
- * - durchsucht nach den festen Regeln aus #299 (Bewerbungsadresssuche); nennt keine Seite den Firmennamen, gilt keine
- *   Adresse von dort (F4), und zwar je Domain: Adressen zählen nur von Seiten einer Domain, deren Seiten den Namen
- *   nennen.
+ * - durchsucht nach den festen Regeln aus #299 (Bewerbungsadresssuche), und zwar die ganze Seite samt Linkzielen und
+ *   Spamschutz (Adresstext, #363); nennt keine Seite den Firmennamen (auch im Fuß oder Seitentitel, ohne den Ort der
+ *   Stelle nur mit Rechtsform), gilt keine Adresse von dort (F4), und zwar je Domain: Adressen zählen nur von Seiten
+ *   einer Domain, deren Seiten den Namen nennen;
+ * - eine gelesene Seite mit kaum Text (unter Adresstext::MIN_TEXT Zeichen) heißt „nicht lesbar“ (#363).
  *
  * Speichert nichts. Ins Log kommt vom Link nur der Host.
  */
@@ -43,8 +45,10 @@ final readonly class Webseitenabruf
 
     /**
      * Ruft die Links von $suche ab und gibt die abgerufene Suche zurück (Auswahl nach den Regeln, die KI wählt danach).
+     *
+     * @param list<string> $orte die Orte der Stelle, für den Firmennamen ohne Ort (#363, K4)
      */
-    public function abrufen(Webseitensuche $suche, string $firma): Webseitensuche
+    public function abrufen(Webseitensuche $suche, string $firma, array $orte = []): Webseitensuche
     {
         $links = \array_slice(array_values(array_filter($suche->links, Firmenwebseite::istErlaubt(...))), 0, self::HOECHSTENS_LINKS);
         $weitere = [];
@@ -65,9 +69,9 @@ final readonly class Webseitenabruf
                 $seiten[] = new Webseite($url, Abrufergebnis::Fehlgeschlagen);
                 continue;
             }
-            $text = $seite->text();
-            $seiten[] = new Webseite($url, Abrufergebnis::Gelesen, Firmenwebseite::nenntFirma($text, $firma));
-            $ergebnisse[] = [$url, $this->suche->imText($text)];
+            $text = Adresstext::aus($seite);
+            $seiten[] = new Webseite($url, Abrufergebnis::Gelesen, Firmenwebseite::nenntFirma($text->mitTitel(), $firma, $orte), !$text->istLesbar());
+            $ergebnisse[] = [$url, $this->suche->imAdresstext($text)];
             if ('text/plain' === $seite->inhaltstyp || \count($weitere) >= self::HOECHSTENS_WEITERE) {
                 continue;
             }

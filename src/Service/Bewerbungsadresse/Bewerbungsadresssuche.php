@@ -74,7 +74,8 @@ final readonly class Bewerbungsadresssuche
         '/\b(?:we\s+do\s+not|we\s+don\'t|cannot|can\'t)\s+accept\s+applications\s+(?:via|by)\s+e-?mail\b/u',
     ];
 
-    private const string TEILEN = '/teilen\b|weiterempfehlen|\bshare\b/u';
+    /** „teilen“ in der Zeile der Adresse (auch für Adresstext, #363) */
+    public const string TEILEN = '/teilen\b|weiterempfehlen|\bshare\b/u';
     /**
      * Teilen der Stelle in einer Zeile vor der Adresse: „Stelle teilen“, „Diese Anzeige weiterempfehlen“, „Teilen:“,
      * „Jetzt teilen“, „Share“; nicht „mitteilen“ oder „Wir teilen unsere Begeisterung“.
@@ -143,7 +144,7 @@ final readonly class Bewerbungsadresssuche
             return new Adressergebnis([], false);
         }
         $zeilen = preg_split('/\R/u', $text) ?: [];
-        $portalVerlangt = $this->portalVerlangt($text);
+        $portalVerlangt = self::verlangtPortal($text);
 
         /** @var array<string, Adressfund> $funde */
         $funde = [];
@@ -163,6 +164,17 @@ final readonly class Bewerbungsadresssuche
         }
 
         return new Adressergebnis(self::allgemeineNebenBewerbungsadresse(array_values($funde)), $portalVerlangt);
+    }
+
+    /**
+     * Die Adressen einer abgerufenen Seite (Originalanzeige, Webseite der Firma, #363): wie im Text, „Portal verlangt“
+     * aber auch durch Links, die nicht im Text stehen (Adresstext::$portalVerlangt).
+     */
+    public function imAdresstext(Adresstext $text): Adressergebnis
+    {
+        $ergebnis = $this->imText($text->text);
+
+        return $text->portalVerlangt && !$ergebnis->portalVerlangt ? new Adressergebnis($ergebnis->funde, true, $ergebnis->bewerbungslink) : $ergebnis;
     }
 
     /**
@@ -295,7 +307,8 @@ final readonly class Bewerbungsadresssuche
         return \in_array($domain, self::FREEMAIL, true);
     }
 
-    private function portalVerlangt(string $text): bool
+    /** Verlangt der Text eine Bewerbung über ein Portal oder Formular? (auch für Linktexte im Adresstext, #363) */
+    public static function verlangtPortal(string $text): bool
     {
         $text = mb_strtolower((string) preg_replace('/\s+/u', ' ', str_replace(['*', '_'], '', $text)));
         foreach (self::PORTAL as $muster) {

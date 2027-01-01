@@ -158,8 +158,14 @@ final class Firmenwebseite
      * Ob der Text den Firmennamen nennt, verglichen wie bei „dieselbe Firma“: beide normalisiert (Kleinschreibung,
      * Rechtsformen und Satzzeichen weg), der Name als ganze Wörter im Text. Mailadressen und Links zählen nicht, sonst
      * nennte jede Seite mit „bewerbung@muster-gmbh.de“ die Muster GmbH.
+     *
+     * Endet der Firmenname auf einen Ort der Stelle ($orte), genügt der Name ohne Ort, aber nur mit Rechtsform, wie er
+     * dasteht („Muster GmbH München“ passt zu „Muster GmbH“, nicht zu „Muster“ oder „Muster Consulting GmbH“; #363, K4).
+     * „Dieselbe Firma“ bei Zuordnung und 90-Tage-Regel ändert das nicht.
+     *
+     * @param list<string> $orte die Orte der Stelle, wie die Quelle sie liefert
      */
-    public static function nenntFirma(string $text, string $firma): bool
+    public static function nenntFirma(string $text, string $firma, array $orte = []): bool
     {
         $text = (string) preg_replace('~\S+@\S+|(?:https?://|www\.)\S+~iu', ' ', $text);
         $normalisierung = new Normalisierung();
@@ -167,8 +173,50 @@ final class Firmenwebseite
         if ('' === $name) {
             return false;
         }
+        if (str_contains(' '.$normalisierung->firma($text).' ', ' '.$name.' ')) {
+            return true;
+        }
 
-        return str_contains(' '.$normalisierung->firma($text).' ', ' '.$name.' ');
+        $ohneOrt = self::ohneOrt($firma, $orte);
+        if (null === $ohneOrt) {
+            return false;
+        }
+        $woerter = self::woerter($ohneOrt);
+        $muster = '/(?<![\p{L}\p{N}])'.implode('[^\p{L}\p{N}]+', array_map(static fn (string $wort): string => preg_quote($wort, '/'), $woerter)).'(?![\p{L}\p{N}])/u';
+
+        return 1 === preg_match($muster, mb_strtolower(mb_scrub($text, 'UTF-8'), 'UTF-8'));
+    }
+
+    /**
+     * Der Firmenname ohne den Ort der Stelle an seinem Ende, wenn danach noch eine Rechtsform dasteht; sonst null.
+     *
+     * @param list<string> $orte
+     */
+    private static function ohneOrt(string $firma, array $orte): ?string
+    {
+        $normalisierung = new Normalisierung();
+        foreach ($orte as $ort) {
+            // „München“, auch aus „80331 München“ oder „München, Bayern“
+            $ort = trim((string) preg_replace('/^\d{4,5}\s+/u', '', trim(explode(',', $ort)[0])));
+            if ('' === $ort || 1 !== preg_match('/^(.+?)[\s,\-–\/|(]+'.preg_quote($ort, '/').'\)?\s*$/iu', trim($firma), $treffer)) {
+                continue;
+            }
+            $kurz = trim($treffer[1]);
+            // Nur mit Rechtsform: Normalisiert fallen dann Wörter weg
+            if ([] !== self::woerter($kurz) && $normalisierung->firma($kurz) !== implode(' ', self::woerter($kurz))) {
+                return $kurz;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string> die Wörter in Kleinbuchstaben
+     */
+    private static function woerter(string $text): array
+    {
+        return preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(mb_scrub($text, 'UTF-8'), 'UTF-8'), -1, \PREG_SPLIT_NO_EMPTY) ?: [];
     }
 
     /**

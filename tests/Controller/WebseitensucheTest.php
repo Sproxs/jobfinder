@@ -182,6 +182,53 @@ final class WebseitensucheTest extends WebTestCase
         self::assertSame(Webseitenstand::Abgerufen, $this->suche($anzeige)->stand);
     }
 
+    /**
+     * #363, Regel 6: Die Detailansicht nennt je Seite, wie der Abruf ausging, und die richtige Ursache, wenn keine Seite
+     * gelesen wurde.
+     */
+    public function testDieDetailansichtNenntJeSeiteDenZustandUndDieUrsache(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer] = $this->treffer($anna);
+        $this->seiten->proUrl[self::MAILDOMAIN.'robots.txt'] = new AbgerufeneSeite("User-agent: *\nDisallow: /", 'text/plain', 'utf-8');
+
+        $this->suchen($treffer);
+        $this->workerArbeitet();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame(['von der Firma nicht erlaubt'], $crawler->filter('#webseitensuche .webseite-zustand')->each(static fn ($knoten): string => $knoten->text()));
+        self::assertStringContainsString('Die Firma erlaubt den Abruf ihrer Seiten nicht (robots.txt); gelesen wurde keine', $crawler->filter('#webseitensuche')->text());
+        self::assertStringNotContainsString('Firmennamen', $crawler->filter('#webseitensuche')->text(), 'nicht der Firmenname als Ursache');
+    }
+
+    /**
+     * #363, K4: Der Abruf im Worker bekommt die Orte der Stelle. Endet der Firmenname der Anzeige auf den Ort, genügt auf
+     * der Seite der Name ohne Ort mit Rechtsform.
+     */
+    public function testFirmennameOhneOrtDerStelleZaehltImAbruf(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna, 'Muster GmbH München', ort: 'München');
+
+        $this->suchen($treffer);
+        $this->workerArbeitet();
+
+        self::assertTrue($this->suche($anzeige)->firmaGenannt(), 'die Seiten nennen „Muster GmbH“, die Anzeige „Muster GmbH München“ mit Ort München');
+        self::assertSame('bewerbung@muster-gmbh.example', $this->erkannt($treffer));
+    }
+
+    public function testDieDetailansichtNenntSeitenMitKaumTextNichtLesbar(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer] = $this->treffer($anna);
+
+        $this->suchen($treffer);
+        $this->workerArbeitet();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame(['nicht lesbar', 'nicht lesbar'], $crawler->filter('#webseitensuche .webseite-zustand')->each(static fn ($knoten): string => $knoten->text()), 'beide Seiten der Attrappe haben unter 200 Zeichen');
+    }
+
     public function testOhneHinweiseUndOhneAboKeineSeite(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
@@ -392,7 +439,7 @@ final class WebseitensucheTest extends WebTestCase
     /**
      * @return array{Sichtung, Anzeige}
      */
-    private function treffer(Jobsuchender $jobsuchender, string $firma = 'Muster GmbH', string $text = self::TEXT, Bewerbungsstand $stand = Bewerbungsstand::Interessant, ?Adressauswahl $lesung = null): array
+    private function treffer(Jobsuchender $jobsuchender, string $firma = 'Muster GmbH', string $text = self::TEXT, Bewerbungsstand $stand = Bewerbungsstand::Interessant, ?Adressauswahl $lesung = null, string $ort = 'Musterstadt'): array
     {
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');
         $stelle = new Stelle($firma, 'PHP-Entwickler (m/w/d)', $am);
@@ -401,7 +448,7 @@ final class WebseitensucheTest extends WebTestCase
         $anzeige->setRohdaten(['suche' => [], 'details' => ['stellenangebotsBeschreibung' => $text]]);
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
-        $this->em()->persist(new StellenOrt($stelle, 'Musterstadt', '00000', null, null));
+        $this->em()->persist(new StellenOrt($stelle, $ort, '00000', null, null));
         // Die KI hat den Text schon gelesen und keine Adresse gefunden (#326), sofern nicht anders angegeben
         self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($text), $lesung ?? Adressauswahl::gewaehlt(null, 'Keine Adresse zum Bewerben.')));
         $sichtung = $this->weitererTreffer($jobsuchender, $stelle, $stand);

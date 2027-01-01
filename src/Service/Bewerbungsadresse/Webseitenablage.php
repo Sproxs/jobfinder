@@ -44,6 +44,7 @@ final readonly class Webseitenablage
                 'url' => $seite->url,
                 'ergebnis' => $seite->ergebnis->value,
                 'firma_genannt' => $seite->firmaGenannt,
+                'nicht_lesbar' => $seite->nichtLesbar,
             ], $suche->seiten),
             'portal_verlangt' => $suche->adressen->portalVerlangt,
             'funde' => array_map(static fn (Adressfund $fund): array => [
@@ -96,7 +97,8 @@ final readonly class Webseitenablage
             if (!\is_array($seite) || null === $ergebnis || !\is_string($seite['url'] ?? null) || !\is_bool($seite['firma_genannt'] ?? null)) {
                 return null;
             }
-            $seiten[] = new Webseite($seite['url'], $ergebnis, $seite['firma_genannt']);
+            // „nicht_lesbar“ gibt es erst seit #363; ältere Suchen gelten als lesbar
+            $seiten[] = new Webseite($seite['url'], $ergebnis, $seite['firma_genannt'], true === ($seite['nicht_lesbar'] ?? false));
         }
         $funde = [];
         $fundseiten = [];

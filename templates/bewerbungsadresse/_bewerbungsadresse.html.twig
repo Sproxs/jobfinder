@@ -62,7 +62,7 @@
     {% endif %}
 
     {% if webseite %}
-        <p class="gedaempft" id="webseitensuche">Webseite der Firma{% if webseite.seiten is not empty %} ({% for seite in webseite.seiten %}<a href="{{ seite.url }}" rel="noopener noreferrer" target="_blank">{{ seite.url|replace({'https://': '', 'http://': ''}) }}</a>{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}{% if webseite.abgerufenAm %}, am {{ webseite.abgerufenAm|date('d.m.Y') }}{% endif %}: {{ webseite.hinweis }}</p>
+        <p class="gedaempft" id="webseitensuche">Webseite der Firma{% if webseite.seiten is not empty %} ({% for seite in webseite.seiten %}<a href="{{ seite.url }}" rel="noopener noreferrer" target="_blank">{{ seite.url|replace({'https://': '', 'http://': ''}) }}</a>: <span class="webseite-zustand">{{ seite.zustand }}</span>{% if not loop.last %}; {% endif %}{% endfor %}){% endif %}{% if webseite.abgerufenAm %}, am {{ webseite.abgerufenAm|date('d.m.Y') }}{% endif %}: {{ webseite.hinweis }}</p>
     {% endif %}
 
     <p class="gedaempft">Hier wird nichts verschickt. Ist der Versand automatischer Bewerbungen an, geht eine Bewerbung an die Adresse, die hier gilt, auch an eine, die du geändert oder eingetragen hast.</p>

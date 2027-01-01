@@ -122,7 +122,7 @@ final readonly class Webseitensuche
             Webseitenstand::AbrufOffen => 'Der Jobfinder ruft die Webseite der Firma noch ab; bis dahin wird eine Bewerbung nur vorbereitet.',
             Webseitenstand::KeineSeite => 'Die Webseite der Firma wurde '.$wie.' gesucht, aber nicht gefunden.',
             Webseitenstand::Abgerufen => match (true) {
-                !$this->firmaGenannt() => 'Keine abgerufene Seite nennt den Firmennamen; ob sie zur Firma gehören, ist unklar, deshalb gilt keine Adresse von dort.',
+                !$this->firmaGenannt() => $this->ohneFirmenname(),
                 [] === $this->adressen->funde => 'Auf der Webseite der Firma steht keine Mailadresse.',
                 $this->auswahl->istOffen() => 'Die KI wählt die Bewerbungsadresse unter den Adressen auf der Webseite der Firma noch aus; bis dahin gilt keine von ihnen.',
                 Auswahlstand::Gescheitert === $this->auswahl->stand => 'Die Auswahl der Bewerbungsadresse auf der Webseite der Firma durch die KI ist gescheitert; von dort gilt keine Adresse.',
@@ -130,6 +130,27 @@ final readonly class Webseitensuche
                 null === $gewaehlt => 'Die KI hat auf der Webseite der Firma keine eindeutige Bewerbungsadresse gefunden.'.$begruendung,
                 default => 'Die KI hat '.$gewaehlt->adresse.' auf der Webseite der Firma als Bewerbungsadresse gewählt.'.$begruendung,
             },
+        };
+    }
+
+    /**
+     * Warum keine Seite den Firmennamen nennt (#363, Regel 6): keine abgerufen, keine gelesen (nicht erreichbar, von der
+     * Firma nicht erlaubt oder beides), nur kaum Text (mit oder ohne Seiten, die nicht gelesen wurden), oder die gelesenen
+     * nennen ihn nicht.
+     */
+    private function ohneFirmenname(): string
+    {
+        $gelesen = array_values(array_filter($this->seiten, static fn (Webseite $seite): bool => $seite->istGelesen()));
+        $ergebnisse = array_unique(array_map(static fn (Webseite $seite): string => $seite->ergebnis->value, $this->seiten));
+
+        return match (true) {
+            [] === $this->seiten => 'Es wurde keine Seite der Firma abgerufen; von dort gilt keine Adresse.',
+            [] === $gelesen && [Abrufergebnis::Fehlgeschlagen->value] === array_values($ergebnisse) => 'Keine Seite der Firma war erreichbar; gelesen wurde keine, deshalb gilt von dort keine Adresse.',
+            [] === $gelesen && [Abrufergebnis::RobotsVerboten->value] === array_values($ergebnisse) => 'Die Firma erlaubt den Abruf ihrer Seiten nicht (robots.txt); gelesen wurde keine, deshalb gilt von dort keine Adresse.',
+            [] === $gelesen => 'Keine Seite der Firma wurde gelesen: Einige waren nicht erreichbar, bei den übrigen erlaubt die Firma den Abruf nicht (robots.txt). Von dort gilt keine Adresse.',
+            [] === array_filter($gelesen, static fn (Webseite $seite): bool => !$seite->nichtLesbar) && \count($gelesen) === \count($this->seiten) => 'Die abgerufenen Seiten ergaben kaum Text (vielleicht laden sie ihn erst per JavaScript) und nennen den Firmennamen nicht; von dort gilt keine Adresse.',
+            [] === array_filter($gelesen, static fn (Webseite $seite): bool => !$seite->nichtLesbar) => 'Die gelesenen Seiten ergaben kaum Text (vielleicht laden sie ihn erst per JavaScript) und nennen den Firmennamen nicht, die übrigen waren nicht erreichbar oder von der Firma nicht erlaubt; von dort gilt keine Adresse.',
+            default => 'Keine gelesene Seite nennt den Firmennamen; ob sie zur Firma gehören, ist unklar, deshalb gilt keine Adresse von dort.',
         };
     }
 }

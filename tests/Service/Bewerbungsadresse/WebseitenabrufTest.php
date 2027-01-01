@@ -146,6 +146,103 @@ final class WebseitenabrufTest extends TestCase
         self::assertNotContains('https://www.stepstone.de/cmp/muster', $this->seiten->urls, 'nie als Ziel einer Weiterleitung');
     }
 
+    /**
+     * #363: Die Seite wird vollständig gelesen. Die Adresse hinter einem mailto-Link, im Fuß, hinter dem Spamschutz von
+     * Cloudflare und ohne den versteckten Teil wird gefunden und eingeordnet wie im gleichen Satz ohne Link oder Schutz.
+     */
+    public function testLiestDieGanzeSeiteMitLinkzielenUndSpamschutz(): void
+    {
+        $this->seite(self::START, '<h1>Willkommen bei der Muster GmbH</h1><p>Bitte senden Sie Ihre Bewerbung <a href="mailto:karriere@muster-gmbh.example?subject=Bewerbung">per E-Mail</a>.</p>'
+            .'<footer><p>Bitte senden Sie Ihre Bewerbung an jobs@<span style="display:none">null</span>muster-gmbh.example.</p>'
+            .'<p>Bewerben Sie sich auch gern an <span data-cfemail="'.self::cloudflare('personal@muster-gmbh.example').'">[email&#160;protected]</span>.</p>'
+            .'<p><a href="mailto:datenschutz@muster-gmbh.example">Datenschutz</a> · <a href="mailto:?body=https%3A%2F%2Fwww.muster-gmbh.example%2F">Seite teilen</a></p></footer>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        $funde = [];
+        foreach ($suche->adressen->funde as $fund) {
+            $funde[$fund->adresse] = [$fund->einordnung, $fund->fundstelle];
+        }
+        self::assertSame([
+            'karriere@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bitte senden Sie Ihre Bewerbung per E-Mail an karriere@muster-gmbh.example.'],
+            'jobs@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.'],
+            'personal@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bewerben Sie sich auch gern an personal@muster-gmbh.example.'],
+            'datenschutz@muster-gmbh.example' => [Adresseinordnung::AndererZweck, 'Datenschutz an datenschutz@muster-gmbh.example'],
+        ], $funde, 'der Link zum Teilen steht für sich (Mängelliste PR #367)');
+        self::assertArrayNotHasKey('jobs@nullmuster-gmbh.example', $funde, 'die falsche Adresse aus dem versteckten Teil entsteht nicht');
+    }
+
+    /**
+     * Mängelliste PR #367 (4. Prüfung): aria-hidden bleibt draußen wie im Seitentext, info@ hinter einem mailto-Link wird
+     * eingeordnet wie im gleichen Satz ohne Link, und ein alleinstehender Portal-Link löst „Portal verlangt“ aus.
+     */
+    public function testAriaHiddenInfoHinterMailtoUndPortalLink(): void
+    {
+        $this->seite(self::START, '<h1>Willkommen bei der Muster GmbH</h1><p>Bewerbungen bitte <a href="mailto:info@muster-gmbh.example">per Mail</a>.</p>'
+            .'<p>Oder an jobs@<span aria-hidden="true">null</span>muster-gmbh.example.</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        $funde = array_map(static fn ($fund): string => $fund->adresse, $suche->adressen->funde);
+        self::assertSame(['info@muster-gmbh.example', 'jobs@muster-gmbh.example'], $funde, 'keine falsche Adresse aus dem Teil mit aria-hidden');
+        self::assertSame(Adresseinordnung::ZumBewerben, $suche->adressen->funde[0]->einordnung, 'info@ wie in „Bewerbungen bitte per Mail an info@…“');
+        self::assertFalse($suche->adressen->portalVerlangt);
+
+        $this->seite(self::START, '<h1>Willkommen bei der Muster GmbH</h1><p>Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.</p>'
+            .'<a class="knopf" href="/portal">Bewerbung ausschließlich über unser Online-Portal</a>');
+
+        $mitPortal = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertTrue($mitPortal->adressen->portalVerlangt);
+        self::assertNull($mitPortal->adressen->bewerbungsadresse());
+    }
+
+    /**
+     * #363, Regel 5: Der Firmenname zählt auch im Fuß und im Seitentitel (auch neben einer h1).
+     */
+    public function testFirmennameImFussOderImSeitentitel(): void
+    {
+        $fuss = 'https://fuss.example/';
+        $titel = 'https://titel.example/';
+        foreach ([$fuss, $titel] as $start) {
+            $this->seiten->proUrl[$start.'robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        }
+        $this->seite($fuss, '<h1>Karriere</h1><p>Bewerbungen bitte an bewerbung@fuss.example senden.</p><footer>© 2027 Muster GmbH</footer>');
+        $this->seite($titel, '<html><head><title>Karriere | Muster GmbH</title></head><body><h1>Karriere</h1><p>Bewerbungen bitte an bewerbung@titel.example senden.</p></body></html>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [$fuss, $titel], true), 'Muster GmbH');
+
+        self::assertSame([true, true], array_map(static fn (Webseite $seite): bool => $seite->firmaGenannt, $suche->seiten));
+        self::assertSame(['bewerbung@fuss.example', 'bewerbung@titel.example'], array_map(static fn ($fund): string => $fund->adresse, $suche->adressen->funde));
+    }
+
+    /**
+     * #363, K4: „Muster GmbH München“ mit Ort München passt zu „Muster GmbH“ auf der Seite.
+     */
+    public function testFirmennameOhneOrtMitRechtsform(): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH. Bewerbungen bitte an bewerbung@muster-gmbh.example senden.</p>');
+
+        $mitOrt = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH München', ['München']);
+        $andererOrt = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH München', ['Berlin']);
+
+        self::assertTrue($mitOrt->firmaGenannt());
+        self::assertFalse($andererOrt->firmaGenannt());
+    }
+
+    /**
+     * #363, Regel 6: Eine Seite mit kaum Text (unter 200 Zeichen) heißt „nicht lesbar“.
+     */
+    public function testKaumTextHeisstNichtLesbar(): void
+    {
+        $this->seite(self::START, '<div id="app"></div><a href="/karriere">Karriere</a>');
+        $this->seite(self::START.'karriere', '<h1>Karriere bei der Muster GmbH</h1><p>'.str_repeat('Wir suchen Menschen, die mit uns wachsen wollen. ', 5).'</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertSame(['nicht lesbar', 'gelesen'], array_map(static fn (Webseite $seite): string => $seite->zustand(), $suche->seiten));
+    }
+
     private function seite(string $url, string $html): void
     {
         $this->seiten->proUrl[$url] = new AbgerufeneSeite($html, 'text/html', 'utf-8');
@@ -156,5 +253,16 @@ final class WebseitenabrufTest extends TestCase
         $drossel = new Hostdrossel($this->uhr);
 
         return new Webseitenabruf($this->seiten, new RobotsPruefung($this->seiten, $drossel), $drossel, new Bewerbungsadresssuche(), $this->uhr, new NullLogger());
+    }
+
+    /** Verschlüsselt wie der Spamschutz von Cloudflare, mit Schlüssel 0x5a */
+    private static function cloudflare(string $adresse): string
+    {
+        $hex = '5a';
+        foreach (str_split($adresse) as $zeichen) {
+            $hex .= \sprintf('%02x', \ord($zeichen) ^ 0x5A);
+        }
+
+        return $hex;
     }
 }
