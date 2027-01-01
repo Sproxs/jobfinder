@@ -1,0 +1,84 @@
+{#
+    Bausteine des neuen Designs zum Wiederverwenden (#346, docs/design/regeln.md). Stile in
+    assets/styles/neu/grundlagen.css. Einbinden: {% import 'neu/_bausteine.html.twig' as b %}
+
+    Knöpfe, Chips und Felder sind nur Klassen:
+    - Knopf: <button class="kn">, Hauptknopf einer Ansicht class="kn haupt", angeschaltet aria-pressed="true",
+      leise (Nebenaktion) class="kn leise", nur Symbol class="kn nur-symbol" mit aria-label; Textknopf class="textkn"
+    - Chip: <button class="chip" aria-pressed="true|false">
+    - Feld: <label><span class="beschriftung">…</span><input class="feld"></label>, Hilfetext class="hilfe";
+      <textarea class="feld"> ist eckig
+    Dialog: {% embed 'neu/_dialog.html.twig' with {id: …, titel: …} %}{% block inhalt %}…{% endblock %}{% endembed %},
+    geöffnet über b.dialog_ausloeser().
+#}
+
+{#
+    Passungszeichen (regeln.md § 1). score: 0 bis 100 oder null (noch nicht bewertet); arbeitsmodell: App\Entity\Arbeitsmodell
+    oder null; groesse: liste, klein, kachel, seite, start oder logo-zeichen; auftritt: Stelle gleitet beim ersten
+    Erscheinen herein.
+#}
+{% macro passungszeichen(score, arbeitsmodell, groesse = 'liste', auftritt = false) %}
+    {%- set form = passungszeichen_form(arbeitsmodell) -%}
+    {%- set score = score is null ? null : max(0, min(100, score)) -%}
+    {%- set verschiebung = score is null ? '0.45' : ((100 - score) / 100)|number_format(2, '.') -%}
+    <span class="zeichen {{ groesse }}{{ auftritt ? ' auftritt' }}" style="--d: {{ verschiebung }}" role="img" aria-label="{{ score is null ? 'Noch nicht bewertet' : 'Score ' ~ score ~ ' von 100' }}" data-form="{{ form }}">
+        <i class="stelle-form form-{{ form }}"></i><i class="du-form"><i class="stelle-form form-{{ form }}"></i></i>
+        {%- if score is not null %}<b aria-hidden="true">{{ score }}</b>{% endif -%}
+    </span>
+{%- endmacro %}
+
+{# Das Zeichen im Logo: ohne Score, eckig, nur Schmuck #}
+{% macro logozeichen() %}
+    <span class="zeichen logo-zeichen" style="--d: 0.45" aria-hidden="true"><i class="stelle-form form-eckig"></i><i class="du-form"><i class="stelle-form form-eckig"></i></i></span>
+{%- endmacro %}
+
+{#
+    Reiter als Links (gehen ohne JavaScript). punkte: Liste von {text, href, aktuell, zahl (optional)};
+    bezeichnung: Name der Gruppe für Screenreader.
+#}
+{% macro reiter(punkte, bezeichnung) %}
+    <nav aria-label="{{ bezeichnung }}">
+        <ul class="reiter">
+            {% for punkt in punkte %}
+                <li><a href="{{ punkt.href }}"{% if punkt.aktuell %} aria-current="page"{% endif %}>{{ punkt.text }}{% if punkt.zahl ?? null %}<sup>{{ punkt.zahl }}</sup>{% endif %}</a></li>
+            {% endfor %}
+        </ul>
+    </nav>
+{% endmacro %}
+
+{#
+    Schalter: Kontrollkästchen mit role="switch". name, wert: Feldname und Wert beim Abschicken; an: Zustand;
+    text: Beschriftung; hilfe: Satz darunter (optional).
+#}
+{% macro schalter(name, text, an = false, hilfe = null, wert = '1') %}
+    <label class="schalter">
+        <span><b>{{ text }}</b>{% if hilfe %}<br><span class="hilfe">{{ hilfe }}</span>{% endif %}</span>
+        <input type="checkbox" role="switch" name="{{ name }}" value="{{ wert }}"{% if an %} checked{% endif %}>
+    </label>
+{% endmacro %}
+
+{#
+    Öffnet den Dialog mit der ID id. Ohne JavaScript führt der Link zu ersatz, einer eigenen Seite mit demselben Inhalt.
+#}
+{% macro dialog_ausloeser(id, text, ersatz, klasse = 'kn') %}
+    <a class="{{ klasse }}" href="{{ ersatz }}" aria-haspopup="dialog" data-controller="dialog" data-action="dialog#oeffnen" data-dialog-ziel-param="{{ id }}">{{ text }}</a>
+{% endmacro %}
+
+{#
+    Meldung nach einer Aktion (regeln.md § 5 und 6). rueckgaengig: optional {url, token} für ein POST-Formular mit
+    CSRF-Token; „Schließen“ erscheint nur mit JavaScript.
+#}
+{% macro meldung(text, rueckgaengig = null) %}
+    <div class="meldung" data-controller="meldung">
+        <span>{{ text }}</span>
+        <span class="meldung-knoepfe">
+            {% if rueckgaengig %}
+                <form method="post" action="{{ rueckgaengig.url }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token(rueckgaengig.token) }}">
+                    <button type="submit">Rückgängig</button>
+                </form>
+            {% endif %}
+            <button type="button" hidden data-meldung-target="schliessen" data-action="meldung#schliessen">Schließen</button>
+        </span>
+    </div>
+{% endmacro %}
