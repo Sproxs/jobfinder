@@ -8,6 +8,8 @@ Symfony 7.4 (LTS) · PostgreSQL · Docker Compose · Twig + Symfony UX/Turbo. De
 - `docs/konzept-phase-1.md`: Fachregeln, Pipeline, Datenmodell, Roadmap. Lesen: den Abschnitt, den dein Ticket verlinkt.
 - `docs/adr/`: Grundsatzentscheidungen. Lesen, bevor du an Filtern, Sichtung oder Bewertung arbeitest.
 - `docs/quellen.md`: Felder, Limits und Eigenheiten der Quellen. Lesen, bevor du an einem Quellen-Adapter arbeitest.
+- `docs/design/`: Gestaltung des neuen Designs: `regeln.md` (Passungszeichen, Farben, Schriften, Formen, Abstände, Ton), `entwurf/` (der Entwurf als Dateien), `funktionen.md` (jede heutige Funktion mit Ticket und neuem Ort). Lesen, bevor du an der Oberfläche arbeitest.
+- `.claude/skills/`: Design-Skills zum Prüfen (`frontend-design`, `impeccable`, `web-design-guidelines`, `ux-heuristics`), Herkunft je in `HERKUNFT.md`.
 - `PROGRESS.md`: was nirgends sonst steht: Betrieb, bekannte Lücken, offene Fragen.
 - `docs/archiv/progress-bis-2026-12-11.md`: alter Inhalt von `PROGRESS.md` bis vor #156, Stand 12.12.2026 (Erledigt, Abweichungen vom Konzept), nicht mehr gepflegt. Nur bei Bedarf lesen, etwa um eine frühere Entscheidung nachzuschlagen; nicht beim Sitzungsstart.
 - **GitHub Issues**: die Tickets. Ein Ticket = eine Sitzung = ein PR.
@@ -29,6 +31,11 @@ Symfony 7.4 (LTS) · PostgreSQL · Docker Compose · Twig + Symfony UX/Turbo. De
 5. **Prüfen:** `composer check` (PHPUnit, PHPStan Level max, PHP-CS-Fixer) läuft grün. In Cloud-Sitzungen mit `bin/check-cloud.sh` (README, Abschnitt „Cloud-Sitzungen“). Bei UI-Änderungen: einmal im Browser durchklicken, Screenshot für den PR.
 6. **Doku nachziehen:** `CONTEXT.md`, Konzept, ADRs und `docs/quellen.md` anpassen, wenn das Ticket sie berührt. `PROGRESS.md` nur anpassen, wenn das Ticket Betrieb, eine bekannte Lücke oder eine offene Frage berührt (siehe unten).
 7. **PR öffnen** gegen `main` nach `.github/pull_request_template.md`, mit `Closes #<nr>`. Fertig, wenn die CI grün ist und im PR jedes Abnahmekriterium mit Beleg abgehakt ist. Den Merge macht der Nutzer.
+
+## Gestaltung
+
+- Die Gestaltung steht in `docs/design/` fest. Die Skills unter `.claude/skills/` helfen beim Prüfen (Kontrast, Tastatur, Verständlichkeit, typische Fehler), sie ersetzen die Regeln nicht, schlagen keine neue Richtung vor und stellen dem Nutzer keine Designfragen. Was `docs/design/` nicht beantwortet, ist eine kleine Entscheidung nach dem Vorbild des Entwurfs; nur was die Regeln ändert, geht als Frage an den Nutzer.
+- Bis zum Umschalten auf das neue Design (#361) gehen nur Fehler und Tickets zum automatischen Bewerben vor. Andere neue Funktionen mit Oberfläche warten (Entscheidung E14 des PO vom 01.01.2027).
 
 ## Sitzungsende ohne fertiges Ticket
 
