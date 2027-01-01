@@ -10,7 +10,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Stößt für einen Treffer das Lesen des Anzeigentexts durch die KI an (#326, #331, Konzept § 4.12, § 4.11, F1, F9):
- * nach den festen Regeln und vor dem Abruf der Originalanzeige. Dieselbe Antwort nennt die Bewerbungsadresse und die
+ * nach den festen Regeln, für die Adresse vor dem Abruf der Originalanzeige, nur wegen der Ansprechpartner erst im
+ * Schritt „Ansprechpartner“ nach der Auswahl (F13). Dieselbe Antwort nennt die Bewerbungsadresse und die
  * Ansprechpartner; die Personen werden danach Ansprechpartner des Treffers (AnsprechpartnerAusAnzeige).
  *
  * - **Für wen:** Ob der Treffer passt (PassenderTreffer) oder eine Bewerbung ist (Ansprechpartnerlauf), prüft der
@@ -52,7 +53,12 @@ final readonly class Textlesungen
     ) {
     }
 
-    public function fuerTreffer(Sichtung $sichtung): Textlesestand
+    /**
+     * @param bool $auchNurWegenAnsprechpartnern false vor der Vorbereitung (Originalanzeigenabruf): Dann beginnt nur das
+     *                                           Lesen für die Adresse (#326), eine Lesung nur wegen der Ansprechpartner
+     *                                           erst im Schritt „Ansprechpartner“ nach der Auswahl (F13)
+     */
+    public function fuerTreffer(Sichtung $sichtung, bool $auchNurWegenAnsprechpartnern = true): Textlesestand
     {
         if (!$this->ablage->istEingerichtet()) {
             return Textlesestand::NichtNoetig;
@@ -76,6 +82,9 @@ final readonly class Textlesungen
         // Ansprechpartner; beim Nachlesen bleibt die Adresse ohnehin die bisherige
         $kennzeichen = $sichtung->istBewerbung() || self::nachRegeln($regeln);
         $nurAnsprechpartner = $kennzeichen || null !== $bisher;
+        if ($nurAnsprechpartner && !$auchNurWegenAnsprechpartnern) {
+            return null !== $bisher ? self::stand($bisher, $regeln) : Textlesestand::NichtNoetig;
+        }
         if (\count($this->offene->imText($sichtung->getJobsuchender())) >= self::HOECHSTENS_WARTEND) {
             $this->logger->info('Lesen des Anzeigentexts für Sichtung {sichtung} zurückgestellt: schon {anzahl} wartende des Kontos.', ['sichtung' => $sichtung->getId(), 'anzahl' => self::HOECHSTENS_WARTEND]);
 

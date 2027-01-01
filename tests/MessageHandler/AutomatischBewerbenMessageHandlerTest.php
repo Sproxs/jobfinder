@@ -203,6 +203,27 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
     }
 
     /**
+     * F13 und Entscheidung des PO vom 01.01.2027 (Frage 1, „der Schritt läuft nach der Auswahl“): Nennt der Text nach
+     * den Regeln schon eine Bewerbungsadresse und ist das halbe Tageslimit frei, liest die KI nur wegen der
+     * Ansprechpartner, und zwar erst im Schritt „Ansprechpartner“: Die Vorbereitung ist dann schon angestoßen.
+     */
+    public function testBeiAdresseNachDenRegelnLiestDieKiErstNachDemAnstossen(): void
+    {
+        $this->textwahl->auswahl = Adressauswahl::gewaehlt(null, 'Keine eindeutige.', personen: []);
+        $this->textwahl->nurWegenAnsprechpartnernErlaubt = true;
+        $angestossenBeimLesen = [];
+        $this->textwahl->beimWaehlen = function () use (&$angestossenBeimLesen): void {
+            $angestossenBeimLesen[] = \count($this->em()->getConnection()->fetchFirstColumn('SELECT id FROM automatische_bewerbung'));
+        };
+        $anna = $this->konto('anna@example.org', Versandmodus::Probelauf);
+        $this->treffer($anna, 'anna-90', 90, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.');
+
+        $this->handler(10)(new AutomatischBewerben());
+
+        self::assertSame([1], $angestossenBeimLesen, 'genau eine Lesung, und die erst, nachdem die Vorbereitung angestoßen ist');
+    }
+
+    /**
      * #333: Bewerbungen, die nur auf eine Bewerbungsadresse warten, macht weiter der Lauf alle 15 Minuten wieder
      * versandfertig (#325), nicht die Prüfung jede Minute (BewerbungenVerschicken).
      */
@@ -281,12 +302,12 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         return $jobsuchender;
     }
 
-    private function treffer(Jobsuchender $jobsuchender, string $name, int $score, ?Bewerbungsstand $stand = null): void
+    private function treffer(Jobsuchender $jobsuchender, string $name, int $score, ?Bewerbungsstand $stand = null, string $beschreibung = 'Wir freuen uns auf dich.'): void
     {
         $am = new \DateTimeImmutable('2026-12-30 09:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
         $stelle = new Stelle('Firma '.$name, 'PHP-Entwickler (m/w/d)', $am);
-        $stelle->setBeschreibung('Wir freuen uns auf dich.', $am);
+        $stelle->setBeschreibung($beschreibung, $am);
         $anzeige = new Anzeige($stelle, 'ba', 'ba-'.$name, $am);
         $anzeige->setUrl('https://'.$name.'.firma.example/stelle');
         $this->seiten->proUrl['https://'.$name.'.firma.example/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);

@@ -33,7 +33,7 @@ final readonly class Ansprechpartnerlauf
     }
 
     /**
-     * @return int für wie viele Treffer gelesen oder übernommen wurde
+     * @return int wie viele Treffer durchlaufen wurden, auch ohne Call und ohne Übernahme
      */
     public function laufen(): int
     {

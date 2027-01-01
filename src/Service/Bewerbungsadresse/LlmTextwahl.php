@@ -19,7 +19,8 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Die KI liest den Anzeigentext nach der Bewerbungsadresse (#326, Konzept § 4.12, § 4.6):
+ * Die KI liest den Anzeigentext nach der Bewerbungsadresse und den Ansprechpartnern (#326, #331, Konzept § 4.12,
+ * § 4.11, § 4.6):
  *
  * - **Wann:** für jeden Text, auch ohne jede Adresse: Nur so erkennt sie, ob die Anzeige eine Bewerbung per Mail
  *   ausschließt. Seit #331 auch, wenn die festen Regeln (#299) schon eine Bewerbungsadresse oder das Portal melden, denn
