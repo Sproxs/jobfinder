@@ -27,8 +27,9 @@ use Psr\Clock\ClockInterface;
  * Meldung“, #304), nur für Treffer bei „Neu“ oder „Gemerkt“ (verschickte in jedem Stand); gestoppte (#344) stehen weder
  * unter „Wartet auf dich“ noch unter „Geplant“:
  *
- * - **Wartet auf dich:** wartende Bewerbungen mit ihren Gründen, gescheiterte Vorbereitungen mit Hinweis und versandfertige
- *   ohne Bewerbungsadresse (Grund „keine Bewerbungsadresse“, bevor der Versand sie erreicht). Dazu, ob es „Abschicken“
+ * - **Wartet auf dich:** wartende Bewerbungen mit ihren Gründen, gescheiterte Vorbereitungen mit Hinweis, versandfertige
+ *   ohne Bewerbungsadresse (Grund „keine Bewerbungsadresse“, bevor der Versand sie erreicht) und Bewerbungen, deren
+ *   Prüfung bei „Claude-Abo“ seit 4 Stunden offen ist (Hinweis „Prüfung seit … offen“, #368, OffenePruefung). Dazu, ob es „Abschicken“
  *   gibt (Bewerbungsfreigabe), und ohne Adresse einen Link zum Bewerben (Bewerbungslink der Originalanzeige, sonst der
  *   Link der Anzeige).
  * - **Geplant:** in Vorbereitung, versandfertig mit Adresse, gerade im Versand und bei „Echt“ die aus dem Probelauf, die
@@ -76,7 +77,7 @@ final readonly class AutomatischBewerbenUebersicht
             }
             $zeile = $this->offen($bewerbung, $jetzt);
             if (null !== $zeile) {
-                if ([] !== $zeile->gruende || AutomatischeBewerbungZustand::Gescheitert === $zustand) {
+                if ([] !== $zeile->gruende || AutomatischeBewerbungZustand::Gescheitert === $zustand || $zeile->pruefungOffen) {
                     $wartend[] = $zeile;
                 } else {
                     $geplant[] = $zeile;
@@ -136,7 +137,7 @@ final readonly class AutomatischBewerbenUebersicht
         $link = $adresse->erkannt->bewerbungslink ?? $adresse->originalanzeige?->adressen->bewerbungslink ?? Originalanzeigenlink::fuer($sichtung->getStellenansicht())?->url;
         $webseite = null === $empfaenger ? null : $adresse->webseitenfund();
         $webseiteAm = null === $webseite ? null : $adresse->webseite?->abgerufenAm;
-        $zeile = static fn (?Wartegrund $grund, ?string $stand = null): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(
+        $zeile = static fn (?Wartegrund $grund, ?string $stand = null, bool $pruefungOffen = false): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(
             $sichtung,
             $sichtung->getStellenansicht(),
             $bewerbung,
@@ -149,7 +150,12 @@ final readonly class AutomatischBewerbenUebersicht
             null === $empfaenger ? $link : null,
             webseite: $webseite,
             webseiteAm: $webseiteAm,
+            pruefungOffen: $pruefungOffen,
         );
+
+        if (OffenePruefung::gemeldet($bewerbung, $jetzt)) {
+            return $zeile(null, OffenePruefung::hinweis($bewerbung), true);
+        }
 
         return match ($bewerbung->getZustand()) {
             AutomatischeBewerbungZustand::Wartet => new AutomatischBewerbenZeile(

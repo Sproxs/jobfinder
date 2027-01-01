@@ -29,6 +29,7 @@ use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\Repository\AnschreibenRepository;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Service\Anschreiben\Anschreibenentwurf;
+use App\Service\AutomatischeBewerbung\Bewerbungsangaben;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
 use App\Service\ClaudeAbo\AboAuftraege;
 use App\Service\ClaudeAbo\AboErgebnis;
@@ -37,6 +38,8 @@ use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Llm\Llm;
 use App\Service\Llm\LlmAnfrage;
 use App\Service\Sichtung\Sichtungsergebnis;
+use App\Service\Tagesmail\Tagesmailbewerbung;
+use App\Service\Tagesmail\Tagesmailbewerbungsauswahl;
 use App\Tests\AsyncNachrichten;
 use App\Tests\JobsuchendeAnlegen;
 use App\Tests\LlmAnbieterAttrappe;
@@ -631,6 +634,128 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertSame([], $this->anbieter->anfragen);
     }
 
+    /**
+     * #368, Entscheidung E2 des PO (31.12.2026): Der Prüfer, den die geplante Aufgabe startet, holt seinen Auftrag selbst
+     * und braucht dafür alles, um falsche Angaben zu erkennen: den ungekürzten Lebenslauf, Prioritäten, Angaben, Anzeige
+     * und Mailtext.
+     */
+    public function testPruefauftragEnthaeltUngekuerztenLebenslaufPrioritaetenAngabenAnzeigeUndMailtext(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $lebenslauf = "Erika Musterfrau\n".str_repeat("2015–2026 Musterstadt: PHP und Symfony in erfundenen Projekten.\n", 400).'Letzte Zeile des Lebenslaufs.';
+        self::assertGreaterThan(20000, mb_strlen($lebenslauf));
+        $profil = $this->em()->getRepository(Kandidatenprofil::class)->findOneBy(['jobsuchender' => $anna->getId()]);
+        self::assertNotNull($profil);
+        $profil->aendern($lebenslauf, 'Remote bevorzugt, höchstens 30 Stunden', new \DateTimeImmutable(self::JETZT));
+        $this->em()->flush();
+        $verwaltet = $this->em()->find(Jobsuchender::class, $anna->getId());
+        self::assertNotNull($verwaltet);
+        self::getContainer()->get(Bewerbungsangaben::class)->speichern($verwaltet, '58.000 € brutto im Jahr', 'ab 1. März 2027');
+        $this->em()->clear();
+        $treffer = $this->trefferAnlegen($anna);
+
+        $this->vorbereitenUndWorker($treffer);
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        $schreiben = $this->ersterAuftrag();
+        self::assertIsArray($schreiben);
+        self::assertIsString($schreiben['id']);
+        $this->api('POST', '/api/abo/auftraege/'.$schreiben['id'], $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '2026-17', 'fragt_gehaltswunsch' => true, 'fragt_startdatum' => true]]);
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        $pruefen = $this->ersterAuftrag();
+        self::assertIsArray($pruefen);
+        self::assertSame('bewerbung_pruefen', $pruefen['art']);
+        self::assertIsString($pruefen['eingabe']);
+        self::assertStringContainsString("<lebenslauf>\n".$lebenslauf."\n</lebenslauf>", $pruefen['eingabe'], 'der Lebenslauf ungekürzt');
+        self::assertStringContainsString("<prioritaeten>\nRemote bevorzugt, höchstens 30 Stunden\n</prioritaeten>", $pruefen['eingabe']);
+        self::assertStringContainsString("<angaben>\n<gehaltswunsch>58.000 € brutto im Jahr</gehaltswunsch>\n<startdatum>ab 1. März 2027</startdatum>\n</angaben>", $pruefen['eingabe']);
+        self::assertStringContainsString('<titel>PHP-Entwickler (m/w/d)</titel>', $pruefen['eingabe']);
+        self::assertStringContainsString('<firma>Muster GmbH</firma>', $pruefen['eingabe']);
+        self::assertStringContainsString("<beschreibung>\n".self::BESCHREIBUNG."\n</beschreibung>", $pruefen['eingabe']);
+        self::assertStringContainsString("<mailtext>\n".self::ENTWURF."\n</mailtext>", $pruefen['eingabe']);
+    }
+
+    /**
+     * #368, Entscheidung E4 des PO (31.12.2026): Wartet eine Prüfung bei „Claude-Abo“ seit 4 Stunden, steht die
+     * Bewerbung mit Hinweis unter „Wartet auf dich“ und einmal in der nächsten Tagesmail. Sie bleibt ein offener
+     * Auftrag, jeder weitere Lauf bekommt sie wieder; über den API-Key geht nichts. Mit dem Ergebnis ist der Hinweis weg.
+     */
+    public function testPruefungSeitVierStundenOffenWartetAufDichUndEinmalInDerTagesmail(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $treffer = $this->trefferAnlegen($anna);
+        $pruefung = $this->bisZurPruefungUeberDasAbo($treffer, $schluessel);
+        $wartend = '#wartet-auf-dich #wartende-bewerbung-'.$treffer->getId();
+
+        $this->uhrStellen('2026-12-30 13:59:00');
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        self::assertCount(0, $crawler->filter($wartend), 'vor 4 Stunden wartet sie nicht auf dich');
+        self::assertStringContainsString('wartet auf dein Claude-Abo', $crawler->filter('#geplante-bewerbung-'.$treffer->getId())->text());
+        self::assertSame([], $this->tagesmailWartend($anna, '2026-12-30 09:00:00', '2026-12-30 13:59:00'));
+
+        $this->uhrStellen('2026-12-30 14:00:00');
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        self::assertCount(1, $crawler->filter($wartend));
+        self::assertStringContainsString('Prüfung seit 30.12.2026, 10:00 Uhr offen', $crawler->filter($wartend.' .wartende-bewerbung-hinweis')->text());
+        self::assertCount(0, $crawler->filter('#geplante-bewerbung-'.$treffer->getId()));
+        self::assertCount(0, $crawler->filter($wartend.' .aktion-abschicken'), 'ohne Prüfung kein „Abschicken“');
+
+        // Einmal in der nächsten Tagesmail, nicht in der danach
+        self::assertSame([['PHP-Entwickler (m/w/d)', ['Prüfung seit 30.12.2026, 10:00 Uhr offen']]], $this->tagesmailWartend($anna, '2026-12-30 13:59:00', '2026-12-31 08:00:00'));
+        self::assertSame([], $this->tagesmailWartend($anna, '2026-12-31 08:00:00', '2027-01-01 08:00:00'));
+
+        // Kein Call über den API-Key, auch viel später nicht; jeder Lauf bekommt die Prüfung wieder
+        $this->uhrStellen('2026-12-31 10:00:00');
+        $this->ersetzenLaeuft();
+        self::assertSame([], $this->asyncNachrichten(AboErsatz::class));
+        self::assertSame([], $this->anbieter->anfragen);
+        self::assertSame([$pruefung, $pruefung], [$this->einzigeAuftragsId($schluessel), $this->einzigeAuftragsId($schluessel)], 'jeder Lauf bekommt dieselbe Prüfung');
+
+        // Mit dem Ergebnis verschwindet der Hinweis
+        $this->api('POST', '/api/abo/auftraege/'.$pruefung, $schluessel, ['antwort' => self::BESTANDEN]);
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        // Sie wartet jetzt nur noch, weil der Treffer keine Bewerbungsadresse hat
+        self::assertSame(['keine_bewerbungsadresse'], $crawler->filter($wartend.' .wartende-bewerbung-gruende li')->each(static fn ($li): string => (string) $li->attr('data-grund')));
+        self::assertCount(0, $crawler->filter($wartend.' .wartende-bewerbung-pruefung-offen'));
+        self::assertStringNotContainsString('Prüfung seit', $crawler->filter('#wartet-auf-dich')->text());
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->bewerbung($treffer)->getZustand());
+    }
+
+    /**
+     * #368: Nur bei „Claude-Abo“. Bei „Claude-Abo mit API-Key als Ersatz“ bleibt alles, wie es war, auch wenn der Ersatz
+     * mangels eigenem Key nicht läuft; ebenso wartet ein Schreibauftrag nie mit dem Hinweis.
+     */
+    public function testHinweisNurFuerDiePruefungUndNurBeiClaudeAbo(): void
+    {
+        $anna = $this->anmelden('anna@example.org', apiKey: false);
+        $this->einstellen($anna, AnschreibenUeber::AboMitErsatz);
+        $schluessel = $this->schluesselDirektAnlegen($anna);
+        $pruefen = $this->trefferAnlegen($anna);
+        $this->bisZurPruefungUeberDasAbo($pruefen, $schluessel);
+
+        $this->uhrStellen('2026-12-30 20:00:00');
+        $this->ersetzenLaeuft();
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        self::assertCount(0, $crawler->filter('#wartende-bewerbung-'.$pruefen->getId()), 'mit Ersatz unverändert');
+        self::assertSame([], $this->tagesmailWartend($anna, '2026-12-30 09:00:00', '2026-12-30 20:00:00'));
+
+        // Bei „Claude-Abo“ wartet ein Schreibauftrag weiter ohne Hinweis, die Prüfung mit
+        $this->einstellen($anna, AnschreibenUeber::Abo);
+        $schreiben = $this->trefferAnlegen($anna, 'Backend-Entwickler (m/w/d)');
+        $this->uhrStellen('2026-12-30 10:00:00');
+        $this->vorbereitenUndWorker($schreiben);
+        $this->uhrStellen('2026-12-30 20:00:00');
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        self::assertCount(0, $crawler->filter('#wartende-bewerbung-'.$schreiben->getId()));
+        self::assertCount(1, $crawler->filter('#wartende-bewerbung-'.$pruefen->getId()));
+    }
+
     public function testWechselAufApiKeyGibtWartendeAuftraegeSofortAnDenWorker(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -716,6 +841,23 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertCount(0, $crawler->filter('#neuer-abo-schluessel'));
     }
 
+    /** #368: Die Anleitung zeigt prompt_version 4 mit dem eigenen Prüfer und sagt, dass der Prompt einmal zu ersetzen ist. */
+    public function testAnleitungZeigtDenPromptMitEigenemPrueferUndSagtDassErErsetztWerdenMuss(): void
+    {
+        $this->anmelden('anna@example.org');
+
+        $crawler = $this->client->request('GET', '/einstellungen/claude-abo');
+        self::assertStringContainsString('Version 4.', $crawler->filter('#claude-abo-prompt')->text());
+        $prompt = $crawler->filter('textarea.claude-abo-prompt')->text(null, false);
+        self::assertStringContainsString('Aufträge mit der `art` `bewerbung_pruefen` bearbeitest du nie selbst', $prompt);
+        self::assertStringContainsString('Aufgabe für den Prüfer:', $prompt);
+        self::assertStringContainsString('curl -sS --fail-with-body http://localhost/api/abo/auftraege | python3 -I -c', $prompt, 'die Adresse steht auch im Text für den Prüfer');
+        self::assertStringNotContainsString('{{JOBFINDER_URL}}', $prompt);
+        $hinweis = $crawler->filter('.claude-abo-prompt-ersetzen')->text();
+        self::assertStringContainsString('Seit Version 4 prüft jede Bewerbung ein eigener Prüfer', $hinweis);
+        self::assertStringContainsString('ersetze ihren Prompt einmal durch diesen', $hinweis);
+    }
+
     /** #327: Websuche nur für die Suche nach der Webseite der Firma, nur mit deren Daten, ohne Seiten zu öffnen. */
     public function testDerPromptErlaubtDieWebsucheNurFuerDieWebseiteDerFirma(): void
     {
@@ -788,6 +930,50 @@ final class ClaudeAboControllerTest extends WebTestCase
         self::assertIsString($auftraege[0]['id']);
 
         return $auftraege[0]['id'];
+    }
+
+    /**
+     * Stößt die Vorbereitung an, gibt das Schreiben über die Abo-Schnittstelle zurück und liefert die Kennung der
+     * Prüfung, die danach auf das Abo wartet.
+     */
+    private function bisZurPruefungUeberDasAbo(Sichtung $treffer, string $schluessel): string
+    {
+        $this->vorbereitenUndWorker($treffer);
+        $schreiben = $this->auftragZu($treffer, 'schreiben', $schluessel);
+        $this->api('POST', '/api/abo/auftraege/'.$schreiben, $schluessel, ['antwort' => ['anschreiben' => self::ENTWURF, 'referenznummer' => '', 'fragt_gehaltswunsch' => false, 'fragt_startdatum' => false]]);
+        self::assertSame(['ergebnis' => 'uebernommen'], $this->jsonAntwort());
+        self::assertTrue($this->bewerbung($treffer)->wartetAufAbo());
+
+        return $this->auftragZu($treffer, 'pruefen', $schluessel);
+    }
+
+    private function auftragZu(Sichtung $treffer, string $schritt, string $schluessel): string
+    {
+        $this->api('GET', '/api/abo/auftraege', $schluessel);
+        $auftraege = $this->jsonAntwort()['auftraege'] ?? null;
+        self::assertIsArray($auftraege);
+        foreach ($auftraege as $auftrag) {
+            self::assertIsArray($auftrag);
+            self::assertIsString($auftrag['id']);
+            if (str_starts_with($auftrag['id'], \sprintf('bewerbung-%d-%s', (int) $treffer->getId(), $schritt))) {
+                return $auftrag['id'];
+            }
+        }
+        self::fail(\sprintf('Kein Auftrag „%s“ für den Treffer.', $schritt));
+    }
+
+    /**
+     * Die wartenden Bewerbungen, die die Tagesmail für den Zeitraum melden würde, als Titel und Gründe.
+     *
+     * @return list<array{string, list<string>}>
+     */
+    private function tagesmailWartend(Jobsuchender $jobsuchender, string $seit, string $bis): array
+    {
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $bewerbungen = self::getContainer()->get(Tagesmailbewerbungsauswahl::class)->fuer($this->frisch($jobsuchender), new \DateTimeImmutable($seit, $zone), new \DateTimeImmutable($bis, $zone));
+        self::assertNotNull($bewerbungen);
+
+        return array_map(static fn (Tagesmailbewerbung $b): array => [$b->titel, $b->gruende], $bewerbungen->wartend);
     }
 
     private function uhrStellen(string $zeit): void
