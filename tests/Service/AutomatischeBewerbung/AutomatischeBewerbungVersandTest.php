@@ -338,6 +338,32 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertSame([Wartegrund::FirmaInNeunzigTagen], $this->neu($bewerbung)->getGruende());
     }
 
+    /**
+     * #344, Regel 7 (E10): Hat der Jobsuchende die Rückfrage zur früheren Bewerbung bestätigt, geht die Bewerbung im
+     * Versand trotzdem raus; kommt nach dem Ja noch eine Bewerbung an dieselbe Firma dazu, wartet sie wie bisher.
+     */
+    public function testNachDemJaZurFrueherenBewerbungGehtSieRausEineSpaetereLaesstSieWarten(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $frueher = $this->treffer($anna, 'Muster GmbH', 'Frontend-Entwickler', self::BESCHREIBUNG);
+        $frueher->standWechseln(Bewerbungsstand::Beworben, new \DateTimeImmutable('2026-11-29 10:00:00'));
+        $this->em()->flush();
+        $bestaetigt = $this->bereiteBewerbung($anna);
+        $bestaetigt->getSichtung()->bewerbenWuenschen(new \DateTimeImmutable('2026-12-20 09:00:00'), true);
+        $this->em()->flush();
+
+        self::assertSame(Versandausgang::Verschickt, $this->versand()->verschicken($bestaetigt), 'nach dem Ja trotz der früheren');
+
+        $spaeter = $this->bereiteBewerbung($anna, titel: 'Backend-Entwickler (m/w/d)');
+        $spaeter->getSichtung()->bewerbenWuenschen(new \DateTimeImmutable('2026-12-20 09:00:00'), true);
+        $this->em()->flush();
+
+        self::assertSame(Versandausgang::Wartet, $this->versand()->verschicken($spaeter), 'die erste ging nach dem Ja raus');
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $this->neu($spaeter)->getGruende());
+        self::assertCount(1, $this->mailserver->mails);
+    }
+
     public function testNach91TagenGehtSieWiederRaus(): void
     {
         $anna = $this->konto(Versandmodus::Echt);

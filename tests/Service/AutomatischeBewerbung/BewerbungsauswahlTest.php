@@ -402,7 +402,7 @@ final class BewerbungsauswahlTest extends KernelTestCase
 
     /**
      * #344, Regel 5: Stoppen und Verwerfen verhindern den Versand in jedem Zustand vor dem Verschicken (hier: während der
-     * Vorbereitung, versandfertig, wartend, im Probelauf verschickt); danach startet der Lauf nichts neu, „Bewerben“
+     * Vorbereitung, versandfertig, wartend, gescheitert, im Probelauf verschickt); danach startet der Lauf nichts neu, „Bewerben“
      * dagegen schon.
      */
     #[DataProvider('stopparten')]
@@ -427,6 +427,10 @@ final class BewerbungsauswahlTest extends KernelTestCase
             if ('wartet' === $wann) {
                 $this->lauf();
                 self::assertSame(AutomatischeBewerbungZustand::Wartet, $repository->vonSichtung($this->neu($treffer))?->getZustand());
+            }
+            if ('gescheitert' === $wann) {
+                ($repository->vonSichtung($this->neu($treffer)) ?? self::fail())->scheitern('Die KI hat nicht geantwortet.', new \DateTimeImmutable(self::JETZT));
+                $this->em()->flush();
             }
         }
         self::assertCount($probelaufMails, $mailserver->mails);
@@ -477,7 +481,7 @@ final class BewerbungsauswahlTest extends KernelTestCase
      */
     public static function stopparten(): iterable
     {
-        foreach (['vorbereitung', 'bereit', 'wartet', 'probelauf'] as $wann) {
+        foreach (['vorbereitung', 'bereit', 'wartet', 'gescheitert', 'probelauf'] as $wann) {
             yield 'Stoppen, '.$wann => [$wann, false];
             yield 'Verwerfen, '.$wann => [$wann, true];
         }

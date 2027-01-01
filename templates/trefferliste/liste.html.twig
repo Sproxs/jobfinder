@@ -197,7 +197,7 @@
                 </dl>
 
                 <div class="aktionen">
-                    {% if sichtung.bewerbungsstand.value in ['neu', 'interessant'] %}
+                    {% if sichtung.bewerbungsstand.value in ['neu', 'interessant'] and not stelle.nichtMehrAusgeschriebenSeit %}
                         {% if sichtung.bewerbenGewuenschtAm %}
                             <span class="etikett aktion-bewerben-laeuft">Bewerbung angestoßen</span>
                         {% else %}
@@ -223,8 +223,9 @@
                             {% for name, wert in zurueck %}
                                 <input type="hidden" name="{{ name }}" value="{{ wert }}">
                             {% endfor %}
-                            <button type="submit" class="zweitrangig"{{ versand_an ? ' aria-describedby="merken-hinweis-' ~ sichtung.id ~ '"' }}>Merken</button>
-                            {% if versand_an %}
+                            {% set merken_hinweis = versand_an and not stelle.nichtMehrAusgeschriebenSeit %}
+                            <button type="submit" class="zweitrangig"{{ merken_hinweis ? ' aria-describedby="merken-hinweis-' ~ sichtung.id ~ '"' }}>Merken</button>
+                            {% if merken_hinweis %}
                                 <small class="gedaempft merken-hinweis" id="merken-hinweis-{{ sichtung.id }}">ab Score {{ app.user.bewerbungSchwelle }} bewirbt sich der Jobfinder trotzdem</small>
                             {% endif %}
                         </form>

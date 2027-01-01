@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Versandmodus;
@@ -23,7 +24,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * „Bewerben“ und „Stoppen“ (Konzept § 4.12, #344) aus der Trefferliste und der Detailansicht.
  *
- * - **Bewerben** bei „Neu“ und „Gemerkt“: Ist der Versand aus oder das Konto nicht freigegeben (oder ruht es), geht
+ * - **Bewerben** bei „Neu“ und „Gemerkt“, solange die Stelle ausgeschrieben ist (sonst abgelehnt, denn es ginge nie
+ *   etwas raus): Ist der Versand aus oder das Konto nicht freigegeben (oder ruht es), geht
  *   nichts von selbst raus; der Knopf führt dann zum Abschnitt „Anschreiben“ der Detailansicht und sagt das (Regel 9).
  *   Ging an dieselbe Firma in den letzten 90 Tagen schon eine Bewerbung, kommt vorher eine eigene Rückfrage-Seite mit
  *   Stelle und Datum (Regel 7, auch ohne JavaScript); erst deren Knopf bewirbt. Die Meldung danach nennt den Probelauf
@@ -37,6 +39,7 @@ final class BewerbenController extends AbstractController
 {
     public const string MELDUNG_NICHTS_VON_SELBST = 'Der Versand deiner Bewerbungen ist aus, deshalb geht nichts von selbst raus. Schreib hier das Anschreiben und bewirb dich selbst, oder schalte den Versand in den Einstellungen ein.';
     public const string MELDUNG_NICHT_FREIGEGEBEN = 'Automatisch bewerben ist für dein Konto nicht freigegeben, deshalb geht nichts von selbst raus. Schreib hier das Anschreiben und bewirb dich selbst.';
+    public const string MELDUNG_NICHT_AUSGESCHRIEBEN = 'Die Stelle ist nicht mehr ausgeschrieben, deshalb gibt es hier kein „Bewerben“: Von selbst geht keine Bewerbung raus.';
     public const string MELDUNG_KONTO_RUHT = 'Dein Konto ruht, deshalb geht nichts von selbst raus. Schreib hier das Anschreiben und bewirb dich selbst.';
 
     public function __construct(
@@ -54,7 +57,9 @@ final class BewerbenController extends AbstractController
         $this->csrfPruefen('treffer-bewerben-'.$id, $request);
 
         if (!Bewerben::moeglich($sichtung)) {
-            $this->addFlash('fehler', '„Bewerben“ gibt es nur bei Treffern auf „Neu“ oder „Gemerkt“.');
+            $this->addFlash('fehler', \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true) && !$sichtung->getStellenansicht()->istAusgeschrieben()
+                ? self::MELDUNG_NICHT_AUSGESCHRIEBEN
+                : '„Bewerben“ gibt es nur bei Treffern auf „Neu“ oder „Gemerkt“.');
 
             return $this->zurueck($sichtung, $request, $jobsuchender);
         }

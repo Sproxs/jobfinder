@@ -140,7 +140,10 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $zeiten = $crawler->filter('#automatisch-bewerben .automatisch-zeiten')->text();
         self::assertStringContainsString('zwischen 7:01 und 7:15 Uhr', $zeiten);
         self::assertStringContainsString('3 bis 12 Minuten nach der vorigen', $zeiten);
-        self::assertStringContainsString('„Bewerben“ und „Abschicken“ gehen vor den übrigen und ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden', $zeiten);
+        self::assertStringContainsString('„Bewerben“ und „Abschicken“ gehen ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden', $zeiten);
+        // Vorrang hat nur der Wunsch „Bewerben“ (AutomatischeBewerbungVersand: nach Wunsch, dann Score), „Abschicken“ nicht
+        self::assertStringContainsString('Vorrang vor den übrigen hat nur „Bewerben“; außerhalb dieser Zeit geht es am nächsten Morgen als Erstes raus, „Abschicken“ dann mit Abstand.', $zeiten);
+        self::assertStringNotContainsString('„Abschicken“ gehen vor den übrigen', $zeiten);
         // Die Uhrzeit steht in der Zeitzone von PHP (auf dem Server Europe/Berlin, in der CI UTC), wie die übrigen Zeiten der Seite
         $uhrzeit = (new \DateTimeImmutable('2026-12-30 14:07:12', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('H:i');
         self::assertStringContainsString('die nächste frühestens um '.$uhrzeit.' Uhr', $crawler->filter('#automatisch-bewerben .automatisch-versand')->text());
@@ -426,6 +429,43 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $crawler = $this->client->followRedirect();
         self::assertStringContainsString('Diese Bewerbung geht nicht raus', $crawler->filter('.automatische-bewerbung-gestoppt')->text());
         self::assertCount(1, $crawler->filter('form.detail-bewerben'), '„Bewerben“ startet sie wieder');
+    }
+
+    /**
+     * #344, Prüfung: Bei einem Treffer, dessen Stelle nicht mehr ausgeschrieben ist, gibt es „Bewerben“ nicht, denn
+     * vorbereitet und verschickt wird nur bei ausgeschriebener Stelle (§ 4.12, „Welche Treffer“, „Letzte Prüfung“).
+     * Die Detailansicht sagt das; ein Aufruf von einer älteren Seite wird abgelehnt, ohne Wunsch und ohne Anstoß.
+     */
+    public function testBewerbenGibtEsNichtBeiNichtMehrAusgeschriebenerStelle(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Echt);
+        $sichtung = $this->treffer($anna, 'Vorbei GmbH');
+        $alteSeite = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        $formular = $alteSeite->filter('form.detail-bewerben')->form();
+        $stelle = $this->em()->find(Stelle::class, $sichtung->getStelle()->getId()) ?? self::fail();
+        $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable('2026-12-29 10:00:00'));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertCount(0, $crawler->filter('form.detail-bewerben'));
+        self::assertSame(BewerbenController::MELDUNG_NICHT_AUSGESCHRIEBEN, $crawler->filter('.detail-bewerben-nicht-ausgeschrieben')->text());
+        self::assertCount(0, $crawler->filter('.detail-merken-hinweis'), 'ab der Schwelle bewirbt sich der Jobfinder hier auch nicht');
+        $crawler = $this->client->request('GET', '/?stand=alle&nicht_mehr_ausgeschrieben=1');
+        self::assertCount(1, $crawler->filter('#treffer-'.$sichtung->getId()));
+        self::assertCount(0, $crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-bewerben'));
+        self::assertCount(1, $crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-merken'));
+        self::assertCount(0, $crawler->filter('#treffer-'.$sichtung->getId().' .merken-hinweis'));
+
+        $this->client->submit($formular);
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#automatische-bewerbung', 303);
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class));
+        $gespeichert = $this->em()->find(Sichtung::class, $sichtung->getId()) ?? self::fail();
+        $this->em()->refresh($gespeichert);
+        self::assertNull($gespeichert->getBewerbenGewuenschtAm());
+        $crawler = $this->client->followRedirect();
+        self::assertSame(BewerbenController::MELDUNG_NICHT_AUSGESCHRIEBEN, $crawler->filter('.hinweis.fehler')->text());
+        self::assertCount(0, $crawler->filter('.hinweis.erfolg'));
     }
 
     /**

@@ -44,7 +44,17 @@ final readonly class Bewerben
     ) {
     }
 
+    /**
+     * Ob es „Bewerben“ gibt: Treffer bei „Neu“ oder „Gemerkt“, dessen Stelle für den Jobsuchenden noch ausgeschrieben
+     * ist. Bei einer nicht mehr ausgeschriebenen Stelle wird weder vorbereitet noch verschickt (§ 4.12, „Welche
+     * Treffer“, „Letzte Prüfung direkt vor dem Versand“); ein Wunsch bliebe also ohne Folge.
+     */
     public static function moeglich(Sichtung $sichtung): bool
+    {
+        return self::imStandFuerBewerben($sichtung) && $sichtung->getStellenansicht()->istAusgeschrieben();
+    }
+
+    private static function imStandFuerBewerben(Sichtung $sichtung): bool
     {
         return $sichtung->istTreffer() && \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true);
     }
@@ -58,6 +68,8 @@ final readonly class Bewerben
     }
 
     /**
+     * Ob die Stelle ausgeschrieben ist, prüft der Aufrufer (moeglich()).
+     *
      * @param bool $firmaBestaetigt der Jobsuchende hat die Rückfrage zur früheren Bewerbung an dieselbe Firma bestätigt
      *
      * @throws \LogicException wenn der Treffer nicht auf „Neu“ oder „Gemerkt“ steht
@@ -85,7 +97,8 @@ final readonly class Bewerben
     }
 
     /**
-     * Ob es „Stoppen“ gibt: Stand „Neu“ oder „Gemerkt“, nicht schon gestoppt, und eine automatische Bewerbung, die noch
+     * Ob es „Stoppen“ gibt: Stand „Neu“ oder „Gemerkt“ (auch bei nicht mehr ausgeschriebener Stelle, denn wird sie wieder
+     * ausgeschrieben, ginge die Bewerbung sonst raus), nicht schon gestoppt, und eine automatische Bewerbung, die noch
      * nicht verschickt ist und auch nicht gerade rausgeht, oder ein Wunsch, dessen Vorbereitung noch nicht begonnen hat.
      */
     public function stoppbar(Sichtung $sichtung): bool
@@ -98,7 +111,7 @@ final readonly class Bewerben
      */
     public static function stoppbarMit(Sichtung $sichtung, ?AutomatischeBewerbung $bewerbung): bool
     {
-        if (!self::moeglich($sichtung) || $sichtung->istBewerbungGestoppt()) {
+        if (!self::imStandFuerBewerben($sichtung) || $sichtung->istBewerbungGestoppt()) {
             return false;
         }
         if (null === $bewerbung) {

@@ -7,7 +7,7 @@
 {% set bewerbung = ansicht.bewerbung %}
 <turbo-frame id="automatische-bewerbung-inhalt" target="_top">
     {% if sichtung.bewerbungGestopptAm %}
-        <p class="hinweis warnung automatische-bewerbung-gestoppt">Gestoppt am {{ sichtung.bewerbungGestopptAm|date('d.m.Y, H:i') }} Uhr: Diese Bewerbung geht nicht raus, und der Jobfinder bewirbt sich hier nicht mehr von selbst. Mit „Bewerben“ geht es weiter.</p>
+        <p class="hinweis warnung automatische-bewerbung-gestoppt">Gestoppt am {{ sichtung.bewerbungGestopptAm|date('d.m.Y, H:i') }} Uhr: Diese Bewerbung geht nicht raus, und der Jobfinder bewirbt sich hier nicht mehr von selbst.{% if not sichtung.stellenansicht.nichtMehrAusgeschriebenSeit %} Mit „Bewerben“ geht es weiter.{% endif %}</p>
     {% elseif sichtung.bewerbenGewuenschtAm %}
         <p class="gedaempft automatische-bewerbung-gewuenscht">Du hast am {{ sichtung.bewerbenGewuenschtAm|date('d.m.Y, H:i') }} Uhr „Bewerben“ getippt: Die Bewerbung geht ohne Mindest-Score, ohne Abstand und vor den übrigen raus, sobald sie geprüft ist.</p>
     {% endif %}
