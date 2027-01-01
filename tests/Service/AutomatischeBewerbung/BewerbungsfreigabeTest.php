@@ -268,7 +268,7 @@ final class BewerbungsfreigabeTest extends KernelTestCase
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern($this->verschluesselung()->verschluesseln($text), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
-        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, $am);
+        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 4, 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, $am);
         $bewerbung->abschliessen($gruende, null, $am);
         foreach ([$stelle, $sichtung, $anschreiben, $bewerbung] as $entitaet) {
             $this->em()->persist($entitaet);

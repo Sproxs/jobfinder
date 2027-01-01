@@ -468,7 +468,7 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern($verschluesselung->verschluesseln($text), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
-        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, $am);
+        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme(self::MAILTEXT), 4, 'Bewerbung als PHP-Entwickler (m/w/d)', false, false, $am);
         $maengel = [] === $gruende ? null : $verschluesselung->verschluesseln((string) json_encode(['Der Text nennt drei Jahre Symfony, der Lebenslauf belegt keine.']));
         $bewerbung->abschliessen($gruende, $maengel, $am);
         $this->em()->persist($anschreiben);

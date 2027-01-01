@@ -451,7 +451,7 @@ final readonly class Bewerbungsvorbereitung
             $this->entityManager->persist($anschreiben);
         }
         $anschreiben->entwurfUebernehmen($verschluesselt, $antwort->verbrauch->modell, $prompt->version, $jetzt);
-        $bewerbung->geschrieben(self::pruefsumme($text), $betreff, $verlangt->gehaltswunsch, $verlangt->startdatum, $jetzt);
+        $bewerbung->geschrieben(self::pruefsumme($text), $prompt->version, $betreff, $verlangt->gehaltswunsch, $verlangt->startdatum, $jetzt);
         $this->entityManager->flush();
 
         return true;

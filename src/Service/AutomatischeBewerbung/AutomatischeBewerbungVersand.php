@@ -51,7 +51,9 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
  *   und eine, bei der unklar ist, ob sie ankam) oder der Anhang nicht geht (Festlegung 7). Konto, Stand, Stelle,
  *   Tagesgrenze und 90-Tage-Regel prüft sie direkt vor dem Vermerk noch einmal auf gesperrt neu geladenen Daten
  *   (vermerken()), damit Umschalten oder Verwerfen mitten in einem Lauf sofort wirkt und zwei gleichzeitige Läufe
- *   nicht zweimal an dieselbe Firma schicken.
+ *   nicht zweimal an dieselbe Firma schicken. Ist der geprüfte Text einer im alten Stil (prompt_version unter 4 von
+ *   `prompts/bewerbung-mail.md`), geht er nicht raus, bis die einmalige Neufassung ihn neu geschrieben und geprüft hat
+ *   (EinmaligeNeufassung, #341).
  * - **Vermerk vor dem Versand** (Festlegung 4): Unmittelbar vor dem Versand wird vermerkt, dass die Mail rausgeht
  *   (bedingtes UPDATE, nur aus dem erwarteten Zustand). Hat der Mailserver nichts bekommen (nicht erreichbar, Anmeldung
  *   abgelehnt), geht sie zurück. Bricht die Übergabe an den Mailserver ab, wird sie sofort einmal wiederholt (im
@@ -346,6 +348,10 @@ final readonly class AutomatischeBewerbungVersand
         $text = $this->gepruefterText($bewerbung);
         if (null === $text) {
             return $this->warten($bewerbung, Wartegrund::EigenesAnschreiben);
+        }
+        // Ein Mailtext im alten Stil geht nicht mehr raus; die einmalige Neufassung stößt ihn neu an (#341)
+        if (EinmaligeNeufassung::alterGepruefterText($bewerbung)) {
+            return $this->hinweisen($bewerbung, EinmaligeNeufassung::HINWEIS);
         }
         $empfaenger = $this->bewerbungsadresse($sichtung);
         if (null === $empfaenger) {

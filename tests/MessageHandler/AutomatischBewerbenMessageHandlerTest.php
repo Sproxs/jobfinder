@@ -340,7 +340,7 @@ final class AutomatischBewerbenMessageHandlerTest extends KernelTestCase
         $anschreiben = new Anschreiben($sichtung, $am);
         $anschreiben->textAendern(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln($text), $am);
         $bewerbung = new AutomatischeBewerbung($sichtung, $am);
-        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme($text), 'Bewerbung als PHP-Entwickler', false, false, $am);
+        $bewerbung->geschrieben(Bewerbungsvorbereitung::pruefsumme($text), 4, 'Bewerbung als PHP-Entwickler', false, false, $am);
         $bewerbung->abschliessen([Wartegrund::KeineBewerbungsadresse], null, $am);
         foreach ([$stelle, $sichtung, $anschreiben, $bewerbung] as $neu) {
             $this->em()->persist($neu);
