@@ -26,7 +26,7 @@ use Psr\Log\LoggerInterface;
  *   prompt_version unter PROMPT_VERSION (die der Vorbereitung, als Merker an der Bewerbung, nicht die am Anschreiben,
  *   die nach „Überarbeiten“ zur Überarbeitung gehört: alterGepruefterText()),
  *   die bereit ist, wartet (nicht wegen unklarem Versand) oder im Probelauf verschickt ist, und deren Treffer noch auf
- *   „Neu“ oder „Interessant“ steht. Eine laufende Vorbereitung kommt dran, sobald sie fertig ist.
+ *   „Neu“ oder „Gemerkt“ steht. Eine laufende Vorbereitung kommt dran, sobald sie fertig ist.
  * - **Einmal:** Die Grenze ist fest; angestoßen wird über Bewerbungsvorbereitung::anstossen() wie mit „Erneut
  *   vorbereiten“, die KI schreibt also mit dem heutigen Prompt neu, und danach ist die Bewerbung nicht mehr betroffen.
  *   Scheitert das Neuschreiben, ist sie gescheitert und damit ebenfalls nicht mehr betroffen: nichts wird von selbst
@@ -86,6 +86,7 @@ final readonly class EinmaligeNeufassung
         if (!\in_array($bewerbung->getZustand(), self::ZUSTAENDE, true)
             || \in_array(Wartegrund::VersandUnklar, $bewerbung->getGruende(), true)
             || !\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)
+            || $sichtung->istBewerbungGestoppt()
             || !$sichtung->getJobsuchender()->istAutomatischBewerbenFreigegeben()) {
             return false;
         }

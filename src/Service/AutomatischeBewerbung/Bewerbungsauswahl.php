@@ -26,15 +26,15 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * Welche Treffer automatisch vorbereitet werden (Konzept § 4.12, Ablauf 1 bis 3, #304), und das Anstoßen:
  *
  * - **Welche Treffer:** bei Konten, die freigegeben sind, nicht ruhen (Löschfrist, wartend) und den Versand eingeschaltet
- *   haben (Probelauf oder echt): Treffer bei „Neu“ mit Score der aktuellen Bewertung ab der Schwelle des Jobsuchenden und
- *   alle Treffer bei „Interessant“, ohne Mindest-Score. Nur ausgeschriebene Stellen, nur Treffer ohne automatische
- *   Bewerbung.
- * - **Ältere Treffer** (E6, F8 aus #325): Ein Treffer bei „Neu“, der vor dem Einschalten entstand (`trefferSeit` vor
+ *   haben (Probelauf oder echt): Treffer bei „Neu“ und „Gemerkt“ mit Score der aktuellen Bewertung ab der Schwelle des
+ *   Jobsuchenden, mit Abstand und ohne Vorrang, und alle Treffer mit Wunsch „Bewerben“, ohne Mindest-Score (#344). Nur
+ *   ausgeschriebene Stellen, nur Treffer ohne automatische Bewerbung, nie gestoppte (PassenderTreffer).
+ * - **Ältere Treffer** (E6, F8 aus #325): Ein Treffer ohne Wunsch „Bewerben“, der vor dem Einschalten entstand (`trefferSeit` vor
  *   `versandEingeschaltetAm`), kommt erst in Frage, wenn er eine Bewerbungsadresse hat, erkannt oder eigene Angabe
  *   (Bewerbungsadressen::amTreffer()); sonst entstünden auf einen Schlag viele Anschreiben, die niemand verschicken kann.
  *   Neue Treffer werden auch ohne Adresse vorbereitet.
- * - **Reihenfolge** (Festlegung 6): „Interessant“ zuerst, danach der höhere Score (ohne Bewertung zuletzt), alte und neue
- *   Treffer zusammen.
+ * - **Reihenfolge** (Festlegung 6): Wunsch „Bewerben“ zuerst, danach der höhere Score (ohne Bewertung zuletzt), alte und
+ *   neue Treffer zusammen.
  * - **Vorbereiten ohne Tagesgrenze:** Jeder ausgewählte Treffer wird angestoßen; nur das Tageslimit für Anschreiben hält
  *   die Vorbereitung an, der Rest folgt am nächsten Tag (AutomatischeBewerbungenFortsetzen, #302).
  * - **Adresse vor dem Text** (Ablauf 2): Vor dem Anstoßen wird die Originalanzeige abgerufen, wenn der Anzeigentext keine
@@ -43,8 +43,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Nicht angestoßen** wird bei einem Konto, für das sich gerade nichts vorbereiten lässt
  *   (Bewerbungsvorbereitung::kontoSperrgrund(), etwa ohne gültigen eigenen API-Key), und für einen Treffer, an dessen
  *   Anschreiben die KI gerade schreibt; beides holt ein späterer Lauf nach.
- * - **Nach „Interessant“** stößt der Wechsel die Bewerbung sofort an (nachInteressant()), über eine eigene Message an den
- *   Worker.
+ * - **Nach „Bewerben“** geht die Bewerbung sofort an den Worker (nachBewerben()), über eine eigene Message. „Merken“ stößt
+ *   selbst nichts an (#344).
  *
  * Ins Log kommen nur IDs und Zahlen.
  */
@@ -77,7 +77,7 @@ final readonly class Bewerbungsauswahl
 
     /**
      * Ob der Treffer automatisch vorbereitet wird (ohne Blick darauf, ob er schon eine automatische Bewerbung hat). Ein
-     * Treffer bei „Neu“ von vor dem Einschalten nur mit Bewerbungsadresse (F8).
+     * Treffer ohne Wunsch „Bewerben“ von vor dem Einschalten nur mit Bewerbungsadresse (F8).
      *
      * @param ?int $score Score der aktuellen Bewertung; null = nicht bewertet
      */
@@ -87,7 +87,7 @@ final readonly class Bewerbungsauswahl
         if (!self::kontoBewirbt($jobsuchender) || !PassenderTreffer::ist($sichtung, $score) || !$sichtung->getStellenansicht()->istAusgeschrieben()) {
             return false;
         }
-        if (Bewerbungsstand::Interessant === $sichtung->getBewerbungsstand()) {
+        if ($sichtung->istBewerbenGewuenscht()) {
             return true;
         }
         $trefferSeit = $sichtung->getTrefferSeit();
@@ -135,8 +135,8 @@ final readonly class Bewerbungsauswahl
                 $scores[(int) $sichtung->getId()] = $score ?? -1;
             }
         }
-        usort($ausgewaehlt, static fn (Sichtung $a, Sichtung $b): int => [Bewerbungsstand::Interessant === $b->getBewerbungsstand(), $scores[(int) $b->getId()], (int) $a->getId()]
-            <=> [Bewerbungsstand::Interessant === $a->getBewerbungsstand(), $scores[(int) $a->getId()], (int) $b->getId()]);
+        usort($ausgewaehlt, static fn (Sichtung $a, Sichtung $b): int => [$b->istBewerbenGewuenscht(), $scores[(int) $b->getId()], (int) $a->getId()]
+            <=> [$a->istBewerbenGewuenscht(), $scores[(int) $a->getId()], (int) $b->getId()]);
 
         return $ausgewaehlt;
     }
@@ -180,12 +180,12 @@ final readonly class Bewerbungsauswahl
     }
 
     /**
-     * Nach einem Wechsel auf „Interessant“ (Bewerbungsstandwechsel): Bewirbt das Konto automatisch und hat der Treffer
-     * noch keine automatische Bewerbung, geht sie sofort an den Worker (AutomatischeBewerbungAnstossen).
+     * Nach „Bewerben“ (Bewerben, #344): Bewirbt das Konto automatisch und hat der Treffer noch keine automatische
+     * Bewerbung, geht sie sofort an den Worker (AutomatischeBewerbungAnstossen).
      */
-    public function nachInteressant(Sichtung $sichtung): void
+    public function nachBewerben(Sichtung $sichtung): void
     {
-        if (Bewerbungsstand::Interessant !== $sichtung->getBewerbungsstand()
+        if (!$sichtung->istBewerbenGewuenscht()
             || !self::kontoBewirbt($sichtung->getJobsuchender())
             || null !== $this->bewerbungen->vonSichtung($sichtung)) {
             return;
@@ -194,7 +194,7 @@ final readonly class Bewerbungsauswahl
     }
 
     /**
-     * Stößt die Vorbereitung eines einzelnen Treffers an, wenn er noch in Frage kommt (im Worker nach „Interessant“).
+     * Stößt die Vorbereitung eines einzelnen Treffers an, wenn er noch in Frage kommt (im Worker nach „Bewerben“).
      *
      * @return bool ob angestoßen
      */

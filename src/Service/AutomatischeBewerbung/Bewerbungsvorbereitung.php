@@ -224,6 +224,7 @@ final readonly class Bewerbungsvorbereitung
                 && \in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true),
             true === $bewerbung?->wartetAufAbo(),
             null !== $bewerbung && null === $this->freigabe->sperrgrund($bewerbung),
+            Bewerben::stoppbarMit($sichtung, $bewerbung),
         );
     }
 

@@ -16,7 +16,7 @@
                 {% else %}
                     <strong>{{ nachzuholende }} Bewerbungen</strong> aus dem Probelauf werden nachgeholt und gehen an die Firmen.
                 {% endif %}
-                Nachgeholt wird nur, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Interessant“ steht; einen verworfenen Treffer holt der Jobfinder nicht nach. An dieselbe Firma geht auch hier höchstens eine Bewerbung in 90 Tagen; mitgezählt ist je Firma eine.
+                Nachgeholt wird nur, solange die Stelle ausgeschrieben ist und der Treffer auf „Neu“ oder „Gemerkt“ steht; einen verworfenen Treffer holt der Jobfinder nicht nach. An dieselbe Firma geht auch hier höchstens eine Bewerbung in 90 Tagen; mitgezählt ist je Firma eine.
             </li>
             {% if versandfertige > 0 %}
                 <li class="versand-echt-versandfertig">
@@ -28,7 +28,7 @@
                     <strong>{{ bearbeitete }} {{ bearbeitete == 1 ? 'Bewerbung' : 'Bewerbungen' }}</strong> hast du im Probelauf bearbeitet (Anschreiben geändert oder Bewerbungsadresse entfernt). {{ bearbeitete == 1 ? 'Sie geht' : 'Sie gehen' }} nicht ungeprüft raus und {{ bearbeitete == 1 ? 'zählt' : 'zählen' }} oben nicht mit: Ein geändertes Anschreiben prüft der Jobfinder, wenn du in der Bewerbung „Erneut vorbereiten“ drückst, und besteht es die Prüfung, holt er die Bewerbung nach. Ohne Bewerbungsadresse geht sie nicht raus. Eine geänderte oder selbst eingetragene Bewerbungsadresse hält das Nachholen nicht auf; die Bewerbung geht dann an sie.
                 </li>
             {% endif %}
-            <li class="versand-echt-aeltere">Auch ältere Treffer von vor dem Einschalten sind dabei: Steht ein Treffer auf „Neu“ mit einem Score ab deiner Schwelle und ist die Stelle ausgeschrieben, bereitet der Jobfinder die Bewerbung vor, sobald er eine Bewerbungsadresse hat, und verschickt sie im Rahmen der Tagesgrenze. „Interessant“ geht vor, danach der höhere Score, alte und neue Treffer zusammen.</li>
+            <li class="versand-echt-aeltere">Auch ältere Treffer von vor dem Einschalten sind dabei: Steht ein Treffer auf „Neu“ oder „Gemerkt“ mit einem Score ab deiner Schwelle und ist die Stelle ausgeschrieben, bereitet der Jobfinder die Bewerbung vor, sobald er eine Bewerbungsadresse hat, und verschickt sie im Rahmen der Tagesgrenze. Treffer, bei denen du „Bewerben“ getippt hast, gehen vor, danach der höhere Score, alte und neue Treffer zusammen.</li>
             <li>Höchstens {{ tagesgrenze }} Bewerbungen am Tag, an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“.</li>
             <li class="versand-echt-zeiten">Sie gehen einzeln raus, auch die nachgeholten: von 7 bis 22 Uhr, die erste des Tages zu einer zufälligen Uhrzeit zwischen 7:01 und 7:15 Uhr, jede weitere 3 bis 12 Minuten nach der vorigen.</li>
             <li>Bewerbungen gehen an die Bewerbungsadresse, die wörtlich in der Anzeige steht, oder an die, die du beim Treffer geändert oder eingetragen hast, mit deinem Lebenslauf und deinen Zeugnissen im Anhang.</li>

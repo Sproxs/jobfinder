@@ -167,6 +167,10 @@ final class OriginalanzeigenAbrufenCommandTest extends KernelTestCase
         if (Bewerbungsstand::Neu !== $stand) {
             $sichtung->standWechseln($stand, $am);
         }
+        // „Gemerkt“ allein zählt seit #344 nur ab der Schwelle; Vorrang und kein Mindest-Score gelten mit dem Wunsch „Bewerben“
+        if (Bewerbungsstand::Interessant === $stand) {
+            $sichtung->bewerbenWuenschen($am);
+        }
         $this->em()->persist($stelle);
         $this->em()->persist($anzeige);
         $this->em()->persist($sichtung);

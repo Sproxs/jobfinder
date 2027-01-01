@@ -122,7 +122,7 @@ class Sichtung
     /**
      * Eigenes Datum „Beworben am“ (#330, Konzept § 4.11): geht in der Tabelle der Bewerbungen dem automatischen aus
      * dem Verlauf vor (Anzeige und Sortierung); null = automatisch. Funkstille und 90-Tage-Regel rechnen weiter mit den
-     * Standwechseln (F7). Entfällt, wenn der Treffer von „Neu“ oder „Interessant“ erneut zur Bewerbung wird.
+     * Standwechseln (F7). Entfällt, wenn der Treffer von „Neu“ oder „Gemerkt“ erneut zur Bewerbung wird.
      */
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $beworbenAmEigen = null;
@@ -133,6 +133,29 @@ class Sichtung
      */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $ansprechpartnerAusAnzeigeAm = null;
+
+    /**
+     * Wann der Jobsuchende „Bewerben“ getippt hat (#344, Konzept § 4.12); null = kein Wunsch. Dann bewirbt sich der
+     * Jobfinder ohne Mindest-Score, vor den übrigen und ohne Abstand. Entfällt mit „Stoppen“ und wenn der Treffer
+     * „Neu“ und „Gemerkt“ verlässt.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $bewerbenGewuenschtAm = null;
+
+    /**
+     * Wann „Stoppen“ oder „Verwerfen“ eine noch nicht verschickte automatische Bewerbung angehalten hat (#344); null =
+     * nicht gestoppt. Sie geht dann nicht raus, und die Automatik fasst den Treffer nicht mehr an, bis er „Bewerben“
+     * tippt.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $bewerbungGestopptAm = null;
+
+    /**
+     * Wann der Jobsuchende nach „Bewerben“ bestätigt hat, dass er sich trotz einer früheren Bewerbung an dieselbe Firma in
+     * den letzten 90 Tagen bewirbt (#344); null = nicht bestätigt. Gilt nur für Bewerbungen vor diesem Zeitpunkt.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $firmaBestaetigtAm = null;
 
     /** @var Collection<int, StandVerlauf> */
     #[ORM\OneToMany(targetEntity: StandVerlauf::class, mappedBy: 'sichtung', cascade: ['persist'], orphanRemoval: true)]
@@ -152,7 +175,7 @@ class Sichtung
      * - Bestanden und noch kein Treffer: neuer Treffer auf „Neu“, mit Treffer-seit und Verlaufseintrag.
      * - Nicht bestanden, Treffer bei „Neu“ und nicht manuell aufgenommen: fällt zur Sichtung zurück,
      *   Stand und Verlauf bleiben.
-     * - Ein Treffer ab „Interessant“ oder ein manuell aufgenommener bleibt Treffer; erfuelltSuchprofile()
+     * - Ein Treffer ab „Gemerkt“ oder ein manuell aufgenommener bleibt Treffer; erfuelltSuchprofile()
      *   zeigt dann, dass er die Suchprofile nicht mehr erfüllt.
      */
     public function ergebnisUebernehmen(Sichtungsergebnis $ergebnis, \DateTimeImmutable $am): Sichtungsaenderung
@@ -275,6 +298,60 @@ class Sichtung
         $this->ansprechpartnerAusAnzeigeAm ??= $am;
     }
 
+    public function getBewerbenGewuenschtAm(): ?\DateTimeImmutable
+    {
+        return $this->bewerbenGewuenschtAm;
+    }
+
+    public function istBewerbenGewuenscht(): bool
+    {
+        return null !== $this->bewerbenGewuenschtAm;
+    }
+
+    public function getBewerbungGestopptAm(): ?\DateTimeImmutable
+    {
+        return $this->bewerbungGestopptAm;
+    }
+
+    public function istBewerbungGestoppt(): bool
+    {
+        return null !== $this->bewerbungGestopptAm;
+    }
+
+    public function getFirmaBestaetigtAm(): ?\DateTimeImmutable
+    {
+        return $this->firmaBestaetigtAm;
+    }
+
+    /**
+     * „Bewerben“ (#344): Der Wunsch gilt ab jetzt, ein Stopp ist aufgehoben. Mit $firmaBestaetigt hat der Jobsuchende die
+     * Rückfrage zu einer früheren Bewerbung an dieselbe Firma bestätigt; ohne bleibt eine frühere Bestätigung stehen.
+     *
+     * @throws \LogicException wenn der Treffer nicht auf „Neu“ oder „Gemerkt“ steht
+     */
+    public function bewerbenWuenschen(\DateTimeImmutable $am, bool $firmaBestaetigt = false): void
+    {
+        if (!\in_array($this->bewerbungsstand, [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)) {
+            throw new \LogicException('„Bewerben“ gibt es nur bei „Neu“ und „Gemerkt“.');
+        }
+        $this->bewerbenGewuenschtAm = $am;
+        $this->bewerbungGestopptAm = null;
+        if ($firmaBestaetigt) {
+            $this->firmaBestaetigtAm = $am;
+        }
+    }
+
+    /**
+     * „Stoppen“ und „Verwerfen“ (#344): Die automatische Bewerbung geht nicht raus, die Automatik fasst den Treffer nicht
+     * mehr an; Wunsch und Bestätigung entfallen.
+     */
+    public function bewerbungStoppen(\DateTimeImmutable $am): void
+    {
+        $this->bewerbungGestopptAm = $am;
+        $this->bewerbenGewuenschtAm = null;
+        $this->firmaBestaetigtAm = null;
+    }
+
     /** Das eigene Datum „Beworben am“; null = automatisch */
     public function getBeworbenAmEigen(): ?\DateTimeImmutable
     {
@@ -284,7 +361,7 @@ class Sichtung
     /**
      * Ob der Treffer eine Bewerbung ist (Glossar: ein Treffer ab „Beworben“), so wie die Tabelle der Bewerbungen sie
      * führt (#329, SichtungRepository::bewerbungen): eine laufende Bewerbung oder „Absage“/„Verworfen“ nach einer
-     * laufenden Bewerbung. Ein Treffer zurück auf „Neu“ oder „Interessant“ ist keine (#330).
+     * laufenden Bewerbung. Ein Treffer zurück auf „Neu“ oder „Gemerkt“ ist keine (#330).
      */
     public function istBewerbung(): bool
     {
@@ -329,9 +406,15 @@ class Sichtung
             return;
         }
 
-        // Erneut zur Bewerbung aus „Neu“ oder „Interessant“: Das eigene „Beworben am“ gehörte zur vorigen (#330)
+        // Erneut zur Bewerbung aus „Neu“ oder „Gemerkt“: Das eigene „Beworben am“ gehörte zur vorigen (#330)
         if (\in_array($this->bewerbungsstand, BeworbenAm::VORHER, true) && \in_array($nach, BeworbenAm::LAUFEND, true)) {
             $this->beworbenAmEigen = null;
+        }
+
+        // Der Wunsch „Bewerben“ gilt nur bei „Neu“ und „Gemerkt“ (#344)
+        if (!\in_array($nach, [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)) {
+            $this->bewerbenGewuenschtAm = null;
+            $this->firmaBestaetigtAm = null;
         }
 
         $this->verlauf->add(new StandVerlauf($this, $this->bewerbungsstand, $nach, $am));

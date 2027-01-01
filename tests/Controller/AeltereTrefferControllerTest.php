@@ -101,7 +101,7 @@ final class AeltereTrefferControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/treffer/aeltere-bewerten');
 
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('4 ältere Treffer (Neu, Interessant) ohne Bewertung werden bewertet', self::text($crawler->filter('.rueckfrage-anzahl')));
+        self::assertStringContainsString('4 ältere Treffer (Neu, Gemerkt) ohne Bewertung werden bewertet', self::text($crawler->filter('.rueckfrage-anzahl')));
         self::assertSame('Restliches Tageslimit heute: 2 von 3 LLM-Calls.', self::text($crawler->filter('.rueckfrage-tageslimit')));
         self::assertSame('2 Treffer gehen über das restliche Tageslimit und werden am nächsten Tag nachgeholt.', self::text($crawler->filter('.rueckfrage-naechster-tag')));
         $button = $crawler->filter('#aeltere-bewerten-bestaetigen button');
@@ -151,7 +151,7 @@ final class AeltereTrefferControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/treffer/aeltere-bewerten');
 
-        self::assertStringContainsString('1 älterer Treffer (Neu, Interessant) ohne Bewertung wird bewertet', self::text($crawler->filter('.rueckfrage-anzahl')));
+        self::assertStringContainsString('1 älterer Treffer (Neu, Gemerkt) ohne Bewertung wird bewertet', self::text($crawler->filter('.rueckfrage-anzahl')));
         self::assertSame('Restliches Tageslimit heute: 300 von 300 LLM-Calls.', self::text($crawler->filter('.rueckfrage-tageslimit')));
         self::assertCount(0, $crawler->filter('.rueckfrage-naechster-tag'));
         $this->client->submit($crawler->filter('#aeltere-bewerten-bestaetigen')->form());

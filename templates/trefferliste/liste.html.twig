@@ -5,8 +5,8 @@
 {% block inhalt_klasse %}inhalt breit{% endblock %}
 
 {% block body %}
-    {# Bei eingeschaltetem Versand heißt „Interessant“ „bitte bewerben“ (Konzept § 4.12, #304) #}
-    {% set interessant_heisst_bewerben = app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() %}
+    {# „Merken“ stößt selbst nichts an, „Bewerben“ schon (Konzept § 4.12, #344). Bei eingeschaltetem Versand bewirbt sich der Jobfinder ab der Schwelle auch auf gemerkte Treffer. #}
+    {% set versand_an = app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() %}
     {# Filter und Seite, die die Formulare der Schnellaktionen mitschicken, damit die Liste danach gleich bleibt #}
     {% set zurueck = filter.parameter()|merge(seite.seite > 1 ? {seite: seite.seite} : {}) %}
 
@@ -121,7 +121,7 @@
         {% endif %}
 
         {% if not filter.nichtMehrAusgeschriebeneEinblenden %}
-            <p class="gedaempft">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Interessant“ sind ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
+            <p class="gedaempft">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Gemerkt“ sind ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
         {% endif %}
 
         {% for zeile in seite.treffer %}
@@ -197,15 +197,36 @@
                 </dl>
 
                 <div class="aktionen">
+                    {% if sichtung.bewerbungsstand.value in ['neu', 'interessant'] and not stelle.nichtMehrAusgeschriebenSeit %}
+                        {% if sichtung.bewerbenGewuenschtAm %}
+                            <span class="etikett aktion-bewerben-laeuft">Bewerbung angestoßen</span>
+                        {% else %}
+                            <form method="post" action="{{ path('treffer_bewerben', {id: sichtung.id}) }}" class="aktion-bewerben">
+                                <input type="hidden" name="_token" value="{{ csrf_token('treffer-bewerben-' ~ sichtung.id) }}">
+                                <input type="hidden" name="ziel" value="liste">
+                                {% for name, wert in zurueck %}
+                                    <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                                {% endfor %}
+                                <button type="submit" aria-describedby="bewerben-hinweis-{{ sichtung.id }}">Bewerben</button>
+                                <small class="gedaempft bewerben-hinweis" id="bewerben-hinweis-{{ sichtung.id }}">
+                                    {%- if not app.user.istAutomatischBewerbenFreigegeben() or app.user.ruht() %}führt zum Anschreiben, nichts geht von selbst raus
+                                    {%- elseif not versand_an %}Versand aus: führt zum Anschreiben, nichts geht von selbst raus
+                                    {%- elseif app.user.versand.value == 'probelauf' %}Probelauf: geprüft an deine eigene Adresse
+                                    {%- else %}geht geprüft von selbst raus{% endif -%}
+                                </small>
+                            </form>
+                        {% endif %}
+                    {% endif %}
                     {% if sichtung.bewerbungsstand.value != 'interessant' %}
-                        <form method="post" action="{{ path('treffer_interessant', {id: sichtung.id}) }}" class="aktion-interessant">
-                            <input type="hidden" name="_token" value="{{ csrf_token('treffer-interessant-' ~ sichtung.id) }}">
+                        <form method="post" action="{{ path('treffer_merken', {id: sichtung.id}) }}" class="aktion-merken">
+                            <input type="hidden" name="_token" value="{{ csrf_token('treffer-merken-' ~ sichtung.id) }}">
                             {% for name, wert in zurueck %}
                                 <input type="hidden" name="{{ name }}" value="{{ wert }}">
                             {% endfor %}
-                            <button type="submit"{{ interessant_heisst_bewerben ? ' aria-describedby="interessant-bewerben-' ~ sichtung.id ~ '"' }}>Interessant</button>
-                            {% if interessant_heisst_bewerben %}
-                                <small class="gedaempft interessant-bewerben" id="interessant-bewerben-{{ sichtung.id }}">bewirbt dich automatisch</small>
+                            {% set merken_hinweis = versand_an and not stelle.nichtMehrAusgeschriebenSeit %}
+                            <button type="submit" class="zweitrangig"{{ merken_hinweis ? ' aria-describedby="merken-hinweis-' ~ sichtung.id ~ '"' }}>Merken</button>
+                            {% if merken_hinweis %}
+                                <small class="gedaempft merken-hinweis" id="merken-hinweis-{{ sichtung.id }}">ab Score {{ app.user.bewerbungSchwelle }} bewirbt sich der Jobfinder trotzdem</small>
                             {% endif %}
                         </form>
                     {% endif %}

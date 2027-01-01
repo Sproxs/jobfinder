@@ -11,7 +11,7 @@ namespace App\Service\Bewertung;
 final readonly class Rueckfrage
 {
     public function __construct(
-        /** Offene Treffer (Neu, Interessant) */
+        /** Offene Treffer (Neu, Gemerkt) */
         public int $anzahl,
         /** LLM-Calls, die heute noch gehen, für alle Zwecke und Jobsuchenden zusammen */
         public int $restHeute,

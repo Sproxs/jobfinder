@@ -152,7 +152,7 @@ class StelleRepository extends ServiceEntityRepository
 
     /**
      * Die Stellen, die neues Sichten für den Jobsuchenden prüft (Konzept § 3, § 4.5): alle Stellen, die für ihn
-     * noch ausgeschrieben sind, plus alle seine Treffer ab „Interessant“.
+     * noch ausgeschrieben sind, plus alle seine Treffer ab „Gemerkt“.
      *
      * @return list<int> IDs, aufsteigend
      */

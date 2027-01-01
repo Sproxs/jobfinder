@@ -23,7 +23,7 @@ use Psr\Log\LoggerInterface;
  *
  * - Den Knopf gibt es nur an einer wartenden Bewerbung, deren Empfänger die erkannte Bewerbungsadresse aus der Anzeige
  *   ist, nicht an einer geänderten oder selbst eingetragenen; nur, wenn der Versand eingeschaltet ist, das Konto nicht
- *   ruht, der Treffer auf „Neu“ oder „Interessant“ steht und die Stelle ausgeschrieben ist.
+ *   ruht, der Treffer auf „Neu“ oder „Gemerkt“ steht, die Bewerbung nicht gestoppt ist (#344) und die Stelle ausgeschrieben ist.
  * - Die Freigabe ersetzt nur Gründe, die den Text betreffen: Prüfung nicht bestanden, eine verlangte Angabe fehlt,
  *   eigenes Anschreiben vorhanden. Wartet sie (auch) aus einem anderen Grund, gibt es den Knopf nicht.
  * - Danach ist sie versandfertig und geht den Weg einer automatischen Bewerbung: Versandzeiten, Reihenfolge, Tagesgrenze,
@@ -64,7 +64,10 @@ final readonly class Bewerbungsfreigabe
             return 'Abschicken gibt es nur an einer wartenden Bewerbung.';
         }
         if (!\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true) || !$sichtung->getStellenansicht()->istAusgeschrieben()) {
-            return 'Der Treffer steht nicht mehr auf „Neu“ oder „Interessant“, oder die Stelle ist nicht mehr ausgeschrieben.';
+            return 'Der Treffer steht nicht mehr auf „Neu“ oder „Gemerkt“, oder die Stelle ist nicht mehr ausgeschrieben.';
+        }
+        if ($sichtung->istBewerbungGestoppt()) {
+            return 'Die Bewerbung ist gestoppt. Tippe „Bewerben“, damit es weitergeht.';
         }
         $gruende = $bewerbung->getGruende();
         if ([] === $gruende || [] !== array_filter($gruende, static fn (Wartegrund $grund): bool => !\in_array($grund, self::TEXTGRUENDE, true))) {

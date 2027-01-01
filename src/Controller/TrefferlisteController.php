@@ -37,7 +37,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * Trefferliste als Startseite (Konzept § 4.7 Punkt 1) mit Score, Kurzbegründung und Tech-Stack der aktuellen
  * Bewertung, dem Hinweis auf ein seit Bewertungen geändertes Kandidatenprofil, dem Button „alle offenen neu bewerten“
  * (NeuBewertenController), dem Knopf „ältere Treffer bewerten“ (AeltereTrefferController) und den Schnellaktionen
- * „Interessant“ und „Verwerfen“. Ohne gültigen API-Key steht bei Treffern ohne Bewertung, warum nicht bewertet wird;
+ * „Merken“, „Bewerben“ (BewerbenController, #344) und „Verwerfen“. Ohne gültigen API-Key steht bei Treffern ohne Bewertung, warum nicht bewertet wird;
  * vorhandene Bewertungen bleiben sichtbar (ADR 0006, Q5). Ohne jeden Treffer zeigt sie statt Filtern und Liste
  * „Erste Schritte“ (ErsteSchritteAbfrage). Je teilweise gelesener Mail an die Alert-Adresse steht oben eine Zeile mit Link
  * zur Mail in den Einstellungen (#292), nur mit eingerichtetem Postfach.
@@ -101,14 +101,17 @@ final class TrefferlisteController extends AbstractController
         ]);
     }
 
-    #[Route('/treffer/{id}/interessant', name: 'treffer_interessant', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
-    public function interessant(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    /**
+     * „Merken“ setzt den Stand „Gemerkt“ (gespeichert `interessant`) und stößt selbst nichts an (#344).
+     */
+    #[Route('/treffer/{id}/merken', name: 'treffer_merken', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function merken(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
         $sichtung = $this->eigenerTreffer($id, $jobsuchender);
-        $this->csrfPruefen('treffer-interessant-'.$id, $request);
+        $this->csrfPruefen('treffer-merken-'.$id, $request);
 
         $this->wechsel->wechseln($sichtung, Bewerbungsstand::Interessant);
-        $this->addFlash('erfolg', \sprintf('%s ist jetzt interessant.', self::bezeichnung($sichtung)));
+        $this->addFlash('erfolg', \sprintf('%s ist gemerkt.', self::bezeichnung($sichtung)));
 
         return $this->zurueckZurListe($request, $jobsuchender);
     }

@@ -24,7 +24,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * Die automatischen Bewerbungen eines Kontos für die Seite „Bewerbungen“ (Konzept § 4.12, „Wartende Bewerbungen und
- * Meldung“, #304), nur für Treffer bei „Neu“ oder „Interessant“ (verschickte in jedem Stand):
+ * Meldung“, #304), nur für Treffer bei „Neu“ oder „Gemerkt“ (verschickte in jedem Stand); gestoppte (#344) stehen weder
+ * unter „Wartet auf dich“ noch unter „Geplant“:
  *
  * - **Wartet auf dich:** wartende Bewerbungen mit ihren Gründen, gescheiterte Vorbereitungen mit Hinweis, versandfertige
  *   ohne Bewerbungsadresse (Grund „keine Bewerbungsadresse“, bevor der Versand sie erreicht) und Bewerbungen, deren
@@ -32,7 +33,7 @@ use Psr\Clock\ClockInterface;
  *   gibt (Bewerbungsfreigabe), und ohne Adresse einen Link zum Bewerben (Bewerbungslink der Originalanzeige, sonst der
  *   Link der Anzeige).
  * - **Geplant:** in Vorbereitung, versandfertig mit Adresse, gerade im Versand und bei „Echt“ die aus dem Probelauf, die
- *   nachgeholt werden; in der Reihenfolge des Versands (Festlegung 6).
+ *   nachgeholt werden; in der Reihenfolge des Versands (Festlegung 6: Wunsch „Bewerben“ zuerst, dann Score).
  * - **Verschickt:** echt verschickte und, solange nicht „Echt“ eingeschaltet ist, die im Probelauf verschickten, neueste
  *   zuerst.
  */
@@ -71,7 +72,7 @@ final readonly class AutomatischBewerbenUebersicht
                 $verschickt[] = $this->verschickt($bewerbung);
                 continue;
             }
-            if (!\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true)) {
+            if (!\in_array($sichtung->getBewerbungsstand(), [Bewerbungsstand::Neu, Bewerbungsstand::Interessant], true) || $sichtung->istBewerbungGestoppt()) {
                 continue;
             }
             $zeile = $this->offen($bewerbung, $jetzt);
@@ -85,8 +86,8 @@ final readonly class AutomatischBewerbenUebersicht
         }
 
         usort($wartend, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [$b->bewerbung->getGeaendertAm(), (int) $b->sichtung->getId()] <=> [$a->bewerbung->getGeaendertAm(), (int) $a->sichtung->getId()]);
-        usort($geplant, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [Bewerbungsstand::Interessant === $b->sichtung->getBewerbungsstand(), $scores[(int) $b->sichtung->getId()] ?? -1, (int) $a->sichtung->getId()]
-            <=> [Bewerbungsstand::Interessant === $a->sichtung->getBewerbungsstand(), $scores[(int) $a->sichtung->getId()] ?? -1, (int) $b->sichtung->getId()]);
+        usort($geplant, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [$b->sichtung->istBewerbenGewuenscht(), $scores[(int) $b->sichtung->getId()] ?? -1, (int) $a->sichtung->getId()]
+            <=> [$a->sichtung->istBewerbenGewuenscht(), $scores[(int) $a->sichtung->getId()] ?? -1, (int) $b->sichtung->getId()]);
         usort($verschickt, static fn (AutomatischBewerbenZeile $a, AutomatischBewerbenZeile $b): int => [$b->verschicktAm, (int) $b->sichtung->getId()] <=> [$a->verschicktAm, (int) $a->sichtung->getId()]);
 
         $heuteVerschickt = $versand->istEingeschaltet() ? $this->bewerbungen->vermerkteSeit($jobsuchender, Kalendertag::beginn($jetzt), Versandmodus::Probelauf === $versand) : 0;

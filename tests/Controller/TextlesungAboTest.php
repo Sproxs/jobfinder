@@ -684,6 +684,10 @@ final class TextlesungAboTest extends WebTestCase
         $sichtung = new Sichtung($verwaltet, $stelle, $am);
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
         $sichtung->standWechseln($stand, $am);
+        // „Gemerkt“ allein passt seit #344 nur ab der Schwelle; passend ohne Score macht erst der Wunsch „Bewerben“
+        if (Bewerbungsstand::Interessant === $stand) {
+            $sichtung->bewerbenWuenschen($am);
+        }
         $this->em()->persist($sichtung);
         $this->em()->flush();
 

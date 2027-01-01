@@ -10,8 +10,9 @@ use App\Repository\BewertungRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Ruft für alle passenden Treffer die Originalanzeige ab (#300, `app:originalanzeigen:abrufen`): neu mit Score ab 75 oder
- * bei „Interessant“, nur freigegebene Konten, die nicht ruhen (PassenderTreffer). Treffer bei „Interessant“ zuerst,
+ * Ruft für alle passenden Treffer die Originalanzeige ab (#300, `app:originalanzeigen:abrufen`): „Neu“ oder „Gemerkt“
+ * mit Score ab der Schwelle oder mit Wunsch „Bewerben“, nur freigegebene Konten, die nicht ruhen (PassenderTreffer).
+ * Treffer mit Wunsch „Bewerben“ zuerst,
  * danach nach Score absteigend (Reihenfolge aus Festlegung 6). Nacheinander, gedrosselt (Hostdrossel); höchstens so viele
  * Abrufe wie angegeben, der Rest beim nächsten Lauf. Speichert nach jedem Treffer.
  */
@@ -78,8 +79,8 @@ final readonly class Originalanzeigenlauf
                 $scores[(int) $sichtung->getId()] = $score ?? -1;
             }
         }
-        usort($passend, static fn (Sichtung $a, Sichtung $b): int => [Bewerbungsstand::Interessant === $b->getBewerbungsstand(), $scores[(int) $b->getId()], (int) $a->getId()]
-            <=> [Bewerbungsstand::Interessant === $a->getBewerbungsstand(), $scores[(int) $a->getId()], (int) $b->getId()]);
+        usort($passend, static fn (Sichtung $a, Sichtung $b): int => [$b->istBewerbenGewuenscht(), $scores[(int) $b->getId()], (int) $a->getId()]
+            <=> [$a->istBewerbenGewuenscht(), $scores[(int) $a->getId()], (int) $b->getId()]);
 
         return $passend;
     }

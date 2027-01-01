@@ -18,8 +18,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * Die Auswahl steht verschlüsselt an der Anzeige; gelesen werden deshalb alle Anzeigen mit abgerufener Originalanzeige
  * bzw. mit Textlesung.
  *
- * Eine Auswahl gehört zum Treffer, für den sie begann, solange er besteht, passt (PassenderTreffer: neu mit Score ab 75
- * oder „Interessant“, Konto freigegeben und nicht ruhend) und die Anzeige sehen darf. Sonst ist sie verwaist; dann kann
+ * Eine Auswahl gehört zum Treffer, für den sie begann, solange er besteht, passt (PassenderTreffer: „Neu“ oder
+ * „Gemerkt“ mit Score ab der Schwelle oder mit Wunsch „Bewerben“, nicht gestoppt, Konto freigegeben und nicht ruhend)
+ * und die Anzeige sehen darf. Sonst ist sie verwaist; dann kann
  * sie ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen, der sie sehen darf (nur bei der Suche
  * über alle Konten). Gibt es keinen, bleibt sie offen, ohne Call, bis einer dazukommt. Liegen bleibt sie auch, wenn der
  * Treffer passt, sie über sein Konto aber nicht vorankommt; dann sucht AboAuftraege::ersetzen() mit nachfolger() reihum

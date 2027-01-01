@@ -13,7 +13,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Neues Sichten für einen Jobsuchenden: alle noch ausgeschriebenen Stellen plus alle seine Treffer ab
- * „Interessant“, nach den Regeln beim neuen Sichten (Konzept § 4.5).
+ * „Gemerkt“, nach den Regeln beim neuen Sichten (Konzept § 4.5).
  */
 #[AsMessageHandler]
 final readonly class NeuesSichtenMessageHandler

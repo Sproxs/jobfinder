@@ -86,7 +86,7 @@ class BewertungRepository extends ServiceEntityRepository
     }
 
     /**
-     * Wie viele offene Treffer (Bewerbungsstand Neu oder Interessant, Konzept § 4.6) des Jobsuchenden eine aktuelle
+     * Wie viele offene Treffer (Bewerbungsstand Neu oder Gemerkt, Konzept § 4.6) des Jobsuchenden eine aktuelle
      * Bewertung haben, die vor diesem Zeitpunkt entstand, z. B. vor der letzten Änderung am Kandidatenprofil.
      */
     public function offeneAelterAls(Jobsuchender $jobsuchender, \DateTimeImmutable $zeitpunkt): int
