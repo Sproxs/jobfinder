@@ -141,6 +141,25 @@ final class EinmaligeNeufassungTest extends KernelTestCase
         self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
     }
 
+    public function testNachUeberarbeitenUndRueckgaengigZaehltDieVersionDerVorbereitungNichtDieDerUeberarbeitung(): void
+    {
+        $anna = $this->konto(Versandmodus::Probelauf);
+        // Die Vorbereitung schrieb mit Version 4; die Überarbeitung mit Version 3 hinterlässt ihre Version am Anschreiben
+        $neu = $this->alteBewerbung($anna, 'Neu GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3);
+        // Bekannte Lücke (PROGRESS.md): Die Version der Vorbereitung ist dann nicht mehr bekannt, auch ein alter Text gilt
+        // nach „Überarbeiten“ und „Rückgängig“ nicht als alt
+        $alt = $this->alteBewerbung($anna, 'Alt GmbH', promptVersion: 2, ueberarbeitetUndZurueckgeholtMit: 3);
+        self::assertSame(self::ALTER_TEXT, $this->text($neu));
+        self::assertSame(3, $this->anschreiben($neu)->getPromptVersion());
+        self::assertFalse(EinmaligeNeufassung::alterGepruefterText($this->neu($neu), $this->anschreiben($neu)), 'der Versand hält ihn nicht zurück');
+
+        $this->stuendlicherLauf();
+
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($neu)->getZustand());
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($alt)->getZustand());
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+    }
+
     public function testEineLaufendeVorbereitungMitAltemTextKommtDranSobaldSieFertigIst(): void
     {
         $anna = $this->konto(Versandmodus::Aus);
@@ -373,6 +392,7 @@ final class EinmaligeNeufassungTest extends KernelTestCase
         bool $versandUnklar = false,
         bool $gescheitert = false,
         string $beschreibung = self::BESCHREIBUNG,
+        ?int $ueberarbeitetUndZurueckgeholtMit = null,
     ): AutomatischeBewerbung {
         $am = new \DateTimeImmutable('2026-12-20 10:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
@@ -407,6 +427,11 @@ final class EinmaligeNeufassungTest extends KernelTestCase
         }
         if ($gescheitert) {
             $bewerbung->scheitern('Anthropic war nicht erreichbar.', $am);
+        }
+        if (null !== $ueberarbeitetUndZurueckgeholtMit) {
+            // „Überarbeiten“ (eigener Prompt, eigene prompt_version), danach „Rückgängig“: der Text der Vorbereitung ist zurück
+            $anschreiben->ueberarbeitungUebernehmen($this->verschluesselung()->verschluesseln('Überarbeiteter Text.'), 'claude-sonnet-5-5', $ueberarbeitetUndZurueckgeholtMit, $am->modify('+1 day'));
+            self::assertTrue($anschreiben->rueckgaengig($am->modify('+1 day +1 minute')));
         }
         if (null !== $anschreibenText) {
             $anschreiben->textAendern($this->verschluesselung()->verschluesseln($anschreibenText), $am);

@@ -24,9 +24,9 @@ use Psr\Log\LoggerInterface;
  *
  * - **Betroffen** (betroffen()): eine automatische Bewerbung eines freigegebenen Kontos, deren Mailtext die Vorbereitung
  *   selbst geschrieben hat (Prüfsumme passt, kein übernommener Text, nicht mit „Abschicken“ freigegeben) mit einer
- *   prompt_version unter PROMPT_VERSION, die bereit ist, wartet (nicht wegen unklarem Versand) oder im Probelauf
- *   verschickt ist, und deren Treffer noch auf „Neu“ oder „Interessant“ steht. Eine laufende Vorbereitung kommt dran,
- *   sobald sie fertig ist.
+ *   prompt_version unter PROMPT_VERSION (die der Vorbereitung, nicht einer späteren Überarbeitung: alterGepruefterText()),
+ *   die bereit ist, wartet (nicht wegen unklarem Versand) oder im Probelauf verschickt ist, und deren Treffer noch auf
+ *   „Neu“ oder „Interessant“ steht. Eine laufende Vorbereitung kommt dran, sobald sie fertig ist.
  * - **Einmal:** Die Grenze ist fest; angestoßen wird über Bewerbungsvorbereitung::anstossen() wie mit „Erneut
  *   vorbereiten“, die KI schreibt also mit dem heutigen Prompt neu, und danach ist die Bewerbung nicht mehr betroffen.
  *   Scheitert das Neuschreiben, ist sie gescheitert und damit ebenfalls nicht mehr betroffen: nichts wird von selbst
@@ -61,6 +61,12 @@ final readonly class EinmaligeNeufassung
      * Ob der geprüfte Mailtext einer ist, den die Vorbereitung mit einem alten Prompt geschrieben hat, sofern das
      * Anschreiben noch diesen Text trägt (das prüft der Aufrufer über die Prüfsumme). Übernommene und mit „Abschicken“
      * freigegebene Texte zählen nicht.
+     *
+     * Die prompt_version am Anschreiben ist die des letzten KI-Schritts. Sie gehört nur dann zum Text der Vorbereitung,
+     * wenn dieser Schritt kein „Überarbeiten“ war: Nur eine Überarbeitung hinterlässt eine vorige Fassung, ein Entwurf
+     * der Vorbereitung verwirft sie. Gibt es eine vorige Fassung, hat der Jobsuchende den Text der Vorbereitung
+     * überarbeitet und mit „Rückgängig“ zurückgeholt; mit welcher Version die Vorbereitung ihn schrieb, ist dann nicht
+     * mehr bekannt, und er gilt nicht als alt.
      */
     public static function alterGepruefterText(AutomatischeBewerbung $bewerbung, ?Anschreiben $anschreiben): bool
     {
@@ -68,6 +74,7 @@ final readonly class EinmaligeNeufassung
 
         return null !== $version
             && $version < self::PROMPT_VERSION
+            && null === $anschreiben->getVorigeFassung()
             && !$bewerbung->istMailtextUebernommen()
             && !$bewerbung->istVonHandFreigegeben();
     }
@@ -151,7 +158,7 @@ final readonly class EinmaligeNeufassung
     }
 
     /**
-     * IDs der Bewerbungen, die nach Zustand, Stand, Konto und prompt_version in Frage kommen, älteste zuerst; Prüfsumme
+     * IDs der Bewerbungen, die nach Zustand, Stand, Konto, prompt_version und voriger Fassung in Frage kommen, älteste zuerst; Prüfsumme
      * und Gründe prüft betroffen().
      *
      * @return list<int>
@@ -164,7 +171,7 @@ final readonly class EinmaligeNeufassung
              WHERE a.sichtung = s AND b.zustand IN (:zustaende) AND s.bewerbungsstand IN (:offen)
                AND j.automatischBewerbenFreigegebenAm IS NOT NULL
                AND b.mailtextUebernommen = false AND b.vonHandFreigegeben = false
-               AND a.promptVersion < :version
+               AND a.promptVersion < :version AND a.vorigeFassung IS NULL
              ORDER BY b.id',
         )
             ->setParameter('zustaende', self::ZUSTAENDE)
