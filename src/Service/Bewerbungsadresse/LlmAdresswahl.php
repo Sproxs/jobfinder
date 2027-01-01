@@ -22,8 +22,10 @@ use Psr\Log\LoggerInterface;
  * Auswahl der Bewerbungsadresse in der Originalanzeige per LLM-Call (Korrektur zu #300, Konzept § 4.12, § 4.6):
  *
  * - **Was an Anthropic geht:** Titel und Firma der Stelle und die in der Originalanzeige gefundenen Adressen, je mit
- *   ihrer Zeile und der Einordnung der festen Regeln aus #299, die schon an der Anzeige gespeichert sind; nicht die ganze
- *   Seite. So lässt sich die Anfrage für das Claude-Abo jederzeit neu bauen, ohne die Seite zu speichern.
+ *   ihrer Zeile und der Einordnung der festen Regeln aus #299, seit #364 auch mit der Überschrift ihres Abschnitts und
+ *   höchstens 300 Zeichen vor und nach der Zeile (darin auch Namen von Ansprechpartnern); nicht die ganze Seite und
+ *   nichts aus dem Konto. Alles steht an der Anzeige, Überschrift und Umgebung nur, solange die Auswahl aussteht
+ *   (Originalanzeigenablage); so lässt sich die Anfrage für das Claude-Abo neu bauen, ohne die Seite zu speichern.
  * - **Weg:** wie das Anschreiben nach „Anschreiben schreiben über“: über das Claude-Abo wartet die Auswahl (Offen) auf
  *   die geplante Aufgabe, über den API-Key nur den eigenen (LlmZweck::nurEigenerKey()), nie über die KI-Freigabe.
  *   Modell ist LLM_MODELL; Verbrauch und Tageslimit für Anschreiben zählen den Call wie Schreiben und Prüfen der
@@ -112,6 +114,10 @@ final readonly class LlmAdresswahl implements Adresswahl
             'adresse' => $fund->adresse,
             'einordnung_der_regeln' => $fund->einordnung->bezeichnung(),
             'zeile' => $fund->fundstelle,
+            // #364, Regel 3: Überschrift des Abschnitts und höchstens 300 Zeichen davor und danach, nicht die ganze Seite
+            'ueberschrift' => $fund->ueberschrift,
+            'davor' => $fund->davor,
+            'danach' => $fund->danach,
         ], $adressen->funde);
         $eingabe = implode("\n", [
             '<stelle>',

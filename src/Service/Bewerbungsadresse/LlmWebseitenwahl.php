@@ -25,10 +25,13 @@ use Psr\Log\LoggerInterface;
  *   und antwortet mit höchstens 3 Links (Startseite, Karriere, Kontakt) oder keinem. Sie bekommt nur Firmenname, Ort
  *   sowie Links und Mail-Domains aus der Anzeige, nichts vom Jobsuchenden (E2). Seiten öffnet sie nicht selbst.
  * - **Auswahl** (Prompt `bewerbungsadresse-webseite`): wie die Auswahl in der Originalanzeige (LlmAdresswahl): Titel und
- *   Firma der Stelle und die Adressen der Seiten mit Zeile, Einordnung der Regeln und Seite; Weg wie das Anschreiben,
+ *   Firma der Stelle und die Adressen der Seiten mit Zeile, Einordnung der Regeln und Seite, seit #364 mit Überschrift
+ *   des Abschnitts und höchstens 300 Zeichen vor und nach der Zeile (nicht die ganze Seite); Weg wie das Anschreiben,
  *   über den API-Key nur der eigene, Modell LLM_MODELL, im Verbrauch und im Tageslimit für Anschreiben. Es zählen
  *   Bewerbungs- und Personaladressen (E1); info@, kontakt@ und ähnliche nur, wenn die Seite Bewerbungen ausdrücklich
- *   dorthin erbittet (E7), was der Code an der Einordnung der festen Regeln prüft, nicht allein der Prompt.
+ *   dorthin erbittet (E7), was der Code an der Einordnung der festen Regeln prüft, nicht allein der Prompt. Bewerbungs-
+ *   und Personaladressen nur für Fragen zur Bewerbung darf sie wählen (K5, #364; die Regeln ordnen sie dann als unklar
+ *   ein, Bewerbungsadresssuche::imAdresstext()).
  * - **Fehler** wie bei LlmAdresswahl: offen bei fehlendem Key, Tageslimit, Guthabenpause und vorübergehenden Fehlern,
  *   nach einem Fehler der Anfrage 24 Stunden zurückgestellt, gescheitert nur bei einer unbrauchbaren Antwort.
  */
@@ -155,6 +158,10 @@ final readonly class LlmWebseitenwahl implements Webseitenwahl
             'einordnung_der_regeln' => $fund->einordnung->bezeichnung(),
             'zeile' => $fund->fundstelle,
             'seite' => $suche->fundseiten[$fund->adresse] ?? '',
+            // #364, Regel 3: Überschrift des Abschnitts und höchstens 300 Zeichen davor und danach, nicht die ganze Seite
+            'ueberschrift' => $fund->ueberschrift,
+            'davor' => $fund->davor,
+            'danach' => $fund->danach,
         ], $adressen->funde);
         $eingabe = implode("\n", [
             '<stelle>',

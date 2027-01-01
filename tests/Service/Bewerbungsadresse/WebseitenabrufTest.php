@@ -22,8 +22,8 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
 
 /**
- * Abruf der Webseite der Firma (#327, Konzept § 4.12), ohne Netz: die Links der Suche, höchstens 2 weitere Seiten
- * derselben Domain, robots.txt und gesperrte Hosts wie bei der Originalanzeige, keine Adresse ohne Firmennamen (F4).
+ * Abruf der Webseite der Firma (#327, Konzept § 4.12), ohne Netz: die Links der Suche, höchstens 3 weitere Seiten
+ * derselben Domain (seit #364, zuerst die Seite der Stelle), robots.txt und gesperrte Hosts wie bei der Originalanzeige, keine Adresse ohne Firmennamen (F4).
  */
 final class WebseitenabrufTest extends TestCase
 {
@@ -42,7 +42,7 @@ final class WebseitenabrufTest extends TestCase
         }
     }
 
-    public function testRuftDieLinksUndHoechstensZweiWeitereSeitenDerselbenDomainAb(): void
+    public function testRuftDieLinksUndHoechstensDreiWeitereSeitenDerselbenDomainAb(): void
     {
         $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p><a href="/karriere">Karriere</a> <a href="/kontakt">Kontakt</a> <a href="/jobs">Jobs</a> <a href="https://andere.example/karriere">Karriere woanders</a> <a href="https://www.stepstone.de/cmp/muster/jobs">Jobs</a>');
         $this->seite(self::START.'karriere', '<p>Bewerbungen bitte an bewerbung@muster-gmbh.example senden.</p>');
@@ -51,8 +51,8 @@ final class WebseitenabrufTest extends TestCase
         $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
 
         self::assertSame(Webseitenstand::Abgerufen, $suche->stand);
-        self::assertSame([self::START, self::START.'karriere', self::START.'kontakt'], array_map(static fn (Webseite $seite): string => $seite->url, $suche->seiten), 'höchstens 2 weitere, nur derselben Domain');
-        self::assertNotContains(self::START.'jobs', $this->seiten->urls);
+        // #364: höchstens 3 weitere, nur derselben Domain; Kontakt und Jobs vor der übrigen Karriereseite
+        self::assertSame([self::START, self::START.'kontakt', self::START.'jobs', self::START.'karriere'], array_map(static fn (Webseite $seite): string => $seite->url, $suche->seiten));
         self::assertNotContains('https://andere.example/karriere', $this->seiten->urls);
         self::assertNotContains('https://www.stepstone.de/cmp/muster/jobs', $this->seiten->urls);
         self::assertTrue($suche->firmaGenannt());
@@ -61,10 +61,66 @@ final class WebseitenabrufTest extends TestCase
             $funde[$fund->adresse] = [$fund->einordnung, $fund->fundort, $suche->fundseiten[$fund->adresse] ?? null];
         }
         self::assertSame([
-            'bewerbung@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, Fundort::Webseite, self::START.'karriere'],
             'info@muster-gmbh.example' => [Adresseinordnung::AndererZweck, Fundort::Webseite, self::START.'kontakt'],
+            'bewerbung@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, Fundort::Webseite, self::START.'karriere'],
         ], $funde);
         self::assertEquals($this->uhr->now(), $suche->abgerufenAm, 'Zeitpunkt nach dem Abruf (die Drossel lässt die Uhr laufen)');
+    }
+
+    /**
+     * #364, Regel 1 und 2: Auf einer Übersicht mit mehreren Stellen ruft der Jobfinder die Seite der passenden Stelle ab,
+     * nicht die einer anderen und nicht „Unser Paket für Mitarbeitende“; die dritte weitere Seite reicht dafür, auch wenn
+     * die Übersicht erst als zweite weitere drankommt.
+     */
+    public function testAufEinerUebersichtDieSeiteDerPassendenStelle(): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p><nav><a href="/karriere">Karriere</a> <a href="/kontakt">Kontakt</a> <a href="/produkte">Produkte</a></nav>');
+        $this->seite(self::START.'kontakt', '<h1>Kontakt</h1><p>Muster GmbH, Musterweg 1, 00000 Musterstadt</p>');
+        $this->seite(self::START.'karriere', '<h1>Karriere bei der Muster GmbH</h1><ul>'
+            .'<li><a href="/karriere/benefits">Unser Paket für Mitarbeitende</a></li>'
+            .'<li><a href="/karriere/stellen/lagerist">Lagerist (m/w/d)</a></li>'
+            .'<li><a href="/karriere/stellen/buchhalter-kreditoren">Buchhalter Kreditoren (m/w/d)</a></li>'
+            .'<li><a href="/karriere/stellen/werkstudent-marketing">Werkstudent Marketing (m/w/d)</a></li></ul>');
+        $this->seite(self::START.'karriere/stellen/buchhalter-kreditoren', '<h1>Buchhalter Kreditoren (m/w/d)</h1><p>Muster GmbH</p>'
+            .'<form><button>Jetzt online bewerben</button></form><p>Fragen zur Bewerbung? jobs@muster-gmbh.example</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH', [], 'Buchhalter Kreditoren (m/w/d)');
+
+        self::assertSame(
+            [self::START, self::START.'kontakt', self::START.'karriere', self::START.'karriere/stellen/buchhalter-kreditoren'],
+            array_map(static fn (Webseite $seite): string => $seite->url, $suche->seiten),
+        );
+        foreach (['karriere/benefits', 'karriere/stellen/lagerist', 'karriere/stellen/werkstudent-marketing', 'produkte'] as $nicht) {
+            self::assertNotContains(self::START.$nicht, $this->seiten->urls);
+        }
+        self::assertSame(['jobs@muster-gmbh.example'], array_map(static fn ($fund): string => $fund->adresse, $suche->adressen->funde));
+        self::assertSame(self::START.'karriere/stellen/buchhalter-kreditoren', $suche->fundseiten['jobs@muster-gmbh.example']);
+        self::assertSame(Adresseinordnung::Unklar, $suche->adressen->funde[0]->einordnung, 'K5: die KI darf sie wählen');
+    }
+
+    /**
+     * #364, Regel 2: höchstens 3 Links der Suche und 3 weitere Seiten, also höchstens 6 Seiten je Suche, gedrosselt und
+     * nur mit Erlaubnis der robots.txt; eine verbotene weitere Seite wird nicht abgerufen und zählt nicht mit.
+     */
+    public function testHoechstensSechsSeitenJeSucheMitDrosselUndRobotsTxt(): void
+    {
+        $this->seiten->proUrl['https://www.muster-gmbh.example/robots.txt'] = new AbgerufeneSeite("User-agent: *\nDisallow: /intern", 'text/plain', 'utf-8');
+        $links = '<a href="/intern/bewerbung">Bewerbung intern</a> <a href="/kontakt">Kontakt</a> <a href="/jobs">Jobs</a>'
+            .' <a href="/bewerbung">Bewerbung</a> <a href="/stellenangebote">Stellenangebote</a> <a href="/karriere">Karriere</a>';
+        foreach (['', 'a', 'b', 'kontakt', 'jobs', 'bewerbung', 'stellenangebote', 'karriere'] as $pfad) {
+            $this->seite(self::START.$pfad, '<p>Muster GmbH</p>'.$links);
+        }
+        $start = (float) $this->uhr->now()->format('U.u');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START, self::START.'a', self::START.'b', 'https://c.example/'], true), 'Muster GmbH', [], 'Buchhalter');
+
+        $abgerufen = array_values(array_filter($this->seiten->urls, static fn (string $url): bool => !str_ends_with($url, '/robots.txt')));
+        self::assertSame([self::START, self::START.'a', self::START.'b', self::START.'kontakt', self::START.'jobs', self::START.'bewerbung'], $abgerufen);
+        self::assertCount(6, $suche->seiten);
+        self::assertNotContains(self::START.'intern/bewerbung', $this->seiten->urls, 'robots.txt');
+        self::assertNotContains('https://c.example/', $this->seiten->urls, 'höchstens 3 Links der Suche');
+        // robots.txt sofort, die erste Seite 1 s danach, jede weitere Seite desselben Hosts 10 s nach der vorigen
+        self::assertEqualsWithDelta(51.0, (float) $this->uhr->now()->format('U.u') - $start, 0.001);
     }
 
     public function testHoechstensDreiLinksUndNieJobportale(): void
@@ -128,7 +184,7 @@ final class WebseitenabrufTest extends TestCase
 
         $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
 
-        self::assertSame(['https://www.muster-gmbh.example/robots.txt', self::START, self::START.'karriere', self::START.'kontakt'], $this->seiten->urls);
+        self::assertSame(['https://www.muster-gmbh.example/robots.txt', self::START, self::START.'kontakt', self::START.'karriere'], $this->seiten->urls);
         // robots.txt sofort, die Startseite 1 s danach, jede weitere Seite desselben Hosts 10 s nach der vorigen
         self::assertEqualsWithDelta(21.0, (float) $this->uhr->now()->format('U.u') - $start, 0.001);
     }

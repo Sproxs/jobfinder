@@ -53,6 +53,7 @@ final readonly class Webseitenablage
                 'fundstelle' => $fund->fundstelle,
                 'freemail' => $fund->freemail,
                 'seite' => $suche->fundseiten[$fund->adresse] ?? null,
+                ...Originalanzeigenablage::umgebungAlsDaten($fund, $auswahl),
             ], $suche->adressen->funde),
             'auswahl' => [
                 'stand' => $auswahl->stand->value,
@@ -107,7 +108,7 @@ final readonly class Webseitenablage
             if (!\is_array($fund) || null === $einordnung || !\is_string($fund['adresse'] ?? null) || !\is_string($fund['fundstelle'] ?? null) || !\is_bool($fund['freemail'] ?? null)) {
                 return null;
             }
-            $funde[] = new Adressfund($fund['adresse'], $einordnung, $fund['fundstelle'], $fund['freemail'], Fundort::Webseite);
+            $funde[] = Originalanzeigenablage::umgebungAusDaten($fund, new Adressfund($fund['adresse'], $einordnung, $fund['fundstelle'], $fund['freemail'], Fundort::Webseite));
             if (\is_string($fund['seite'] ?? null)) {
                 $fundseiten[$fund['adresse']] = $fund['seite'];
             }

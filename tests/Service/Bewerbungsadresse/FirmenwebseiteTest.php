@@ -57,9 +57,53 @@ final class FirmenwebseiteTest extends TestCase
             .' <a href="mailto:jobs@muster-gmbh.example">Mail</a> <a href="#jobs">Anker</a> <a href="https://www.stepstone.de/cmp/muster/jobs">Jobs bei StepStone</a>';
 
         self::assertSame(
-            ['https://www.muster-gmbh.example/karriere', 'https://www.muster-gmbh.example/ueber/kontakt.html', 'https://jobs.muster-gmbh.example/offene-stellen'],
+            // #364: Kontakt und offene Stellen vor der übrigen Karriereseite
+            ['https://www.muster-gmbh.example/ueber/kontakt.html', 'https://jobs.muster-gmbh.example/offene-stellen', 'https://www.muster-gmbh.example/karriere'],
             Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/ueber/start'),
         );
+    }
+
+    /**
+     * #364, Regel 1: Die Seite der passenden Stelle zuerst, dann Bewerbung, offene Stellen und Kontakt, zuletzt übrige
+     * Karriereseiten; erkennbare Seiten anderer Stellen gar nicht.
+     */
+    public function testWeitereLinksDieSeiteDerStelleZuerstUndKeineAndereStelle(): void
+    {
+        $html = '<a href="/karriere/benefits">Unser Paket für Mitarbeitende</a>'
+            .' <a href="/karriere/stellen/lagerist">Lagerist (m/w/d)</a>'
+            .' <a href="/karriere/stellen/buchhalterin-kreditoren">Buchhalter:in Kreditoren (m/w/d)</a>'
+            .' <a href="/karriere/stellen/buchhalter-lohn">Buchhalter Lohn (m/w/d)</a>'
+            .' <a href="/karriere/stellen/4711">Werkstudent Marketing (w/m/d)</a>'
+            .' <a href="/kontakt">Kontakt</a> <a href="/karriere/so-bewirbst-du-dich">So bewirbst du dich</a>'
+            .' <a href="/karriere">Karriere</a> <a href="/produkte">Produkte</a>';
+
+        self::assertSame(
+            [
+                'https://www.muster-gmbh.example/karriere/stellen/buchhalterin-kreditoren',
+                'https://www.muster-gmbh.example/kontakt',
+                'https://www.muster-gmbh.example/karriere/so-bewirbst-du-dich',
+                'https://www.muster-gmbh.example/karriere/benefits',
+                'https://www.muster-gmbh.example/karriere',
+            ],
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/karriere/stellen', 'Buchhalter (m/w/d) Kreditoren'),
+        );
+    }
+
+    public function testDieSeiteDerStelleAuchOhneHinweisAufKarriereImLink(): void
+    {
+        $html = '<a href="/de/buchhaltung-kreditoren-vollzeit">Buchhaltung Kreditoren</a> <a href="/de/software">Software</a>';
+
+        self::assertSame(
+            ['https://www.muster-gmbh.example/de/buchhaltung-kreditoren-vollzeit'],
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhaltung Kreditoren in Vollzeit'),
+        );
+    }
+
+    public function testOhneTitelKeineSeiteEinerStelle(): void
+    {
+        $html = '<a href="/jobs/lagerist">Lagerist (m/w/d)</a> <a href="/jobs">Alle Jobs</a>';
+
+        self::assertSame(['https://www.muster-gmbh.example/jobs'], Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/'));
     }
 
     public function testDerFirmennameZaehltWieBeiDerselbenFirma(): void
