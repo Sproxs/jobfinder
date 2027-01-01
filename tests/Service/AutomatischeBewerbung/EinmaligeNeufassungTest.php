@@ -178,14 +178,14 @@ final class EinmaligeNeufassungTest extends KernelTestCase
     public function testDerStichtagGiltAufDieMinuteInDerZeitzoneVonPhp(): void
     {
         $anna = $this->konto(Versandmodus::Aus);
-        $berlin = new \DateTimeZone('Europe/Berlin');
-        // STICHTAG ist 13:45 UTC, also 14:45 in Berlin
-        $davor = $this->alteBewerbung($anna, 'Davor GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3, am: new \DateTimeImmutable('2027-01-01 14:44:00', $berlin));
-        $danach = $this->alteBewerbung($anna, 'Danach GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3, am: new \DateTimeImmutable('2027-01-01 14:46:00', $berlin));
+        // STICHTAG ist 13:45 UTC; Doctrine speichert Zeitpunkte ohne Zeitzone in der von PHP (in Produktion Europe/Berlin)
+        $php = new \DateTimeZone(date_default_timezone_get());
+        $davor = $this->alteBewerbung($anna, 'Davor GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3, am: new \DateTimeImmutable('2027-01-01 13:44:00 UTC')->setTimezone($php));
+        $danach = $this->alteBewerbung($anna, 'Danach GmbH', promptVersion: EinmaligeNeufassung::PROMPT_VERSION, ueberarbeitetUndZurueckgeholtMit: 3, am: new \DateTimeImmutable('2027-01-01 13:46:00 UTC')->setTimezone($php));
         self::assertTrue(EinmaligeNeufassung::alterGepruefterText($this->neu($davor), $this->anschreiben($davor)));
         self::assertFalse(EinmaligeNeufassung::alterGepruefterText($this->neu($danach), $this->anschreiben($danach)));
 
-        self::mockTime(new \DateTimeImmutable('2027-01-05 10:00:00', $berlin));
+        self::mockTime(new \DateTimeImmutable('2027-01-05 10:00:00', new \DateTimeZone('Europe/Berlin')));
         $this->stuendlicherLauf();
 
         self::assertSame(AutomatischeBewerbungZustand::WirdVorbereitet, $this->neu($davor)->getZustand(), 'vorsichtshalber einmal neu');
