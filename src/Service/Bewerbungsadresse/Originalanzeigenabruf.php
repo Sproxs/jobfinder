@@ -110,7 +110,7 @@ final readonly class Originalanzeigenabruf
         }
 
         $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
-        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imText(Adresstext::aus($seite)->text)->ausOriginalanzeige($formular ? $url : null));
+        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imAdresstext(Adresstext::aus($seite))->ausOriginalanzeige($formular ? $url : null));
         // Schließt die Anzeige Mail aus, gilt aus der Originalanzeige ohnehin keine Adresse: keine Auswahl, kein LLM-Call
         if (Textlesestand::MailAusgeschlossen !== $textlesung) {
             $originalanzeige = $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige));

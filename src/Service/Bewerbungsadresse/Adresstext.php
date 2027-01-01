@@ -13,8 +13,10 @@ use App\Service\StelleHinzufuegen\Seitentext;
  * er die ganze Seite:
  *
  * - auch Fuß, Navigation, Formulare, Knöpfe und `noscript`; draußen bleiben Skripte, Stile, eingebettete Inhalte und
- *   versteckte Teile (Attribut `hidden`, `display:none` oder `visibility:hidden` direkt am Element);
- * - `mailto:`-Links stehen mit ihrem Ziel da: „Linktext (adresse)“, wenn der Linktext die Adresse nicht schon nennt.
+ *   versteckte Teile (Attribute `hidden` und `aria-hidden="true"` wie im Seitentext, `display:none` oder
+ *   `visibility:hidden` direkt am Element);
+ * - `mailto:`-Links stehen mit ihrem Ziel da: „Linktext an adresse“, wenn der Linktext die Adresse nicht schon nennt, damit
+ *   die festen Regeln die Adresse einordnen wie im gleichen Satz ohne Link (auch info@ und kontakt@).
  *   Links mit vorgegebenem Text (`body=`) sind Links zum Teilen der Stelle und stehen als Markdown-Link da, damit die
  *   festen Regeln sie wie im Anzeigentext erkennen (Leerraum und Klammern im Ziel kodiert); Links ohne Empfänger bleiben bloßer Linktext;
  * - Links und Knöpfe zum Teilen (mit „teilen“, „weiterempfehlen“, „share“ im Text oder `body=` im Ziel) stehen mit ihrer
@@ -24,8 +26,9 @@ use App\Service\StelleHinzufuegen\Seitentext;
  *   Mailadresse darin zählen nicht zum Text, die übrigen stehen durch „; “ getrennt in einer Zeile. So färbt kein
  *   Nachbarlink wie „Jetzt bewerben“ in Fuß, Navigation oder Knopfleiste die Einordnung einer Adresse, und der Linktext
  *   eines Mail-Links zählt nur für seine eigene Adresse. Die weggelassenen Linktexte zählen weiter für den Firmennamen und
- *   dafür, ob die Seite lesbar ist. Ein Link in einem Satz („… über unser Bewerberportal entgegen.“) bleibt im Text, in
- *   Überschriften bleiben Links immer;
+ *   dafür, ob die Seite lesbar ist, und für „Portal verlangt“: Das gilt, wenn der Text mit allen Linktexten an ihrer Stelle
+ *   (wie im Seitentext) das Portal verlangt (portalVerlangt). Ein Link in einem Satz („… über unser Bewerberportal
+ *   entgegen.“) bleibt im Text, in Überschriften bleiben Links immer;
  * - zwischen Nachbar-Elementen ohne Leerraum dazwischen steht ein Leerzeichen;
  * - Adressen hinter dem Spamschutz von Cloudflare (`data-cfemail`, `/cdn-cgi/l/email-protection#…`) werden
  *   entschlüsselt. Skripte führt der Jobfinder nicht aus.
@@ -77,13 +80,20 @@ final readonly class Adresstext
         public string $titel = '',
         /** Texte der Links und Knöpfe aus Linkleisten, die nicht im Text stehen (für Firmenname und Lesbarkeit) */
         public string $linktexte = '',
+        /**
+         * Verlangt die Seite das Portal, gelesen mit allen Linktexten an ihrer Stelle wie im Seitentext? So greift „Portal
+         * verlangt“ auch durch Links, die nicht im Text stehen (Regel 7 des Tickets #363, Mängelliste PR #367).
+         */
+        public bool $portalVerlangt = false,
     ) {
     }
 
     public static function aus(AbgerufeneSeite $seite): self
     {
         if ('text/plain' === $seite->inhaltstyp) {
-            return new self(Seitentext::ausText($seite->inhalt, $seite->zeichensatz));
+            $text = Seitentext::ausText($seite->inhalt, $seite->zeichensatz);
+
+            return new self($text, portalVerlangt: Bewerbungsadresssuche::verlangtPortal($text));
         }
 
         return self::ausHtml($seite->inhalt, $seite->zeichensatz);
@@ -94,7 +104,7 @@ final readonly class Adresstext
         $dokument = self::dokument($html, $zeichensatz);
         $titel = trim((string) preg_replace(self::LEERRAUM, ' ', $dokument->title));
 
-        $weg = implode(', ', [...self::WEG, '[hidden]']);
+        $weg = implode(', ', [...self::WEG, '[hidden]', '[aria-hidden="true" i]']);
         foreach ($dokument->querySelectorAll($weg.', [style]') as $element) {
             if ($element->matches($weg) || 1 === preg_match(self::VERSTECKT, (string) $element->getAttribute('style'))) {
                 $element->remove();
@@ -103,8 +113,12 @@ final readonly class Adresstext
 
         $text = '';
         $linktexte = [];
+        // Derselbe Text mit allen Linktexten an ihrer Stelle, ohne Linkleisten zu suchen: nur für „Portal verlangt“
+        $mitAllenLinks = '';
+        $ohneBelang = [];
         if (null !== $dokument->body) {
             self::knotenLesen($dokument->body, $text, $linktexte);
+            self::knotenLesen($dokument->body, $mitAllenLinks, $ohneBelang, true);
         }
         $text = self::aufraeumen($text);
         $linktexte = trim((string) preg_replace(self::LEERRAUM, ' ', implode(' ', $linktexte)));
@@ -113,7 +127,7 @@ final readonly class Adresstext
             $text = '' === $text ? '# '.$titel : '# '.$titel."\n\n".$text;
         }
 
-        return new self($text, $titel, $linktexte);
+        return new self($text, $titel, $linktexte, Bewerbungsadresssuche::verlangtPortal($text."\n\n".self::aufraeumen($mitAllenLinks)));
     }
 
     /** Ob die Seite genug Text ergab; sonst heißt sie in der Detailansicht „nicht lesbar“ */
@@ -417,8 +431,7 @@ final readonly class Adresstext
     /**
      * Ein Link auf eine Mailadresse (`mailto:` oder der Spamschutz von Cloudflare): Linktext und Ziel. False, wenn der
      * Link keiner ist; dann wird er gelesen wie jedes Element.
-     */
-    /**
+     *
      * @param list<string> $linktexte
      */
     private static function linkLesen(\Dom\Element $link, string &$text, array &$linktexte): bool
@@ -463,7 +476,9 @@ final readonly class Adresstext
         } elseif ('' === $linktext) {
             $text .= implode(', ', $fehlend);
         } else {
-            $text .= $linktext.' ('.implode(', ', $fehlend).')';
+            // „an“ statt Klammern, damit die festen Regeln die Adresse einordnen wie im gleichen Satz ohne Link
+            // („Bewerbungen bitte per Mail an info@…“, Mängelliste PR #367)
+            $text .= $linktext.' an '.implode(', ', $fehlend);
         }
 
         return true;

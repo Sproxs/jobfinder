@@ -71,7 +71,7 @@ final readonly class Webseitenabruf
             }
             $text = Adresstext::aus($seite);
             $seiten[] = new Webseite($url, Abrufergebnis::Gelesen, Firmenwebseite::nenntFirma($text->mitTitel(), $firma, $orte), !$text->istLesbar());
-            $ergebnisse[] = [$url, $this->suche->imText($text->text)];
+            $ergebnisse[] = [$url, $this->suche->imAdresstext($text)];
             if ('text/plain' === $seite->inhaltstyp || \count($weitere) >= self::HOECHSTENS_WEITERE) {
                 continue;
             }

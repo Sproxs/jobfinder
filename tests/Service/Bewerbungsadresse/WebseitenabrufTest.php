@@ -164,12 +164,37 @@ final class WebseitenabrufTest extends TestCase
             $funde[$fund->adresse] = [$fund->einordnung, $fund->fundstelle];
         }
         self::assertSame([
-            'karriere@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bitte senden Sie Ihre Bewerbung per E-Mail (karriere@muster-gmbh.example).'],
+            'karriere@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bitte senden Sie Ihre Bewerbung per E-Mail an karriere@muster-gmbh.example.'],
             'jobs@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.'],
             'personal@muster-gmbh.example' => [Adresseinordnung::ZumBewerben, 'Bewerben Sie sich auch gern an personal@muster-gmbh.example.'],
-            'datenschutz@muster-gmbh.example' => [Adresseinordnung::AndererZweck, 'Datenschutz (datenschutz@muster-gmbh.example)'],
+            'datenschutz@muster-gmbh.example' => [Adresseinordnung::AndererZweck, 'Datenschutz an datenschutz@muster-gmbh.example'],
         ], $funde, 'der Link zum Teilen steht für sich (Mängelliste PR #367)');
         self::assertArrayNotHasKey('jobs@nullmuster-gmbh.example', $funde, 'die falsche Adresse aus dem versteckten Teil entsteht nicht');
+    }
+
+    /**
+     * Mängelliste PR #367 (4. Prüfung): aria-hidden bleibt draußen wie im Seitentext, info@ hinter einem mailto-Link wird
+     * eingeordnet wie im gleichen Satz ohne Link, und ein alleinstehender Portal-Link löst „Portal verlangt“ aus.
+     */
+    public function testAriaHiddenInfoHinterMailtoUndPortalLink(): void
+    {
+        $this->seite(self::START, '<h1>Willkommen bei der Muster GmbH</h1><p>Bewerbungen bitte <a href="mailto:info@muster-gmbh.example">per Mail</a>.</p>'
+            .'<p>Oder an jobs@<span aria-hidden="true">null</span>muster-gmbh.example.</p>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        $funde = array_map(static fn ($fund): string => $fund->adresse, $suche->adressen->funde);
+        self::assertSame(['info@muster-gmbh.example', 'jobs@muster-gmbh.example'], $funde, 'keine falsche Adresse aus dem Teil mit aria-hidden');
+        self::assertSame(Adresseinordnung::ZumBewerben, $suche->adressen->funde[0]->einordnung, 'info@ wie in „Bewerbungen bitte per Mail an info@…“');
+        self::assertFalse($suche->adressen->portalVerlangt);
+
+        $this->seite(self::START, '<h1>Willkommen bei der Muster GmbH</h1><p>Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.</p>'
+            .'<a class="knopf" href="/portal">Bewerbung ausschließlich über unser Online-Portal</a>');
+
+        $mitPortal = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertTrue($mitPortal->adressen->portalVerlangt);
+        self::assertNull($mitPortal->adressen->bewerbungsadresse());
     }
 
     /**

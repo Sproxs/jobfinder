@@ -9,6 +9,7 @@ use App\Service\Bewerbungsadresse\Adressfund;
 use App\Service\Bewerbungsadresse\Adresstext;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
+use App\Service\StelleHinzufuegen\Seitentext;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -38,6 +39,31 @@ final class AdresstextTest extends TestCase
         yield 'Cloudflare-Spamschutz (Span)' => ['<p>Bitte senden Sie Ihre Bewerbung an <span class="__cf_email__" data-cfemail="'.self::cloudflare('jobs@muster.example').'">[email&#160;protected]</span>.</p>', $satz, 'jobs@muster.example'];
         yield 'Cloudflare-Spamschutz (Link)' => ['<p>Bitte senden Sie Ihre Bewerbung <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('jobs@muster.example').'">per E-Mail</a>.</p>', 'Bitte senden Sie Ihre Bewerbung per E-Mail an jobs@muster.example.', 'jobs@muster.example'];
         yield 'noscript' => ['<noscript><p>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p></noscript>', $satz, 'jobs@muster.example'];
+
+        // Kontextabhängige Adressen (E7): info@ und kontakt@ ordnet erst der Satz ein, nicht der Lokalteil (Mängelliste PR #367, 4. Prüfung)
+        yield 'mailto info@ mit anderem Linktext' => ['<p>Bewerbungen bitte <a href="mailto:info@muster.example">per Mail</a>.</p>', 'Bewerbungen bitte per Mail an info@muster.example.', 'info@muster.example'];
+        yield 'mailto info@ mit der Adresse als Linktext' => ['<p>Bewerbungen bitte an <a href="mailto:info@muster.example">info@muster.example</a>.</p>', 'Bewerbungen bitte an info@muster.example.', 'info@muster.example'];
+        yield 'mailto kontakt@ mit subject' => ['<p>Ihre Bewerbungsunterlagen senden Sie bitte <a href="mailto:kontakt@muster.example?subject=Bewerbung">per E-Mail</a>.</p>', 'Ihre Bewerbungsunterlagen senden Sie bitte per E-Mail an kontakt@muster.example.', 'kontakt@muster.example'];
+        yield 'mailto kontakt@, Bewerbung im Linktext' => ['<p>Wir freuen uns auf dich. <a href="mailto:kontakt@muster.example">Bewerbung per Mail</a></p>', 'Wir freuen uns auf dich. Bewerbung per Mail an kontakt@muster.example', 'kontakt@muster.example'];
+        yield 'mailto kontakt@ allein als Knopf' => ['<main><h1>Entwickler</h1><p>Wir freuen uns auf dich.</p><p><a class="knopf" href="mailto:kontakt@muster.example">Bewerbungen per Mail</a></p></main>', "# Entwickler\n\nWir freuen uns auf dich.\n\nBewerbungen per Mail an kontakt@muster.example", 'kontakt@muster.example'];
+        yield 'mailto info@, nur Rückfragen' => ['<p>Bei Fragen <a href="mailto:info@muster.example">schreiben Sie uns</a>.</p>', 'Bei Fragen schreiben Sie uns an info@muster.example.', 'info@muster.example'];
+        yield 'mailto info@ ohne Bezug' => ['<p>Besuchen Sie uns oder <a href="mailto:info@muster.example">schreiben Sie uns</a>.</p>', 'Besuchen Sie uns oder schreiben Sie uns an info@muster.example.', 'info@muster.example'];
+        yield 'Cloudflare-Spamschutz (Link) mit info@' => ['<p>Bewerbungen bitte <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('info@muster.example').'">per Mail</a>.</p>', 'Bewerbungen bitte per Mail an info@muster.example.', 'info@muster.example'];
+    }
+
+    public function testKontextabhaengigeAdressenWerdenMitLinkZumBewerben(): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        foreach ([
+            '<p>Bewerbungen bitte <a href="mailto:info@muster.example">per Mail</a>.</p>' => 'info@muster.example',
+            '<p>Ihre Bewerbungsunterlagen senden Sie bitte <a href="mailto:kontakt@muster.example?subject=Bewerbung">per E-Mail</a>.</p>' => 'kontakt@muster.example',
+            '<p>Bewerbungen bitte <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('info@muster.example').'">per Mail</a>.</p>' => 'info@muster.example',
+        ] as $html => $adresse) {
+            $ergebnis = $suche->imText(Adresstext::ausHtml($html)->text);
+
+            self::assertSame(Adresseinordnung::ZumBewerben, self::fund($ergebnis->funde, $adresse)->einordnung, $html);
+            self::assertSame($adresse, $ergebnis->bewerbungsadresse()?->adresse, $html);
+        }
     }
 
     #[DataProvider('befund')]
@@ -58,6 +84,8 @@ final class AdresstextTest extends TestCase
             '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span style="display:none">null</span>muster.example.</p>',
             '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span style="color: red; visibility: hidden">null</span>muster.example.</p>',
             '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span hidden>null</span>muster.example.</p>',
+            '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span aria-hidden="true">null</span>muster.example.</p>',
+            '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span aria-hidden="TRUE">null</span>muster.example.</p>',
         ] as $html) {
             $funde = $suche->imText(Adresstext::ausHtml($html)->text)->funde;
 
@@ -80,8 +108,8 @@ final class AdresstextTest extends TestCase
         $mailto = $suche->imText(Adresstext::ausHtml('<p>Bitte senden Sie Ihre Bewerbung <a href="mailto:jobs@muster.example?subject=Bewerbung">per E-Mail</a>.</p>')->text)->funde[0];
         $geschuetzt = $suche->imText(Adresstext::ausHtml('<p>Bitte bewerben Sie sich <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('jobs@muster.example').'">bei unserem Team</a> oder an <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('karriere@muster.example').'"><span class="__cf_email__" data-cfemail="'.self::cloudflare('karriere@muster.example').'">[email&#160;protected]</span></a>.</p>')->text)->funde;
 
-        self::assertSame('Bitte senden Sie Ihre Bewerbung per E-Mail (jobs@muster.example).', $mailto->fundstelle);
-        self::assertSame('Bitte bewerben Sie sich bei unserem Team (jobs@muster.example) oder an karriere@muster.example.', $geschuetzt[0]->fundstelle);
+        self::assertSame('Bitte senden Sie Ihre Bewerbung per E-Mail an jobs@muster.example.', $mailto->fundstelle);
+        self::assertSame('Bitte bewerben Sie sich bei unserem Team an jobs@muster.example oder an karriere@muster.example.', $geschuetzt[0]->fundstelle);
     }
 
     public function testLinksZumTeilenUndDatenschutzImFussSindNieBewerbungsadressen(): void
@@ -190,7 +218,7 @@ final class AdresstextTest extends TestCase
     public function testZwischenNachbarElementenStehtEinLeerzeichen(): void
     {
         self::assertSame('Jetzt bewerben Mehr erfahren', Adresstext::ausHtml('<p><span>Jetzt bewerben</span><span>Mehr erfahren</span></p>')->text);
-        self::assertSame('Jetzt bewerben (jobs@muster.example) Mehr erfahren', Adresstext::ausHtml('<p><a href="mailto:jobs@muster.example">Jetzt bewerben</a><span>Mehr erfahren</span></p>')->text);
+        self::assertSame('Jetzt bewerben an jobs@muster.example Mehr erfahren', Adresstext::ausHtml('<p><a href="mailto:jobs@muster.example">Jetzt bewerben</a><span>Mehr erfahren</span></p>')->text);
     }
 
     /**
@@ -265,6 +293,87 @@ final class AdresstextTest extends TestCase
 
         self::assertStringContainsString('ausschließlich über unser Bewerberportal entgegen.', $text);
         self::assertTrue($suche->imText($text)->portalVerlangt);
+    }
+
+    /**
+     * @return iterable<string, array{string}> Seiten, auf denen ein Link ohne Mailadresse „Portal verlangt“ auslöst
+     */
+    public static function portalLinks(): iterable
+    {
+        $haupt = '<h1>PHP-Entwickler</h1><p>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p>';
+        yield 'alleinstehender Link im Absatz' => [$haupt.'<p><a href="/portal">Bewerbungen nehmen wir ausschließlich über unser Bewerberportal entgegen.</a></p>'];
+        yield 'Knopf-Link' => [$haupt.'<a class="knopf" href="/portal">Bewerbung ausschließlich über unser Online-Portal</a>'];
+        yield 'Knopf-Link im Absatz' => [$haupt.'<p><a class="knopf" href="/portal">Bewerbung ausschließlich über unser Online-Portal</a></p>'];
+        yield 'Knopf-Link vor dem Satz mit der Adresse' => ['<h1>PHP-Entwickler</h1><p><a class="knopf" href="/portal">Bewerbung ausschließlich über unser Online-Portal</a></p><p>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p>'];
+        yield 'Link in einer Linkleiste' => [$haupt.'<p><a href="/portal">Bewerbung nur über unser Bewerberportal</a> · <a href="/faq">Häufige Fragen</a></p>'];
+        yield 'Link neben einem Mail-Link' => [$haupt.'<p><a href="/portal">Bewerbung nur über unser Bewerberportal</a> · <a href="mailto:info@firma.example">Kontakt</a></p>'];
+        yield 'Link als Listenpunkt' => [$haupt.'<ul><li><a href="/portal">Bewerbungen ausschließlich über unser Karriereportal</a></li><li><a href="/team">Unser Team</a></li></ul>'];
+        yield 'Knopf' => [$haupt.'<button type="button">Bewerbung ausschließlich über unser Online-Portal</button>'];
+        yield 'Links mit Komma in einem Satz' => [$haupt.'<p>Bewerbungen ausschließlich über <a href="/portal">unser Bewerberportal</a>, <a href="https://xing.example">XING</a> oder <a href="https://linkedin.example">LinkedIn</a>.</p>'];
+        yield 'Link im Fuß' => [$haupt.'<footer><a href="/portal">Bewerbung nur über unser Bewerberportal</a></footer>'];
+    }
+
+    /**
+     * Mängelliste PR #367 (4. Prüfung): Ein Link ohne Mailadresse, der nicht in einem Satz steht, zählt nicht zum Text für
+     * die Einordnung, aber löst „Portal verlangt“ weiter aus (Regel 7 des Tickets). Mindestens so wie der Seitentext auf main.
+     */
+    #[DataProvider('portalLinks')]
+    public function testLinkOhneAdresseLoestPortalVerlangtAus(string $html): void
+    {
+        $suche = new Bewerbungsadresssuche();
+
+        $ergebnis = $suche->imAdresstext(Adresstext::ausHtml($html));
+
+        self::assertTrue($ergebnis->portalVerlangt);
+        self::assertNull($ergebnis->bewerbungsadresse());
+        self::assertSame(self::fund($suche->imText(Adresstext::ausHtml($html)->text)->funde, 'jobs@firma.example')->einordnung, self::fund($ergebnis->funde, 'jobs@firma.example')->einordnung, 'die Einordnung der Adresse bleibt, wie sie ist');
+    }
+
+    /**
+     * @return iterable<string, array{string}> Seiten, die der Seitentext (main, vor #363) schon vollständig las
+     */
+    public static function wieImSeitentext(): iterable
+    {
+        foreach (self::portalLinks() as $name => [$html]) {
+            if (!str_contains($html, '<button') && !str_contains($html, '<footer')) {
+                yield 'Portal: '.$name => [$html];
+            }
+        }
+        yield 'Portal im Satz' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p><p>Bewerbungen nehmen wir ausschließlich über unser <a href="/portal">Bewerberportal</a> entgegen.</p>'];
+        yield 'aria-hidden' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs@<span aria-hidden="true">null</span>firma.example.</p>'];
+        yield 'aria-hidden um ein Symbol' => ['<p><span aria-hidden="true">✉</span> Bitte senden Sie Ihre Bewerbung an jobs@firma.example.</p>'];
+        yield 'hidden' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs@<span hidden>null</span>firma.example.</p>'];
+        yield 'Impressum' => ['<h2>Impressum</h2><p>Firma GmbH</p><p>Handelsregister: Amtsgericht Musterstadt, HRB 1</p><p>E-Mail: info@firma.example</p>'];
+        yield 'Datenschutz' => ['<p>Fragen zum Datenschutz an datenschutz@firma.example.</p><p>Bewerbungen an jobs@firma.example.</p>'];
+        yield 'Rückfragen' => ['<p>Bei Fragen wenden Sie sich an kontakt@firma.example.</p>'];
+        yield 'nicht per Mail' => ['<p>Bitte senden Sie keine Bewerbungen an info@firma.example.</p>'];
+    }
+
+    /**
+     * Was der Seitentext (main) schon las, liest der Adresstext nicht schlechter: seine Adressen, gleich eingeordnet,
+     * und „Portal verlangt“ greift mindestens so (Mängelliste PR #367, 4. Prüfung).
+     */
+    #[DataProvider('wieImSeitentext')]
+    public function testNichtSchlechterAlsDerSeitentext(string $html): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        $einordnung = static function (array $funde): array {
+            $liste = [];
+            foreach ($funde as $fund) {
+                \assert($fund instanceof Adressfund);
+                $liste[$fund->adresse] = $fund->einordnung;
+            }
+            ksort($liste);
+
+            return $liste;
+        };
+
+        $alt = $suche->imText(Seitentext::ausHtml($html));
+        $neu = $suche->imAdresstext(Adresstext::ausHtml($html));
+
+        self::assertSame($einordnung($alt->funde), array_intersect_key($einordnung($neu->funde), $einordnung($alt->funde)), 'Adressen, die der Seitentext fand, gleich eingeordnet; dazu kommen nur Adressen hinter Links');
+        self::assertSame($alt->portalVerlangt, $neu->portalVerlangt);
+        self::assertSame($alt->bewerbungsadresse()?->adresse, $neu->bewerbungsadresse()?->adresse);
     }
 
     /**
