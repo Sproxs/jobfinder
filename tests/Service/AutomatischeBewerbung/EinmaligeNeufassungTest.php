@@ -190,8 +190,9 @@ final class EinmaligeNeufassungTest extends KernelTestCase
     }
 
     /**
-     * Die Migration (Version20270101141000) kennt die Version der Vorbereitung nicht, wenn das Anschreiben eine vorige
-     * Fassung hat, und lässt den Merker leer. Ein solcher Text gilt als alt und wird einmal neu geschrieben.
+     * Die Migration (Version20270101141000) kennt die Version der Vorbereitung bei bestehenden Bewerbungen nicht sicher
+     * und lässt den Merker leer, auch wenn am Anschreiben schon Version 4 steht. Ein solcher Text gilt als alt und wird
+     * einmal neu geschrieben.
      */
     public function testEinTextMitUnbekannterVersionAusDerZeitVorDemMerkerGiltAlsAlt(): void
     {

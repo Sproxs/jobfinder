@@ -64,8 +64,8 @@ final readonly class EinmaligeNeufassung
      *
      * Entscheidet nach dem Merker an der Bewerbung (AutomatischeBewerbung::getMailtextPromptVersion()), nicht nach der
      * prompt_version am Anschreiben: Die ist nach „Überarbeiten“ die der Überarbeitung und bleibt es nach „Rückgängig“.
-     * Ohne Merker (nur Bewerbungen von vor #341, deren Anschreiben überarbeitet war) ist die Version unbekannt; der Text
-     * gilt dann als alt.
+     * Ohne Merker (Bewerbungen von vor #341; die Migration belegt ihn nicht vor) ist die Version nicht sicher bekannt;
+     * der Text gilt dann als alt.
      */
     public static function alterGepruefterText(AutomatischeBewerbung $bewerbung): bool
     {

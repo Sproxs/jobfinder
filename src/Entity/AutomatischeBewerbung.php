@@ -103,9 +103,9 @@ class AutomatischeBewerbung
     /**
      * prompt_version von `prompts/bewerbung-mail.md`, mit der die Vorbereitung den geprüften Mailtext geschrieben hat
      * (#341, Entscheidung des PO vom 01.01.2027). Anders als die prompt_version am Anschreiben bleibt sie bei
-     * „Überarbeiten“ und „Rückgängig“ stehen. null = kein von der KI geschriebener Text oder, nur bei Bewerbungen von vor
-     * #341, nicht mehr bekannt (das Anschreiben war überarbeitet); ein solcher Text gilt für die einmalige Neufassung als
-     * alt (EinmaligeNeufassung::alterGepruefterText()).
+     * „Überarbeiten“ und „Rückgängig“ stehen. null = kein von der KI geschriebener Text oder eine Bewerbung von vor #341
+     * (die Migration belegt den Merker nicht vor, weil die Version nicht sicher bekannt ist); ein solcher Text gilt für
+     * die einmalige Neufassung als alt (EinmaligeNeufassung::alterGepruefterText()).
      */
     #[ORM\Column(nullable: true)]
     private ?int $mailtextPromptVersion = null;
