@@ -1,0 +1,176 @@
+{#
+    Rahmen des neuen Designs (#346, docs/design/regeln.md § 5). NeuesDesignLoader lädt ihn statt base.html.twig, wenn
+    das neue Design aktiv ist; alte Seiten ohne eigene Vorlage unter templates/neu/ erscheinen so in diesem Rahmen.
+    Die Blöcke title, body und inhalt_klasse heißen wie in base.html.twig. Eine neue Seite bindet ihr eigenes
+    Stylesheet im Block stylesheets_bereich ein.
+#}
+{% import 'neu/_bausteine.html.twig' as b %}
+{%- set route = app.current_route ?? '' -%}
+{# Bereich der Navigation, zu dem die Seite gehört; Einstellungen, Status, Konten und Datenschutz liegen im Kontomenü.
+   „Heute“ hat bis #354 keine eigene Seite und führt zur Trefferliste, die zu „Stellen“ gehört. #}
+{%- set bereich = {
+    startseite: 'stellen',
+    treffer_detail: 'stellen',
+    treffer_alle_neu_bewerten: 'stellen',
+    treffer_aeltere_bewerten: 'stellen',
+    sichtungen: 'stellen',
+    stelle_hinzufuegen: 'stellen',
+    stelle_hinzufuegen_vorausfuellen: 'stellen',
+    stelle_hinzufuegen_url: 'stellen',
+    bewerbungen: 'bewerbungen',
+    kandidatenprofil: 'profil',
+    lebenslauf_pdf_lesen: 'profil',
+    lebenslauf_uebernehmen: 'profil',
+    suchprofile: 'profil',
+    suchprofil_anlegen: 'profil',
+    suchprofil_bearbeiten: 'profil',
+    unterlagen: 'profil',
+    unterlagen_hochladen: 'profil',
+    unterlagen_loeschen: 'profil',
+    unterlagen_loeschen_bestaetigen: 'profil',
+    einstellungen: 'konto',
+    konto_loeschen: 'konto',
+    konto_loeschen_beantragen: 'konto',
+    status: 'konto',
+    konten: 'konto',
+    konten_ablehnen: 'konto',
+}[route] ?? null -%}
+<!DOCTYPE html>
+<html lang="de">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <title>{% block title %}Jobfinder{% endblock %}</title>
+        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 58 40%22><rect x=%2218%22 width=%2240%22 height=%2240%22 fill=%22%23a5d8b6%22/><circle cx=%2220%22 cy=%2220%22 r=%2220%22 fill=%22%23ffab2e%22/></svg>">
+        {% block stylesheets %}{% endblock %}
+        {% block javascripts %}
+            {% block importmap %}{{ importmap('app') }}{% endblock %}
+        {% endblock %}
+        {# Nach app.css aus der Importmap, damit die Regeln des neuen Designs vorgehen #}
+        <link rel="stylesheet" href="{{ asset('styles/neu/farben.css') }}">
+        <link rel="stylesheet" href="{{ asset('styles/neu/grundlagen.css') }}">
+        <link rel="stylesheet" href="{{ asset('styles/neu/rahmen.css') }}">
+        {% block stylesheets_bereich %}{% endblock %}
+    </head>
+    <body class="neu{{ app.user ? ' angemeldet' : ' tuer' }}" data-darstellung="{{ darstellung().value }}">
+        <a class="springen" href="#inhalt">Zum Inhalt</a>
+        <header class="kopfleiste">
+            <a class="logo" href="{{ path('startseite') }}"{% if app.user %} aria-label="Jobfinder, zur Startseite"{% endif %}>{{ b.logozeichen() }}<span>Jobfinder</span></a>
+            {% if app.user %}
+                <nav class="navigation-neu" aria-label="Hauptnavigation">
+                    <ul class="punkte">
+                        {% for punkt in [
+                            {bereich: 'heute', text: 'Heute', route: 'startseite'},
+                            {bereich: 'stellen', text: 'Stellen', route: 'startseite'},
+                            {bereich: 'bewerbungen', text: 'Bewerbungen', route: 'bewerbungen'},
+                            {bereich: 'profil', text: 'Mein Profil', route: 'kandidatenprofil'},
+                        ] %}
+                            <li>
+                                <a class="punkt" href="{{ path(punkt.route) }}"{% if punkt.bereich == bereich %} aria-current="page"{% endif %}>
+                                    <svg viewBox="0 0 26 26" aria-hidden="true">
+                                        {%- if punkt.bereich == 'heute' -%}
+                                            <rect class="b" x="3" y="13" width="20" height="10"></rect><circle class="a" cx="13" cy="10" r="7"></circle>
+                                        {%- elseif punkt.bereich == 'stellen' -%}
+                                            <rect class="b" x="11" y="6" width="14" height="14"></rect><circle class="a" cx="9" cy="13" r="8"></circle>
+                                        {%- elseif punkt.bereich == 'bewerbungen' -%}
+                                            <path class="b" d="M2 5h22v16H2z"></path><path class="a" d="M2 5h22L13 15z"></path>
+                                        {%- else -%}
+                                            <path class="b" d="M3 24a10 10 0 0 1 20 0z"></path><circle class="a" cx="13" cy="8" r="6"></circle>
+                                        {%- endif -%}
+                                    </svg>
+                                    <span>{{ punkt.text }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </nav>
+                <a class="kn stelle-hinzufuegen-kn" href="{{ path('stelle_hinzufuegen') }}"><svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="kn-text">Stelle</span><span class="nurlesen"> hinzufügen</span></a>
+                {% set ist_admin = is_granted('ROLE_ADMIN') %}
+                {# Zahl wartender Konten (#198) und offener Anfragen der KI-Freigabe (#197), zusammengezählt #}
+                {% set offene_anfragen = ist_admin ? wartende_konten_zahl() + ki_freigabe_anfragen_offen() : 0 %}
+                <details class="kontomenue" data-controller="kontomenue">
+                    <summary aria-label="Kontomenü{{ offene_anfragen > 0 ? ', ' ~ offene_anfragen ~ (offene_anfragen == 1 ? ' offene Anfrage' : ' offene Anfragen') }}">
+                        <span class="initialen" aria-hidden="true">{{ app.user.userIdentifier|initialen }}</span>
+                        {% if offene_anfragen > 0 %}<span class="zahl" aria-hidden="true">{{ offene_anfragen }}</span>{% endif %}
+                    </summary>
+                    <div class="kontomenue-blatt">
+                        <p class="hilfe konto-adresse">{{ app.user.userIdentifier }}</p>
+                        <ul class="menue">
+                            <li><a href="{{ path('einstellungen') }}"{% if route in ['einstellungen', 'konto_loeschen', 'konto_loeschen_beantragen'] %} aria-current="page"{% endif %}>Einstellungen</a></li>
+                            {# Statusseite und Kontenliste sehen nur Admins (ADR 0007, E4; #195) #}
+                            {% if ist_admin %}
+                                <li><a href="{{ path('status') }}"{% if route == 'status' %} aria-current="page"{% endif %}>Status</a></li>
+                                <li><a href="{{ path('konten') }}" class="konten-link"{% if route in ['konten', 'konten_ablehnen'] %} aria-current="page"{% endif %}>Konten{% if offene_anfragen > 0 %} <span class="marke-offen offene-anfragen" title="Wartende Konten und offene Anfragen der KI-Freigabe">{{ offene_anfragen }} offen</span>{% endif %}</a></li>
+                            {% endif %}
+                            <li><a href="{{ path('datenschutz') }}"{% if route == 'datenschutz' %} aria-current="page"{% endif %}>Datenschutz</a></li>
+                            <li>
+                                <form method="post" action="{{ path('abmelden') }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}" data-controller="csrf-protection">
+                                    <button type="submit">Abmelden</button>
+                                </form>
+                            </li>
+                        </ul>
+                        <form class="darstellung" method="post" action="{{ path('darstellung') }}" data-turbo="false">
+                            <input type="hidden" name="_token" value="{{ csrf_token('darstellung') }}">
+                            <input type="hidden" name="ziel" value="{{ app.request.requestUri }}">
+                            <fieldset>
+                                <legend class="beschriftung">Darstellung</legend>
+                                <div class="chips">
+                                    {% for wahl in darstellungen() %}
+                                        <button type="submit" class="chip" name="darstellung" value="{{ wahl.value }}" aria-pressed="{{ wahl == darstellung() ? 'true' : 'false' }}">{{ wahl.text }}</button>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
+                        </form>
+                    </div>
+                </details>
+            {% endif %}
+        </header>
+
+        <main id="inhalt" class="mitte" tabindex="-1">
+            {% if bereich == 'stellen' %}
+                <div class="bereichskopf">
+                    {{ b.reiter([
+                        {text: 'Treffer', href: path('startseite'), aktuell: route in ['startseite', 'treffer_detail', 'treffer_alle_neu_bewerten', 'treffer_aeltere_bewerten']},
+                        {text: 'Aussortiert', href: path('sichtungen'), aktuell: route == 'sichtungen'},
+                    ], 'Stellen') }}
+                </div>
+            {% elseif bereich == 'profil' %}
+                <div class="bereichskopf">
+                    {{ b.reiter([
+                        {text: 'Lebenslauf', href: path('kandidatenprofil'), aktuell: route in ['kandidatenprofil', 'lebenslauf_pdf_lesen', 'lebenslauf_uebernehmen']},
+                        {text: 'Suchprofile', href: path('suchprofile'), aktuell: route in ['suchprofile', 'suchprofil_anlegen', 'suchprofil_bearbeiten']},
+                        {text: 'Unterlagen', href: path('unterlagen'), aktuell: route in ['unterlagen', 'unterlagen_hochladen', 'unterlagen_loeschen', 'unterlagen_loeschen_bestaetigen']},
+                    ], 'Mein Profil') }}
+                </div>
+            {% endif %}
+
+            <div class="{% block inhalt_klasse %}inhalt{% endblock %}">
+                {# Wartendes Konto (#198): Hinweis auf jeder Seite #}
+                {% if app.user and app.user.istWartend() %}
+                    <p class="hinweis warnung" id="zulassung-wartet" role="status">Dein Konto wartet auf die Zulassung durch den Admin. Bis dahin werden keine Stellen gesucht und bewertet.</p>
+                {% endif %}
+                {% for nachricht in app.flashes('fehler') %}
+                    <p class="hinweis fehler" role="alert">{{ nachricht }}</p>
+                {% endfor %}
+
+                {% block body %}{% endblock %}
+            </div>
+        </main>
+
+        {% set erfolge = app.flashes('erfolg') %}
+        {% if erfolge is not empty %}
+            <div class="meldungen" role="status">
+                {% for nachricht in erfolge %}
+                    {{ b.meldung(nachricht) }}
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if not app.user %}
+            <footer class="fuss-neu">
+                <a href="{{ path('datenschutz') }}">Anbieter und Datenschutz</a>
+            </footer>
+        {% endif %}
+    </body>
+</html>

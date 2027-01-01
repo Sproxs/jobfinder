@@ -4,6 +4,9 @@ framework:
         paths:
             - assets/
         missing_import_mode: strict
+        # Polyfill für Browser ohne Import-Maps (vor 2023), wie bisher es-module-shims 1.10.0, aber aus
+        # assets/vendor statt von ga.jspm.io: kein Abruf soll an fremde Server gehen (#346).
+        importmap_polyfill: es-module-shims
 
 when@prod:
     framework:

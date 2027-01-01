@@ -1,0 +1,14 @@
+{#
+    Dialog des neuen Designs (#346, docs/design/regeln.md § 5): am Handy ein Blatt von unten, am PC mittig. Einbinden mit
+    {% embed 'neu/_dialog.html.twig' with {id: 'beispiel', titel: 'Postfach löschen?'} %}{% block inhalt %}…{% endblock %}{% endembed %}
+    und öffnen mit dem Makro dialog_ausloeser aus neu/_bausteine.html.twig. „Schließen“ geht ohne Skript (method="dialog").
+#}
+<dialog class="dialog" id="{{ id }}" aria-labelledby="{{ id }}-titel">
+    <div class="dialog-kopf">
+        <h2 id="{{ id }}-titel">{{ titel }}</h2>
+        <form method="dialog">
+            <button type="submit" class="kn nur-symbol leise" aria-label="Schließen"><svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+        </form>
+    </div>
+    {% block inhalt %}{% endblock %}
+</dialog>

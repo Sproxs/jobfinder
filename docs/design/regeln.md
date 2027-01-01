@@ -18,6 +18,7 @@ Das Passungszeichen zeigt auf einen Blick, wie gut eine Stelle passt und wo man 
   - **Bogen** (oben halbrund, unten gerade) ist Hybrid,
   - **eckig** (Quadrat) ist Vor Ort.
 - **Ohne Score** (noch nicht bewertet) ist die Stelle um 45 % verschoben, die Zahl fehlt.
+- **Ungenaue Arbeitsmodelle:** „Homeoffice möglich“ zeigt den Bogen (teils zu Hause), ein unbekanntes Arbeitsmodell das Quadrat.
 - **Für Screenreader** ist das Zeichen ein Bild mit Text: „Score 91 von 100“ bzw. „Noch nicht bewertet“. Die Form allein trägt keine Information, die nicht auch als Text dasteht (Arbeitsmodell steht in den Fakten daneben).
 - **Größen** (Kantenlänge einer Form, schmal / breit): Liste 58 / 76 px, kleine Liste 40 / 46 px, Kachel 104 / 132 px, Seite der Stelle 132 / 250 px, Startseite 176 / 340 px, Logo 26 px. Das Zeichen ist 1,45-mal so breit wie hoch.
 - **Bewegung:** Beim ersten Erscheinen gleitet die Stelle von rechts in ihre Lage (0,8 s), die Zahl erscheint danach.
@@ -107,3 +108,15 @@ Das ist die wichtigste Formregel nach dem Passungszeichen. Wer eine Rundung sieh
 ## 7. Beispieldaten
 
 Entwurf, Screenshots und Tests zeigen nur erfundene Daten: erfundene Firmen, Personen mit erfundenen Namen (z. B. „Erika Beispiel“), Mailadressen unter `.example`. Das Repo ist öffentlich.
+
+## 8. Umsetzung
+
+Technischer Aufbau seit #346. Bis zum Umschalten (#361) liegen altes und neues Design nebeneinander.
+
+- **Schalter:** „Neues Design ansehen“ in den Einstellungen, nur für Admins. Er gilt je Gerät (Cookie mit HMAC, ohne Angaben zum Konto), auch auf der Anmeldung und den Seiten ohne Anmeldung. Ist jemand angemeldet, der kein Admin ist, gilt das alte Design, auch mit Cookie (`App\Service\Design\NeuesDesign`).
+- **Vorlagen:** Neue Vorlagen liegen unter `templates/neu/` mit demselben Pfad wie die alten. Ist das neue Design aktiv, lädt Twig die neue Fassung, sonst die alte (`App\Twig\NeuesDesignLoader`); auch `base.html.twig` wird so zu `neu/base.html.twig`. Eine alte Seite ohne neue Fassung erscheint deshalb im neuen Rahmen. Controller gibt es nur einmal.
+- **Rahmen** (`templates/neu/base.html.twig`): Kopfleiste mit Logo, Navigation (Heute, Stellen, Bewerbungen, Mein Profil), „+ Stelle“ und Kontomenü; darunter die Reiter des Bereichs als Links. Bis die Seiten ihre neue Fassung haben, führen „Heute“ und „Stellen“ zur Trefferliste (Reiter „Treffer“ und „Aussortiert“), „Mein Profil“ hat die Reiter „Lebenslauf“, „Suchprofile“ und „Unterlagen“. Fehler stehen oben im Inhalt, Erfolge als Meldung unten. Seiten ohne Anmeldung haben nur Logo, Inhalt und den Link „Anbieter und Datenschutz“.
+- **Kontomenü:** ein `<details>`, das ohne JavaScript auf- und zugeht; mit JavaScript schließt es auch bei Escape und bei einem Klick daneben. „Abmelden“ und „Darstellung“ sind Formulare. Die Darstellung gilt je Gerät (Cookie), ohne Wahl folgt sie dem Gerät.
+- **Stylesheets:** `assets/styles/neu/farben.css` (alle Farben, `light-dark(hell, dunkel)`), `grundlagen.css` (Schriften und Bausteine) und `rahmen.css`. Jeder Bereich bekommt ein eigenes Stylesheet unter `assets/styles/neu/`, eingebunden im Block `stylesheets_bereich` seiner neuen Vorlagen, damit Tickets sich nicht in die Quere kommen. Bis zum Umschalten lädt der neue Rahmen auch `app.css` für alte Seiten; `farben.css` setzt deren Farben auf die Farbwelt Wald um. Technische Namen weichen vom Entwurf ab, wo `app.css` denselben Namen anders nutzt: `--gross` statt `--feld`, `--umriss` statt `--rand`.
+- **Schriften:** Funnel Display und Funnel Sans liegen als variable WOFF2-Dateien (Latein und erweitertes Latein) unter `assets/fonts/`, mit Lizenz (`OFL.txt`) und Herkunft (`HERKUNFT.md`).
+- **Bausteine** (`templates/neu/_bausteine.html.twig`): Makros für Passungszeichen, Reiter, Schalter, Auslöser eines Dialogs und Meldung mit „Rückgängig“; der Dialog selbst ist `templates/neu/_dialog.html.twig`. Knöpfe (`kn`, `kn haupt`, `kn leise`, `kn nur-symbol`, `textkn`), Chips (`chip`) und Felder (`feld`, `beschriftung`, `hilfe`) sind Klassen. Ein Dialog hat immer eine eigene Seite als Ersatz ohne JavaScript; der Auslöser ist ein Link dorthin.

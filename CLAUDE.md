@@ -36,6 +36,7 @@ Symfony 7.4 (LTS) · PostgreSQL · Docker Compose · Twig + Symfony UX/Turbo. De
 
 - Die Gestaltung steht in `docs/design/` fest. Die Skills unter `.claude/skills/` helfen beim Prüfen (Kontrast, Tastatur, Verständlichkeit, typische Fehler), sie ersetzen die Regeln nicht, schlagen keine neue Richtung vor und stellen dem Nutzer keine Designfragen. Was `docs/design/` nicht beantwortet, ist eine kleine Entscheidung nach dem Vorbild des Entwurfs; nur was die Regeln ändert, geht als Frage an den Nutzer.
 - Bis zum Umschalten auf das neue Design (#361) gehen nur Fehler und Tickets zum automatischen Bewerben vor. Andere neue Funktionen mit Oberfläche warten (Entscheidung E14 des PO vom 01.01.2027).
+- Bis zum Umschalten (#361) ändern Tickets mit Oberfläche beide Fassungen: die alte Vorlage unter `templates/` und, sobald es sie gibt, die neue unter `templates/neu/` (gleicher Pfad). Das neue Design sehen bis dahin nur Admins, die es in den Einstellungen („Neues Design ansehen“) für ihr Gerät einschalten. Wie es technisch aufgebaut ist (Rahmen, Stylesheet je Bereich, Bausteine), steht in `docs/design/regeln.md`, Abschnitt 8.
 
 ## Sitzungsende ohne fertiges Ticket
 

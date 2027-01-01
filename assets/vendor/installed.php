@@ -19,4 +19,14 @@
     array (
     ),
   ),
+  'es-module-shims' => 
+  array (
+    'version' => '1.10.0',
+    'dependencies' => 
+    array (
+    ),
+    'extraFiles' => 
+    array (
+    ),
+  ),
 );
