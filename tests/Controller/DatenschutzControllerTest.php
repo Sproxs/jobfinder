@@ -682,8 +682,8 @@ final class DatenschutzControllerTest extends WebTestCase
 
     /**
      * Die Seite der Stelle (#364): höchstens 3 weitere Seiten, zuerst die der Stelle; Überschrift und bis zu 300 Zeichen
-     * Umgebung je Adresse gehen an Anthropic, samt Namen von Ansprechpartnern, und stehen an der Anzeige nur, solange die
-     * Auswahl aussteht.
+     * Umgebung je Adresse gehen an Anthropic, samt Namen von Ansprechpartnern, und bleiben wie die Zeile an der Anzeige
+     * (Entscheidung des PO vom 01.01.2027, Option B).
      */
     public function testNenntUmgebungUndSeiteDerStelle(): void
     {
@@ -691,13 +691,16 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $webseite = $crawler->filter('#webseite-der-firma')->text();
-        foreach (['höchstens 3 weitere Seiten derselben Webseite', 'zuerst die Seite, deren Link zum Titel der Stelle passt', 'nie erkennbare Seiten anderer Stellen', 'höchstens 6 Seiten je Suche', 'solange die Auswahl der KI aussteht auch die Überschrift des Abschnitts und bis zu 300 Zeichen Text vor und nach der Zeile'] as $angabe) {
+        foreach (['höchstens 3 weitere Seiten derselben Webseite', 'zuerst die Seite, deren Link zum Titel der Stelle passt', 'nie erkennbare Seiten anderer Stellen', 'höchstens 6 Seiten je Suche', 'die Überschrift des Abschnitts und bis zu 300 Zeichen Text vor und nach der Zeile (wie bei der Originalanzeige, auch nachdem die KI gewählt hat)'] as $angabe) {
             self::assertStringContainsString($angabe, $webseite);
         }
         self::assertStringNotContainsString('höchstens 2 weitere', $webseite);
-        foreach (['solange die Auswahl der KI aussteht auch die Überschrift des Abschnitts und bis zu 300 Zeichen Text der Seite vor und nach dieser Zeile', 'Name, Rolle und Telefonnummer von Ansprechpartnern', 'steht die Auswahl fest, werden Überschrift und Umgebung nicht weiter aufgehoben'] as $angabe) {
-            self::assertStringContainsString($angabe, $crawler->filter('#originalanzeige')->text());
+        self::assertStringNotContainsString('solange die Auswahl der KI aussteht auch die Überschrift', $webseite);
+        $originalanzeige = $crawler->filter('#originalanzeige')->text();
+        foreach (['die Überschrift des Abschnitts und bis zu 300 Zeichen Text der Seite vor und nach dieser Zeile', 'Name, Rolle und Telefonnummer von Ansprechpartnern', 'Überschrift und Umgebung bleiben wie die Zeile gespeichert, auch nachdem die KI gewählt hat'] as $angabe) {
+            self::assertStringContainsString($angabe, $originalanzeige);
         }
+        self::assertStringNotContainsString('nicht weiter aufgehoben', $originalanzeige);
         foreach (['der Überschrift ihres Abschnitts, bis zu 300 Zeichen Text der Seite davor und danach', 'nicht die ganze Seite', 'auch Ansprechpartner, die neben der Adresse stehen', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit'] as $angabe) {
             self::assertStringContainsString($angabe, $crawler->filter('#anthropic-bewerbungsadresse')->text());
         }

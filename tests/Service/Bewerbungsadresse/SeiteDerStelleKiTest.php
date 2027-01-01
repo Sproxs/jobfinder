@@ -126,7 +126,7 @@ final class SeiteDerStelleKiTest extends KernelTestCase
         self::assertSame($gilt, $inDerOriginalanzeige->adressen->nachAuswahl($inDerOriginalanzeige->auswahl->adresse)->bewerbungsadresse()?->adresse, 'Originalanzeige');
     }
 
-    public function testUmgebungStehtNurSolangeDieAuswahlAussteht(): void
+    public function testUmgebungBleibtWieDieZeileAuchNachDerAuswahl(): void
     {
         $stelle = new Stelle('Muster GmbH', 'Buchhalter (m/w/d)', new \DateTimeImmutable('2027-01-01'));
         $anzeige = new Anzeige($stelle, 'ba', '10000-364', new \DateTimeImmutable('2027-01-01'));
@@ -154,7 +154,9 @@ final class SeiteDerStelleKiTest extends KernelTestCase
         foreach ([$originalanzeigen->lesen($anzeige)?->adressen->funde[0], $webseiten->lesen($anzeige)?->adressen->funde[0]] as $fund) {
             self::assertNotNull($fund);
             self::assertSame('Fragen zur Bewerbung? jobs@muster-gmbh.example', $fund->fundstelle, 'die Zeile bleibt');
-            self::assertSame(['', '', ''], [$fund->ueberschrift, $fund->davor, $fund->danach], 'nach der Auswahl nicht mehr gespeichert');
+            self::assertSame('Ihr Kontakt', $fund->ueberschrift, 'nach der Auswahl weiter gespeichert');
+            self::assertStringContainsString('Erika Beispiel', $fund->davor, 'nach der Auswahl weiter gespeichert');
+            self::assertStringContainsString('Telefon', $fund->danach, 'nach der Auswahl weiter gespeichert');
         }
     }
 

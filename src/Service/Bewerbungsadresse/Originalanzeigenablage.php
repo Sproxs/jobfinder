@@ -67,7 +67,7 @@ final readonly class Originalanzeigenablage
                 'einordnung' => $fund->einordnung->value,
                 'fundstelle' => $fund->fundstelle,
                 'freemail' => $fund->freemail,
-                ...self::umgebungAlsDaten($fund, $originalanzeige->auswahl),
+                ...self::umgebungAlsDaten($fund),
             ], $adressen->funde),
             'auswahl' => self::auswahlAlsDaten($originalanzeige->auswahl),
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
@@ -115,15 +115,15 @@ final readonly class Originalanzeigenablage
     }
 
     /**
-     * Überschrift und Umgebung einer Adresse (#364) nur, solange die Auswahl durch die KI aussteht: Nur dafür werden sie
-     * gebraucht (auch für die Anfrage über das Claude-Abo und für ein anderes Konto, das die Auswahl übernimmt). Steht
-     * die Auswahl fest, speichert die nächste Änderung sie nicht mehr mit.
+     * Überschrift und Umgebung einer Adresse (#364) bleiben wie ihre Zeile an der Anzeige, bis diese gelöscht wird
+     * (Entscheidung des PO vom 01.01.2027): So lässt sich die Anfrage für das Claude-Abo und für ein anderes Konto, das
+     * die Auswahl übernimmt, neu bauen, und später nachvollziehen, warum die KI so gewählt hat.
      *
      * @return array<string, string>
      */
-    public static function umgebungAlsDaten(Adressfund $fund, Adressauswahl $auswahl): array
+    public static function umgebungAlsDaten(Adressfund $fund): array
     {
-        if (!$auswahl->istOffen() || ('' === $fund->ueberschrift && '' === $fund->davor && '' === $fund->danach)) {
+        if ('' === $fund->ueberschrift && '' === $fund->davor && '' === $fund->danach) {
             return [];
         }
 

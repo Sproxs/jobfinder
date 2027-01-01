@@ -14,6 +14,8 @@ use App\Service\Ansprechpartner\AnsprechpartnerAusAnzeige;
 use App\Service\Bewerbungsadresse\Abrufausgang;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
+use App\Service\Bewerbungsadresse\Adressergebnis;
+use App\Service\Bewerbungsadresse\Adressfund;
 use App\Service\Bewerbungsadresse\Adressstand;
 use App\Service\Bewerbungsadresse\Auswahlstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
@@ -431,7 +433,14 @@ final class OriginalanzeigenabrufTest extends TestCase
 
         $adressen = self::ablage()->lesen($ba)?->adressen;
         self::assertNotNull($adressen);
-        self::assertEquals((new Bewerbungsadresssuche())->imText((new AbgerufeneSeite((string) $this->seiten->proUrl[self::LINK]->inhalt, 'text/html', 'utf-8'))->text())->ausOriginalanzeige(null), $adressen);
+        $imText = (new Bewerbungsadresssuche())->imText((new AbgerufeneSeite((string) $this->seiten->proUrl[self::LINK]->inhalt, 'text/html', 'utf-8'))->text())->ausOriginalanzeige(null);
+        // Verglichen werden die Regeln; Überschrift und Umgebung bleiben seit #364 zusätzlich gespeichert
+        $regeln = static fn (Adressergebnis $ergebnis): array => [
+            array_map(static fn (Adressfund $fund): array => [$fund->adresse, $fund->einordnung, $fund->fundstelle, $fund->freemail, $fund->fundort], $ergebnis->funde),
+            $ergebnis->portalVerlangt,
+            $ergebnis->bewerbungslink,
+        ];
+        self::assertEquals($regeln($imText), $regeln($adressen));
         self::assertSame(Adressstand::PortalVerlangt, $adressen->stand());
     }
 

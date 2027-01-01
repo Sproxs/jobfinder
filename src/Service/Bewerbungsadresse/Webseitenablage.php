@@ -53,7 +53,7 @@ final readonly class Webseitenablage
                 'fundstelle' => $fund->fundstelle,
                 'freemail' => $fund->freemail,
                 'seite' => $suche->fundseiten[$fund->adresse] ?? null,
-                ...Originalanzeigenablage::umgebungAlsDaten($fund, $auswahl),
+                ...Originalanzeigenablage::umgebungAlsDaten($fund),
             ], $suche->adressen->funde),
             'auswahl' => [
                 'stand' => $auswahl->stand->value,

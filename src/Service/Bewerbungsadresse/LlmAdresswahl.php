@@ -24,8 +24,9 @@ use Psr\Log\LoggerInterface;
  * - **Was an Anthropic geht:** Titel und Firma der Stelle und die in der Originalanzeige gefundenen Adressen, je mit
  *   ihrer Zeile und der Einordnung der festen Regeln aus #299, seit #364 auch mit der Überschrift ihres Abschnitts und
  *   höchstens 300 Zeichen vor und nach der Zeile (darin auch Namen von Ansprechpartnern); nicht die ganze Seite und
- *   nichts aus dem Konto. Alles steht an der Anzeige, Überschrift und Umgebung nur, solange die Auswahl aussteht
- *   (Originalanzeigenablage); so lässt sich die Anfrage für das Claude-Abo neu bauen, ohne die Seite zu speichern.
+ *   nichts aus dem Konto. Alles steht an der Anzeige, Überschrift und Umgebung wie die Zeile, bis die Anzeige
+ *   gelöscht wird (Originalanzeigenablage); so lässt sich die Anfrage für das Claude-Abo neu bauen, ohne die Seite zu
+ *   speichern.
  * - **Weg:** wie das Anschreiben nach „Anschreiben schreiben über“: über das Claude-Abo wartet die Auswahl (Offen) auf
  *   die geplante Aufgabe, über den API-Key nur den eigenen (LlmZweck::nurEigenerKey()), nie über die KI-Freigabe.
  *   Modell ist LLM_MODELL; Verbrauch und Tageslimit für Anschreiben zählen den Call wie Schreiben und Prüfen der
