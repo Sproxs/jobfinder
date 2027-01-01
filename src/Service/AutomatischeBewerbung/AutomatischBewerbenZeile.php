@@ -40,6 +40,8 @@ final readonly class AutomatischBewerbenZeile
         public ?string $webseite = null,
         /** Wann die Webseite der Firma abgerufen wurde (#327) */
         public ?\DateTimeImmutable $webseiteAm = null,
+        /** Ob sie wartet, weil ihre Prüfung bei „Claude-Abo“ seit 4 Stunden offen ist (#368, OffenePruefung); `stand` nennt seit wann */
+        public bool $pruefungOffen = false,
     ) {
     }
 }
