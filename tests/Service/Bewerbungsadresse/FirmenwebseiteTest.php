@@ -70,4 +70,24 @@ final class FirmenwebseiteTest extends TestCase
         self::assertFalse(Firmenwebseite::nenntFirma('Ein ganz anderes Unternehmen', 'Muster GmbH'));
         self::assertFalse(Firmenwebseite::nenntFirma('Mail an bewerbung@muster-gmbh.example, siehe https://www.muster-gmbh.example/', 'Muster GmbH'), 'Mailadressen und Links zählen nicht');
     }
+
+    /**
+     * #363, K4: Endet der Firmenname der Anzeige auf den Ort der Stelle, genügt auf der Seite der Name ohne Ort, aber nur
+     * mit Rechtsform.
+     */
+    public function testDerOrtAmEndeDesFirmennamensDarfFehlenWennDieRechtsformDasteht(): void
+    {
+        $orte = ['München'];
+
+        self::assertTrue(Firmenwebseite::nenntFirma('© 2027 Muster GmbH', 'Muster GmbH München', $orte));
+        self::assertTrue(Firmenwebseite::nenntFirma('Willkommen bei der MUSTER GMBH & Co. KG', 'Muster GmbH München', $orte));
+        self::assertTrue(Firmenwebseite::nenntFirma('Muster GmbH München', 'Muster GmbH München', $orte), 'mit Ort wie bisher');
+        self::assertTrue(Firmenwebseite::nenntFirma('Muster AG', 'Muster AG - München', $orte));
+        self::assertFalse(Firmenwebseite::nenntFirma('Willkommen bei Muster', 'Muster GmbH München', $orte), 'ohne Rechtsform nicht');
+        self::assertFalse(Firmenwebseite::nenntFirma('Arbeiten nach diesem Muster', 'Muster GmbH München', $orte));
+        self::assertFalse(Firmenwebseite::nenntFirma('Die Muster Consulting GmbH', 'Muster GmbH München', $orte), 'eine andere Firma');
+        self::assertFalse(Firmenwebseite::nenntFirma('© 2027 Muster GmbH', 'Muster GmbH München', ['Berlin']), 'nur der Ort der Stelle');
+        self::assertFalse(Firmenwebseite::nenntFirma('© 2027 Muster GmbH', 'Muster GmbH München'), 'ohne Ort wie bisher');
+        self::assertFalse(Firmenwebseite::nenntFirma('Willkommen bei Muster', 'Muster München', $orte), 'ohne Rechtsform in der Anzeige genügt der Name ohne Ort nie');
+    }
 }

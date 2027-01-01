@@ -182,6 +182,37 @@ final class WebseitensucheTest extends WebTestCase
         self::assertSame(Webseitenstand::Abgerufen, $this->suche($anzeige)->stand);
     }
 
+    /**
+     * #363, Regel 6: Die Detailansicht nennt je Seite, wie der Abruf ausging, und die richtige Ursache, wenn keine Seite
+     * gelesen wurde.
+     */
+    public function testDieDetailansichtNenntJeSeiteDenZustandUndDieUrsache(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer] = $this->treffer($anna);
+        $this->seiten->proUrl[self::MAILDOMAIN.'robots.txt'] = new AbgerufeneSeite("User-agent: *\nDisallow: /", 'text/plain', 'utf-8');
+
+        $this->suchen($treffer);
+        $this->workerArbeitet();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame(['von der Firma nicht erlaubt'], $crawler->filter('#webseitensuche .webseite-zustand')->each(static fn ($knoten): string => $knoten->text()));
+        self::assertStringContainsString('Die Firma erlaubt den Abruf ihrer Seiten nicht (robots.txt); gelesen wurde keine', $crawler->filter('#webseitensuche')->text());
+        self::assertStringNotContainsString('Firmennamen', $crawler->filter('#webseitensuche')->text(), 'nicht der Firmenname als Ursache');
+    }
+
+    public function testDieDetailansichtNenntGeleseneSeiten(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer] = $this->treffer($anna);
+
+        $this->suchen($treffer);
+        $this->workerArbeitet();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+        self::assertSame(['nicht lesbar', 'nicht lesbar'], $crawler->filter('#webseitensuche .webseite-zustand')->each(static fn ($knoten): string => $knoten->text()), 'beide Seiten der Attrappe haben unter 200 Zeichen');
+    }
+
     public function testOhneHinweiseUndOhneAboKeineSeite(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);

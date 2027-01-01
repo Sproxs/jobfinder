@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service\Bewerbungsadresse;
+
+use App\Service\Bewerbungsadresse\Adresseinordnung;
+use App\Service\Bewerbungsadresse\Adressfund;
+use App\Service\Bewerbungsadresse\Adresstext;
+use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
+use App\Service\StelleHinzufuegen\AbgerufeneSeite;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Der Text für die Adresssuche (#363, Konzept § 4.12): Die ganze Seite wird gelesen, Linkziele und der Spamschutz von
+ * Cloudflare zählen, versteckte Teile nicht. Jede Zeile der Befundtabelle aus #363: Die Adresse wird gefunden und so
+ * eingeordnet wie im gleichen Satz ohne Link oder Schutz.
+ */
+final class AdresstextTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{string, string, string}> HTML, derselbe Satz als Text, Adresse
+     */
+    public static function befund(): iterable
+    {
+        $satz = 'Bitte senden Sie Ihre Bewerbung an jobs@muster.example.';
+        yield 'sichtbar im Text' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p>', $satz, 'jobs@muster.example'];
+        yield 'sichtbar mit &#64;' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs&#64;muster.example.</p>', $satz, 'jobs@muster.example'];
+        yield 'sichtbar mit (at)' => ['<p>Bitte senden Sie Ihre Bewerbung an jobs (at) muster.example.</p>', 'Bitte senden Sie Ihre Bewerbung an jobs (at) muster.example.', 'jobs@muster.example'];
+        yield 'mailto mit anderem Linktext' => ['<p>Bitte senden Sie Ihre Bewerbung <a href="mailto:jobs@muster.example">per E-Mail</a>.</p>', 'Bitte senden Sie Ihre Bewerbung per E-Mail an jobs@muster.example.', 'jobs@muster.example'];
+        yield 'mailto mit subject' => ['<p>Bitte senden Sie Ihre Bewerbung <a href="mailto:jobs@muster.example?subject=Bewerbung%20als%20Entwickler">per E-Mail</a>.</p>', 'Bitte senden Sie Ihre Bewerbung per E-Mail an jobs@muster.example.', 'jobs@muster.example'];
+        yield 'mailto, nur Rückfragen' => ['<p>Bei Fragen <a href="mailto:fachbereich@muster.example">schreiben Sie uns</a>.</p>', 'Bei Fragen schreiben Sie uns an fachbereich@muster.example.', 'fachbereich@muster.example'];
+        yield 'im footer' => ['<main><p>Wir suchen dich.</p></main><footer><p>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p></footer>', $satz, 'jobs@muster.example'];
+        yield 'im form' => ['<form action="/suche"><p>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p><input name="q"></form>', $satz, 'jobs@muster.example'];
+        yield 'im button' => ['<button type="button">Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</button>', $satz, 'jobs@muster.example'];
+        yield 'in nav' => ['<nav><a href="/">Start</a></nav><nav>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</nav>', $satz, 'jobs@muster.example'];
+        yield 'Cloudflare-Spamschutz (Span)' => ['<p>Bitte senden Sie Ihre Bewerbung an <span class="__cf_email__" data-cfemail="'.self::cloudflare('jobs@muster.example').'">[email&#160;protected]</span>.</p>', $satz, 'jobs@muster.example'];
+        yield 'Cloudflare-Spamschutz (Link)' => ['<p>Bitte senden Sie Ihre Bewerbung <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('jobs@muster.example').'">per E-Mail</a>.</p>', 'Bitte senden Sie Ihre Bewerbung per E-Mail an jobs@muster.example.', 'jobs@muster.example'];
+        yield 'noscript' => ['<noscript><p>Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p></noscript>', $satz, 'jobs@muster.example'];
+    }
+
+    #[DataProvider('befund')]
+    public function testJedeZeileDerBefundtabelle(string $html, string $ohneLink, string $adresse): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        $erwartet = self::fund($suche->imText($ohneLink)->funde, $adresse);
+
+        $fund = self::fund($suche->imText(Adresstext::ausHtml($html)->text)->funde, $adresse);
+
+        self::assertSame($erwartet->einordnung, $fund->einordnung, 'eingeordnet wie im gleichen Satz ohne Link oder Schutz');
+    }
+
+    public function testVersteckteTeileBleibenDraussen(): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        foreach ([
+            '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span style="display:none">null</span>muster.example.</p>',
+            '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span style="color: red; visibility: hidden">null</span>muster.example.</p>',
+            '<p>Bitte senden Sie Ihre Bewerbung an jobs@<span hidden>null</span>muster.example.</p>',
+        ] as $html) {
+            $funde = $suche->imText(Adresstext::ausHtml($html)->text)->funde;
+
+            self::assertSame(['jobs@muster.example'], array_map(static fn (Adressfund $fund): string => $fund->adresse, $funde), $html);
+            self::assertSame(Adresseinordnung::ZumBewerben, $funde[0]->einordnung);
+        }
+    }
+
+    public function testSkripteStileUndSichtbareStileIrrelevant(): void
+    {
+        $text = Adresstext::ausHtml('<script>var a = "x@skript.example";</script><style>.a{}</style><p style="color: red">Bitte senden Sie Ihre Bewerbung an jobs@muster.example.</p>')->text;
+
+        self::assertSame('Bitte senden Sie Ihre Bewerbung an jobs@muster.example.', $text, 'ein sichtbarer Stil lässt das Element stehen, Skripte führt der Jobfinder nicht aus');
+    }
+
+    public function testDieFundstelleNenntLinktextUndAdresse(): void
+    {
+        $suche = new Bewerbungsadresssuche();
+
+        $mailto = $suche->imText(Adresstext::ausHtml('<p>Bitte senden Sie Ihre Bewerbung <a href="mailto:jobs@muster.example?subject=Bewerbung">per E-Mail</a>.</p>')->text)->funde[0];
+        $geschuetzt = $suche->imText(Adresstext::ausHtml('<p>Bitte bewerben Sie sich <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('jobs@muster.example').'">bei unserem Team</a> oder an <a href="/cdn-cgi/l/email-protection#'.self::cloudflare('karriere@muster.example').'"><span class="__cf_email__" data-cfemail="'.self::cloudflare('karriere@muster.example').'">[email&#160;protected]</span></a>.</p>')->text)->funde;
+
+        self::assertSame('Bitte senden Sie Ihre Bewerbung per E-Mail (jobs@muster.example).', $mailto->fundstelle);
+        self::assertSame('Bitte bewerben Sie sich bei unserem Team (jobs@muster.example) oder an karriere@muster.example.', $geschuetzt[0]->fundstelle);
+    }
+
+    public function testLinksZumTeilenUndDatenschutzImFussSindNieBewerbungsadressen(): void
+    {
+        $html = '<main><h1>Entwickler (m/w/d)</h1><p>Wir freuen uns auf dich.</p>'
+            .'<p><a href="mailto:?subject=Stelle&amp;body=https%3A%2F%2Fmuster.example%2Fjobs%2F1">Stelle teilen</a>'
+            .' <a href="mailto:freund@muster.example?subject=Stelle&amp;body=Schau%20mal">Per Mail empfehlen</a></p></main>'
+            .'<footer><p>Muster GmbH · Musterweg 1 · 12345 Musterstadt · info@muster.example</p>'
+            .'<p><a href="mailto:datenschutz@muster.example">Datenschutz</a></p></footer>';
+        $suche = new Bewerbungsadresssuche();
+
+        $ergebnis = $suche->imText(Adresstext::ausHtml($html)->text);
+
+        self::assertNull($ergebnis->bewerbungsadresse());
+        $einordnung = [];
+        foreach ($ergebnis->funde as $fund) {
+            $einordnung[$fund->adresse] = $fund->einordnung;
+        }
+        self::assertSame(Adresseinordnung::AndererZweck, $einordnung['freund@muster.example'], 'mailto mit vorgegebenem Text: Teilen der Stelle');
+        self::assertSame(Adresseinordnung::AndererZweck, $einordnung['datenschutz@muster.example']);
+        self::assertNotSame(Adresseinordnung::ZumBewerben, $einordnung['info@muster.example']);
+        self::assertCount(3, $einordnung, 'ein Link zum Teilen ohne Empfänger ergibt keine Adresse');
+    }
+
+    public function testInfoImImpressumIstNieBewerbungsadresse(): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        $absaetze = '<h1>Impressum</h1><p>Muster GmbH, Musterweg 1, 12345 Musterstadt</p><p>Handelsregister: Amtsgericht Musterstadt, HRB 1</p>'
+            .'<p>E-Mail: <a href="mailto:info@muster.example">Schreiben Sie uns</a></p>';
+        $block = '<footer><address>Muster GmbH<br>Handelsregister: Amtsgericht Musterstadt, HRB 1<br>E-Mail: <a href="mailto:info@muster.example">Schreiben Sie uns</a></address></footer>';
+
+        $inAbsaetzen = $suche->imText(Adresstext::ausHtml($absaetze)->text);
+        $imBlock = $suche->imText(Adresstext::ausHtml($block)->text);
+
+        self::assertNull($inAbsaetzen->bewerbungsadresse());
+        self::assertNotSame(Adresseinordnung::ZumBewerben, $inAbsaetzen->funde[0]->einordnung);
+        self::assertSame($suche->imText("# Impressum\n\nMuster GmbH, Musterweg 1, 12345 Musterstadt\n\nHandelsregister: Amtsgericht Musterstadt, HRB 1\n\nE-Mail: Schreiben Sie uns an info@muster.example")->funde[0]->einordnung, $inAbsaetzen->funde[0]->einordnung, 'wie im gleichen Text ohne Link');
+        self::assertSame(Adresseinordnung::AndererZweck, $imBlock->funde[0]->einordnung, 'info@ im Impressum des Fußes');
+    }
+
+    public function testTitelUndLesbarkeit(): void
+    {
+        $seite = Adresstext::aus(new AbgerufeneSeite('<html><head><title>Karriere | Muster GmbH</title></head><body><h1>Karriere</h1><p>Kurz.</p></body></html>', 'text/html', 'utf-8'));
+
+        self::assertSame('Karriere | Muster GmbH', $seite->titel);
+        self::assertStringNotContainsString('Muster GmbH', $seite->text, 'mit h1 steht der Titel nicht im Text, wie im Seitentext');
+        self::assertStringContainsString('Muster GmbH', $seite->mitTitel());
+        self::assertFalse($seite->istLesbar(), 'unter 200 Zeichen');
+        self::assertTrue(Adresstext::aus(new AbgerufeneSeite(str_repeat('Wir suchen Verstärkung. ', 10), 'text/plain', 'utf-8'))->istLesbar());
+    }
+
+    public function testCloudflareOhneGueltigeAdresse(): void
+    {
+        self::assertSame('jobs@muster.example', Adresstext::cloudflare(self::cloudflare('jobs@muster.example')));
+        self::assertNull(Adresstext::cloudflare('zz'));
+        self::assertNull(Adresstext::cloudflare(self::cloudflare('keine adresse')));
+        self::assertSame('Schreiben Sie uns: [email protected]', Adresstext::ausHtml('<p>Schreiben Sie uns: <span data-cfemail="zz">[email&#160;protected]</span></p>')->text);
+    }
+
+    /**
+     * @param list<Adressfund> $funde
+     */
+    private static function fund(array $funde, string $adresse): Adressfund
+    {
+        foreach ($funde as $fund) {
+            if ($fund->adresse === $adresse) {
+                return $fund;
+            }
+        }
+        self::fail($adresse.' nicht gefunden');
+    }
+
+    /** Verschlüsselt wie der Spamschutz von Cloudflare, mit Schlüssel 0x5a */
+    private static function cloudflare(string $adresse): string
+    {
+        $hex = '5a';
+        foreach (str_split($adresse) as $zeichen) {
+            $hex .= \sprintf('%02x', \ord($zeichen) ^ 0x5A);
+        }
+
+        return $hex;
+    }
+}

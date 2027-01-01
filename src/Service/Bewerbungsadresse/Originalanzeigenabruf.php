@@ -26,7 +26,8 @@ use Psr\Log\LoggerInterface;
  * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf: http/https, keine internen Adressen, 2 MB, 10 s),
  *   gedrosselt (Hostdrossel) und nur, wenn die robots.txt es erlaubt (RobotsPruefung), beides auch für jedes Ziel
  *   einer Weiterleitung;
- * - durchsucht nach den Regeln aus #299 (Bewerbungsadresssuche); enthält die Seite ein Formular zum Bewerben, wird ihr
+ * - durchsucht nach den Regeln aus #299 (Bewerbungsadresssuche), und zwar die ganze Seite samt Linkzielen und
+ *   Spamschutz (Adresstext, #363); enthält die Seite ein Formular zum Bewerben, wird ihr
  *   Link Bewerbungslink;
  * - unter den gefundenen Adressen wählt per LLM-Call die KI die Bewerbungsadresse (Adresswahl, Korrektur zu #300), über
  *   den Weg des Anschreibens für das Konto dieses Treffers; über das Claude-Abo steht die Auswahl danach offen, bis die
@@ -109,7 +110,7 @@ final readonly class Originalanzeigenabruf
         }
 
         $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
-        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imText($seite->text())->ausOriginalanzeige($formular ? $url : null));
+        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imText(Adresstext::aus($seite)->text)->ausOriginalanzeige($formular ? $url : null));
         // Schließt die Anzeige Mail aus, gilt aus der Originalanzeige ohnehin keine Adresse: keine Auswahl, kein LLM-Call
         if (Textlesestand::MailAusgeschlossen !== $textlesung) {
             $originalanzeige = $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige));
