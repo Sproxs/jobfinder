@@ -708,7 +708,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#anthropic-anzeigentext')->text();
-        foreach (['um die Bewerbungsadresse zu finden', 'die Ansprechpartner zu nennen', 'auch, wenn der Text keine Adresse nennt', 'die festen Regeln schon eine Bewerbungsadresse erkannt haben', 'für deine Bewerbungen', 'einmal nachgelesen', 'der ganze Text der Anzeige', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', 'wie bei der Auswahl in der Originalanzeige', 'je Text einer Anzeige einmal'] as $angabe) {
+        foreach (['um die Bewerbungsadresse zu finden', 'die Ansprechpartner zu nennen', 'auch, wenn der Text keine Adresse nennt', 'die festen Regeln schon eine Bewerbungsadresse erkannt haben', 'für deine Bewerbungen', 'einmal nachgelesen', 'der ganze Text der Anzeige', 'Kontaktdaten Dritter an Anthropic', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit', 'wie bei der Auswahl in der Originalanzeige', 'auch eine Bewerbung eines anderen freigegebenen Kontos', 'auch eine abgeschlossene', 'über deren Weg weiter (ihren API-Key oder ihr Claude-Abo)', 'nur noch für eine Bewerbung weiter, zählen davon nur die Ansprechpartner', 'je Text einer Anzeige einmal'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         $bewerbungsadresse = $crawler->filter('li#bewerbungsadresse')->text();

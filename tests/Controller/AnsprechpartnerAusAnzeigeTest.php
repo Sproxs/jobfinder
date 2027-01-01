@@ -92,9 +92,13 @@ final class AnsprechpartnerAusAnzeigeTest extends WebTestCase
     public function testDieKiNenntDieAnsprechpartnerUndSieStehenGekennzeichnetAmTreffer(): void
     {
         $anna = $this->anmelden('anna@example.org');
-        [$treffer] = $this->treffer($anna);
+        [$treffer, $anzeige] = $this->treffer($anna);
 
         self::assertSame(Textlesestand::KeineAdresse, $this->lesen($treffer));
+        $gespeichert = $this->em()->getConnection()->fetchOne('SELECT textlesung FROM anzeige WHERE id = ?', [$anzeige->getId()]);
+        self::assertIsString($gespeichert);
+        self::assertStringNotContainsString('Muster', $gespeichert, 'die Personen stehen verschlüsselt an der Anzeige');
+        self::assertCount(2, $this->textlesung($anzeige)->personen() ?? []);
 
         self::assertCount(1, $this->anbieter->anfragen);
         self::assertSame(LlmZweck::BewerbungsadresseText, $this->anbieter->anfragen[0]->zweck);
@@ -462,6 +466,133 @@ final class AnsprechpartnerAusAnzeigeTest extends WebTestCase
         self::assertSame([['Erika Geändert', null, null, null, true]], $this->ansprechpartner($treffer));
     }
 
+    /**
+     * F12: Sind alle Einträge gelöscht, aus der Anzeige wie ein vorher eigener, kommt trotzdem keiner wieder, auch nicht
+     * mit einem neuen Text und neuen Personen.
+     */
+    public function testSindAlleGeloeschtKommtKeinerWieder(): void
+    {
+        $anna = $this->anmelden('anna@example.org');
+        [$mitEigenem, $eigeneAnzeige] = $this->treffer($anna, 'Eigen GmbH');
+        $this->verwaltung()->anlegen($this->frisch($mitEigenem), self::angaben('Eigene Notiz'));
+        [$treffer, $anzeige] = $this->treffer($anna, 'Muster GmbH');
+        $this->em()->flush();
+        $this->laufen();
+        self::assertCount(1, $this->ansprechpartner($mitEigenem));
+        self::assertCount(2, $this->ansprechpartner($treffer));
+
+        foreach ($this->em()->getRepository(Ansprechpartner::class)->findAll() as $eintrag) {
+            $this->em()->remove($eintrag);
+        }
+        $this->em()->flush();
+        $neuerText = self::TEXT."\n\nNeu: Lisa Platzhalter, Recruiting.";
+        $this->textAendern($anzeige, $neuerText);
+        $this->textAendern($eigeneAnzeige, $neuerText);
+        $this->anbieter->daten = self::antwort('', [['name' => 'Lisa Platzhalter', 'rolle' => 'Recruiting', 'email' => '', 'telefon' => '']]);
+
+        $this->laufen();
+        $this->lesen($treffer);
+        $this->lesen($mitEigenem);
+
+        self::assertSame([], $this->ansprechpartner($treffer));
+        self::assertSame([], $this->ansprechpartner($mitEigenem));
+    }
+
+    /**
+     * Übernimmt eine Bewerbung bei nicht mehr ausgeschriebener Stelle eine Lesung aus #326 (ohne Kennzeichen), geht sie
+     * nur wegen der Ansprechpartner weiter: Kennzeichen, über den API-Key höchstens das halbe Tageslimit, und ihre Adresse
+     * gilt nicht (PO, 01.01.2027, Fragen 1 und 2; Konzept § 4.12).
+     */
+    public function testUebernimmtEineBewerbungEineLesungAus326GehtSieNurWegenDerAnsprechpartnerWeiter(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $ben = $this->anmelden('ben@example.org');
+        $this->kontoAendern($ben, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(2));
+        [$annasTreffer, $anzeige] = $this->treffer($anna);
+        $bensTreffer = $this->weitererTreffer($ben, $anzeige->getStelle(), Bewerbungsstand::Beworben);
+        $this->anbieter->daten = self::antwort('erika.muster@firma.example');
+        self::assertSame(Textlesestand::Aussteht, $this->lesen($annasTreffer));
+        self::assertFalse($this->textlesung($anzeige)->nurAnsprechpartner, 'das Lesen aus #326');
+        $this->ausschreibungBeenden($anzeige);
+        $this->verbrauchAnlegen($ben);
+
+        $this->em()->remove($this->frisch($annasTreffer));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->ersetzenLaeuft();
+        self::assertSame($bensTreffer->getId(), $this->textlesung($anzeige)->auswahl->sichtungId);
+        self::assertTrue($this->textlesung($anzeige)->nurAnsprechpartner, 'Kennzeichen bei der Übernahme');
+        $this->workerArbeitet();
+        self::assertSame([], $this->anbieter->anfragen, 'die Hälfte des Tageslimits ist verbraucht');
+        self::assertTrue($this->textlesung($anzeige)->auswahl->istOffen());
+
+        $this->uhrStellen('2027-01-01 10:00:00');
+        $this->ersetzenLaeuft();
+        $this->workerArbeitet();
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertTrue($this->textlesung($anzeige)->nurAnsprechpartner);
+        self::assertNull($this->erkannt($bensTreffer), 'die Adresse der KI gilt nicht (E3)');
+        $this->laufen();
+        self::assertCount(2, $this->ansprechpartner($bensTreffer));
+    }
+
+    /**
+     * Wird der Treffer einer Lesung aus #326 selbst zur Bewerbung und endet die Ausschreibung, geht sie beim Ersatz nur
+     * wegen der Ansprechpartner weiter, wie bei der Übernahme.
+     */
+    public function testWirdDerTrefferEinerLesungAus326ZurBewerbungGehtDerErsatzNurWegenDerAnsprechpartnerWeiter(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::AboMitErsatz);
+        $this->kontoAendern($anna, static fn (Jobsuchender $j) => $j->setTageslimitAnschreiben(2));
+        [$treffer, $anzeige] = $this->treffer($anna);
+        $this->anbieter->daten = self::antwort('erika.muster@firma.example');
+        self::assertSame(Textlesestand::Aussteht, $this->lesen($treffer));
+        self::assertFalse($this->textlesung($anzeige)->nurAnsprechpartner, 'das Lesen aus #326');
+        $this->standWechseln($treffer, Bewerbungsstand::Beworben);
+        $this->ausschreibungBeenden($anzeige);
+        $this->verbrauchAnlegen($anna);
+
+        $this->uhrStellen('2026-12-31 14:00:01');
+        $this->ersetzenLaeuft();
+        $this->workerArbeitet();
+        self::assertSame([], $this->anbieter->anfragen, 'die Hälfte des Tageslimits ist verbraucht');
+        self::assertTrue($this->textlesung($anzeige)->auswahl->istOffen());
+
+        $this->uhrStellen('2027-01-01 10:00:00');
+        $this->ersetzenLaeuft();
+        $this->workerArbeitet();
+        self::assertCount(1, $this->anbieter->anfragen);
+        self::assertTrue($this->textlesung($anzeige)->nurAnsprechpartner);
+        self::assertNull($this->erkannt($treffer), 'die Adresse der KI gilt nicht (E3)');
+    }
+
+    /**
+     * Über das Abo ebenso: Liefert das Abo für eine Lesung aus #326, deren Treffer inzwischen eine Bewerbung bei nicht
+     * mehr ausgeschriebener Stelle ist, gilt ihre Adresse nicht.
+     */
+    public function testUeberDasAboGiltDieAdresseEinerLesungAus326NichtMehrWennNurEineBewerbungSieSieht(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $schluessel = $this->schluesselAnlegen($anna);
+        [$treffer, $anzeige] = $this->treffer($anna);
+        self::assertSame(Textlesestand::Aussteht, $this->lesen($treffer));
+        $this->standWechseln($treffer, Bewerbungsstand::Beworben);
+        $this->ausschreibungBeenden($anzeige);
+
+        $this->client->request('GET', '/api/abo/auftraege', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$schluessel]);
+        $auftraege = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertIsArray($auftraege);
+        self::assertIsArray($auftraege['auftraege']);
+        self::assertCount(1, $auftraege['auftraege']);
+        self::assertIsArray($auftraege['auftraege'][0]);
+        self::assertIsString($auftraege['auftraege'][0]['id']);
+        $this->client->request('POST', '/api/abo/auftraege/'.$auftraege['auftraege'][0]['id'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.$schluessel, 'CONTENT_TYPE' => 'application/json'], content: json_encode(['antwort' => self::antwort('erika.muster@firma.example')], \JSON_THROW_ON_ERROR));
+        self::assertResponseIsSuccessful();
+
+        self::assertTrue($this->textlesung($anzeige)->nurAnsprechpartner);
+        self::assertNull($this->erkannt($treffer), 'die Adresse der KI gilt nicht (E3)');
+    }
+
     public function testSchonGeleseneAnzeigenWerdenEinmalNachgelesenUndIhreAdresseBleibt(): void
     {
         $anna = $this->anmelden('anna@example.org');
@@ -717,6 +848,14 @@ final class AnsprechpartnerAusAnzeigeTest extends WebTestCase
         $anzeige->setUrl(self::LINK);
         $gefunden = (new Bewerbungsadresssuche())->imText('Bewerbungen bitte an jobs@firma.example senden.')->ausOriginalanzeige(null);
         self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, $gefunden));
+        $this->em()->flush();
+        $this->em()->clear();
+    }
+
+    private function verbrauchAnlegen(Jobsuchender $jobsuchender): void
+    {
+        $verwaltet = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
+        $this->em()->persist(new LlmVerbrauch($verwaltet, LlmZweck::Anschreiben, 'claude-sonnet-5-5', 1, 1, new \DateTimeImmutable('2026-12-31 09:00:00')));
         $this->em()->flush();
         $this->em()->clear();
     }

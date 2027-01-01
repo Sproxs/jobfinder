@@ -9,7 +9,8 @@ use App\Service\Llm\LlmAnfrage;
 
 /**
  * Lässt die KI den ganzen Anzeigentext lesen, den der Jobsuchende des Treffers sieht, und die Bewerbungsadresse und die
- * Ansprechpartner nennen (#326, #331, Konzept § 4.12, § 4.11): über denselben Weg wie das Anschreiben (API-Key oder Claude-Abo), nie über die KI-Freigabe.
+ * Ansprechpartner nennen (#326, #331, Konzept § 4.12, § 4.11): über denselben Weg wie das Anschreiben (API-Key oder
+ * Claude-Abo), nie über die KI-Freigabe.
  * Speichert nichts; das Ergebnis steht an der Anzeige (Textlesungsablage).
  */
 interface Textwahl

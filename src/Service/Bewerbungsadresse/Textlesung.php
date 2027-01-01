@@ -21,7 +21,8 @@ use App\Service\Ansprechpartner\GelesenerAnsprechpartner;
  * #326), sondern nur für eine Bewerbung oder bei einer Adresse oder dem Portal nach den Regeln. Dann gilt ihre Adresse
  * nicht (E3), und solange sie offen ist, sperrt sie die Adresse aus der Originalanzeige nicht. Sieht später ein
  * passender Treffer bei ausgeschriebener Stelle denselben Text, fällt das Kennzeichen weg (fuerAdresse()), und die
- * Adresse aus derselben Antwort gilt ab dann wie in #326, ohne neuen Call.
+ * Adresse aus derselben Antwort gilt ab dann wie in #326, ohne neuen Call. Geht eine Lesung aus #326 nur noch für eine
+ * Bewerbung weiter (Übernahme, Ersatz, Abo), bekommt sie das Kennzeichen (nurFuerAnsprechpartner()).
  */
 final readonly class Textlesung
 {
@@ -59,6 +60,15 @@ final readonly class Textlesung
         }
 
         return new self($this->textPruefsumme, self::fertig($auswahl), nurAnsprechpartner: $this->nurAnsprechpartner);
+    }
+
+    /**
+     * Dieselbe Lesung mit dem Kennzeichen „nur wegen der Ansprechpartner“: Sie geht nur noch für eine Bewerbung weiter
+     * (Übernahme, Ersatz oder Abo für eine Lesung aus #326, deren Treffer nicht mehr passt), ihre Adresse gilt nicht (E3).
+     */
+    public function nurFuerAnsprechpartner(): self
+    {
+        return new self($this->textPruefsumme, $this->auswahl, $this->bisher, true);
     }
 
     /**
