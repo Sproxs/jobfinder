@@ -272,6 +272,54 @@ final class AutomatischeBewerbungVersandTest extends KernelTestCase
         self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE + 1, $this->mailserver->mails);
     }
 
+    /**
+     * #344, E4: Der Vorrang hängt am Wunsch „Bewerben“, nicht am Stand. Ein neuer Treffer mit Wunsch geht vor gemerkten
+     * Treffern ohne Wunsch, auch wenn diese früher versandfertig waren.
+     */
+    public function testNeuerTrefferMitWunschGehtVorGemerktenOhneWunsch(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        $gemerkt = [];
+        for ($i = 1; $i <= AutomatischeBewerbungVersand::TAGESGRENZE; ++$i) {
+            $gemerkt[] = $this->bereiteBewerbung($anna, firma: 'Firma '.$i, stand: Bewerbungsstand::Interessant, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
+        }
+        $wunsch = $this->bereiteBewerbung($anna, firma: 'Wunschfirma', bewerben: true, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@wunschfirma.example.');
+
+        $this->allesVerschicken();
+
+        self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE, $this->mailserver->mails);
+        self::assertSame(['jobs@wunschfirma.example'], self::empfaenger($this->mailserver->mails[0]['mail']), '„Bewerben“ geht vor „Gemerkt“ ohne Wunsch');
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $this->neu($wunsch)->getZustand());
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($gemerkt[AutomatischeBewerbungVersand::TAGESGRENZE - 1])->getZustand(), 'der letzte gemerkte wartet auf morgen');
+    }
+
+    /**
+     * #344, E9: Ist die Tagesgrenze erreicht, geht ein neuer Treffer mit Wunsch „Bewerben“ am nächsten Tag als Erster
+     * raus, vor gemerkten Treffern ohne Wunsch, die schon länger warten.
+     */
+    public function testNachDerTagesgrenzeGehtDerWunschAmNaechstenTagVorGemerktenOhneWunsch(): void
+    {
+        $anna = $this->konto(Versandmodus::Echt);
+        $this->dokument($anna, DokumentArt::Lebenslauf, 'Lebenslauf');
+        for ($i = 1; $i <= AutomatischeBewerbungVersand::TAGESGRENZE + 2; ++$i) {
+            $this->bereiteBewerbung($anna, firma: 'Firma '.$i, stand: Bewerbungsstand::Interessant, beschreibung: \sprintf('Bitte senden Sie Ihre Bewerbung an jobs@firma%d.example.', $i));
+        }
+        $this->allesVerschicken();
+        self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE, $this->mailserver->mails);
+
+        $wunsch = $this->bereiteBewerbung($anna, firma: 'Wunschfirma', bewerben: true, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@wunschfirma.example.', versandfertigAm: '2026-12-29 14:00:00');
+        $this->allesVerschicken();
+        self::assertCount(AutomatischeBewerbungVersand::TAGESGRENZE, $this->mailserver->mails, 'die Tagesgrenze gilt auch für „Bewerben“');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neu($wunsch)->getZustand());
+
+        self::mockTime(new \DateTimeImmutable('2026-12-30 08:00:00', new \DateTimeZone('Europe/Berlin')));
+        $this->allesVerschicken();
+
+        self::assertGreaterThan(AutomatischeBewerbungVersand::TAGESGRENZE, \count($this->mailserver->mails));
+        self::assertSame(['jobs@wunschfirma.example'], self::empfaenger($this->mailserver->mails[AutomatischeBewerbungVersand::TAGESGRENZE]['mail']), 'am nächsten Tag geht der Wunsch als Erster raus');
+    }
+
     public function testLetztePruefungEineBewerbungJeFirmaIn90TagenAuchVonHand(): void
     {
         $anna = $this->konto(Versandmodus::Echt);

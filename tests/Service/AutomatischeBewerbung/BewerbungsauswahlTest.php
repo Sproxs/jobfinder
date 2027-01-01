@@ -641,6 +641,30 @@ final class BewerbungsauswahlTest extends KernelTestCase
     }
 
     /**
+     * #344, E4: Der Vorrang an derselben Firma hängt am Wunsch, nicht am Stand „Gemerkt“.
+     */
+    public function testBeiMehrerenTrefferDerselbenFirmaGewinntNeuMitWunschVorGemerktOhneWunsch(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $this->postfachUndLebenslauf($anna);
+        $gemerkt = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 98, stand: Bewerbungsstand::Interessant, titel: 'PHP-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $wunsch = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 40, titel: 'Symfony-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER, bewerben: true);
+
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        self::assertCount(1, $mailserver->mails);
+        self::assertSame('Bewerbung als Symfony-Entwickler (m/w/d)', $mailserver->mails[0]['mail']->getSubject(), '„Bewerben“ geht vor „Gemerkt“ mit höherem Score');
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $repository->vonSichtung($this->neu($wunsch))?->getZustand());
+        $wartet = $repository->vonSichtung($this->neu($gemerkt)) ?? self::fail();
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $wartet->getZustand());
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $wartet->getGruende());
+    }
+
+    /**
      * Mailserver und Namensauflösung als Attrappe, ohne Netz; die KI schreibt jeden Text, die zweite KI lässt ihn
      * bestehen.
      */

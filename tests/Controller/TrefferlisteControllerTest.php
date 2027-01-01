@@ -600,7 +600,7 @@ final class TrefferlisteControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
         $this->client->request('POST', '/treffer/'.$berndsTreffer->getId().'/verwerfen', ['_token' => $verwerfenToken]);
         self::assertResponseStatusCodeSame(404);
-        $this->client->request('POST', '/treffer/999999/interessant', ['_token' => $merkenToken]);
+        $this->client->request('POST', '/treffer/999999/merken', ['_token' => $merkenToken]);
         self::assertResponseStatusCodeSame(404);
 
         self::assertSame(Bewerbungsstand::Neu, $this->neuGeladen($berndsTreffer)->getBewerbungsstand());
