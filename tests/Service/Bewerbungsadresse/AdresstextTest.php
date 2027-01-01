@@ -106,6 +106,28 @@ final class AdresstextTest extends TestCase
         self::assertCount(3, $einordnung, 'ein Link zum Teilen ohne Empfänger ergibt keine Adresse');
     }
 
+    /**
+     * Browser nehmen Leerzeichen und Klammern im Ziel eines Links auch unkodiert hin; der Link zum Teilen bleibt trotzdem
+     * einer (Regel 3 der Regeln zum Lesen, Mängelliste PR #367).
+     */
+    public function testLinkZumTeilenMitUnkodiertenZeichenImZiel(): void
+    {
+        $suche = new Bewerbungsadresssuche();
+        foreach ([
+            'mailto:freund@muster.example?subject=Tolle Stelle&amp;body=Schau mal',
+            'mailto:freund@muster.example?subject=Stelle (m/w/d)&amp;body=Schau mal <https://muster.example/jobs/1>',
+            'mailto:freund@muster.example?subject=[Job]&amp;body=Schau%20mal',
+        ] as $ziel) {
+            $html = '<main><h1>Entwickler (m/w/d)</h1><p>Wir freuen uns auf dich.</p><p><a href="'.$ziel.'">Per Mail empfehlen</a></p></main>';
+
+            $funde = $suche->imText(Adresstext::ausHtml($html)->text)->funde;
+
+            self::assertCount(1, $funde, $ziel);
+            self::assertSame('freund@muster.example', $funde[0]->adresse, $ziel);
+            self::assertSame(Adresseinordnung::AndererZweck, $funde[0]->einordnung, $ziel);
+        }
+    }
+
     public function testInfoImImpressumIstNieBewerbungsadresse(): void
     {
         $suche = new Bewerbungsadresssuche();

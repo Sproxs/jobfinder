@@ -16,7 +16,7 @@ use App\Service\StelleHinzufuegen\Seitentext;
  *   versteckte Teile (Attribut `hidden`, `display:none` oder `visibility:hidden` direkt am Element);
  * - `mailto:`-Links stehen mit ihrem Ziel da: „Linktext (adresse)“, wenn der Linktext die Adresse nicht schon nennt.
  *   Links mit vorgegebenem Text (`body=`) sind Links zum Teilen der Stelle und stehen als Markdown-Link da, damit die
- *   festen Regeln sie wie im Anzeigentext erkennen; Links ohne Empfänger bleiben bloßer Linktext;
+ *   festen Regeln sie wie im Anzeigentext erkennen (Leerraum und Klammern im Ziel kodiert); Links ohne Empfänger bleiben bloßer Linktext;
  * - Adressen hinter dem Spamschutz von Cloudflare (`data-cfemail`, `/cdn-cgi/l/email-protection#…`) werden
  *   entschlüsselt. Skripte führt der Jobfinder nicht aus.
  *
@@ -219,8 +219,10 @@ final readonly class Adresstext
             return true;
         }
 
-        // Vorgegebener Text: ein Link zum Teilen der Stelle, als Markdown-Link wie im Anzeigentext (Regel 1 der festen Regeln)
+        // Vorgegebener Text: ein Link zum Teilen der Stelle, als Markdown-Link wie im Anzeigentext (Regel 1 der festen Regeln).
+        // Leerraum, Klammern und spitze Klammern im Ziel werden kodiert, sonst fänden die festen Regeln `body=` nicht.
         if (1 === preg_match('/(?:^|&)body=/i', $query)) {
+            $query = (string) preg_replace_callback('/[\s()<>\[\]]/u', static fn (array $zeichen): string => rawurlencode($zeichen[0]), $query);
             $text .= '['.('' === $linktext ? $adressen[0] : $linktext).'](mailto:'.implode(',', $adressen).'?'.$query.')';
 
             return true;
