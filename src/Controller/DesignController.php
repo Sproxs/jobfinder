@@ -11,6 +11,8 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
+use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
@@ -19,8 +21,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  */
 final class DesignController extends AbstractController
 {
-    public function __construct(private readonly NeuesDesign $neuesDesign)
-    {
+    public function __construct(
+        private readonly NeuesDesign $neuesDesign,
+        private readonly RouterInterface $router,
+    ) {
     }
 
     #[Route('/einstellungen/neues-design', name: 'einstellungen_neues_design', methods: ['POST'])]
@@ -58,13 +62,31 @@ final class DesignController extends AbstractController
     }
 
     /**
-     * Zurück zur Seite, von der das Kontomenü kam; nur Pfade dieser Seite, sonst die Startseite.
+     * Zurück zur Seite, von der das Kontomenü kam; nur Pfade dieser Seite, die es per GET gibt, sonst die Startseite.
+     * Steuerzeichen sind ausgeschlossen, weil Browser Tabulator und Zeilenumbruch aus Adressen streichen
+     * („/\t/fremd.example“ würde zu „//fremd.example“).
      */
     private function ziel(Request $request): string
     {
         $ziel = $request->request->getString('ziel');
+        $startseite = $this->generateUrl('startseite');
+        if (1 !== preg_match('#^/(?![/\\\\])[^\x00-\x20\x7f]*$#D', $ziel)) {
+            return $startseite;
+        }
 
-        return 1 === preg_match('#^/(?![/\\\\])#', $ziel) ? $ziel : $this->generateUrl('startseite');
+        // Nach einer reinen POST-Route (z. B. einem Formular mit Fehlern) ergäbe die Weiterleitung per GET einen 405.
+        $kontext = $this->router->getContext();
+        $methode = $kontext->getMethod();
+        $kontext->setMethod('GET');
+        try {
+            $this->router->match((string) parse_url($ziel, \PHP_URL_PATH));
+        } catch (RoutingException) {
+            return $startseite;
+        } finally {
+            $kontext->setMethod($methode);
+        }
+
+        return $ziel;
     }
 
     private function csrfPruefen(string $id, Request $request): void

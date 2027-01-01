@@ -307,7 +307,12 @@ final class NeuesDesignTest extends WebTestCase
         yield 'fremder Server' => ['https://fremd.example/'];
         yield 'ohne Schema' => ['//fremd.example/'];
         yield 'Backslash' => ['/\\fremd.example/'];
+        yield 'Tabulator' => ["/\t/fremd.example/"];
+        yield 'Zeilenumbruch' => ["/\n/fremd.example/"];
         yield 'leer' => [''];
+        // Eine Seite, die es nur per POST gibt (z. B. ein Formular mit Fehlern), ergäbe per GET einen 405.
+        yield 'reine POST-Route' => ['/einstellungen/neues-design'];
+        yield 'unbekannte Seite' => ['/gibt-es-nicht'];
     }
 
     #[DataProvider('fremdeZiele')]
@@ -385,6 +390,39 @@ final class NeuesDesignTest extends WebTestCase
         $inhalt = str_replace(['%22http://www.w3.org/2000/svg%22', "'http://www.w3.org/2000/svg'"], '', $inhalt);
         preg_match_all('#(?:https?:)?//[a-z0-9.-]+\.[a-z]{2,}#i', $inhalt, $fremd);
         self::assertSame([], $fremd[0], 'Seiteninhalt nennt einen fremden Host');
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function beideDesigns(): iterable
+    {
+        yield 'altes Design' => [false];
+        yield 'neues Design' => [true];
+    }
+
+    /**
+     * Browser ohne Import-Maps (vor 2023) bekommen in beiden Designs wie bisher das Polyfill es-module-shims, aber
+     * aus assets/vendor statt von ga.jspm.io.
+     */
+    #[DataProvider('beideDesigns')]
+    public function testDasPolyfillFuerImportMapsKommtInBeidenDesignsVonDerEigenenSeite(bool $neu): void
+    {
+        if ($neu) {
+            $this->mitNeuemDesignAnmelden();
+        } else {
+            $this->anmelden();
+        }
+
+        $this->client->request('GET', '/bewerbungen');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount($neu ? 1 : 0, $this->client->getCrawler()->filter('body.neu'));
+        $inhalt = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString("HTMLScriptElement.supports('importmap')", $inhalt);
+        self::assertMatchesRegularExpression("#script\\.src = '/assets/vendor/es-module-shims/es-module-shims\\.index-[^']+\\.js';#", $inhalt);
+        self::assertStringNotContainsString('jspm', $inhalt);
+        self::assertFileExists(\dirname(__DIR__, 2).'/assets/vendor/es-module-shims/es-module-shims.index.js');
     }
 
     public function testDieStylesheetsLadenNichtsVonFremdenServernUndDieSchriftenLiegenImRepo(): void
