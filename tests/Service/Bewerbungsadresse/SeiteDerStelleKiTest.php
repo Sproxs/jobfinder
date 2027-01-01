@@ -34,8 +34,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * Die Seite der Stelle für die KI (#364): Die Anfrage zur Auswahl der Bewerbungsadresse in der Originalanzeige und auf
  * der Webseite der Firma enthält je Adresse Überschrift und höchstens 300 Zeichen Umgebung je Seite, nicht mehr und
  * nichts aus dem Konto (Regel 3); Bewerbungs- und Personaladressen nur für Fragen zur Bewerbung kann die KI wählen, info@,
- * Datenschutz und bei ausgeschlossener Mail nicht (Regel 4, K5). Überschrift und Umgebung stehen an der Anzeige nur,
- * solange die Auswahl aussteht.
+ * Datenschutz und bei ausgeschlossener Mail nicht (Regel 4, K5). Überschrift und Umgebung bleiben wie die Zeile dauerhaft
+ * an der Anzeige gespeichert, auch nach der Auswahl, bis die Anzeige gelöscht wird.
  */
 final class SeiteDerStelleKiTest extends KernelTestCase
 {
