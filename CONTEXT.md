@@ -93,7 +93,7 @@ Ein Begriff in einem Suchprofil, der eine Stelle trifft, wenn er irgendwo in Tit
 _Avoid_: Suchbegriff, Tag, Stichwort
 
 **Sichtung**:
-Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; eine neue Sichtung bekommen nur Stellen, die er sehen darf, also nicht solche, deren aktive Anzeigen alle private Anzeigen anderer sind (mindestens eine). Eine solche Stelle ist für ihn nicht mehr ausgeschrieben wie eine Stelle ganz ohne aktive Anzeige; für beide bleiben bestehende Sichtungen und Treffer bei „Neu“, Treffer ab „Interessant“ werden beim neuen Sichten neu berechnet. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle Stellen, die für ihn noch ausgeschrieben sind, und für alle Treffer ab „Interessant“ neu berechnet.
+Das Ergebnis der Prüfung einer Stelle gegen die Suchprofile eines Jobsuchenden, inklusive der Gründe, an welchen harten Kriterien sie gescheitert ist. Pro Jobsuchendem und Stelle gibt es höchstens eine Sichtung; eine neue Sichtung bekommen nur Stellen, die er sehen darf, also nicht solche, deren aktive Anzeigen alle private Anzeigen anderer sind (mindestens eine). Eine solche Stelle ist für ihn nicht mehr ausgeschrieben wie eine Stelle ganz ohne aktive Anzeige; für beide bleiben bestehende Sichtungen und Treffer bei „Neu“, Treffer ab „Gemerkt“ werden beim neuen Sichten neu berechnet. Entsteht oder ändert sich eine Stelle, wird sie gesichtet. Ändert sich ein Suchprofil oder der Wohnort, wird sie für alle Stellen, die für ihn noch ausgeschrieben sind, und für alle Treffer ab „Gemerkt“ neu berechnet.
 _Avoid_: Prüfung, Match, Filterergebnis
 
 **Treffer**:
@@ -138,11 +138,19 @@ _Avoid_: Digest, Newsletter, Benachrichtigung
 
 ### Bewerbungsstand
 
-Der Stand, den der Jobsuchende einem Treffer gibt: **Neu**, **Interessant**, **Beworben**, **Gespräch**, **Angebot**, **Verworfen** oder **Absage**. Der Jobsuchende kann frei zwischen allen Ständen wechseln. Jeder Wechsel wird festgehalten. Eine automatisch verschickte Bewerbung setzt den Stand auf „Beworben“.
+Der Stand, den der Jobsuchende einem Treffer gibt: **Neu**, **Gemerkt**, **Beworben**, **Gespräch**, **Angebot**, **Verworfen** oder **Absage**. Der Jobsuchende kann frei zwischen allen Ständen wechseln. Jeder Wechsel wird festgehalten. Eine automatisch verschickte Bewerbung setzt den Stand auf „Beworben“.
 
-**Interessant**:
-Der Jobsuchende will sich die Stelle merken oder sich bewerben. Hat er das automatische Bewerben eingeschaltet, heißt „Interessant“ „bitte bewerben“: Der Wechsel stößt eine automatische Bewerbung an, ohne Mindest-Score (Konzept § 4.12).
-_Avoid_: Favorit, Merkliste, Vorgemerkt
+**Gemerkt**:
+Der Jobsuchende will sich die Stelle merken (Knopf „Merken“). Bis #344 hieß der Stand „Interessant“; gespeichert ist weiter der Wert `interessant`. „Merken“ startet selbst keine Bewerbung. Bei eingeschaltetem Versand bewirbt sich der Jobfinder ab der Schwelle aber auch auf gemerkte Treffer, genau wie auf neue (Konzept § 4.12). Eine Bewerbung startet der Jobsuchende mit „Bewerben“.
+_Avoid_: Interessant (alter Name), Favorit, Merkliste, Vorgemerkt
+
+**Bewerben** (Knopf):
+Der Jobsuchende will sich bewerben, bei einem Treffer im Stand „Neu“ oder „Gemerkt“. Der Wunsch steht am Treffer; der Stand bleibt. Bei eingeschaltetem Versand schreibt die KI, die zweite KI prüft, und die Bewerbung geht von selbst raus, ohne Mindest-Score, ohne Abstand und vor den übrigen. Ist der Versand aus, geht nichts von selbst raus (Konzept § 4.12).
+_Avoid_: Interessant, bitte bewerben
+
+**Stoppen** (Knopf):
+Hält eine automatische Bewerbung an, solange sie nicht verschickt ist, auch eine, die die Automatik gestartet hat. Sie geht dann nicht raus, und die Automatik fasst den Treffer nicht mehr an, bis der Jobsuchende „Bewerben“ tippt. „Verwerfen“ stoppt genauso. Der Stand bleibt (Konzept § 4.12).
+_Avoid_: Abbrechen, Pausieren
 
 **Verworfen**:
 Der Jobsuchende will die Stelle nicht (mehr), egal ob vor oder nach der Bewerbung. Kann einen Verwerfgrund haben. „Verwerfen“ an einer automatischen oder wartenden Bewerbung meint genau diesen Stand; damit geht keine Bewerbung mehr raus.
@@ -193,11 +201,11 @@ Der Link zu einem Portal oder Formular, über das man sich auf eine Stelle bewir
 _Avoid_: Bewerbungs-URL, Formularlink, Portal-Link
 
 **Automatische Bewerbung**:
-Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von einer zweiten KI prüfen lässt und per Mail aus dem eigenen Postfach des Jobsuchenden an die Bewerbungsadresse schickt, mit Lebenslauf und Zeugnissen im Anhang. In Frage kommen Treffer bei „Neu“ mit Score ab einer Schwelle (Standard 75), ältere von vor dem Einschalten erst mit Bewerbungsadresse, und alle Treffer bei „Interessant“; höchstens eine bestimmte Zahl am Tag (Standard 5), nur von 7 bis 22 Uhr, einzeln mit ein paar Minuten Abstand (#333) und an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“. Kein eigenes Objekt: Sie hängt am Treffer wie das Anschreiben, das ihr Mailtext ist. Nur für Konten, die ein Admin in der Kontenliste dafür freigegeben hat; erst nur das des PO. An derselben Firma geht ein Treffer bei „Interessant“ einem Treffer bei „Neu“ vor, auch wenn dieser den höheren Score hat.
+Eine Bewerbung, die der Jobfinder ohne Freigabe im Einzelfall schreibt, von einer zweiten KI prüfen lässt und per Mail aus dem eigenen Postfach des Jobsuchenden an die Bewerbungsadresse schickt, mit Lebenslauf und Zeugnissen im Anhang. In Frage kommen Treffer bei „Neu“ und „Gemerkt“ mit Score ab einer Schwelle (Standard 75), ältere von vor dem Einschalten erst mit Bewerbungsadresse, und alle Treffer, bei denen der Jobsuchende „Bewerben“ getippt hat, ohne Mindest-Score; nie gestoppte (Stoppen); höchstens eine bestimmte Zahl am Tag (Standard 5), nur von 7 bis 22 Uhr, einzeln mit ein paar Minuten Abstand (#333) und an dieselbe Firma höchstens eine in 90 Tagen. Danach steht der Treffer auf „Beworben“. Kein eigenes Objekt: Sie hängt am Treffer wie das Anschreiben, das ihr Mailtext ist. Nur für Konten, die ein Admin in der Kontenliste dafür freigegeben hat; erst nur das des PO. An derselben Firma geht ein Treffer mit „Bewerben“ den übrigen vor, auch wenn einer davon den höheren Score hat. Nach „Bewerben“ fragt der Jobfinder vorher nach, wenn an dieselbe Firma in 90 Tagen schon eine Bewerbung ging, und verschickt nach dem Ja trotzdem.
 _Avoid_: Autobewerbung, Massenbewerbung, Bewerbungsversand (als Fachbegriff)
 
 **Probelauf**:
-Der Versandmodus, in dem jede automatische Bewerbung samt Anhang an die eigene Adresse des Jobsuchenden geht, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht nie eine Mail, Bewerbungsstand und 90-Tage-Regel bleiben unberührt. Der Versand steht auf Aus, Probelauf oder Echt. Schaltet der Jobsuchende auf Echt, gehen die Bewerbungen aus dem Probelauf nach und nach an die Firmen, im Rahmen der Tagesgrenze und nur, solange die Stelle ausgeschrieben ist und der Treffer noch auf „Neu“ oder „Interessant“ steht. Das gilt auch für Bewerbungen, die der Jobsuchende im Probelauf mit „Abschicken“ freigegeben hat.
+Der Versandmodus, in dem jede automatische Bewerbung samt Anhang an die eigene Adresse des Jobsuchenden geht, mit dem Hinweis, an wen sie gegangen wäre; an eine Firma geht nie eine Mail, Bewerbungsstand und 90-Tage-Regel bleiben unberührt. Der Versand steht auf Aus, Probelauf oder Echt. Schaltet der Jobsuchende auf Echt, gehen die Bewerbungen aus dem Probelauf nach und nach an die Firmen, im Rahmen der Tagesgrenze und nur, solange die Stelle ausgeschrieben ist und der Treffer noch auf „Neu“ oder „Gemerkt“ steht. Das gilt auch für Bewerbungen, die der Jobsuchende im Probelauf mit „Abschicken“ freigegeben hat.
 _Avoid_: Testmodus, Trockenlauf, Testlauf (so heißt im Konzept die Vorschau eines Suchprofils, § 4.2)
 
 **Wartende Bewerbung**:
