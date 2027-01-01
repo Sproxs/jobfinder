@@ -6,7 +6,6 @@ namespace App\Service\AutomatischeBewerbung;
 
 use App\Entity\AnschreibenUeber;
 use App\Entity\AutomatischeBewerbung;
-use App\Service\Llm\Kalendertag;
 
 /**
  * Eine Prüfung, die bei „Claude-Abo“ lange auf die geplante Aufgabe wartet (#368, Entscheidung E4 des PO vom 31.12.2026;
@@ -48,22 +47,24 @@ final class OffenePruefung
     }
 
     /**
-     * Ob die Bewerbung jetzt wegen der offenen Prüfung auf den Jobsuchenden wartet.
+     * Ob die Bewerbung jetzt wegen der offenen Prüfung auf den Jobsuchenden wartet. Verglichen wird die Uhrzeit ohne
+     * Zeitzone, wie `abo_auftrag_seit` in der Datenbank steht (wie AboAuftraege beim Ersatz nach 4 Stunden).
      */
     public static function gemeldet(AutomatischeBewerbung $bewerbung, \DateTimeImmutable $jetzt): bool
     {
         $ab = self::gemeldetAb($bewerbung);
 
-        return null !== $ab && $ab <= $jetzt;
+        return null !== $ab && $ab->format('Y-m-d H:i:s') <= $jetzt->format('Y-m-d H:i:s');
     }
 
     /**
-     * Der Hinweis, etwa „Prüfung seit 30.12.2026, 10:00 Uhr offen“; null wie bei seit().
+     * Der Hinweis, etwa „Prüfung seit 30.12.2026, 10:00 Uhr offen“, mit der Uhrzeit, wie sie gespeichert ist (in der
+     * Zeitzone von PHP, Europe/Berlin); null wie bei seit().
      */
     public static function hinweis(AutomatischeBewerbung $bewerbung): ?string
     {
         $seit = self::seit($bewerbung);
 
-        return null === $seit ? null : \sprintf('Prüfung seit %s Uhr offen', $seit->setTimezone(new \DateTimeZone(Kalendertag::ZEITZONE))->format('d.m.Y, H:i'));
+        return null === $seit ? null : \sprintf('Prüfung seit %s Uhr offen', $seit->format('d.m.Y, H:i'));
     }
 }
