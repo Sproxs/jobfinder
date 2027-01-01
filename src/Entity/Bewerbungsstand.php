@@ -7,10 +7,13 @@ namespace App\Entity;
 /**
  * Der Stand, den der Jobsuchende einem Treffer gibt (Glossar „Bewerbungsstand“). Frei wechselbar,
  * jeder Wechsel kommt in den StandVerlauf. Ein neuer Treffer startet bei „Neu“.
+ *
+ * Der Stand `interessant` heißt in der Oberfläche seit #344 „Gemerkt“ (Knopf „Merken“); der gespeicherte Wert bleibt.
  */
 enum Bewerbungsstand: string
 {
     case Neu = 'neu';
+    /** In der Oberfläche „Gemerkt“ (#344) */
     case Interessant = 'interessant';
     case Beworben = 'beworben';
     case Gespraech = 'gespraech';
@@ -22,7 +25,7 @@ enum Bewerbungsstand: string
     {
         return match ($this) {
             self::Neu => 'Neu',
-            self::Interessant => 'Interessant',
+            self::Interessant => 'Gemerkt',
             self::Beworben => 'Beworben',
             self::Gespraech => 'Gespräch',
             self::Angebot => 'Angebot',

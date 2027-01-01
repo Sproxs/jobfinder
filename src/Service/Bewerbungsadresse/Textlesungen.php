@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
  * Ansprechpartner; die Personen werden danach Ansprechpartner des Treffers (AnsprechpartnerAusAnzeige).
  *
  * - **Für wen:** Ob der Treffer passt (PassenderTreffer) oder eine Bewerbung ist (Ansprechpartnerlauf), prüft der
- *   Aufrufer (Originalanzeigenabruf, im Lauf des automatischen Bewerbens und nach „Interessant“; Ansprechpartnerlauf).
+ *   Aufrufer (Originalanzeigenabruf, im Lauf des automatischen Bewerbens und nach „Bewerben“; Ansprechpartnerlauf).
  *   Für einen passenden Treffer liest die KI nur, solange die Stelle ausgeschrieben ist (E3); für eine Bewerbung
  *   (Sichtung::istBewerbung()) auch danach, auch abgeschlossen oder unter dem Mindest-Score (#331). Ohne Text nicht.
  * - **Auch nach den Regeln** (#331): Melden die festen Regeln schon eine Bewerbungsadresse oder das Portal, liest die KI

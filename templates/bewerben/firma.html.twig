@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Rückfrage vor „Bewerben“ (Konzept § 4.12, #344, Regel 7): An dieselbe Firma ging in den letzten 90 Tagen schon eine
+    Bewerbung. Nennt Stelle und Datum; erst der Knopf bewirbt, „Abbrechen“ ändert nichts. Eigene Seite, auch ohne
+    JavaScript.
+#}
+
+{% block title %}Trotzdem bewerben? – Jobfinder{% endblock %}
+
+{% block body %}
+    {% set stelle = sichtung.stellenansicht %}
+    {% set frueher = fruehere.sichtung.stellenansicht %}
+    <section class="karte" id="bewerben-firma">
+        <h1>Trotzdem bewerben?</h1>
+        <p><a href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ stelle.titel }}</a> <span class="gedaempft">· {{ stelle.firma }}</span></p>
+
+        <p class="hinweis warnung bewerben-firma-frueher">
+            An {{ stelle.firma }} ging am <strong class="bewerben-firma-datum">{{ fruehere.am|date('d.m.Y') }}</strong> schon eine Bewerbung:
+            <a class="bewerben-firma-stelle" href="{{ path('treffer_detail', {id: fruehere.sichtung.id}) }}">{{ frueher.titel }}</a>.
+        </p>
+        <p class="gedaempft">
+            Von selbst schickt der Jobfinder einer Firma höchstens eine Bewerbung in 90 Tagen. Bestätigst du, geht diese trotzdem raus:
+            Die KI schreibt das Anschreiben, eine zweite KI prüft es, danach geht die Bewerbung von selbst raus, ohne Abstand und vor den übrigen.
+            Kommt bis dahin noch eine weitere Bewerbung an diese Firma dazu, wartet sie auf dich.
+            {% if versand.value == 'probelauf' %}Probelauf: Die Mail geht nur an deine eigene Adresse, an keine Firma.{% endif %}
+        </p>
+
+        <form method="post" action="{{ path('treffer_bewerben', {id: sichtung.id}) }}" class="formular bewerben-firma-bestaetigen">
+            <input type="hidden" name="_token" value="{{ csrf_token('treffer-bewerben-' ~ sichtung.id) }}">
+            <input type="hidden" name="firma_bestaetigt" value="1">
+            {% for name, wert in ziel %}
+                <input type="hidden" name="{{ name }}" value="{{ wert }}">
+            {% endfor %}
+            <div class="aktionen">
+                <button type="submit">Ja, trotzdem bewerben</button>
+                <a class="knopf zweitrangig" href="{{ zurueck }}">Abbrechen</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

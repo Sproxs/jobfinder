@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Controller\BewerbenController;
 use App\Entity\Anschreiben;
 use App\Entity\Anzeige;
 use App\Entity\AutomatischeBewerbung;
@@ -83,9 +84,10 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $crawler = $this->client->request('GET', '/bewerbungen');
         self::assertResponseIsSuccessful();
         $satz = $crawler->filter('#automatisch-bewerben .automatisch-auswahl')->text();
-        self::assertStringContainsString('Vorbereitet werden Treffer mit einem Score ab 75', $satz);
+        self::assertStringContainsString('Vorbereitet werden Treffer bei „Neu“ und „Gemerkt“ mit einem Score ab 75', $satz);
         self::assertStringContainsString('ältere von vor dem Einschalten erst mit Bewerbungsadresse', $satz);
-        self::assertStringContainsString('jeder Treffer, den du auf „Interessant“ setzt', $satz);
+        self::assertStringContainsString('jeder Treffer, bei dem du „Bewerben“ tippst, ohne Mindest-Score', $satz);
+        self::assertStringContainsString('„Merken“ allein startet nichts', $satz);
         self::assertStringNotContainsString('neue Treffer', $crawler->filter('#automatisch-bewerben')->text());
     }
 
@@ -138,7 +140,10 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $zeiten = $crawler->filter('#automatisch-bewerben .automatisch-zeiten')->text();
         self::assertStringContainsString('zwischen 7:01 und 7:15 Uhr', $zeiten);
         self::assertStringContainsString('3 bis 12 Minuten nach der vorigen', $zeiten);
-        self::assertStringContainsString('„Interessant“ und „Abschicken“ gehen ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden', $zeiten);
+        self::assertStringContainsString('„Bewerben“ und „Abschicken“ gehen ohne Abstand bei der nächsten Prüfung (jede Minute) raus, wenn sie am selben Tag zwischen 7 und 22 Uhr versandfertig werden', $zeiten);
+        // Vorrang hat nur der Wunsch „Bewerben“ (AutomatischeBewerbungVersand: nach Wunsch, dann Score), „Abschicken“ nicht
+        self::assertStringContainsString('Vorrang vor den übrigen hat nur „Bewerben“; außerhalb dieser Zeit geht es am nächsten Morgen als Erstes raus, „Abschicken“ dann mit Abstand.', $zeiten);
+        self::assertStringNotContainsString('„Abschicken“ gehen vor den übrigen', $zeiten);
         // Die Uhrzeit steht in der Zeitzone von PHP (auf dem Server Europe/Berlin, in der CI UTC), wie die übrigen Zeiten der Seite
         $uhrzeit = (new \DateTimeImmutable('2026-12-30 14:07:12', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('H:i');
         self::assertStringContainsString('die nächste frühestens um '.$uhrzeit.' Uhr', $crawler->filter('#automatisch-bewerben .automatisch-versand')->text());
@@ -355,29 +360,237 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('Kandidatenprofil', $crawler->filter('.automatisch-gesperrt')->text());
     }
 
-    public function testInteressantSagtBeiEingeschaltetemVersandDassEsEineBewerbungIstUndStoesstSieAn(): void
+    /**
+     * #344, Regel 1 und 8: „Merken“ stößt nichts an; bei eingeschaltetem Versand steht daran, dass sich der Jobfinder ab
+     * der Schwelle trotzdem bewirbt. „Bewerben“ beschreibt, was passiert, im Probelauf mit dem Hinweis auf die eigene
+     * Adresse.
+     */
+    public function testMerkenUndBewerbenBeschreibenSichInListeUndDetailansicht(): void
     {
         $anna = $this->anmelden(Versandmodus::Probelauf);
         $sichtung = $this->treffer($anna, 'Wunsch GmbH');
 
         $crawler = $this->client->request('GET', '/');
         self::assertResponseIsSuccessful();
-        self::assertSame('bewirbt dich automatisch', $crawler->filter('#treffer-'.$sichtung->getId().' .interessant-bewerben')->text());
+        self::assertSame('ab Score 75 bewirbt sich der Jobfinder trotzdem', $crawler->filter('#treffer-'.$sichtung->getId().' .merken-hinweis')->text());
+        self::assertSame('Probelauf: geprüft an deine eigene Adresse', $crawler->filter('#treffer-'.$sichtung->getId().' .bewerben-hinweis')->text());
         $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
-        self::assertStringContainsString('„Interessant“ heißt „bitte bewerben“', $crawler->filter('.detail-interessant-bewerben')->text());
+        self::assertStringContainsString('„Gemerkt“ startet selbst keine Bewerbung, ab Score 75 bewirbt sich der Jobfinder aber trotzdem', $crawler->filter('.detail-merken-hinweis')->text());
+        self::assertStringContainsString('Probelauf: Die Mail geht nur an deine eigene Adresse.', $crawler->filter('#detail-bewerben-hinweis')->text());
 
         $crawler = $this->client->request('GET', '/');
-        $this->client->submit($crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-interessant')->form());
-        self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class), 'sofort angestoßen');
+        $this->client->submit($crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-merken')->form());
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class), 'Merken stößt nichts an');
+        self::assertSame(Bewerbungsstand::Interessant, $this->em()->find(Sichtung::class, $sichtung->getId())?->getBewerbungsstand());
 
         $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
         $konto->versandSchalten(Versandmodus::Aus, new \DateTimeImmutable(self::JETZT));
         $this->em()->flush();
         $andere = $this->treffer($anna, 'Andere GmbH');
         $crawler = $this->client->request('GET', '/');
-        self::assertCount(0, $crawler->filter('.interessant-bewerben'), 'bei „Aus“ kein Hinweis');
+        self::assertCount(0, $crawler->filter('.merken-hinweis'), 'bei „Aus“ kein Hinweis');
+        self::assertStringContainsString('Versand aus', $crawler->filter('#treffer-'.$andere->getId().' .bewerben-hinweis')->text());
         $crawler = $this->client->request('GET', '/treffer/'.$andere->getId());
-        self::assertCount(0, $crawler->filter('.detail-interessant-bewerben'));
+        self::assertCount(0, $crawler->filter('.detail-merken-hinweis'));
+    }
+
+    /**
+     * #344, Regel 3 und 8: „Bewerben“ aus der Trefferliste stößt die Vorbereitung sofort an und geht mit Filtern zurück
+     * zur Liste; die Meldung nennt den Probelauf. Danach steht statt des Knopfs „Bewerbung angestoßen“, und die
+     * Detailansicht bietet „Stoppen“.
+     */
+    public function testBewerbenAusDerTrefferlisteStoesstSofortAn(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/?stand=alle');
+        $this->client->submit($crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-bewerben')->form());
+
+        self::assertResponseRedirects('/?stand=alle', 303);
+        self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class), 'sofort angestoßen');
+        $gespeichert = $this->em()->find(Sichtung::class, $sichtung->getId()) ?? self::fail();
+        $this->em()->refresh($gespeichert);
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $gespeichert->getBewerbenGewuenschtAm());
+        self::assertSame(Bewerbungsstand::Neu, $gespeichert->getBewerbungsstand(), 'der Stand bleibt');
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('Probelauf: Die Mail geht nur an deine eigene Adresse, an keine Firma.', $crawler->filter('.hinweis.erfolg')->text());
+        self::assertSame('Bewerbung angestoßen', $crawler->filter('#treffer-'.$sichtung->getId().' .aktion-bewerben-laeuft')->text());
+        self::assertCount(0, $crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-bewerben'));
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertCount(1, $crawler->filter('form.automatische-bewerbung-stoppen'));
+        $this->client->submit($crawler->filter('form.automatische-bewerbung-stoppen')->form());
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#automatische-bewerbung', 303);
+        $gespeichert = $this->em()->find(Sichtung::class, $sichtung->getId()) ?? self::fail();
+        $this->em()->refresh($gespeichert);
+        self::assertNotNull($gespeichert->getBewerbungGestopptAm());
+        self::assertNull($gespeichert->getBewerbenGewuenschtAm());
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('Diese Bewerbung geht nicht raus', $crawler->filter('.automatische-bewerbung-gestoppt')->text());
+        self::assertCount(1, $crawler->filter('form.detail-bewerben'), '„Bewerben“ startet sie wieder');
+    }
+
+    /**
+     * #344, Prüfung: Bei einem Treffer, dessen Stelle nicht mehr ausgeschrieben ist, gibt es „Bewerben“ nicht, denn
+     * vorbereitet und verschickt wird nur bei ausgeschriebener Stelle (§ 4.12, „Welche Treffer“, „Letzte Prüfung“).
+     * Die Detailansicht sagt das; ein Aufruf von einer älteren Seite wird abgelehnt, ohne Wunsch und ohne Anstoß.
+     */
+    public function testBewerbenGibtEsNichtBeiNichtMehrAusgeschriebenerStelle(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Echt);
+        $sichtung = $this->treffer($anna, 'Vorbei GmbH');
+        $alteSeite = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        $formular = $alteSeite->filter('form.detail-bewerben')->form();
+        $stelle = $this->em()->find(Stelle::class, $sichtung->getStelle()->getId()) ?? self::fail();
+        $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable('2026-12-29 10:00:00'));
+        $this->em()->flush();
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertCount(0, $crawler->filter('form.detail-bewerben'));
+        self::assertSame(BewerbenController::MELDUNG_NICHT_AUSGESCHRIEBEN, $crawler->filter('.detail-bewerben-nicht-ausgeschrieben')->text());
+        self::assertCount(0, $crawler->filter('.detail-merken-hinweis'), 'ab der Schwelle bewirbt sich der Jobfinder hier auch nicht');
+        $crawler = $this->client->request('GET', '/?stand=alle&nicht_mehr_ausgeschrieben=1');
+        self::assertCount(1, $crawler->filter('#treffer-'.$sichtung->getId()));
+        self::assertCount(0, $crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-bewerben'));
+        self::assertCount(1, $crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-merken'));
+        self::assertCount(0, $crawler->filter('#treffer-'.$sichtung->getId().' .merken-hinweis'));
+
+        $this->client->submit($formular);
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#automatische-bewerbung', 303);
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class));
+        $gespeichert = $this->em()->find(Sichtung::class, $sichtung->getId()) ?? self::fail();
+        $this->em()->refresh($gespeichert);
+        self::assertNull($gespeichert->getBewerbenGewuenschtAm());
+        $crawler = $this->client->followRedirect();
+        self::assertSame(BewerbenController::MELDUNG_NICHT_AUSGESCHRIEBEN, $crawler->filter('.hinweis.fehler')->text());
+        self::assertCount(0, $crawler->filter('.hinweis.erfolg'));
+    }
+
+    /**
+     * #344, Regel 6: Ist die Tagesgrenze erreicht, sagt die Meldung nach „Bewerben“, dass die Bewerbung morgen als Erste
+     * rausgeht.
+     */
+    public function testBewerbenBeiErreichterTagesgrenzeSagtEsInDerMeldung(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Echt);
+        $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+        $konto->bewerbungsgrenzenAendern(75, 1);
+        $this->em()->flush();
+        $schon = $this->treffer($anna, 'Schon GmbH');
+        $bewerbung = new AutomatischeBewerbung($this->em()->find(Sichtung::class, $schon->getId()) ?? self::fail(), new \DateTimeImmutable(self::JETZT));
+        $this->em()->persist($bewerbung);
+        $this->em()->flush();
+        self::getContainer()->get(AutomatischeBewerbungRepository::class)->versandVermerken($bewerbung, AutomatischeBewerbungZustand::WirdVorbereitet, false, new \DateTimeImmutable(self::JETZT));
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        $this->client->submit($crawler->filter('form.detail-bewerben')->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#automatische-bewerbung', 303);
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('Deine Tagesgrenze ist heute erreicht; die Bewerbung geht morgen als Erste raus.', $crawler->filter('.hinweis.erfolg')->text());
+    }
+
+    /**
+     * #344, Regel 9: Ist der Versand aus, führt „Bewerben“ zum Abschnitt „Anschreiben“ und sagt, dass nichts von selbst
+     * rausgeht; ohne Freigabe genauso. Angestoßen und gespeichert wird nichts.
+     */
+    public function testBewerbenBeiVersandAusFuehrtZumAnschreiben(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Aus);
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/');
+        $this->client->submit($crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-bewerben')->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#anschreiben', 303);
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class));
+        self::assertNull($this->em()->find(Sichtung::class, $sichtung->getId())?->getBewerbenGewuenschtAm());
+        $crawler = $this->client->followRedirect();
+        self::assertSame(BewerbenController::MELDUNG_NICHTS_VON_SELBST, $crawler->filter('.hinweis.fehler')->text());
+    }
+
+    public function testBewerbenOhneFreigabeFuehrtZumAnschreiben(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Aus, freigegeben: false);
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        $this->client->submit($crawler->filter('form.detail-bewerben')->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#anschreiben', 303);
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class));
+        $crawler = $this->client->followRedirect();
+        self::assertSame(BewerbenController::MELDUNG_NICHT_FREIGEGEBEN, $crawler->filter('.hinweis.fehler')->text());
+    }
+
+    /**
+     * Ein freigegebenes, aber ruhendes Konto (wartend) führt „Bewerben“ ebenso zum Anschreiben; die Meldung nennt das
+     * Ruhen statt einer fehlenden Freigabe. Der Hinweis am Knopf spricht ohne Freigabe oder beim Ruhen nicht vom Versand.
+     */
+    public function testBewerbenBeiRuhendemFreigegebenemKontoNenntDasRuhen(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Echt, zugelassen: false);
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertStringNotContainsString('Versand', $crawler->filter('#detail-bewerben-hinweis')->text());
+        $this->client->submit($crawler->filter('form.detail-bewerben')->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'#anschreiben', 303);
+        self::assertNull($this->em()->find(Sichtung::class, $sichtung->getId())?->getBewerbenGewuenschtAm());
+        $crawler = $this->client->followRedirect();
+        self::assertSame(BewerbenController::MELDUNG_KONTO_RUHT, $crawler->filter('.hinweis.fehler')->text());
+    }
+
+    public function testHinweisAmKnopfOhneFreigabeSprichtNichtVomVersand(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Aus, freigegeben: false);
+        $sichtung = $this->treffer($anna, 'Wunsch GmbH');
+
+        $crawler = $this->client->request('GET', '/');
+        $hinweis = $crawler->filter('#bewerben-hinweis-'.$sichtung->getId())->text();
+        self::assertStringNotContainsString('Versand aus', $hinweis);
+        self::assertStringContainsString('Anschreiben', $hinweis);
+        $crawler = $this->client->request('GET', '/treffer/'.$sichtung->getId());
+        self::assertStringNotContainsString('Versand', $crawler->filter('#detail-bewerben-hinweis')->text());
+    }
+
+    /**
+     * #344, Regel 7: Ging an dieselbe Firma in den letzten 90 Tagen schon eine Bewerbung, kommt vor „Bewerben“ eine eigene
+     * Seite (auch ohne JavaScript) mit Stelle und Datum. „Abbrechen“ ändert nichts, „Ja“ bewirbt mit Bestätigung.
+     */
+    public function testBewerbenFragtBeiFruehererBewerbungAnDieselbeFirmaNach(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Echt);
+        $frueher = $this->treffer($anna, 'Muster GmbH', titel: 'Frontend-Entwickler (m/w/d)');
+        $gespeichert = $this->em()->find(Sichtung::class, $frueher->getId()) ?? self::fail();
+        $gespeichert->standWechseln(Bewerbungsstand::Beworben, new \DateTimeImmutable('2026-12-20 10:00:00'));
+        $this->em()->flush();
+        $sichtung = $this->treffer($anna, 'Muster GmbH');
+
+        $crawler = $this->client->request('GET', '/?stand=alle');
+        $this->client->submit($crawler->filter('#treffer-'.$sichtung->getId().' form.aktion-bewerben')->form());
+
+        self::assertResponseRedirects('/treffer/'.$sichtung->getId().'/bewerben/firma?ziel=liste&stand=alle', 303);
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class), 'vor dem Ja nichts');
+        $crawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSame('20.12.2026', $crawler->filter('.bewerben-firma-datum')->text());
+        self::assertSame('Frontend-Entwickler (m/w/d)', $crawler->filter('.bewerben-firma-stelle')->text());
+        self::assertSame('/?stand=alle', $crawler->filter('.bewerben-firma-bestaetigen a.knopf')->attr('href'), 'Abbrechen führt ohne Änderung zurück');
+        self::assertNull($this->em()->find(Sichtung::class, $sichtung->getId())?->getBewerbenGewuenschtAm());
+
+        $this->client->submit($crawler->filter('form.bewerben-firma-bestaetigen')->form());
+
+        self::assertResponseRedirects('/?stand=alle', 303);
+        self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class));
+        $nachher = $this->em()->find(Sichtung::class, $sichtung->getId()) ?? self::fail();
+        $this->em()->refresh($nachher);
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $nachher->getBewerbenGewuenschtAm());
+        self::assertEquals(new \DateTimeImmutable(self::JETZT), $nachher->getFirmaBestaetigtAm());
     }
 
     public function testSchwelleUndTagesgrenzeInDenEinstellungen(): void
@@ -418,9 +631,9 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('Nichts geändert', $crawler->filter('.flash-fehler, .flash.fehler, [class*="fehler"]')->text());
     }
 
-    private function anmelden(Versandmodus $versand, bool $freigegeben = true): Jobsuchender
+    private function anmelden(Versandmodus $versand, bool $freigegeben = true, bool $zugelassen = true): Jobsuchender
     {
-        $jobsuchender = $this->jobsuchendenAnlegen('anna@example.org');
+        $jobsuchender = $this->jobsuchendenAnlegen('anna@example.org', zugelassen: $zugelassen);
         if ($freigegeben) {
             $jobsuchender->automatischBewerbenFreigeben(new \DateTimeImmutable('2026-12-28 09:00:00'));
         }
@@ -433,11 +646,11 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         return $jobsuchender;
     }
 
-    private function treffer(Jobsuchender $jobsuchender, string $firma, string $beschreibung = 'Wir suchen eine PHP-Entwicklerin.', ?string $link = null): Sichtung
+    private function treffer(Jobsuchender $jobsuchender, string $firma, string $beschreibung = 'Wir suchen eine PHP-Entwicklerin.', ?string $link = null, string $titel = 'PHP-Entwickler (m/w/d)'): Sichtung
     {
         $am = new \DateTimeImmutable('2026-12-01 10:00:00');
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
-        $stelle = new Stelle($firma, 'PHP-Entwickler (m/w/d)', $am);
+        $stelle = new Stelle($firma, $titel, $am);
         $stelle->setBeschreibung($beschreibung);
         $this->em()->persist($stelle);
         if (null !== $link) {

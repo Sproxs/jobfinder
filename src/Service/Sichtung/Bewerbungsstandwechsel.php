@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Sichtung;
 
+use App\Entity\AutomatischeBewerbungZustand;
 use App\Entity\Bewerbungsstand;
 use App\Entity\Sichtung;
-use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
+use App\Repository\AutomatischeBewerbungRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
@@ -15,15 +16,16 @@ use Psr\Clock\ClockInterface;
  * zwischen allen Ständen wechseln, jeder Wechsel kommt in den Verlauf. Einen Verwerfgrund gibt es nur beim
  * Wechsel auf „Verworfen“, er ist optional. Ob der Treffer dem Jobsuchenden gehört, prüft der Aufrufer.
  *
- * Bei eingeschaltetem Versand heißt ein Wechsel auf „Interessant“ „bitte bewerben“ (Konzept § 4.12, #304): Er stößt die
- * automatische Bewerbung sofort an (Bewerbungsauswahl::nachInteressant()).
+ * „Merken“ (der Wechsel auf „Gemerkt“, gespeichert `interessant`) stößt selbst nichts an (#344); eine Bewerbung startet
+ * „Bewerben“ (Bewerben). „Verwerfen“ stoppt eine noch nicht verschickte automatische Bewerbung wie „Stoppen“: Die
+ * Automatik fasst den Treffer danach nicht mehr an, bis der Jobsuchende „Bewerben“ tippt.
  */
 final class Bewerbungsstandwechsel
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
-        private readonly Bewerbungsauswahl $auswahl,
+        private readonly AutomatischeBewerbungRepository $bewerbungen,
     ) {
     }
 
@@ -33,11 +35,22 @@ final class Bewerbungsstandwechsel
      */
     public function wechseln(Sichtung $sichtung, Bewerbungsstand $nach, ?string $verwerfgrund = null): void
     {
-        $vorher = $sichtung->getBewerbungsstand();
-        $sichtung->standWechseln($nach, $this->clock->now(), $verwerfgrund);
-        $this->entityManager->flush();
-        if (Bewerbungsstand::Interessant === $nach && Bewerbungsstand::Interessant !== $vorher) {
-            $this->auswahl->nachInteressant($sichtung);
+        $jetzt = $this->clock->now();
+        $wunschVorher = $sichtung->istBewerbenGewuenscht();
+        $sichtung->standWechseln($nach, $jetzt, $verwerfgrund);
+        if (Bewerbungsstand::Verworfen === $nach && ($wunschVorher || $this->hatOffeneBewerbung($sichtung))) {
+            $sichtung->bewerbungStoppen($jetzt);
         }
+        $this->entityManager->flush();
+    }
+
+    /**
+     * Ob der Treffer eine automatische Bewerbung hat, die noch nicht an die Firma verschickt ist.
+     */
+    private function hatOffeneBewerbung(Sichtung $sichtung): bool
+    {
+        $bewerbung = $this->bewerbungen->vonSichtung($sichtung);
+
+        return null !== $bewerbung && AutomatischeBewerbungZustand::Verschickt !== $bewerbung->getZustand();
     }
 }

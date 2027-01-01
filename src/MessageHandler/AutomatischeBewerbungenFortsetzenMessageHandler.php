@@ -18,7 +18,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Setzt Vorbereitungen automatischer Bewerbungen fort, die an einem früheren Kalendertag (Europe/Berlin) das Tageslimit
  * für Anschreiben angehalten hat (Konzept § 4.12, #302): je eine Message an den Worker, älteste zuerst. Reicht das
  * Tageslimit heute nicht für alle, hält der Rest wieder an und folgt am nächsten Tag; ohne Call, weil Llm das Limit vor
- * dem Call prüft. Konten, die nicht mehr freigegeben sind oder ruhen (Löschfrist, wartend), bleiben angehalten.
+ * dem Call prüft. Konten, die nicht mehr freigegeben sind oder ruhen (Löschfrist, wartend), und gestoppte Bewerbungen
+ * (#344) bleiben angehalten.
  *
  * Danach stößt er einmal die Bewerbungen neu an, deren Mailtext noch im alten Stil steht (EinmaligeNeufassung, #341);
  * so geschieht das nach dem Deployment von selbst, ohne Befehl auf dem Server.
@@ -42,7 +43,7 @@ final readonly class AutomatischeBewerbungenFortsetzenMessageHandler
         $fortgesetzt = 0;
         foreach ($this->bewerbungen->vomTageslimitAngehaltenVor(Kalendertag::beginn($jetzt)) as $bewerbung) {
             $jobsuchender = $bewerbung->getSichtung()->getJobsuchender();
-            if (!$jobsuchender->istAutomatischBewerbenFreigegeben() || $jobsuchender->ruht()) {
+            if (!$jobsuchender->istAutomatischBewerbenFreigegeben() || $jobsuchender->ruht() || $bewerbung->getSichtung()->istBewerbungGestoppt()) {
                 continue;
             }
             $bewerbung->fortsetzen($jetzt);

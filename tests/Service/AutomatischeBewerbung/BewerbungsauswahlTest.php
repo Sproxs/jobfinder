@@ -26,6 +26,8 @@ use App\MessageHandler\AutomatischeBewerbungAnstossenMessageHandler;
 use App\MessageHandler\AutomatischeBewerbungVorbereitenMessageHandler;
 use App\MessageHandler\BewerbungenVerschickenMessageHandler;
 use App\Repository\AutomatischeBewerbungRepository;
+use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
+use App\Service\AutomatischeBewerbung\Bewerben;
 use App\Service\AutomatischeBewerbung\Bewerbungsauswahl;
 use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Textlesung;
@@ -49,15 +51,16 @@ use App\Tests\NamensaufloesungAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use App\Tests\Webseitenfund;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 
 /**
- * Auswahl der Treffer für das automatische Bewerben (Konzept § 4.12, #304, #325): Treffer bei „Neu“ mit Score ab der
- * Schwelle des Jobsuchenden, die von vor dem Einschalten des Versands nur mit Bewerbungsadresse, und alle bei
- * „Interessant“, „Interessant“ zuerst, danach nach Score (Festlegung 6), alte und neue zusammen. Vorbereitet wird ohne Tagesgrenze; ruhende, nicht freigegebene Konten und Konten mit
+ * Auswahl der Treffer für das automatische Bewerben (Konzept § 4.12, #304, #325, #344): Treffer bei „Neu“ und „Gemerkt“
+ * mit Score ab der Schwelle des Jobsuchenden, die von vor dem Einschalten des Versands nur mit Bewerbungsadresse, und
+ * alle mit Wunsch „Bewerben“, diese zuerst, danach nach Score (Festlegung 6), alte und neue zusammen. Vorbereitet wird ohne Tagesgrenze; ruhende, nicht freigegebene Konten und Konten mit
  * ausgeschaltetem Versand bekommen nichts.
  */
 final class BewerbungsauswahlTest extends KernelTestCase
@@ -79,7 +82,7 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::mockTime(new \DateTimeImmutable(self::JETZT, new \DateTimeZone('Europe/Berlin')));
     }
 
-    public function testNeueTrefferAbDemEinschaltenMitScoreAbSchwelleUndAlleBeiInteressantInDieserReihenfolge(): void
+    public function testNeueTrefferAbDemEinschaltenMitScoreAbSchwelleUndAlleMitWunschInDieserReihenfolge(): void
     {
         $anna = $this->konto();
         $vorher = $this->treffer($anna, 'Vorher GmbH', '2026-12-28 10:00:00', score: 95);
@@ -88,8 +91,10 @@ final class BewerbungsauswahlTest extends KernelTestCase
         $neu74 = $this->treffer($anna, 'Knapp GmbH', '2026-12-30 09:00:00', score: 74);
         $neuOhneScore = $this->treffer($anna, 'Unbewertet GmbH', '2026-12-30 09:00:00');
         $neu75 = $this->treffer($anna, 'Grenze GmbH', '2026-12-30 09:00:00', score: 75);
-        $interessantAlt = $this->treffer($anna, 'Alt AG', '2026-11-01 10:00:00', score: 20, stand: Bewerbungsstand::Interessant);
-        $interessantOhneScore = $this->treffer($anna, 'Wunsch AG', '2026-11-02 10:00:00', stand: Bewerbungsstand::Interessant);
+        $wunschAlt = $this->treffer($anna, 'Alt AG', '2026-11-01 10:00:00', score: 20, stand: Bewerbungsstand::Interessant, bewerben: true);
+        $wunschOhneScore = $this->treffer($anna, 'Wunsch AG', '2026-11-02 10:00:00', bewerben: true);
+        $gemerkt85 = $this->treffer($anna, 'Gemerkt GmbH', '2026-12-30 09:00:00', score: 85, stand: Bewerbungsstand::Interessant);
+        $gemerkt20 = $this->treffer($anna, 'Gemerkt AG', '2026-12-30 09:00:00', score: 20, stand: Bewerbungsstand::Interessant);
         $this->treffer($anna, 'Verworfen AG', '2026-12-30 09:00:00', score: 99, stand: Bewerbungsstand::Verworfen);
         $this->treffer($anna, 'Beworben AG', '2026-12-30 09:00:00', score: 99, stand: Bewerbungsstand::Beworben);
         $schonVorbereitet = $this->treffer($anna, 'Schon AG', '2026-12-30 09:00:00', score: 99);
@@ -98,7 +103,8 @@ final class BewerbungsauswahlTest extends KernelTestCase
 
         $ausgewaehlt = $this->ids($this->auswahl()->auswaehlen());
 
-        self::assertSame([$interessantAlt->getId(), $interessantOhneScore->getId(), $neu90->getId(), $neu80->getId(), $neu75->getId()], $ausgewaehlt, 'Interessant zuerst (nach Score, ohne Score zuletzt), dann neue ab Schwelle; ohne: vor dem Einschalten, unter 75, ohne Bewertung, andere Stände, schon vorbereitet');
+        self::assertSame([$wunschAlt->getId(), $wunschOhneScore->getId(), $neu90->getId(), $gemerkt85->getId(), $neu80->getId(), $neu75->getId()], $ausgewaehlt, 'Wunsch „Bewerben“ zuerst (nach Score, ohne Score zuletzt), dann neue und gemerkte ab Schwelle nach Score; ohne: vor dem Einschalten, unter 75, ohne Bewertung, andere Stände, schon vorbereitet');
+        self::assertNotContains($gemerkt20->getId(), $ausgewaehlt, 'gemerkt unter der Schwelle: nur „Bewerben“ startet');
         self::assertNotContains($vorher->getId(), $ausgewaehlt);
         self::assertNotContains($neu74->getId(), $ausgewaehlt);
         self::assertNotContains($neuOhneScore->getId(), $ausgewaehlt);
@@ -170,17 +176,17 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::assertContains($treffer->getId(), $this->ids($this->auswahl()->auswaehlen()));
     }
 
-    public function testAlteUndNeueTrefferInEinerReihenfolgeInteressantZuerstDannScore(): void
+    public function testAlteUndNeueTrefferInEinerReihenfolgeWunschZuerstDannScore(): void
     {
         $anna = $this->konto();
         $alt95 = $this->treffer($anna, 'Alt95 GmbH', '2026-12-01 10:00:00', score: 95, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@alt95.example.');
         $neu80 = $this->treffer($anna, 'Neu80 GmbH', '2026-12-30 09:00:00', score: 80);
         $alt85 = $this->treffer($anna, 'Alt85 GmbH', '2026-12-01 10:00:00', score: 85, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@alt85.example.');
         $neu90 = $this->treffer($anna, 'Neu90 GmbH', '2026-12-30 09:00:00', score: 90);
-        $interessant = $this->treffer($anna, 'Wunsch AG', '2026-11-01 10:00:00', score: 30, stand: Bewerbungsstand::Interessant);
+        $wunsch = $this->treffer($anna, 'Wunsch AG', '2026-11-01 10:00:00', score: 30, stand: Bewerbungsstand::Interessant, bewerben: true);
 
         self::assertSame(
-            [$interessant->getId(), $alt95->getId(), $neu90->getId(), $alt85->getId(), $neu80->getId()],
+            [$wunsch->getId(), $alt95->getId(), $neu90->getId(), $alt85->getId(), $neu80->getId()],
             $this->ids($this->auswahl()->auswaehlen()),
         );
     }
@@ -288,10 +294,11 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
         self::assertEquals(0, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'));
 
-        // Auch der Wechsel auf „Interessant“ stößt bei ihnen nichts an
+        // Auch ein Wunsch „Bewerben“ stößt bei ihnen nichts an
         foreach ([$aus, $nichtFreigegeben, $loeschfrist, $wartend] as $konto) {
             $neuer = $this->treffer($konto, 'Spaeter GmbH '.$konto->getId(), '2026-12-30 09:00:00', score: 90);
             self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($neuer, Bewerbungsstand::Interessant);
+            self::getContainer()->get(Bewerben::class)->bewerben($neuer);
         }
         self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class));
     }
@@ -307,13 +314,69 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::assertSame('Automatische Bewerbungen schreibt die KI nur über deinen eigenen API-Key. Hinterlege in den Einstellungen einen gültigen.', $this->auswahl()->kontoSperrgrund($this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail()));
     }
 
-    public function testDerWechselAufInteressantStoesstDieBewerbungSofortAn(): void
+    /**
+     * #344, Regel 1 und 2: „Merken“ stößt selbst nichts an; unter der Schwelle und ohne Bewertung startet auch der Lauf
+     * alle 15 Minuten nichts, im Probelauf wie bei „Echt“.
+     */
+    #[DataProvider('eingeschalteteVersandmodi')]
+    public function testMerkenStoesstNichtsAnUndDerLaufUnterDerSchwelleAuchNicht(Versandmodus $versand): void
+    {
+        $anna = $this->konto(versand: $versand);
+        $unter = $this->treffer($anna, 'Knapp GmbH', '2026-12-30 09:00:00', score: 74);
+        $ohne = $this->treffer($anna, 'Unbewertet GmbH', '2026-12-30 09:00:00');
+
+        foreach ([$unter, $ohne] as $treffer) {
+            self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($treffer, Bewerbungsstand::Interessant);
+        }
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class), 'Merken stößt nichts an');
+        self::assertNull($this->neu($unter)->getBewerbenGewuenschtAm());
+
+        $this->lauf();
+
+        self::assertSame([], $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+        self::assertEquals(0, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'));
+    }
+
+    /**
+     * @return iterable<string, array{Versandmodus}>
+     */
+    public static function eingeschalteteVersandmodi(): iterable
+    {
+        yield 'Probelauf' => [Versandmodus::Probelauf];
+        yield 'Echt' => [Versandmodus::Echt];
+    }
+
+    /**
+     * #344, Regel 2: Ab der Schwelle nimmt der Lauf einen gemerkten Treffer wie einen neuen, nach Score und ohne Vorrang;
+     * bei 74 nicht. (Dass er mit Abstand rausgeht, prüft VersandabstandTest.).
+     */
+    public function testGemerkteTrefferAbDerSchwelleWieNeueOhneVorrang(): void
     {
         $anna = $this->konto();
-        // Vor dem Einschalten entstanden und ohne Score: kommt nur über „Interessant“ in Frage
-        $treffer = $this->treffer($anna, 'Wunsch GmbH', '2026-11-01 10:00:00');
+        $gemerkt74 = $this->treffer($anna, 'Vierundsiebzig GmbH', '2026-12-30 09:00:00', score: 74, stand: Bewerbungsstand::Interessant);
+        $gemerkt75 = $this->treffer($anna, 'Fuenfundsiebzig GmbH', '2026-12-30 09:00:00', score: 75, stand: Bewerbungsstand::Interessant);
+        $neu80 = $this->treffer($anna, 'Achtzig GmbH', '2026-12-30 09:00:00', score: 80);
 
-        self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($treffer, Bewerbungsstand::Interessant);
+        self::assertSame([$neu80->getId(), $gemerkt75->getId()], $this->ids($this->auswahl()->auswaehlen()), 'gemerkt 75 nach dem neuen mit 80, gemerkt 74 gar nicht');
+
+        $this->lauf();
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        self::assertNotNull($repository->vonSichtung($this->neu($gemerkt75)));
+        self::assertNull($repository->vonSichtung($this->neu($gemerkt74)));
+    }
+
+    /**
+     * #344, Regel 3: „Bewerben“ stößt die Vorbereitung sofort an, aus „Neu“ und aus „Gemerkt“, auch unter der Schwelle,
+     * ohne Bewertung und bei einem älteren Treffer ohne Bewerbungsadresse.
+     */
+    #[DataProvider('staendeFuerBewerben')]
+    public function testBewerbenStoesstDieVorbereitungSofortAn(Bewerbungsstand $stand, ?int $score): void
+    {
+        $anna = $this->konto();
+        $treffer = $this->treffer($anna, 'Wunsch GmbH', '2026-11-01 10:00:00', score: $score, stand: $stand);
+        self::assertSame([], $this->auswahl()->auswaehlen(), 'ohne „Bewerben“ käme er nicht in Frage');
+
+        self::getContainer()->get(Bewerben::class)->bewerben($treffer);
 
         $nachrichten = $this->asyncNachrichten(AutomatischeBewerbungAnstossen::class);
         self::assertCount(1, $nachrichten);
@@ -323,14 +386,210 @@ final class BewerbungsauswahlTest extends KernelTestCase
 
         self::assertNotNull(self::getContainer()->get(AutomatischeBewerbungRepository::class)->vonSichtung($this->neu($treffer)));
         self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class), 'die Vorbereitung ist angestoßen, ohne auf den nächsten Lauf zu warten');
+        self::assertSame($stand, $this->neu($treffer)->getBewerbungsstand(), 'der Stand bleibt');
+    }
 
-        // Ein zweites „Interessant“ (etwa nach „Verworfen“) stößt keine zweite Vorbereitung an
-        self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($this->neu($treffer), Bewerbungsstand::Verworfen);
-        self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($this->neu($treffer), Bewerbungsstand::Interessant);
+    /**
+     * @return iterable<string, array{Bewerbungsstand, ?int}>
+     */
+    public static function staendeFuerBewerben(): iterable
+    {
+        yield 'Neu, unter der Schwelle' => [Bewerbungsstand::Neu, 30];
+        yield 'Neu, ohne Bewertung' => [Bewerbungsstand::Neu, null];
+        yield 'Gemerkt, unter der Schwelle' => [Bewerbungsstand::Interessant, 40];
+        yield 'Gemerkt, ohne Bewertung' => [Bewerbungsstand::Interessant, null];
+    }
+
+    /**
+     * #344, Regel 5: Stoppen und Verwerfen verhindern den Versand in jedem Zustand vor dem Verschicken (hier: während der
+     * Vorbereitung, versandfertig, wartend, gescheitert, im Probelauf verschickt); danach startet der Lauf nichts neu, „Bewerben“
+     * dagegen schon.
+     */
+    #[DataProvider('stopparten')]
+    public function testStoppenUndVerwerfenVerhindernDenVersandUndNurBewerbenStartetNeu(string $wann, bool $verwerfen): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: 'probelauf' === $wann ? Versandmodus::Probelauf : Versandmodus::Echt);
+        $this->postfachUndLebenslauf($anna);
+        $beschreibung = 'wartet' === $wann ? 'Wir suchen eine PHP-Entwicklerin.' : self::BESCHREIBUNG_MUSTER;
+        $treffer = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 90, beschreibung: $beschreibung);
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        $probelaufMails = 0;
+
+        $this->lauf();
+        if ('vorbereitung' !== $wann) {
+            $this->workerArbeitet();
+            if ('probelauf' === $wann) {
+                $this->lauf();
+                self::assertSame(AutomatischeBewerbungZustand::ProbelaufVerschickt, $repository->vonSichtung($this->neu($treffer))?->getZustand());
+                $probelaufMails = \count($mailserver->mails);
+            }
+            if ('wartet' === $wann) {
+                $this->lauf();
+                self::assertSame(AutomatischeBewerbungZustand::Wartet, $repository->vonSichtung($this->neu($treffer))?->getZustand());
+            }
+            if ('gescheitert' === $wann) {
+                ($repository->vonSichtung($this->neu($treffer)) ?? self::fail())->scheitern('Die KI hat nicht geantwortet.', new \DateTimeImmutable(self::JETZT));
+                $this->em()->flush();
+            }
+        }
+        self::assertCount($probelaufMails, $mailserver->mails);
+        $angestossenAm = $repository->vonSichtung($this->neu($treffer))?->getAngestossenAm();
+
+        $this->stoppen($treffer, $verwerfen);
+
+        if ('vorbereitung' === $wann) {
+            $this->workerArbeitet();
+        }
+        if ('probelauf' === $wann) {
+            $konto = $this->em()->find(Jobsuchender::class, $anna->getId()) ?? self::fail();
+            $konto->versandSchalten(Versandmodus::Echt, new \DateTimeImmutable(self::JETZT));
+            $this->em()->flush();
+        }
+        if ('wartet' === $wann) {
+            // Die Adresse kommt nach: Eine gestoppte Bewerbung wird davon nicht wieder versandfertig
+            $sichtung = $this->neu($treffer);
+            $sichtung->bewerbungsadresseSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('jobs@muster-gmbh.example'), new \DateTimeImmutable(self::JETZT));
+            $this->em()->flush();
+        }
+        if ($verwerfen) {
+            // Zurück auf „Gemerkt“ (Merken) startet ebenfalls nichts
+            self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($this->neu($treffer), Bewerbungsstand::Interessant);
+        }
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+
+        self::assertCount($probelaufMails, $mailserver->mails, 'gestoppt: nichts geht raus');
+        self::assertEquals(1, $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM automatische_bewerbung'), 'der Lauf stößt keine neue an');
+        self::assertEquals($angestossenAm, $repository->vonSichtung($this->neu($treffer))?->getAngestossenAm(), 'und bereitet nicht neu vor');
+
+        self::getContainer()->get(Bewerben::class)->bewerben($this->neu($treffer));
+        if ('wartet' === $wann) {
+            // Sie wartete auf die Adresse; die hat sie jetzt, der Lauf macht sie wieder versandfertig
+            $this->lauf();
+        }
+        $this->workerArbeitet();
+        $this->lauf();
+
+        self::assertCount($probelaufMails + 1, $mailserver->mails, '„Bewerben“ startet sie wieder');
+        self::assertSame('jobs@muster-gmbh.example', $mailserver->mails[$probelaufMails]['mail']->getTo()[0]->getAddress());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function stopparten(): iterable
+    {
+        foreach (['vorbereitung', 'bereit', 'wartet', 'gescheitert', 'probelauf'] as $wann) {
+            yield 'Stoppen, '.$wann => [$wann, false];
+            yield 'Verwerfen, '.$wann => [$wann, true];
+        }
+    }
+
+    /**
+     * #344, Regel 5: Auch ein Stopp, der erst nach dem Laden der Bewerbung und kurz vor dem Vermerk kommt, hält sie an
+     * (letzte Prüfung auf gesperrt neu geladenen Daten).
+     */
+    public function testEinStoppKurzVorDemVermerkHaeltSieAn(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $this->postfachUndLebenslauf($anna);
+        $treffer = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 90, beschreibung: self::BESCHREIBUNG_MUSTER, bewerben: true);
+        self::getContainer()->get(Bewerbungsauswahl::class)->einzelnAnstossen($this->neu($treffer));
+        $this->workerArbeitet();
+        $bewerbung = self::getContainer()->get(AutomatischeBewerbungRepository::class)->vonSichtung($this->neu($treffer)) ?? self::fail();
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $bewerbung->getZustand());
+
+        // Ein anderer Request stoppt, während der Versand die Bewerbung schon geladen hat
+        $this->em()->getConnection()->executeStatement('UPDATE sichtung SET bewerbung_gestoppt_am = :am, bewerben_gewuenscht_am = NULL WHERE id = :id', ['am' => self::JETZT, 'id' => $treffer->getId()]);
+        self::getContainer()->get(AutomatischeBewerbungVersand::class)->verschicken($bewerbung);
+
+        self::assertSame([], $mailserver->mails);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->em()->getRepository(AutomatischeBewerbung::class)->find($bewerbung->getId())?->getZustand());
+    }
+
+    /**
+     * #344, Regel 6 (E9): Ist die Tagesgrenze erreicht, geht eine Bewerbung nach „Bewerben“ am nächsten Tag als Erste raus,
+     * vor Bewerbungen mit höherem Score.
+     */
+    public function testBewerbenBeiErreichterTagesgrenzeGehtAmNaechstenTagAlsErsteRaus(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $anna->bewerbungsgrenzenAendern(75, 1);
+        $this->em()->flush();
+        $this->postfachUndLebenslauf($anna);
+        $this->treffer($anna, 'Erste GmbH', '2026-12-30 09:00:00', score: 99, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@erste.example.');
+        $hoch = $this->treffer($anna, 'Hoch GmbH', '2026-12-30 09:00:00', score: 98, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@hoch.example.');
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+        self::assertCount(1, $mailserver->mails, 'Tagesgrenze 1 erreicht');
+
+        $wunsch = $this->treffer($anna, 'Wunsch GmbH', '2026-12-30 09:00:00', score: 40, stand: Bewerbungsstand::Interessant, beschreibung: 'Bitte senden Sie Ihre Bewerbung an jobs@wunsch.example.');
+        self::assertTrue(self::getContainer()->get(Bewerben::class)->tagesgrenzeErreicht($wunsch));
+        self::getContainer()->get(Bewerben::class)->bewerben($wunsch);
         foreach ($this->asyncNachrichten(AutomatischeBewerbungAnstossen::class) as $nachricht) {
             self::getContainer()->get(AutomatischeBewerbungAnstossenMessageHandler::class)($nachricht);
         }
-        self::assertCount(1, $this->asyncNachrichten(AutomatischeBewerbungVorbereiten::class));
+        $this->workerArbeitet();
+        $this->lauf();
+        self::assertCount(1, $mailserver->mails, 'heute geht auch nach „Bewerben“ nichts mehr raus');
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $repository->vonSichtung($this->neu($wunsch))?->getZustand());
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $repository->vonSichtung($this->neu($hoch))?->getZustand());
+
+        // Nächster Tag, nach dem Beginn (spätestens 7:15 Uhr)
+        self::mockTime(new \DateTimeImmutable('2026-12-31 07:20:00', new \DateTimeZone('Europe/Berlin')));
+        $this->lauf();
+
+        self::assertCount(2, $mailserver->mails);
+        self::assertSame('jobs@wunsch.example', $mailserver->mails[1]['mail']->getTo()[0]->getAddress(), 'als Erste des Tages, vor dem höheren Score');
+    }
+
+    /**
+     * #344, Regel 7 (E10): Nach bestätigter Rückfrage geht die Bewerbung trotz einer früheren an dieselbe Firma raus; eine
+     * danach dazugekommene lässt sie warten. Die Automatik (ohne Bestätigung) wartet wie bisher.
+     */
+    public function testBestaetigteFirmaGehtRausEineSpaetereBewerbungLaesstSieWarten(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $this->postfachUndLebenslauf($anna);
+        $frueher = $this->treffer($anna, 'Muster GmbH', '2026-12-01 09:00:00', score: 50, titel: 'Frontend-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($frueher, Bewerbungsstand::Beworben);
+        // Eine Stunde später
+        self::mockTime(new \DateTimeImmutable('2026-12-30 15:00:00', new \DateTimeZone('Europe/Berlin')));
+        $bestaetigt = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 40, titel: 'PHP-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $ohne = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 30, titel: 'Backend-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+
+        $bewerben = self::getContainer()->get(Bewerben::class);
+        $rueckfrage = $bewerben->rueckfrage($bestaetigt) ?? self::fail('Rückfrage erwartet');
+        self::assertSame($frueher->getId(), $rueckfrage->sichtung->getId());
+        self::assertSame('2026-12-30 14:00', $rueckfrage->am->format('Y-m-d H:i'));
+
+        $bewerben->bewerben($this->neu($ohne));
+        $bewerben->bewerben($this->neu($bestaetigt), firmaBestaetigt: true);
+        self::assertNull($bewerben->rueckfrage($this->neu($bestaetigt)), 'nach dem Ja keine Rückfrage mehr');
+        foreach ($this->asyncNachrichten(AutomatischeBewerbungAnstossen::class) as $nachricht) {
+            self::getContainer()->get(AutomatischeBewerbungAnstossenMessageHandler::class)($nachricht);
+        }
+        $this->workerArbeitet();
+        $this->lauf();
+
+        self::assertSame(['Bewerbung als PHP-Entwickler (m/w/d)'], array_map(static fn (array $m): string => (string) $m['mail']->getSubject(), $mailserver->mails), 'nur die bestätigte geht raus');
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        $wartet = $repository->vonSichtung($this->neu($ohne)) ?? self::fail();
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $wartet->getGruende(), 'ohne Bestätigung wartet sie wie bisher');
+
+        // Eine dritte Bestätigung später: Die gerade verschickte kam nach der früheren Bestätigung dazu
+        $spaeter = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 20, titel: 'DevOps (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $sichtung = $this->neu($spaeter);
+        $sichtung->bewerbenWuenschen(new \DateTimeImmutable('2026-12-30 14:30:00'), firmaBestaetigt: true);
+        $this->em()->flush();
+        self::assertNotNull($bewerben->rueckfrage($this->neu($spaeter)), 'eine nach der Bestätigung dazugekommene Bewerbung zählt');
     }
 
     public function testMehrereTrefferDerselbenFirmaWerdenAlleVorbereitetUndNurEinerGehtRaus(): void
@@ -364,13 +623,13 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::assertCount(1, $mailserver->mails);
     }
 
-    public function testBeiMehrerenTrefferDerselbenFirmaGewinntInteressantVorDemHoeherenScore(): void
+    public function testBeiMehrerenTrefferDerselbenFirmaGewinntDerWunschVorDemHoeherenScore(): void
     {
         $mailserver = $this->versandVorbereiten();
         $anna = $this->konto(versand: Versandmodus::Echt);
         $this->postfachUndLebenslauf($anna);
         $hoch = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 98, titel: 'PHP-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
-        $interessant = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 40, stand: Bewerbungsstand::Interessant, titel: 'Symfony-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $interessant = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 40, stand: Bewerbungsstand::Interessant, titel: 'Symfony-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER, bewerben: true);
 
         $this->lauf();
         $this->workerArbeitet();
@@ -378,9 +637,33 @@ final class BewerbungsauswahlTest extends KernelTestCase
 
         $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
         self::assertCount(1, $mailserver->mails);
-        self::assertSame('Bewerbung als Symfony-Entwickler (m/w/d)', $mailserver->mails[0]['mail']->getSubject(), '„Interessant“ geht vor, auch vor dem höheren Score');
+        self::assertSame('Bewerbung als Symfony-Entwickler (m/w/d)', $mailserver->mails[0]['mail']->getSubject(), '„Bewerben“ geht vor, auch vor dem höheren Score');
         self::assertSame(AutomatischeBewerbungZustand::Verschickt, $repository->vonSichtung($this->neu($interessant))?->getZustand());
         $wartet = $repository->vonSichtung($this->neu($hoch)) ?? self::fail();
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $wartet->getZustand());
+        self::assertSame([Wartegrund::FirmaInNeunzigTagen], $wartet->getGruende());
+    }
+
+    /**
+     * #344, E4: Der Vorrang an derselben Firma hängt am Wunsch, nicht am Stand „Gemerkt“.
+     */
+    public function testBeiMehrerenTrefferDerselbenFirmaGewinntNeuMitWunschVorGemerktOhneWunsch(): void
+    {
+        $mailserver = $this->versandVorbereiten();
+        $anna = $this->konto(versand: Versandmodus::Echt);
+        $this->postfachUndLebenslauf($anna);
+        $gemerkt = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 98, stand: Bewerbungsstand::Interessant, titel: 'PHP-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER);
+        $wunsch = $this->treffer($anna, 'Muster GmbH', '2026-12-30 09:00:00', score: 40, titel: 'Symfony-Entwickler (m/w/d)', beschreibung: self::BESCHREIBUNG_MUSTER, bewerben: true);
+
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+
+        $repository = self::getContainer()->get(AutomatischeBewerbungRepository::class);
+        self::assertCount(1, $mailserver->mails);
+        self::assertSame('Bewerbung als Symfony-Entwickler (m/w/d)', $mailserver->mails[0]['mail']->getSubject(), '„Bewerben“ geht vor „Gemerkt“ mit höherem Score');
+        self::assertSame(AutomatischeBewerbungZustand::Verschickt, $repository->vonSichtung($this->neu($wunsch))?->getZustand());
+        $wartet = $repository->vonSichtung($this->neu($gemerkt)) ?? self::fail();
         self::assertSame(AutomatischeBewerbungZustand::Wartet, $wartet->getZustand());
         self::assertSame([Wartegrund::FirmaInNeunzigTagen], $wartet->getGruende());
     }
@@ -403,6 +686,18 @@ final class BewerbungsauswahlTest extends KernelTestCase
         self::getContainer()->set(Llm::class, $this->llmBauen($anbieter));
 
         return $mailserver;
+    }
+
+    private function stoppen(Sichtung $treffer, bool $verwerfen): void
+    {
+        $sichtung = $this->neu($treffer);
+        if ($verwerfen) {
+            self::getContainer()->get(Bewerbungsstandwechsel::class)->wechseln($sichtung, Bewerbungsstand::Verworfen);
+        } else {
+            self::assertTrue(self::getContainer()->get(Bewerben::class)->stoppbar($sichtung));
+            self::getContainer()->get(Bewerben::class)->stoppen($sichtung);
+        }
+        self::assertNotNull($this->neu($treffer)->getBewerbungGestopptAm());
     }
 
     private function postfachUndLebenslauf(Jobsuchender $jobsuchender): void
@@ -477,7 +772,7 @@ final class BewerbungsauswahlTest extends KernelTestCase
         return $this->jobsuchendenAnlegen($email, zugelassen: false);
     }
 
-    private function treffer(Jobsuchender $jobsuchender, string $firma, string $trefferSeit, ?int $score = null, Bewerbungsstand $stand = Bewerbungsstand::Neu, string $titel = 'PHP-Entwickler (m/w/d)', string $beschreibung = 'Wir suchen eine PHP-Entwicklerin.'): Sichtung
+    private function treffer(Jobsuchender $jobsuchender, string $firma, string $trefferSeit, ?int $score = null, Bewerbungsstand $stand = Bewerbungsstand::Neu, string $titel = 'PHP-Entwickler (m/w/d)', string $beschreibung = 'Wir suchen eine PHP-Entwicklerin.', bool $bewerben = false): Sichtung
     {
         $am = new \DateTimeImmutable($trefferSeit);
         $konto = $this->em()->find(Jobsuchender::class, $jobsuchender->getId()) ?? self::fail();
@@ -487,6 +782,9 @@ final class BewerbungsauswahlTest extends KernelTestCase
         $sichtung->ergebnisUebernehmen(new Sichtungsergebnis([1], []), $am);
         if (Bewerbungsstand::Neu !== $stand) {
             $sichtung->standWechseln($stand, $am);
+        }
+        if ($bewerben) {
+            $sichtung->bewerbenWuenschen($am);
         }
         $this->em()->persist($stelle);
         $this->em()->persist($sichtung);

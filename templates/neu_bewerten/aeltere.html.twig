@@ -9,11 +9,11 @@
         <h1>Ältere Treffer bewerten?</h1>
 
         {% if rueckfrage.anzahl == 0 %}
-            <p class="rueckfrage-anzahl">Es gibt keine älteren Treffer (Neu, Interessant) ohne Bewertung.</p>
+            <p class="rueckfrage-anzahl">Es gibt keine älteren Treffer (Neu, Gemerkt) ohne Bewertung.</p>
         {% else %}
             <p class="rueckfrage-anzahl">
                 {{ rueckfrage.anzahl|number_format(0, ',', '.') }}
-                {{ rueckfrage.anzahl == 1 ? 'älterer Treffer (Neu, Interessant) ohne Bewertung wird' : 'ältere Treffer (Neu, Interessant) ohne Bewertung werden' }}
+                {{ rueckfrage.anzahl == 1 ? 'älterer Treffer (Neu, Gemerkt) ohne Bewertung wird' : 'ältere Treffer (Neu, Gemerkt) ohne Bewertung werden' }}
                 bewertet, mit einem LLM-Call pro Treffer.
             </p>
             <p class="gedaempft">Älter heißt: Sie wurden zum Treffer, bevor du deinen aktuellen API-Key hinterlegt hast, und werden deshalb nicht automatisch bewertet.</p>

@@ -496,7 +496,7 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
-     * IDs der offenen Treffer des Jobsuchenden (Bewerbungsstand Neu oder Interessant, Konzept § 4.6), neueste
+     * IDs der offenen Treffer des Jobsuchenden (Bewerbungsstand Neu oder Gemerkt, Konzept § 4.6), neueste
      * Treffer zuerst; auch nicht mehr ausgeschriebene.
      *
      * @return list<int>
@@ -520,7 +520,7 @@ class SichtungRepository extends ServiceEntityRepository
     }
 
     /**
-     * IDs der älteren Treffer des Jobsuchenden (ADR 0006, K7 und Q4; ADR 0008): offen (Neu, Interessant), ohne
+     * IDs der älteren Treffer des Jobsuchenden (ADR 0006, K7 und Q4; ADR 0008): offen (Neu, Gemerkt), ohne
      * Bewertung und nicht nach $ab zum Treffer geworden, dem Zeitpunkt, ab dem sein aktueller Weg zum LLM gilt
      * (LlmWeg::$ab: Hinterlegen des eigenen Keys oder Zustimmung zur KI-Freigabe). Genau diese nimmt das automatische
      * Bewerten und Nachholen nicht (TrefferBewertenMessageHandler, naechsterTrefferZumNachholen()). Neueste Treffer

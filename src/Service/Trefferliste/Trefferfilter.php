@@ -10,7 +10,7 @@ use App\Entity\Bewerbungsstand;
 /**
  * Filter und Sortierung der Trefferliste (Konzept § 4.7 Punkt 1): Suchprofil, Bewerbungsstand (Standard „Neu“),
  * Arbeitsmodell, Mindest-Score und „nicht mehr ausgeschrieben“ einblenden. Ohne Einblenden fehlen nicht mehr
- * ausgeschriebene Treffer bei „Neu“ oder „Interessant“; ab „Beworben“ sind sie immer zu sehen. Der Mindest-Score gilt
+ * ausgeschriebene Treffer bei „Neu“ oder „Gemerkt“; ab „Beworben“ sind sie immer zu sehen. Der Mindest-Score gilt
  * für die aktuelle Bewertung; Treffer ohne Bewertung bleiben sichtbar. Das Arbeitsmodell ist das der Quelle, für den Empfänger einer Mail
  * das aus ihr (#293), nie das aus dem Text einer Bewertung (ADR 0002).
  */

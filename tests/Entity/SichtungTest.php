@@ -24,7 +24,7 @@ final class SichtungTest extends TestCase
     public function testBewerbungsstandHatDieSiebenStaendeAusDemGlossar(): void
     {
         self::assertSame(
-            ['Neu', 'Interessant', 'Beworben', 'Gespräch', 'Angebot', 'Verworfen', 'Absage'],
+            ['Neu', 'Gemerkt', 'Beworben', 'Gespräch', 'Angebot', 'Verworfen', 'Absage'],
             array_map(static fn (Bewerbungsstand $s): string => $s->bezeichnung(), Bewerbungsstand::cases()),
         );
     }

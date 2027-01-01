@@ -511,7 +511,7 @@ final class TrefferlisteControllerTest extends WebTestCase
         $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler', 'Beispiel GmbH'), self::TAG3);
         $this->client->request('GET', '/');
 
-        $this->client->submit($this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-interessant')->form());
+        $this->client->submit($this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-merken')->form());
 
         self::assertResponseRedirects('/', 303);
         $gespeichert = $this->neuGeladen($sichtung);
@@ -521,7 +521,7 @@ final class TrefferlisteControllerTest extends WebTestCase
             array_map(static fn ($e): array => [$e->getVon(), $e->getNach()], $gespeichert->getVerlauf()),
         );
         $this->client->followRedirect();
-        self::assertSelectorTextContains('.hinweis.erfolg', '„PHP-Entwickler“ bei Beispiel GmbH ist jetzt interessant.');
+        self::assertSelectorTextContains('.hinweis.erfolg', '„PHP-Entwickler“ bei Beispiel GmbH ist gemerkt.');
         self::assertSame([], $this->titel('/'));
     }
 
@@ -564,7 +564,7 @@ final class TrefferlisteControllerTest extends WebTestCase
         $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler', arbeitsmodell: Arbeitsmodell::Remote), self::TAG3, [(int) $php->getId()]);
         $this->client->request('GET', '/?stand=neu&suchprofil='.$php->getId().'&arbeitsmodell=remote&nicht_mehr_ausgeschrieben=1&seite=1');
 
-        $this->client->submit($this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-interessant')->form());
+        $this->client->submit($this->client->getCrawler()->filter('#treffer-'.$sichtung->getId().' form.aktion-merken')->form());
 
         self::assertResponseRedirects('/?suchprofil='.$php->getId().'&arbeitsmodell=remote&nicht_mehr_ausgeschrieben=1', 303);
     }
@@ -574,7 +574,7 @@ final class TrefferlisteControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $sichtung = $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), self::TAG3);
 
-        $this->client->request('POST', '/treffer/'.$sichtung->getId().'/interessant', ['_token' => 'falsch']);
+        $this->client->request('POST', '/treffer/'.$sichtung->getId().'/merken', ['_token' => 'falsch']);
         self::assertResponseStatusCodeSame(403);
         $this->client->request('POST', '/treffer/'.$sichtung->getId().'/verwerfen', ['_token' => 'falsch', 'verwerfgrund' => 'egal']);
         self::assertResponseStatusCodeSame(403);
@@ -593,14 +593,14 @@ final class TrefferlisteControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $annasTreffer = $this->trefferAnlegen($anna, $this->stelleAnlegen('Annas Treffer'), self::TAG3);
         $crawler = $this->client->request('GET', '/');
-        $interessantToken = (string) $crawler->filter('#treffer-'.$annasTreffer->getId().' form.aktion-interessant input[name="_token"]')->attr('value');
+        $merkenToken = (string) $crawler->filter('#treffer-'.$annasTreffer->getId().' form.aktion-merken input[name="_token"]')->attr('value');
         $verwerfenToken = (string) $crawler->filter('#treffer-'.$annasTreffer->getId().' form.aktion-verwerfen input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/treffer/'.$berndsTreffer->getId().'/interessant', ['_token' => $interessantToken]);
+        $this->client->request('POST', '/treffer/'.$berndsTreffer->getId().'/merken', ['_token' => $merkenToken]);
         self::assertResponseStatusCodeSame(404);
         $this->client->request('POST', '/treffer/'.$berndsTreffer->getId().'/verwerfen', ['_token' => $verwerfenToken]);
         self::assertResponseStatusCodeSame(404);
-        $this->client->request('POST', '/treffer/999999/interessant', ['_token' => $interessantToken]);
+        $this->client->request('POST', '/treffer/999999/merken', ['_token' => $merkenToken]);
         self::assertResponseStatusCodeSame(404);
 
         self::assertSame(Bewerbungsstand::Neu, $this->neuGeladen($berndsTreffer)->getBewerbungsstand());
@@ -611,9 +611,9 @@ final class TrefferlisteControllerTest extends WebTestCase
         $anna = $this->anmelden('anna@example.org');
         $treffer = $this->trefferAnlegen($anna, $this->stelleAnlegen('Treffer'), self::TAG3);
         $gescheitert = $this->sichtungAnlegen($anna, $this->stelleAnlegen('Gescheitert'), self::TAG3, new Sichtungsergebnis([], []));
-        $token = (string) $this->client->request('GET', '/')->filter('#treffer-'.$treffer->getId().' form.aktion-interessant input[name="_token"]')->attr('value');
+        $token = (string) $this->client->request('GET', '/')->filter('#treffer-'.$treffer->getId().' form.aktion-merken input[name="_token"]')->attr('value');
 
-        $this->client->request('POST', '/treffer/'.$gescheitert->getId().'/interessant', ['_token' => $token]);
+        $this->client->request('POST', '/treffer/'.$gescheitert->getId().'/merken', ['_token' => $token]);
 
         self::assertResponseStatusCodeSame(404);
         self::assertNull($this->neuGeladen($gescheitert)->getBewerbungsstand());
@@ -747,7 +747,7 @@ final class TrefferlisteControllerTest extends WebTestCase
 
         // Schnellaktion: Danach geht es mit derselben Sortierung zurück zur Liste.
         $erste = $this->client->request('GET', '/?sortierung=neueste&mindest_score=10')->filter('article.treffer')->first();
-        $this->client->submit($erste->filter('form.aktion-interessant')->form());
+        $this->client->submit($erste->filter('form.aktion-merken')->form());
         self::assertResponseRedirects('/?sortierung=neueste&mindest_score=10', 303);
     }
 

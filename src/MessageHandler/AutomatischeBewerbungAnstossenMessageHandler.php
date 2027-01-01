@@ -11,8 +11,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Stößt nach einem Wechsel auf „Interessant“ die automatische Bewerbung eines Treffers an (Konzept § 4.12, #304), wenn er
- * dann noch in Frage kommt (Bewerbungsauswahl::einzelnAnstossen()).
+ * Stößt nach „Bewerben“ die automatische Bewerbung eines Treffers an (Konzept § 4.12, #304, #344), wenn er dann noch in
+ * Frage kommt (Bewerbungsauswahl::einzelnAnstossen()).
  */
 #[AsMessageHandler]
 final readonly class AutomatischeBewerbungAnstossenMessageHandler

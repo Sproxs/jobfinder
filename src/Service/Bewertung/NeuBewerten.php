@@ -15,7 +15,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Neu bewerten nur per Button (Konzept § 4.6): ein Treffer aus der Detailansicht oder alle offenen Treffer
- * (Bewerbungsstand Neu oder Interessant) aus der Trefferliste. Bewertet wird im Worker (TrefferNeuBewerten), jede
+ * (Bewerbungsstand Neu oder Gemerkt) aus der Trefferliste. Bewertet wird im Worker (TrefferNeuBewerten), jede
  * neue Bewertung kommt zu den früheren hinzu.
  *
  * Ohne Kandidatenprofil (oder mit leerem Lebenslauf) und ohne gültigen eigenen API-Key (ADR 0006) sind beide Buttons

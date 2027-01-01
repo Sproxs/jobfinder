@@ -29,7 +29,7 @@ final class Trefferliste
 
     /**
      * Für den Hinweis „Kandidatenprofil seit X Bewertungen geändert“ (Konzept § 4.6, F5): wie viele offene Treffer
-     * (Neu, Interessant) eine aktuelle Bewertung von vor der letzten Änderung an Lebenslauf oder Prioritäten haben.
+     * (Neu, Gemerkt) eine aktuelle Bewertung von vor der letzten Änderung an Lebenslauf oder Prioritäten haben.
      * 0 ohne Kandidatenprofil.
      */
     public function veralteteBewertungen(Jobsuchender $jobsuchender): int

@@ -213,7 +213,7 @@ final class DetailansichtControllerTest extends WebTestCase
 
         $optionen = $crawler->filter('form.detail-stand select[name="stand"] option');
         self::assertSame(
-            ['neu' => 'Neu', 'interessant' => 'Interessant', 'beworben' => 'Beworben', 'gespraech' => 'Gespräch', 'angebot' => 'Angebot', 'verworfen' => 'Verworfen', 'absage' => 'Absage'],
+            ['neu' => 'Neu', 'interessant' => 'Gemerkt', 'beworben' => 'Beworben', 'gespraech' => 'Gespräch', 'angebot' => 'Angebot', 'verworfen' => 'Verworfen', 'absage' => 'Absage'],
             array_combine(
                 $optionen->each(static fn (Crawler $option): string => (string) $option->attr('value')),
                 $optionen->each(static fn (Crawler $option): string => trim($option->text())),

@@ -38,7 +38,7 @@ final class Sichten
 
     /**
      * Neues Sichten für einen Jobsuchenden: alle Stellen, die für ihn noch ausgeschrieben sind, plus alle seine
-     * Treffer ab „Interessant“. Stellen, deren aktive Anzeigen alle manuelle Anzeigen anderer sind, gehören für ihn
+     * Treffer ab „Gemerkt“. Stellen, deren aktive Anzeigen alle manuelle Anzeigen anderer sind, gehören für ihn
      * nicht dazu (Konzept § 4.5, B4). Speichert portionsweise und leert dabei den EntityManager; vorher geladene Entitäten
      * sind danach nicht mehr verwaltet.
      *
@@ -93,7 +93,7 @@ final class Sichten
      * Sichten nach dem Trennen (Konzept § 4.4 Punkt 3), ohne ruhende Konten (Löschfrist, wartend):
      * - die alte Stelle für alle nach den Regeln beim neuen Sichten (§ 3, § 4.5): für die Jobsuchenden mit mindestens
      *   einem aktiven Suchprofil und für alle mit einer Sichtung der Stelle, auch ohne aktives Suchprofil; auch die
-     *   Treffer ab „Interessant“ von Jobsuchenden, für die sie nicht mehr ausgeschrieben ist;
+     *   Treffer ab „Gemerkt“ von Jobsuchenden, für die sie nicht mehr ausgeschrieben ist;
      * - die neue Stelle wie eine neu angelegte für alle mit mindestens einem aktiven Suchprofil (Treffer starten bei
      *   „Neu“).
      * Mehrfach aufgerufen ändert sich nichts mehr.
@@ -145,7 +145,7 @@ final class Sichten
     /**
      * @param list<int> $stellenIds
      * @param bool      $nurAusgeschriebene   Stellen überspringen, die für den Jobsuchenden nicht mehr ausgeschrieben sind
-     * @param bool      $trefferAbInteressant mit $nurAusgeschriebene: seine Treffer ab „Interessant“ trotzdem neu berechnen
+     * @param bool      $trefferAbInteressant mit $nurAusgeschriebene: seine Treffer ab „Gemerkt“ trotzdem neu berechnen
      */
     private function portionsweiseSichten(int $jobsuchenderId, array $stellenIds, Sichtenbilanz $bilanz, \DateTimeImmutable $am, bool $nurAusgeschriebene, bool $trefferAbInteressant = false): void
     {

@@ -31,6 +31,8 @@ final readonly class AutomatischeBewerbungAnsicht
         public bool $wartetAufAbo = false,
         /** Ob es den Knopf „Abschicken“ gibt (Freigabe im Einzelfall, #304, Bewerbungsfreigabe) */
         public bool $abschickbar = false,
+        /** Ob es den Knopf „Stoppen“ gibt (#344, Bewerben::stoppbarMit()) */
+        public bool $stoppbar = false,
     ) {
     }
 }

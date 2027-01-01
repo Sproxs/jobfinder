@@ -12,7 +12,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * „ältere Treffer bewerten“ (ADR 0006, K7 und Q4; Konzept § 4.6): Treffer bei Neu und Interessant ohne Bewertung,
+ * „ältere Treffer bewerten“ (ADR 0006, K7 und Q4; Konzept § 4.6): Treffer bei Neu und Gemerkt ohne Bewertung,
  * die vor dem Hinterlegen des aktuellen API-Keys (bzw. vor der Zustimmung zur KI-Freigabe, ADR 0008) zum Treffer
  * wurden, bewertet das automatische Bewerten nicht. Der
  * Jobsuchende stößt sie per Knopf an, nach einer Rückfrage zu Anzahl und restlichem eigenem Tageslimit.

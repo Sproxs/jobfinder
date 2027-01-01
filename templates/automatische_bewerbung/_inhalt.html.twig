@@ -6,6 +6,11 @@
 {% set ansicht = automatische_bewerbung %}
 {% set bewerbung = ansicht.bewerbung %}
 <turbo-frame id="automatische-bewerbung-inhalt" target="_top">
+    {% if sichtung.bewerbungGestopptAm %}
+        <p class="hinweis warnung automatische-bewerbung-gestoppt">Gestoppt am {{ sichtung.bewerbungGestopptAm|date('d.m.Y, H:i') }} Uhr: Diese Bewerbung geht nicht raus, und der Jobfinder bewirbt sich hier nicht mehr von selbst.{% if not sichtung.stellenansicht.nichtMehrAusgeschriebenSeit %} Mit „Bewerben“ geht es weiter.{% endif %}</p>
+    {% elseif sichtung.bewerbenGewuenschtAm %}
+        <p class="gedaempft automatische-bewerbung-gewuenscht">Du hast am {{ sichtung.bewerbenGewuenschtAm|date('d.m.Y, H:i') }} Uhr „Bewerben“ getippt: Die Bewerbung geht ohne Mindest-Score, ohne Abstand und vor den übrigen raus, sobald sie geprüft ist.</p>
+    {% endif %}
     {% if ansicht.laeuft and ansicht.wartetAufAbo %}
         <div class="hinweis automatische-bewerbung-laeuft automatische-bewerbung-wartet-auf-abo" role="status"
              data-controller="nachladen" data-nachladen-url-value="{{ path('automatische_bewerbung_abschnitt', {id: sichtung.id}) }}" data-nachladen-sekunden-value="60">
@@ -101,6 +106,14 @@
         </p>
     {% endif %}
 
+    {% if ansicht.stoppbar %}
+        <form method="post" action="{{ path('treffer_bewerbung_stoppen', {id: sichtung.id}) }}" class="automatische-bewerbung-stoppen">
+            <input type="hidden" name="_token" value="{{ csrf_token('treffer-bewerbung-stoppen-' ~ sichtung.id) }}">
+            <button type="submit" class="zweitrangig">Stoppen</button>
+            <small class="gedaempft">Hält die Bewerbung an, bevor sie rausgeht; der Stand des Treffers bleibt. Der Jobfinder bewirbt sich hier dann nicht mehr von selbst, bis du „Bewerben“ tippst.</small>
+        </form>
+    {% endif %}
+
     {% if ansicht.verwerfbar %}
         <form method="post" action="{{ path('automatische_bewerbung_verwerfen', {id: sichtung.id}) }}" class="formular automatische-bewerbung-verwerfen">
             <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-verwerfen-' ~ sichtung.id) }}">
@@ -109,7 +122,7 @@
             <div class="aktionen">
                 <button type="submit" class="zweitrangig">Verwerfen</button>
             </div>
-            <p class="help-text">Setzt den Treffer auf „Verworfen“. Danach geht diese Bewerbung nicht mehr raus, auch nicht nach dem Umschalten auf „Echt“.</p>
+            <p class="help-text">Setzt den Treffer auf „Verworfen“ und stoppt die Bewerbung. Danach geht sie nicht mehr raus, auch nicht nach dem Umschalten auf „Echt“; erst „Bewerben“ startet sie wieder.</p>
         </form>
     {% endif %}
 

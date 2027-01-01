@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Ansprechpartner;
 
-use App\Entity\Bewerbungsstand;
 use App\Entity\Sichtung;
 use App\Repository\BewertungRepository;
 use App\Service\Bewerbungsadresse\PassenderTreffer;
@@ -17,7 +16,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * nicht mehr ausgeschriebene und unter dem Mindest-Score) und alle passenden Treffer (PassenderTreffer), nur von Konten,
  * die für das automatische Bewerben freigegeben sind und nicht ruhen (F10).
  *
- * Reihenfolge: Bewerbungen zuerst, dann „Interessant“, dann der höhere Score. So holt der Lauf auch schon eingelesene
+ * Reihenfolge: Bewerbungen zuerst, dann Treffer mit Wunsch „Bewerben“ (#344), dann der höhere Score. So holt der Lauf auch schon eingelesene
  * Anzeigen nach, je Anzeige einmal (Textlesungen), im Rahmen der höchstens 20 wartenden Lesungen je Konto; über den
  * API-Key liest die KI nur wegen der Ansprechpartner höchstens, bis heute die Hälfte des Tageslimits für Anschreiben
  * verbraucht ist (Entscheidung des PO vom 01.01.2027). Der Schritt läuft nach der Auswahl (F13). Ein Treffer, für den
@@ -73,7 +72,7 @@ final readonly class Ansprechpartnerlauf
             if ($sichtung->istBewerbung()) {
                 $rang[(int) $sichtung->getId()] = [2, 0];
             } elseif (PassenderTreffer::ist($sichtung, $score)) {
-                $rang[(int) $sichtung->getId()] = [Bewerbungsstand::Interessant === $sichtung->getBewerbungsstand() ? 1 : 0, $score ?? -1];
+                $rang[(int) $sichtung->getId()] = [$sichtung->istBewerbenGewuenscht() ? 1 : 0, $score ?? -1];
             } else {
                 continue;
             }

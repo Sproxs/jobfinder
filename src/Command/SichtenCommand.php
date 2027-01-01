@@ -14,7 +14,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-#[AsCommand(name: 'app:sichten', description: 'Sichtet alle noch ausgeschriebenen Stellen und alle Treffer ab „Interessant“ neu')]
+#[AsCommand(name: 'app:sichten', description: 'Sichtet alle noch ausgeschriebenen Stellen und alle Treffer ab „Gemerkt“ neu')]
 final class SichtenCommand extends Command
 {
     public function __construct(

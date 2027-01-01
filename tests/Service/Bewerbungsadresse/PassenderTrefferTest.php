@@ -12,8 +12,9 @@ use App\Service\Bewerbungsadresse\PassenderTreffer;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Für welche Treffer der Jobfinder die Originalanzeige abruft (#300, Konzept § 4.12, Ablauf 1): neu mit Score ab 75 oder
- * bei „Interessant“ ohne Mindest-Score, nur bei freigegebenen Konten, die nicht ruhen.
+ * Für welche Treffer der Jobfinder die Originalanzeige abruft und sich automatisch bewirbt (#300, #344, Konzept § 4.12,
+ * Ablauf 1): „Neu“ und „Gemerkt“ mit Score ab der Schwelle, mit Wunsch „Bewerben“ ohne Mindest-Score, nie gestoppte; nur
+ * bei freigegebenen Konten, die nicht ruhen.
  */
 final class PassenderTrefferTest extends TestCase
 {
@@ -38,12 +39,39 @@ final class PassenderTrefferTest extends TestCase
         self::assertTrue(PassenderTreffer::ist($treffer, 90));
     }
 
-    public function testInteressantOhneMindestScore(): void
+    public function testGemerktWieNeuAbDerSchwelle(): void
     {
         $treffer = self::treffer();
         $treffer->standWechseln(Bewerbungsstand::Interessant, new \DateTimeImmutable('2026-12-29'));
 
-        self::assertTrue(PassenderTreffer::ist($treffer, null));
+        self::assertTrue(PassenderTreffer::ist($treffer, 75));
+        self::assertFalse(PassenderTreffer::ist($treffer, 74));
+        self::assertFalse(PassenderTreffer::ist($treffer, null), 'Merken allein startet nichts');
+    }
+
+    public function testMitWunschBewerbenOhneMindestScoreAusNeuUndGemerkt(): void
+    {
+        foreach ([Bewerbungsstand::Neu, Bewerbungsstand::Interessant] as $stand) {
+            $treffer = self::treffer();
+            if (Bewerbungsstand::Neu !== $stand) {
+                $treffer->standWechseln($stand, new \DateTimeImmutable('2026-12-29'));
+            }
+            $treffer->bewerbenWuenschen(new \DateTimeImmutable('2026-12-29 10:00'));
+
+            self::assertTrue(PassenderTreffer::ist($treffer, null), $stand->value);
+            self::assertTrue(PassenderTreffer::ist($treffer, 10), $stand->value);
+        }
+    }
+
+    public function testGestopptNieBisZumNaechstenBewerben(): void
+    {
+        $treffer = self::treffer();
+        $treffer->bewerbenWuenschen(new \DateTimeImmutable('2026-12-29 10:00'));
+        $treffer->bewerbungStoppen(new \DateTimeImmutable('2026-12-29 11:00'));
+
+        self::assertFalse(PassenderTreffer::ist($treffer, 95), 'auch ab der Schwelle nicht');
+
+        $treffer->bewerbenWuenschen(new \DateTimeImmutable('2026-12-29 12:00'));
         self::assertTrue(PassenderTreffer::ist($treffer, 10));
     }
 

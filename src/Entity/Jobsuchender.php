@@ -267,7 +267,7 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     /**
      * Schwelle für das automatische Bewerben (Konzept § 4.12, #304): Treffer bei „Neu“ mit einem Score ab diesem Wert kommen
-     * in Frage; Treffer bei „Interessant“ ohne Mindest-Score. Standard 75, einstellbar von 0 bis 100.
+     * in Frage, ebenso bei „Gemerkt“; mit Wunsch „Bewerben“ ohne Mindest-Score (#344). Standard 75, einstellbar von 0 bis 100.
      */
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::BEWERBUNG_SCHWELLE_STANDARD])]
     private int $bewerbungSchwelle = self::BEWERBUNG_SCHWELLE_STANDARD;
@@ -289,8 +289,8 @@ class Jobsuchender implements UserInterface, PasswordAuthenticatedUserInterface
 
     /**
      * Ab wann die nächste automatische Bewerbung rausgehen darf (Konzept § 4.12, #333): nach jeder verschickten Mail
-     * zufällig 3 bis 12 Minuten später, gesetzt unter der Sperre des Vermerks; null = noch keine verschickt. Treffer bei
-     * „Interessant“ und mit „Abschicken“ freigegebene Bewerbungen warten ihn nicht ab (Versandabstand::sofort()).
+     * zufällig 3 bis 12 Minuten später, gesetzt unter der Sperre des Vermerks; null = noch keine verschickt. Treffer mit
+     * Wunsch „Bewerben“ und mit „Abschicken“ freigegebene Bewerbungen warten ihn nicht ab (Versandabstand::sofort()).
      */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $naechsterVersandAb = null;

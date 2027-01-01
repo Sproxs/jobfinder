@@ -650,7 +650,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#originalanzeige')->text();
-        foreach (['Originalanzeige der Firma:', 'keine Bewerbungsadresse', 'nur bei Konten mit Freigabe', 'Interessant', 'höchstens einmal je Anzeige', 'robots.txt', 'nie bei LinkedIn, StepStone, Indeed, Arbeitnow', 'wählt danach ein KI-Modell von Anthropic unter ihnen die Bewerbungsadresse aus', 'verschlüsselt an der Anzeige', 'Bewerbungslink', 'die Auswahl der KI', 'seit wann sie wartet', 'Zeitpunkt des Abrufs', 'Die Seite selbst wird nicht gespeichert', 'Daten Dritter', 'mit ihrer Anzeige', 'Backups'] as $angabe) {
+        foreach (['Originalanzeige der Firma:', 'keine Bewerbungsadresse', 'nur bei Konten mit Freigabe', '„Gemerkt“', '„Bewerben“', 'höchstens einmal je Anzeige', 'robots.txt', 'nie bei LinkedIn, StepStone, Indeed, Arbeitnow', 'wählt danach ein KI-Modell von Anthropic unter ihnen die Bewerbungsadresse aus', 'verschlüsselt an der Anzeige', 'Bewerbungslink', 'die Auswahl der KI', 'seit wann sie wartet', 'Zeitpunkt des Abrufs', 'Die Seite selbst wird nicht gespeichert', 'Daten Dritter', 'mit ihrer Anzeige', 'Backups'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         self::assertStringContainsString('nur die Adresse des Servers', $crawler->filter('#originalanzeige-abruf')->text());
@@ -1147,11 +1147,13 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $vorbereiten = $crawler->filter('#automatische-bewerbung')->text();
-        self::assertStringContainsString('(Treffer bei „Neu“ ab deiner Schwelle, ältere von vor dem Einschalten erst, wenn sie eine Bewerbungsadresse haben, und Treffer, die du auf „Interessant“ setzt)', $vorbereiten);
+        self::assertStringContainsString('(Treffer bei „Neu“ und „Gemerkt“ ab deiner Schwelle, ältere von vor dem Einschalten erst, wenn sie eine Bewerbungsadresse haben, und Treffer, bei denen du „Bewerben“ tippst)', $vorbereiten);
+        // #344: die neuen Zeitpunkte am Treffer
+        self::assertStringContainsString('wann du „Bewerben“ getippt hast, wann du eine automatische Bewerbung mit „Stoppen“ oder „Verwerfen“ angehalten hast und wann du bestätigt hast, dich trotz einer früheren Bewerbung an dieselbe Firma in den letzten 90 Tagen zu bewerben', $vorbereiten);
         self::assertStringNotContainsString('neue Treffer ab deiner Schwelle', $vorbereiten);
 
         $originalanzeige = $crawler->filter('#originalanzeige')->text();
-        self::assertStringContainsString('(nur bei Konten mit Freigabe; Treffer bei „Neu“ ab deiner Schwelle, auch ältere, und Treffer bei „Interessant“)', $originalanzeige);
+        self::assertStringContainsString('(nur bei Konten mit Freigabe; Treffer bei „Neu“ und „Gemerkt“ ab deiner Schwelle, auch ältere, und Treffer, bei denen du „Bewerben“ getippt hast)', $originalanzeige);
         self::assertStringNotContainsString('neue Treffer ab deiner Schwelle', $originalanzeige);
     }
 }

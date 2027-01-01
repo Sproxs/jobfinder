@@ -207,13 +207,35 @@
                         <input type="text" name="verwerfgrund" id="verwerfgrund" maxlength="500" value="{{ sichtung.verwerfgrund }}">
                         <div class="help-text">Optional, nur bei „Verworfen“.</div>
                     </div>
-                    {% if app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() %}
-                        <p class="help-text detail-interessant-bewerben">Der Versand ist eingeschaltet ({{ app.user.versand.bezeichnung }}): „Interessant“ heißt „bitte bewerben“. Der Jobfinder bereitet die Bewerbung sofort vor und verschickt sie, wenn nichts fehlt.</p>
+                    {% if app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() and not stelle.nichtMehrAusgeschriebenSeit %}
+                        <p class="help-text detail-merken-hinweis">Der Versand ist eingeschaltet ({{ app.user.versand.bezeichnung }}): „Gemerkt“ startet selbst keine Bewerbung, ab Score {{ app.user.bewerbungSchwelle }} bewirbt sich der Jobfinder aber trotzdem, wie bei neuen Treffern. Eine Bewerbung startest du mit „Bewerben“.</p>
                     {% endif %}
                     <div class="aktionen">
                         <button type="submit">Stand speichern</button>
                     </div>
                 </form>
+
+                {% if sichtung.bewerbungsstand.value in ['neu', 'interessant'] and stelle.nichtMehrAusgeschriebenSeit %}
+                    <p class="help-text detail-bewerben-nicht-ausgeschrieben">{{ constant('App\\Controller\\BewerbenController::MELDUNG_NICHT_AUSGESCHRIEBEN') }}</p>
+                {% elseif sichtung.bewerbungsstand.value in ['neu', 'interessant'] and not sichtung.bewerbenGewuenschtAm %}
+                    {% set versand_an = app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() %}
+                    <form method="post" action="{{ path('treffer_bewerben', {id: sichtung.id}) }}" class="detail-bewerben">
+                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-bewerben-' ~ sichtung.id) }}">
+                        <div class="aktionen">
+                            <button type="submit" aria-describedby="detail-bewerben-hinweis">Bewerben</button>
+                        </div>
+                        <p class="help-text" id="detail-bewerben-hinweis">
+                            {%- if not app.user.istAutomatischBewerbenFreigegeben() or app.user.ruht() -%}
+                                Von selbst geht nichts raus. Du schreibst das Anschreiben und bewirbst dich selbst.
+                            {%- elseif not versand_an -%}
+                                Der Versand ist aus: Von selbst geht nichts raus. Du schreibst das Anschreiben und bewirbst dich selbst.
+                            {%- else -%}
+                                Ein Tipp genügt: Die KI schreibt, eine zweite KI prüft, danach geht die Bewerbung von selbst raus, ohne Mindest-Score, ohne Abstand und vor den übrigen. Fehlt etwas, steht sie unter „Wartet auf dich“.
+                                {%- if app.user.versand.value == 'probelauf' %} Probelauf: Die Mail geht nur an deine eigene Adresse.{% endif -%}
+                            {%- endif -%}
+                        </p>
+                    </form>
+                {% endif %}
 
                 {% if sichtung.verwerfgrund %}
                     <p>Verwerfgrund: <span class="detail-verwerfgrund">{{ sichtung.verwerfgrund }}</span></p>
