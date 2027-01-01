@@ -171,7 +171,7 @@ final readonly class Webseitensuchen
             return;
         }
         $stelle = $anzeige->getStelle();
-        $abgerufen = $this->abruf->abrufen($suche, $stelle->getFirma(), array_map(static fn (StellenOrt $ort): string => $ort->getLabel(), $stelle->getOrte()));
+        $abgerufen = $this->abruf->abrufen($suche, $stelle->getFirma(), array_map(static fn (StellenOrt $ort): string => $ort->getLabel(), $stelle->getOrte()), $stelle->getTitel());
         $sichtung = $this->entityManager->find(Sichtung::class, (int) $suche->auswahl->sichtungId);
         if (null !== $sichtung && !$this->offene->kannSuchen($sichtung, $anzeige)) {
             // Passt der Treffer nicht mehr (E3), wählt die KI nicht über sein Konto; wie ohne Treffer

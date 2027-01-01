@@ -13,8 +13,10 @@ use Psr\Log\LoggerInterface;
 /**
  * Ruft die Webseite der Firma ab und sammelt die Adressen darauf (#327, Konzept § 4.12):
  *
- * - die Links der Suche (höchstens 3), dazu höchstens 2 weitere Seiten derselben Domain, deren Link auf Karriere, Jobs
- *   oder Kontakt hinweist (Firmenwebseite::weitereLinks());
+ * - die Links der Suche (höchstens 3), dazu höchstens 3 weitere Seiten derselben Domain (seit #364; vorher 2): zuerst
+ *   die Seite der Stelle, dann Bewerbung, offene Stellen und Kontakt, dann die Karriereseite selbst, zuletzt übrige
+ *   Karriereseiten, nie erkennbare Seiten anderer Stellen und Seiten wie „Unser Paket für Mitarbeitende“
+ *   (Firmenwebseite::weitereKandidaten()), also höchstens 6 Seiten je Suche;
  * - nie Jobportale, Verzeichnisse und die bei der Originalanzeige gesperrten Hosts (Firmenwebseite::istErlaubt()), auch
  *   nicht als Ziel einer Weiterleitung;
  * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf), gedrosselt (Hostdrossel) und nur, wenn die robots.txt es
@@ -31,7 +33,7 @@ final readonly class Webseitenabruf
 {
     public const int HOECHSTENS_LINKS = 3;
 
-    public const int HOECHSTENS_WEITERE = 2;
+    public const int HOECHSTENS_WEITERE = 3;
 
     public function __construct(
         private Seitenabruf $seitenabruf,
@@ -46,18 +48,37 @@ final readonly class Webseitenabruf
     /**
      * Ruft die Links von $suche ab und gibt die abgerufene Suche zurück (Auswahl nach den Regeln, die KI wählt danach).
      *
-     * @param list<string> $orte die Orte der Stelle, für den Firmennamen ohne Ort (#363, K4)
+     * Erst die Links der Suche in ihrer Reihenfolge, dann höchstens HOECHSTENS_WEITERE weitere Seiten derselben Domain,
+     * immer die mit dem besten Rang unter allen bisher gefundenen (#364, Regel 1): die Seite der Stelle, dann Bewerbung,
+     * offene Stellen und Kontakt, dann die Karriereseite selbst, zuletzt übrige Karriereseiten. So kommt nach einer
+     * Übersicht noch die Seite der Stelle dran (Regel 2). Weitere Seiten, die die robots.txt verbietet, zählen nicht mit und werden nicht abgerufen.
+     *
+     * @param list<string> $orte  die Orte der Stelle, für den Firmennamen ohne Ort (#363, K4)
+     * @param string       $titel der Titel der Stelle, für die Seite der Stelle (#364)
      */
-    public function abrufen(Webseitensuche $suche, string $firma, array $orte = []): Webseitensuche
+    public function abrufen(Webseitensuche $suche, string $firma, array $orte = [], string $titel = ''): Webseitensuche
     {
         $links = \array_slice(array_values(array_filter($suche->links, Firmenwebseite::istErlaubt(...))), 0, self::HOECHSTENS_LINKS);
-        $weitere = [];
         $seiten = [];
         /** @var list<array{string, Adressergebnis}> $ergebnisse URL der Seite, Adressen darauf */
         $ergebnisse = [];
-        $reihe = $links;
-        for ($i = 0; $i < \count($reihe); ++$i) {
-            $url = $reihe[$i];
+        /** @var array<string, int> $kandidaten weitere Seiten => Rang, in der Reihenfolge ihres Funds */
+        $kandidaten = [];
+        $besucht = [];
+        $weitere = 0;
+        while (true) {
+            $url = array_shift($links);
+            if (null === $url) {
+                if ($weitere >= self::HOECHSTENS_WEITERE) {
+                    break;
+                }
+                $url = $this->naechsteWeitere($kandidaten);
+                if (null === $url) {
+                    break;
+                }
+                ++$weitere;
+            }
+            $besucht[$url] = true;
             if (!$this->robots->erlaubt($url)) {
                 $seiten[] = new Webseite($url, Abrufergebnis::RobotsVerboten);
                 continue;
@@ -72,13 +93,12 @@ final readonly class Webseitenabruf
             $text = Adresstext::aus($seite);
             $seiten[] = new Webseite($url, Abrufergebnis::Gelesen, Firmenwebseite::nenntFirma($text->mitTitel(), $firma, $orte), !$text->istLesbar());
             $ergebnisse[] = [$url, $this->suche->imAdresstext($text)];
-            if ('text/plain' === $seite->inhaltstyp || \count($weitere) >= self::HOECHSTENS_WEITERE) {
+            if ('text/plain' === $seite->inhaltstyp) {
                 continue;
             }
-            foreach (Firmenwebseite::weitereLinks($seite->inhalt, $seite->zeichensatz, $url) as $weiterer) {
-                if (\count($weitere) < self::HOECHSTENS_WEITERE && !\in_array($weiterer, $reihe, true)) {
-                    $weitere[] = $weiterer;
-                    $reihe[] = $weiterer;
+            foreach (Firmenwebseite::weitereKandidaten($seite->inhalt, $seite->zeichensatz, $url, $titel) as $weiterer => $rang) {
+                if (!isset($besucht[$weiterer]) && !\in_array($weiterer, $links, true) && (!isset($kandidaten[$weiterer]) || $rang < $kandidaten[$weiterer])) {
+                    $kandidaten[$weiterer] = $rang;
                 }
             }
         }
@@ -97,7 +117,7 @@ final readonly class Webseitenabruf
             foreach ($ergebnis->funde as $fund) {
                 $bisher = $funde[$fund->adresse] ?? null;
                 if (null === $bisher || $fund->einordnung->rang() > $bisher[0]->einordnung->rang()) {
-                    $funde[$fund->adresse] = [new Adressfund($fund->adresse, $fund->einordnung, $fund->fundstelle, $fund->freemail, Fundort::Webseite), $url];
+                    $funde[$fund->adresse] = [$fund->mitFundort(Fundort::Webseite), $url];
                 }
             }
         }
@@ -108,6 +128,25 @@ final readonly class Webseitenabruf
             new Adressergebnis(array_values(array_map(static fn (array $fund): Adressfund => $fund[0], $funde)), $portal),
             array_map(static fn (array $fund): string => $fund[1], $funde),
         );
+    }
+
+    /**
+     * Die weitere Seite mit dem besten Rang (bei gleichem die zuerst gefundene), die die robots.txt erlaubt; nimmt sie
+     * und verbotene aus $kandidaten.
+     *
+     * @param array<string, int> $kandidaten
+     */
+    private function naechsteWeitere(array &$kandidaten): ?string
+    {
+        while ([] !== $kandidaten) {
+            $bester = array_keys($kandidaten, min($kandidaten), true)[0];
+            unset($kandidaten[$bester]);
+            if ($this->robots->erlaubt($bester)) {
+                return $bester;
+            }
+        }
+
+        return null;
     }
 
     /**

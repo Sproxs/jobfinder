@@ -9,8 +9,8 @@ use App\Service\Zuordnung\Normalisierung;
 
 /**
  * Regeln für die Webseite der Firma (#327, Konzept § 4.12): welche Links der Jobfinder abrufen darf, welche Hinweise
- * aus der Anzeige stammen (Links und Mail-Domains, F6), welche weiteren Seiten derselben Domain er abruft und ob eine
- * Seite den Firmennamen nennt (F4).
+ * aus der Anzeige stammen (Links und Mail-Domains, F6), welche weiteren Seiten derselben Domain er in welcher
+ * Reihenfolge abruft (seit #364 zuerst die Seite der Stelle) und ob eine Seite den Firmennamen nennt (F4).
  *
  * Nie abgerufen werden die Hosts, die auch bei der Originalanzeige gesperrt sind (LinkedIn, StepStone, Indeed,
  * Arbeitnow, die Jobbörse der BA; Originalanzeigenlink::istErlaubt()), und eine gepflegte Liste weiterer Jobportale und
@@ -42,8 +42,57 @@ final class Firmenwebseite
         'google.de', 'bing.com', 'duckduckgo.com',
     ];
 
-    /** Bezug auf Karriere, Jobs oder Kontakt im Link oder seinem Text: Solche Seiten derselben Domain ruft er dazu ab */
-    private const string WEITERE = '/karriere|career|jobs?(?![a-z])|stellen|bewerb|kontakt|contact/i';
+    /** Rang einer weiteren Seite, deren Link oder Text zum Titel der Stelle passt (#364, Regel 1) */
+    public const int RANG_STELLE = 0;
+
+    /** Rang einer weiteren Seite zu Bewerbung, offenen Stellen oder Kontakt */
+    public const int RANG_BEWERBUNG = 1;
+
+    /** Rang der Karriereseite selbst (der Übersicht der Stellen), auch wenn sie „Arbeiten bei uns“ heißt */
+    public const int RANG_KARRIERE = 2;
+
+    /** Rang übriger Karriereseiten (etwa „/karriere/team“): zuletzt, nur wenn noch Plätze frei sind */
+    public const int RANG_UEBRIGE_KARRIERE = 3;
+
+    /** Bezug auf Bewerbung, offene Stellen oder Kontakt im Link oder seinem Text */
+    private const string BEWERBUNG_ODER_KONTAKT = '/bewerb|bewirb|apply|application|offene[\s_-]*stellen|stellenangebot|stellenausschreibung|stellenanzeige|vacanc|open[\s_-]*positions?|jobs?(?![a-z])|stellen(?![a-z])|kontakt|contact/iu';
+
+    /**
+     * Ein Abschnitt des Pfads, der die Karriere meint: „karriere“, „career(s)“ oder „arbeiten-bei-uns“, auch mit Endung
+     * wie „.html“.
+     */
+    private const string KARRIERE_ABSCHNITT = '/^(?:karriere|careers?|arbeiten[-_]bei[-_]uns)(?:\.[a-z0-9]+)?$/iu';
+
+    /**
+     * Die Karriereseite selbst, wenn ihr Linktext nur „Karriere“, „Career(s)“ oder „Arbeiten bei uns“ ist und sie nicht
+     * unter einem Karriere-Abschnitt liegt (#364, Abnahmekriterium 1).
+     */
+    private const string KARRIERESEITE_TEXT = '/^\s*(?:karriere|careers?|arbeiten\s+bei\s+uns)\s*$/iu';
+
+    /** Hinweis auf die Karriere im Host („karriere.muster.de“) oder im Linktext */
+    private const string KARRIERE_HOST = '/^(?:karriere|careers?|jobs)\./iu';
+    private const string KARRIERE_TEXT = '/karriere|career/iu';
+
+    /**
+     * Seiten, mit denen sich die Firma als Arbeitgeber vorstellt, ohne etwas zur Bewerbung zu sagen: Benefits, „Unser
+     * Paket für Mitarbeitende“, „Was wir bieten“, Vorteile und eine Unterseite „Arbeiten bei uns“ innerhalb der Karriere.
+     * Sie werden gezielt nie abgerufen (#364, Abnahmekriterium 1), die Karriereseite selbst schon.
+     */
+    private const string VORSTELLUNG_ALS_ARBEITGEBER = '/benefit|paket|vorteil|zusatzleistung|sozialleistung|perks|wir[\s_-]+bieten|arbeiten[\s_-]+bei[\s_-]+uns/iu';
+
+    /**
+     * Erkennbar die Seite einer Stelle: eine Angabe zum Geschlecht wie „(m/w/d)“ im Linktext oder im Ziel, oder eine
+     * Nummer im Ziel unter einem Pfad für Stellen (#364, Regel 1).
+     */
+    private const string STELLENSEITE_TEXT = '/\(\s*(?:m|w|d|f|x|i|div|gn|all)\s*(?:[\/|,]\s*(?:m|w|d|f|x|i|div)\s*){0,3}\)|\b[mwdf]\s*\/\s*[mwdf]\s*\/\s*[mwdfx]\b|all\s+genders|\*in\b/iu';
+    private const string STELLENSEITE_ZIEL = '#[-_/](?:m-?w-?d|w-?m-?d|m-?f-?d|d-?m-?w|mwd|wmd|mfd|gn)(?:[-_/.?\#]|$)|/(?:jobs?|stellen\w*|karriere|careers?|positions?|vacanc\w*|job-?offers?)/(?:[^/?\#]+/)*[^/?\#]*\d{3,}#iu';
+
+    /** Wörter eines Titels, die nichts über die Stelle sagen */
+    private const array FUELLWOERTER = [
+        'und', 'oder', 'fuer', 'für', 'mit', 'ohne', 'in', 'im', 'am', 'an', 'auf', 'bei', 'als', 'von', 'zum', 'zur',
+        'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'ab', 'sofort', 'vollzeit', 'teilzeit', 'minijob',
+        'befristet', 'unbefristet', 'festanstellung', 'remote', 'homeoffice', 'hybrid', 'and', 'for', 'the', 'of',
+    ];
 
     private const string LINK = '#https?://[^\s<>()\[\]"\'`]+#i';
 
@@ -127,31 +176,139 @@ final class Firmenwebseite
     }
 
     /**
-     * Die Links einer HTML-Seite auf Seiten derselben Domain (samt Subdomains, ohne „www.“), deren Link oder Text auf Karriere, Jobs oder Kontakt
-     * hinweist, absolut und ohne Anker, in der Reihenfolge der Seite.
+     * Die Links einer HTML-Seite auf weitere Seiten derselben Domain (samt Subdomains, ohne „www.“), absolut und ohne
+     * Anker, nach Rang (#364, Regel 1): zuerst die Seite, deren Linktext oder Ziel zum Titel der Stelle passt, dann Seiten
+     * zu Bewerbung, offenen Stellen und Kontakt, dann die Karriereseite selbst (auch als „Arbeiten bei uns“), zuletzt
+     * übrige Karriereseiten; bei gleichem Rang in der Reihenfolge der Seite. Erkennbare Seiten anderer Stellen („…
+     * (m/w/d)“, die nicht zum Titel passen), Seiten wie Benefits oder „Unser Paket für Mitarbeitende“ und Links ohne
+     * solchen Bezug fehlen.
      *
      * @return list<string>
      */
-    public static function weitereLinks(string $html, ?string $zeichensatz, string $basis): array
+    public static function weitereLinks(string $html, ?string $zeichensatz, string $basis, string $titel = ''): array
+    {
+        $kandidaten = self::weitereKandidaten($html, $zeichensatz, $basis, $titel);
+        asort($kandidaten, \SORT_NUMERIC);
+
+        return array_keys($kandidaten);
+    }
+
+    /**
+     * Wie weitereLinks(), aber mit Rang (RANG_STELLE, RANG_BEWERBUNG, RANG_KARRIERE, RANG_UEBRIGE_KARRIERE) in der
+     * Reihenfolge der Seite.
+     *
+     * @return array<string, int> URL => Rang
+     */
+    public static function weitereKandidaten(string $html, ?string $zeichensatz, string $basis, string $titel = ''): array
     {
         $basisHost = self::domain((string) parse_url($basis, \PHP_URL_HOST));
         if ('' === $basisHost) {
             return [];
         }
-        $links = [];
+        $titelwoerter = self::titelwoerter($titel);
+        $kandidaten = [];
         foreach (self::dokument($html, $zeichensatz)->querySelectorAll('a[href]') as $a) {
             $href = trim((string) $a->getAttribute('href'));
             $url = self::absolut($href, $basis);
-            if (null === $url || 1 !== preg_match(self::WEITERE, $href.' '.$a->textContent)) {
+            if (null === $url || isset($kandidaten[$url])) {
                 continue;
             }
             $host = self::domain((string) parse_url($url, \PHP_URL_HOST));
-            if (($host === $basisHost || str_ends_with($host, '.'.$basisHost)) && self::istErlaubt($url)) {
-                $links[] = $url;
+            if (($host !== $basisHost && !str_ends_with($host, '.'.$basisHost)) || !self::istErlaubt($url)) {
+                continue;
+            }
+            $rang = self::rang($url, (string) preg_replace('/\s+/u', ' ', (string) $a->textContent), $titelwoerter);
+            if (null !== $rang) {
+                $kandidaten[$url] = $rang;
             }
         }
 
-        return array_values(array_unique($links));
+        return $kandidaten;
+    }
+
+    /**
+     * Rang eines Links; null, wenn er nicht abgerufen wird (Seite einer anderen Stelle, Vorstellung als Arbeitgeber wie
+     * Benefits oder kein Bezug).
+     *
+     * @param list<string> $titelwoerter
+     */
+    private static function rang(string $url, string $text, array $titelwoerter): ?int
+    {
+        $pfad = rawurldecode((string) parse_url($url, \PHP_URL_PATH).'?'.(string) parse_url($url, \PHP_URL_QUERY));
+        if ([] !== $titelwoerter && self::passtZumTitel($text.' '.$pfad, $titelwoerter)) {
+            return self::RANG_STELLE;
+        }
+        if (1 === preg_match(self::STELLENSEITE_TEXT, $text) || 1 === preg_match(self::STELLENSEITE_ZIEL, $pfad)) {
+            // Erkennbar die Seite einer anderen Stelle
+            return null;
+        }
+
+        $abschnitte = array_values(array_filter(explode('/', rawurldecode((string) parse_url($url, \PHP_URL_PATH))), static fn (string $abschnitt): bool => '' !== $abschnitt));
+        $letzter = array_pop($abschnitte);
+        $unterKarriere = [] !== array_filter($abschnitte, static fn (string $abschnitt): bool => 1 === preg_match(self::KARRIERE_ABSCHNITT, $abschnitt));
+        $karriereseite = !$unterKarriere && ((null !== $letzter && 1 === preg_match(self::KARRIERE_ABSCHNITT, $letzter)) || 1 === preg_match(self::KARRIERESEITE_TEXT, $text));
+        if (!$karriereseite && 1 === preg_match(self::VORSTELLUNG_ALS_ARBEITGEBER, $text.' '.(string) $letzter)) {
+            return null;
+        }
+
+        return match (true) {
+            1 === preg_match(self::BEWERBUNG_ODER_KONTAKT, $pfad.' '.$text) => self::RANG_BEWERBUNG,
+            $karriereseite => self::RANG_KARRIERE,
+            $unterKarriere, 1 === preg_match(self::KARRIERE_HOST, (string) parse_url($url, \PHP_URL_HOST)),
+            1 === preg_match(self::KARRIERE_TEXT, $text) => self::RANG_UEBRIGE_KARRIERE,
+            // Seiten ohne Bezug auf Stelle, Bewerbung, Kontakt oder Karriere
+            default => null,
+        };
+    }
+
+    /**
+     * Passt der Linktext oder das Ziel zum Titel: Jedes Wort des Titels (ohne Füllwörter und Angaben zum Geschlecht)
+     * steht darin, ohne Groß- und Kleinschreibung, auch mit ae/oe/ue/ss oder ohne Umlaut.
+     *
+     * @param list<string> $titelwoerter
+     */
+    private static function passtZumTitel(string $text, array $titelwoerter): bool
+    {
+        $text = mb_strtolower(mb_scrub($text, 'UTF-8'), 'UTF-8');
+        $varianten = [$text, self::umlauteAusschreiben($text), self::umlauteWeg($text)];
+        foreach ($titelwoerter as $wort) {
+            $gefunden = false;
+            foreach ([$wort, self::umlauteAusschreiben($wort), self::umlauteWeg($wort)] as $form) {
+                foreach ($varianten as $variante) {
+                    $gefunden = $gefunden || str_contains($variante, $form);
+                }
+            }
+            if (!$gefunden) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Die Wörter des Titels, die etwas über die Stelle sagen: ohne Angaben zum Geschlecht („(m/w/d)“, „:in“, „*in“),
+     * ohne Füllwörter und ohne Wörter unter 3 Zeichen, in Kleinbuchstaben.
+     *
+     * @return list<string>
+     */
+    private static function titelwoerter(string $titel): array
+    {
+        $titel = (string) preg_replace(self::STELLENSEITE_TEXT, ' ', mb_strtolower(mb_scrub($titel, 'UTF-8'), 'UTF-8'));
+        $titel = (string) preg_replace('/(?<=\p{L})(?:[:*_\/]-?in(?:nen)?|innen)\b/u', '', $titel);
+        $woerter = preg_split('/[^\p{L}\p{N}]+/u', $titel, -1, \PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_values(array_unique(array_filter($woerter, static fn (string $wort): bool => mb_strlen($wort) >= 3 && !\in_array($wort, self::FUELLWOERTER, true))));
+    }
+
+    private static function umlauteAusschreiben(string $text): string
+    {
+        return strtr($text, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
+    }
+
+    private static function umlauteWeg(string $text): string
+    {
+        return strtr($text, ['ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'ß' => 'ss']);
     }
 
     /**

@@ -67,6 +67,7 @@ final readonly class Originalanzeigenablage
                 'einordnung' => $fund->einordnung->value,
                 'fundstelle' => $fund->fundstelle,
                 'freemail' => $fund->freemail,
+                ...self::umgebungAlsDaten($fund),
             ], $adressen->funde),
             'auswahl' => self::auswahlAlsDaten($originalanzeige->auswahl),
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
@@ -105,12 +106,38 @@ final readonly class Originalanzeigenablage
             if (!\is_array($fund) || null === $einordnung || !\is_string($fund['adresse'] ?? null) || !\is_string($fund['fundstelle'] ?? null) || !\is_bool($fund['freemail'] ?? null)) {
                 return null;
             }
-            $funde[] = new Adressfund($fund['adresse'], $einordnung, $fund['fundstelle'], $fund['freemail'], Fundort::Originalanzeige);
+            $funde[] = self::umgebungAusDaten($fund, new Adressfund($fund['adresse'], $einordnung, $fund['fundstelle'], $fund['freemail'], Fundort::Originalanzeige));
         }
         /** @var ?string $bewerbungslink */
         $bewerbungslink = $daten['bewerbungslink'] ?? null;
 
         return new Originalanzeige($daten['link'], $am, $ergebnis, new Adressergebnis($funde, $daten['portal_verlangt'], $bewerbungslink), $auswahl);
+    }
+
+    /**
+     * Überschrift und Umgebung einer Adresse (#364) bleiben wie ihre Zeile an der Anzeige, bis diese gelöscht wird
+     * (Entscheidung des PO vom 01.01.2027): So lässt sich die Anfrage für das Claude-Abo und für ein anderes Konto, das
+     * die Auswahl übernimmt, neu bauen, und später nachvollziehen, warum die KI so gewählt hat.
+     *
+     * @return array<string, string>
+     */
+    public static function umgebungAlsDaten(Adressfund $fund): array
+    {
+        if ('' === $fund->ueberschrift && '' === $fund->davor && '' === $fund->danach) {
+            return [];
+        }
+
+        return ['ueberschrift' => $fund->ueberschrift, 'davor' => $fund->davor, 'danach' => $fund->danach];
+    }
+
+    /**
+     * @param array<mixed> $daten
+     */
+    public static function umgebungAusDaten(array $daten, Adressfund $fund): Adressfund
+    {
+        $text = static fn (string $schluessel): string => \is_string($daten[$schluessel] ?? null) ? $daten[$schluessel] : '';
+
+        return new Adressfund($fund->adresse, $fund->einordnung, $fund->fundstelle, $fund->freemail, $fund->fundort, $fund->vonKi, $text('ueberschrift'), $text('davor'), $text('danach'));
     }
 
     /**

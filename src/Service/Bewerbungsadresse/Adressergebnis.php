@@ -30,7 +30,7 @@ final readonly class Adressergebnis
     public function ausOriginalanzeige(?string $bewerbungslink): self
     {
         return new self(
-            array_map(static fn (Adressfund $fund): Adressfund => new Adressfund($fund->adresse, $fund->einordnung, $fund->fundstelle, $fund->freemail, Fundort::Originalanzeige), $this->funde),
+            array_map(static fn (Adressfund $fund): Adressfund => $fund->mitFundort(Fundort::Originalanzeige), $this->funde),
             $this->portalVerlangt,
             $bewerbungslink,
         );

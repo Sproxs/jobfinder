@@ -57,9 +57,102 @@ final class FirmenwebseiteTest extends TestCase
             .' <a href="mailto:jobs@muster-gmbh.example">Mail</a> <a href="#jobs">Anker</a> <a href="https://www.stepstone.de/cmp/muster/jobs">Jobs bei StepStone</a>';
 
         self::assertSame(
-            ['https://www.muster-gmbh.example/karriere', 'https://www.muster-gmbh.example/ueber/kontakt.html', 'https://jobs.muster-gmbh.example/offene-stellen'],
+            // #364: Kontakt und offene Stellen vor der Karriereseite selbst
+            ['https://www.muster-gmbh.example/ueber/kontakt.html', 'https://jobs.muster-gmbh.example/offene-stellen', 'https://www.muster-gmbh.example/karriere'],
             Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/ueber/start'),
         );
+    }
+
+    /**
+     * #364, Regel 1: Die Seite der passenden Stelle zuerst, dann Bewerbung, offene Stellen und Kontakt, zuletzt die
+     * Karriereseite selbst; erkennbare Seiten anderer Stellen und „Unser Paket für Mitarbeitende“ gar nicht.
+     */
+    public function testWeitereLinksDieSeiteDerStelleZuerstUndKeineAndereStelle(): void
+    {
+        $html = '<a href="/karriere/benefits">Unser Paket für Mitarbeitende</a>'
+            .' <a href="/karriere/stellen/lagerist">Lagerist (m/w/d)</a>'
+            .' <a href="/karriere/stellen/buchhalterin-kreditoren">Buchhalter:in Kreditoren (m/w/d)</a>'
+            .' <a href="/karriere/stellen/buchhalter-lohn">Buchhalter Lohn (m/w/d)</a>'
+            .' <a href="/karriere/stellen/4711">Werkstudent Marketing (w/m/d)</a>'
+            .' <a href="/kontakt">Kontakt</a> <a href="/karriere/so-bewirbst-du-dich">So bewirbst du dich</a>'
+            .' <a href="/karriere">Karriere</a> <a href="/produkte">Produkte</a>';
+
+        self::assertSame(
+            [
+                'https://www.muster-gmbh.example/karriere/stellen/buchhalterin-kreditoren',
+                'https://www.muster-gmbh.example/kontakt',
+                'https://www.muster-gmbh.example/karriere/so-bewirbst-du-dich',
+                'https://www.muster-gmbh.example/karriere',
+            ],
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/karriere/stellen', 'Buchhalter (m/w/d) Kreditoren'),
+        );
+    }
+
+    /**
+     * #364, Regel 1 und Abnahmekriterium 1: Übrige Karriereseiten (hier „Unser Team“) kommen zuletzt, nach der
+     * Karriereseite selbst, auch wenn ihr Link „Arbeiten bei uns“ heißt. Seiten wie „Unser Paket für Mitarbeitende“,
+     * Benefits oder eine Unterseite „Arbeiten bei uns“ innerhalb der Karriere sind gezielt ausgeschlossen.
+     */
+    public function testUebrigeKarriereseitenZuletztSeitenWieBenefitsNie(): void
+    {
+        $html = '<a href="/karriere/benefits">Unser Paket für Mitarbeitende</a>'
+            .' <a href="/careers/team">Unser Team</a>'
+            .' <a href="/karriere/arbeiten-bei-uns">Arbeiten bei uns</a>'
+            .' <a href="/karriere/vorteile">Deine Vorteile</a>'
+            .' <a href="/karriere/was-wir-bieten">Was wir bieten</a>'
+            .' <a href="/karriere/">Arbeiten bei uns</a>'
+            .' <a href="https://karriere.muster-gmbh.example/de/career.html">Karriere</a>'
+            .' <a href="/unternehmen/arbeiten-bei-der-muster-gmbh">Karriere</a>'
+            .' <a href="/karriere/standorte">Standorte</a>';
+
+        self::assertSame(
+            [
+                'https://www.muster-gmbh.example/karriere/',
+                'https://karriere.muster-gmbh.example/de/career.html',
+                'https://www.muster-gmbh.example/unternehmen/arbeiten-bei-der-muster-gmbh',
+                'https://www.muster-gmbh.example/careers/team',
+                'https://www.muster-gmbh.example/karriere/standorte',
+            ],
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhalter Kreditoren (m/w/d)'),
+        );
+        $kandidaten = Firmenwebseite::weitereKandidaten($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhalter Kreditoren (m/w/d)');
+        self::assertSame(Firmenwebseite::RANG_UEBRIGE_KARRIERE, $kandidaten['https://www.muster-gmbh.example/careers/team']);
+        self::assertGreaterThan(Firmenwebseite::RANG_KARRIERE, Firmenwebseite::RANG_UEBRIGE_KARRIERE);
+    }
+
+    /**
+     * #364, Abnahmekriterium 1: Heißt die Übersicht „Arbeiten bei uns“, ist sie die Karriereseite selbst und kommt dran.
+     */
+    public function testDieUebersichtAuchAlsArbeitenBeiUns(): void
+    {
+        $html = '<a href="/arbeiten-bei-uns">Arbeiten bei uns</a> <a href="/ueber-uns/arbeiten-bei-uns.html">Jobs &amp; mehr</a> <a href="/produkte">Produkte</a>';
+
+        self::assertSame(
+            [
+                'https://www.muster-gmbh.example/ueber-uns/arbeiten-bei-uns.html',
+                'https://www.muster-gmbh.example/arbeiten-bei-uns',
+            ],
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhalter Kreditoren (m/w/d)'),
+        );
+        $kandidaten = Firmenwebseite::weitereKandidaten($html, 'utf-8', 'https://www.muster-gmbh.example/');
+        self::assertSame(Firmenwebseite::RANG_KARRIERE, $kandidaten['https://www.muster-gmbh.example/arbeiten-bei-uns']);
+    }
+
+    public function testDieSeiteDerStelleAuchOhneHinweisAufKarriereImLink(): void
+    {
+        $html = '<a href="/de/buchhaltung-kreditoren-vollzeit">Buchhaltung Kreditoren</a> <a href="/de/software">Software</a>';
+
+        self::assertSame(
+            ['https://www.muster-gmbh.example/de/buchhaltung-kreditoren-vollzeit'],
+            Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/', 'Buchhaltung Kreditoren in Vollzeit'),
+        );
+    }
+
+    public function testOhneTitelKeineSeiteEinerStelle(): void
+    {
+        $html = '<a href="/jobs/lagerist">Lagerist (m/w/d)</a> <a href="/jobs">Alle Jobs</a>';
+
+        self::assertSame(['https://www.muster-gmbh.example/jobs'], Firmenwebseite::weitereLinks($html, 'utf-8', 'https://www.muster-gmbh.example/'));
     }
 
     public function testDerFirmennameZaehltWieBeiDerselbenFirma(): void

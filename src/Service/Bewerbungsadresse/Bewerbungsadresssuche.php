@@ -124,6 +124,10 @@ final readonly class Bewerbungsadresssuche
 
     /** Lokalteile, die nach Datenschutz klingen */
     private const string LOKAL_DATENSCHUTZ = '/^(?:datenschutz|dsb|privacy|dataprotection|data-protection|data\.protection|gdpr|dsgvo)/u';
+    /** Lokalteile von Bewerbungs- und Personaladressen (K5, #364) */
+    private const string LOKAL_PERSONAL = '/^(?:jobs?|karriere|careers?|bewerbung\w*|bewerber\w*|recruiting|recruitment|recruiter|personal\w*|hr|human[._-]?resources|talent\w*|applications?|stellen\w*)(?:[._+-]|$)/u';
+    /** Fachliche Fragen zur Stelle: Dafür zählt eine Personaladresse nicht (K5, #364) */
+    private const string FACHLICH = '/fachlich|inhaltlich|zu den aufgaben|zum aufgabengebiet|zur tätigkeit|zur taetigkeit/u';
     /** Allgemeine Lokalteile, die im Impressum nicht zum Bewerben gedacht sind */
     private const string LOKAL_ALLGEMEIN = '/^(?:info|kontakt|contact|office|mail|post|service|hello|hallo|zentrale|empfang|team)(?:[._+-]|$)/u';
     /** Was vor der Adresse in ihrer Zeile stehen darf, damit die Zeile davor mitzählt */
@@ -140,6 +144,15 @@ final readonly class Bewerbungsadresssuche
 
     public function imText(?string $text): Adressergebnis
     {
+        return $this->suchen($text, false);
+    }
+
+    /**
+     * @param bool $seite eine abgerufene Seite der Firma (#364): mit Überschrift und Umgebung je Adresse, und Bewerbungs-
+     *                    oder Personaladressen nur für Fragen zur Bewerbung sind unklar statt anderer Zweck (K5)
+     */
+    private function suchen(?string $text, bool $seite): Adressergebnis
+    {
         if (null === $text || '' === trim($text)) {
             return new Adressergebnis([], false);
         }
@@ -155,10 +168,12 @@ final readonly class Bewerbungsadresssuche
             }
             foreach ($treffer[0] as [$schreibweise, $byteOffset]) {
                 $adresse = mb_strtolower($schreibweise);
-                $einordnung = $this->einordnen($adresse, $zeilen, $nr, $entschleiert, $byteOffset, \strlen($schreibweise));
+                $einordnung = $this->einordnen($adresse, $zeilen, $nr, $entschleiert, $byteOffset, \strlen($schreibweise), $seite);
                 $bisher = $funde[$adresse] ?? null;
                 if (null === $bisher || $einordnung->rang() > $bisher->einordnung->rang()) {
-                    $funde[$adresse] = new Adressfund($adresse, $einordnung, self::fundstelle($zeile, $adresse), self::istFreemail($adresse));
+                    $funde[$adresse] = $seite
+                        ? new Adressfund($adresse, $einordnung, self::fundstelle($zeile, $adresse), self::istFreemail($adresse), ueberschrift: self::ueberschrift($zeilen, $nr), davor: self::davor($zeilen, $nr), danach: self::danach($zeilen, $nr))
+                        : new Adressfund($adresse, $einordnung, self::fundstelle($zeile, $adresse), self::istFreemail($adresse));
                 }
             }
         }
@@ -168,11 +183,15 @@ final readonly class Bewerbungsadresssuche
 
     /**
      * Die Adressen einer abgerufenen Seite (Originalanzeige, Webseite der Firma, #363): wie im Text, „Portal verlangt“
-     * aber auch durch Links, die nicht im Text stehen (Adresstext::$portalVerlangt).
+     * aber auch durch Links, die nicht im Text stehen (Adresstext::$portalVerlangt). Seit #364 je Adresse mit Überschrift
+     * des Abschnitts und höchstens Adressfund::UMGEBUNG_MAX Zeichen vor und nach ihrer Zeile für die Auswahl durch die KI
+     * (Regel 3), und eine Bewerbungs- oder Personaladresse (jobs@, karriere@, bewerbung@, recruiting@, personal@ …), die
+     * die Seite nur für Fragen zur Bewerbung oder Stelle nennt, ist unklar statt anderer Zweck, damit die KI sie wählen
+     * darf (Regel 4, K5); nicht bei fachlichen Fragen, Datenschutz, Barrierefreiheit oder Verneinung.
      */
     public function imAdresstext(Adresstext $text): Adressergebnis
     {
-        $ergebnis = $this->imText($text->text);
+        $ergebnis = $this->suchen($text->text, true);
 
         return $text->portalVerlangt && !$ergebnis->portalVerlangt ? new Adressergebnis($ergebnis->funde, true, $ergebnis->bewerbungslink) : $ergebnis;
     }
@@ -296,7 +315,7 @@ final readonly class Bewerbungsadresssuche
 
         return array_map(static fn (Adressfund $fund): Adressfund => Adresseinordnung::Unklar === $fund->einordnung
             && 1 === preg_match(self::LOKAL_ALLGEMEIN, substr($fund->adresse, 0, (int) strpos($fund->adresse, '@')))
-                ? new Adressfund($fund->adresse, Adresseinordnung::AndererZweck, $fund->fundstelle, $fund->freemail)
+                ? $fund->mitEinordnung(Adresseinordnung::AndererZweck)
                 : $fund, $funde);
     }
 
@@ -323,7 +342,7 @@ final readonly class Bewerbungsadresssuche
     /**
      * @param list<string> $zeilen
      */
-    private function einordnen(string $adresse, array $zeilen, int $nr, string $zeile, int $byteOffset, int $laenge): Adresseinordnung
+    private function einordnen(string $adresse, array $zeilen, int $nr, string $zeile, int $byteOffset, int $laenge, bool $seite = false): Adresseinordnung
     {
         $lokal = substr($adresse, 0, (int) strpos($adresse, '@'));
         $nachher = substr($zeile, $byteOffset + $laenge);
@@ -353,7 +372,14 @@ final readonly class Bewerbungsadresssuche
         if ($aufforderung && !$verneint && !$rueckfrage && !$datenschutz && (!$barriere || $bewerbungAn) && !$andererWeg) {
             return Adresseinordnung::ZumBewerben;
         }
+        // K5 (#364): Auf einer Seite der Firma ist eine Bewerbungs- oder Personaladresse nur für Fragen zur Bewerbung
+        // unklar, nicht anderer Zweck; die KI darf sie wählen. Nicht bei fachlichen Fragen, Datenschutz, Barrierefreiheit
+        // oder Verneinung („keine Bewerbungen an“)
+        $personalFragen = $seite && 1 === preg_match(self::LOKAL_PERSONAL, $lokal) && !$verneint;
         // 4. Rückfragen, Datenschutz oder Barrierefreiheit im Satz
+        if ($personalFragen && $rueckfrage && !$datenschutz && !$barriere && 1 !== preg_match(self::FACHLICH, $satz)) {
+            return Adresseinordnung::Unklar;
+        }
         if ($rueckfrage || $datenschutz || $barriere) {
             return Adresseinordnung::AndererZweck;
         }
@@ -363,7 +389,11 @@ final readonly class Bewerbungsadresssuche
         }
         // 6. Rückfragen, Datenschutz oder Barrierefreiheit im Umfeld (etwa „Fragen?“ im Satz davor)
         $umfeld = $this->umfeld($zeilen, $nr, $zeile, $byteOffset, $laenge);
-        if (1 === preg_match(self::RUECKFRAGE, $umfeld) || 1 === preg_match(self::DATENSCHUTZ, $umfeld) || 1 === preg_match(self::BARRIERE, $umfeld)) {
+        $andererZweckImUmfeld = 1 === preg_match(self::DATENSCHUTZ, $umfeld) || 1 === preg_match(self::BARRIERE, $umfeld);
+        if ($personalFragen && !$andererZweckImUmfeld && 1 === preg_match(self::RUECKFRAGE, $umfeld) && 1 !== preg_match(self::FACHLICH, $umfeld)) {
+            return Adresseinordnung::Unklar;
+        }
+        if (1 === preg_match(self::RUECKFRAGE, $umfeld) || $andererZweckImUmfeld) {
             return Adresseinordnung::AndererZweck;
         }
 
@@ -512,6 +542,67 @@ final readonly class Bewerbungsadresssuche
         }
 
         return mb_strtolower(implode("\n", array_reverse($absatz)));
+    }
+
+    /**
+     * Die Überschrift des Abschnitts der Zeile $nr (#364): die nächste Markdown-Überschrift darüber, ohne „#“, höchstens
+     * Adressfund::UEBERSCHRIFT_MAX Zeichen; leer ohne.
+     *
+     * @param list<string> $zeilen
+     */
+    private static function ueberschrift(array $zeilen, int $nr): string
+    {
+        for ($i = $nr - 1; $i >= 0; --$i) {
+            if (1 === preg_match('/^\s*#+\s*(.*)$/u', $zeilen[$i], $treffer)) {
+                return self::gekuerzt(self::ohneLeerraum($treffer[1]), Adressfund::UEBERSCHRIFT_MAX, false);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Höchstens Adressfund::UMGEBUNG_MAX Zeichen Text direkt vor der Zeile $nr, nicht leere Zeilen durch Zeilenumbrüche
+     * getrennt; gekürzt mit „…“ am Anfang (#364, Regel 3).
+     *
+     * @param list<string> $zeilen
+     */
+    private static function davor(array $zeilen, int $nr): string
+    {
+        return self::gekuerzt(self::zusammen(\array_slice($zeilen, 0, $nr)), Adressfund::UMGEBUNG_MAX, true);
+    }
+
+    /**
+     * Höchstens Adressfund::UMGEBUNG_MAX Zeichen Text direkt nach der Zeile $nr; gekürzt mit „…“ am Ende (#364, Regel 3).
+     *
+     * @param list<string> $zeilen
+     */
+    private static function danach(array $zeilen, int $nr): string
+    {
+        return self::gekuerzt(self::zusammen(\array_slice($zeilen, $nr + 1)), Adressfund::UMGEBUNG_MAX, false);
+    }
+
+    /**
+     * @param list<string> $zeilen
+     */
+    private static function zusammen(array $zeilen): string
+    {
+        return implode("\n", array_values(array_filter(array_map(self::ohneLeerraum(...), $zeilen), static fn (string $zeile): bool => '' !== $zeile)));
+    }
+
+    private static function ohneLeerraum(string $text): string
+    {
+        return trim((string) preg_replace('/[^\S\n]+/u', ' ', $text));
+    }
+
+    /** Höchstens $max Zeichen samt „…“: vom Ende her ($vonHinten) oder vom Anfang */
+    private static function gekuerzt(string $text, int $max, bool $vonHinten): string
+    {
+        if (mb_strlen($text) <= $max) {
+            return $text;
+        }
+
+        return $vonHinten ? '…'.ltrim(mb_substr($text, -($max - 1))) : rtrim(mb_substr($text, 0, $max - 1)).'…';
     }
 
     /**

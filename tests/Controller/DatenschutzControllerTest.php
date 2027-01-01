@@ -296,7 +296,7 @@ final class DatenschutzControllerTest extends WebTestCase
         }
         // Per Text der eingefügte Anzeigentext (#92), per Link der Text der abgerufenen Seite (#93, PO 12.12.2026)
         self::assertStringContainsString('vorausfüllen, geht der eingefügte Text der Anzeige oder, bei einem Link, der Text der abgerufenen Seite an Anthropic', $anthropic);
-        self::assertStringContainsString('Stand: 31. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 1. Januar 2027', $this->seitentext());
         $apiKey = $this->client->getCrawler()->filter('#api-key')->text();
         self::assertStringContainsString('nur verschlüsselt', $apiKey);
         self::assertStringContainsString('Lebenslauf, Prioritäten und Musteranschreiben speichert die App verschlüsselt', $this->seitentext());
@@ -668,7 +668,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#webseite-der-firma')->text();
-        foreach (['Webseite der Firma:', 'höchstens einmal je Anzeige', 'nie, wenn die Anzeige eine Bewerbung per Mail ausschließt', 'Websuche von Anthropic', 'Steht es auf dem API-Key, nimmt die App ohne Websuche nur die Links und die Domains der Mailadressen aus der Anzeige', 'bei „Claude-Abo mit API-Key als Ersatz“, wenn die geplante Aufgabe nach 4 Stunden nicht geantwortet hat, du einen gültigen eigenen API-Key hast', 'Bei „Claude-Abo“ ohne Ersatz (und beim Ersatz ohne gültigen Key) wartet die Suche weiter auf die geplante Aufgabe', 'ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen', 'deren Seiten den Namen der Firma nennen', 'höchstens 2 weitere Seiten', 'robots.txt', 'nie bei Jobportalen', 'verschlüsselt an der Anzeige', 'Die Seiten selbst werden nicht gespeichert', 'Daten Dritter', 'Backups', 'auch für den automatischen Versand'] as $angabe) {
+        foreach (['Webseite der Firma:', 'höchstens einmal je Anzeige', 'nie, wenn die Anzeige eine Bewerbung per Mail ausschließt', 'Websuche von Anthropic', 'Steht es auf dem API-Key, nimmt die App ohne Websuche nur die Links und die Domains der Mailadressen aus der Anzeige', 'bei „Claude-Abo mit API-Key als Ersatz“, wenn die geplante Aufgabe nach 4 Stunden nicht geantwortet hat, du einen gültigen eigenen API-Key hast', 'Bei „Claude-Abo“ ohne Ersatz (und beim Ersatz ohne gültigen Key) wartet die Suche weiter auf die geplante Aufgabe', 'ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen', 'deren Seiten den Namen der Firma nennen', 'höchstens 3 weitere Seiten', 'robots.txt', 'nie bei Jobportalen', 'verschlüsselt an der Anzeige', 'Die Seiten selbst werden nicht gespeichert', 'Daten Dritter', 'Backups', 'auch für den automatischen Versand'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         $anthropic = $crawler->filter('#anthropic-webseite')->text();
@@ -678,6 +678,34 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Originalanzeige oder die Webseite einer Firma', $crawler->filter('#originalanzeige-abruf')->text());
         self::assertStringContainsString('bei der Suche auf der Webseite der Firma statt', $crawler->filter('#anthropic-claude-abo')->text());
         self::assertStringContainsString('woher die Adresse stammt (etwa „auf der Webseite der Firma“)', $crawler->filter('#tagesmail-bewerbungen')->text());
+    }
+
+    /**
+     * Die Seite der Stelle (#364): höchstens 3 weitere Seiten, zuerst die der Stelle; Überschrift und bis zu 300 Zeichen
+     * Umgebung je Adresse gehen an Anthropic, samt Namen von Ansprechpartnern, und bleiben wie die Zeile an der Anzeige
+     * (Entscheidung des PO vom 01.01.2027, Option B).
+     */
+    public function testNenntUmgebungUndSeiteDerStelle(): void
+    {
+        $this->client->request('GET', '/datenschutz');
+        $crawler = $this->client->getCrawler();
+
+        $webseite = $crawler->filter('#webseite-der-firma')->text();
+        foreach (['höchstens 3 weitere Seiten derselben Webseite', 'zuerst die Seite, deren Link zum Titel der Stelle passt', 'nie erkennbare Seiten anderer Stellen', 'höchstens 6 Seiten je Suche', 'die Überschrift des Abschnitts und bis zu 300 Zeichen Text vor und nach der Zeile (wie bei der Originalanzeige, auch nachdem die KI gewählt hat)'] as $angabe) {
+            self::assertStringContainsString($angabe, $webseite);
+        }
+        self::assertStringNotContainsString('höchstens 2 weitere', $webseite);
+        self::assertStringNotContainsString('solange die Auswahl der KI aussteht auch die Überschrift', $webseite);
+        $originalanzeige = $crawler->filter('#originalanzeige')->text();
+        foreach (['die Überschrift des Abschnitts und bis zu 300 Zeichen Text der Seite vor und nach dieser Zeile', 'Name, Rolle und Telefonnummer von Ansprechpartnern', 'Überschrift und Umgebung bleiben wie die Zeile gespeichert, auch nachdem die KI gewählt hat'] as $angabe) {
+            self::assertStringContainsString($angabe, $originalanzeige);
+        }
+        self::assertStringNotContainsString('nicht weiter aufgehoben', $originalanzeige);
+        foreach (['der Überschrift ihres Abschnitts, bis zu 300 Zeichen Text der Seite davor und danach', 'nicht die ganze Seite', 'auch Ansprechpartner, die neben der Adresse stehen', 'Dein Lebenslauf und andere Angaben aus deinem Konto gehen dabei nicht mit'] as $angabe) {
+            self::assertStringContainsString($angabe, $crawler->filter('#anthropic-bewerbungsadresse')->text());
+        }
+        self::assertStringContainsString('bis zu 300 Zeichen Text davor und danach (darin auch Namen von Ansprechpartnern)', $crawler->filter('#anthropic-webseite')->text());
+        self::assertStringContainsString('darin auch Namen von Ansprechpartnern, zur Auswahl der Bewerbungsadresse an Anthropic', $crawler->filter('#berechtigtes-interesse')->text());
     }
 
     /**
@@ -859,7 +887,7 @@ final class DatenschutzControllerTest extends WebTestCase
         foreach (['Titel, Firma, Ort, den Link und, wenn die Mail es nennt, das Arbeitsmodell', 'remote, hybrid, vor Ort oder Homeoffice möglich', 'HTML-Fassung der Mail', 'danach verwirft', 'Das Arbeitsmodell geht in die Bewertung'] as $angabe) {
             self::assertStringContainsString($angabe, $stellen);
         }
-        self::assertStringContainsString('Stand: 31. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 1. Januar 2027', $this->seitentext());
     }
 
     /**
@@ -1015,7 +1043,7 @@ final class DatenschutzControllerTest extends WebTestCase
 
     public function testStandTraegtDasDatumDerBerichtigung(): void
     {
-        self::assertStringContainsString('Stand: 31. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 1. Januar 2027', $this->seitentext());
     }
 
     /**
@@ -1035,7 +1063,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Vorschläge zum Trennen', $crawler->filter('#rechtsgrundlage-vertrag')->text());
         $reste = $crawler->filter('#nach-dem-loeschen')->text();
         self::assertStringContainsString('entschiedene Vorschläge zum Trennen', $reste);
-        self::assertStringContainsString('Stand: 31. Dezember 2026', $this->seitentext());
+        self::assertStringContainsString('Stand: 1. Januar 2027', $this->seitentext());
     }
 
     /**
