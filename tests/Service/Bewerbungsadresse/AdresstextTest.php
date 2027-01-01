@@ -238,11 +238,17 @@ final class AdresstextTest extends TestCase
         yield 'Frage vor der Leiste' => ['<footer><p>Noch Fragen? <a href="/karriere">Jetzt bewerben</a> <a href="mailto:info@muster.example">Kontakt</a></p></footer>'];
         yield 'Knopf allein vor dem Fuß' => ['<p><a class="knopf" href="/karriere">Jetzt bewerben</a></p><footer><p>E-Mail: <a href="mailto:info@muster.example">info@muster.example</a></p></footer>'];
         yield 'Knopf ohne Absatz vor dem Fuß' => ['<a class="knopf" href="/karriere">Jetzt bewerben</a><footer><p>Kontakt: <a href="mailto:info@muster.example">info@muster.example</a></p></footer>'];
+        yield 'Einzelner Link im Fuß' => ['<footer><p><a href="/karriere">Jetzt bewerben</a></p><p>E-Mail: info@muster.example</p></footer>'];
+        yield 'Einzelner Link in der Navigation' => ['<nav><a href="/karriere">Bewerbung</a></nav><p>E-Mail: info@muster.example</p>'];
+        yield 'Einzelner Knopf' => ['<div><button type="button">Jetzt bewerben</button></div><p>E-Mail: info@muster.example</p>'];
+        yield 'Überschrift im Fuß vor dem Fuß' => ['<footer><p>Bewerbung</p></footer><p>E-Mail: info@muster.example</p>'];
     }
 
     /**
      * Mängelliste PR #367 (3. Prüfung): Nebeneinander stehende Links in Fuß, Navigation oder Knopfleisten färben die
-     * Einordnung einer Adresse nicht. Links ohne Mailadresse, die nicht in einem Satz stehen, zählen nicht zum Text.
+     * Einordnung einer Adresse nicht. Einzelne Links und Knöpfe in Fuß, Navigation oder Formular, die nicht in einem Satz
+     * stehen, zählen auch nicht zum Text, und was vor oder nach Fuß und Navigation steht, färbt die Adressen darin nicht
+     * (Mängelliste PR #367, 5. Prüfung). Außerhalb davon bleibt ein einzelner Link im Text wie im Seitentext.
      */
     #[DataProvider('linkleisten')]
     public function testLinkleisteFaerbtBenachbarteAdresseNicht(string $leiste): void
@@ -347,6 +353,24 @@ final class AdresstextTest extends TestCase
         yield 'Datenschutz' => ['<p>Fragen zum Datenschutz an datenschutz@firma.example.</p><p>Bewerbungen an jobs@firma.example.</p>'];
         yield 'Rückfragen' => ['<p>Bei Fragen wenden Sie sich an kontakt@firma.example.</p>'];
         yield 'nicht per Mail' => ['<p>Bitte senden Sie keine Bewerbungen an info@firma.example.</p>'];
+        // Ein einzelner Link ohne Mailadresse als Satz, Beschriftung oder Überschrift (Mängelliste PR #367, 5. Prüfung)
+        yield 'Link als Satz für sich' => ['<p><a href="/karriere">Bewerbungen bitte per E-Mail an:</a></p><p>info@muster.example</p>'];
+        yield 'Link als fette Beschriftung' => ['<p><strong><a href="/bewerbung">Bewerbung</a></strong></p><p>E-Mail: info@muster.example</p>'];
+        yield 'Link als Beschriftung' => ['<p><a href="/bewerbung">Bewerbung</a></p><p>E-Mail: info@muster.example</p>'];
+        yield 'Link als Beschriftung im div' => ['<div><a href="/bewerbung">Bewerbung</a></div><div>E-Mail: info@muster.example</div>'];
+        yield 'Link als Überschrift' => ['<h2><a href="/bewerbung">Bewerbung</a></h2><p>E-Mail: info@muster.example</p>'];
+        yield 'Link in fetter Überschrift' => ['<h3><strong><a href="/bewerbung">Ihre Bewerbung</a></strong></h3><p>info@muster.example</p>'];
+        yield 'Link als einziger Listenpunkt' => ['<ul><li><a href="/bewerbung">Bewerbungen per E-Mail an:</a></li></ul><p>info@muster.example</p>'];
+        yield 'Link als Begriff' => ['<dl><dt><a href="/bewerbung">Bewerbung</a></dt><dd>info@muster.example</dd></dl>'];
+        yield 'Link als Tabellenkopf' => ['<table><tr><td><a href="/bewerbung">Bewerbung</a></td><td>info@muster.example</td></tr></table>'];
+        yield 'Link mit Zeilenumbruch' => ['<p><a href="/bewerbung">Bewerbungen per E-Mail an</a><br>info@muster.example</p>'];
+        yield 'Link vor Adresse im selben Absatz' => ['<p><a href="/bewerbung">Bewerbung</a>: info@muster.example</p>'];
+        yield 'Link als Satz vor Satz mit Adresse' => ['<p><a href="/karriere">Wir freuen uns auf Ihre Bewerbung.</a></p><p>Kontakt: info@muster.example</p>'];
+        yield 'Link als Satz vor Rückfragen' => ['<p><a href="/karriere">Jetzt bewerben</a></p><p>Bei Fragen wenden Sie sich an kontakt@muster.example.</p>'];
+        yield 'Zwei Links als Beschriftung' => ['<p><a href="/bewerbung">Bewerbung</a> | <a href="/karriere">Karriere</a></p><p>E-Mail: info@muster.example</p>'];
+        yield 'Links als Liste vor der Adresse' => ['<ul><li><a href="/karriere">Karriere</a></li><li><a href="/bewerbung">Bewerbungen bitte an:</a></li></ul><p>info@muster.example</p>'];
+        yield 'Kein Portal über Anfang und Ende hinweg' => ['<p>Nur online.</p><p>Wir freuen uns auf Ihre Bewerbung</p><p>E-Mail: info@muster.example</p><p>Wir freuen uns auf Ihre Bewerbung</p>'];
+        yield 'Link als Satz vor Impressum' => ['<p><a href="/impressum">Impressum</a></p><p>Muster GmbH, HRB 1</p><p>E-Mail: info@muster.example</p>'];
     }
 
     /**

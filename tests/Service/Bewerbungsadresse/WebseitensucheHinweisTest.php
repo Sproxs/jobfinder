@@ -64,8 +64,17 @@ final class WebseitensucheHinweisTest extends TestCase
     {
         self::assertSame(
             'Die abgerufenen Seiten ergaben kaum Text (vielleicht laden sie ihn erst per JavaScript) und nennen den Firmennamen nicht; von dort gilt keine Adresse.',
-            self::suche([new Webseite(self::A, Abrufergebnis::Gelesen, nichtLesbar: true), new Webseite(self::B, Abrufergebnis::Fehlgeschlagen)])->hinweis(),
+            self::suche([new Webseite(self::A, Abrufergebnis::Gelesen, nichtLesbar: true), new Webseite(self::B, Abrufergebnis::Gelesen, nichtLesbar: true)])->hinweis(),
         );
+    }
+
+    /** Waren daneben Seiten nicht erreichbar oder verboten, sagt der Satz das auch (Hinweis der Mängelliste PR #367, 5. Prüfung). */
+    public function testKaumTextUndNichtGelesen(): void
+    {
+        $erwartet = 'Die gelesenen Seiten ergaben kaum Text (vielleicht laden sie ihn erst per JavaScript) und nennen den Firmennamen nicht, die übrigen waren nicht erreichbar oder von der Firma nicht erlaubt; von dort gilt keine Adresse.';
+
+        self::assertSame($erwartet, self::suche([new Webseite(self::A, Abrufergebnis::Gelesen, nichtLesbar: true), new Webseite(self::B, Abrufergebnis::Fehlgeschlagen)])->hinweis());
+        self::assertSame($erwartet, self::suche([new Webseite(self::A, Abrufergebnis::Gelesen, nichtLesbar: true), new Webseite(self::B, Abrufergebnis::RobotsVerboten)])->hinweis());
     }
 
     public function testFirmaNichtGenannt(): void

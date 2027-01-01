@@ -135,7 +135,8 @@ final readonly class Webseitensuche
 
     /**
      * Warum keine Seite den Firmennamen nennt (#363, Regel 6): keine abgerufen, keine gelesen (nicht erreichbar, von der
-     * Firma nicht erlaubt oder beides), nur kaum Text, oder die gelesenen nennen ihn nicht.
+     * Firma nicht erlaubt oder beides), nur kaum Text (mit oder ohne Seiten, die nicht gelesen wurden), oder die gelesenen
+     * nennen ihn nicht.
      */
     private function ohneFirmenname(): string
     {
@@ -147,7 +148,8 @@ final readonly class Webseitensuche
             [] === $gelesen && [Abrufergebnis::Fehlgeschlagen->value] === array_values($ergebnisse) => 'Keine Seite der Firma war erreichbar; gelesen wurde keine, deshalb gilt von dort keine Adresse.',
             [] === $gelesen && [Abrufergebnis::RobotsVerboten->value] === array_values($ergebnisse) => 'Die Firma erlaubt den Abruf ihrer Seiten nicht (robots.txt); gelesen wurde keine, deshalb gilt von dort keine Adresse.',
             [] === $gelesen => 'Keine Seite der Firma wurde gelesen: Einige waren nicht erreichbar, bei den übrigen erlaubt die Firma den Abruf nicht (robots.txt). Von dort gilt keine Adresse.',
-            [] === array_filter($gelesen, static fn (Webseite $seite): bool => !$seite->nichtLesbar) => 'Die abgerufenen Seiten ergaben kaum Text (vielleicht laden sie ihn erst per JavaScript) und nennen den Firmennamen nicht; von dort gilt keine Adresse.',
+            [] === array_filter($gelesen, static fn (Webseite $seite): bool => !$seite->nichtLesbar) && \count($gelesen) === \count($this->seiten) => 'Die abgerufenen Seiten ergaben kaum Text (vielleicht laden sie ihn erst per JavaScript) und nennen den Firmennamen nicht; von dort gilt keine Adresse.',
+            [] === array_filter($gelesen, static fn (Webseite $seite): bool => !$seite->nichtLesbar) => 'Die gelesenen Seiten ergaben kaum Text (vielleicht laden sie ihn erst per JavaScript) und nennen den Firmennamen nicht, die übrigen waren nicht erreichbar oder von der Firma nicht erlaubt; von dort gilt keine Adresse.',
             default => 'Keine gelesene Seite nennt den Firmennamen; ob sie zur Firma gehören, ist unklar, deshalb gilt keine Adresse von dort.',
         };
     }

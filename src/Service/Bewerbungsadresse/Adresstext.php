@@ -22,13 +22,16 @@ use App\Service\StelleHinzufuegen\Seitentext;
  * - Links und Knöpfe zum Teilen (mit „teilen“, „weiterempfehlen“, „share“ im Text oder `body=` im Ziel) stehen mit ihrer
  *   Adresse in einer eigenen Zeile, damit sie die Einordnung benachbarter Adressen nicht färben;
  * - Linkleisten (Links und Knöpfe nebeneinander, nur durch Leerraum, Trennzeichen wie „·“, „|“, „/“, „,“ oder leere
- *   Elemente getrennt, auch als Liste; oder ein einzelner Link, der nicht in einem Satz steht): Links und Knöpfe ohne
+ *   Elemente getrennt, auch als Liste, darunter ein Knopf, ein Mail-Link oder einer in Fuß, Navigation, Formular oder
+ *   `noscript`; oder dort ein einzelner Link oder Knopf, der nicht in einem Satz steht): Links und Knöpfe ohne
  *   Mailadresse darin zählen nicht zum Text, die übrigen stehen durch „; “ getrennt in einer Zeile. So färbt kein
  *   Nachbarlink wie „Jetzt bewerben“ in Fuß, Navigation oder Knopfleiste die Einordnung einer Adresse, und der Linktext
  *   eines Mail-Links zählt nur für seine eigene Adresse. Die weggelassenen Linktexte zählen weiter für den Firmennamen und
  *   dafür, ob die Seite lesbar ist, und für „Portal verlangt“: Das gilt, wenn der Text mit allen Linktexten an ihrer Stelle
  *   (wie im Seitentext) das Portal verlangt (portalVerlangt). Ein Link in einem Satz („… über unser Bewerberportal
- *   entgegen.“) bleibt im Text, in Überschriften bleiben Links immer;
+ *   entgegen.“) bleibt im Text, in Überschriften bleiben Links immer. Alle anderen Links (ohne Adresse, außerhalb dieser
+ *   Teile) stehen im Text wie im Seitentext, damit Adressen, die schon der Seitentext las, gleich eingeordnet werden;
+ * - Fuß und Navigation stehen zwischen Trennlinien (`---`), damit Text davor oder danach ihre Adressen nicht färbt;
  * - zwischen Nachbar-Elementen ohne Leerraum dazwischen steht ein Leerzeichen;
  * - Adressen hinter dem Spamschutz von Cloudflare (`data-cfemail`, `/cdn-cgi/l/email-protection#…`) werden
  *   entschlüsselt. Skripte führt der Jobfinder nicht aus.
@@ -72,6 +75,15 @@ final readonly class Adresstext
      * stehen in der Zeile ihrer Tabellenzeile und zählen wie Text daneben.
      */
     private const array ZEILE = ['li', 'tr', 'dt', 'dd', 'br'];
+
+    /** Elemente, die der Adresstext liest, der Seitentext aber nicht */
+    private const array NICHT_IM_SEITENTEXT = ['button', 'footer', 'nav', 'form', 'noscript', 'dialog'];
+
+    /**
+     * Fuß und Navigation stehen zwischen zwei solchen Trennlinien, damit eine Beschriftung davor oder danach („Bewerbung“,
+     * „Jetzt bewerben“) nicht die Adressen darin färbt und umgekehrt (Kriterium 3 des Tickets #363).
+     */
+    private const string TRENNLINIE = "\n\n---\n\n";
 
     public function __construct(
         /** Der Text für die festen Regeln */
@@ -127,13 +139,16 @@ final readonly class Adresstext
             $text = '' === $text ? '# '.$titel : '# '.$titel."\n\n".$text;
         }
 
-        return new self($text, $titel, $linktexte, Bewerbungsadresssuche::verlangtPortal($text."\n\n".self::aufraeumen($mitAllenLinks)));
+        // Beide Texte für sich, damit kein Muster über die Nahtstelle zwischen ihnen greift
+        return new self($text, $titel, $linktexte, Bewerbungsadresssuche::verlangtPortal($text) || Bewerbungsadresssuche::verlangtPortal(self::aufraeumen($mitAllenLinks)));
     }
 
     /** Ob die Seite genug Text ergab; sonst heißt sie in der Detailansicht „nicht lesbar“ */
     public function istLesbar(): bool
     {
-        return mb_strlen('' === $this->linktexte ? $this->text : $this->text."\n".$this->linktexte) >= self::MIN_TEXT;
+        $text = (string) preg_replace('/^---$/m', '', $this->text);
+
+        return mb_strlen('' === $this->linktexte ? $text : $text."\n".$this->linktexte) >= self::MIN_TEXT;
     }
 
     /** Text, Titel und weggelassene Linktexte, für den Firmennamen */
@@ -196,13 +211,18 @@ final readonly class Adresstext
                         array_push($links, ...self::linksDarin($teil));
                     }
                 }
-                if (\count($links) >= 2 || !self::stehtImSatz($kinder, $arten, $i, $bis)) {
+                // Nur wo der Seitentext nichts oder keine Adresse las, ist das eine Linkleiste: zwei oder mehr Links, von
+                // denen einer ein Knopf, ein Mail-Link oder in Fuß, Navigation oder Formular ist, oder ein einzelner Link
+                // oder Knopf für sich in einem solchen Teil. Sonst bleiben Links als Satz, Beschriftung oder Überschrift im
+                // Text wie im Seitentext (Regel 7 des Tickets, Mängelliste PR #367, 5. Prüfung).
+                $neu = [] !== array_filter($links, self::nichtWieImSeitentext(...));
+                if ((\count($links) >= 2 && $neu) || (self::nichtImSeitentext($links[0]) && !self::stehtImSatz($kinder, $arten, $i, $bis))) {
                     self::leisteLesen($leiste, $links, $text, $linktexte);
                     $i = $bis;
 
                     continue;
                 }
-                // Ein einzelner Link in einem Satz: wie jedes Element, ohne weiter nach Linkleisten zu suchen
+                // Sonst: wie jedes Element, ohne weiter nach Linkleisten zu suchen
                 if ($kind->previousSibling instanceof \Dom\Element) {
                     $text .= ' ';
                 }
@@ -315,6 +335,28 @@ final readonly class Adresstext
         return false;
     }
 
+    /** Ein Knopf oder ein Link in einem Teil der Seite, den der Seitentext nicht liest */
+    private static function nichtImSeitentext(\Dom\Element $link): bool
+    {
+        for ($element = $link; null !== $element; $element = $element->parentElement) {
+            if (\in_array(strtolower($element->localName), self::NICHT_IM_SEITENTEXT, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Ein Link, den der Seitentext anders oder gar nicht las: ein Knopf, ein Mail-Link oder einer in Fuß, Navigation, Formular */
+    private static function nichtWieImSeitentext(\Dom\Element $link): bool
+    {
+        $href = trim((string) $link->getAttribute('href'));
+
+        return self::nichtImSeitentext($link)
+            || 1 === preg_match('~^mailto:|/cdn-cgi/l/email-protection#~i', $href)
+            || null !== $link->getAttribute('data-cfemail') || null !== $link->querySelector('[data-cfemail]');
+    }
+
     /** Ein Element, das als eigener Absatz, eigene Zeile oder Überschrift steht */
     private static function stehtFuerSich(\Dom\Element $element): bool
     {
@@ -401,7 +443,9 @@ final readonly class Adresstext
             return;
         }
 
+        $bereich = 'footer' === $name || 'nav' === $name;
         match (true) {
+            $bereich => $text .= self::TRENNLINIE,
             'li' === $name => $text .= "\n- ",
             'tr' === $name, 'dt' === $name, 'dd' === $name => $text .= "\n",
             ('td' === $name || 'th' === $name) && null !== $element->previousElementSibling => $text .= ' | ',
@@ -411,7 +455,9 @@ final readonly class Adresstext
 
         self::knotenLesen($element, $text, $linktexte, $imSatz || 'a' === $name || 'button' === $name);
 
-        if (\in_array($name, self::ABSATZ, true)) {
+        if ($bereich) {
+            $text .= self::TRENNLINIE;
+        } elseif (\in_array($name, self::ABSATZ, true)) {
             $text .= "\n\n";
         }
     }
@@ -485,7 +531,8 @@ final readonly class Adresstext
     }
 
     /**
-     * Leerraum pro Zeile zusammenfassen, Trennpunkte (·, •) am Zeilenrand weg, leere Überschriften und Listenpunkte entfernen, höchstens eine Leerzeile.
+     * Leerraum pro Zeile zusammenfassen, Trennpunkte (·, •) am Zeilenrand weg, leere Überschriften und Listenpunkte entfernen, höchstens eine Leerzeile,
+     * Trennlinien nur zwischen Text.
      */
     private static function aufraeumen(string $text): string
     {
@@ -500,6 +547,11 @@ final readonly class Adresstext
             $zeilen[] = $zeile;
         }
 
-        return trim((string) preg_replace('/\n{3,}/', "\n\n", implode("\n", $zeilen)));
+        $text = trim((string) preg_replace('/\n{3,}/', "\n\n", implode("\n", $zeilen)));
+
+        // Trennlinien (TRENNLINIE) nur zwischen Text: keine doppelten, keine am Anfang oder Ende
+        $text = (string) preg_replace('/^---(?:\n\n---)*$(?:\n\n---$)*/m', '---', $text);
+
+        return trim((string) preg_replace('/\A(?:---\n*)+|(?:\n*---)+\z/', '', $text));
     }
 }
