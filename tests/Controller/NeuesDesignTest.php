@@ -377,7 +377,14 @@ final class NeuesDesignTest extends WebTestCase
         foreach ($adressen as $adresse) {
             self::assertMatchesRegularExpression('#^(/(?!/)|data:)#', $adresse, 'Abruf von außerhalb: '.$adresse);
         }
-        self::assertStringNotContainsString('fonts.googleapis', (string) $this->client->getResponse()->getContent());
+        // Auch Inline-Skripte und -Stile dürfen nichts von fremden Hosts nachladen (z. B. ein Polyfill für Import-Maps).
+        // Links, denen man selbst folgt, sind kein Abruf; ebenso der SVG-Namensraum.
+        $inhalt = (string) $this->client->getResponse()->getContent();
+        $inhalt = (string) preg_replace('#<a\s[^>]*>#i', '<a>', $inhalt);
+        $inhalt = (string) preg_replace('#\s(xmlns(:\w+)?)="http://www\.w3\.org/[^"]*"#', '', $inhalt);
+        $inhalt = str_replace(['%22http://www.w3.org/2000/svg%22', "'http://www.w3.org/2000/svg'"], '', $inhalt);
+        preg_match_all('#(?:https?:)?//[a-z0-9.-]+\.[a-z]{2,}#i', $inhalt, $fremd);
+        self::assertSame([], $fremd[0], 'Seiteninhalt nennt einen fremden Host');
     }
 
     public function testDieStylesheetsLadenNichtsVonFremdenServernUndDieSchriftenLiegenImRepo(): void

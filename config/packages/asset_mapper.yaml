@@ -4,6 +4,9 @@ framework:
         paths:
             - assets/
         missing_import_mode: strict
+        # Kein Polyfill für Browser ohne Import-Maps (vor 2023): Symfony lädt es sonst von ga.jspm.io nach,
+        # und kein Abruf soll an fremde Server gehen (#346).
+        importmap_polyfill: false
 
 when@prod:
     framework:
