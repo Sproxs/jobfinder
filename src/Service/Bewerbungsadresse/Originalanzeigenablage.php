@@ -15,11 +15,16 @@ use App\Service\Llm\ApiKeyVerschluesselung;
  * und Freemail, „Portal verlangt“ und Bewerbungslink stehen als JSON verschlüsselt mit LLM_KEY_SCHLUESSEL wie die im
  * Anzeigentext erkannten Adressen (Bewerbungsadressenablage); der Zeitpunkt des Abrufs steht unverschlüsselt daneben.
  * Seit der Korrektur zu #300 (Format 2) steht dort auch die Auswahl durch die KI; ein Ergebnis im Format 1 (vor der
- * Korrektur) gilt nach den Regeln.
+ * Korrektur) gilt nach den Regeln. Seit #366 (Format 3) stehen dort auch, ob der Abruf vorübergehend scheiterte, und die
+ * weiteren Versuche danach (K6); ein Ergebnis in Format 1 oder 2 wurde vor #366 abgeschlossen und wird nach dem
+ * Deployment einmal wiederholt (Regel 1, Originalanzeige::$einmalWiederholen).
  */
 final readonly class Originalanzeigenablage
 {
-    private const int FORMAT = 2;
+    private const int FORMAT = 3;
+
+    /** Mit Auswahl, aber vor #366 geschrieben: einmal zu wiederholen */
+    private const int FORMAT_VOR_WIEDERHOLUNG = 2;
 
     /** Ohne Auswahl, vor der Korrektur zu #300 geschrieben; gilt nach den Regeln */
     private const int FORMAT_OHNE_AUSWAHL = 1;
@@ -40,6 +45,16 @@ final readonly class Originalanzeigenablage
     public function speichern(Anzeige $anzeige, Originalanzeige $originalanzeige): void
     {
         $anzeige->originalanzeigeSetzen($this->verschluesselt($originalanzeige), $originalanzeige->abgerufenAm);
+    }
+
+    /**
+     * Das Ergebnis eines weiteren Abrufs (#366) ersetzt das bisherige samt Zeitpunkt.
+     *
+     * @throws \App\Service\Llm\ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert
+     */
+    public function erneuern(Anzeige $anzeige, Originalanzeige $originalanzeige): void
+    {
+        $anzeige->originalanzeigeErneuern($this->verschluesselt($originalanzeige), $originalanzeige->abgerufenAm);
     }
 
     /**
@@ -70,6 +85,8 @@ final readonly class Originalanzeigenablage
                 ...self::umgebungAlsDaten($fund),
             ], $adressen->funde),
             'auswahl' => self::auswahlAlsDaten($originalanzeige->auswahl),
+            'voruebergehend' => $originalanzeige->voruebergehend,
+            'wiederholung' => $originalanzeige->wiederholung->alsDaten(),
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
     }
 
@@ -92,7 +109,7 @@ final readonly class Originalanzeigenablage
         $ergebnis = \is_array($daten) && \is_string($daten['ergebnis'] ?? null) ? Abrufergebnis::tryFrom($daten['ergebnis']) : null;
         $auswahl = \is_array($daten) ? match ($daten['format'] ?? null) {
             self::FORMAT_OHNE_AUSWAHL => Adressauswahl::regeln(),
-            self::FORMAT => self::auswahlAusDaten($daten['auswahl'] ?? null),
+            self::FORMAT_VOR_WIEDERHOLUNG, self::FORMAT => self::auswahlAusDaten($daten['auswahl'] ?? null),
             default => null,
         } : null;
         if (!\is_array($daten) || null === $auswahl || null === $ergebnis || !\is_string($daten['link'] ?? null)
@@ -111,7 +128,12 @@ final readonly class Originalanzeigenablage
         /** @var ?string $bewerbungslink */
         $bewerbungslink = $daten['bewerbungslink'] ?? null;
 
-        return new Originalanzeige($daten['link'], $am, $ergebnis, new Adressergebnis($funde, $daten['portal_verlangt'], $bewerbungslink), $auswahl);
+        return new Originalanzeige(
+            $daten['link'], $am, $ergebnis, new Adressergebnis($funde, $daten['portal_verlangt'], $bewerbungslink), $auswahl,
+            true === ($daten['voruebergehend'] ?? false),
+            Abrufwiederholung::ausDaten($daten['wiederholung'] ?? null),
+            self::FORMAT !== $daten['format'],
+        );
     }
 
     /**
@@ -181,10 +203,20 @@ final readonly class Originalanzeigenablage
      */
     public function fuerAnsicht(Stellenansicht $ansicht): ?Originalanzeige
     {
+        return $this->mitAnzeige($ansicht)[1] ?? null;
+    }
+
+    /**
+     * Wie fuerAnsicht(), dazu die Anzeige, an der das Ergebnis steht (für einen weiteren Abruf, #366).
+     *
+     * @return ?array{Anzeige, Originalanzeige}
+     */
+    public function mitAnzeige(Stellenansicht $ansicht): ?array
+    {
         foreach ($ansicht->getAnzeigen() as $anzeige) {
             $originalanzeige = $this->lesen($anzeige);
             if (null !== $originalanzeige) {
-                return $originalanzeige;
+                return [$anzeige, $originalanzeige];
             }
         }
 

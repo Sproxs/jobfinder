@@ -66,6 +66,7 @@ framework:
             App\Message\TextlesungErsatz: async
             # Webseite der Firma abrufen und Auswahl dort über den API-Key (#327)
             App\Message\WebseiteAbrufen: async
+            App\Message\AdresssucheErneut: async
             App\Message\WebseitenwahlErsatz: async
             App\Message\AboAuftraegeErsetzen: async
             # Geplante Aufgabe im Claude-Abo starten: sobald ein Schritt zu warten beginnt und jede Minute (#322)

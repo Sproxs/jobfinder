@@ -12,6 +12,11 @@ namespace App\Service\Bewerbungsadresse;
  *
  * Solange etwas aussteht (Suche, Abruf oder Auswahl), ist die Auswahl offen: Sie nennt den Treffer, über dessen Konto es
  * läuft, und seit wann (wie bei der Auswahl in der Originalanzeige).
+ *
+ * Wiederholt wird die Suche nur, solange der Treffer keine Bewerbungsadresse hat (#366): einmal nach dem Deployment,
+ * wenn sie vor #366 abgeschlossen war (Regel 1), nach einem vorübergehenden Ausfall einer Seite (K6) und nach „Erneut
+ * suchen“ (Regel 4). Bis das neue Ergebnis da ist, bleibt das bisherige sichtbar ($vorherige, sichtbar()); scheitert die
+ * Wiederholung, bleibt es bestehen (Regel 6).
  */
 final readonly class Webseitensuche
 {
@@ -25,6 +30,12 @@ final readonly class Webseitensuche
      * @param array<string, string> $fundseiten     Adresse => URL der Seite, auf der sie steht
      * @param ?string               $bewerbungslink die erste abgerufene Seite mit einem Formular zum Bewerben, nur von
      *                                              Domains, deren Seiten den Firmennamen nennen (#365, Regel 3)
+     * @param Abrufwiederholung     $wiederholung   weitere Abrufe nach einem vorübergehenden Ausfall (#366, K6)
+     * @param ?Webseitensuche       $vorherige      das bisherige Ergebnis, solange eine Wiederholung aussteht (#366, Regel 6)
+     * @param bool                  $erneutGewuenscht „Erneut suchen“ gedrückt, die neue Suche hat noch nicht begonnen
+     * @param ?\DateTimeImmutable   $erneutAm       wann zuletzt „Erneut suchen“ gedrückt wurde (einmal am Tag, #366)
+     * @param bool                  $einmalWiederholen vor #366 abgeschlossen: wird nach dem Deployment einmal wiederholt
+     *                                              (#366, Regel 1); nur beim Lesen gesetzt
      */
     public function __construct(
         public Webseitenstand $stand,
@@ -36,6 +47,11 @@ final readonly class Webseitensuche
         public Adressergebnis $adressen = new Adressergebnis([], false),
         public array $fundseiten = [],
         public ?string $bewerbungslink = null,
+        public Abrufwiederholung $wiederholung = new Abrufwiederholung(),
+        public ?Webseitensuche $vorherige = null,
+        public bool $erneutGewuenscht = false,
+        public ?\DateTimeImmutable $erneutAm = null,
+        public bool $einmalWiederholen = false,
     ) {
     }
 
@@ -64,12 +80,126 @@ final readonly class Webseitensuche
      */
     public function abgerufen(\DateTimeImmutable $am, array $seiten, Adressergebnis $adressen, array $fundseiten, ?string $bewerbungslink = null): self
     {
-        return new self(Webseitenstand::Abgerufen, Adressauswahl::regeln(), $this->links, $this->mitWebsuche, $am, $seiten, $adressen, $fundseiten, $bewerbungslink);
+        return new self(Webseitenstand::Abgerufen, Adressauswahl::regeln(), $this->links, $this->mitWebsuche, $am, $seiten, $adressen, $fundseiten, $bewerbungslink, $this->wiederholung, $this->vorherige, $this->erneutGewuenscht, $this->erneutAm);
     }
 
+    /**
+     * Mit der Auswahl durch die KI. Ist damit eine Wiederholung abgeschlossen, gilt das neue Ergebnis, außer die
+     * Wiederholung scheiterte (#366, Regel 6, aufgeloest()).
+     */
     public function mitAuswahl(Adressauswahl $auswahl): self
     {
-        return new self($this->stand, $auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink);
+        return new self($this->stand, $auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink, $this->wiederholung, $this->vorherige, $this->erneutGewuenscht, $this->erneutAm)->aufgeloest();
+    }
+
+    /**
+     * Die Links stehen fest (aus der Websuche im Abo oder nur aus der Anzeige): Abruf offen, ohne Links „keine Seite“.
+     * Weitere Versuche, bisheriges Ergebnis und „Erneut suchen“ bleiben (#366).
+     *
+     * @param list<string> $links
+     */
+    public function mitLinks(int $sichtungId, array $links, bool $mitWebsuche, \DateTimeImmutable $am): self
+    {
+        $neu = [] === $links ? self::keineSeite($mitWebsuche, $am) : self::abrufOffen($sichtungId, $am, $links, $mitWebsuche);
+
+        return new self($neu->stand, $neu->auswahl, $neu->links, $neu->mitWebsuche, $neu->abgerufenAm, wiederholung: [] === $links ? $this->wiederholung->ohneAusfall() : $this->wiederholung, vorherige: $this->vorherige, erneutGewuenscht: $this->erneutGewuenscht, erneutAm: $this->erneutAm)->aufgeloest();
+    }
+
+    /** Mit anderen weiteren Versuchen nach einem vorübergehenden Ausfall (#366, K6) */
+    public function mitWiederholung(Abrufwiederholung $wiederholung): self
+    {
+        return new self($this->stand, $this->auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink, $wiederholung, $this->vorherige, $this->erneutGewuenscht, $this->erneutAm);
+    }
+
+    /**
+     * Diese (neue, meist noch offene) Suche wiederholt $bisher (#366): Das bisherige Ergebnis bleibt sichtbar, bis das
+     * neue da ist; „Erneut suchen“ ist damit begonnen. Ist die neue Suche sofort fertig (keine Seite), gilt gleich
+     * aufgeloest().
+     */
+    public function wiederholtVon(self $bisher, Abrufwiederholung $wiederholung): self
+    {
+        $vorherige = $bisher->sichtbar();
+        $vorherige = new self($vorherige->stand, $vorherige->auswahl, $vorherige->links, $vorherige->mitWebsuche, $vorherige->abgerufenAm, $vorherige->seiten, $vorherige->adressen, $vorherige->fundseiten, $vorherige->bewerbungslink);
+
+        return new self($this->stand, $this->auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink, $wiederholung, $vorherige, false, $bisher->erneutAm)->aufgeloest();
+    }
+
+    /** „Erneut suchen“ gedrückt (#366, Regel 4): Die neue Suche beginnt beim nächsten Schritt (Worker oder Lauf) */
+    public function erneutGewuenschtAm(\DateTimeImmutable $am): self
+    {
+        return new self($this->stand, $this->auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink, $this->wiederholung, $this->vorherige, true, $am);
+    }
+
+    /**
+     * Was der Jobsuchende sieht (#366, Regel 6): solange eine Wiederholung aussteht, das bisherige Ergebnis, sonst diese
+     * Suche.
+     */
+    public function sichtbar(): self
+    {
+        return $this->istOffen() && null !== $this->vorherige ? $this->vorherige : $this;
+    }
+
+    /** Ob gerade eine Wiederholung aussteht („Erneut suchen“ gedrückt oder eine neue Suche offen, #366) */
+    public function wirdWiederholt(): bool
+    {
+        return $this->erneutGewuenscht || ($this->istOffen() && null !== $this->vorherige);
+    }
+
+    /**
+     * Ob eine Wiederholung etwas Neues bringen könnte (#366, Regel 1): abgeschlossen und nicht nur Seiten, deren Abruf die
+     * robots.txt verbot.
+     */
+    public function istWiederholbar(): bool
+    {
+        if ($this->istOffen()) {
+            return false;
+        }
+
+        return [] === $this->seiten || [] !== array_filter($this->seiten, static fn (Webseite $seite): bool => Abrufergebnis::RobotsVerboten !== $seite->ergebnis);
+    }
+
+    /** Ob eine Seite vorübergehend nicht erreichbar war (#366, K6) */
+    public function hatVoruebergehendenAusfall(): bool
+    {
+        return [] !== array_filter($this->seiten, static fn (Webseite $seite): bool => Abrufergebnis::Fehlgeschlagen === $seite->ergebnis && $seite->voruebergehend);
+    }
+
+    /**
+     * Ob „Erneut suchen“ heute noch geht (#366, Regel 4): abgeschlossen, nichts steht aus und heute (Europe/Berlin) noch
+     * nicht gedrückt. Ob der Treffer eine Adresse hat, prüft der Aufrufer.
+     */
+    public function erneutMoeglichAm(\DateTimeImmutable $jetzt): bool
+    {
+        if ($this->istOffen() || $this->erneutGewuenscht) {
+            return false;
+        }
+        $zone = new \DateTimeZone('Europe/Berlin');
+
+        return null === $this->erneutAm || $this->erneutAm->setTimezone($zone)->format('Y-m-d') !== $jetzt->setTimezone($zone)->format('Y-m-d');
+    }
+
+    /**
+     * Ist eine Wiederholung abgeschlossen, gilt das neue Ergebnis, außer sie scheiterte (#366, Regel 6): keine Seite
+     * gelesen, obwohl bisher eine gelesen war, oder die Auswahl durch die KI scheiterte. Dann bleibt das bisherige, mit
+     * den weiteren Versuchen der Wiederholung.
+     */
+    private function aufgeloest(): self
+    {
+        $bisher = $this->vorherige;
+        if (null === $bisher || $this->istOffen()) {
+            return $this;
+        }
+        $gescheitert = (Auswahlstand::Gescheitert === $this->auswahl->stand && Auswahlstand::Gescheitert !== $bisher->auswahl->stand)
+            || (!$this->hatGeleseneSeite() && $bisher->hatGeleseneSeite());
+        $gilt = $gescheitert ? $bisher : $this;
+
+        return new self($gilt->stand, $gilt->auswahl, $gilt->links, $gilt->mitWebsuche, $gilt->abgerufenAm, $gilt->seiten, $gilt->adressen, $gilt->fundseiten, $gilt->bewerbungslink, $this->wiederholung, null, $this->erneutGewuenscht, $this->erneutAm);
+    }
+
+    /** Ob mindestens eine Seite gelesen wurde */
+    public function hatGeleseneSeite(): bool
+    {
+        return [] !== array_filter($this->seiten, static fn (Webseite $seite): bool => $seite->istGelesen());
     }
 
     /** Ob noch etwas aussteht: die Suche, der Abruf oder die Auswahl durch die KI */

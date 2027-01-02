@@ -283,7 +283,7 @@ final readonly class AboAuftraege
 
                     return AboRueckgabe::Unbrauchbar;
                 }
-                $abrufen = $this->webseitensuchen->mitLinks((int) $sichtung->getId(), $links, true, $this->jetztAufSekunden());
+                $abrufen = $this->webseitensuchen->mitLinks((int) $sichtung->getId(), $links, true, $this->jetztAufSekunden(), $suche);
                 $this->webseiten->speichern($anzeige, $abrufen);
                 $this->entityManager->flush();
                 $this->logger->info('Ergebnis aus dem Claude-Abo für die Webseite der Firma an Anzeige {anzeige}: {anzahl} Links.', ['anzeige' => $anzeige->getId(), 'anzahl' => \count($links)]);
@@ -521,7 +521,7 @@ final readonly class AboAuftraege
                 if (null === $frisch || Webseitenstand::SucheOffen !== $frisch->stand || !self::wartetSeit($frisch->auswahl, $seit)) {
                     return null;
                 }
-                $neu = $this->webseitensuchen->ohneWebsuche($sichtung, $am);
+                $neu = $this->webseitensuchen->ohneWebsuche($sichtung, $am, $frisch);
                 $this->webseiten->speichern($anzeige, $neu);
                 $this->entityManager->flush();
 

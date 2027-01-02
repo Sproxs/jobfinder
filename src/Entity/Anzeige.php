@@ -379,6 +379,21 @@ class Anzeige
     }
 
     /**
+     * Ein weiterer Abruf der Originalanzeige (#366: einmal nach dem Deployment, nach einem vorübergehenden Ausfall oder
+     * nach „Erneut suchen“) ersetzt das Ergebnis samt Zeitpunkt.
+     *
+     * @param string $verschluesselt aus Originalanzeigenablage
+     */
+    public function originalanzeigeErneuern(string $verschluesselt, \DateTimeImmutable $abgerufenAm): void
+    {
+        if (null === $this->originalanzeigeAbgerufenAm) {
+            throw new \LogicException('Die Originalanzeige dieser Anzeige wurde noch nicht abgerufen.');
+        }
+        $this->originalanzeige = $verschluesselt;
+        $this->originalanzeigeAbgerufenAm = $abgerufenAm;
+    }
+
+    /**
      * Ersetzt das gespeicherte Ergebnis nach dem Abruf, etwa um die Auswahl der Bewerbungsadresse durch die KI
      * nachzutragen (Korrektur zu #300); der Zeitpunkt des Abrufs bleibt.
      *

@@ -15,6 +15,10 @@ final readonly class Originalanzeige
      * @param Adressergebnis $adressen Adressen der Originalanzeige (Fundort Originalanzeige) samt Bewerbungslink, wie die
      *                                 festen Regeln aus #299 sie einordnen; leer, wenn sie nicht gelesen wurde
      * @param Adressauswahl  $auswahl  Auswahl durch die KI; nach den Regeln, wenn keine stattfand
+     * @param bool              $voruebergehend   der letzte Abruf scheiterte wohl vorübergehend (#366, K6)
+     * @param Abrufwiederholung $wiederholung     weitere Versuche nach einem vorübergehenden Ausfall (#366, K6)
+     * @param bool              $einmalWiederholen vor #366 abgeschlossen: wird nach dem Deployment einmal wiederholt
+     *                                             (#366, Regel 1); nur beim Lesen gesetzt
      */
     public function __construct(
         public string $link,
@@ -22,6 +26,9 @@ final readonly class Originalanzeige
         public Abrufergebnis $ergebnis,
         public Adressergebnis $adressen,
         public Adressauswahl $auswahl = new Adressauswahl(Auswahlstand::Regeln),
+        public bool $voruebergehend = false,
+        public Abrufwiederholung $wiederholung = new Abrufwiederholung(),
+        public bool $einmalWiederholen = false,
     ) {
     }
 
@@ -67,6 +74,18 @@ final readonly class Originalanzeige
 
     public function mitAuswahl(Adressauswahl $auswahl): self
     {
-        return new self($this->link, $this->abgerufenAm, $this->ergebnis, $this->adressen, $auswahl);
+        return new self($this->link, $this->abgerufenAm, $this->ergebnis, $this->adressen, $auswahl, $this->voruebergehend, $this->wiederholung, $this->einmalWiederholen);
+    }
+
+    /** Dasselbe Ergebnis mit anderen weiteren Versuchen; gilt danach nicht mehr als vor #366 abgeschlossen */
+    public function mitWiederholung(Abrufwiederholung $wiederholung): self
+    {
+        return new self($this->link, $this->abgerufenAm, $this->ergebnis, $this->adressen, $this->auswahl, $this->voruebergehend, $wiederholung);
+    }
+
+    /** Ob ein weiterer Abruf die Adressen verbessern könnte: nicht nach einem Verbot durch die robots.txt (#366, Regel 1) */
+    public function istWiederholbar(): bool
+    {
+        return Abrufergebnis::RobotsVerboten !== $this->ergebnis && !$this->auswahl->istOffen();
     }
 }

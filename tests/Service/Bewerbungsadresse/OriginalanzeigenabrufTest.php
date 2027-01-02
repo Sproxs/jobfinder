@@ -14,6 +14,7 @@ use App\Service\Ansprechpartner\AnsprechpartnerAusAnzeige;
 use App\Service\Bewerbungsadresse\Abrufausgang;
 use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
+use App\Service\Bewerbungsadresse\Adresseinordnung;
 use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Adressfund;
 use App\Service\Bewerbungsadresse\Adressstand;
@@ -282,7 +283,7 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertNotNull($ba->getOriginalanzeigeAbgerufenAm());
     }
 
-    public function testAuchEinGescheiterterAbrufWirdNichtWiederholt(): void
+    public function testEinGescheiterterAbrufWirdNichtSofortWiederholt(): void
     {
         [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
         $this->seiten->proUrl[self::LINK] = SeitenabrufFehlgeschlagen::zeitUeberschritten(10.0);
@@ -293,6 +294,147 @@ final class OriginalanzeigenabrufTest extends TestCase
         $this->seiten->urls = [];
         self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($sichtung));
         self::assertSame([], $this->seiten->urls);
+    }
+
+    /**
+     * #366, K6: Nach einem Zeitlimit folgen höchstens zwei weitere Versuche, nach etwa einer Stunde und nach einem Tag,
+     * ohne neue Websuche; danach keiner mehr.
+     */
+    public function testNachEinemZeitlimitHoechstensZweiWeitereVersuche(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::LINK] = SeitenabrufFehlgeschlagen::zeitUeberschritten(10.0);
+        $this->abruf()->fuerTreffer($sichtung);
+        $gespeichert = self::ablage()->lesen($ba);
+        self::assertTrue($gespeichert?->voruebergehend);
+        self::assertEquals($this->uhr->now()->modify('+1 hour'), $gespeichert->wiederholung->erneutAb);
+
+        $versuche = [];
+        foreach (['+59 minutes', '+2 minutes', '+23 hours', '+2 hours', '+30 days'] as $spaeter) {
+            $this->uhr->modify($spaeter);
+            $this->seiten->urls = [];
+            $this->abruf()->fuerTreffer($sichtung);
+            $versuche[$spaeter] = \in_array(self::LINK, $this->seiten->urls, true);
+        }
+
+        self::assertSame(['+59 minutes' => false, '+2 minutes' => true, '+23 hours' => false, '+2 hours' => true, '+30 days' => false], $versuche, 'nach einer Stunde und nach einem Tag, dann keiner mehr');
+        self::assertNull(self::ablage()->lesen($ba)?->wiederholung->erneutAb);
+    }
+
+    public function testKlapptDerWeitereVersuchGiltSeinErgebnis(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::LINK] = SeitenabrufFehlgeschlagen::httpStatus(503);
+        $this->abruf()->fuerTreffer($sichtung);
+
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8');
+        $this->uhr->modify('+1 hour');
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        $gespeichert = self::ablage()->lesen($ba);
+        self::assertSame(Abrufergebnis::Gelesen, $gespeichert?->ergebnis);
+        self::assertSame('jobs@firma.example', $gespeichert->adressen->bewerbungsadresse()?->adresse);
+        self::assertNull($gespeichert->wiederholung->erneutAb);
+    }
+
+    /**
+     * @return iterable<string, array{SeitenabrufFehlgeschlagen|AbgerufeneSeite, ?AbgerufeneSeite}>
+     */
+    public static function keinWeitererVersuch(): iterable
+    {
+        yield 'HTTP 403' => [SeitenabrufFehlgeschlagen::httpStatus(403), null];
+        yield 'HTTP 404' => [SeitenabrufFehlgeschlagen::httpStatus(404), null];
+        yield 'robots.txt verbietet' => [new AbgerufeneSeite(self::SEITE, 'text/html', 'utf-8'), new AbgerufeneSeite("User-agent: *\nDisallow: /", 'text/plain', null)];
+    }
+
+    /**
+     * #366, K6: Nach 403, 404 und einem Verbot durch die robots.txt folgt kein weiterer Versuch.
+     */
+    #[DataProvider('keinWeitererVersuch')]
+    public function testKeinWeitererVersuchNach403Oder404OderRobotsVerbot(SeitenabrufFehlgeschlagen|AbgerufeneSeite $antwort, ?AbgerufeneSeite $robots): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->seiten->proUrl[self::LINK] = $antwort;
+        if (null !== $robots) {
+            $this->seiten->proUrl[self::ROBOTS] = $robots;
+        }
+        $this->abruf()->fuerTreffer($sichtung);
+        self::assertNull(self::ablage()->lesen($ba)?->wiederholung->erneutAb);
+
+        foreach (['+1 hour', '+1 day', '+30 days'] as $spaeter) {
+            $this->uhr->modify($spaeter);
+            $this->seiten->urls = [];
+            self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($sichtung));
+            self::assertSame([], $this->seiten->urls, $spaeter);
+        }
+    }
+
+    /**
+     * #366, Regel 1: Ein vor #366 abgeschlossener Abruf ohne Bewerbungsadresse wird nach dem Deployment genau einmal
+     * wiederholt, auch wenn der Lauf mehrfach startet; ein Verbot durch die robots.txt nicht.
+     */
+    public function testEinAbrufVonVorDemDeploymentWirdGenauEinmalWiederholt(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->alterAbruf($ba, Abrufergebnis::Gelesen);
+        self::assertTrue(self::ablage()->lesen($ba)?->einmalWiederholen);
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame([self::ROBOTS, self::LINK], $this->seiten->urls);
+        $gespeichert = self::ablage()->lesen($ba);
+        self::assertFalse($gespeichert?->einmalWiederholen);
+        self::assertSame('jobs@firma.example', $gespeichert->adressen->bewerbungsadresse()?->adresse, 'die bessere Suche findet die Adresse');
+
+        foreach (['+1 minute', '+1 day'] as $spaeter) {
+            $this->uhr->modify($spaeter);
+            $this->seiten->urls = [];
+            self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($sichtung), 'nur einmal');
+            self::assertSame([], $this->seiten->urls);
+        }
+    }
+
+    public function testEinRobotsVerbotVonVorDemDeploymentWirdNichtWiederholt(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->alterAbruf($ba, Abrufergebnis::RobotsVerboten);
+
+        self::assertSame(Abrufausgang::SchonAbgerufen, $this->abruf()->fuerTreffer($sichtung));
+        self::assertSame([], $this->seiten->urls);
+    }
+
+    /**
+     * #366, Regel 6: Scheitert die Wiederholung, bleibt das bisherige Ergebnis bestehen.
+     */
+    public function testScheitertDieWiederholungBleibtDasBisherigeErgebnis(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->alterAbruf($ba, Abrufergebnis::Gelesen, 'info@firma.example');
+        $vorher = $ba->getOriginalanzeigeAbgerufenAm();
+        $this->seiten->proUrl[self::LINK] = SeitenabrufFehlgeschlagen::zeitUeberschritten(10.0);
+
+        self::assertSame(Abrufausgang::Fehlgeschlagen, $this->abruf()->fuerTreffer($sichtung));
+
+        $gespeichert = self::ablage()->lesen($ba);
+        self::assertSame(Abrufergebnis::Gelesen, $gespeichert?->ergebnis);
+        self::assertSame(['info@firma.example'], array_map(static fn (Adressfund $fund): string => $fund->adresse, $gespeichert->adressen->funde));
+        self::assertEquals($vorher, $ba->getOriginalanzeigeAbgerufenAm(), 'Datum des bisherigen Abrufs');
+        self::assertFalse($gespeichert->einmalWiederholen, 'nicht noch einmal nach dem Deployment');
+        self::assertEquals($this->uhr->now()->modify('+1 hour'), $gespeichert->wiederholung->erneutAb, 'aber nach dem Ausfall (K6)');
+    }
+
+    /**
+     * Speichert einen Abruf, wie ihn der Jobfinder vor #366 schrieb (Format 2, ohne Angaben zur Wiederholung).
+     */
+    private function alterAbruf(Anzeige $ba, Abrufergebnis $ergebnis, ?string $adresse = null): void
+    {
+        $funde = null === $adresse ? [] : [new Adressfund($adresse, Adresseinordnung::AndererZweck, 'Kontakt: '.$adresse, false, Fundort::Originalanzeige)];
+        self::ablage()->speichern($ba, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-20 10:00:00'), $ergebnis, new Adressergebnis($funde, false)));
+        $verschluesselung = new ApiKeyVerschluesselung(self::SCHLUESSEL);
+        $daten = json_decode($verschluesselung->entschluesseln((string) $ba->getOriginalanzeige()), true, 8, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($daten);
+        $daten['format'] = 2;
+        unset($daten['voruebergehend'], $daten['wiederholung']);
+        $ba->originalanzeigeAktualisieren($verschluesselung->verschluesseln(json_encode($daten, \JSON_THROW_ON_ERROR)));
     }
 
     public function testNichtWennDerAnzeigentextEineBewerbungsadresseNennt(): void

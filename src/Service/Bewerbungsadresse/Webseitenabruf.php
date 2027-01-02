@@ -91,7 +91,7 @@ final readonly class Webseitenabruf
                 $seite = $this->seitenabruf->abrufen($url, $this->zielPruefen(...));
             } catch (SeitenabrufFehlgeschlagen $e) {
                 $this->logger->info('Webseite der Firma auf {host} nicht abgerufen: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $e->getMessage()]);
-                $seiten[] = new Webseite($url, Abrufergebnis::Fehlgeschlagen);
+                $seiten[] = new Webseite($url, Abrufergebnis::Fehlgeschlagen, voruebergehend: $e->voruebergehend);
                 continue;
             }
             $text = Adresstext::aus($seite);

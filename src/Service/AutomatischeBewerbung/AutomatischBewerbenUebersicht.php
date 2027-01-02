@@ -159,6 +159,8 @@ final readonly class AutomatischBewerbenUebersicht
             pruefungOffen: $pruefungOffen,
             adressgrund: $adressgrund,
             allgemeineAdresse: $allgemein,
+            erneutSuchen: null === $empfaenger && $adresse->erneutSuchen,
+            wirdErneutGesucht: null === $empfaenger && $adresse->wirdErneutGesucht,
         );
 
         if (OffenePruefung::gemeldet($bewerbung, $jetzt)) {
@@ -181,6 +183,8 @@ final readonly class AutomatischBewerbenUebersicht
                 webseiteAm: $webseiteAm,
                 adressgrund: $adressgrund,
                 allgemeineAdresse: $allgemein,
+                erneutSuchen: null === $empfaenger && $adresse->erneutSuchen,
+                wirdErneutGesucht: null === $empfaenger && $adresse->wirdErneutGesucht,
             ),
             AutomatischeBewerbungZustand::Gescheitert => $zeile(null, 'Vorbereitung nicht fertig geworden: '.$bewerbung->getHinweis()),
             AutomatischeBewerbungZustand::WirdVorbereitet => $zeile(null, $bewerbung->wartetAufAbo()

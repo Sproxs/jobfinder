@@ -43,7 +43,7 @@ final readonly class Bewerbungsadressen
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
 
-        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht), $this->webseiten?->fuerAnsicht($ansicht));
+        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht), $this->webseiten?->fuerAnsicht($ansicht)?->sichtbar());
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse
@@ -53,10 +53,17 @@ final readonly class Bewerbungsadressen
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
         $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung));
-        $webseite = $this->webseiten?->fuerAnsicht($ansicht);
+        $suche = $this->webseiten?->fuerAnsicht($ansicht);
+        // Solange eine Wiederholung aussteht, bleibt das bisherige Ergebnis sichtbar (#366, Regel 6)
+        $webseite = $suche?->sichtbar();
         $erkannt = self::geltend($regeln, $textlesung, $stehtAus, $originalanzeige, $webseite);
+        // „Erneut suchen“ (#366, Regel 4): nur nach abgeschlossener Suche ohne Bewerbungsadresse, einmal am Tag je Anzeige
+        $erneut = null !== $suche && $suche->erneutMoeglichAm($this->clock->now()) && !$stehtAus
+            && null === $sichtung->getBewerbungsadresseGeaendertAm() && null === $erkannt->bewerbungsadresse() && !$erkannt->portalVerlangt
+            && true !== $originalanzeige?->auswahl->istOffen() && $ansicht->istAusgeschrieben() && $this->passt($sichtung);
         $adresse = static fn (?string $eigene, bool $eigeneAngabe, bool $nichtEntschluesselbar = false): TrefferAdresse => new TrefferAdresse(
             $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $textlesung?->adressauswahlNach($regeln), $stehtAus, $webseite,
+            true === $suche?->wirdWiederholt(), $erneut, $suche?->erneutAm,
         );
         if (null === $sichtung->getBewerbungsadresseGeaendertAm()) {
             return $adresse(null, false);

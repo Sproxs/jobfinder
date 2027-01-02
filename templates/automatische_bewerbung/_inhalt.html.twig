@@ -134,7 +134,7 @@
             {% if ansicht.sperrgrund %}
                 <small id="automatische-bewerbung-gesperrt" class="gedaempft">{{ ansicht.sperrgrund }}</small>
             {% else %}
-                <small class="gedaempft">{% if sichtung.jobsuchender.wirksamAnschreibenUeber().ueberAbo() %}Über dein Claude-Abo: Jeder Schritt (Schreiben, Prüfen, bis zu vier) kommt mit einem Lauf deiner geplanten Aufgabe.{% else %}Über deinen API-Key, mit dem Modell für Anschreiben und in dessen Tageslimit (bis zu vier Calls).{% endif %}</small>
+                <small class="gedaempft">{% if knopf == 'Erneut vorbereiten' %}<span class="erneut-vorbereiten-hinweis">Schreibt nur den Text neu und prüft ihn; eine Bewerbungsadresse sucht es nicht (dafür gibt es „Erneut suchen“ bei der Bewerbungsadresse, wenn die Suche nichts fand).</span> {% endif %}{% if sichtung.jobsuchender.wirksamAnschreibenUeber().ueberAbo() %}Über dein Claude-Abo: Jeder Schritt (Schreiben, Prüfen, bis zu vier) kommt mit einem Lauf deiner geplanten Aufgabe.{% else %}Über deinen API-Key, mit dem Modell für Anschreiben und in dessen Tageslimit (bis zu vier Calls).{% endif %}</small>
             {% endif %}
         </form>
     {% endif %}

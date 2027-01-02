@@ -48,6 +48,10 @@ final readonly class AutomatischBewerbenZeile
         public ?Adressgrund $adressgrund = null,
         /** Ohne Bewerbungsadresse: die allgemeine Adresse, die der Jobsuchende übernehmen kann (#365, Regel 2) */
         public ?AllgemeineAdresse $allgemeineAdresse = null,
+        /** Ohne Bewerbungsadresse: ob es den Knopf „Erneut suchen“ gibt (#366, Regel 4) */
+        public bool $erneutSuchen = false,
+        /** Ohne Bewerbungsadresse: ob die Suche gerade wiederholt wird; bis dahin gilt das bisherige Ergebnis (#366, Regel 6) */
+        public bool $wirdErneutGesucht = false,
     ) {
     }
 }

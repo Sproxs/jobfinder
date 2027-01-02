@@ -23,9 +23,14 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   ausgeschrieben ist, ohne eigene Angabe des Jobsuchenden, ohne Bewerbungsadresse aus Text und Originalanzeige, nicht
  *   solange das Lesen des Texts oder die Auswahl in der Originalanzeige aussteht und nie, wenn die Anzeige Mail
  *   ausschließt oder das Portal verlangt.
- * - **Höchstens einmal je Anzeige** (F5): Das Ergebnis steht an der Anzeige und gilt für alle Treffer, die sie sehen
- *   dürfen. Schon eingelesene passende Treffer holt so der Lauf alle 15 Minuten nach. Höchstens 20 Suchen dürfen je Konto
- *   zugleich ausstehen.
+ * - **Je Anzeige einmal** (F5): Das Ergebnis steht an der Anzeige und gilt für alle Treffer, die sie sehen dürfen. Schon
+ *   eingelesene passende Treffer holt so der Lauf alle 15 Minuten nach. Höchstens 20 Suchen dürfen je Konto zugleich
+ *   ausstehen.
+ * - **Wiederholen** (#366), nur solange der Treffer keine Bewerbungsadresse hat: einmal nach dem Deployment, wenn die
+ *   Suche vor #366 abgeschlossen war (Regel 1; mit den bekannten Links ohne neue Websuche, wenn eine Seite die Firma
+ *   nannte, sonst neu gesucht; nie, wenn die robots.txt alle Seiten verbot), nach einem vorübergehenden Ausfall einer
+ *   Seite dieselben Links nach etwa einer Stunde und nach einem Tag (K6), und nach „Erneut suchen“ mit neuer Websuche
+ *   (Regel 4). Bis das neue Ergebnis da ist, bleibt das bisherige sichtbar (Regel 6).
  * - **Weg** (F6): über das Claude-Abo sucht die geplante Aufgabe die Webseite per Websuche (Abo-Auftrag, AboAuftraege);
  *   über den API-Key ohne Websuche, nur mit den Links und Mail-Domains aus der Anzeige, ebenso im Ersatz nach 4 Stunden.
  * - Stehen die Links fest, ruft der Worker die Seiten ab (WebseiteAbrufen, Webseitenabruf), und die KI wählt unter den
@@ -73,7 +78,7 @@ final readonly class Webseitensuchen
             if (null !== $bisher) {
                 $this->abrufNachholen($anzeige, $bisher, $jetzt);
 
-                return $bisher;
+                return $this->wiederholen($sichtung, $anzeige, $bisher, $jetzt) ?? $bisher;
             }
         }
         if ($this->ablage->istGesucht($ansicht) || !$this->noetig($sichtung)) {
@@ -132,20 +137,49 @@ final readonly class Webseitensuchen
     /**
      * Die Suche ohne Websuche (API-Key, Ersatz; F6): die Links und Mail-Domains aus der Anzeige; ohne sie keine Seite.
      */
-    public function ohneWebsuche(Sichtung $sichtung, \DateTimeImmutable $am): Webseitensuche
+    public function ohneWebsuche(Sichtung $sichtung, \DateTimeImmutable $am, ?Webseitensuche $bisher = null): Webseitensuche
     {
         $ansicht = $sichtung->getStellenansicht();
         $links = Firmenwebseite::hinweise($ansicht, $this->textablage->fuerAnsicht($ansicht), Webseitenabruf::HOECHSTENS_LINKS);
 
-        return $this->mitLinks((int) $sichtung->getId(), $links, false, $am);
+        return $this->mitLinks((int) $sichtung->getId(), $links, false, $am, $bisher);
     }
 
     /**
-     * @param list<string> $links
+     * @param list<string>    $links
+     * @param ?Webseitensuche $bisher die offene Suche, deren Links jetzt feststehen; weitere Versuche, bisheriges Ergebnis
+     *                                und „Erneut suchen“ bleiben (#366)
      */
-    public function mitLinks(int $sichtungId, array $links, bool $mitWebsuche, \DateTimeImmutable $am): Webseitensuche
+    public function mitLinks(int $sichtungId, array $links, bool $mitWebsuche, \DateTimeImmutable $am, ?Webseitensuche $bisher = null): Webseitensuche
     {
+        if (null !== $bisher) {
+            return $bisher->mitLinks($sichtungId, $links, $mitWebsuche, $am);
+        }
+
         return [] === $links ? Webseitensuche::keineSeite($mitWebsuche, $am) : Webseitensuche::abrufOffen($sichtungId, $am, $links, $mitWebsuche);
+    }
+
+    /**
+     * „Erneut suchen“ (#366, Regel 4): merkt die neue Suche an der Anzeige vor, an der die bisherige steht; sie beginnt,
+     * sobald die Originalanzeige noch einmal abgerufen ist (Originalanzeigenabruf::erneut() im Worker, F1). Ob der Treffer
+     * das darf (kannErneutSuchen()), prüft der Aufrufer. Flusht.
+     */
+    public function erneutVormerken(Sichtung $sichtung): bool
+    {
+        foreach ($sichtung->getStellenansicht()->getAnzeigen() as $anzeige) {
+            $bisher = $this->ablage->lesen($anzeige);
+            if (null !== $bisher) {
+                if (!$bisher->erneutMoeglichAm($this->uhr->now())) {
+                    return false;
+                }
+                $this->ablage->speichern($anzeige, $bisher->erneutGewuenschtAm($this->uhr->now()));
+                $this->entityManager->flush();
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -172,8 +206,15 @@ final readonly class Webseitensuchen
         }
         $stelle = $anzeige->getStelle();
         $abgerufen = $this->abruf->abrufen($suche, $stelle->getFirma(), array_map(static fn (StellenOrt $ort): string => $ort->getLabel(), $stelle->getOrte()), $stelle->getTitel());
+        // War eine Seite vorübergehend nicht erreichbar, folgen bis zu zwei weitere Versuche (#366, K6)
+        $abgerufen = $abgerufen->mitWiederholung($abgerufen->hatVoruebergehendenAusfall() && null !== $abgerufen->abgerufenAm
+            ? $suche->wiederholung->nachAusfall($abgerufen->abgerufenAm)
+            : $suche->wiederholung->ohneAusfall());
         $sichtung = $this->entityManager->find(Sichtung::class, (int) $suche->auswahl->sichtungId);
-        if (null !== $sichtung && !$this->offene->kannSuchen($sichtung, $anzeige)) {
+        if (null !== $suche->vorherige && $suche->vorherige->hatGeleseneSeite() && !$abgerufen->hatGeleseneSeite()) {
+            // Die Wiederholung las keine Seite: Das bisherige Ergebnis bleibt, ohne Auswahl durch die KI (#366, Regel 6)
+            $sichtung = null;
+        } elseif (null !== $sichtung && !$this->offene->kannSuchen($sichtung, $anzeige)) {
             // Passt der Treffer nicht mehr (E3), wählt die KI nicht über sein Konto; wie ohne Treffer
             $sichtung = null;
         }
@@ -192,6 +233,59 @@ final readonly class Webseitensuchen
     }
 
     /**
+     * Wiederholt die abgeschlossene Suche, wenn der Treffer noch keine Bewerbungsadresse hat (noetig()) und eine
+     * Wiederholung fällig ist (#366): nach „Erneut suchen“ mit neuer Websuche, nach einem vorübergehenden Ausfall mit
+     * denselben Links, oder einmal nach dem Deployment (Regel 1, Regel 2: bekannte Links ohne neue Websuche, wenn eine
+     * Seite die Firma nannte). Außer nach „Erneut suchen“ höchstens HOECHSTENS_WARTEND wartende je Konto.
+     *
+     * @return ?Webseitensuche die neue Suche; null = nicht wiederholt
+     */
+    private function wiederholen(Sichtung $sichtung, Anzeige $anzeige, Webseitensuche $bisher, \DateTimeImmutable $jetzt): ?Webseitensuche
+    {
+        if ($bisher->istOffen() || !$this->noetig($sichtung)) {
+            return null;
+        }
+        $id = (int) $sichtung->getId();
+        $neu = match (true) {
+            $bisher->erneutGewuenscht => $this->neueSuche($sichtung, $jetzt)->wiederholtVon($bisher, new Abrufwiederholung()),
+            $bisher->wiederholung->istFaelligAm($jetzt) && [] !== $bisher->links => Webseitensuche::abrufOffen($id, $jetzt, $bisher->links, $bisher->mitWebsuche)->wiederholtVon($bisher, $bisher->wiederholung->versucht()),
+            !$bisher->einmalWiederholen || !$bisher->istWiederholbar() => null,
+            [] !== $bisher->links && $bisher->firmaGenannt() => Webseitensuche::abrufOffen($id, $jetzt, $bisher->links, $bisher->mitWebsuche)->wiederholtVon($bisher, new Abrufwiederholung()),
+            default => $this->neueSuche($sichtung, $jetzt)->wiederholtVon($bisher, new Abrufwiederholung()),
+        };
+        if (null === $neu) {
+            return null;
+        }
+        if (!$bisher->erneutGewuenscht && \count($this->offene->aufWebseite($sichtung->getJobsuchender())) >= self::HOECHSTENS_WARTEND) {
+            $this->logger->info('Wiederholung der Suche auf der Webseite der Firma für Sichtung {sichtung} zurückgestellt: schon {anzahl} wartende des Kontos.', ['sichtung' => $id, 'anzahl' => self::HOECHSTENS_WARTEND]);
+
+            return null;
+        }
+        $this->ablage->speichern($anzeige, $neu);
+        $this->entityManager->flush();
+        if (Webseitenstand::SucheOffen === $neu->stand) {
+            $this->aboAufgabe->anstossen($sichtung->getJobsuchender());
+        } else {
+            $this->abrufAnstossen($anzeige, $neu);
+        }
+        $this->logger->info('Suche auf der Webseite der Firma für Sichtung {sichtung} wiederholt.', ['sichtung' => $id]);
+
+        return $neu;
+    }
+
+    /**
+     * Eine neue Suche mit Websuche (Claude-Abo) oder, über den API-Key, nur mit den Hinweisen aus der Anzeige (F6).
+     */
+    private function neueSuche(Sichtung $sichtung, \DateTimeImmutable $jetzt): Webseitensuche
+    {
+        if ($sichtung->getJobsuchender()->wirksamAnschreibenUeber()->ueberAbo()) {
+            return Webseitensuche::sucheOffen((int) $sichtung->getId(), $jetzt);
+        }
+
+        return $this->ohneWebsuche($sichtung, $jetzt);
+    }
+
+    /**
      * Ein Abruf, der seit einer Stunde wartet (etwa nach einem Absturz des Workers), wird erneut angestoßen.
      */
     private function abrufNachholen(Anzeige $anzeige, Webseitensuche $suche, \DateTimeImmutable $jetzt): void
@@ -201,7 +295,7 @@ final readonly class Webseitensuchen
             || $seit > $jetzt->modify(\sprintf('-%d hours', self::ABRUF_ERNEUT_NACH_STUNDEN))) {
             return;
         }
-        $neu = Webseitensuche::abrufOffen($suche->auswahl->sichtungId, $jetzt, $suche->links, $suche->mitWebsuche);
+        $neu = $suche->mitLinks($suche->auswahl->sichtungId, $suche->links, $suche->mitWebsuche, $jetzt);
         $this->ablage->speichern($anzeige, $neu);
         $this->entityManager->flush();
         $this->abrufAnstossen($anzeige, $neu);
