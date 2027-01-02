@@ -1,0 +1,12 @@
+{#
+    Reiter der Seite „Stellen“ (#347): Neu und Gemerkt (Trefferliste nach Stand) und Aussortiert (Sichtungen), je mit
+    Zähler (Trefferliste::reiterZahlen()). Parameter: aktuell (neu, gemerkt, aussortiert oder null), zahlen.
+#}
+{% import 'neu/_bausteine.html.twig' as b %}
+<div class="bereichskopf">
+    {{ b.reiter([
+        {text: 'Neu', href: path('startseite'), aktuell: aktuell == 'neu', zahl: zahlen.neu|number_format(0, ',', '.')},
+        {text: 'Gemerkt', href: path('startseite', {stand: 'interessant'}), aktuell: aktuell == 'gemerkt', zahl: zahlen.gemerkt|number_format(0, ',', '.')},
+        {text: 'Aussortiert', href: path('sichtungen'), aktuell: aktuell == 'aussortiert', zahl: zahlen.aussortiert|number_format(0, ',', '.')},
+    ], 'Stellen') }}
+</div>

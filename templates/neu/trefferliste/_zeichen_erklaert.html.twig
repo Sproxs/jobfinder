@@ -1,0 +1,25 @@
+{#
+    „Zeichen erklärt“ (#347, docs/design/regeln.md § 1): Erklärung des Passungszeichens zum Aufklappen, ohne JavaScript.
+#}
+{% import 'neu/_bausteine.html.twig' as b %}
+<details class="zeichenhilfe" id="zeichen-erklaert">
+    <summary class="textkn">Zeichen erklärt</summary>
+    <div class="erklaerung">
+        <div>
+            <span aria-hidden="true">{{ b.passungszeichen(90, constant('App\\Entity\\Arbeitsmodell::Hybrid'), 'klein') }}</span>
+            <p><b>Viel Deckung:</b> Der Kreis bist du, die andere Form ist die Stelle. Die dunkle Fläche ist der Score.</p>
+        </div>
+        <div>
+            <span aria-hidden="true">{{ b.passungszeichen(50, constant('App\\Entity\\Arbeitsmodell::Hybrid'), 'klein') }}</span>
+            <p><b>Wenig Deckung:</b> Je weiter die Formen auseinander liegen, desto weniger passt.</p>
+        </div>
+        <div>
+            <span class="formen" aria-hidden="true"><i class="form-rund"></i><i class="form-bogen"></i><i></i></span>
+            <p><b>Die Form sagt, wo du arbeitest:</b> rund ist Remote, Bogen ist Hybrid, eckig ist Vor Ort.</p>
+        </div>
+        <div>
+            <span aria-hidden="true">{{ b.passungszeichen(null, constant('App\\Entity\\Arbeitsmodell::VorOrt'), 'klein') }}</span>
+            <p><b>Ohne Zahl:</b> Die Stelle ist noch nicht bewertet.</p>
+        </div>
+    </div>
+</details>

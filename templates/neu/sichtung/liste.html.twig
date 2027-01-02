@@ -1,0 +1,129 @@
+{% extends 'base.html.twig' %}
+{#
+    Seite „Stellen“ im neuen Design (#347, Entwurf „Stellen“), Reiter „Aussortiert“: selbst verworfene Treffer und die
+    an den Suchprofilen gescheiterten Sichtungen, je mit Grund, Suche und Suchprofil als Filter, „Doch aufnehmen“ und
+    „Weitere laden“. Alte Fassung: templates/sichtung/liste.html.twig.
+#}
+{% import 'neu/trefferliste/_stelle.html.twig' as liste %}
+
+{% block title %}Aussortiert – Jobfinder{% endblock %}
+
+{% block stylesheets_bereich %}
+    <link rel="stylesheet" href="{{ asset('styles/neu/stellen.css') }}">
+{% endblock %}
+
+{% block inhalt_klasse %}stellen-seite{% endblock %}
+
+{% block bereichskopf %}
+    {{ include('neu/trefferliste/_reiter.html.twig', {aktuell: 'aussortiert', zahlen: reiter_zahlen}, with_context = false) }}
+{% endblock %}
+
+{% block body %}
+    {# Filter und Seite, die die Formulare mitschicken, damit die Liste danach gleich bleibt #}
+    {% set geladen = max(seite.seite, verworfen.seite) %}
+    {% set zurueck = filter.parameter()|merge(geladen > 1 ? {seite: geladen} : {}) %}
+    {% set pro_seite = constant('App\\Service\\Sichtungsliste\\Sichtungsliste::PRO_SEITE') %}
+
+    <h1 class="nurlesen">Stellen: Aussortiert</h1>
+
+    <form method="get" action="{{ path('sichtungen') }}" class="werkzeug" id="sichtungsfilter" role="search" aria-label="Aussortierte Stellen suchen und filtern">
+        <div class="werkzeug-zeile">
+            <label class="suche">
+                <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5"></path></svg>
+                <span class="nurlesen">Suchen in Titel, Firma und Ort</span>
+                <input class="feld" type="search" name="suche" id="filter-suche" value="{{ filter.suche }}" placeholder="Titel, Firma, Ort" maxlength="{{ constant('App\\Service\\Trefferliste\\Trefferfilter::SUCHE_HOECHSTENS_ZEICHEN') }}" enterkeyhint="search">
+            </label>
+        </div>
+        <details class="filterkasten">
+            <summary class="kn{{ filter.suchprofilId ? ' an' }}">Filter{% if filter.suchprofilId %} <span class="nurlesen">(1 gesetzt)</span>{% endif %}</summary>
+            <div class="filter-neu">
+                <label>
+                    <span class="beschriftung">Suchprofil</span>
+                    <select class="feld" name="suchprofil" id="filter-suchprofil" aria-describedby="filter-suchprofil-hilfe">
+                        <option value="">Alle</option>
+                        {% for suchprofil in suchprofile %}
+                            <option value="{{ suchprofil.id }}"{{ filter.suchprofilId == suchprofil.id ? ' selected' }}>{{ suchprofil.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <span class="hilfe" id="filter-suchprofil-hilfe">Gescheitert an diesem Suchprofil, bei verworfenen Treffern bestanden.</span>
+                </label>
+                <div class="ganz leiste">
+                    <button type="submit" class="kn haupt">Filter anwenden</button>
+                </div>
+            </div>
+        </details>
+
+        {% set chips = [] %}
+        {% if filter.suche != '' %}{% set chips = chips|merge([{parameter: 'suche', text: '„' ~ filter.suche ~ '“'}]) %}{% endif %}
+        {% if filter.suchprofilId %}
+            {% for suchprofil in suchprofile|filter(s => s.id == filter.suchprofilId) %}{% set chips = chips|merge([{parameter: 'suchprofil', text: 'Suchprofil ' ~ suchprofil.name}]) %}{% endfor %}
+        {% endif %}
+        {% if chips is not empty %}
+            <div class="chips-aktiv" id="aktive-filter">
+                {% for chip in chips %}
+                    <a class="chip" href="{{ path('sichtungen', filter.ohne(chip.parameter).parameter()) }}" aria-label="Filter {{ chip.text }} entfernen" data-parameter="{{ chip.parameter }}">{{ chip.text }}<svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+                {% endfor %}
+                {% if chips|length > 1 %}
+                    <a class="textkn" id="alle-filter-entfernen" href="{{ path('sichtungen') }}">Alle entfernen</a>
+                {% endif %}
+            </div>
+        {% endif %}
+
+        <div class="zahl-zeile">
+            {% set gefunden = verworfen.gesamt + seite.gesamt %}
+            <p class="hilfe" id="sichtungszahl" aria-live="polite">
+                {%- if filter.hatFilter() -%}
+                    {{ gefunden|number_format(0, ',', '.') }} von {{ reiter_zahlen.aussortiert|number_format(0, ',', '.') }} {{ reiter_zahlen.aussortiert == 1 ? 'Stelle' : 'Stellen' }}
+                {%- else -%}
+                    {{ gefunden|number_format(0, ',', '.') }} {{ gefunden == 1 ? 'Stelle' : 'Stellen' }}
+                {%- endif -%}
+            </p>
+            {{ include('neu/trefferliste/_zeichen_erklaert.html.twig') }}
+        </div>
+    </form>
+
+    {% if verworfen.treffer is not empty %}
+        <section class="gruppe" id="gruppe-verworfen" aria-labelledby="gruppe-verworfen-titel">
+            <h2 id="gruppe-verworfen-titel">Von dir verworfen <small>{{ verworfen.gesamt|number_format(0, ',', '.') }}</small></h2>
+            <p class="hilfe">Treffer, die du verworfen hast. Den Stand änderst du auf der Seite der Stelle.</p>
+            <div>
+                {% for zeile in verworfen.treffer %}
+                    {% if loop.index0 > 0 and loop.index0 is divisible by(pro_seite) %}<span id="weitere-verworfen-{{ loop.index0 // pro_seite + 1 }}"></span>{% endif %}
+                    {{ liste.treffer(zeile, 'klein', zurueck, null, false) }}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if seite.sichtungen is not empty %}
+        <section class="gruppe" id="gruppe-gescheitert" aria-labelledby="gruppe-gescheitert-titel">
+            <h2 id="gruppe-gescheitert-titel">An deinen Suchprofilen gescheitert <small>{{ seite.gesamt|number_format(0, ',', '.') }}</small></h2>
+            <p class="hilfe">Noch ausgeschriebene Stellen, die an allen aktiven Suchprofilen gescheitert sind, mit den Gründen pro Suchprofil. „Doch aufnehmen“ macht eine Stelle dauerhaft zum Treffer.</p>
+            <div>
+                {% for zeile in seite.sichtungen %}
+                    {% if loop.index0 > 0 and loop.index0 is divisible by(pro_seite) %}<span id="weitere-gescheitert-{{ loop.index0 // pro_seite + 1 }}"></span>{% endif %}
+                    {{ liste.gescheitert(zeile, zurueck) }}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if verworfen.treffer is empty and seite.sichtungen is empty %}
+        <div class="leer" id="keine-sichtungen">
+            {% if filter.hatFilter() %}
+                <h2>Keine passende Stelle</h2>
+                <p>Keine gescheiterten Sichtungen und keine verworfenen Treffer mit diesem Filter.</p>
+                <a class="kn" href="{{ path('sichtungen') }}">Filter entfernen</a>
+            {% else %}
+                <h2>Nichts aussortiert</h2>
+                <p>Keine gescheiterten Sichtungen und keine verworfenen Treffer. Hier stehen Stellen, die du verwirfst oder die an deinen Suchprofilen scheitern.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% set mehr_verworfen = verworfen.seite < verworfen.seiten %}
+    {% if mehr_verworfen or seite.seite < seite.seiten %}
+        {% set naechste = geladen + 1 %}
+        <a class="kn mehr" id="weitere-laden" href="{{ path('sichtungen', filter.parameter()|merge({seite: naechste})) }}#weitere-{{ mehr_verworfen ? 'verworfen' : 'gescheitert' }}-{{ naechste }}">Weitere laden</a>
+    {% endif %}
+{% endblock %}

@@ -16,6 +16,7 @@ use App\Service\AlertMail\AlertAdressen;
 use App\Service\AlertMail\NichtErkannteMails;
 use App\Service\Bewertung\AeltereTreffer;
 use App\Service\Bewertung\NeuBewerten;
+use App\Service\Design\NeuesDesign;
 use App\Service\KiFreigabe\KiFreigabeAnfragen;
 use App\Service\KiFreigabe\KiFreigaben;
 use App\Service\Llm\Llm;
@@ -42,6 +43,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * „Erste Schritte“ (ErsteSchritteAbfrage). Je teilweise gelesener Mail an die Alert-Adresse steht oben eine Zeile mit Link
  * zur Mail in den Einstellungen (#292), nur mit eingerichtetem Postfach.
  * Fremde Treffer und Sichtungen ohne Treffer gibt es für den Jobsuchenden nicht (404).
+ *
+ * Im neuen Design (#347) ist sie die Seite „Stellen“ mit den Reitern „Neu“ und „Gemerkt“ (Stand), Gruppen nach
+ * Passung, Suche, Sortieren nach Entfernung und „Weitere laden“; „Aussortiert“ ist SichtungController.
  */
 final class TrefferlisteController extends AbstractController
 {
@@ -58,6 +62,7 @@ final class TrefferlisteController extends AbstractController
         private readonly KiFreigabeAnfragen $kiFreigabeAnfragen,
         private readonly AlertAdressen $alertAdressen,
         private readonly NichtErkannteMails $nichtErkannteMails,
+        private readonly NeuesDesign $neuesDesign,
     ) {
     }
 
@@ -65,8 +70,12 @@ final class TrefferlisteController extends AbstractController
     public function liste(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
         $suchprofile = $this->suchprofile->vonJobsuchendem($jobsuchender);
-        $filter = self::filter($request->query, $suchprofile);
-        $seite = $this->trefferliste->seite($jobsuchender, $filter, max(1, $request->query->getInt('seite', 1)));
+        $filter = $this->filter($request->query, $suchprofile);
+        // Im neuen Design (#347) zeigt die Seite statt Seitenzahlen „Weitere laden“: `seite` nennt dort, wie viele
+        // Seiten auf einmal zu sehen sind. Gruppen nach Passung gibt es nur bei Sortierung nach Score.
+        $neu = $this->neuesDesign->istAktiv();
+        $nummer = max(1, $request->query->getInt('seite', 1));
+        $seite = $neu ? $this->trefferliste->bisSeite($jobsuchender, $filter, $nummer) : $this->trefferliste->seite($jobsuchender, $filter, $nummer);
         // Ohne gültigen API-Key: Hinweis statt „noch nicht bewertet“, kein Hinweis auf ein geändertes
         // Kandidatenprofil und kein „ältere Treffer bewerten“ (ADR 0006, K5 und Q4)
         $weg = $this->llm->zustand($jobsuchender, KiFunktion::Bewerten);
@@ -78,7 +87,9 @@ final class TrefferlisteController extends AbstractController
             'suchprofile' => $suchprofile,
             'staende' => Bewerbungsstand::cases(),
             'arbeitsmodelle' => Arbeitsmodell::cases(),
-            'sortierungen' => Treffersortierung::cases(),
+            'sortierungen' => $neu ? Treffersortierung::cases() : Treffersortierung::ALTES_DESIGN,
+            'gruppen' => $neu && Treffersortierung::Score === $filter->sortierung ? $this->trefferliste->jeGruppe($jobsuchender, $filter) : null,
+            'reiter_zahlen' => $neu ? $this->trefferliste->reiterZahlen($jobsuchender) : null,
             'veraltete_bewertungen' => null === $bewertungAus ? $this->trefferliste->veralteteBewertungen($jobsuchender) : 0,
             'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrund($jobsuchender),
             'bewertung_aus' => $bewertungAus,
@@ -129,14 +140,17 @@ final class TrefferlisteController extends AbstractController
     }
 
     /**
+     * Im alten Design wirken Suche und Sortieren nach Entfernung nicht (#347), denn die Seite zeigt sie nicht.
+     *
      * @param InputBag<string> $parameter
      * @param list<Suchprofil> $suchprofile die eigenen Suchprofile; nur nach ihnen lässt sich filtern
      */
-    private static function filter(InputBag $parameter, array $suchprofile): Trefferfilter
+    private function filter(InputBag $parameter, array $suchprofile): Trefferfilter
     {
         $eigene = array_map(static fn (Suchprofil $suchprofil): int => (int) $suchprofil->getId(), $suchprofile);
+        $filter = Trefferfilter::ausParametern($parameter->all(), $eigene);
 
-        return Trefferfilter::ausParametern($parameter->all(), $eigene);
+        return $this->neuesDesign->istAktiv() ? $filter : $filter->fuerAltesDesign();
     }
 
     /**
@@ -144,7 +158,7 @@ final class TrefferlisteController extends AbstractController
      */
     private function zurueckZurListe(Request $request, Jobsuchender $jobsuchender): RedirectResponse
     {
-        $parameter = self::filter($request->request, $this->suchprofile->vonJobsuchendem($jobsuchender))->parameter();
+        $parameter = $this->filter($request->request, $this->suchprofile->vonJobsuchendem($jobsuchender))->parameter();
         $seite = $request->request->getInt('seite', 1);
         if ($seite > 1) {
             $parameter['seite'] = (string) $seite;

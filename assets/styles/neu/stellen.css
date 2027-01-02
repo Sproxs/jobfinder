@@ -1,0 +1,543 @@
+/*
+ * Seite „Stellen“ im neuen Design (#347, docs/design/regeln.md, Entwurf docs/design/entwurf/ „Stellen“): Reiter Neu,
+ * Gemerkt und Aussortiert, Suche und Filter, Gruppen nach Passung mit Kacheln und Zeilen, „Weitere laden“.
+ * Eingebunden in templates/neu/trefferliste/liste.html.twig und templates/neu/sichtung/liste.html.twig.
+ */
+
+body.neu .stellen-seite {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 18px 56px;
+}
+
+/* Hinweise oben (Tagesmail, Mails, Bewertungen): zarte Fläche, eckig */
+body.neu .hinweise-neu {
+    display: grid;
+    gap: 8px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+body.neu .hinweis-neu {
+    display: grid;
+    gap: 8px;
+    padding: 14px 18px;
+    background: var(--zart);
+}
+
+body.neu .hinweis-neu p,
+body.neu .hinweis-neu ul {
+    margin: 0;
+}
+
+body.neu .hinweis-neu ul {
+    padding-left: 1.2em;
+}
+
+body.neu .hinweis-neu.warnung {
+    background: var(--warnung-flaeche);
+}
+
+body.neu .hinweis-neu .leiste {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+}
+
+/* Alte Bausteine (KI-Freigabe, Erste Schritte) behalten ihre Vorlage; hier nur der Abstand */
+body.neu .stellen-seite > .karte {
+    margin-top: 14px;
+}
+
+/* Suche und Filter */
+/* Suche und Knopf „Filter“ in einer Zeile wie im Entwurf; der aufgeklappte Filter und alles Weitere darunter über die
+   ganze Breite. Das <details> nimmt am Raster nicht selbst teil (display: contents), nur sein Knopf und sein Inhalt. */
+body.neu .werkzeug {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 10px;
+    align-items: center;
+    padding: 14px 0 6px;
+}
+
+body.neu .werkzeug > * {
+    grid-column: 1 / -1;
+}
+
+body.neu .werkzeug > .werkzeug-zeile {
+    grid-column: 1;
+}
+
+body.neu .werkzeug > .filterkasten {
+    display: contents;
+}
+
+body.neu .filterkasten > summary {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+body.neu .filterkasten > .filter-neu {
+    grid-column: 1 / -1;
+}
+
+/* Neuere Browser legen den Inhalt eines <details> in ::details-content; auch er geht über die ganze Breite */
+body.neu .filterkasten::details-content {
+    grid-column: 1 / -1;
+}
+
+body.neu .werkzeug-zeile {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+body.neu .suche {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+body.neu .suche .symbol {
+    position: absolute;
+    top: 13px;
+    left: 17px;
+    pointer-events: none;
+}
+
+body.neu .suche .feld {
+    width: 100%;
+    padding-left: 46px;
+}
+
+body.neu .filterkasten > summary {
+    list-style: none;
+}
+
+body.neu .filterkasten > summary::-webkit-details-marker {
+    display: none;
+}
+
+body.neu .filterkasten[open] > summary,
+body.neu .filterkasten > summary.an {
+    background: var(--job);
+    border-color: var(--job);
+    color: var(--auf-hell);
+}
+
+body.neu .filter-neu {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+    gap: 16px;
+    padding: 18px;
+    background: var(--zart);
+}
+
+body.neu .filter-neu label {
+    display: block;
+}
+
+body.neu .filter-neu .feld {
+    width: 100%;
+}
+
+body.neu .filter-neu .ganz {
+    grid-column: 1 / -1;
+}
+
+body.neu .filter-neu label.ankreuzen-neu {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-height: 44px;
+}
+
+body.neu .ankreuzen-neu input {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--knopf);
+}
+
+body.neu .leiste {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+body.neu .chips-aktiv {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    align-items: center;
+}
+
+body.neu a.chip {
+    text-decoration: none;
+}
+
+body.neu .chip .symbol {
+    width: 16px;
+    height: 16px;
+}
+
+/* Zahl und „Zeichen erklärt“ */
+body.neu .zahl-zeile {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+body.neu .zahl-zeile > p {
+    margin: 0;
+}
+
+/* Aufgeklappt steht die Erklärung unter der Zahl, über die ganze Breite */
+body.neu .zeichenhilfe[open] {
+    flex: 1 1 100%;
+}
+
+body.neu .zeichenhilfe > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    list-style: none;
+    cursor: pointer;
+}
+
+body.neu .zeichenhilfe > summary::-webkit-details-marker {
+    display: none;
+}
+
+body.neu .erklaerung {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+    gap: 16px;
+    margin-top: 8px;
+    padding: 18px;
+    background: var(--zart);
+}
+
+body.neu .erklaerung > div {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+}
+
+body.neu .erklaerung p {
+    margin: 0;
+}
+
+body.neu .erklaerung .zeichen {
+    --g: 60px;
+}
+
+body.neu .formen {
+    display: flex;
+    gap: 6px;
+}
+
+body.neu .formen i {
+    width: 26px;
+    height: 26px;
+    background: var(--job);
+}
+
+/* Gruppen, Kacheln und Zeilen */
+body.neu .gruppe {
+    display: grid;
+    gap: 12px;
+    padding-top: 26px;
+}
+
+body.neu .gruppe > h2 {
+    display: flex;
+    gap: 9px;
+    align-items: baseline;
+    margin: 0;
+}
+
+body.neu .gruppe > h2 small {
+    color: var(--matt);
+    font: 500 17px/1.3 "Funnel Sans", sans-serif;
+    letter-spacing: 0;
+}
+
+body.neu .gruppe > p.hilfe {
+    margin: 0;
+}
+
+body.neu .kacheln {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+    gap: 14px;
+}
+
+body.neu .stelle {
+    position: relative;
+    min-width: 0;
+}
+
+body.neu .stelle .ktext {
+    display: grid;
+    gap: 5px;
+    align-content: start;
+    min-width: 0;
+}
+
+body.neu .stelle .ktext > * {
+    margin: 0;
+}
+
+body.neu .stelle h3 {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.22;
+}
+
+body.neu .stelle .titel {
+    color: var(--ink);
+    text-decoration: none;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+}
+
+/* Die ganze Zeile öffnet die Stelle; Links und Knöpfe darin liegen darüber */
+body.neu .stelle .titel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+body.neu .stelle:hover .titel {
+    text-decoration: underline;
+    text-decoration-color: var(--du);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+}
+
+body.neu .stelle .ktext a:not(.titel),
+body.neu .stelle .tun {
+    position: relative;
+    z-index: 1;
+}
+
+body.neu .fakten {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    color: var(--matt);
+}
+
+body.neu .fakten .form {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-right: 7px;
+    vertical-align: -1px;
+    background: var(--knopf);
+}
+
+body.neu .nebenangaben {
+    color: var(--matt);
+    font-size: 15px;
+}
+
+body.neu .merk {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    font-weight: 600;
+}
+
+body.neu .merk::before {
+    content: "";
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--du);
+}
+
+body.neu .marken {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+}
+
+body.neu .gruende-neu {
+    display: grid;
+    gap: 2px;
+    padding: 0;
+    list-style: none;
+}
+
+body.neu .tun {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: flex-start;
+}
+
+body.neu .tun form {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+}
+
+/* Optionaler Verwerfgrund über „Verwerfen“ (Konzept § 4.9), schmal wie die Hilfetexte */
+body.neu .tun .verwerfgrund {
+    width: 14em;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 8px 16px;
+    font-size: 16px;
+}
+
+body.neu .tun .hilfe {
+    max-width: 16em;
+    font-size: 15px;
+}
+
+body.neu .kachel {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+    padding: 20px;
+    background: var(--gross);
+}
+
+body.neu .kachel h3 {
+    font-size: 25px;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+}
+
+body.neu .reihe {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 12px;
+    padding: 15px 0;
+    border-top: 1.5px solid var(--linie);
+}
+
+/* Kleine Zeichen stehen in derselben Spalte wie die großen, damit die Titel bündig bleiben */
+body.neu .reihe > .zeichen.klein {
+    width: calc(58px * 1.45);
+}
+
+body.neu .reihe .tun {
+    grid-column: 2;
+}
+
+body.neu .reihe .tun .kn {
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: 16px;
+}
+
+body.neu .reihe.klein h3 {
+    font-size: 17px;
+}
+
+/* Leerzustand und „Weitere laden“ */
+body.neu .leer {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    padding: 36px 0;
+}
+
+body.neu .leer > * {
+    margin: 0;
+}
+
+body.neu .mehr {
+    margin-top: 22px;
+}
+
+@media (min-width: 900px) {
+    body.neu .stellen-seite {
+        padding: 0 32px 72px;
+    }
+
+    body.neu .werkzeug {
+        padding: 20px 0 16px;
+    }
+
+    body.neu .werkzeug {
+        grid-template-columns: minmax(0, 520px) auto 1fr;
+    }
+
+    body.neu .filterkasten > summary {
+        justify-self: start;
+    }
+
+    body.neu .filter-neu {
+        grid-template-columns: repeat(4, 1fr);
+        padding: 24px;
+    }
+
+    body.neu .zahl-zeile {
+        gap: 8px 28px;
+    }
+
+    body.neu .gruppe {
+        gap: 16px;
+        padding-top: 38px;
+    }
+
+    body.neu .kacheln {
+        gap: 18px;
+    }
+
+    body.neu .kachel {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 16px 26px;
+        padding: 28px;
+    }
+
+    body.neu .kachel h3 {
+        font-size: 29px;
+    }
+
+    body.neu .kachel .tun {
+        grid-column: 2;
+    }
+
+    body.neu .reihe {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 6px 26px;
+        align-items: center;
+        padding: 20px 0;
+    }
+
+    body.neu .reihe > .zeichen.klein {
+        width: calc(76px * 1.45);
+    }
+
+    body.neu .reihe h3 {
+        font-size: 23px;
+    }
+
+    body.neu .reihe .tun {
+        grid-column: 3;
+        justify-content: flex-end;
+    }
+
+    body.neu .reihe.klein {
+        padding: 13px 0;
+    }
+
+    body.neu .reihe.klein h3 {
+        font-size: 19px;
+    }
+}
