@@ -1042,7 +1042,8 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
-     * #365: Bewerbungslink von der Webseite der Firma, Adressen eines Jobportals werden nicht gespeichert, und
+     * #365: Bewerbungslink von der Webseite der Firma, Adressen eines Jobportals werden ab diesem Stand nicht gespeichert
+     * (der Altbestand bleibt bis zur Löschung der Anzeige, zählt aber nicht), und
      * „Übernehmen“ einer allgemeinen Adresse gilt wie eine eigene Angabe.
      */
     public function testBewerbungslinkJobportalUndUebernehmen(): void
@@ -1050,7 +1051,11 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', '/datenschutz');
 
         self::assertStringContainsString('Formular zum Bewerben als Bewerbungslink', $crawler->filter('#webseite-bewerbungslink')->text());
-        self::assertStringContainsString('Adressen des Portals selbst werden weder an Anthropic gegeben noch gespeichert', $crawler->filter('#originalanzeige-jobportal')->text());
+        $jobportal = $crawler->filter('#originalanzeige-jobportal')->text();
+        self::assertStringContainsString('Adressen des Portals selbst werden bei Abrufen seit dieser Fassung der Erklärung weder an Anthropic gegeben noch gespeichert', $jobportal);
+        self::assertStringContainsString('Bei früheren Abrufen gingen sie an Anthropic', $jobportal);
+        self::assertStringContainsString('bleiben verschlüsselt an der Anzeige gespeichert, bis die Anzeige gelöscht wird', $jobportal);
+        self::assertStringContainsString('zählen aber nicht mehr', $jobportal);
         self::assertStringContainsString('übernimmst mit „Übernehmen“ eine allgemeine Adresse der Firma', $crawler->filter('#bewerbungsadresse')->text());
     }
 
