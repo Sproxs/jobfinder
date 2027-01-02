@@ -55,6 +55,9 @@
                 <p class="stelle-begruendung" title="{{ bewertung.begruendung }}">{{ zeile.kurzbegruendung() }}</p>
             {% elseif bewertung_aus %}
                 <p><a class="stelle-bewertung-aus" href="{{ path('einstellungen') }}" title="API-Key in den Einstellungen hinterlegen">{{ bewertung_aus }}</a></p>
+            {% else %}
+                {# Das Zeichen ohne Zahl allein genügt nicht (regeln.md § 2): das Wort steht immer daneben. #}
+                <p class="stelle-nicht-bewertet">Noch nicht bewertet</p>
             {% endif %}
             <p class="nebenangaben">
                 {%- if bewertung and bewertung.ausText.techStack is not empty %}<span class="stelle-tech-stack">Technik: {{ bewertung.ausText.techStack|join(', ') }}</span> · {% endif -%}
