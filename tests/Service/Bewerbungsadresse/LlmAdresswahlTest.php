@@ -139,6 +139,34 @@ final class LlmAdresswahlTest extends KernelTestCase
         self::assertSame([], $this->anbieter->anfragen);
     }
 
+    /**
+     * #365, K7 (Mängelliste PR #374): Eine Originalanzeige auf einem Jobportal, die vor #365 abgerufen wurde, trägt die
+     * Adressen des Portals noch in sich. Steht ihre Auswahl noch aus, sieht die KI sie trotzdem nicht; bleiben nur
+     * Adressen des Portals, geht kein Call.
+     */
+    public function testAdressenDesPortalsAusEinemAltenAbrufSiehtDieKiNicht(): void
+    {
+        $sichtung = $this->treffer($this->konto());
+        $link = 'https://www.get-in-it.de/jobsuche/p123';
+        $portal = new Adressfund('kontakt@get-in-it.de', Adresseinordnung::Unklar, 'Fragen? kontakt@get-in-it.de', false, Fundort::Originalanzeige);
+        $firma = new Adressfund('karriere@firma.example', Adresseinordnung::ZumBewerben, 'Bewerbung an karriere@firma.example', false, Fundort::Originalanzeige);
+        $alt = new Originalanzeige($link, new \DateTimeImmutable(self::JETZT), Abrufergebnis::Gelesen, new Adressergebnis([$portal, $firma], false));
+
+        $anfrage = $this->wahl()->anfrage($sichtung, $alt);
+
+        self::assertNotNull($anfrage);
+        self::assertStringContainsString('karriere@firma.example', $anfrage->eingabe);
+        self::assertStringNotContainsString('get-in-it.de', $anfrage->eingabe);
+
+        $nurPortal = new Originalanzeige($link, new \DateTimeImmutable(self::JETZT), Abrufergebnis::Gelesen, new Adressergebnis([$portal], false));
+        self::assertNull($this->wahl()->anfrage($sichtung, $nurPortal));
+        self::assertSame(Auswahlstand::Regeln, $this->wahl()->waehlen($sichtung, $nurPortal)->stand);
+        self::assertSame([], $this->anbieter->anfragen);
+
+        // Nennt die KI trotzdem eine Adresse des Portals, zählt sie nicht
+        self::assertNull($this->wahl()->auswerten($alt, ['bewerbungsadresse' => 'kontakt@get-in-it.de', 'begruendung' => 'x'])->adresse);
+    }
+
     public function testUeberDasAboWartetSieOhneCall(): void
     {
         foreach ([AnschreibenUeber::Abo, AnschreibenUeber::AboMitErsatz] as $wert) {

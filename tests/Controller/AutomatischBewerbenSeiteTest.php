@@ -18,12 +18,23 @@ use App\Entity\Versandmodus;
 use App\Entity\Wartegrund;
 use App\Message\AutomatischeBewerbungAnstossen;
 use App\Repository\AutomatischeBewerbungRepository;
+use App\Service\AutomatischeBewerbung\AutomatischeBewerbungVersand;
 use App\Service\AutomatischeBewerbung\Bewerbungsvorbereitung;
+use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
+use App\Service\Bewerbungsadresse\Adresseinordnung;
+use App\Service\Bewerbungsadresse\Adressergebnis;
+use App\Service\Bewerbungsadresse\Adressfund;
+use App\Service\Bewerbungsadresse\Adressgrund;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Fundort;
+use App\Service\Bewerbungsadresse\Originalanzeige;
+use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Textlesung;
 use App\Service\Bewerbungsadresse\Textlesungsablage;
+use App\Service\Bewerbungsadresse\Webseite;
 use App\Service\Bewerbungsadresse\Webseitenablage;
+use App\Service\Bewerbungsadresse\Webseitensuche;
 use App\Service\Llm\ApiKeyVerschluesselung;
 use App\Service\Sichtung\Sichtungsergebnis;
 use App\Tests\AsyncNachrichten;
@@ -31,6 +42,7 @@ use App\Tests\JobsuchendeAnlegen;
 use App\Tests\TestzustandZuruecksetzen;
 use App\Tests\Webseitenfund;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -313,6 +325,101 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         self::assertStringContainsString('Webseite der Firma', $webseite->text());
         self::assertStringContainsString('am 30.12.2026', $webseite->text());
         self::assertSame('https://www.muster-gmbh.example/karriere', $webseite->filter('a')->attr('href'));
+    }
+
+    /**
+     * #365, Regel 1: „Wartet auf dich“ nennt statt nur „Keine Bewerbungsadresse“ den Grund in einem Satz, je Grund ein
+     * Fall: Formular (mit „Link öffnen“ zum Formular), allgemeine Adresse (mit „Übernehmen“), Suche läuft, Seite nicht
+     * erreichbar, nichts gefunden.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function gruendeOhneAdresse(): iterable
+    {
+        foreach (['formular', 'allgemeine_adresse', 'suche_laeuft', 'nicht_erreichbar', 'nichts_gefunden'] as $grund) {
+            yield $grund => [$grund];
+        }
+    }
+
+    #[DataProvider('gruendeOhneAdresse')]
+    public function testWartetAufDichNenntDenGrundOhneAdresse(string $grund): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $bewerbung = $this->ohneAdresse($anna, $grund);
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        self::assertResponseIsSuccessful();
+
+        $karte = $crawler->filter('#wartende-bewerbung-'.$bewerbung->getSichtung()->getId());
+        $li = $karte->filter('.wartende-bewerbung-gruende li[data-grund="keine_bewerbungsadresse"]');
+        self::assertCount(1, $li);
+        self::assertSame($grund, $li->attr('data-adressgrund'));
+        self::assertStringContainsString(Adressgrund::from($grund)->satz(), $li->text());
+        self::assertStringNotContainsString('Keine Bewerbungsadresse;', $li->text(), 'statt nur „Keine Bewerbungsadresse“');
+        self::assertCount(1, $karte->filter('form.aktion-beworben'));
+
+        if ('formular' === $grund) {
+            self::assertSame('https://www.formular-gmbh.example/karriere/bewerben', $karte->filter('a.aktion-link')->attr('href'), '„Link öffnen“ führt zum Formular');
+        }
+        if ('allgemeine_adresse' === $grund) {
+            $uebernehmen = $karte->filter('form.aktion-uebernehmen');
+            self::assertCount(1, $uebernehmen);
+            self::assertStringContainsString('info@allgemein-gmbh.example', $karte->filter('.wartende-bewerbung-allgemein')->text());
+            self::assertSame('https://www.allgemein-gmbh.example/kontakt', $karte->filter('.wartende-bewerbung-allgemein a')->attr('href'), 'mit Seite');
+            self::assertSame('info@allgemein-gmbh.example', $uebernehmen->filter('input[name="adresse"]')->attr('value'));
+            self::assertSame('Übernehmen', trim($uebernehmen->filter('button')->text()));
+        } else {
+            self::assertCount(0, $karte->filter('form.aktion-uebernehmen'));
+        }
+    }
+
+    /**
+     * #365, Regel 2 (K2): Die allgemeine Adresse bekommt ohne Klick nichts; „Übernehmen“ macht sie zur eigenen Angabe,
+     * und die wartende Bewerbung läuft beim nächsten Lauf weiter (#325). Mit CSRF-Schutz, nur angebotene Adressen.
+     */
+    public function testUebernehmenMachtDieAllgemeineAdresseZurEigenenAngabe(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Probelauf);
+        $bewerbung = $this->ohneAdresse($anna, 'allgemeine_adresse');
+        $id = (int) $bewerbung->getSichtung()->getId();
+        $versand = self::getContainer()->get(AutomatischeBewerbungVersand::class);
+
+        self::assertSame(0, $versand->adresseNachgetragen(), 'ohne Klick geht nichts an sie');
+        self::assertSame(AutomatischeBewerbungZustand::Wartet, $this->neuBewerbung($bewerbung)->getZustand());
+
+        $crawler = $this->client->request('GET', '/bewerbungen');
+        $token = (string) $crawler->filter('#wartende-bewerbung-'.$id.' form.aktion-uebernehmen input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/treffer/'.$id.'/bewerbungsadresse/uebernehmen', ['_token' => 'falsch', 'adresse' => 'info@allgemein-gmbh.example', 'ziel' => 'bewerbungen']);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('POST', '/treffer/'.$id.'/bewerbungsadresse/uebernehmen', ['_token' => $token, 'adresse' => 'jemand@anders.example', 'ziel' => 'bewerbungen']);
+        self::assertResponseRedirects('/bewerbungen#wartende-bewerbung-'.$id);
+        self::assertStringContainsString('nicht zum Übernehmen an', $this->client->followRedirect()->filter('.hinweis.fehler')->text());
+        self::assertNull($this->neu($bewerbung->getSichtung())->getBewerbungsadresseGeaendertAm(), 'nur eine angebotene Adresse');
+
+        $this->client->request('POST', '/treffer/'.$id.'/bewerbungsadresse/uebernehmen', ['_token' => $token, 'adresse' => 'info@allgemein-gmbh.example', 'ziel' => 'bewerbungen']);
+        self::assertResponseRedirects('/bewerbungen#wartende-bewerbung-'.$id);
+        $crawler = $this->client->followRedirect();
+        self::assertStringContainsString('info@allgemein-gmbh.example', $crawler->filter('.hinweis.erfolg')->text());
+        $karte = $crawler->filter('#wartende-bewerbung-'.$id);
+        self::assertStringContainsString('info@allgemein-gmbh.example', $karte->filter('.wartende-bewerbung-empfaenger')->text());
+        self::assertStringContainsString('Bewerbungsadresse nachgetragen', $karte->filter('.wartende-bewerbung-gruende')->text());
+        self::assertCount(0, $karte->filter('form.aktion-uebernehmen'));
+
+        $adresse = self::getContainer()->get(Bewerbungsadressen::class)->amTreffer($this->neu($bewerbung->getSichtung()));
+        self::assertTrue($adresse->eigeneAngabe);
+        self::assertSame('info@allgemein-gmbh.example', $adresse->wirksam());
+        self::assertSame(1, $versand->adresseNachgetragen(), 'die wartende Bewerbung läuft weiter (#325)');
+        self::assertSame(AutomatischeBewerbungZustand::Bereit, $this->neuBewerbung($bewerbung)->getZustand());
+    }
+
+    public function testUebernehmenOhneFreigabeErgibt404(): void
+    {
+        $anna = $this->anmelden(Versandmodus::Aus, freigegeben: false);
+        $sichtung = $this->treffer($anna, 'Muster GmbH');
+
+        $this->client->request('POST', '/treffer/'.$sichtung->getId().'/bewerbungsadresse/uebernehmen', ['_token' => 'x', 'adresse' => 'info@muster.example']);
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testDerAusSchalterAufDerSeiteWirktSofort(): void
@@ -689,6 +796,50 @@ final class AutomatischBewerbenSeiteTest extends WebTestCase
         $this->em()->flush();
 
         return $bewerbung;
+    }
+
+    /**
+     * Eine Bewerbung, die nur auf die Bewerbungsadresse wartet (#365), mit dem Stand der Suche für $grund: Die KI hat den
+     * Anzeigentext gelesen (außer bei „Suche läuft“), dazu Originalanzeige und Webseite der Firma.
+     */
+    private function ohneAdresse(Jobsuchender $jobsuchender, string $grund): AutomatischeBewerbung
+    {
+        $firma = ['formular' => 'Formular GmbH', 'allgemeine_adresse' => 'Allgemein GmbH', 'suche_laeuft' => 'Suche GmbH', 'nicht_erreichbar' => 'Fern GmbH', 'nichts_gefunden' => 'Leer GmbH'][$grund];
+        $domain = 'https://www.'.strtolower(explode(' ', $firma)[0]).'-gmbh.example/';
+        $beschreibung = 'Wir suchen eine PHP-Entwicklerin.';
+        $bewerbung = $this->bewerbung($jobsuchender, $firma, [Wartegrund::KeineBewerbungsadresse], self::MAILTEXT, beschreibung: $beschreibung, link: $domain.'stelle');
+        $anzeige = $this->em()->getRepository(Anzeige::class)->findOneBy(['stelle' => $bewerbung->getSichtung()->getStelle()]) ?? self::fail();
+        $am = new \DateTimeImmutable('2026-12-30 10:00:00');
+        if ('suche_laeuft' !== $grund) {
+            self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme($beschreibung), Adressauswahl::gewaehlt(null, 'Keine Adresse.')));
+        }
+        $gelesen = static fn (?Adressfund $fund = null, ?string $formular = null): Webseitensuche => self::webseiteGelesen($domain, $am, $fund, $formular);
+        $originalanzeigen = self::getContainer()->get(Originalanzeigenablage::class);
+        $original = new Originalanzeige($domain.'stelle', $am, 'nicht_erreichbar' === $grund ? Abrufergebnis::Fehlgeschlagen : Abrufergebnis::Gelesen, new Adressergebnis([], false));
+        if ('suche_laeuft' !== $grund) {
+            $originalanzeigen->speichern($anzeige, $original);
+        }
+        $info = new Adressfund('info@allgemein-gmbh.example', Adresseinordnung::AndererZweck, 'Allgemein GmbH, Handelsregister HRB 1, info@allgemein-gmbh.example', false, Fundort::Webseite);
+        self::getContainer()->get(Webseitenablage::class)->speichern($anzeige, match ($grund) {
+            'formular' => $gelesen(null, $domain.'karriere/bewerben'),
+            'allgemeine_adresse' => $gelesen($info),
+            'suche_laeuft' => Webseitensuche::sucheOffen((int) $bewerbung->getSichtung()->getId(), $am),
+            'nicht_erreichbar' => Webseitensuche::keineSeite(false, $am),
+            default => $gelesen(),
+        });
+        $this->em()->flush();
+
+        return $bewerbung;
+    }
+
+    /** Die Webseite der Firma ist abgerufen (eine Seite, Firmenname genannt), die KI fand keine Bewerbungsadresse (#365). */
+    private static function webseiteGelesen(string $domain, \DateTimeImmutable $am, ?Adressfund $fund, ?string $formular): Webseitensuche
+    {
+        $funde = null === $fund ? [] : [$fund];
+
+        return Webseitensuche::abrufOffen(1, $am, [$domain], false)
+            ->abgerufen($am, [new Webseite($domain.'kontakt', Abrufergebnis::Gelesen, true)], new Adressergebnis($funde, false), null === $fund ? [] : [$fund->adresse => $domain.'kontakt'], $formular)
+            ->mitAuswahl(Adressauswahl::gewaehlt(null, 'Keine Adresse zum Bewerben.'));
     }
 
     /** Für heute stehen Beginn (7:09:41) und der Abstand nach der vorigen Mail (14:07:12) fest (#333). */

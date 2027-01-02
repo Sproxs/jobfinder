@@ -17,6 +17,7 @@ use App\Service\Bewerbungsadresse\Webseitensuche;
 use App\Service\StelleHinzufuegen\AbgerufeneSeite;
 use App\Service\StelleHinzufuegen\SeitenabrufFehlgeschlagen;
 use App\Tests\SeitenabrufAttrappe;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -353,6 +354,55 @@ final class WebseitenabrufTest extends TestCase
         $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
 
         self::assertSame(['nicht lesbar', 'gelesen'], array_map(static fn (Webseite $seite): string => $seite->zustand(), $suche->seiten));
+    }
+
+    /**
+     * #365, Regel 3 (K3): Enthält eine abgerufene Seite der Firma ein Formular zum Bewerben, wird ihr Link Bewerbungslink;
+     * die erste solche Seite in der Reihenfolge des Abrufs (die Seite der Stelle zuerst).
+     */
+    public function testEinFormularZumBewerbenWirdBewerbungslink(): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p><a href="/karriere/bewerben">Jetzt bewerben</a>'
+            .'<form action="/suche"><input type="search" name="q"><button>Suchen</button></form>');
+        $this->seite(self::START.'karriere/bewerben', '<h1>Bewerbung</h1><form action="/bewerbung/senden">'
+            .'<input name="vorname"><input name="nachname"><input type="email" name="email"><input type="file" name="lebenslauf">'
+            .'<button>Bewerbung absenden</button></form>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertSame(self::START.'karriere/bewerben', $suche->bewerbungslink);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function keinFormularZumBewerben(): iterable
+    {
+        yield 'Suche' => ['<form action="/suche"><input type="search" name="q"><button>Stellen suchen</button></form>'];
+        yield 'Newsletter' => ['<form action="/newsletter"><input name="vorname"><input type="email" name="email"><button>Job-Newsletter abonnieren, Bewerbungstipps inklusive</button></form>'];
+        yield 'Anmeldung' => ['<form action="/login"><input name="name"><input type="email" name="email"><input type="password" name="passwort"><button>Anmelden im Bewerberportal</button></form>'];
+        yield 'Kontaktformular' => ['<form action="/kontakt"><input name="name"><input type="email" name="email"><textarea name="nachricht"></textarea><button>Nachricht senden</button></form>'];
+    }
+
+    /** #365, Abnahmekriterium 3: Suche, Newsletter, Anmeldung und Kontaktformular zählen nicht. */
+    #[DataProvider('keinFormularZumBewerben')]
+    public function testAndereFormulareZaehlenNicht(string $formular): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Muster GmbH.</p>'.$formular);
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertNull($suche->bewerbungslink);
+    }
+
+    /** #365, Regel 3: Firmenname wie bei den Adressen (F4): Das Formular einer Domain, die ihn nie nennt, zählt nicht. */
+    public function testFormularOhneFirmennamenZaehltNicht(): void
+    {
+        $this->seite(self::START, '<p>Willkommen bei der Beispiel AG.</p><form><input type="file" name="cv"><button>Bewerben</button></form>');
+
+        $suche = $this->abruf()->abrufen(Webseitensuche::abrufOffen(7, $this->uhr->now(), [self::START], true), 'Muster GmbH');
+
+        self::assertNull($suche->bewerbungslink);
     }
 
     private function seite(string $url, string $html): void

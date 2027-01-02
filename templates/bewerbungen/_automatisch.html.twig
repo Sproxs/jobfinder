@@ -58,9 +58,31 @@
             {% if zeile.gruende is not empty %}
                 <ul class="wartende-bewerbung-gruende">
                     {% for grund in zeile.gruende %}
-                        <li data-grund="{{ grund.value }}">{{ grund.bezeichnung }}</li>
+                        {% if grund.value == 'keine_bewerbungsadresse' and zeile.empfaenger %}
+                            {# Adresse inzwischen eingetragen oder übernommen: Der nächste Lauf macht sie wieder versandfertig (#325, #365) #}
+                            <li data-grund="{{ grund.value }}">Bewerbungsadresse nachgetragen; beim nächsten Lauf (spätestens in 15 Minuten) ist die Bewerbung wieder versandfertig.</li>
+                        {% elseif grund.value == 'keine_bewerbungsadresse' and zeile.adressgrund %}
+                            {# Statt nur „Keine Bewerbungsadresse“ der Grund in einem Satz (#365, Regel 1) #}
+                            <li data-grund="{{ grund.value }}" data-adressgrund="{{ zeile.adressgrund.value }}">{{ zeile.adressgrund.satz }}{% if zeile.adressgrund.value != 'allgemeine_adresse' %} Trägst du beim Treffer eine Adresse ein, geht die Bewerbung an sie.{% endif %}</li>
+                        {% else %}
+                            <li data-grund="{{ grund.value }}">{{ grund.bezeichnung }}</li>
+                        {% endif %}
                     {% endfor %}
                 </ul>
+            {% endif %}
+            {% if zeile.allgemeineAdresse %}
+                {# Allgemeine Adresse der Firma mit Seite; erst „Übernehmen“ macht sie zur eigenen Angabe (#365, Regel 2) #}
+                {% set allgemein = zeile.allgemeineAdresse %}
+                <div class="wartende-bewerbung-allgemein">
+                    <p><span class="gedaempft">Allgemeine Adresse:</span> {{ allgemein.adresse }} <span class="gedaempft">· {{ allgemein.wo }} (<a href="{{ allgemein.seite }}" rel="noopener noreferrer" target="_blank">{{ allgemein.seite|split('/')[2]|default(allgemein.seite) }}</a>)</span></p>
+                    <form method="post" action="{{ path('bewerbungsadresse_uebernehmen', {id: id}) }}" class="aktion-uebernehmen">
+                        <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ id) }}">
+                        <input type="hidden" name="adresse" value="{{ allgemein.adresse }}">
+                        <input type="hidden" name="ziel" value="bewerbungen">
+                        <button type="submit" class="zweitrangig">Übernehmen</button>
+                        <small class="gedaempft">Erst mit dem Klick geht die Bewerbung an diese Adresse.</small>
+                    </form>
+                </div>
             {% endif %}
             {% if zeile.empfaenger %}
                 <p class="wartende-bewerbung-empfaenger"><span class="gedaempft">An:</span> {{ zeile.empfaenger }}{% if zeile.freemail %} <span class="etikett warnung freemail">Freemail</span>{% endif %}{% if zeile.webseite %} <span class="gedaempft webseite-der-firma">· Webseite der Firma (<a href="{{ zeile.webseite }}" rel="noopener noreferrer" target="_blank">{{ zeile.webseite|split('/')[2]|default(zeile.webseite) }}</a>{% if zeile.webseiteAm %}, am {{ zeile.webseiteAm|date('d.m.Y') }}{% endif %})</span>{% endif %}</p>

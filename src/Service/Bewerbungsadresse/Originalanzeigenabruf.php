@@ -28,7 +28,8 @@ use Psr\Log\LoggerInterface;
  *   einer Weiterleitung;
  * - durchsucht nach den Regeln aus #299 (Bewerbungsadresssuche), und zwar die ganze Seite samt Linkzielen und
  *   Spamschutz (Adresstext, #363); enthält die Seite ein Formular zum Bewerben, wird ihr
- *   Link Bewerbungslink;
+ *   Link Bewerbungslink; führt der Link zu einem Jobportal (Firmenwebseite::JOBPORTALE), zählen Adressen der Domain
+ *   des Portals nie, Adressen der Firma dort weiter (#365, K7);
  * - unter den gefundenen Adressen wählt per LLM-Call die KI die Bewerbungsadresse (Adresswahl, Korrektur zu #300), über
  *   den Weg des Anschreibens für das Konto dieses Treffers; über das Claude-Abo steht die Auswahl danach offen, bis die
  *   geplante Aufgabe sie abholt (AboAuftraege). Schließt die Anzeige laut KI Mail aus, wird nur noch wegen des
@@ -110,7 +111,10 @@ final readonly class Originalanzeigenabruf
         }
 
         $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
-        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, $this->suche->imAdresstext(Adresstext::aus($seite))->ausOriginalanzeige($formular ? $url : null));
+        $adressen = $this->suche->imAdresstext(Adresstext::aus($seite))->ausOriginalanzeige($formular ? $url : null);
+        // Auf einem Jobportal zählen Adressen des Portals nie (#365, K7): Die KI sieht sie nicht, gespeichert werden sie nicht
+        $portal = Firmenwebseite::jobportal($link->url);
+        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, null === $portal ? $adressen : $adressen->ohneDomain($portal));
         // Schließt die Anzeige Mail aus, gilt aus der Originalanzeige ohnehin keine Adresse: keine Auswahl, kein LLM-Call
         if (Textlesestand::MailAusgeschlossen !== $textlesung) {
             $originalanzeige = $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige));
