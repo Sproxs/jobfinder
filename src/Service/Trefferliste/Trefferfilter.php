@@ -14,8 +14,9 @@ use App\Entity\Bewerbungsstand;
  * für die aktuelle Bewertung; Treffer ohne Bewertung bleiben sichtbar. Das Arbeitsmodell ist das der Quelle, für den Empfänger einer Mail
  * das aus ihr (#293), nie das aus dem Text einer Bewertung (ADR 0002).
  *
- * Seit #347 dazu die Suche in Titel, Firma, Ort und Tech-Stack (jedes Wort muss irgendwo vorkommen) und das Sortieren
- * nach Entfernung. Alles steht in der Adresse.
+ * Seit #347 dazu die Suche in Titel, Firma, Ort und Tech-Stack (jedes Wort muss irgendwo vorkommen; unter
+ * „Aussortiert“ ohne Tech-Stack) und das Sortieren nach Entfernung. Alles steht in der Adresse. Es zählen höchstens
+ * SUCHE_HOECHSTENS_WOERTER Wörter und SUCHE_HOECHSTENS_ZEICHEN Zeichen.
  */
 final readonly class Trefferfilter
 {
@@ -32,11 +33,12 @@ final readonly class Trefferfilter
     public const array FILTER = ['suche', 'suchprofil', 'arbeitsmodell', 'mindest_score', 'nicht_mehr_ausgeschrieben'];
 
     /**
-     * @param int|null             $suchprofilId  null = alle Suchprofile
-     * @param Bewerbungsstand|null $stand         null = alle Stände
-     * @param Arbeitsmodell|null   $arbeitsmodell null = alle Arbeitsmodelle
-     * @param int|null             $mindestScore  0–100; null = kein Mindest-Score
-     * @param string               $suche         gekürzt, Leerraum zusammengefasst; '' = keine Suche
+     * @param int|null             $suchprofilId     null = alle Suchprofile
+     * @param Bewerbungsstand|null $stand            null = alle Stände
+     * @param Arbeitsmodell|null   $arbeitsmodell    null = alle Arbeitsmodelle
+     * @param int|null             $mindestScore     0–100; null = kein Mindest-Score
+     * @param string               $suche            gekürzt, Leerraum zusammengefasst; '' = keine Suche
+     * @param bool                 $sucheImTechStack ob die Suche auch im Tech-Stack sucht (unter „Aussortiert“ nicht)
      */
     public function __construct(
         public ?int $suchprofilId = null,
@@ -46,6 +48,7 @@ final readonly class Trefferfilter
         public ?int $mindestScore = null,
         public Treffersortierung $sortierung = Treffersortierung::Score,
         public string $suche = '',
+        public bool $sucheImTechStack = true,
     ) {
     }
 
@@ -91,7 +94,7 @@ final readonly class Trefferfilter
     }
 
     /**
-     * Die Wörter der Suche; jedes muss in Titel, Firma, einem Ort oder dem Tech-Stack vorkommen.
+     * Die Wörter der Suche; jedes muss in Titel, Firma, einem Ort oder (mit sucheImTechStack) dem Tech-Stack vorkommen.
      *
      * @return list<string>
      */
@@ -130,6 +133,7 @@ final readonly class Trefferfilter
             'mindest_score' === $parameter ? null : $this->mindestScore,
             $this->sortierung,
             'suche' === $parameter ? '' : $this->suche,
+            $this->sucheImTechStack,
         );
     }
 
@@ -157,7 +161,7 @@ final readonly class Trefferfilter
      */
     public function mitStand(?Bewerbungsstand $stand): self
     {
-        return new self($this->suchprofilId, $stand, $this->arbeitsmodell, $this->nichtMehrAusgeschriebeneEinblenden, $this->mindestScore, $this->sortierung, $this->suche);
+        return new self($this->suchprofilId, $stand, $this->arbeitsmodell, $this->nichtMehrAusgeschriebeneEinblenden, $this->mindestScore, $this->sortierung, $this->suche, $this->sucheImTechStack);
     }
 
     /**
@@ -165,7 +169,7 @@ final readonly class Trefferfilter
      */
     public function mitSortierung(Treffersortierung $sortierung): self
     {
-        return new self($this->suchprofilId, $this->stand, $this->arbeitsmodell, $this->nichtMehrAusgeschriebeneEinblenden, $this->mindestScore, $sortierung, $this->suche);
+        return new self($this->suchprofilId, $this->stand, $this->arbeitsmodell, $this->nichtMehrAusgeschriebeneEinblenden, $this->mindestScore, $sortierung, $this->suche, $this->sucheImTechStack);
     }
 
     /**

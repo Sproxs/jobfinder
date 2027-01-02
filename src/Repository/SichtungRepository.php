@@ -239,7 +239,7 @@ class SichtungRepository extends ServiceEntityRepository
             $bedingungen[] = '(ab.score IS NULL OR ab.score >= :mindestScore)';
             $parameter['mindestScore'] = $filter->mindestScore;
         }
-        array_push($bedingungen, ...self::suchbedingungen($filter->suchwoerter(), $parameter, true));
+        array_push($bedingungen, ...self::suchbedingungen($filter->suchwoerter(), $parameter, $filter->sucheImTechStack));
 
         // Aktuelle Bewertung: die neueste, bei gleichem Zeitpunkt die zuletzt angelegte (wie BewertungRepository::aktuelleVon()).
         $aktuelleBewertung = 'LEFT JOIN LATERAL (SELECT b.score, b.aus_text FROM bewertung b WHERE b.sichtung_id = si.id ORDER BY b.erstellt_am DESC, b.id DESC LIMIT 1) ab ON true';

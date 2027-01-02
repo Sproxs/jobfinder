@@ -166,12 +166,15 @@ final class StellenseiteTest extends WebTestCase
         $this->gescheitertAnlegen($anna, $this->stelleAnlegen('Symfony-Entwicklerin'));
         $this->gescheitertAnlegen($anna, $this->stelleAnlegen('Java-Entwickler', 'Muster AG'));
         $this->trefferAnlegen($anna, $this->stelleAnlegen('Symfony bei Beispiel'), stand: Bewerbungsstand::Verworfen);
+        // Unter „Aussortiert“ zählt der Tech-Stack nicht (Konzept § 4.7, Platzhalter „Titel, Firma, Ort“)
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Backend-Stelle'), stand: Bewerbungsstand::Verworfen), 80, ['tech_stack' => ['Symfony']]);
 
         $crawler = $this->client->request('GET', '/sichtungen?suche=symfony');
 
         self::assertSame(['Symfony bei Beispiel'], self::titelIn($crawler, '#gruppe-verworfen'));
         self::assertSame(['Symfony-Entwicklerin'], self::titelIn($crawler, '#gruppe-gescheitert'));
-        self::assertSame('2 von 3 Stellen', trim($crawler->filter('#sichtungszahl')->text()));
+        self::assertSame('2 von 4 Stellen', trim($crawler->filter('#sichtungszahl')->text()));
+        self::assertSame('Titel, Firma, Ort', $crawler->filter('#filter-suche')->attr('placeholder'));
 
         $crawler = $this->client->request('GET', '/sichtungen?suche=muster');
         self::assertSame(['Java-Entwickler'], self::titelIn($crawler, 'main'));
@@ -430,6 +433,29 @@ final class StellenseiteTest extends WebTestCase
 
         self::assertSame('Bewertung aus: kein API-Key hinterlegt', trim($crawler->filter('.stelle-bewertung-aus')->text()));
         self::assertSame('/einstellungen', $crawler->filter('.stelle-bewertung-aus')->attr('href'));
+    }
+
+    public function testOhneBewertungStehtNochNichtBewertetSichtbarAuchOhneGruppen(): void
+    {
+        $anna = $this->anmelden();
+        $ohneScore = $this->trefferAnlegen($anna, $this->stelleAnlegen('Ohne Score'));
+        $mitScore = $this->trefferAnlegen($anna, $this->stelleAnlegen('Mit Score'));
+        $this->bewertungAnlegen($mitScore, 80);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Verworfen ohne Score'), stand: Bewerbungsstand::Verworfen);
+
+        // Sortierung nach Datum: keine Gruppen, das Wort steht am Treffer
+        $crawler = $this->client->request('GET', '/?sortierung=neueste');
+        self::assertSelectorNotExists('#gruppe-nicht-bewertet');
+        self::assertSame('Noch nicht bewertet', trim($crawler->filter('#treffer-'.$ohneScore->getId().' .stelle-nicht-bewertet')->text()));
+        self::assertCount(0, $crawler->filter('#treffer-'.$mitScore->getId().' .stelle-nicht-bewertet'));
+
+        // Nach Entfernung ebenso
+        $crawler = $this->client->request('GET', '/?sortierung=entfernung');
+        self::assertCount(1, $crawler->filter('main .stelle-nicht-bewertet'));
+
+        // Unter „Aussortiert“ beim verworfenen Treffer
+        $crawler = $this->client->request('GET', '/sichtungen');
+        self::assertSame('Noch nicht bewertet', trim($crawler->filter('#gruppe-verworfen .stelle-nicht-bewertet')->text()));
     }
 
     public function testOhneSchalterBleibtDieAlteSeite(): void

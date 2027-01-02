@@ -8,7 +8,7 @@ use App\Service\Trefferliste\Trefferfilter;
 
 /**
  * Filter der Sichtungen (Konzept § 4.7 Punkt 3): das Suchprofil, an dem die Stelle gescheitert ist, und seit #347 die
- * Suche in Titel, Firma und Ort wie in der Trefferliste (Trefferfilter::suche()).
+ * Suche in Titel, Firma und Ort wie in der Trefferliste (Trefferfilter::suche()), aber ohne Tech-Stack.
  */
 final readonly class Sichtungsfilter
 {

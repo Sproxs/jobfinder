@@ -61,12 +61,14 @@ final class SichtungController extends AbstractController
         // Neues Design (#347): Reiter „Aussortiert“ der Seite „Stellen“ mit den selbst verworfenen Treffern und den
         // gescheiterten Sichtungen, beide mit „Weitere laden“ (`seite` = so viele Seiten auf einmal). Das Suchprofil
         // gilt bei verworfenen Treffern als bestanden, bei gescheiterten Sichtungen als das, an dem sie scheiterten.
+        // Die Suche geht wie bei den Sichtungen nur über Titel, Firma und Ort, nicht über den Tech-Stack (Konzept § 4.7).
         $verworfen = new Trefferfilter(
             suchprofilId: $filter->suchprofilId,
             stand: Bewerbungsstand::Verworfen,
             nichtMehrAusgeschriebeneEinblenden: true,
             sortierung: Treffersortierung::Neueste,
             suche: $filter->suche,
+            sucheImTechStack: false,
         );
 
         return $this->render('sichtung/liste.html.twig', [
