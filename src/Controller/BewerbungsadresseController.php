@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Repository\SichtungRepository;
+use App\Service\Bewerbungsadresse\AllgemeineAdresse;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Llm\ServerSchluesselFehlt;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,8 +19,8 @@ use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
- * Bewerbungsadresse an einem Treffer (#299, Konzept § 4.12): Der Jobsuchende ändert sie, entfernt sie oder nimmt
- * wieder die erkannte. Nur für Konten, die für das automatische Bewerben freigegeben sind (Entscheidung des PO vom
+ * Bewerbungsadresse an einem Treffer (#299, Konzept § 4.12): Der Jobsuchende ändert sie, entfernt sie, nimmt
+ * wieder die erkannte oder übernimmt eine allgemeine Adresse der Firma (#365). Nur für Konten, die für das automatische Bewerben freigegeben sind (Entscheidung des PO vom
  * 29.12.2026), und nur an eigenen Treffern; sonst ergibt jede Aktion 404.
  */
 final class BewerbungsadresseController extends AbstractController
@@ -82,8 +83,43 @@ final class BewerbungsadresseController extends AbstractController
         return $this->zurueck($sichtung);
     }
 
-    private function zurueck(Sichtung $sichtung): RedirectResponse
+    /**
+     * Übernimmt eine allgemeine Adresse der Firma (info@, kontakt@ …) als eigene Angabe (#365, Regel 2, K2). Nur eine
+     * Adresse, die der Treffer gerade zum Übernehmen anbietet (TrefferAdresse::allgemeineAdressen()); danach gilt sie wie
+     * eine eingetragene, und eine Bewerbung, die nur auf die Adresse wartete, ist beim nächsten Lauf wieder versandfertig
+     * (#325). Von „Wartet auf dich“ (ziel=bewerbungen) geht es dorthin zurück, sonst zur Detailansicht.
+     */
+    #[Route('/treffer/{id}/bewerbungsadresse/uebernehmen', name: 'bewerbungsadresse_uebernehmen', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function uebernehmen(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $this->csrfPruefen($id, $request);
+
+        $adresse = mb_strtolower(trim($request->request->getString('adresse')));
+        $angeboten = array_map(static fn (AllgemeineAdresse $allgemein): string => $allgemein->adresse, $this->bewerbungsadressen->amTreffer($sichtung)->allgemeineAdressen());
+        if (!\in_array($adresse, $angeboten, true)) {
+            $this->addFlash('fehler', 'Diese Adresse bietet der Treffer gerade nicht zum Übernehmen an. Die Bewerbungsadresse ist unverändert.');
+
+            return $this->zurueck($sichtung, $request);
+        }
+        try {
+            $this->bewerbungsadressen->aendern($sichtung, $adresse);
+        } catch (ServerSchluesselFehlt) {
+            $this->addFlash('fehler', self::OHNE_SCHLUESSEL);
+
+            return $this->zurueck($sichtung, $request);
+        }
+        $this->addFlash('erfolg', \sprintf('%s ist jetzt deine Bewerbungsadresse für diesen Treffer, wie eine selbst eingetragene. Eine Bewerbung, die nur auf die Adresse wartete, ist beim nächsten Lauf wieder versandfertig.', $adresse));
+
+        return $this->zurueck($sichtung, $request);
+    }
+
+    private function zurueck(Sichtung $sichtung, ?Request $request = null): RedirectResponse
+    {
+        if ('bewerbungen' === $request?->request->getString('ziel')) {
+            return $this->redirect($this->generateUrl('bewerbungen').'#wartende-bewerbung-'.$sichtung->getId(), Response::HTTP_SEE_OTHER);
+        }
+
         return $this->redirect($this->generateUrl('treffer_detail', ['id' => $sichtung->getId()]).'#bewerbungsadresse', Response::HTTP_SEE_OTHER);
     }
 

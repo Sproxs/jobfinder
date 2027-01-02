@@ -8,6 +8,8 @@ use App\Entity\AutomatischeBewerbung;
 use App\Entity\Sichtung;
 use App\Entity\Stellenansicht;
 use App\Entity\Wartegrund;
+use App\Service\Bewerbungsadresse\Adressgrund;
+use App\Service\Bewerbungsadresse\AllgemeineAdresse;
 
 /**
  * Eine automatische Bewerbung auf der Seite „Bewerbungen“ (#304): wartend, geplant oder verschickt.
@@ -32,7 +34,7 @@ final readonly class AutomatischBewerbenZeile
         public bool $abschickbar = false,
         /** Ob der Treffer keine Bewerbungsadresse hat; dann gibt es „Link öffnen“ und „Habe mich beworben“ */
         public bool $ohneAdresse = false,
-        /** Link zum Bewerben ohne Mail: Bewerbungslink aus der Originalanzeige, sonst der Link der Anzeige */
+        /** Link zum Bewerben ohne Mail: Bewerbungslink aus Originalanzeige oder Webseite der Firma, sonst der Link der Anzeige */
         public ?string $link = null,
         public ?\DateTimeImmutable $verschicktAm = null,
         public bool $probelauf = false,
@@ -42,6 +44,10 @@ final readonly class AutomatischBewerbenZeile
         public ?\DateTimeImmutable $webseiteAm = null,
         /** Ob sie wartet, weil ihre Prüfung bei „Claude-Abo“ seit 4 Stunden offen ist (#368, OffenePruefung); `stand` nennt seit wann */
         public bool $pruefungOffen = false,
+        /** Ohne Bewerbungsadresse: warum (#365, Regel 1) */
+        public ?Adressgrund $adressgrund = null,
+        /** Ohne Bewerbungsadresse: die allgemeine Adresse, die der Jobsuchende übernehmen kann (#365, Regel 2) */
+        public ?AllgemeineAdresse $allgemeineAdresse = null,
     ) {
     }
 }

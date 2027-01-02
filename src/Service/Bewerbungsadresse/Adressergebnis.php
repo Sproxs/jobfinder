@@ -61,13 +61,15 @@ final readonly class Adressergebnis
     /**
      * Dazu die Bewerbungsadresse von der Webseite der Firma (#327, F1): nur, wenn dieses Ergebnis (Text und
      * Originalanzeige) keine Bewerbungsadresse nennt und kein Portal verlangt. Dann ist die Adresse von der Webseite die
-     * einzige zum Bewerben; andere Adressen zum Bewerben (etwa mehrere im Text) gelten als unklar.
+     * einzige zum Bewerben; andere Adressen zum Bewerben (etwa mehrere im Text) gelten als unklar. Den Bewerbungslink
+     * der Webseite (#365, Regel 3) übernimmt es, wenn es noch keinen hat (etwa aus der Originalanzeige).
      */
     public function mitWebseite(Webseitensuche $webseite): self
     {
         $fund = $webseite->bewerbungsadresse();
+        $link = $this->bewerbungslink ?? $webseite->bewerbungslink;
         if (null === $fund || $this->portalVerlangt || Adressstand::Bewerbungsadresse === $this->stand()) {
-            return $this;
+            return $link === $this->bewerbungslink ? $this : new self($this->funde, $this->portalVerlangt, $link);
         }
         $funde = [];
         foreach ($this->funde as $bisher) {
@@ -80,7 +82,22 @@ final readonly class Adressergebnis
         }
         $funde[] = $fund;
 
-        return new self($funde, false, $this->bewerbungslink);
+        return new self($funde, false, $link);
+    }
+
+    /**
+     * Dasselbe Ergebnis ohne die Adressen einer Domain samt Subdomains (#365, K7: Adressen eines Jobportals zählen nie).
+     */
+    public function ohneDomain(string $domain): self
+    {
+        $domain = strtolower($domain);
+        $funde = array_values(array_filter($this->funde, static function (Adressfund $fund) use ($domain): bool {
+            $host = substr($fund->adresse, (int) strrpos($fund->adresse, '@') + 1);
+
+            return $host !== $domain && !str_ends_with($host, '.'.$domain);
+        }));
+
+        return new self($funde, $this->portalVerlangt, $this->bewerbungslink);
     }
 
     /**

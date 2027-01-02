@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Bewerbungsadresse;
 
+use App\Service\Bewerbungsadresse\Abrufergebnis;
+use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adresseinordnung;
+use App\Service\Bewerbungsadresse\Adressergebnis;
 use App\Service\Bewerbungsadresse\Adressstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Fundort;
+use App\Service\Bewerbungsadresse\Webseite;
+use App\Service\Bewerbungsadresse\Webseitensuche;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -81,7 +86,33 @@ final class AdressergebnisTest extends TestCase
         self::assertSame(Adressstand::Mehrdeutig, $text->mitOriginalanzeige($firma)->stand());
     }
 
-    private static function suche(string $text): \App\Service\Bewerbungsadresse\Adressergebnis
+    /**
+     * #365, Regel 3: Der Bewerbungslink von der Webseite der Firma gilt, wenn Text und Originalanzeige keinen haben,
+     * auch ohne Adresse von der Webseite und bei verlangtem Portal; einer aus der Originalanzeige geht vor.
+     */
+    public function testBewerbungslinkVonDerWebseite(): void
+    {
+        $am = new \DateTimeImmutable('2026-12-30 10:00:00');
+        $webseite = Webseitensuche::abrufOffen(1, $am, ['https://www.firma.example/'], false)
+            ->abgerufen($am, [new Webseite('https://www.firma.example/', Abrufergebnis::Gelesen, true)], new Adressergebnis([], false), [], 'https://www.firma.example/bewerben')
+            ->mitAuswahl(Adressauswahl::regeln());
+
+        self::assertSame('https://www.firma.example/bewerben', self::suche('Wir freuen uns auf dich.')->mitWebseite($webseite)->bewerbungslink);
+        self::assertSame('https://www.firma.example/bewerben', self::suche('Bewerbungen ausschließlich über unser Bewerberportal.')->mitWebseite($webseite)->bewerbungslink);
+        $original = self::suche('Wir freuen uns auf dich.')->ausOriginalanzeige('https://karriere.firma.example/stelle/4711');
+        self::assertSame('https://karriere.firma.example/stelle/4711', self::suche('Wir freuen uns auf dich.')->mitOriginalanzeige($original)->mitWebseite($webseite)->bewerbungslink);
+        self::assertNull(Webseitensuche::sucheOffen(1, $am)->bewerbungslink, 'nur von abgerufenen Seiten');
+    }
+
+    /** #365, Regel 4 (K7): Adressen der Domain eines Jobportals zählen nie, auch nicht von Subdomains. */
+    public function testOhneDomain(): void
+    {
+        $seite = self::suche("Bitte senden Sie Ihre Bewerbung an jobs@muster.example.\nKontakt zum Portal: beispiel-service@get-in-it.de, beispiel@news.get-in-it.de")->ausOriginalanzeige(null);
+
+        self::assertSame(['jobs@muster.example'], array_map(static fn ($f): string => $f->adresse, $seite->ohneDomain('get-in-it.de')->funde));
+    }
+
+    private static function suche(string $text): Adressergebnis
     {
         return (new Bewerbungsadresssuche())->imText($text);
     }

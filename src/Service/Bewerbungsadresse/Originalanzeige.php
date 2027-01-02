@@ -26,11 +26,37 @@ final readonly class Originalanzeige
     }
 
     /**
-     * Die Adressen der Originalanzeige, wie sie für die Bewerbungsadresse zählen: nach der Auswahl durch die KI.
+     * Die Adressen der Originalanzeige, wie sie für die Bewerbungsadresse zählen: nach der Auswahl durch die KI, ohne
+     * Adressen der Domain eines Jobportals (#365, K7; auch bei Abrufen von vor #365).
      */
     public function wirksameAdressen(): Adressergebnis
     {
-        return $this->auswahl->anwenden($this->adressen);
+        return $this->auswahl->anwenden($this->adressenDerFirma());
+    }
+
+    /**
+     * Die Adressen ohne die der Domain des Jobportals, wenn der Link zu einem führt (#365, K7): Adressen des Portals
+     * zählen nie, Adressen der Firma dort weiter.
+     */
+    public function adressenDerFirma(): Adressergebnis
+    {
+        $portal = $this->jobportal();
+
+        return null === $portal ? $this->adressen : $this->adressen->ohneDomain($portal);
+    }
+
+    /** Die Domain des Jobportals, zu dem der Link führt (Firmenwebseite::JOBPORTALE, #365); null = Seite der Firma */
+    public function jobportal(): ?string
+    {
+        return Firmenwebseite::jobportal($this->link);
+    }
+
+    /** Wie die Seite heißt: „Anzeige auf get-in-it.de“ bei einem Jobportal, sonst „Originalanzeige der Firma“ (#365) */
+    public function bezeichnung(): string
+    {
+        $portal = $this->jobportal();
+
+        return null === $portal ? 'Originalanzeige der Firma' : 'Anzeige auf '.$portal;
     }
 
     public function mitAuswahl(Adressauswahl $auswahl): self

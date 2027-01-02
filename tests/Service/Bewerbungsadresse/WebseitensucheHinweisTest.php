@@ -138,6 +138,20 @@ final class WebseitensucheHinweisTest extends TestCase
         self::assertSame(['gelesen', 'nicht lesbar'], array_map(static fn (Webseite $seite): string => $seite->zustand(), $seiten));
     }
 
+    /** #365, Regel 3: Der Bewerbungslink von der Webseite wird mitgespeichert; ältere Suchen haben keinen. */
+    public function testBewerbungslinkWirdGespeichert(): void
+    {
+        $ablage = new Webseitenablage(new ApiKeyVerschluesselung(self::SCHLUESSEL));
+        $anzeige = self::anzeige();
+        $ablage->speichern($anzeige, Webseitensuche::abrufOffen(7, new \DateTimeImmutable('2026-12-31 10:00:00'), [self::A], true)
+            ->abgerufen(new \DateTimeImmutable('2026-12-31 10:00:00'), [new Webseite(self::A, Abrufergebnis::Gelesen, true)], new Adressergebnis([], false), [], self::B));
+
+        self::assertSame(self::B, ($ablage->lesen($anzeige) ?? self::fail())->bewerbungslink);
+
+        $ablage->speichern($anzeige, self::suche([new Webseite(self::A, Abrufergebnis::Gelesen, true)]));
+        self::assertNull(($ablage->lesen($anzeige) ?? self::fail())->bewerbungslink);
+    }
+
     /**
      * @param list<Webseite> $seiten
      */

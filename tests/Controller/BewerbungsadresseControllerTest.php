@@ -108,6 +108,47 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         self::assertStringContainsString('die robots.txt der Seite verbietet es', $crawler->filter('#originalanzeige')->text());
     }
 
+    /**
+     * #365, Regel 4 (K7): Führt der Link der Anzeige zu einem Jobportal, nennt die Zeile das Portal statt der
+     * Originalanzeige der Firma; die Adresse der Firma dort gilt, die des Portals nie.
+     */
+    public function testAnzeigeAufEinemJobportal(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), 'Wir freuen uns auf dich.');
+        $this->originalanzeigeSpeichern($treffer, "Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.\nBitte senden Sie Ihre Bewerbung an beispiel-service@get-in-it.de.", Abrufergebnis::Gelesen, link: 'https://www.get-in-it.de/jobsuche/p123456');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        $abschnitt = $crawler->filter('#bewerbungsadresse');
+        self::assertSame('jobs@muster-gmbh.example', trim($abschnitt->filter('#bewerbungsadresse-wirksam a.bewerbungsadresse-adresse')->text()));
+        self::assertStringContainsString('erkannt in der Anzeige auf get-in-it.de', $abschnitt->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertStringStartsWith('Anzeige auf get-in-it.de (', trim($abschnitt->filter('#originalanzeige')->text()));
+        self::assertStringNotContainsString('Originalanzeige der Firma', $abschnitt->text());
+    }
+
+    /** #365, Regel 2: In der Detailansicht steht die allgemeine Adresse mit Seite und „Übernehmen“. */
+    public function testAllgemeineAdresseMitUebernehmen(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), 'Wir freuen uns auf dich.');
+        $this->originalanzeigeSpeichern($treffer, "## Impressum\n\nBeispiel GmbH, Handelsregister HRB 1\n\ninfo@example.com", Abrufergebnis::Gelesen);
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        $angebot = $crawler->filter('#bewerbungsadresse-allgemein .bewerbungsadresse-allgemein-adresse');
+        self::assertCount(1, $angebot);
+        self::assertStringContainsString('info@example.com', $angebot->text());
+        self::assertSame('https://karriere.example.com/jobs/4711', $angebot->filter('a')->attr('href'));
+        $form = $angebot->filter('form.aktion-uebernehmen');
+        self::assertSame('info@example.com', $form->filter('input[name="adresse"]')->attr('value'));
+
+        $this->client->submit($form->form());
+        self::assertResponseRedirects('/treffer/'.$treffer->getId().'#bewerbungsadresse');
+        $crawler = $this->client->followRedirect();
+        self::assertSame('info@example.com', trim($crawler->filter('#bewerbungsadresse-wirksam a.bewerbungsadresse-adresse')->text()));
+        self::assertStringContainsString('von dir eingetragen', $crawler->filter('#bewerbungsadresse-wirksam')->text());
+        self::assertCount(0, $crawler->filter('#bewerbungsadresse-allgemein'));
+    }
+
     public function testFreemailIstGekennzeichnet(): void
     {
         $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), 'Bewerbungen bitte an muster.jobs@gmx.de');
@@ -355,12 +396,12 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         return $sichtung;
     }
 
-    private function originalanzeigeSpeichern(Sichtung $treffer, ?string $seitentext, Abrufergebnis $ergebnis, ?string $bewerbungslink = null): void
+    private function originalanzeigeSpeichern(Sichtung $treffer, ?string $seitentext, Abrufergebnis $ergebnis, ?string $bewerbungslink = null, string $link = 'https://karriere.example.com/jobs/4711'): void
     {
         $anzeige = new Anzeige($treffer->getStelle(), 'ba', uniqid('ba-'), new \DateTimeImmutable(self::JETZT));
-        $anzeige->setUrl('https://karriere.example.com/jobs/4711');
+        $anzeige->setUrl($link);
         $adressen = (new Bewerbungsadresssuche())->imText($seitentext)->ausOriginalanzeige($bewerbungslink);
-        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige('https://karriere.example.com/jobs/4711', new \DateTimeImmutable(self::JETZT), $ergebnis, $adressen));
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($anzeige, new Originalanzeige($link, new \DateTimeImmutable(self::JETZT), $ergebnis, $adressen));
         // Abgerufen wird erst, nachdem die KI den Anzeigentext gelesen und nichts gefunden hat (#326, F1)
         self::getContainer()->get(Textlesungsablage::class)->speichern($anzeige, new Textlesung(Textlesungsablage::pruefsumme((string) $treffer->getStelle()->getBeschreibung()), Adressauswahl::gewaehlt(null, 'Keine eindeutige.')));
         $this->em()->persist($anzeige);

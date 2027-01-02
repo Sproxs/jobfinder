@@ -32,7 +32,7 @@ final class Firmenwebseite
         'absolventa.de', 'ingenieur.de', 'stellenwerk.de', 'jobs.de', 'experteer.de', 'hokify.de',
         'hokify.at', 'karriere.at', 'jobs.ch', 'jobscout24.ch', 'jobteaser.com', 'praktikum.info', 'azubiyo.de',
         'ausbildung.de', 'aubi-plus.de', 'jobninja.com', 'stellenonline.de', 'jobmensa.de',
-        'jobsintown.de', 'jobanzeiger.de',
+        'jobsintown.de', 'jobanzeiger.de', 'persy.jobs',
         // Verzeichnisse und Register
         'gelbeseiten.de', 'dasoertliche.de', 'dastelefonbuch.de', 'northdata.de', 'northdata.com', 'firmenwissen.de',
         'wlw.de', 'unternehmensregister.de', 'handelsregister.de', 'firmania.de', 'cylex.de', 'yelp.de',
@@ -111,14 +111,28 @@ final class Firmenwebseite
 
     public static function istJobportal(string $host): bool
     {
+        return null !== self::portalDomain($host);
+    }
+
+    /**
+     * Die Domain des Jobportals aus JOBPORTALE, zu dem der Link führt (#365, K7), etwa „get-in-it.de“ für
+     * „https://www.get-in-it.de/jobsuche/p1“; null, wenn er zu keinem führt.
+     */
+    public static function jobportal(string $url): ?string
+    {
+        return self::portalDomain((string) parse_url($url, \PHP_URL_HOST));
+    }
+
+    private static function portalDomain(string $host): ?string
+    {
         $host = rtrim(strtolower($host), '.');
         foreach (self::JOBPORTALE as $domain) {
             if ($host === $domain || str_ends_with($host, '.'.$domain)) {
-                return true;
+                return $domain;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

@@ -24,6 +24,7 @@ use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Fundort;
 use App\Service\Bewerbungsadresse\Hostdrossel;
 use App\Service\Bewerbungsadresse\OffeneAdressauswahlen;
+use App\Service\Bewerbungsadresse\Originalanzeige;
 use App\Service\Bewerbungsadresse\Originalanzeigenablage;
 use App\Service\Bewerbungsadresse\Originalanzeigenabruf;
 use App\Service\Bewerbungsadresse\RobotsPruefung;
@@ -410,6 +411,50 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertSame([self::ROBOTS, $ziel, self::LINK], $this->seiten->urls);
         // robots.txt, ihr Ziel, Seite: je eine Sekunde Abstand
         self::assertEqualsWithDelta(2.0, (float) $this->uhr->now()->format('U.u') - $start, 0.001);
+    }
+
+    /**
+     * #365, Regel 4 (K7): Führt der Link der Anzeige zu einem Jobportal der gepflegten Liste, zählen Adressen der Domain
+     * des Portals nie, Adressen der Firma dort weiter; die Zeile nennt das Portal statt der Originalanzeige der Firma.
+     */
+    public function testAnzeigeAufEinemJobportal(): void
+    {
+        $link = 'https://www.get-in-it.de/jobsuche/p123456';
+        $this->seiten->proUrl['https://www.get-in-it.de/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $this->seiten->proUrl[$link] = new AbgerufeneSeite('<html><body><h1>PHP-Entwickler</h1>'
+            .'<p>Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.</p>'
+            .'<p>Bitte senden Sie Ihre Bewerbung an beispiel-service@get-in-it.de.</p></body></html>', 'text/html', 'utf-8');
+        $this->wahl->auswahl = Adressauswahl::gewaehlt('beispiel-service@get-in-it.de', 'Steht im Satz zur Bewerbung.');
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', $link);
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        [, $gelesen] = $this->wahl->aufrufe[0];
+        self::assertSame(['jobs@muster-gmbh.example'], array_map(static fn (Adressfund $fund): string => $fund->adresse, $gelesen->adressen->funde), 'die KI sieht Adressen des Portals gar nicht');
+        $originalanzeige = self::ablage()->lesen($ba);
+        self::assertNotNull($originalanzeige);
+        self::assertSame('get-in-it.de', $originalanzeige->jobportal());
+        self::assertSame('Anzeige auf get-in-it.de', $originalanzeige->bezeichnung());
+        self::assertSame(['jobs@muster-gmbh.example'], array_map(static fn (Adressfund $fund): string => $fund->adresse, $originalanzeige->adressen->funde));
+        self::assertNull($originalanzeige->wirksameAdressen()->bewerbungsadresse(), 'die KI wählte eine Adresse des Portals: verworfen');
+
+        $this->wahl->auswahl = Adressauswahl::gewaehlt('jobs@muster-gmbh.example', 'Steht im Satz zur Bewerbung.');
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', $link);
+        $this->abruf()->fuerTreffer($sichtung);
+        self::assertSame('jobs@muster-gmbh.example', self::ablage()->lesen($ba)?->wirksameAdressen()->bewerbungsadresse()?->adresse);
+    }
+
+    /** Eine Originalanzeige der Firma heißt weiter so; persy.jobs steht auf der Liste der Jobportale. */
+    public function testBezeichnungDerOriginalanzeige(): void
+    {
+        $am = new \DateTimeImmutable('2026-12-29');
+        $leer = new Adressergebnis([], false);
+        self::assertSame('Originalanzeige der Firma', (new Originalanzeige(self::LINK, $am, Abrufergebnis::Gelesen, $leer))->bezeichnung());
+        self::assertNull((new Originalanzeige(self::LINK, $am, Abrufergebnis::Gelesen, $leer))->jobportal());
+        self::assertSame('Anzeige auf persy.jobs', (new Originalanzeige('https://app.persy.jobs/stelle/1', $am, Abrufergebnis::Gelesen, $leer))->bezeichnung());
+        // Eine alte Originalanzeige mit einer Adresse des Portals: zählt auch beim Lesen nicht
+        $alt = new Originalanzeige('https://www.get-in-it.de/jobsuche/p1', $am, Abrufergebnis::Gelesen, new Adressergebnis([new Adressfund('beispiel-service@get-in-it.de', \App\Service\Bewerbungsadresse\Adresseinordnung::ZumBewerben, 'Bewerbung an beispiel-service@get-in-it.de', false, Fundort::Originalanzeige)], false));
+        self::assertNull($alt->wirksameAdressen()->bewerbungsadresse());
     }
 
     public function testFormularErgibtDenBewerbungslink(): void
