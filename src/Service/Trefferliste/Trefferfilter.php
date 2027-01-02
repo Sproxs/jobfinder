@@ -134,6 +134,17 @@ final readonly class Trefferfilter
     }
 
     /**
+     * Derselbe Filter, wie ihn das alte Design kennt (#347): ohne Suche und mit der Standard-Sortierung statt der
+     * Entfernung. So wirken die neuen Parameter ohne Schalter nicht, und die Seite sieht aus wie vorher.
+     */
+    public function fuerAltesDesign(): self
+    {
+        $sortierung = \in_array($this->sortierung, Treffersortierung::ALTES_DESIGN, true) ? $this->sortierung : Treffersortierung::Score;
+
+        return new self($this->suchprofilId, $this->stand, $this->arbeitsmodell, $this->nichtMehrAusgeschriebeneEinblenden, $this->mindestScore, $sortierung);
+    }
+
+    /**
      * Derselbe Stand und dieselbe Sortierung ohne Filter und Suche.
      */
     public function ohneFilter(): self

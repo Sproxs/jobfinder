@@ -70,7 +70,7 @@ final class TrefferlisteController extends AbstractController
     public function liste(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
         $suchprofile = $this->suchprofile->vonJobsuchendem($jobsuchender);
-        $filter = self::filter($request->query, $suchprofile);
+        $filter = $this->filter($request->query, $suchprofile);
         // Im neuen Design (#347) zeigt die Seite statt Seitenzahlen „Weitere laden“: `seite` nennt dort, wie viele
         // Seiten auf einmal zu sehen sind. Gruppen nach Passung gibt es nur bei Sortierung nach Score.
         $neu = $this->neuesDesign->istAktiv();
@@ -140,14 +140,17 @@ final class TrefferlisteController extends AbstractController
     }
 
     /**
+     * Im alten Design wirken Suche und Sortieren nach Entfernung nicht (#347), denn die Seite zeigt sie nicht.
+     *
      * @param InputBag<string> $parameter
      * @param list<Suchprofil> $suchprofile die eigenen Suchprofile; nur nach ihnen lässt sich filtern
      */
-    private static function filter(InputBag $parameter, array $suchprofile): Trefferfilter
+    private function filter(InputBag $parameter, array $suchprofile): Trefferfilter
     {
         $eigene = array_map(static fn (Suchprofil $suchprofil): int => (int) $suchprofil->getId(), $suchprofile);
+        $filter = Trefferfilter::ausParametern($parameter->all(), $eigene);
 
-        return Trefferfilter::ausParametern($parameter->all(), $eigene);
+        return $this->neuesDesign->istAktiv() ? $filter : $filter->fuerAltesDesign();
     }
 
     /**
@@ -155,7 +158,7 @@ final class TrefferlisteController extends AbstractController
      */
     private function zurueckZurListe(Request $request, Jobsuchender $jobsuchender): RedirectResponse
     {
-        $parameter = self::filter($request->request, $this->suchprofile->vonJobsuchendem($jobsuchender))->parameter();
+        $parameter = $this->filter($request->request, $this->suchprofile->vonJobsuchendem($jobsuchender))->parameter();
         $seite = $request->request->getInt('seite', 1);
         if ($seite > 1) {
             $parameter['seite'] = (string) $seite;

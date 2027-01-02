@@ -47,7 +47,7 @@ final class SichtungController extends AbstractController
     public function liste(Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
     {
         $suchprofile = $this->suchprofile->vonJobsuchendem($jobsuchender);
-        $filter = self::filter($request->query, $suchprofile);
+        $filter = $this->filter($request->query, $suchprofile);
         $nummer = max(1, $request->query->getInt('seite', 1));
 
         if (!$this->neuesDesign->istAktiv()) {
@@ -96,7 +96,7 @@ final class SichtungController extends AbstractController
         }
 
         // Zurück zur Liste mit demselben Filter und derselben Seite; das Formular trägt sie mit.
-        $parameter = self::filter($request->request, $this->suchprofile->vonJobsuchendem($jobsuchender))->parameter();
+        $parameter = $this->filter($request->request, $this->suchprofile->vonJobsuchendem($jobsuchender))->parameter();
         $seite = $request->request->getInt('seite', 1);
         if ($seite > 1) {
             $parameter['seite'] = (string) $seite;
@@ -106,14 +106,17 @@ final class SichtungController extends AbstractController
     }
 
     /**
+     * Im alten Design wirkt die Suche nicht (#347), denn die Seite zeigt sie nicht.
+     *
      * @param InputBag<string> $parameter
      * @param list<Suchprofil> $suchprofile die eigenen Suchprofile; nur nach ihnen lässt sich filtern
      */
-    private static function filter(InputBag $parameter, array $suchprofile): Sichtungsfilter
+    private function filter(InputBag $parameter, array $suchprofile): Sichtungsfilter
     {
         $eigene = array_map(static fn (Suchprofil $suchprofil): int => (int) $suchprofil->getId(), $suchprofile);
+        $filter = Sichtungsfilter::ausParametern($parameter->all(), $eigene);
 
-        return Sichtungsfilter::ausParametern($parameter->all(), $eigene);
+        return $this->neuesDesign->istAktiv() ? $filter : $filter->fuerAltesDesign();
     }
 
     private static function bezeichnung(Sichtung $sichtung): string

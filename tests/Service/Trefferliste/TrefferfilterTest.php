@@ -91,4 +91,25 @@ final class TrefferfilterTest extends TestCase
         self::assertArrayNotHasKey('mindest_score', $filter->ohne('mindest_score')->parameter());
         self::assertSame(Bewerbungsstand::Interessant, $filter->ohne('suche')->stand);
     }
+
+    public function testDasAlteDesignKenntWederSucheNochEntfernung(): void
+    {
+        $filter = Trefferfilter::ausParametern([
+            'suchprofil' => '7',
+            'stand' => 'interessant',
+            'arbeitsmodell' => 'remote',
+            'mindest_score' => '80',
+            'sortierung' => 'entfernung',
+            'suche' => 'PHP',
+        ], [7]);
+
+        self::assertSame([
+            'suchprofil' => '7',
+            'stand' => 'interessant',
+            'arbeitsmodell' => 'remote',
+            'mindest_score' => '80',
+        ], $filter->fuerAltesDesign()->parameter());
+        self::assertSame(Treffersortierung::Score, $filter->fuerAltesDesign()->sortierung);
+        self::assertSame(Treffersortierung::Neueste, $filter->mitSortierung(Treffersortierung::Neueste)->fuerAltesDesign()->sortierung);
+    }
 }

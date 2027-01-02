@@ -448,6 +448,118 @@ final class StellenseiteTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Sichtungen');
     }
 
+    public function testSuchprofilUndSucheFiltern(): void
+    {
+        $anna = $this->anmelden();
+        $php = $this->suchprofilAnlegen($anna, 'PHP');
+        $java = $this->suchprofilAnlegen($anna, 'Java');
+        $phpId = (int) $php->getId();
+        $javaId = (int) $java->getId();
+        $gescheitertAn = static fn (int $id, string $name): array => [['suchprofil_id' => $id, 'suchprofil' => $name, 'gruende' => ['Kein Keyword in Titel oder Beschreibung']]];
+
+        // Verworfene Treffer: das Suchprofil gilt als bestanden
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Symfony verworfen PHP'), [$phpId], Bewerbungsstand::Verworfen);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Symfony verworfen Java'), [$javaId], Bewerbungsstand::Verworfen);
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Laravel verworfen PHP'), [$phpId], Bewerbungsstand::Verworfen);
+        // Gescheiterte Sichtungen: das Suchprofil ist das, an dem sie gescheitert sind
+        $this->gescheitertAnlegen($anna, $this->stelleAnlegen('Symfony gescheitert PHP'), $gescheitertAn($phpId, 'PHP'));
+        $this->gescheitertAnlegen($anna, $this->stelleAnlegen('Symfony gescheitert Java'), $gescheitertAn($javaId, 'Java'));
+        $this->gescheitertAnlegen($anna, $this->stelleAnlegen('Laravel gescheitert PHP'), $gescheitertAn($phpId, 'PHP'));
+
+        // Nur das Suchprofil
+        $crawler = $this->client->request('GET', '/sichtungen?suchprofil='.$phpId);
+        self::assertResponseIsSuccessful();
+        self::assertEqualsCanonicalizing(['Symfony verworfen PHP', 'Laravel verworfen PHP'], self::titelIn($crawler, '#gruppe-verworfen'));
+        self::assertEqualsCanonicalizing(['Symfony gescheitert PHP', 'Laravel gescheitert PHP'], self::titelIn($crawler, '#gruppe-gescheitert'));
+        self::assertSame('4 von 6 Stellen', trim($crawler->filter('#sichtungszahl')->text()));
+        self::assertSame((string) $phpId, $crawler->filter('#filter-suchprofil option[selected]')->attr('value'));
+        self::assertSame(['suchprofil' => ['Suchprofil PHP', '/sichtungen']], self::chips($crawler));
+        self::assertSelectorNotExists('#alle-filter-entfernen');
+
+        // Suchprofil und Suche zusammen
+        $crawler = $this->client->request('GET', '/sichtungen?'.http_build_query(['suchprofil' => (string) $phpId, 'suche' => 'Symfony']));
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Symfony verworfen PHP'], self::titelIn($crawler, '#gruppe-verworfen'));
+        self::assertSame(['Symfony gescheitert PHP'], self::titelIn($crawler, '#gruppe-gescheitert'));
+        self::assertSame('2 von 6 Stellen', trim($crawler->filter('#sichtungszahl')->text()));
+        self::assertSame('Symfony', $crawler->filter('#filter-suche')->attr('value'));
+
+        // Jeder Chip entfernt genau seinen Filter, „Alle entfernen“ beide
+        self::assertSame([
+            'suche' => ['„Symfony“', '/sichtungen?suchprofil='.$phpId],
+            'suchprofil' => ['Suchprofil PHP', '/sichtungen?suche=Symfony'],
+        ], self::chips($crawler));
+        self::assertSame('/sichtungen', $crawler->filter('#alle-filter-entfernen')->attr('href'));
+        self::assertSame('Alle entfernen', trim($crawler->filter('#alle-filter-entfernen')->text()));
+
+        // Die Links der Chips führen zu den erwarteten Listen
+        $crawler = $this->client->request('GET', '/sichtungen?suche=Symfony');
+        self::assertEqualsCanonicalizing(['Symfony verworfen PHP', 'Symfony verworfen Java'], self::titelIn($crawler, '#gruppe-verworfen'));
+        self::assertEqualsCanonicalizing(['Symfony gescheitert PHP', 'Symfony gescheitert Java'], self::titelIn($crawler, '#gruppe-gescheitert'));
+    }
+
+    public function testWeitereLadenUnterAussortiert(): void
+    {
+        $anna = $this->anmelden();
+        for ($i = 1; $i <= 51; ++$i) {
+            $this->trefferAnlegen($anna, $this->stelleAnlegen(\sprintf('Verworfen %02d', $i)), stand: Bewerbungsstand::Verworfen, trefferSeit: (new \DateTimeImmutable(self::TAG1))->modify('+'.$i.' minutes')->format('Y-m-d H:i:s'));
+            $this->gescheitertAnlegen($anna, $this->stelleAnlegen(\sprintf('Gescheitert %02d', $i)));
+        }
+
+        // Erste Seite: je 50, „Weitere laden“ springt zum ersten neuen verworfenen Treffer
+        $crawler = $this->client->request('GET', '/sichtungen');
+        self::assertCount(50, $crawler->filter('#gruppe-verworfen article.stelle'));
+        self::assertCount(50, $crawler->filter('#gruppe-gescheitert article.stelle'));
+        self::assertSelectorNotExists('nav.seiten');
+        self::assertSame('/sichtungen?seite=2#weitere-verworfen-2', $crawler->filter('a#weitere-laden')->attr('href'));
+        self::assertSame('Weitere laden', trim($crawler->filter('a#weitere-laden')->text()));
+
+        // Zweite Seite: beide Listen ganz, mit Anker, ohne weiteren Link
+        $crawler = $this->client->request('GET', '/sichtungen?seite=2');
+        self::assertCount(51, $crawler->filter('#gruppe-verworfen article.stelle'));
+        self::assertCount(51, $crawler->filter('#gruppe-gescheitert article.stelle'));
+        self::assertCount(1, $crawler->filter('#gruppe-verworfen #weitere-verworfen-2'));
+        self::assertCount(1, $crawler->filter('#gruppe-gescheitert #weitere-gescheitert-2'));
+        self::assertSelectorNotExists('a#weitere-laden');
+        // „Doch aufnehmen“ kehrt zu derselben Länge der Liste zurück
+        self::assertSame('2', $crawler->filter('#gruppe-gescheitert form.aktion-aufnehmen input[name="seite"]')->attr('value'));
+
+        // Nur gescheiterte Stellen übrig: der Link springt zu ihnen und behält die Suche
+        $crawler = $this->client->request('GET', '/sichtungen?suche=Gescheitert');
+        self::assertCount(0, $crawler->filter('#gruppe-verworfen article.stelle'));
+        self::assertCount(50, $crawler->filter('#gruppe-gescheitert article.stelle'));
+        self::assertSame('/sichtungen?suche=Gescheitert&seite=2#weitere-gescheitert-2', $crawler->filter('a#weitere-laden')->attr('href'));
+        $crawler = $this->client->request('GET', '/sichtungen?suche=Gescheitert&seite=2');
+        self::assertCount(51, $crawler->filter('#gruppe-gescheitert article.stelle'));
+        self::assertCount(1, $crawler->filter('#weitere-gescheitert-2'));
+        self::assertSelectorNotExists('a#weitere-laden');
+    }
+
+    public function testOhneSchalterWirkenSucheUndEntfernungNicht(): void
+    {
+        $anna = $this->jobsuchendenAnlegen('anna@example.org', istAdmin: true);
+        $this->client->loginUser($anna);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'), entfernungKm: 300), 90);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Java-Entwickler'), entfernungKm: 5), 60);
+        $this->gescheitertAnlegen($anna, $this->stelleAnlegen('PHP gescheitert'));
+        $this->gescheitertAnlegen($anna, $this->stelleAnlegen('Java gescheitert'));
+        $alteTitel = static fn (Crawler $crawler, string $klasse): array => $crawler->filter('h2.'.$klasse)->each(static fn (Crawler $titel): string => trim($titel->text()));
+
+        // Die Suche gibt es im alten Design nicht: Sie filtert weder Treffer noch Sichtungen
+        $crawler = $this->client->request('GET', '/?suche=PHP');
+        self::assertResponseIsSuccessful();
+        self::assertSame(['PHP-Entwickler', 'Java-Entwickler'], $alteTitel($crawler, 'treffer-titel'));
+        $crawler = $this->client->request('GET', '/sichtungen?suche=PHP');
+        self::assertResponseIsSuccessful();
+        self::assertEqualsCanonicalizing(['PHP gescheitert', 'Java gescheitert'], $alteTitel($crawler, 'sichtung-titel'));
+
+        // Die Entfernung bietet das alte Design nicht an: Es sortiert nach dem Standard und zeigt ihn
+        $crawler = $this->client->request('GET', '/?sortierung=entfernung');
+        self::assertResponseIsSuccessful();
+        self::assertSame(['PHP-Entwickler', 'Java-Entwickler'], $alteTitel($crawler, 'treffer-titel'));
+        self::assertSame('score', $crawler->filter('#filter-sortierung option[selected]')->attr('value'));
+    }
+
     private function anmelden(bool $apiKey = true): Jobsuchender
     {
         $jobsuchender = $this->jobsuchendenAnlegen('anna@example.org', istAdmin: true);
@@ -561,6 +673,21 @@ final class StellenseiteTest extends WebTestCase
     private static function gruppenkopf(Crawler $crawler): string
     {
         return trim((string) preg_replace('/\s+/', ' ', $crawler->filter('main section.gruppe h2')->text()));
+    }
+
+    /**
+     * Aktive Chips als [Text, Link], nach Parameter.
+     *
+     * @return array<string, array{string, string}>
+     */
+    private static function chips(Crawler $crawler): array
+    {
+        $chips = [];
+        $crawler->filter('#aktive-filter a.chip')->each(static function (Crawler $chip) use (&$chips): void {
+            $chips[(string) $chip->attr('data-parameter')] = [trim($chip->text()), (string) $chip->attr('href')];
+        });
+
+        return $chips;
     }
 
     /**

@@ -57,6 +57,14 @@ final readonly class Sichtungsfilter
     }
 
     /**
+     * Derselbe Filter, wie ihn das alte Design kennt (#347): ohne Suche.
+     */
+    public function fuerAltesDesign(): self
+    {
+        return new self($this->suchprofilId);
+    }
+
+    /**
      * Derselbe Filter ohne den Filter mit diesem Parameter (ein Wert aus FILTER).
      */
     public function ohne(string $parameter): self
