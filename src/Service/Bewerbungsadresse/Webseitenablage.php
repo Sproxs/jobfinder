@@ -199,7 +199,7 @@ final readonly class Webseitenablage
 
     /**
      * Ob für eine der Anzeigen, die der Jobsuchende sehen darf, schon gesucht wurde, auch wenn sich das Ergebnis nicht
-     * mehr lesen lässt (höchstens einmal je Anzeige).
+     * mehr lesen lässt (je Anzeige einmal; wiederholt wird nur nach #366).
      */
     public function istGesucht(Stellenansicht $ansicht): bool
     {

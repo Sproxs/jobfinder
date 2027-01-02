@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Service\Bewerbungsadresse;
 
 /**
- * Wie der einzige Abruf der Originalanzeige einer Anzeige ausging (#300, Konzept § 4.12). Wiederholt wird er in keinem
- * Fall (höchstens einmal je Anzeige).
+ * Wie der Abruf der Originalanzeige einer Anzeige oder einer Seite der Firma ausging (#300, Konzept § 4.12). Wiederholt
+ * wird er nur nach den Regeln aus #366 (kurzer Ausfall, einmal nach dem Deployment, „Erneut suchen“).
  */
 enum Abrufergebnis: string
 {
