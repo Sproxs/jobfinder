@@ -38,7 +38,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * - **Vorbereiten ohne Tagesgrenze:** Jeder ausgewählte Treffer wird angestoßen; nur das Tageslimit für Anschreiben hält
  *   die Vorbereitung an, der Rest folgt am nächsten Tag (AutomatischeBewerbungenFortsetzen, #302).
  * - **Adresse vor dem Text** (Ablauf 2): Vor dem Anstoßen wird die Originalanzeige abgerufen, wenn der Anzeigentext keine
- *   Bewerbungsadresse nennt (höchstens einmal je Anzeige, Originalanzeigenabruf); so ist die Suche fertig, bevor der
+ *   Bewerbungsadresse nennt (je Anzeige einmal, wiederholt nur nach #366, Originalanzeigenabruf); so ist die Suche fertig, bevor der
  *   Versand die Adresse braucht.
  * - **Nicht angestoßen** wird bei einem Konto, für das sich gerade nichts vorbereiten lässt
  *   (Bewerbungsvorbereitung::kontoSperrgrund(), etwa ohne gültigen eigenen API-Key), und für einen Treffer, an dessen

@@ -13,6 +13,12 @@ final class SeitenabrufFehlgeschlagen extends \RuntimeException
     /** HTTP-Status, wenn die Seite mit einem Fehler antwortete (httpStatus()); sonst null */
     public private(set) ?int $status = null;
 
+    /**
+     * Ob der Fehler wohl vorübergehend ist (#366, K6): Zeitlimit, nicht erreichbar, HTTP 429 oder 5xx. Dann versucht
+     * der Jobfinder den Abruf der Seiten der Firma später noch einmal; andere Fehler (etwa 403, 404) und Verbote nicht.
+     */
+    public private(set) bool $voruebergehend = false;
+
     public static function ungueltigeUrl(): self
     {
         return new self('Bitte gib einen vollständigen Link mit http:// oder https:// an.');
@@ -30,7 +36,10 @@ final class SeitenabrufFehlgeschlagen extends \RuntimeException
 
     public static function zeitUeberschritten(float $sekunden): self
     {
-        return new self(\sprintf('Die Seite hat nicht innerhalb von %d Sekunden geantwortet.', (int) $sekunden));
+        $fehler = new self(\sprintf('Die Seite hat nicht innerhalb von %d Sekunden geantwortet.', (int) $sekunden));
+        $fehler->voruebergehend = true;
+
+        return $fehler;
     }
 
     public static function zuGross(int $bytes): self
@@ -42,6 +51,7 @@ final class SeitenabrufFehlgeschlagen extends \RuntimeException
     {
         $fehler = new self(\sprintf('Die Seite antwortet mit HTTP %d.', $status));
         $fehler->status = $status;
+        $fehler->voruebergehend = 429 === $status || $status >= 500;
 
         return $fehler;
     }
@@ -72,6 +82,9 @@ final class SeitenabrufFehlgeschlagen extends \RuntimeException
 
     public static function nichtErreichbar(): self
     {
-        return new self('Die Seite ließ sich nicht abrufen. Ist der Link richtig?');
+        $fehler = new self('Die Seite ließ sich nicht abrufen. Ist der Link richtig?');
+        $fehler->voruebergehend = true;
+
+        return $fehler;
     }
 }

@@ -70,6 +70,10 @@
                     {% endfor %}
                 </ul>
             {% endif %}
+            {% if zeile.wirdErneutGesucht %}
+                {# #366, Regel 6: Bis das neue Ergebnis da ist, gilt das bisherige #}
+                <p class="gedaempft wartende-bewerbung-erneut-gesucht">Die Bewerbungsadresse wird gerade erneut gesucht; bis das neue Ergebnis da ist, gilt das bisherige.</p>
+            {% endif %}
             {% if zeile.allgemeineAdresse %}
                 {# Allgemeine Adresse der Firma mit Seite; erst „Übernehmen“ macht sie zur eigenen Angabe (#365, Regel 2) #}
                 {% set allgemein = zeile.allgemeineAdresse %}
@@ -95,6 +99,14 @@
                 {% if zeile.ohneAdresse %}
                     {% if zeile.link %}
                         <a class="knopf zweitrangig aktion-link" href="{{ zeile.link }}" target="_blank" rel="noopener noreferrer">Link öffnen</a>
+                    {% endif %}
+                    {% if zeile.erneutSuchen %}
+                        {# #366, Regel 4: nach abgeschlossener Suche ohne Adresse, je Anzeige einmal am Tag #}
+                        <form method="post" action="{{ path('bewerbungsadresse_erneut_suchen', {id: id}) }}" class="aktion-erneut-suchen">
+                            <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ id) }}">
+                            <input type="hidden" name="ziel" value="bewerbungen">
+                            <button type="submit" class="zweitrangig" title="Ruft die Originalanzeige und die Webseite der Firma noch einmal ab, mit neuer Websuche; je Anzeige einmal am Tag">Erneut suchen</button>
+                        </form>
                     {% endif %}
                     <form method="post" action="{{ path('automatische_bewerbung_beworben', {id: id}) }}" class="aktion-beworben">
                         <input type="hidden" name="_token" value="{{ csrf_token('automatische-bewerbung-beworben-' ~ id) }}">

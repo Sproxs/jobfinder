@@ -16,6 +16,8 @@ final readonly class Webseite
         public bool $firmaGenannt = false,
         /** Gelesen, aber unter Adresstext::MIN_TEXT Zeichen (#363); vor #363 gespeicherte Seiten: immer false */
         public bool $nichtLesbar = false,
+        /** Der Abruf scheiterte wohl vorübergehend (#366, K6: Zeitlimit, nicht erreichbar, HTTP 429 oder 5xx) */
+        public bool $voruebergehend = false,
     ) {
     }
 

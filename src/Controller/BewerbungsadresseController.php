@@ -6,21 +6,24 @@ namespace App\Controller;
 
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
+use App\Message\AdresssucheErneut;
 use App\Repository\SichtungRepository;
 use App\Service\Bewerbungsadresse\AllgemeineAdresse;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
+use App\Service\Bewerbungsadresse\Webseitensuchen;
 use App\Service\Llm\ServerSchluesselFehlt;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * Bewerbungsadresse an einem Treffer (#299, Konzept § 4.12): Der Jobsuchende ändert sie, entfernt sie, nimmt
- * wieder die erkannte oder übernimmt eine allgemeine Adresse der Firma (#365). Nur für Konten, die für das automatische Bewerben freigegeben sind (Entscheidung des PO vom
+ * wieder die erkannte, übernimmt eine allgemeine Adresse der Firma (#365) oder lässt erneut suchen (#366). Nur für Konten, die für das automatische Bewerben freigegeben sind (Entscheidung des PO vom
  * 29.12.2026), und nur an eigenen Treffern; sonst ergibt jede Aktion 404.
  */
 final class BewerbungsadresseController extends AbstractController
@@ -30,6 +33,8 @@ final class BewerbungsadresseController extends AbstractController
     public function __construct(
         private readonly SichtungRepository $sichtungen,
         private readonly Bewerbungsadressen $bewerbungsadressen,
+        private readonly Webseitensuchen $webseitensuchen,
+        private readonly MessageBusInterface $bus,
     ) {
     }
 
@@ -110,6 +115,28 @@ final class BewerbungsadresseController extends AbstractController
             return $this->zurueck($sichtung, $request);
         }
         $this->addFlash('erfolg', \sprintf('%s ist jetzt deine Bewerbungsadresse für diesen Treffer, wie eine selbst eingetragene. Eine Bewerbung, die nur auf die Adresse wartete, ist beim nächsten Lauf wieder versandfertig.', $adresse));
+
+        return $this->zurueck($sichtung, $request);
+    }
+
+    /**
+     * „Erneut suchen“ (#366, Regel 4): nur, wenn die Suche abgeschlossen ist und keine Bewerbungsadresse ergab, nichts
+     * aussteht und heute für diese Anzeige noch nicht erneut gesucht wurde (TrefferAdresse::$erneutSuchen). Der Worker
+     * ruft die Originalanzeige noch einmal ab, danach beginnt die Suche auf der Webseite der Firma mit neuer Websuche.
+     */
+    #[Route('/treffer/{id}/bewerbungsadresse/erneut-suchen', name: 'bewerbungsadresse_erneut_suchen', requirements: ['id' => Requirement::DIGITS], methods: ['POST'])]
+    public function erneutSuchen(int $id, Request $request, #[CurrentUser] Jobsuchender $jobsuchender): Response
+    {
+        $sichtung = $this->eigenerTreffer($id, $jobsuchender);
+        $this->csrfPruefen($id, $request);
+
+        if (!$this->bewerbungsadressen->amTreffer($sichtung)->erneutSuchen || !$this->webseitensuchen->erneutVormerken($sichtung)) {
+            $this->addFlash('fehler', 'Erneut suchen geht gerade nicht: Entweder läuft die Suche noch, der Treffer hat eine Bewerbungsadresse, oder für diese Anzeige wurde heute schon erneut gesucht.');
+
+            return $this->zurueck($sichtung, $request);
+        }
+        $this->bus->dispatch(new AdresssucheErneut($id));
+        $this->addFlash('erfolg', 'Die Suche nach der Bewerbungsadresse beginnt neu: erst die Originalanzeige, dann die Webseite der Firma. Bis das neue Ergebnis da ist, bleibt das bisherige sichtbar.');
 
         return $this->zurueck($sichtung, $request);
     }

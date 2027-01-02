@@ -180,6 +180,8 @@ final class AutomatischeBewerbungControllerTest extends WebTestCase
         self::assertStringContainsString('Referenznummer 2026-17', $crawler->filter('#automatische-bewerbung .automatische-bewerbung-betreff')->text());
         self::assertSame(self::MAILTEXT, $crawler->filter('#anschreiben textarea#anschreiben_text')->text(null, false));
         self::assertSame('Erneut vorbereiten', trim($crawler->filter('#automatische-bewerbung form.automatische-bewerbung-vorbereiten button')->text()));
+        // #366, Regel 5: „Erneut vorbereiten“ sucht keine Adresse
+        self::assertStringContainsString('Schreibt nur den Text neu und prüft ihn; eine Bewerbungsadresse sucht es nicht', $crawler->filter('#automatische-bewerbung .erneut-vorbereiten-hinweis')->text());
     }
 
     public function testBeiMaengelnWirdGenauEinmalNeuGeschriebenUndBestehtDann(): void

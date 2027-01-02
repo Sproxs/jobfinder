@@ -650,7 +650,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#originalanzeige')->text();
-        foreach (['Originalanzeige der Firma:', 'keine Bewerbungsadresse', 'nur bei Konten mit Freigabe', '„Gemerkt“', '„Bewerben“', 'höchstens einmal je Anzeige', 'robots.txt', 'nie bei LinkedIn, StepStone, Indeed, Arbeitnow', 'wählt danach ein KI-Modell von Anthropic unter ihnen die Bewerbungsadresse aus', 'verschlüsselt an der Anzeige', 'Bewerbungslink', 'die Auswahl der KI', 'seit wann sie wartet', 'Zeitpunkt des Abrufs', 'Die Seite selbst wird nicht gespeichert', 'Daten Dritter', 'mit ihrer Anzeige', 'Backups'] as $angabe) {
+        foreach (['Originalanzeige der Firma:', 'keine Bewerbungsadresse', 'nur bei Konten mit Freigabe', '„Gemerkt“', '„Bewerben“', 'in der Regel einmal je Anzeige', 'robots.txt', 'nie bei LinkedIn, StepStone, Indeed, Arbeitnow', 'wählt danach ein KI-Modell von Anthropic unter ihnen die Bewerbungsadresse aus', 'verschlüsselt an der Anzeige', 'Bewerbungslink', 'die Auswahl der KI', 'seit wann sie wartet', 'Zeitpunkt des Abrufs', 'Die Seite selbst wird nicht gespeichert', 'Daten Dritter', 'mit ihrer Anzeige', 'Backups'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         self::assertStringContainsString('nur die Adresse des Servers', $crawler->filter('#originalanzeige-abruf')->text());
@@ -658,7 +658,31 @@ final class DatenschutzControllerTest extends WebTestCase
     }
 
     /**
-     * Webseite der Firma (#327, Konzept § 4.12): Suche nur für passende Treffer, höchstens einmal je Anzeige, Websuche nur
+     * #366: Nicht mehr „höchstens einmal je Anzeige“; genannt sind die Wiederholungen von Originalanzeige und Webseite
+     * (kurzer Ausfall, einmal nach der Umstellung, „Erneut suchen“), dass das bisherige Ergebnis bleibt, und was dafür
+     * gespeichert wird.
+     */
+    public function testNenntDieWiederholungDerAdresssuche(): void
+    {
+        $crawler = $this->client->request('GET', '/datenschutz');
+
+        self::assertStringNotContainsString('höchstens einmal je Anzeige', $crawler->filter('#originalanzeige')->text());
+        self::assertStringNotContainsString('höchstens einmal je Anzeige', $crawler->filter('#webseite-der-firma')->text());
+        $original = $crawler->filter('#originalanzeige-wiederholung')->text();
+        foreach (['solange der Treffer keine Bewerbungsadresse hat', 'nach etwa einer Stunde und noch einmal nach einem Tag', 'einmal für Suchen, die vor dieser Fassung der Erklärung abgeschlossen waren', '„Erneut suchen“', 'höchstens einmal am Tag je Anzeige', 'nur, wenn die robots.txt es inzwischen erlaubt', 'bleibt das bisherige daneben gespeichert', 'bleibt das bisherige Ergebnis gespeichert'] as $angabe) {
+            self::assertStringContainsString($angabe, $original);
+        }
+        self::assertStringContainsString('wie oft er danach schon wiederholt wurde', $crawler->filter('#originalanzeige-ausfall')->text());
+        self::assertStringContainsString('auch das bisherige Ergebnis, und wann du zuletzt „Erneut suchen“ getippt hast', $crawler->filter('#originalanzeige-ausfall')->text());
+        $webseite = $crawler->filter('#webseite-wiederholung')->text();
+        foreach (['dieselben Seiten nach etwa einer Stunde und noch einmal nach einem Tag ab, ohne neue Websuche', 'läuft einmal neu', '„Erneut suchen“ startet sie mit neuer Websuche', 'bleibt das bisherige gespeichert'] as $angabe) {
+            self::assertStringContainsString($angabe, $webseite);
+        }
+        self::assertStringContainsString('wann du zuletzt „Erneut suchen“ getippt hast', $crawler->filter('#webseite-wiederholung-gespeichert')->text());
+    }
+
+    /**
+     * Webseite der Firma (#327, Konzept § 4.12): Suche nur für passende Treffer, in der Regel einmal je Anzeige, Websuche nur
      * über das Claude-Abo mit Firmenname, Ort, Links und Mail-Domains, Abruf durch den Server mit robots.txt, nie
      * Jobportale; Ergebnis verschlüsselt an der Anzeige, die Seiten selbst nicht.
      */
@@ -668,7 +692,7 @@ final class DatenschutzControllerTest extends WebTestCase
         $crawler = $this->client->getCrawler();
 
         $abschnitt = $crawler->filter('#webseite-der-firma')->text();
-        foreach (['Webseite der Firma:', 'höchstens einmal je Anzeige', 'nie, wenn die Anzeige eine Bewerbung per Mail ausschließt', 'Websuche von Anthropic', 'Steht es auf dem API-Key, nimmt die App ohne Websuche nur die Links und die Domains der Mailadressen aus der Anzeige', 'bei „Claude-Abo mit API-Key als Ersatz“, wenn die geplante Aufgabe nach 4 Stunden nicht geantwortet hat, du einen gültigen eigenen API-Key hast', 'Bei „Claude-Abo“ ohne Ersatz (und beim Ersatz ohne gültigen Key) wartet die Suche weiter auf die geplante Aufgabe', 'ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen', 'deren Seiten den Namen der Firma nennen', 'höchstens 3 weitere Seiten', 'robots.txt', 'nie bei Jobportalen', 'verschlüsselt an der Anzeige', 'Die Seiten selbst werden nicht gespeichert', 'Daten Dritter', 'Backups', 'auch für den automatischen Versand'] as $angabe) {
+        foreach (['Webseite der Firma:', 'in der Regel einmal je Anzeige', 'nie, wenn die Anzeige eine Bewerbung per Mail ausschließt', 'Websuche von Anthropic', 'Steht es auf dem API-Key, nimmt die App ohne Websuche nur die Links und die Domains der Mailadressen aus der Anzeige', 'bei „Claude-Abo mit API-Key als Ersatz“, wenn die geplante Aufgabe nach 4 Stunden nicht geantwortet hat, du einen gültigen eigenen API-Key hast', 'Bei „Claude-Abo“ ohne Ersatz (und beim Ersatz ohne gültigen Key) wartet die Suche weiter auf die geplante Aufgabe', 'ein passender Treffer eines anderen Kontos zur selben Anzeige übernehmen', 'deren Seiten den Namen der Firma nennen', 'höchstens 3 weitere Seiten', 'robots.txt', 'nie bei Jobportalen', 'verschlüsselt an der Anzeige', 'Die Seiten selbst werden nicht gespeichert', 'Daten Dritter', 'Backups', 'auch für den automatischen Versand'] as $angabe) {
             self::assertStringContainsString($angabe, $abschnitt);
         }
         $anthropic = $crawler->filter('#anthropic-webseite')->text();

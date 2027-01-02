@@ -15,11 +15,17 @@ use App\Service\Llm\ApiKeyVerschluesselung;
  * und Freemail, „Portal verlangt“ und Bewerbungslink stehen als JSON verschlüsselt mit LLM_KEY_SCHLUESSEL wie die im
  * Anzeigentext erkannten Adressen (Bewerbungsadressenablage); der Zeitpunkt des Abrufs steht unverschlüsselt daneben.
  * Seit der Korrektur zu #300 (Format 2) steht dort auch die Auswahl durch die KI; ein Ergebnis im Format 1 (vor der
- * Korrektur) gilt nach den Regeln.
+ * Korrektur) gilt nach den Regeln. Seit #366 (Format 3) stehen dort auch, ob der Abruf vorübergehend scheiterte, und die
+ * weiteren Versuche danach (K6), das bisherige Ergebnis, solange nach einem weiteren Abruf die Auswahl der KI aussteht
+ * (Regel 6), und „Erneut suchen“ (Regel 4); ein Ergebnis in Format 1 oder 2 wurde vor #366 abgeschlossen und wird nach dem
+ * Deployment einmal wiederholt (Regel 1, Originalanzeige::$einmalWiederholen).
  */
 final readonly class Originalanzeigenablage
 {
-    private const int FORMAT = 2;
+    private const int FORMAT = 3;
+
+    /** Mit Auswahl, aber vor #366 geschrieben: einmal zu wiederholen */
+    private const int FORMAT_VOR_WIEDERHOLUNG = 2;
 
     /** Ohne Auswahl, vor der Korrektur zu #300 geschrieben; gilt nach den Regeln */
     private const int FORMAT_OHNE_AUSWAHL = 1;
@@ -43,21 +49,43 @@ final readonly class Originalanzeigenablage
     }
 
     /**
-     * Ersetzt das schon gespeicherte Ergebnis, etwa mit der Auswahl durch die KI; der Zeitpunkt des Abrufs bleibt.
+     * Ersetzt das schon gespeicherte Ergebnis, etwa mit der Auswahl durch die KI. Der Zeitpunkt des Abrufs ist der des
+     * Ergebnisses: meist derselbe, nach einem gescheiterten weiteren Abruf wieder der des bisherigen (#366, Regel 6).
      *
      * @throws \App\Service\Llm\ServerSchluesselFehlt ohne gültigen LLM_KEY_SCHLUESSEL; nichts gespeichert
      */
     public function aktualisieren(Anzeige $anzeige, Originalanzeige $originalanzeige): void
     {
-        $anzeige->originalanzeigeAktualisieren($this->verschluesselt($originalanzeige));
+        if ($anzeige->getOriginalanzeigeAbgerufenAm() == $originalanzeige->abgerufenAm) {
+            $anzeige->originalanzeigeAktualisieren($this->verschluesselt($originalanzeige));
+
+            return;
+        }
+        $anzeige->originalanzeigeErneuern($this->verschluesselt($originalanzeige), $originalanzeige->abgerufenAm);
     }
 
     private function verschluesselt(Originalanzeige $originalanzeige): string
     {
-        $adressen = $originalanzeige->adressen;
+        $vorherige = $originalanzeige->vorherige;
 
         return $this->verschluesselung->verschluesseln(json_encode([
             'format' => self::FORMAT,
+            ...self::alsDaten($originalanzeige),
+            // Das bisherige Ergebnis, solange die Auswahl der KI nach einem weiteren Abruf aussteht (#366, Regel 6)
+            'vorherige' => null === $vorherige ? null : ['abgerufen_am' => $vorherige->abgerufenAm->format(\DateTimeInterface::ATOM), ...self::alsDaten($vorherige)],
+            'erneut_gewuenscht' => $originalanzeige->erneutGewuenscht,
+            'erneut_am' => $originalanzeige->erneutAm?->format(\DateTimeInterface::ATOM),
+        ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function alsDaten(Originalanzeige $originalanzeige): array
+    {
+        $adressen = $originalanzeige->adressen;
+
+        return [
             'link' => $originalanzeige->link,
             'ergebnis' => $originalanzeige->ergebnis->value,
             'portal_verlangt' => $adressen->portalVerlangt,
@@ -70,7 +98,9 @@ final readonly class Originalanzeigenablage
                 ...self::umgebungAlsDaten($fund),
             ], $adressen->funde),
             'auswahl' => self::auswahlAlsDaten($originalanzeige->auswahl),
-        ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+            'voruebergehend' => $originalanzeige->voruebergehend,
+            'wiederholung' => $originalanzeige->wiederholung->alsDaten(),
+        ];
     }
 
     /**
@@ -85,17 +115,52 @@ final readonly class Originalanzeigenablage
             return null;
         }
         try {
-            $daten = json_decode($this->verschluesselung->entschluesseln($verschluesselt), true, 8, \JSON_THROW_ON_ERROR);
+            $daten = json_decode($this->verschluesselung->entschluesseln($verschluesselt), true, 10, \JSON_THROW_ON_ERROR);
         } catch (ApiKeyNichtEntschluesselbar|\JsonException) {
             return null;
         }
-        $ergebnis = \is_array($daten) && \is_string($daten['ergebnis'] ?? null) ? Abrufergebnis::tryFrom($daten['ergebnis']) : null;
-        $auswahl = \is_array($daten) ? match ($daten['format'] ?? null) {
+        if (!\is_array($daten)) {
+            return null;
+        }
+        $format = $daten['format'] ?? null;
+        $originalanzeige = self::ausDaten($daten, $format, $am);
+        if (null === $originalanzeige) {
+            return null;
+        }
+        $vorherige = null;
+        if (\is_array($daten['vorherige'] ?? null)) {
+            $vorherigeAm = \is_string($daten['vorherige']['abgerufen_am'] ?? null) ? \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $daten['vorherige']['abgerufen_am']) : false;
+            $vorherige = false === $vorherigeAm ? null : self::ausDaten($daten['vorherige'], self::FORMAT, $vorherigeAm);
+            if (null === $vorherige) {
+                return null;
+            }
+        }
+        $erneutAm = \is_string($daten['erneut_am'] ?? null) ? \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $daten['erneut_am']) : null;
+
+        return new Originalanzeige(
+            $originalanzeige->link, $am, $originalanzeige->ergebnis, $originalanzeige->adressen, $originalanzeige->auswahl,
+            $originalanzeige->voruebergehend, $originalanzeige->wiederholung,
+            self::FORMAT !== $format,
+            $vorherige,
+            true === ($daten['erneut_gewuenscht'] ?? false),
+            $erneutAm instanceof \DateTimeImmutable ? $erneutAm : null,
+        );
+    }
+
+    /**
+     * Ein Ergebnis ohne bisheriges und ohne „Erneut suchen“; null, wenn sich die Daten nicht lesen lassen.
+     *
+     * @param array<mixed> $daten
+     */
+    private static function ausDaten(array $daten, mixed $format, \DateTimeImmutable $am): ?Originalanzeige
+    {
+        $ergebnis = \is_string($daten['ergebnis'] ?? null) ? Abrufergebnis::tryFrom($daten['ergebnis']) : null;
+        $auswahl = match ($format) {
             self::FORMAT_OHNE_AUSWAHL => Adressauswahl::regeln(),
-            self::FORMAT => self::auswahlAusDaten($daten['auswahl'] ?? null),
+            self::FORMAT_VOR_WIEDERHOLUNG, self::FORMAT => self::auswahlAusDaten($daten['auswahl'] ?? null),
             default => null,
-        } : null;
-        if (!\is_array($daten) || null === $auswahl || null === $ergebnis || !\is_string($daten['link'] ?? null)
+        };
+        if (null === $auswahl || null === $ergebnis || !\is_string($daten['link'] ?? null)
             || !\is_bool($daten['portal_verlangt'] ?? null) || !\is_array($daten['funde'] ?? null)
             || (null !== ($daten['bewerbungslink'] ?? null) && !\is_string($daten['bewerbungslink']))) {
             return null;
@@ -111,7 +176,11 @@ final readonly class Originalanzeigenablage
         /** @var ?string $bewerbungslink */
         $bewerbungslink = $daten['bewerbungslink'] ?? null;
 
-        return new Originalanzeige($daten['link'], $am, $ergebnis, new Adressergebnis($funde, $daten['portal_verlangt'], $bewerbungslink), $auswahl);
+        return new Originalanzeige(
+            $daten['link'], $am, $ergebnis, new Adressergebnis($funde, $daten['portal_verlangt'], $bewerbungslink), $auswahl,
+            true === ($daten['voruebergehend'] ?? false),
+            Abrufwiederholung::ausDaten($daten['wiederholung'] ?? null),
+        );
     }
 
     /**
@@ -181,10 +250,20 @@ final readonly class Originalanzeigenablage
      */
     public function fuerAnsicht(Stellenansicht $ansicht): ?Originalanzeige
     {
+        return $this->mitAnzeige($ansicht)[1] ?? null;
+    }
+
+    /**
+     * Wie fuerAnsicht(), dazu die Anzeige, an der das Ergebnis steht (für einen weiteren Abruf, #366).
+     *
+     * @return ?array{Anzeige, Originalanzeige}
+     */
+    public function mitAnzeige(Stellenansicht $ansicht): ?array
+    {
         foreach ($ansicht->getAnzeigen() as $anzeige) {
             $originalanzeige = $this->lesen($anzeige);
             if (null !== $originalanzeige) {
-                return $originalanzeige;
+                return [$anzeige, $originalanzeige];
             }
         }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Bewerbungsadresse;
 
+use App\Entity\Anzeige;
 use App\Entity\Sichtung;
 use App\Service\StelleHinzufuegen\HttpUrl;
 use App\Service\StelleHinzufuegen\Seitenabruf;
@@ -21,8 +22,10 @@ use Psr\Log\LoggerInterface;
  * - nur der Link der Anzeige selbst oder ein Link in ihrem eigenen Text, nur aus Anzeigen, die der Jobsuchende sehen
  *   darf, nie LinkedIn, StepStone, Indeed, Arbeitnow oder die Jobbörse der BA (Originalanzeigenlink), auch nicht als
  *   Ziel einer Weiterleitung; das Ergebnis steht an dieser Anzeige;
- * - höchstens einmal je Treffer und damit je Anzeige: Das Ergebnis steht an der Anzeige, auch wenn der Abruf scheiterte
- *   oder die robots.txt ihn verbot, und wird nie wiederholt;
+ * - das Ergebnis steht an der Anzeige, auch wenn der Abruf scheiterte oder die robots.txt ihn verbot; wiederholt wird
+ *   er nur, solange der Treffer keine Bewerbungsadresse hat (#366): einmal nach dem Deployment, wenn er vor #366
+ *   abgeschlossen war (nie nach einem Verbot durch die robots.txt), nach einem vorübergehenden Ausfall nach etwa einer
+ *   Stunde und nach einem Tag (K6), und nach „Erneut suchen“;
  * - mit den Schutzregeln von „Stelle per URL“ (Seitenabruf: http/https, keine internen Adressen, 2 MB, 10 s),
  *   gedrosselt (Hostdrossel) und nur, wenn die robots.txt es erlaubt (RobotsPruefung), beides auch für jedes Ziel
  *   einer Weiterleitung;
@@ -54,6 +57,7 @@ final readonly class Originalanzeigenabruf
         private ClockInterface $uhr,
         private LoggerInterface $logger,
         private ?Webseitensuchen $webseiten = null,
+        private ?Bewerbungsadressen $adressen = null,
     ) {
     }
 
@@ -84,7 +88,7 @@ final readonly class Originalanzeigenabruf
             return Abrufausgang::AdresseImText;
         }
         if ($this->ablage->istAbgerufen($ansicht)) {
-            return Abrufausgang::SchonAbgerufen;
+            return $this->wiederholen($sichtung, $textlesung, false) ?? Abrufausgang::SchonAbgerufen;
         }
         if (Adressstand::Bewerbungsadresse === $this->textablage->fuerAnsicht($ansicht)->stand()) {
             return Abrufausgang::AdresseImText;
@@ -94,9 +98,89 @@ final readonly class Originalanzeigenabruf
             return Abrufausgang::KeinLink;
         }
 
-        $url = $link->url;
+        return $this->abrufen($sichtung, $link->anzeige, $link->url, $textlesung, new Abrufwiederholung(), null);
+    }
+
+    /**
+     * „Erneut suchen“ (#366, Regel 4): ruft die schon abgerufene Originalanzeige noch einmal ab, auch nach einem Verbot
+     * durch die robots.txt (die prüft der Abruf ohnehin), wenn der Treffer noch keine Bewerbungsadresse hat. Danach, wie
+     * sonst, die Webseite der Firma (Webseitensuchen::fuerTreffer(), mit neuer Websuche).
+     */
+    public function erneut(Sichtung $sichtung): Abrufausgang
+    {
+        if (!$this->ablage->istEingerichtet()) {
+            return Abrufausgang::OhneSchluessel;
+        }
+        $textlesung = $this->textlesungen->fuerTreffer($sichtung, auchNurWegenAnsprechpartnern: false);
+        if (Textlesestand::Aussteht === $textlesung) {
+            return Abrufausgang::KiLiestText;
+        }
+        if (Textlesestand::AdresseGefunden === $textlesung) {
+            return Abrufausgang::AdresseImText;
+        }
+        $ausgang = $this->wiederholen($sichtung, $textlesung, true) ?? Abrufausgang::SchonAbgerufen;
+        $this->webseiten?->fuerTreffer($sichtung);
+
+        return $ausgang;
+    }
+
+    /**
+     * Ruft die schon abgerufene Originalanzeige noch einmal ab (#366), wenn der Treffer noch keine Bewerbungsadresse hat
+     * (Stelle ausgeschrieben, keine eigene Angabe, Mail nicht ausgeschlossen, keine Auswahl offen):
+     *
+     * - einmal nach dem Deployment, wenn die Suche vor #366 abgeschlossen war, also auch die auf der Webseite der Firma
+     *   abgeschlossen oder nicht nötig ist (Webseitensuchen::vorDemDeploymentAbgeschlossen()), nie nach einem Verbot durch
+     *   die robots.txt (Regel 1);
+     * - nach einem vorübergehenden Ausfall, wenn der nächste Versuch fällig ist (K6);
+     * - nach „Erneut suchen“ ($knopf oder an der Originalanzeige vorgemerkt, Regel 4).
+     *
+     * Ist nichts mehr zu suchen, entfällt ein vorgemerktes „Erneut suchen“.
+     *
+     * @return ?Abrufausgang null = nicht wiederholt
+     */
+    private function wiederholen(Sichtung $sichtung, Textlesestand $textlesung, bool $knopf): ?Abrufausgang
+    {
+        $ansicht = $sichtung->getStellenansicht();
+        $gespeichert = $this->ablage->mitAnzeige($ansicht);
+        if (null === $gespeichert) {
+            return null;
+        }
+        [$anzeige, $bisher] = $gespeichert;
+        $ausgeschlossen = Textlesestand::MailAusgeschlossen === $textlesung || !$ansicht->istAusgeschrieben() || null !== $sichtung->getBewerbungsadresseGeaendertAm();
+        $wiederholung = $ausgeschlossen ? null : match (true) {
+            $bisher->auswahl->istOffen() => null,
+            $knopf || $bisher->erneutGewuenscht => new Abrufwiederholung(),
+            $bisher->wiederholung->istFaelligAm($this->uhr->now()) => $bisher->wiederholung->versucht(),
+            $bisher->einmalWiederholen && $bisher->istWiederholbar() && (null === $this->webseiten || $this->webseiten->vorDemDeploymentAbgeschlossen($sichtung)) => new Abrufwiederholung(),
+            default => null,
+        };
+        if (null === $wiederholung || null !== $this->adressen?->erkannt($sichtung)->bewerbungsadresse()) {
+            if ($bisher->erneutGewuenscht && ($ausgeschlossen || null !== $wiederholung)) {
+                // Nichts mehr zu suchen: „Erneut suchen“ entfällt, statt dauerhaft als laufend zu gelten
+                $this->ablage->aktualisieren($anzeige, $bisher->ohneErneutWunsch());
+            }
+
+            return null;
+        }
+        if (!Originalanzeigenlink::istErlaubt($bisher->link)) {
+            // Inzwischen gesperrter Host: nicht noch einmal abrufen, aber auch nicht mehr als offen vormerken
+            $this->ablage->aktualisieren($anzeige, $bisher->ohneErneutWunsch()->mitWiederholung($bisher->wiederholung->ohneAusfall()));
+
+            return null;
+        }
+
+        return $this->abrufen($sichtung, $anzeige, $bisher->link, $textlesung, $wiederholung, $bisher);
+    }
+
+    /**
+     * Ruft $url ab, durchsucht die Seite und speichert das Ergebnis an $anzeige. Scheitert ein weiterer Abruf, obwohl
+     * der bisherige gelesen war, bleibt das bisherige Ergebnis bestehen (#366, Regel 6); nach einem vorübergehenden
+     * Ausfall ist der nächste Versuch vorgemerkt (K6).
+     */
+    private function abrufen(Sichtung $sichtung, Anzeige $anzeige, string $url, Textlesestand $textlesung, Abrufwiederholung $wiederholung, ?Originalanzeige $bisher): Abrufausgang
+    {
         if (!$this->robots->erlaubt($url)) {
-            $this->speichern($link, Abrufergebnis::RobotsVerboten, new Adressergebnis([], false));
+            $this->speichern($anzeige, $bisher, new Originalanzeige($url, $this->uhr->now(), Abrufergebnis::RobotsVerboten, new Adressergebnis([], false), wiederholung: $wiederholung->ohneAusfall()));
 
             return Abrufausgang::RobotsVerboten;
         }
@@ -105,7 +189,12 @@ final readonly class Originalanzeigenabruf
             $seite = $this->seitenabruf->abrufen($url, $this->zielPruefen(...));
         } catch (SeitenabrufFehlgeschlagen $e) {
             $this->logger->info('Originalanzeige auf {host} nicht abgerufen: {fehler}', ['host' => HttpUrl::host($url), 'fehler' => $e->getMessage()]);
-            $this->speichern($link, Abrufergebnis::Fehlgeschlagen, new Adressergebnis([], false));
+            $jetzt = $this->uhr->now();
+            $this->speichern($anzeige, $bisher, new Originalanzeige(
+                $url, $jetzt, Abrufergebnis::Fehlgeschlagen, new Adressergebnis([], false),
+                voruebergehend: $e->voruebergehend,
+                wiederholung: $e->voruebergehend ? $wiederholung->nachAusfall($jetzt) : $wiederholung->ohneAusfall(),
+            ));
 
             return Abrufausgang::Fehlgeschlagen;
         }
@@ -113,13 +202,13 @@ final readonly class Originalanzeigenabruf
         $formular = 'text/plain' !== $seite->inhaltstyp && Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz);
         $adressen = $this->suche->imAdresstext(Adresstext::aus($seite))->ausOriginalanzeige($formular ? $url : null);
         // Auf einem Jobportal zählen Adressen des Portals nie (#365, K7): Die KI sieht sie nicht, gespeichert werden sie nicht
-        $portal = Firmenwebseite::jobportal($link->url);
-        $originalanzeige = new Originalanzeige($link->url, $this->uhr->now(), Abrufergebnis::Gelesen, null === $portal ? $adressen : $adressen->ohneDomain($portal));
+        $portal = Firmenwebseite::jobportal($url);
+        $originalanzeige = new Originalanzeige($url, $this->uhr->now(), Abrufergebnis::Gelesen, null === $portal ? $adressen : $adressen->ohneDomain($portal), wiederholung: $wiederholung->ohneAusfall());
         // Schließt die Anzeige Mail aus, gilt aus der Originalanzeige ohnehin keine Adresse: keine Auswahl, kein LLM-Call
         if (Textlesestand::MailAusgeschlossen !== $textlesung) {
             $originalanzeige = $originalanzeige->mitAuswahl($this->wahl->waehlen($sichtung, $originalanzeige));
         }
-        $this->ablage->speichern($link->anzeige, $originalanzeige);
+        $this->speichern($anzeige, $bisher, $originalanzeige);
 
         return Abrufausgang::Gelesen;
     }
@@ -138,8 +227,23 @@ final readonly class Originalanzeigenabruf
         return true;
     }
 
-    private function speichern(Originalanzeigenlink $link, Abrufergebnis $ergebnis, Adressergebnis $adressen): void
+    /**
+     * Speichert das Ergebnis. Nach einem weiteren Abruf (#366, Regel 6): Scheiterte er, obwohl der bisherige gelesen war,
+     * bleibt das bisherige mit den weiteren Versuchen. Steht die Auswahl der KI noch aus, bleibt das bisherige sichtbar,
+     * bis sie da ist; scheitert sie, bleibt es bestehen (Originalanzeige::wiederholtVon(), mitAuswahl()).
+     */
+    private function speichern(Anzeige $anzeige, ?Originalanzeige $bisher, Originalanzeige $neu): void
     {
-        $this->ablage->speichern($link->anzeige, new Originalanzeige($link->url, $this->uhr->now(), $ergebnis, $adressen));
+        if (null === $bisher) {
+            $this->ablage->speichern($anzeige, $neu);
+
+            return;
+        }
+        if (Abrufergebnis::Gelesen === $bisher->ergebnis && Abrufergebnis::Gelesen !== $neu->ergebnis) {
+            $this->ablage->aktualisieren($anzeige, $bisher->ohneErneutWunsch()->mitWiederholung($neu->wiederholung));
+
+            return;
+        }
+        $this->ablage->aktualisieren($anzeige, $neu->wiederholtVon($bisher));
     }
 }

@@ -66,7 +66,7 @@ final readonly class Bewerbungsadresszaehlung
                 if (null !== $lesung) {
                     ++$lesungen[self::lesung($lesung)];
                 }
-                $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
+                $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht)?->sichtbar();
                 if (null !== $originalanzeige) {
                     $abrufe[$originalanzeige->ergebnis->value] = ($abrufe[$originalanzeige->ergebnis->value] ?? 0) + 1;
                     $firma = $originalanzeige->wirksameAdressen()->bewerbungsadresse();

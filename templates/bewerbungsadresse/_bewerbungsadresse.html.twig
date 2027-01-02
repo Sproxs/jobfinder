@@ -90,6 +90,19 @@
         <p class="gedaempft" id="webseitensuche">Webseite der Firma{% if webseite.seiten is not empty %} ({% for seite in webseite.seiten %}<a href="{{ seite.url }}" rel="noopener noreferrer" target="_blank">{{ seite.url|replace({'https://': '', 'http://': ''}) }}</a>: <span class="webseite-zustand">{{ seite.zustand }}</span>{% if not loop.last %}; {% endif %}{% endfor %}){% endif %}{% if webseite.abgerufenAm %}, am {{ webseite.abgerufenAm|date('d.m.Y') }}{% endif %}: {{ webseite.hinweis }}</p>
     {% endif %}
 
+    {% if bewerbungsadresse.wirdErneutGesucht %}
+        {# #366, Regel 6: Bis das neue Ergebnis da ist, gilt das bisherige #}
+        <p class="gedaempft" id="erneut-gesucht">Die Bewerbungsadresse wird gerade erneut gesucht: erst die Originalanzeige, dann die Webseite der Firma. Bis das neue Ergebnis da ist, gilt das bisherige.</p>
+    {% endif %}
+    {% if bewerbungsadresse.erneutSuchen %}
+        {# #366, Regel 4: nach abgeschlossener Suche ohne Adresse, je Anzeige einmal am Tag #}
+        <form method="post" action="{{ path('bewerbungsadresse_erneut_suchen', {id: sichtung.id}) }}" class="bewerbungsadresse-erneut-suchen" id="erneut-suchen">
+            <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ sichtung.id) }}">
+            <button type="submit" class="zweitrangig">Erneut suchen</button>
+            <small class="gedaempft">Ruft die Originalanzeige und die Webseite der Firma noch einmal ab, mit neuer Websuche. Das geht je Anzeige einmal am Tag.</small>
+        </form>
+    {% endif %}
+
     <p class="gedaempft">Hier wird nichts verschickt. Ist der Versand automatischer Bewerbungen an, geht eine Bewerbung an die Adresse, die hier gilt, auch an eine, die du geändert oder eingetragen hast.</p>
 
     <div class="bewerbungsadresse-aktionen">
