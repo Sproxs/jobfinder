@@ -319,6 +319,22 @@ final readonly class Bewerbungsadresssuche
                 : $fund, $funde);
     }
 
+    /**
+     * Ob eine Adresse von einer Seite der Firma eine allgemeine ist, die der Jobsuchende übernehmen kann (#365, K2):
+     * info@, kontakt@, hello@ und Ähnliche, nicht für Datenschutz (in ihrer Zeile oder der Überschrift ihres Abschnitts)
+     * und nicht zum Teilen der Stelle.
+     */
+    public function istAllgemeineAdresse(Adressfund $fund): bool
+    {
+        $lokal = substr($fund->adresse, 0, (int) strpos($fund->adresse, '@'));
+        if (1 !== preg_match(self::LOKAL_ALLGEMEIN, $lokal)
+            || 1 === preg_match(self::DATENSCHUTZ, mb_strtolower($fund->fundstelle.' '.$fund->ueberschrift))) {
+            return false;
+        }
+
+        return !\in_array($fund->adresse, $this->nieZumBewerben($fund->fundstelle), true);
+    }
+
     public static function istFreemail(string $adresse): bool
     {
         $domain = mb_strtolower(substr($adresse, (int) strrpos($adresse, '@') + 1));

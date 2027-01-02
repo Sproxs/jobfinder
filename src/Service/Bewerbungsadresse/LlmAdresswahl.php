@@ -106,7 +106,8 @@ final readonly class LlmAdresswahl implements Adresswahl
 
     public function anfrage(Sichtung $sichtung, Originalanzeige $originalanzeige): ?LlmAnfrage
     {
-        $adressen = $originalanzeige->adressen;
+        // #365, K7: Adressen eines Jobportals sieht die KI nie, auch nicht aus einem Abruf von vor #365
+        $adressen = $originalanzeige->adressenDerFirma();
         if (Abrufergebnis::Gelesen !== $originalanzeige->ergebnis || [] === $adressen->funde || $adressen->portalVerlangt) {
             return null;
         }
@@ -148,12 +149,13 @@ final readonly class LlmAdresswahl implements Adresswahl
         if ('' === $adresse) {
             return Adressauswahl::gewaehlt(null, $begruendung);
         }
-        if ($originalanzeige->adressen->istAndererZweck($adresse)) {
+        $adressen = $originalanzeige->adressenDerFirma();
+        if ($adressen->istAndererZweck($adresse)) {
             $this->logger->warning('Die KI wählte eine Bewerbungsadresse, die die Regeln einem anderen Zweck zuordnen (auf {host}); verworfen.', ['host' => HttpUrl::host($originalanzeige->link)]);
 
             return Adressauswahl::gewaehlt(null, 'Die KI nannte eine Adresse, die die festen Regeln einem anderen Zweck zuordnen; verworfen.');
         }
-        foreach ($originalanzeige->adressen->funde as $fund) {
+        foreach ($adressen->funde as $fund) {
             if ($fund->adresse === $adresse) {
                 return Adressauswahl::gewaehlt($adresse, $begruendung);
             }

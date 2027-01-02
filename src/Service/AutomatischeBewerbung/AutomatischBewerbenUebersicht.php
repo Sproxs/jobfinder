@@ -13,6 +13,7 @@ use App\Entity\VerschickteMail;
 use App\Entity\Wartegrund;
 use App\Repository\AutomatischeBewerbungRepository;
 use App\Repository\BewertungRepository;
+use App\Service\Bewerbungsadresse\Adressgrund;
 use App\Service\Bewerbungsadresse\Bewerbungsadressen;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Originalanzeigenlink;
@@ -30,8 +31,8 @@ use Psr\Clock\ClockInterface;
  * - **Wartet auf dich:** wartende Bewerbungen mit ihren Gründen, gescheiterte Vorbereitungen mit Hinweis, versandfertige
  *   ohne Bewerbungsadresse (Grund „keine Bewerbungsadresse“, bevor der Versand sie erreicht) und Bewerbungen, deren
  *   Prüfung bei „Claude-Abo“ seit 4 Stunden offen ist (Hinweis „Prüfung seit … offen“, #368, OffenePruefung). Dazu, ob es „Abschicken“
- *   gibt (Bewerbungsfreigabe), und ohne Adresse einen Link zum Bewerben (Bewerbungslink der Originalanzeige, sonst der
- *   Link der Anzeige).
+ *   gibt (Bewerbungsfreigabe), und ohne Adresse einen Link zum Bewerben (Bewerbungslink aus Originalanzeige oder Webseite
+ *   der Firma, sonst der Link der Anzeige), warum die Adresse fehlt, und eine allgemeine Adresse zum Übernehmen (#365).
  * - **Geplant:** in Vorbereitung, versandfertig mit Adresse, gerade im Versand und bei „Echt“ die aus dem Probelauf, die
  *   nachgeholt werden; in der Reihenfolge des Versands (Festlegung 6: Wunsch „Bewerben“ zuerst, dann Score).
  * - **Verschickt:** echt verschickte und, solange nicht „Echt“ eingeschaltet ist, die im Probelauf verschickten, neueste
@@ -134,9 +135,14 @@ final readonly class AutomatischBewerbenUebersicht
         // Wie beim Versand: Ohne eigene Angabe gilt keine Adresse, solange die KI den Anzeigentext noch lesen wird (#326, F1)
         $empfaenger = !$adresse->eigeneAngabe && $this->adressen->textlesungStehtAus($sichtung) ? null : $adresse->wirksam();
         $freemail = null !== $empfaenger && Bewerbungsadresssuche::istFreemail($empfaenger);
-        $link = $adresse->erkannt->bewerbungslink ?? $adresse->originalanzeige?->adressen->bewerbungslink ?? Originalanzeigenlink::fuer($sichtung->getStellenansicht())?->url;
+        $link = $adresse->bewerbungslink() ?? Originalanzeigenlink::fuer($sichtung->getStellenansicht())?->url;
         $webseite = null === $empfaenger ? null : $adresse->webseitenfund();
         $webseiteAm = null === $webseite ? null : $adresse->webseite?->abgerufenAm;
+        // Ohne Adresse: warum, und eine allgemeine Adresse zum Übernehmen (#365, Regeln 1 und 2)
+        $adressgrund = null === $empfaenger
+            ? $adresse->grundOhneAdresse($sichtung->getStellenansicht()->istAusgeschrieben()) ?? ($adresse->textlesungStehtAus ? Adressgrund::SucheLaeuft : null)
+            : null;
+        $allgemein = null === $empfaenger ? ($adresse->allgemeineAdressen()[0] ?? null) : null;
         $zeile = static fn (?Wartegrund $grund, ?string $stand = null, bool $pruefungOffen = false): AutomatischBewerbenZeile => new AutomatischBewerbenZeile(
             $sichtung,
             $sichtung->getStellenansicht(),
@@ -151,6 +157,8 @@ final readonly class AutomatischBewerbenUebersicht
             webseite: $webseite,
             webseiteAm: $webseiteAm,
             pruefungOffen: $pruefungOffen,
+            adressgrund: $adressgrund,
+            allgemeineAdresse: $allgemein,
         );
 
         if (OffenePruefung::gemeldet($bewerbung, $jetzt)) {
@@ -171,6 +179,8 @@ final readonly class AutomatischBewerbenUebersicht
                 null === $empfaenger ? $link : null,
                 webseite: $webseite,
                 webseiteAm: $webseiteAm,
+                adressgrund: $adressgrund,
+                allgemeineAdresse: $allgemein,
             ),
             AutomatischeBewerbungZustand::Gescheitert => $zeile(null, 'Vorbereitung nicht fertig geworden: '.$bewerbung->getHinweis()),
             AutomatischeBewerbungZustand::WirdVorbereitet => $zeile(null, $bewerbung->wartetAufAbo()

@@ -1730,6 +1730,38 @@ td.ki-freigabe {
     border-radius: 6px;
 }
 
+/* Allgemeine Adresse der Firma mit „Übernehmen“ (#365) */
+.wartende-bewerbung-allgemein {
+    margin: 0 0 0.75rem;
+}
+
+.wartende-bewerbung-allgemein p {
+    margin: 0 0 0.4rem;
+}
+
+.wartende-bewerbung-allgemein form,
+.bewerbungsadresse-allgemein-adresse form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.wartende-bewerbung-allgemein button,
+.bewerbungsadresse-allgemein-adresse button {
+    margin-top: 0;
+}
+
+.bewerbungsadresse-allgemein ul {
+    margin: 0 0 0.75rem;
+    padding-left: 1.1rem;
+}
+
+.bewerbungsadresse-allgemein-adresse + .bewerbungsadresse-allgemein-adresse {
+    margin-top: 0.5rem;
+}
+
 .bewerbungsliste {
     margin: 0;
     padding-left: 1.1rem;

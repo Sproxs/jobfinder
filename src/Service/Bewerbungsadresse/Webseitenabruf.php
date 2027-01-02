@@ -25,7 +25,9 @@ use Psr\Log\LoggerInterface;
  *   Spamschutz (Adresstext, #363); nennt keine Seite den Firmennamen (auch im Fuß oder Seitentitel, ohne den Ort der
  *   Stelle nur mit Rechtsform), gilt keine Adresse von dort (F4), und zwar je Domain: Adressen zählen nur von Seiten
  *   einer Domain, deren Seiten den Namen nennen;
- * - eine gelesene Seite mit kaum Text (unter Adresstext::MIN_TEXT Zeichen) heißt „nicht lesbar“ (#363).
+ * - eine gelesene Seite mit kaum Text (unter Adresstext::MIN_TEXT Zeichen) heißt „nicht lesbar“ (#363);
+ * - enthält eine abgerufene Seite ein Formular zum Bewerben (Bewerbungsformular, wie bei der Originalanzeige), wird die
+ *   erste solche Seite Bewerbungslink, ebenfalls nur von einer Domain, deren Seiten den Firmennamen nennen (#365, K3).
  *
  * Speichert nichts. Ins Log kommt vom Link nur der Host.
  */
@@ -65,6 +67,8 @@ final readonly class Webseitenabruf
         /** @var array<string, int> $kandidaten weitere Seiten => Rang, in der Reihenfolge ihres Funds */
         $kandidaten = [];
         $besucht = [];
+        /** @var list<string> $formulare Seiten mit einem Formular zum Bewerben, in der Reihenfolge des Abrufs (#365) */
+        $formulare = [];
         $weitere = 0;
         while (true) {
             $url = array_shift($links);
@@ -96,6 +100,9 @@ final readonly class Webseitenabruf
             if ('text/plain' === $seite->inhaltstyp) {
                 continue;
             }
+            if (Bewerbungsformular::inHtml($seite->inhalt, $seite->zeichensatz)) {
+                $formulare[] = $url;
+            }
             foreach (Firmenwebseite::weitereKandidaten($seite->inhalt, $seite->zeichensatz, $url, $titel) as $weiterer => $rang) {
                 if (!isset($besucht[$weiterer]) && !\in_array($weiterer, $links, true) && (!isset($kandidaten[$weiterer]) || $rang < $kandidaten[$weiterer])) {
                     $kandidaten[$weiterer] = $rang;
@@ -122,11 +129,15 @@ final readonly class Webseitenabruf
             }
         }
 
+        // Das Formular wie die Adressen nur von einer Domain, deren Seiten den Firmennamen nennen (#365, Regel 3)
+        $formulare = array_values(array_filter($formulare, fn (string $url): bool => $this->domainNenntFirma($url, $mitFirma)));
+
         return $suche->abgerufen(
             $this->uhr->now(),
             $seiten,
             new Adressergebnis(array_values(array_map(static fn (array $fund): Adressfund => $fund[0], $funde)), $portal),
             array_map(static fn (array $fund): string => $fund[1], $funde),
+            $formulare[0] ?? null,
         );
     }
 

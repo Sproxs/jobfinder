@@ -16,13 +16,15 @@ namespace App\Service\Bewerbungsadresse;
 final readonly class Webseitensuche
 {
     /**
-     * @param list<string>          $links       die Links, die abgerufen werden (höchstens 3)
-     * @param bool                  $mitWebsuche die Links stammen aus der Websuche im Claude-Abo, nicht nur aus der Anzeige
-     * @param list<Webseite>        $seiten      die abgerufenen Seiten, auch die weiteren derselben Domain
-     * @param Adressergebnis        $adressen    die Adressen auf den Seiten (Fundort Webseite), wie die festen Regeln sie
-     *                                           einordnen; nur von Domains, deren Seiten den Firmennamen nennen
-     *                                           (F4)
-     * @param array<string, string> $fundseiten  Adresse => URL der Seite, auf der sie steht
+     * @param list<string>          $links          die Links, die abgerufen werden (höchstens 3)
+     * @param bool                  $mitWebsuche    die Links stammen aus der Websuche im Claude-Abo, nicht nur aus der Anzeige
+     * @param list<Webseite>        $seiten         die abgerufenen Seiten, auch die weiteren derselben Domain
+     * @param Adressergebnis        $adressen       die Adressen auf den Seiten (Fundort Webseite), wie die festen Regeln sie
+     *                                              einordnen; nur von Domains, deren Seiten den Firmennamen nennen
+     *                                              (F4)
+     * @param array<string, string> $fundseiten     Adresse => URL der Seite, auf der sie steht
+     * @param ?string               $bewerbungslink die erste abgerufene Seite mit einem Formular zum Bewerben, nur von
+     *                                              Domains, deren Seiten den Firmennamen nennen (#365, Regel 3)
      */
     public function __construct(
         public Webseitenstand $stand,
@@ -33,6 +35,7 @@ final readonly class Webseitensuche
         public array $seiten = [],
         public Adressergebnis $adressen = new Adressergebnis([], false),
         public array $fundseiten = [],
+        public ?string $bewerbungslink = null,
     ) {
     }
 
@@ -57,15 +60,16 @@ final readonly class Webseitensuche
     /**
      * @param list<Webseite>        $seiten
      * @param array<string, string> $fundseiten
+     * @param ?string               $bewerbungslink Seite mit einem Formular zum Bewerben (#365)
      */
-    public function abgerufen(\DateTimeImmutable $am, array $seiten, Adressergebnis $adressen, array $fundseiten): self
+    public function abgerufen(\DateTimeImmutable $am, array $seiten, Adressergebnis $adressen, array $fundseiten, ?string $bewerbungslink = null): self
     {
-        return new self(Webseitenstand::Abgerufen, Adressauswahl::regeln(), $this->links, $this->mitWebsuche, $am, $seiten, $adressen, $fundseiten);
+        return new self(Webseitenstand::Abgerufen, Adressauswahl::regeln(), $this->links, $this->mitWebsuche, $am, $seiten, $adressen, $fundseiten, $bewerbungslink);
     }
 
     public function mitAuswahl(Adressauswahl $auswahl): self
     {
-        return new self($this->stand, $auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten);
+        return new self($this->stand, $auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink);
     }
 
     /** Ob noch etwas aussteht: die Suche, der Abruf oder die Auswahl durch die KI */

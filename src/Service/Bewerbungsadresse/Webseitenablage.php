@@ -55,6 +55,7 @@ final readonly class Webseitenablage
                 'seite' => $suche->fundseiten[$fund->adresse] ?? null,
                 ...Originalanzeigenablage::umgebungAlsDaten($fund),
             ], $suche->adressen->funde),
+            'bewerbungslink' => $suche->bewerbungslink,
             'auswahl' => [
                 'stand' => $auswahl->stand->value,
                 'adresse' => $auswahl->adresse,
@@ -114,7 +115,10 @@ final readonly class Webseitenablage
             }
         }
 
-        return new Webseitensuche($stand, $auswahl, $links, $daten['mit_websuche'], $am instanceof \DateTimeImmutable ? $am : null, $seiten, new Adressergebnis($funde, $daten['portal_verlangt']), $fundseiten);
+        // „bewerbungslink“ gibt es erst seit #365; ältere Suchen haben keinen
+        $bewerbungslink = \is_string($daten['bewerbungslink'] ?? null) ? $daten['bewerbungslink'] : null;
+
+        return new Webseitensuche($stand, $auswahl, $links, $daten['mit_websuche'], $am instanceof \DateTimeImmutable ? $am : null, $seiten, new Adressergebnis($funde, $daten['portal_verlangt']), $fundseiten, $bewerbungslink);
     }
 
     private static function auswahlAusDaten(mixed $daten): ?Adressauswahl
