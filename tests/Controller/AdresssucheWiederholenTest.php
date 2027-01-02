@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\AboSchluessel;
-use App\Entity\AnschreibenUeber;
 use App\Entity\Anschreiben;
+use App\Entity\AnschreibenUeber;
 use App\Entity\Anzeige;
 use App\Entity\AutomatischeBewerbung;
 use App\Entity\AutomatischeBewerbungZustand;
@@ -668,7 +668,7 @@ final class AdresssucheWiederholenTest extends WebTestCase
     }
 
     /**
-     * @return array<mixed>
+     * @return array{id: string, art: mixed}
      */
     private function einzigerAuftrag(string $schluessel): array
     {
@@ -677,8 +677,10 @@ final class AdresssucheWiederholenTest extends WebTestCase
         self::assertIsArray($auftraege);
         self::assertCount(1, $auftraege);
         self::assertIsArray($auftraege[0]);
+        $id = $auftraege[0]['id'] ?? null;
+        self::assertIsString($id);
 
-        return $auftraege[0];
+        return ['id' => $id, 'art' => $auftraege[0]['art'] ?? null];
     }
 
     /**

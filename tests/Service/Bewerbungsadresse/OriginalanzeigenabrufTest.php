@@ -314,7 +314,7 @@ final class OriginalanzeigenabrufTest extends TestCase
             $this->uhr->modify($spaeter);
             $this->seiten->urls = [];
             $this->abruf()->fuerTreffer($sichtung);
-            $versuche[$spaeter] = \in_array(self::LINK, $this->seiten->urls, true);
+            $versuche[$spaeter] = \in_array(self::LINK, $this->abgerufen(), true);
         }
 
         self::assertSame(['+59 minutes' => false, '+2 minutes' => true, '+23 hours' => false, '+2 hours' => true, '+30 days' => false], $versuche, 'nach einer Stunde und nach einem Tag, dann keiner mehr');
@@ -603,7 +603,7 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertNull((new Originalanzeige(self::LINK, $am, Abrufergebnis::Gelesen, $leer))->jobportal());
         self::assertSame('Anzeige auf persy.jobs', (new Originalanzeige('https://app.persy.jobs/stelle/1', $am, Abrufergebnis::Gelesen, $leer))->bezeichnung());
         // Eine alte Originalanzeige mit einer Adresse des Portals: zählt auch beim Lesen nicht
-        $alt = new Originalanzeige('https://www.get-in-it.de/jobsuche/p1', $am, Abrufergebnis::Gelesen, new Adressergebnis([new Adressfund('beispiel-service@get-in-it.de', \App\Service\Bewerbungsadresse\Adresseinordnung::ZumBewerben, 'Bewerbung an beispiel-service@get-in-it.de', false, Fundort::Originalanzeige)], false));
+        $alt = new Originalanzeige('https://www.get-in-it.de/jobsuche/p1', $am, Abrufergebnis::Gelesen, new Adressergebnis([new Adressfund('beispiel-service@get-in-it.de', Adresseinordnung::ZumBewerben, 'Bewerbung an beispiel-service@get-in-it.de', false, Fundort::Originalanzeige)], false));
         self::assertNull($alt->wirksameAdressen()->bewerbungsadresse());
     }
 
@@ -772,6 +772,14 @@ final class OriginalanzeigenabrufTest extends TestCase
             $this->uhr,
             $logger,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function abgerufen(): array
+    {
+        return $this->seiten->urls;
     }
 
     private static function bewerbungsadressen(): Bewerbungsadressen

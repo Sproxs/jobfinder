@@ -21,21 +21,21 @@ namespace App\Service\Bewerbungsadresse;
 final readonly class Webseitensuche
 {
     /**
-     * @param list<string>          $links          die Links, die abgerufen werden (höchstens 3)
-     * @param bool                  $mitWebsuche    die Links stammen aus der Websuche im Claude-Abo, nicht nur aus der Anzeige
-     * @param list<Webseite>        $seiten         die abgerufenen Seiten, auch die weiteren derselben Domain
-     * @param Adressergebnis        $adressen       die Adressen auf den Seiten (Fundort Webseite), wie die festen Regeln sie
-     *                                              einordnen; nur von Domains, deren Seiten den Firmennamen nennen
-     *                                              (F4)
-     * @param array<string, string> $fundseiten     Adresse => URL der Seite, auf der sie steht
-     * @param ?string               $bewerbungslink die erste abgerufene Seite mit einem Formular zum Bewerben, nur von
-     *                                              Domains, deren Seiten den Firmennamen nennen (#365, Regel 3)
-     * @param Abrufwiederholung     $wiederholung   weitere Abrufe nach einem vorübergehenden Ausfall (#366, K6)
-     * @param ?Webseitensuche       $vorherige      das bisherige Ergebnis, solange eine Wiederholung aussteht (#366, Regel 6)
-     * @param bool                  $erneutGewuenscht „Erneut suchen“ gedrückt, die neue Suche hat noch nicht begonnen
-     * @param ?\DateTimeImmutable   $erneutAm       wann zuletzt „Erneut suchen“ gedrückt wurde (einmal am Tag, #366)
+     * @param list<string>          $links             die Links, die abgerufen werden (höchstens 3)
+     * @param bool                  $mitWebsuche       die Links stammen aus der Websuche im Claude-Abo, nicht nur aus der Anzeige
+     * @param list<Webseite>        $seiten            die abgerufenen Seiten, auch die weiteren derselben Domain
+     * @param Adressergebnis        $adressen          die Adressen auf den Seiten (Fundort Webseite), wie die festen Regeln sie
+     *                                                 einordnen; nur von Domains, deren Seiten den Firmennamen nennen
+     *                                                 (F4)
+     * @param array<string, string> $fundseiten        Adresse => URL der Seite, auf der sie steht
+     * @param ?string               $bewerbungslink    die erste abgerufene Seite mit einem Formular zum Bewerben, nur von
+     *                                                 Domains, deren Seiten den Firmennamen nennen (#365, Regel 3)
+     * @param Abrufwiederholung     $wiederholung      weitere Abrufe nach einem vorübergehenden Ausfall (#366, K6)
+     * @param ?Webseitensuche       $vorherige         das bisherige Ergebnis, solange eine Wiederholung aussteht (#366, Regel 6)
+     * @param bool                  $erneutGewuenscht  „Erneut suchen“ gedrückt, die neue Suche hat noch nicht begonnen
+     * @param ?\DateTimeImmutable   $erneutAm          wann zuletzt „Erneut suchen“ gedrückt wurde (einmal am Tag, #366)
      * @param bool                  $einmalWiederholen vor #366 abgeschlossen: wird nach dem Deployment einmal wiederholt
-     *                                              (#366, Regel 1); nur beim Lesen gesetzt
+     *                                                 (#366, Regel 1); nur beim Lesen gesetzt
      */
     public function __construct(
         public Webseitenstand $stand,

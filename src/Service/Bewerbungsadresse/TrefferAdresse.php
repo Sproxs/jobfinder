@@ -11,19 +11,19 @@ namespace App\Service\Bewerbungsadresse;
 final readonly class TrefferAdresse
 {
     /**
-     * @param ?string          $eigene                eigene Adresse, entschlüsselt; null bei entfernter oder ohne eigene Angabe
-     * @param bool             $eigeneAngabe          der Jobsuchende hat die Adresse geändert oder entfernt
-     * @param bool             $nichtEntschluesselbar die eigene Adresse lässt sich nicht entschlüsseln
-     * @param ?Originalanzeige $originalanzeige       der Abruf der Originalanzeige (#300); null = nicht abgerufen
-     * @param ?Adressauswahl   $textlesung            was die KI beim Lesen des Anzeigentexts sagte (#326); null = nicht gelesen
-     * @param bool             $textlesungStehtAus    das Lesen durch die KI steht aus, auch wenn es noch nicht begonnen hat
-     *                                                (#326, F1): Bis dahin gilt keine Adresse aus der Originalanzeige
-     * @param ?Webseitensuche  $webseite              die Suche auf der Webseite der Firma (#327), wie der Jobsuchende sie
-     *                                                sieht (solange eine Wiederholung aussteht, die bisherige, #366);
-     *                                                null = nicht gesucht
-     * @param bool               $wirdErneutGesucht    eine Wiederholung der Suche steht aus (#366, Regel 6)
-     * @param bool               $erneutSuchen         „Erneut suchen“ geht gerade (#366, Regel 4)
-     * @param ?\DateTimeImmutable $erneutAm            wann zuletzt „Erneut suchen“ gedrückt wurde
+     * @param ?string             $eigene                eigene Adresse, entschlüsselt; null bei entfernter oder ohne eigene Angabe
+     * @param bool                $eigeneAngabe          der Jobsuchende hat die Adresse geändert oder entfernt
+     * @param bool                $nichtEntschluesselbar die eigene Adresse lässt sich nicht entschlüsseln
+     * @param ?Originalanzeige    $originalanzeige       der Abruf der Originalanzeige (#300); null = nicht abgerufen
+     * @param ?Adressauswahl      $textlesung            was die KI beim Lesen des Anzeigentexts sagte (#326); null = nicht gelesen
+     * @param bool                $textlesungStehtAus    das Lesen durch die KI steht aus, auch wenn es noch nicht begonnen hat
+     *                                                   (#326, F1): Bis dahin gilt keine Adresse aus der Originalanzeige
+     * @param ?Webseitensuche     $webseite              die Suche auf der Webseite der Firma (#327), wie der Jobsuchende sie
+     *                                                   sieht (solange eine Wiederholung aussteht, die bisherige, #366);
+     *                                                   null = nicht gesucht
+     * @param bool                $wirdErneutGesucht     eine Wiederholung der Suche steht aus (#366, Regel 6)
+     * @param bool                $erneutSuchen          „Erneut suchen“ geht gerade (#366, Regel 4)
+     * @param ?\DateTimeImmutable $erneutAm              wann zuletzt „Erneut suchen“ gedrückt wurde
      */
     public function __construct(
         public Adressergebnis $erkannt,

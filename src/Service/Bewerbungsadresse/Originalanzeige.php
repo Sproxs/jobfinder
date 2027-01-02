@@ -12,11 +12,11 @@ namespace App\Service\Bewerbungsadresse;
 final readonly class Originalanzeige
 {
     /**
-     * @param Adressergebnis $adressen Adressen der Originalanzeige (Fundort Originalanzeige) samt Bewerbungslink, wie die
-     *                                 festen Regeln aus #299 sie einordnen; leer, wenn sie nicht gelesen wurde
-     * @param Adressauswahl  $auswahl  Auswahl durch die KI; nach den Regeln, wenn keine stattfand
-     * @param bool              $voruebergehend   der letzte Abruf scheiterte wohl vorübergehend (#366, K6)
-     * @param Abrufwiederholung $wiederholung     weitere Versuche nach einem vorübergehenden Ausfall (#366, K6)
+     * @param Adressergebnis    $adressen          Adressen der Originalanzeige (Fundort Originalanzeige) samt Bewerbungslink, wie die
+     *                                             festen Regeln aus #299 sie einordnen; leer, wenn sie nicht gelesen wurde
+     * @param Adressauswahl     $auswahl           Auswahl durch die KI; nach den Regeln, wenn keine stattfand
+     * @param bool              $voruebergehend    der letzte Abruf scheiterte wohl vorübergehend (#366, K6)
+     * @param Abrufwiederholung $wiederholung      weitere Versuche nach einem vorübergehenden Ausfall (#366, K6)
      * @param bool              $einmalWiederholen vor #366 abgeschlossen: wird nach dem Deployment einmal wiederholt
      *                                             (#366, Regel 1); nur beim Lesen gesetzt
      */
