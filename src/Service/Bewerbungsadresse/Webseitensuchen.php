@@ -6,6 +6,7 @@ namespace App\Service\Bewerbungsadresse;
 
 use App\Entity\Anzeige;
 use App\Entity\Sichtung;
+use App\Entity\Stellenansicht;
 use App\Entity\StellenOrt;
 use App\Message\WebseiteAbrufen;
 use App\Service\ClaudeAbo\AboAufgabeAnstossen;
@@ -118,20 +119,50 @@ final readonly class Webseitensuchen
      */
     public function noetig(Sichtung $sichtung): bool
     {
+        if ($this->nichtMehrNoetig($sichtung) || $this->adressen->textlesungStehtAus($sichtung)) {
+            return false;
+        }
         $ansicht = $sichtung->getStellenansicht();
-        if (!$ansicht->istAusgeschrieben() || null !== $sichtung->getBewerbungsadresseGeaendertAm()) {
-            return false;
-        }
-        $erkannt = $this->adressen->erkannt($sichtung);
-        if (null !== $erkannt->bewerbungsadresse() || $erkannt->portalVerlangt || $this->adressen->textlesungStehtAus($sichtung)) {
-            return false;
-        }
         $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
         if (true === $originalanzeige?->auswahl->istOffen()) {
             return false;
         }
 
         return null !== $originalanzeige || $this->originalanzeigen->istAbgerufen($ansicht) || null === Originalanzeigenlink::fuer($ansicht);
+    }
+
+    /**
+     * Ob für diesen Treffer nichts mehr zu suchen ist, unabhängig von gerade ausstehenden Schritten: Stelle nicht mehr
+     * ausgeschrieben, eigene Angabe, eine Bewerbungsadresse aus Text, Originalanzeige oder Webseite, oder das Portal ist
+     * verlangt (auch, wenn die Anzeige Mail ausschließt).
+     */
+    private function nichtMehrNoetig(Sichtung $sichtung): bool
+    {
+        if (!$sichtung->getStellenansicht()->istAusgeschrieben() || null !== $sichtung->getBewerbungsadresseGeaendertAm()) {
+            return true;
+        }
+        $erkannt = $this->adressen->erkannt($sichtung);
+
+        return null !== $erkannt->bewerbungsadresse() || $erkannt->portalVerlangt;
+    }
+
+    /**
+     * Ob die Suche auf der Webseite der Firma vor #366 abgeschlossen war oder nicht nötig ist (#366, Regel 1): Nur dann
+     * wird die Originalanzeige nach dem Deployment einmal wiederholt. Nicht, solange eine Suche aussteht, auch wenn sie
+     * noch gar nicht begonnen hat (etwa wegen der Grenze von HOECHSTENS_WARTEND), und nicht, wenn sie erst nach dem
+     * Deployment abgeschlossen wurde.
+     */
+    public function vorDemDeploymentAbgeschlossen(Sichtung $sichtung): bool
+    {
+        $ansicht = $sichtung->getStellenansicht();
+        foreach ($ansicht->getAnzeigen() as $anzeige) {
+            $suche = $this->ablage->lesen($anzeige);
+            if (null !== $suche) {
+                return $suche->einmalWiederholen && !$suche->istOffen();
+            }
+        }
+
+        return !$this->ablage->istGesucht($ansicht) && !$this->noetig($sichtung);
     }
 
     /**
@@ -161,25 +192,67 @@ final readonly class Webseitensuchen
 
     /**
      * „Erneut suchen“ (#366, Regel 4): merkt die neue Suche an der Anzeige vor, an der die bisherige steht; sie beginnt,
-     * sobald die Originalanzeige noch einmal abgerufen ist (Originalanzeigenabruf::erneut() im Worker, F1). Ob der Treffer
-     * das darf (kannErneutSuchen()), prüft der Aufrufer. Flusht.
+     * sobald die Originalanzeige noch einmal abgerufen ist (Originalanzeigenabruf::erneut() im Worker, F1). Lief noch keine
+     * Suche auf der Webseite (etwa weil die Originalanzeige das Portal verlangt), steht der Wunsch an der Originalanzeige.
+     * Je Anzeige einmal am Tag (erneutAm()). Ob der Treffer das darf (TrefferAdresse::$erneutSuchen), prüft der Aufrufer.
+     * Flusht.
      */
     public function erneutVormerken(Sichtung $sichtung): bool
     {
-        foreach ($sichtung->getStellenansicht()->getAnzeigen() as $anzeige) {
+        $jetzt = $this->uhr->now();
+        $ansicht = $sichtung->getStellenansicht();
+        if (Webseitensuche::amSelbenTag($this->erneutAm($ansicht), $jetzt)) {
+            return false;
+        }
+        foreach ($ansicht->getAnzeigen() as $anzeige) {
             $bisher = $this->ablage->lesen($anzeige);
             if (null !== $bisher) {
-                if (!$bisher->erneutMoeglichAm($this->uhr->now())) {
+                if (!$bisher->erneutMoeglichAm($jetzt)) {
                     return false;
                 }
-                $this->ablage->speichern($anzeige, $bisher->erneutGewuenschtAm($this->uhr->now()));
+                $this->ablage->speichern($anzeige, $bisher->erneutGewuenschtAm($jetzt));
                 $this->entityManager->flush();
 
                 return true;
             }
         }
+        $originalanzeige = $this->originalanzeigen->mitAnzeige($ansicht);
+        if (null === $originalanzeige || $originalanzeige[1]->erneutGewuenscht || $originalanzeige[1]->auswahl->istOffen()) {
+            return false;
+        }
+        $this->originalanzeigen->aktualisieren($originalanzeige[0], $originalanzeige[1]->erneutGewuenschtAm($jetzt));
+        $this->entityManager->flush();
 
-        return false;
+        return true;
+    }
+
+    /**
+     * Wann für diese Stelle zuletzt „Erneut suchen“ gedrückt wurde, an der Suche auf der Webseite oder an der
+     * Originalanzeige (#366, Regel 4: je Anzeige einmal am Tag).
+     */
+    private function erneutAm(Stellenansicht $ansicht): ?\DateTimeImmutable
+    {
+        return Bewerbungsadressen::erneutAm($this->ablage->fuerAnsicht($ansicht), $this->originalanzeigen->fuerAnsicht($ansicht));
+    }
+
+    /**
+     * Der Wunsch nach „Erneut suchen“ entfällt an Suche und Originalanzeige, etwa weil der Treffer nicht mehr passt
+     * (#366): Sonst hieße es dauerhaft „wird gerade erneut gesucht“, und der Knopf käme nicht zurück. Flusht.
+     */
+    public function erneutVerwerfen(Sichtung $sichtung): void
+    {
+        $ansicht = $sichtung->getStellenansicht();
+        foreach ($ansicht->getAnzeigen() as $anzeige) {
+            $suche = $this->ablage->lesen($anzeige);
+            if (null !== $suche && $suche->erneutGewuenscht) {
+                $this->ablage->speichern($anzeige, $suche->ohneErneutWunsch());
+            }
+        }
+        $originalanzeige = $this->originalanzeigen->mitAnzeige($ansicht);
+        if (null !== $originalanzeige && $originalanzeige[1]->erneutGewuenscht) {
+            $this->originalanzeigen->aktualisieren($originalanzeige[0], $originalanzeige[1]->ohneErneutWunsch());
+        }
+        $this->entityManager->flush();
     }
 
     /**
@@ -236,13 +309,23 @@ final readonly class Webseitensuchen
      * Wiederholt die abgeschlossene Suche, wenn der Treffer noch keine Bewerbungsadresse hat (noetig()) und eine
      * Wiederholung fällig ist (#366): nach „Erneut suchen“ mit neuer Websuche, nach einem vorübergehenden Ausfall mit
      * denselben Links, oder einmal nach dem Deployment (Regel 1, Regel 2: bekannte Links ohne neue Websuche, wenn eine
-     * Seite die Firma nannte). Außer nach „Erneut suchen“ höchstens HOECHSTENS_WARTEND wartende je Konto.
+     * Seite die Firma nannte). Höchstens HOECHSTENS_WARTEND wartende je Konto, auch nach „Erneut suchen“ (F5, Regel 2);
+     * dann bleibt der Wunsch stehen, und ein späterer Lauf beginnt die Suche. Ist nichts mehr zu suchen (nichtMehrNoetig()),
+     * entfällt ein vorgemerktes „Erneut suchen“.
      *
      * @return ?Webseitensuche die neue Suche; null = nicht wiederholt
      */
     private function wiederholen(Sichtung $sichtung, Anzeige $anzeige, Webseitensuche $bisher, \DateTimeImmutable $jetzt): ?Webseitensuche
     {
-        if ($bisher->istOffen() || !$this->noetig($sichtung)) {
+        if ($bisher->istOffen()) {
+            return null;
+        }
+        if (!$this->noetig($sichtung)) {
+            if ($bisher->erneutGewuenscht && $this->nichtMehrNoetig($sichtung)) {
+                $this->ablage->speichern($anzeige, $bisher->ohneErneutWunsch());
+                $this->entityManager->flush();
+            }
+
             return null;
         }
         $id = (int) $sichtung->getId();
@@ -256,7 +339,7 @@ final readonly class Webseitensuchen
         if (null === $neu) {
             return null;
         }
-        if (!$bisher->erneutGewuenscht && \count($this->offene->aufWebseite($sichtung->getJobsuchender())) >= self::HOECHSTENS_WARTEND) {
+        if (\count($this->offene->aufWebseite($sichtung->getJobsuchender())) >= self::HOECHSTENS_WARTEND) {
             $this->logger->info('Wiederholung der Suche auf der Webseite der Firma für Sichtung {sichtung} zurückgestellt: schon {anzahl} wartende des Kontos.', ['sichtung' => $id, 'anzahl' => self::HOECHSTENS_WARTEND]);
 
             return null;

@@ -43,27 +43,34 @@ final readonly class Bewerbungsadressen
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
 
-        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht), $this->webseiten?->fuerAnsicht($ansicht)?->sichtbar());
+        return self::geltend($regeln, $textlesung, $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung)), $this->originalanzeigen->fuerAnsicht($ansicht)?->sichtbar(), $this->webseiten?->fuerAnsicht($ansicht)?->sichtbar());
     }
 
     public function amTreffer(Sichtung $sichtung): TrefferAdresse
     {
         $ansicht = $sichtung->getStellenansicht();
-        $originalanzeige = $this->originalanzeigen->fuerAnsicht($ansicht);
+        $abruf = $this->originalanzeigen->fuerAnsicht($ansicht);
+        // Solange nach einem weiteren Abruf die Auswahl der KI aussteht, bleibt das bisherige Ergebnis sichtbar (#366, Regel 6)
+        $originalanzeige = $abruf?->sichtbar();
         $regeln = $this->ablage->fuerAnsicht($ansicht);
         $textlesung = $this->textlesungen->fuerAnsicht($ansicht);
         $stehtAus = $this->textlesungen->stehtAus($ansicht, $textlesung, $regeln, $this->passt($sichtung));
         $suche = $this->webseiten?->fuerAnsicht($ansicht);
-        // Solange eine Wiederholung aussteht, bleibt das bisherige Ergebnis sichtbar (#366, Regel 6)
         $webseite = $suche?->sichtbar();
         $erkannt = self::geltend($regeln, $textlesung, $stehtAus, $originalanzeige, $webseite);
-        // „Erneut suchen“ (#366, Regel 4): nur nach abgeschlossener Suche ohne Bewerbungsadresse, einmal am Tag je Anzeige
-        $erneut = null !== $suche && $suche->erneutMoeglichAm($this->clock->now()) && !$stehtAus
-            && null === $sichtung->getBewerbungsadresseGeaendertAm() && null === $erkannt->bewerbungsadresse() && !$erkannt->portalVerlangt
-            && true !== $originalanzeige?->auswahl->istOffen() && $ansicht->istAusgeschrieben() && $this->passt($sichtung);
+        // Ob für den Treffer gerade gesucht werden kann: Sonst gilt ein liegengebliebener Wunsch nicht als laufend (#366)
+        $suchbar = !$stehtAus && null === $sichtung->getBewerbungsadresseGeaendertAm() && null === $erkannt->bewerbungsadresse()
+            && $ansicht->istAusgeschrieben() && $this->passt($sichtung);
+        $wirdErneutGesucht = true === $suche?->istOffen() && null !== $suche->vorherige
+            || true === $abruf?->wirdWiederholt() && ($abruf->auswahl->istOffen() || $suchbar)
+            || true === $suche?->erneutGewuenscht && $suchbar;
+        $gelesen = $textlesung?->adressauswahlNach($regeln);
+        $erneutAm = self::erneutAm($suche, $abruf);
+        $erneut = $suchbar && !$wirdErneutGesucht && self::erneutSuchenAbgeschlossen($suche, $abruf, $erkannt, $gelesen)
+            && !Webseitensuche::amSelbenTag($erneutAm, $this->clock->now());
         $adresse = static fn (?string $eigene, bool $eigeneAngabe, bool $nichtEntschluesselbar = false): TrefferAdresse => new TrefferAdresse(
-            $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $textlesung?->adressauswahlNach($regeln), $stehtAus, $webseite,
-            true === $suche?->wirdWiederholt(), $erneut, $suche?->erneutAm,
+            $erkannt, $eigene, $eigeneAngabe, $nichtEntschluesselbar, $originalanzeige, $gelesen, $stehtAus, $webseite,
+            $wirdErneutGesucht, $erneut, $erneutAm,
         );
         if (null === $sichtung->getBewerbungsadresseGeaendertAm()) {
             return $adresse(null, false);
@@ -77,6 +84,32 @@ final readonly class Bewerbungsadressen
         } catch (ApiKeyNichtEntschluesselbar) {
             return $adresse(null, true, true);
         }
+    }
+
+    /**
+     * Ob die Suche für „Erneut suchen“ abgeschlossen ist und keine Bewerbungsadresse ergab (#366, Regel 4; die Adresse
+     * prüft der Aufrufer): Die Suche auf der Webseite der Firma ist abgeschlossen, oder sie lief nicht, weil Anzeige oder
+     * Originalanzeige das Portal verlangen, und die Originalanzeige ist abgerufen; keine Auswahl der KI steht aus. Nie,
+     * wenn die Anzeige Mail ausschließt (K5): Dann gäbe es nichts zu suchen.
+     */
+    private static function erneutSuchenAbgeschlossen(?Webseitensuche $suche, ?Originalanzeige $abruf, Adressergebnis $erkannt, ?Adressauswahl $gelesen): bool
+    {
+        if (true === $abruf?->auswahl->istOffen() || true === $gelesen?->mailAusgeschlossen) {
+            return false;
+        }
+        if (null !== $suche) {
+            return !$suche->istOffen();
+        }
+
+        return null !== $abruf && $erkannt->portalVerlangt;
+    }
+
+    /** Wann zuletzt „Erneut suchen“ gedrückt wurde, an der Suche auf der Webseite oder an der Originalanzeige */
+    public static function erneutAm(?Webseitensuche $suche, ?Originalanzeige $abruf): ?\DateTimeImmutable
+    {
+        $tage = array_filter([$suche?->erneutAm, $abruf?->erneutAm]);
+
+        return [] === $tage ? null : max($tage);
     }
 
     /**

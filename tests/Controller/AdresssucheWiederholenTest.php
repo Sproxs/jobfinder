@@ -54,6 +54,7 @@ use App\Tests\SeitenabrufAttrappe;
 use App\Tests\TestzustandZuruecksetzen;
 use App\Tests\Webseitenfund;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -147,7 +148,8 @@ final class AdresssucheWiederholenTest extends WebTestCase
     public function testNichtBeiGefundenerAdresse(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
-        [$treffer, $anzeige] = $this->treffer($anna);
+        [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $this->alteOriginalanzeige($anzeige);
         $this->alteSuche($anzeige, Webseitenfund::gewaehlt('bewerbung@muster-gmbh.example'));
 
         $this->lauf();
@@ -159,7 +161,8 @@ final class AdresssucheWiederholenTest extends WebTestCase
     public function testNichtBeiEigenerAngabe(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
-        [$treffer, $anzeige] = $this->treffer($anna);
+        [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $this->alteOriginalanzeige($anzeige);
         $this->alteSuche($anzeige, Webseitensuche::keineSeite(false, new \DateTimeImmutable('2026-12-31 10:00:00')));
         $sichtung = $this->em()->find(Sichtung::class, $treffer->getId()) ?? self::fail();
         $sichtung->bewerbungsadresseSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('ich@muster-gmbh.example'), new \DateTimeImmutable('2027-01-01'));
@@ -173,7 +176,8 @@ final class AdresssucheWiederholenTest extends WebTestCase
     public function testNichtWennDieAnzeigeMailAusschliesst(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
-        [, $anzeige] = $this->treffer($anna, lesung: Adressauswahl::gewaehlt(null, 'Nur über das Portal.', mailAusgeschlossen: true));
+        [, $anzeige] = $this->treffer($anna, lesung: Adressauswahl::gewaehlt(null, 'Nur über das Portal.', mailAusgeschlossen: true), link: self::LINK);
+        $this->alteOriginalanzeige($anzeige);
         $this->alteSuche($anzeige, Webseitensuche::keineSeite(false, new \DateTimeImmutable('2026-12-31 10:00:00')));
 
         $this->lauf();
@@ -195,7 +199,8 @@ final class AdresssucheWiederholenTest extends WebTestCase
     public function testNichtBeiNichtMehrPassendemTreffer(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
-        [, $anzeige] = $this->treffer($anna, stand: Bewerbungsstand::Verworfen);
+        [, $anzeige] = $this->treffer($anna, stand: Bewerbungsstand::Verworfen, link: self::LINK);
+        $this->alteOriginalanzeige($anzeige);
         $this->alteSuche($anzeige, Webseitensuche::keineSeite(false, new \DateTimeImmutable('2026-12-31 10:00:00')));
 
         $this->lauf();
@@ -206,7 +211,8 @@ final class AdresssucheWiederholenTest extends WebTestCase
     public function testNichtBeiNichtMehrAusgeschriebenerStelle(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
-        [, $anzeige] = $this->treffer($anna);
+        [, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $this->alteOriginalanzeige($anzeige);
         $this->alteSuche($anzeige, Webseitensuche::keineSeite(false, new \DateTimeImmutable('2026-12-31 10:00:00')));
         $stelle = $this->em()->find(Anzeige::class, $anzeige->getId())?->getStelle() ?? self::fail();
         $stelle->alsNichtMehrAusgeschriebenMarkieren(new \DateTimeImmutable('2027-01-01'));
@@ -235,6 +241,191 @@ final class AdresssucheWiederholenTest extends WebTestCase
         self::assertContains(self::MAILDOMAIN, \array_slice($this->seiten->urls, 2), 'dann die Webseite');
         self::assertFalse($this->originalanzeige($anzeige)->einmalWiederholen);
         self::assertSame('bewerbung@muster-gmbh.example', $this->erkannt($treffer));
+    }
+
+    /**
+     * Regel 1: Die Originalanzeige wird nach dem Deployment nur wiederholt, wenn die Suche bis dahin abgeschlossen war.
+     * Stand die Suche auf der Webseite noch aus (etwa wegen der Grenze von 20 wartenden Suchen noch nicht begonnen),
+     * nicht; auch nicht, nachdem sie nach dem Deployment abgeschlossen wurde.
+     */
+    public function testNichtWennDieWebseiteBeimDeploymentNochAusstand(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $this->alteOriginalanzeige($anzeige);
+
+        $this->lauf();
+        $this->workerArbeitet();
+        $this->lauf();
+        $this->workerArbeitet();
+
+        self::assertContains(self::MAILDOMAIN, $this->seiten->urls, 'die ausstehende Suche auf der Webseite läuft wie sonst');
+        $originalanzeige = $this->originalanzeige($anzeige);
+        self::assertTrue($originalanzeige->einmalWiederholen, 'die Originalanzeige nicht noch einmal');
+        self::assertEquals(new \DateTimeImmutable('2026-12-30 10:00:00'), $originalanzeige->abgerufenAm);
+        self::assertFalse($this->suche($anzeige)->einmalWiederholen);
+    }
+
+    public function testNichtWennDieWebseiteBeimDeploymentNochOffenWar(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $this->alteOriginalanzeige($anzeige);
+        $this->alteSuche($anzeige, Webseitensuche::sucheOffen((int) $treffer->getId(), new \DateTimeImmutable('2027-01-01 10:00:00')));
+
+        $this->lauf();
+
+        self::assertSame([], $this->seiten->urls);
+        self::assertTrue($this->originalanzeige($anzeige)->einmalWiederholen);
+    }
+
+    /**
+     * Regel 1: Verlangte die Originalanzeige das Portal, lief keine Suche auf der Webseite; die Suche war abgeschlossen,
+     * die Originalanzeige wird einmal wiederholt.
+     */
+    public function testNachDemDeploymentAuchWennDieOriginalanzeigeDasPortalVerlangte(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $this->alteOriginalanzeige($anzeige, portalVerlangt: true);
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<h1>PHP-Entwickler</h1><p>Bewerbungen bitte ausschließlich über unser Bewerberportal.</p>', 'text/html', 'utf-8');
+
+        $this->lauf();
+        $this->lauf();
+
+        self::assertSame([self::LINK], array_values(array_filter($this->seiten->urls, static fn (string $url): bool => self::LINK === $url)), 'genau einmal');
+        self::assertFalse($this->originalanzeige($anzeige)->einmalWiederholen);
+    }
+
+    /**
+     * Regel 4: Lief keine Suche auf der Webseite, weil die Originalanzeige das Portal verlangte, ist die Suche trotzdem
+     * abgeschlossen: „Erneut suchen“ erscheint und ruft die Originalanzeige noch einmal ab, je Anzeige einmal am Tag.
+     */
+    public function testErneutSuchenAuchOhneSucheAufDerWebseite(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($frisch, new Originalanzeige(self::LINK, new \DateTimeImmutable('2027-01-01 10:00:00'), Abrufergebnis::Gelesen, new Adressergebnis([], true)));
+        $this->em()->flush();
+        $pfad = '/treffer/'.$treffer->getId();
+
+        $crawler = $this->client->request('GET', $pfad);
+        self::assertCount(1, $crawler->filter('#erneut-suchen'));
+        $token = $crawler->filter('#erneut-suchen input[name="_token"]')->attr('value');
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<h1>PHP-Entwickler</h1><p>Wir freuen uns auf dich.</p>', 'text/html', 'utf-8');
+
+        $this->client->request('POST', $pfad.'/bewerbungsadresse/erneut-suchen', ['_token' => $token]);
+        self::assertResponseRedirects($pfad.'#bewerbungsadresse');
+        $crawler = $this->client->followRedirect();
+        self::assertCount(1, $crawler->filter('#erneut-gesucht'));
+        self::assertCount(0, $crawler->filter('#erneut-suchen'));
+        $this->workerArbeitet();
+        $this->workerArbeitet();
+
+        self::assertContains(self::LINK, $this->seiten->urls, 'die Originalanzeige noch einmal');
+        self::assertFalse($this->originalanzeige($anzeige)->adressen->portalVerlangt);
+        self::assertContains(self::MAILDOMAIN, $this->seiten->urls, 'verlangt sie das Portal nicht mehr, folgt die Webseite');
+        self::assertSame('bewerbung@muster-gmbh.example', $this->erkannt($treffer));
+    }
+
+    public function testErneutSuchenOhneSucheAufDerWebseiteEinmalAmTag(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$treffer, $anzeige] = $this->treffer($anna, link: self::LINK);
+        $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($frisch, new Originalanzeige(self::LINK, new \DateTimeImmutable('2027-01-01 10:00:00'), Abrufergebnis::Gelesen, new Adressergebnis([], true)));
+        $this->em()->flush();
+        $pfad = '/treffer/'.$treffer->getId();
+        $this->seiten->proUrl[self::LINK] = new AbgerufeneSeite('<h1>PHP-Entwickler</h1><p>Bewerbungen bitte ausschließlich über unser Bewerberportal.</p>', 'text/html', 'utf-8');
+        $token = $this->client->request('GET', $pfad)->filter('#erneut-suchen input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', $pfad.'/bewerbungsadresse/erneut-suchen', ['_token' => $token]);
+        $this->workerArbeitet();
+
+        self::assertTrue($this->originalanzeige($anzeige)->adressen->portalVerlangt);
+        self::assertFalse($this->originalanzeige($anzeige)->erneutGewuenscht);
+        self::assertCount(0, $this->client->request('GET', $pfad)->filter('#erneut-gesucht'));
+        self::assertCount(0, $this->client->request('GET', $pfad)->filter('#erneut-suchen'), 'heute nicht noch einmal');
+        $this->client->request('POST', $pfad.'/bewerbungsadresse/erneut-suchen', ['_token' => $token]);
+        self::assertSame(0, $this->nachrichten(AdresssucheErneut::class));
+        $this->uhr('2027-01-03 08:00:00');
+        self::assertCount(1, $this->client->request('GET', $pfad)->filter('#erneut-suchen'), 'am nächsten Tag wieder');
+    }
+
+    /**
+     * Regel 2 (F5): Die Grenze von 20 wartenden Suchen je Konto gilt auch für „Erneut suchen“. Der Wunsch bleibt stehen;
+     * ist wieder Platz, beginnt ein späterer Lauf die Suche.
+     */
+    public function testErneutSuchenBeachtetDieGrenzeWartenderSuchen(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::Abo, apiKey: false);
+        $wartende = [];
+        for ($i = 0; $i < 20; ++$i) {
+            [$wartend, $anzeigeWartend] = $this->treffer($anna, firma: 'Firma '.$i.' GmbH');
+            $frisch = $this->em()->find(Anzeige::class, $anzeigeWartend->getId()) ?? self::fail();
+            self::getContainer()->get(Webseitenablage::class)->speichern($frisch, Webseitensuche::sucheOffen((int) $wartend->getId(), new \DateTimeImmutable('2027-01-02 09:00:00')));
+            $this->em()->flush();
+            $wartende[] = $wartend;
+        }
+        [$treffer, $anzeige] = $this->treffer($anna);
+        $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        self::getContainer()->get(Webseitenablage::class)->speichern($frisch, Webseitensuche::keineSeite(true, new \DateTimeImmutable('2027-01-01 10:00:00')));
+        $this->em()->flush();
+        $this->em()->clear();
+        $pfad = '/treffer/'.$treffer->getId();
+        $token = $this->client->request('GET', $pfad)->filter('#erneut-suchen input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', $pfad.'/bewerbungsadresse/erneut-suchen', ['_token' => $token]);
+        $this->workerArbeitet();
+
+        $suche = $this->suche($anzeige);
+        self::assertSame(Webseitenstand::KeineSeite, $suche->stand, 'zurückgestellt: schon 20 wartende Suchen');
+        self::assertTrue($suche->erneutGewuenscht);
+        self::assertCount(1, $this->client->request('GET', $pfad)->filter('#erneut-gesucht'));
+
+        $erster = $this->em()->find(Sichtung::class, $wartende[0]->getId()) ?? self::fail();
+        $erster->standWechseln(Bewerbungsstand::Verworfen, new \DateTimeImmutable('2027-01-02 10:00:00'));
+        $this->em()->flush();
+        $this->lauf();
+
+        $suche = $this->suche($anzeige);
+        self::assertSame(Webseitenstand::SucheOffen, $suche->stand, 'wieder Platz: die Suche beginnt');
+        self::assertFalse($suche->erneutGewuenscht);
+    }
+
+    /**
+     * „Erneut suchen“ entfällt, wenn der Worker nichts mehr zu suchen hat (eigene Angabe, Treffer passt nicht mehr):
+     * Dann steht nicht dauerhaft „wird gerade erneut gesucht“ da.
+     */
+    public function testErneutSuchenEntfaelltWennNichtsMehrZuSuchenIst(): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [$eigene, $anzeigeEigene] = $this->treffer($anna);
+        [$verworfen, $anzeigeVerworfen] = $this->treffer($anna, firma: 'Zweite GmbH');
+        foreach ([$anzeigeEigene, $anzeigeVerworfen] as $anzeige) {
+            $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+            self::getContainer()->get(Webseitenablage::class)->speichern($frisch, Webseitensuche::keineSeite(false, new \DateTimeImmutable('2027-01-01 10:00:00')));
+        }
+        $this->em()->flush();
+        foreach ([$eigene, $verworfen] as $treffer) {
+            $token = $this->client->request('GET', '/treffer/'.$treffer->getId())->filter('#erneut-suchen input[name="_token"]')->attr('value');
+            $this->client->request('POST', '/treffer/'.$treffer->getId().'/bewerbungsadresse/erneut-suchen', ['_token' => $token]);
+        }
+        $sichtung = $this->em()->find(Sichtung::class, $eigene->getId()) ?? self::fail();
+        $sichtung->bewerbungsadresseSetzen(self::getContainer()->get(ApiKeyVerschluesselung::class)->verschluesseln('ich@muster-gmbh.example'), new \DateTimeImmutable('2027-01-02'));
+        $sichtung = $this->em()->find(Sichtung::class, $verworfen->getId()) ?? self::fail();
+        $sichtung->standWechseln(Bewerbungsstand::Verworfen, new \DateTimeImmutable('2027-01-02'));
+        $this->em()->flush();
+
+        $this->workerArbeitet();
+
+        self::assertSame([], $this->seiten->urls);
+        foreach ([$anzeigeEigene, $anzeigeVerworfen] as $anzeige) {
+            $suche = $this->suche($anzeige);
+            self::assertFalse($suche->erneutGewuenscht);
+            self::assertSame(Webseitenstand::KeineSeite, $suche->stand);
+        }
     }
 
     /**
@@ -318,16 +509,66 @@ final class AdresssucheWiederholenTest extends WebTestCase
     }
 
     /**
-     * K6: Nach 404 folgt kein weiterer Versuch.
+     * K6: Bleibt die Seite nicht erreichbar, folgen höchstens zwei weitere Versuche, nach etwa einer Stunde und nach einem
+     * Tag, danach keiner mehr.
      */
-    public function testNach404KeinWeitererVersuch(): void
+    public function testNachEinemZeitlimitHoechstensZweiWeitereVersuche(): void
     {
         $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
         [, $anzeige] = $this->treffer($anna);
-        $this->seiten->proUrl[self::MAILDOMAIN] = SeitenabrufFehlgeschlagen::httpStatus(404);
+        $this->seiten->proUrl[self::MAILDOMAIN] = SeitenabrufFehlgeschlagen::zeitUeberschritten(10.0);
         $this->lauf();
         $this->workerArbeitet();
-        self::assertNull($this->suche($anzeige)->wiederholung->erneutAb);
+
+        $versuche = [];
+        foreach (['2027-01-02 10:59:00', '2027-01-02 11:00:05', '2027-01-03 10:59:00', '2027-01-03 11:00:10', '2027-01-04 12:00:00', '2027-02-01 12:00:00'] as $spaeter) {
+            $this->seiten->urls = [];
+            $this->uhr($spaeter);
+            $this->lauf();
+            $this->workerArbeitet();
+            $versuche[$spaeter] = \in_array(self::MAILDOMAIN, $this->seiten->urls, true);
+        }
+
+        self::assertSame([
+            '2027-01-02 10:59:00' => false,
+            '2027-01-02 11:00:05' => true,
+            '2027-01-03 10:59:00' => false,
+            '2027-01-03 11:00:10' => true,
+            '2027-01-04 12:00:00' => false,
+            '2027-02-01 12:00:00' => false,
+        ], $versuche, 'nach einer Stunde und nach einem Tag, dann keiner mehr');
+        $suche = $this->suche($anzeige);
+        self::assertSame(2, $suche->wiederholung->versuche);
+        self::assertNull($suche->wiederholung->erneutAb);
+    }
+
+    /**
+     * @return iterable<string, array{SeitenabrufFehlgeschlagen|AbgerufeneSeite, ?AbgerufeneSeite}>
+     */
+    public static function keinWeitererVersuch(): iterable
+    {
+        yield 'HTTP 403' => [SeitenabrufFehlgeschlagen::httpStatus(403), null];
+        yield 'HTTP 404' => [SeitenabrufFehlgeschlagen::httpStatus(404), null];
+        yield 'robots.txt verbietet' => [new AbgerufeneSeite('<h1>Willkommen bei der Muster GmbH</h1>', 'text/html', 'utf-8'), new AbgerufeneSeite("User-agent: *\nDisallow: /", 'text/plain', null)];
+    }
+
+    /**
+     * K6: Nach 403, 404 und einem Verbot durch die robots.txt folgt kein weiterer Versuch.
+     */
+    #[DataProvider('keinWeitererVersuch')]
+    public function testKeinWeitererVersuchNach403Oder404OderRobotsVerbot(SeitenabrufFehlgeschlagen|AbgerufeneSeite $antwort, ?AbgerufeneSeite $robots): void
+    {
+        $anna = $this->anmelden('anna@example.org', AnschreibenUeber::ApiKey);
+        [, $anzeige] = $this->treffer($anna);
+        $this->seiten->proUrl[self::MAILDOMAIN] = $antwort;
+        if (null !== $robots) {
+            $this->seiten->proUrl[self::MAILDOMAIN.'robots.txt'] = $robots;
+        }
+        $this->lauf();
+        $this->workerArbeitet();
+        $suche = $this->suche($anzeige);
+        self::assertSame(null === $robots ? Abrufergebnis::Fehlgeschlagen : Abrufergebnis::RobotsVerboten, $suche->seiten[0]->ergebnis ?? null);
+        self::assertNull($suche->wiederholung->erneutAb);
 
         foreach (['2027-01-02 11:00:00', '2027-01-03 12:00:00'] as $spaeter) {
             $this->seiten->urls = [];
@@ -502,6 +743,10 @@ final class AdresssucheWiederholenTest extends WebTestCase
         self::assertFalse($suche->istOffen());
         self::assertSame([], $this->seiten->urls);
         self::assertSame(0, $this->nachrichten(WebseiteAbrufen::class));
+        $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
+        if (null !== $frisch->getOriginalanzeige()) {
+            self::assertTrue($this->originalanzeige($anzeige)->einmalWiederholen, 'die Originalanzeige auch nicht');
+        }
     }
 
     /**
@@ -538,15 +783,15 @@ final class AdresssucheWiederholenTest extends WebTestCase
     /**
      * Eine gelesene Originalanzeige ohne Adresse, wie sie der Jobfinder vor #366 schrieb (Format 2).
      */
-    private function alteOriginalanzeige(Anzeige $anzeige): void
+    private function alteOriginalanzeige(Anzeige $anzeige, bool $portalVerlangt = false): void
     {
         $frisch = $this->em()->find(Anzeige::class, $anzeige->getId()) ?? self::fail();
-        self::getContainer()->get(Originalanzeigenablage::class)->speichern($frisch, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, new Adressergebnis([], false)));
+        self::getContainer()->get(Originalanzeigenablage::class)->speichern($frisch, new Originalanzeige(self::LINK, new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, new Adressergebnis([], $portalVerlangt)));
         $verschluesselung = self::getContainer()->get(ApiKeyVerschluesselung::class);
         $daten = json_decode($verschluesselung->entschluesseln((string) $frisch->getOriginalanzeige()), true, 8, \JSON_THROW_ON_ERROR);
         self::assertIsArray($daten);
         $daten['format'] = 2;
-        unset($daten['voruebergehend'], $daten['wiederholung']);
+        unset($daten['voruebergehend'], $daten['wiederholung'], $daten['vorherige'], $daten['erneut_gewuenscht'], $daten['erneut_am']);
         $frisch->originalanzeigeAktualisieren($verschluesselung->verschluesseln(json_encode($daten, \JSON_THROW_ON_ERROR)));
         $this->em()->flush();
         $this->em()->clear();

@@ -130,6 +130,12 @@ final readonly class Webseitensuche
         return new self($this->stand, $this->auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink, $this->wiederholung, $this->vorherige, true, $am);
     }
 
+    /** Der Wunsch nach „Erneut suchen“ entfällt, weil nichts mehr zu suchen ist (#366) */
+    public function ohneErneutWunsch(): self
+    {
+        return new self($this->stand, $this->auswahl, $this->links, $this->mitWebsuche, $this->abgerufenAm, $this->seiten, $this->adressen, $this->fundseiten, $this->bewerbungslink, $this->wiederholung, $this->vorherige, false, $this->erneutAm, $this->einmalWiederholen);
+    }
+
     /**
      * Was der Jobsuchende sieht (#366, Regel 6): solange eine Wiederholung aussteht, das bisherige Ergebnis, sonst diese
      * Suche.
@@ -170,12 +176,15 @@ final readonly class Webseitensuche
      */
     public function erneutMoeglichAm(\DateTimeImmutable $jetzt): bool
     {
-        if ($this->istOffen() || $this->erneutGewuenscht) {
-            return false;
-        }
+        return !$this->istOffen() && !$this->erneutGewuenscht && !self::amSelbenTag($this->erneutAm, $jetzt);
+    }
+
+    /** Ob $erneutAm auf denselben Kalendertag (Europe/Berlin) fällt wie $jetzt („Erneut suchen“ einmal am Tag, #366) */
+    public static function amSelbenTag(?\DateTimeImmutable $erneutAm, \DateTimeImmutable $jetzt): bool
+    {
         $zone = new \DateTimeZone('Europe/Berlin');
 
-        return null === $this->erneutAm || $this->erneutAm->setTimezone($zone)->format('Y-m-d') !== $jetzt->setTimezone($zone)->format('Y-m-d');
+        return null !== $erneutAm && $erneutAm->setTimezone($zone)->format('Y-m-d') === $jetzt->setTimezone($zone)->format('Y-m-d');
     }
 
     /**

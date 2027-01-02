@@ -423,6 +423,85 @@ final class OriginalanzeigenabrufTest extends TestCase
     }
 
     /**
+     * #366, Regel 6: Steht nach einem weiteren, gelesenen Abruf die Auswahl der KI aus (Claude-Abo), bleibt das bisherige
+     * Ergebnis sichtbar und gilt, bis sie da ist; scheitert sie, bleibt es bestehen, samt Datum des bisherigen Abrufs.
+     */
+    public function testBeiAusstehenderAuswahlBleibtDasBisherigeErgebnisUndBestehtWennSieScheitert(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->alterAbruf($ba, Abrufergebnis::Gelesen, 'info@firma.example');
+        $vorher = $ba->getOriginalanzeigeAbgerufenAm();
+        $this->wahl->auswahl = Adressauswahl::offen(7, $this->uhr->now());
+
+        self::assertSame(Abrufausgang::Gelesen, $this->abruf()->fuerTreffer($sichtung));
+
+        $gespeichert = self::ablage()->lesen($ba);
+        self::assertNotNull($gespeichert);
+        self::assertTrue($gespeichert->auswahl->istOffen(), 'die Auswahl zum neuen Ergebnis steht aus');
+        self::assertSame(['jobs@firma.example'], self::adressen($gespeichert));
+        self::assertTrue($gespeichert->wirdWiederholt());
+        self::assertSame(['info@firma.example'], self::adressen($gespeichert->sichtbar()), 'das bisherige Ergebnis bleibt sichtbar');
+        self::assertEquals($vorher, $gespeichert->sichtbar()->abgerufenAm);
+        self::assertSame(['info@firma.example'], array_map(static fn (Adressfund $fund): string => $fund->adresse, self::bewerbungsadressen()->amTreffer($sichtung)->originalanzeige->adressen->funde ?? []), 'auch in der Detailansicht');
+
+        self::ablage()->aktualisieren($ba, $gespeichert->mitAuswahl(Adressauswahl::gescheitert()));
+
+        $danach = self::ablage()->lesen($ba);
+        self::assertNotNull($danach);
+        self::assertSame(['info@firma.example'], self::adressen($danach), 'die gescheiterte Auswahl lässt das bisherige Ergebnis bestehen');
+        self::assertSame(Auswahlstand::Regeln, $danach->auswahl->stand);
+        self::assertNull($danach->vorherige);
+        self::assertFalse($danach->wirdWiederholt());
+        self::assertEquals($vorher, $ba->getOriginalanzeigeAbgerufenAm(), 'Datum des bisherigen Abrufs');
+    }
+
+    /**
+     * #366, Regel 6: Ist die Auswahl der KI nach dem weiteren Abruf da, gilt das neue Ergebnis.
+     */
+    public function testIstDieAusstehendeAuswahlDaGiltDasNeueErgebnis(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->alterAbruf($ba, Abrufergebnis::Gelesen, 'info@firma.example');
+        $this->wahl->auswahl = Adressauswahl::offen(7, $this->uhr->now());
+        $this->abruf()->fuerTreffer($sichtung);
+        $gespeichert = self::ablage()->lesen($ba) ?? self::fail();
+
+        self::ablage()->aktualisieren($ba, $gespeichert->mitAuswahl(Adressauswahl::gewaehlt('jobs@firma.example', 'Die Anzeige bittet darum.')));
+
+        $danach = self::ablage()->lesen($ba);
+        self::assertNotNull($danach);
+        self::assertSame('jobs@firma.example', $danach->wirksameAdressen()->bewerbungsadresse()?->adresse);
+        self::assertNull($danach->vorherige);
+        self::assertEquals($this->uhr->now(), $ba->getOriginalanzeigeAbgerufenAm(), 'Datum des neuen Abrufs');
+    }
+
+    /**
+     * #366, Regel 6: Scheitert die Auswahl der KI schon beim weiteren Abruf (API-Key), bleibt das bisherige Ergebnis.
+     */
+    public function testScheitertDieAuswahlSofortBleibtDasBisherigeErgebnis(): void
+    {
+        [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', self::LINK);
+        $this->alterAbruf($ba, Abrufergebnis::Gelesen, 'info@firma.example');
+        $this->wahl->auswahl = Adressauswahl::gescheitert();
+
+        $this->abruf()->fuerTreffer($sichtung);
+
+        $danach = self::ablage()->lesen($ba);
+        self::assertNotNull($danach);
+        self::assertSame(['info@firma.example'], self::adressen($danach));
+        self::assertNull($danach->vorherige);
+        self::assertFalse($danach->einmalWiederholen, 'nicht noch einmal nach dem Deployment');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function adressen(Originalanzeige $originalanzeige): array
+    {
+        return array_map(static fn (Adressfund $fund): string => $fund->adresse, $originalanzeige->adressen->funde);
+    }
+
+    /**
      * Speichert einen Abruf, wie ihn der Jobfinder vor #366 schrieb (Format 2, ohne Angaben zur Wiederholung).
      */
     private function alterAbruf(Anzeige $ba, Abrufergebnis $ergebnis, ?string $adresse = null): void
@@ -433,7 +512,7 @@ final class OriginalanzeigenabrufTest extends TestCase
         $daten = json_decode($verschluesselung->entschluesseln((string) $ba->getOriginalanzeige()), true, 8, \JSON_THROW_ON_ERROR);
         self::assertIsArray($daten);
         $daten['format'] = 2;
-        unset($daten['voruebergehend'], $daten['wiederholung']);
+        unset($daten['voruebergehend'], $daten['wiederholung'], $daten['vorherige'], $daten['erneut_gewuenscht'], $daten['erneut_am']);
         $ba->originalanzeigeAktualisieren($verschluesselung->verschluesseln(json_encode($daten, \JSON_THROW_ON_ERROR)));
     }
 

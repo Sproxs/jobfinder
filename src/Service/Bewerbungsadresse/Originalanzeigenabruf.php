@@ -128,10 +128,13 @@ final readonly class Originalanzeigenabruf
      * Ruft die schon abgerufene Originalanzeige noch einmal ab (#366), wenn der Treffer noch keine Bewerbungsadresse hat
      * (Stelle ausgeschrieben, keine eigene Angabe, Mail nicht ausgeschlossen, keine Auswahl offen):
      *
-     * - einmal nach dem Deployment, wenn der Abruf vor #366 abgeschlossen war, nie nach einem Verbot durch die robots.txt
-     *   (Regel 1);
+     * - einmal nach dem Deployment, wenn die Suche vor #366 abgeschlossen war, also auch die auf der Webseite der Firma
+     *   abgeschlossen oder nicht nötig ist (Webseitensuchen::vorDemDeploymentAbgeschlossen()), nie nach einem Verbot durch
+     *   die robots.txt (Regel 1);
      * - nach einem vorübergehenden Ausfall, wenn der nächste Versuch fällig ist (K6);
-     * - nach „Erneut suchen“ ($knopf, Regel 4).
+     * - nach „Erneut suchen“ ($knopf oder an der Originalanzeige vorgemerkt, Regel 4).
+     *
+     * Ist nichts mehr zu suchen, entfällt ein vorgemerktes „Erneut suchen“.
      *
      * @return ?Abrufausgang null = nicht wiederholt
      */
@@ -139,24 +142,29 @@ final readonly class Originalanzeigenabruf
     {
         $ansicht = $sichtung->getStellenansicht();
         $gespeichert = $this->ablage->mitAnzeige($ansicht);
-        if (null === $gespeichert || Textlesestand::MailAusgeschlossen === $textlesung || !$ansicht->istAusgeschrieben()
-            || null !== $sichtung->getBewerbungsadresseGeaendertAm()) {
+        if (null === $gespeichert) {
             return null;
         }
         [$anzeige, $bisher] = $gespeichert;
-        $wiederholung = match (true) {
+        $ausgeschlossen = Textlesestand::MailAusgeschlossen === $textlesung || !$ansicht->istAusgeschrieben() || null !== $sichtung->getBewerbungsadresseGeaendertAm();
+        $wiederholung = $ausgeschlossen ? null : match (true) {
             $bisher->auswahl->istOffen() => null,
-            $knopf => new Abrufwiederholung(),
+            $knopf || $bisher->erneutGewuenscht => new Abrufwiederholung(),
             $bisher->wiederholung->istFaelligAm($this->uhr->now()) => $bisher->wiederholung->versucht(),
-            $bisher->einmalWiederholen && $bisher->istWiederholbar() => new Abrufwiederholung(),
+            $bisher->einmalWiederholen && $bisher->istWiederholbar() && (null === $this->webseiten || $this->webseiten->vorDemDeploymentAbgeschlossen($sichtung)) => new Abrufwiederholung(),
             default => null,
         };
         if (null === $wiederholung || null !== $this->adressen?->erkannt($sichtung)->bewerbungsadresse()) {
+            if ($bisher->erneutGewuenscht && ($ausgeschlossen || null !== $wiederholung)) {
+                // Nichts mehr zu suchen: „Erneut suchen“ entfällt, statt dauerhaft als laufend zu gelten
+                $this->ablage->aktualisieren($anzeige, $bisher->ohneErneutWunsch());
+            }
+
             return null;
         }
         if (!Originalanzeigenlink::istErlaubt($bisher->link)) {
             // Inzwischen gesperrter Host: nicht noch einmal abrufen, aber auch nicht mehr als offen vormerken
-            $this->ablage->aktualisieren($anzeige, $bisher->mitWiederholung($bisher->wiederholung->ohneAusfall()));
+            $this->ablage->aktualisieren($anzeige, $bisher->ohneErneutWunsch()->mitWiederholung($bisher->wiederholung->ohneAusfall()));
 
             return null;
         }
@@ -219,19 +227,23 @@ final readonly class Originalanzeigenabruf
         return true;
     }
 
+    /**
+     * Speichert das Ergebnis. Nach einem weiteren Abruf (#366, Regel 6): Scheiterte er, obwohl der bisherige gelesen war,
+     * bleibt das bisherige mit den weiteren Versuchen. Steht die Auswahl der KI noch aus, bleibt das bisherige sichtbar,
+     * bis sie da ist; scheitert sie, bleibt es bestehen (Originalanzeige::wiederholtVon(), mitAuswahl()).
+     */
     private function speichern(Anzeige $anzeige, ?Originalanzeige $bisher, Originalanzeige $neu): void
     {
-        if (null !== $bisher && Abrufergebnis::Gelesen === $bisher->ergebnis && Abrufergebnis::Gelesen !== $neu->ergebnis) {
-            // Der weitere Abruf scheiterte: Das bisherige Ergebnis bleibt, mit den weiteren Versuchen (#366, Regel 6)
-            $this->ablage->aktualisieren($anzeige, $bisher->mitWiederholung($neu->wiederholung));
+        if (null === $bisher) {
+            $this->ablage->speichern($anzeige, $neu);
 
             return;
         }
-        if (null !== $bisher) {
-            $this->ablage->erneuern($anzeige, $neu);
+        if (Abrufergebnis::Gelesen === $bisher->ergebnis && Abrufergebnis::Gelesen !== $neu->ergebnis) {
+            $this->ablage->aktualisieren($anzeige, $bisher->ohneErneutWunsch()->mitWiederholung($neu->wiederholung));
 
             return;
         }
-        $this->ablage->speichern($anzeige, $neu);
+        $this->ablage->aktualisieren($anzeige, $neu->wiederholtVon($bisher));
     }
 }

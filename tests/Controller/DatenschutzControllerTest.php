@@ -669,10 +669,11 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringNotContainsString('höchstens einmal je Anzeige', $crawler->filter('#originalanzeige')->text());
         self::assertStringNotContainsString('höchstens einmal je Anzeige', $crawler->filter('#webseite-der-firma')->text());
         $original = $crawler->filter('#originalanzeige-wiederholung')->text();
-        foreach (['solange der Treffer keine Bewerbungsadresse hat', 'nach etwa einer Stunde und noch einmal nach einem Tag', 'einmal für Abrufe, die vor dieser Fassung der Erklärung abgeschlossen waren', '„Erneut suchen“', 'höchstens einmal am Tag je Anzeige', 'bleibt das bisherige Ergebnis gespeichert'] as $angabe) {
+        foreach (['solange der Treffer keine Bewerbungsadresse hat', 'nach etwa einer Stunde und noch einmal nach einem Tag', 'einmal für Suchen, die vor dieser Fassung der Erklärung abgeschlossen waren', '„Erneut suchen“', 'höchstens einmal am Tag je Anzeige', 'nur, wenn die robots.txt es inzwischen erlaubt', 'bleibt das bisherige daneben gespeichert', 'bleibt das bisherige Ergebnis gespeichert'] as $angabe) {
             self::assertStringContainsString($angabe, $original);
         }
         self::assertStringContainsString('wie oft er danach schon wiederholt wurde', $crawler->filter('#originalanzeige-ausfall')->text());
+        self::assertStringContainsString('auch das bisherige Ergebnis, und wann du zuletzt „Erneut suchen“ getippt hast', $crawler->filter('#originalanzeige-ausfall')->text());
         $webseite = $crawler->filter('#webseite-wiederholung')->text();
         foreach (['dieselben Seiten nach etwa einer Stunde und noch einmal nach einem Tag ab, ohne neue Websuche', 'läuft einmal neu', '„Erneut suchen“ startet sie mit neuer Websuche', 'bleibt das bisherige gespeichert'] as $angabe) {
             self::assertStringContainsString($angabe, $webseite);
