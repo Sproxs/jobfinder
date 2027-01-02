@@ -393,6 +393,15 @@ body.neu .tun form {
     margin: 0;
 }
 
+/* Optionaler Verwerfgrund über „Verwerfen“ (Konzept § 4.9), schmal wie die Hilfetexte */
+body.neu .tun .verwerfgrund {
+    width: 14em;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 8px 16px;
+    font-size: 16px;
+}
+
 body.neu .tun .hilfe {
     max-width: 16em;
     font-size: 15px;

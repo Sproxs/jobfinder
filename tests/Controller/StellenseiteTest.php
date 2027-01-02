@@ -272,6 +272,82 @@ final class StellenseiteTest extends WebTestCase
         self::assertStringContainsString('Selbst aufgenommen', $crawler->filter('#treffer-'.$sichtung->getId())->text());
     }
 
+    public function testVerwerfenMitOptionalemVerwerfgrund(): void
+    {
+        $anna = $this->anmelden();
+        $mitGrund = $this->trefferAnlegen($anna, $this->stelleAnlegen('Mit Grund'));
+        $ohneGrund = $this->trefferAnlegen($anna, $this->stelleAnlegen('Ohne Grund'));
+
+        $crawler = $this->client->request('GET', '/');
+        $feld = $crawler->filter('#treffer-'.$mitGrund->getId().' form.aktion-verwerfen input[name="verwerfgrund"]');
+        self::assertCount(1, $feld);
+        self::assertSame('Verwerfgrund (optional)', $feld->attr('placeholder'));
+        self::assertSame('500', $feld->attr('maxlength'));
+        self::assertCount(1, $crawler->filter('label[for="'.$feld->attr('id').'"]'));
+        $this->client->submit($crawler->filter('#treffer-'.$mitGrund->getId().' form.aktion-verwerfen')->form(), ['verwerfgrund' => '  Zu weit weg ']);
+        self::assertResponseRedirects('/', 303);
+
+        $crawler = $this->client->followRedirect();
+        $this->client->submit($crawler->filter('#treffer-'.$ohneGrund->getId().' form.aktion-verwerfen')->form());
+        self::assertResponseRedirects('/', 303);
+
+        $mitGrund = $this->em()->find(Sichtung::class, $mitGrund->getId());
+        $ohneGrund = $this->em()->find(Sichtung::class, $ohneGrund->getId());
+        self::assertInstanceOf(Sichtung::class, $mitGrund);
+        self::assertInstanceOf(Sichtung::class, $ohneGrund);
+        $this->em()->refresh($mitGrund);
+        $this->em()->refresh($ohneGrund);
+        self::assertSame(Bewerbungsstand::Verworfen, $mitGrund->getBewerbungsstand());
+        self::assertSame('Zu weit weg', $mitGrund->getVerwerfgrund());
+        self::assertSame(Bewerbungsstand::Verworfen, $ohneGrund->getBewerbungsstand());
+        self::assertNull($ohneGrund->getVerwerfgrund());
+
+        $crawler = $this->client->request('GET', '/sichtungen');
+        self::assertStringContainsString('Von dir verworfen: Zu weit weg', $crawler->filter('#treffer-'.$mitGrund->getId())->text());
+    }
+
+    public function testSehrGrosseSeiteGibtKeinenFehler(): void
+    {
+        $anna = $this->anmelden();
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('PHP-Entwickler'));
+        $this->gescheitertAnlegen($anna, $this->stelleAnlegen('Java-Entwickler'));
+
+        self::assertSame(['PHP-Entwickler'], $this->titel('/?seite='.\PHP_INT_MAX));
+        self::assertResponseIsSuccessful();
+        $crawler = $this->client->request('GET', '/sichtungen?seite='.\PHP_INT_MAX);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Java-Entwickler'], self::titelIn($crawler, 'main'));
+    }
+
+    public function testReiterZaehlerZaehlenAufJederSeiteGleich(): void
+    {
+        $anna = $this->anmelden();
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Offen'));
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Abgelaufen', nichtMehrAusgeschrieben: true));
+        $this->trefferAnlegen($anna, $this->stelleAnlegen('Gemerkt abgelaufen', nichtMehrAusgeschrieben: true), stand: Bewerbungsstand::Interessant);
+
+        // Die Zähler zählen ohne Filter, auch ohne „nicht mehr ausgeschriebene einblenden“
+        $erwartet = [['Neu', '1', false], ['Gemerkt', null, false], ['Aussortiert', null, false]];
+        foreach (['/', '/?nicht_mehr_ausgeschrieben=1', '/?stand=interessant&nicht_mehr_ausgeschrieben=1', '/sichtungen'] as $url) {
+            $reiter = array_map(static fn (array $r): array => [$r[0], $r[1], false], self::reiter($this->client->request('GET', $url)));
+            self::assertSame($erwartet, $reiter, $url);
+        }
+        // Die Liste selbst blendet sie ein
+        self::assertEqualsCanonicalizing(['Offen', 'Abgelaufen'], $this->titel('/?nicht_mehr_ausgeschrieben=1'));
+    }
+
+    public function testSortierungNachEntfernungStelltTrefferOhneEntfernungNachUnten(): void
+    {
+        $anna = $this->anmelden();
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Ohne Entfernung 70')), 70);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Weit 60'), entfernungKm: 300), 60);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Ohne Entfernung 90')), 90);
+        $this->bewertungAnlegen($this->trefferAnlegen($anna, $this->stelleAnlegen('Nah 50'), entfernungKm: 5), 50);
+
+        // Nächste zuerst, ohne bekannte Entfernung unten und dort nach Score
+        self::assertSame(['Nah 50', 'Weit 60', 'Ohne Entfernung 90', 'Ohne Entfernung 70'], $this->titel('/?sortierung=entfernung'));
+    }
+
     public function testZeichenErklaertOeffnetDieErklaerung(): void
     {
         $anna = $this->anmelden();

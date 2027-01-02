@@ -110,6 +110,8 @@
                     {% for name, wert in zurueck %}
                         <input type="hidden" name="{{ name }}" value="{{ wert }}">
                     {% endfor %}
+                    <label class="nurlesen" for="verwerfgrund-{{ sichtung.id }}">Verwerfgrund</label>
+                    <input type="text" name="verwerfgrund" id="verwerfgrund-{{ sichtung.id }}" class="feld verwerfgrund" maxlength="500" placeholder="Verwerfgrund (optional)">
                     <button type="submit" class="kn leise">Verwerfen</button>
                 </form>
             </div>

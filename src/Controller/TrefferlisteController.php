@@ -89,7 +89,7 @@ final class TrefferlisteController extends AbstractController
             'arbeitsmodelle' => Arbeitsmodell::cases(),
             'sortierungen' => $neu ? Treffersortierung::cases() : Treffersortierung::ALTES_DESIGN,
             'gruppen' => $neu && Treffersortierung::Score === $filter->sortierung ? $this->trefferliste->jeGruppe($jobsuchender, $filter) : null,
-            'reiter_zahlen' => $neu ? $this->trefferliste->reiterZahlen($jobsuchender, $filter->nichtMehrAusgeschriebeneEinblenden) : null,
+            'reiter_zahlen' => $neu ? $this->trefferliste->reiterZahlen($jobsuchender) : null,
             'veraltete_bewertungen' => null === $bewertungAus ? $this->trefferliste->veralteteBewertungen($jobsuchender) : 0,
             'neu_bewerten_sperrgrund' => $this->neuBewerten->sperrgrund($jobsuchender),
             'bewertung_aus' => $bewertungAus,
