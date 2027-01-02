@@ -32,6 +32,9 @@ use App\Service\Zuordnung\Zuordnung;
  * - **Volle Beschreibung bleibt** (#320): Hat die Anzeige schon die Beschreibung der Stelle aus einem Einzelvorschlag und
  *   nennt eine spätere Mail (etwa ein Job-Alert) nur kurze Angaben, bleiben Titel, Beschreibung und Rohdaten der
  *   Anzeige; die Mail zählt nur als gesehen, samt neuem Link und Orten.
+ * - **Ganze Anzeige bleibt** (#376): Hat der Jobsuchende die Anzeige mit der ganzen Anzeige vervollständigt, bleiben
+ *   Titel, Beschreibung und Rohdaten bei jeder späteren Mail, auch bei einem Einzelvorschlag; die Mail zählt nur als
+ *   gesehen (die Laufzeit von 30 Tagen zählt also weiter ab der letzten Mail), samt neuem Link und Orten.
  * - **Arbeitsmodell**, wenn die Mail eins nennt (#293), an der Anzeige (`Anzeige.arbeitsmodell`); es gilt nur für den
  *   Empfänger (Stelle::fuer()). Nennt eine spätere Mail keins, bleibt das bekannte.
  * - **Ort:** in Deutschland geocodiert (Ortssuche, auch eine reine PLZ); nennt die Mail nur „Deutschland“ oder
@@ -73,8 +76,11 @@ final readonly class AnzeigenAusMail
         $zaehler = ['neu' => 0, 'aktualisiert' => 0];
         foreach ($stellen as $i => $angaben) {
             $externeId = $empfaengerId.':'.$angaben->externeId;
-            $bestehende = null === $angaben->beschreibung ? $this->anzeigen->findOneBy(['quelle' => $quelle, 'externeId' => $externeId]) : null;
-            $behalten = true === $bestehende?->hatVolleBeschreibungAusMail();
+            $bestehende = $this->anzeigen->findOneBy(['quelle' => $quelle, 'externeId' => $externeId]);
+            // Die ganze Anzeige (#376) ersetzt keine Mail, auch kein Einzelvorschlag; die Beschreibung aus einem
+            // Einzelvorschlag (#320) ersetzt nur einer, der selbst eine nennt.
+            $behalten = true === $bestehende?->hatGanzeAnzeige()
+                || (null === $angaben->beschreibung && true === $bestehende?->hatVolleBeschreibungAusMail());
             $ergebnis = $this->zuordnung->zuordnen(new NormalisierteAnzeige(
                 quelle: $quelle,
                 externeId: $externeId,

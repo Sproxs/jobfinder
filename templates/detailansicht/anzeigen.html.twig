@@ -128,6 +128,12 @@
                             <span class="anzeige-veroeffentlicht gedaempft">
                                 {%- if anzeige.veroeffentlichtAm %}veröffentlicht {{ anzeige.veroeffentlichtAm|date('d.m.Y') }}{% else %}Veröffentlichung unbekannt{% endif -%}
                             </span>
+                            {% if anzeige.ganzeAnzeigeAm %}
+                                <span class="anzeige-ganze gedaempft">
+                                    · ganze Anzeige {{ anzeige.ganzeAnzeigeHerkunft.bezeichnung() }} am {{ anzeige.ganzeAnzeigeAm|date('d.m.Y') }}
+                                    {%- if anzeige.ganzeAnzeigeLink %} · <a href="{{ anzeige.ganzeAnzeigeLink }}" target="_blank" rel="noopener noreferrer">zur ganzen Anzeige</a>{% endif %}
+                                </span>
+                            {% endif %}
                             {% if anzeige.verschwundenSeit %}
                                 <span class="etikett warnung">verschwunden seit {{ anzeige.verschwundenSeit|date('d.m.Y') }}</span>
                             {% endif %}
@@ -173,8 +179,18 @@
                 </ul>
             </section>
 
-            <section class="karte">
+            <section class="karte" id="beschreibung">
                 <h2>Beschreibung</h2>
+                {% if ganze_anzeige %}
+                    {# Nur kurze Angaben aus einer Mail (#376): Die Bewertung hat deshalb die Datengrundlage „dünn“ #}
+                    <div class="hinweis warnung" id="nur-kurze-angaben">
+                        <p>
+                            Der Jobfinder kennt diese Stelle nur aus einer Mail von {{ ganze_anzeige.quelle|quelle }}: Titel, Firma und Ort{{ stelle.beschreibung ? ' und ein kurzer Ausschnitt' }}.
+                            Mit der ganzen Anzeige wird die Bewertung genauer.
+                        </p>
+                        <p><a href="{{ path('ganze_anzeige', {id: sichtung.id}) }}" class="knopf">Ganze Anzeige einfügen</a></p>
+                    </div>
+                {% endif %}
                 <div class="detail-beschreibung">
                     {%- if stelle.beschreibung -%}
                         {# Markdown der Quelle, fremdes HTML erscheint als Text (config/packages/twig_extra.yaml) #}

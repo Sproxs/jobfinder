@@ -32,6 +32,13 @@ final readonly class Bewertungseingabe
     /** Bezeichnung einer Anzeige aus einem Einzelvorschlag von StepStone, die die Beschreibung der Stelle nennt (#320) */
     private const string STEPSTONE_MIT_BESCHREIBUNG = 'StepStone (aus einer Mail, mit der Beschreibung der Stelle)';
 
+    /** Bezeichnung der Portale bei einer Anzeige aus einer Mail, die der Jobsuchende mit der ganzen Anzeige vervollständigt hat (#376) */
+    private const array MIT_GANZER_ANZEIGE = [
+        Anzeige::QUELLE_LINKEDIN => 'LinkedIn (aus einer Mail, ergänzt um die ganze Anzeige)',
+        Anzeige::QUELLE_STEPSTONE => 'StepStone (aus einer Mail, ergänzt um die ganze Anzeige)',
+        Anzeige::QUELLE_INDEED => 'Indeed (aus einer Mail, ergänzt um die ganze Anzeige)',
+    ];
+
     public function fuer(Kandidatenprofil $profil, Stelle $stelle): string
     {
         // Die Stelle, wie der Jobsuchende sie sieht: mit seinen manuellen Anzeigen, ohne die anderer (ADR 0007, E6)
@@ -105,6 +112,14 @@ final readonly class Bewertungseingabe
         $quellen = [];
         foreach ($stelle->getAnzeigen() as $anzeige) {
             $quelle = $anzeige->getQuelle();
+            // Mit der ganzen Anzeige (#376) nennt die Anzeige mehr als die Mail; das zählt vor allem anderen.
+            if ($anzeige->hatGanzeAnzeige() && isset(self::MIT_GANZER_ANZEIGE[$quelle])) {
+                $quellen[$quelle] = self::MIT_GANZER_ANZEIGE[$quelle];
+                continue;
+            }
+            if (\in_array($quellen[$quelle] ?? null, self::MIT_GANZER_ANZEIGE, true)) {
+                continue;
+            }
             // Nennt eine Anzeige derselben Quelle die Beschreibung der Stelle, zählt das (#320).
             if (Anzeige::QUELLE_STEPSTONE === $quelle && $anzeige->hatVolleBeschreibungAusMail()) {
                 $quellen[$quelle] = self::STEPSTONE_MIT_BESCHREIBUNG;
