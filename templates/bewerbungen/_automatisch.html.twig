@@ -74,7 +74,7 @@
                 {# Allgemeine Adresse der Firma mit Seite; erst „Übernehmen“ macht sie zur eigenen Angabe (#365, Regel 2) #}
                 {% set allgemein = zeile.allgemeineAdresse %}
                 <div class="wartende-bewerbung-allgemein">
-                    <p><span class="gedaempft">Allgemeine Adresse:</span> {{ allgemein.adresse }} <span class="gedaempft">· {{ allgemein.fundort.bezeichnung }} (<a href="{{ allgemein.seite }}" rel="noopener noreferrer" target="_blank">{{ allgemein.seite|split('/')[2]|default(allgemein.seite) }}</a>)</span></p>
+                    <p><span class="gedaempft">Allgemeine Adresse:</span> {{ allgemein.adresse }} <span class="gedaempft">· {{ allgemein.wo }} (<a href="{{ allgemein.seite }}" rel="noopener noreferrer" target="_blank">{{ allgemein.seite|split('/')[2]|default(allgemein.seite) }}</a>)</span></p>
                     <form method="post" action="{{ path('bewerbungsadresse_uebernehmen', {id: id}) }}" class="aktion-uebernehmen">
                         <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ id) }}">
                         <input type="hidden" name="adresse" value="{{ allgemein.adresse }}">

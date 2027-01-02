@@ -422,7 +422,7 @@ final class OriginalanzeigenabrufTest extends TestCase
         $link = 'https://www.get-in-it.de/jobsuche/p123456';
         $this->seiten->proUrl['https://www.get-in-it.de/robots.txt'] = SeitenabrufFehlgeschlagen::httpStatus(404);
         $this->seiten->proUrl[$link] = new AbgerufeneSeite('<html><body><h1>PHP-Entwickler</h1>'
-            .'<p>Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.</p>'
+            .'<p>Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example. Fragen zum Portal: beispiel-hilfe@get-in-it.de</p>'
             .'<p>Bitte senden Sie Ihre Bewerbung an beispiel-service@get-in-it.de.</p></body></html>', 'text/html', 'utf-8');
         $this->wahl->auswahl = Adressauswahl::gewaehlt('beispiel-service@get-in-it.de', 'Steht im Satz zur Bewerbung.');
         [$sichtung, $ba] = self::treffer('Wir freuen uns auf dich.', $link);
@@ -436,6 +436,14 @@ final class OriginalanzeigenabrufTest extends TestCase
         self::assertSame('get-in-it.de', $originalanzeige->jobportal());
         self::assertSame('Anzeige auf get-in-it.de', $originalanzeige->bezeichnung());
         self::assertSame(['jobs@muster-gmbh.example'], array_map(static fn (Adressfund $fund): string => $fund->adresse, $originalanzeige->adressen->funde));
+        // Mängelliste 2 zu PR #374: auch nicht in Zeile und Umgebung der Adresse der Firma, weder gespeichert noch für die KI
+        foreach ([$gelesen->adressen->funde[0], $originalanzeige->adressen->funde[0]] as $fund) {
+            $text = implode("\n", [$fund->fundstelle, $fund->ueberschrift, $fund->davor, $fund->danach]);
+            self::assertStringNotContainsString('get-in-it.de', $text);
+            self::assertStringContainsString('jobs@muster-gmbh.example', $fund->fundstelle);
+            self::assertStringContainsString(Adressergebnis::ENTFERNT, $fund->fundstelle);
+            self::assertStringContainsString(Adressergebnis::ENTFERNT, $fund->danach);
+        }
         self::assertNull($originalanzeige->wirksameAdressen()->bewerbungsadresse(), 'die KI wählte eine Adresse des Portals: verworfen');
 
         $this->wahl->auswahl = Adressauswahl::gewaehlt('jobs@muster-gmbh.example', 'Steht im Satz zur Bewerbung.');

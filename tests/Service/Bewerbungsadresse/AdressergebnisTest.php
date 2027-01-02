@@ -8,6 +8,7 @@ use App\Service\Bewerbungsadresse\Abrufergebnis;
 use App\Service\Bewerbungsadresse\Adressauswahl;
 use App\Service\Bewerbungsadresse\Adresseinordnung;
 use App\Service\Bewerbungsadresse\Adressergebnis;
+use App\Service\Bewerbungsadresse\Adressfund;
 use App\Service\Bewerbungsadresse\Adressstand;
 use App\Service\Bewerbungsadresse\Bewerbungsadresssuche;
 use App\Service\Bewerbungsadresse\Fundort;
@@ -110,6 +111,32 @@ final class AdressergebnisTest extends TestCase
         $seite = self::suche("Bitte senden Sie Ihre Bewerbung an jobs@muster.example.\nKontakt zum Portal: beispiel-service@get-in-it.de, beispiel@news.get-in-it.de")->ausOriginalanzeige(null);
 
         self::assertSame(['jobs@muster.example'], array_map(static fn ($f): string => $f->adresse, $seite->ohneDomain('get-in-it.de')->funde));
+    }
+
+    /**
+     * #365, K7 (Mängelliste 2 zu PR #374): Adressen des Portals stehen auch nicht in Zeile, Überschrift und Umgebung der
+     * übrigen Adressen, auch nicht verschleiert geschrieben; gespeichert wird und an die KI geht nur das Ergebnis.
+     */
+    public function testOhneDomainMachtAdressenDesPortalsInDerUmgebungUnkenntlich(): void
+    {
+        $fund = new Adressfund(
+            'jobs@muster.example',
+            Adresseinordnung::ZumBewerben,
+            'Bewerbung an jobs@muster.example oder an Beispiel-Service@Get-In-It.de',
+            false,
+            Fundort::Originalanzeige,
+            ueberschrift: 'Kontakt (beispiel@get-in-it.de)',
+            davor: 'Fragen an beispiel (at) news.get-in-it (dot) de oder beispiel [at] get-in-it [punkt] de.',
+            danach: 'Portal: beispiel-service @ get-in-it.de. Firma: info@muster.example, nicht beispiel@get-in-it.de.example',
+        );
+
+        $ohne = (new Adressergebnis([$fund], false))->ohneDomain('get-in-it.de')->funde[0];
+
+        self::assertSame('Bewerbung an jobs@muster.example oder an '.Adressergebnis::ENTFERNT, $ohne->fundstelle);
+        self::assertSame('Kontakt ('.Adressergebnis::ENTFERNT.')', $ohne->ueberschrift);
+        self::assertSame('Fragen an '.Adressergebnis::ENTFERNT.' oder '.Adressergebnis::ENTFERNT.'.', $ohne->davor);
+        self::assertSame('Portal: '.Adressergebnis::ENTFERNT.'. Firma: info@muster.example, nicht beispiel@get-in-it.de.example', $ohne->danach);
+        self::assertSame(['jobs@muster.example', Adresseinordnung::ZumBewerben, Fundort::Originalanzeige], [$ohne->adresse, $ohne->einordnung, $ohne->fundort]);
     }
 
     private static function suche(string $text): Adressergebnis

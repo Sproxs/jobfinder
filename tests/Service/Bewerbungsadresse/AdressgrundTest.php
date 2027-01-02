@@ -64,7 +64,20 @@ final class AdressgrundTest extends TestCase
         $adresse = self::treffer(originalanzeige: $original, webseite: Webseitensuche::keineSeite(false, new \DateTimeImmutable('2026-12-30 10:00:00')));
 
         self::assertSame(Adressgrund::AllgemeineAdresse, $adresse->grundOhneAdresse(true));
-        self::assertEquals([new AllgemeineAdresse('kontakt@muster-gmbh.example', self::ORIGINAL, Fundort::Originalanzeige)], $adresse->allgemeineAdressen());
+        self::assertEquals([new AllgemeineAdresse('kontakt@muster-gmbh.example', self::ORIGINAL, Fundort::Originalanzeige, 'in der Originalanzeige der Firma')], $adresse->allgemeineAdressen());
+        self::assertSame('in der Originalanzeige der Firma', $adresse->allgemeineAdressen()[0]->wo());
+    }
+
+    /** #365, K7 (Mängelliste 2 zu PR #374): Auf einem Jobportal nennt auch die allgemeine Adresse das Portal. */
+    public function testAllgemeineAdresseAufEinemJobportal(): void
+    {
+        $original = new Originalanzeige('https://www.get-in-it.de/jobsuche/p1', new \DateTimeImmutable('2026-12-30 10:00:00'), Abrufergebnis::Gelesen, new Adressergebnis([
+            new Adressfund('kontakt@muster-gmbh.example', Adresseinordnung::Unklar, 'Kontakt: kontakt@muster-gmbh.example', false, Fundort::Originalanzeige),
+        ], false));
+        $adresse = self::treffer(originalanzeige: $original, webseite: Webseitensuche::keineSeite(false, new \DateTimeImmutable('2026-12-30 10:00:00')));
+
+        self::assertSame('in der Anzeige auf get-in-it.de', $adresse->allgemeineAdressen()[0]->wo());
+        self::assertSame('auf der Webseite der Firma', (new AllgemeineAdresse('info@muster-gmbh.example', self::SEITE, Fundort::Webseite))->wo());
     }
 
     /**

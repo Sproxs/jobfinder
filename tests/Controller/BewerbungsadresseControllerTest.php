@@ -126,6 +126,29 @@ final class BewerbungsadresseControllerTest extends WebTestCase
         self::assertStringNotContainsString('Originalanzeige der Firma', $abschnitt->text());
     }
 
+    /**
+     * #365, Regel 4 (K7, Mängelliste 2 zu PR #374): Auch die Liste der übrigen Funde nennt das Portal; eine zweite,
+     * unklare Adresse der Firma auf der Seite des Portals steht dort „in der Anzeige auf get-in-it.de“.
+     */
+    public function testUebrigeFundeAufEinemJobportal(): void
+    {
+        $treffer = $this->trefferAnlegen($this->anmelden('anna@example.org'), 'Wir freuen uns auf dich.');
+        $this->originalanzeigeSpeichern($treffer, "Bitte senden Sie Ihre Bewerbung an jobs@muster-gmbh.example.\n\nm.beispiel@muster-gmbh.example\n\nBitte senden Sie Ihre Bewerbung an beispiel-service@get-in-it.de.", Abrufergebnis::Gelesen, link: 'https://www.get-in-it.de/jobsuche/p123456');
+
+        $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
+
+        $abschnitt = $crawler->filter('#bewerbungsadresse');
+        self::assertSame('jobs@muster-gmbh.example', trim($abschnitt->filter('#bewerbungsadresse-wirksam a.bewerbungsadresse-adresse')->text()));
+        $funde = $abschnitt->filter('.bewerbungsadresse-funde');
+        self::assertStringContainsString('Adresse in der Anzeige auf get-in-it.de', $funde->filter('summary')->text());
+        $fund = $funde->filter('.bewerbungsadresse-fund');
+        self::assertCount(1, $fund);
+        self::assertStringContainsString('m.beispiel@muster-gmbh.example', $fund->text());
+        self::assertStringContainsString('in der Anzeige auf get-in-it.de', $fund->text());
+        self::assertStringNotContainsString('Originalanzeige', $abschnitt->text());
+        self::assertStringNotContainsString('@get-in-it.de', $abschnitt->text());
+    }
+
     /** #365, Regel 2: In der Detailansicht steht die allgemeine Adresse mit Seite und „Übernehmen“. */
     public function testAllgemeineAdresseMitUebernehmen(): void
     {

@@ -86,16 +86,42 @@ final readonly class Adressergebnis
     }
 
     /**
+     * Steht in Zeile, Überschrift und Umgebung der übrigen Adressen statt einer Adresse, die ohneDomain() entfernt (#365,
+     * K7; Mängelliste 2 zu PR #374).
+     */
+    public const string ENTFERNT = '[Adresse des Jobportals entfernt]';
+
+    /**
+     * Eine Mailadresse irgendwo in einem Text, auch verschleiert („name (at) firma (dot) de“, „name [at] firma [punkt]
+     * de“, Leerzeichen um das @), wie Bewerbungsadresssuche sie findet.
+     */
+    private const string ADRESSE_IM_TEXT = '/[\p{L}\p{N}._%+-]+(?:\s*[(\[{<]\s*(?:at|ät|@)\s*[)\]}>]\s*|\s*@\s*)[\p{L}\p{N}-]+(?:(?:\.|\s*[(\[{<]\s*(?:dot|punkt)\s*[)\]}>]\s*)[\p{L}\p{N}-]+)*/iu';
+
+    /**
      * Dasselbe Ergebnis ohne die Adressen einer Domain samt Subdomains (#365, K7: Adressen eines Jobportals zählen nie).
+     * Auch in Zeile, Überschrift und Umgebung der übrigen Adressen werden sie unkenntlich gemacht (ENTFERNT), damit sie
+     * weder gespeichert werden noch an die KI gehen (Mängelliste 2 zu PR #374).
      */
     public function ohneDomain(string $domain): self
     {
         $domain = strtolower($domain);
-        $funde = array_values(array_filter($this->funde, static function (Adressfund $fund) use ($domain): bool {
-            $host = substr($fund->adresse, (int) strrpos($fund->adresse, '@') + 1);
-
-            return $host !== $domain && !str_ends_with($host, '.'.$domain);
-        }));
+        $funde = [];
+        foreach ($this->funde as $fund) {
+            if (self::gehoertZu($fund->adresse, $domain)) {
+                continue;
+            }
+            $funde[] = new Adressfund(
+                $fund->adresse,
+                $fund->einordnung,
+                self::unkenntlich($fund->fundstelle, $domain),
+                $fund->freemail,
+                $fund->fundort,
+                $fund->vonKi,
+                self::unkenntlich($fund->ueberschrift, $domain),
+                self::unkenntlich($fund->davor, $domain),
+                self::unkenntlich($fund->danach, $domain),
+            );
+        }
 
         return new self($funde, $this->portalVerlangt, $this->bewerbungslink);
     }
@@ -160,6 +186,30 @@ final readonly class Adressergebnis
         }
 
         return false;
+    }
+
+    /** Ob die Adresse (aufgelöst, in Kleinbuchstaben) zur Domain oder einer ihrer Subdomains gehört */
+    private static function gehoertZu(string $adresse, string $domain): bool
+    {
+        $host = rtrim(strtolower(substr($adresse, (int) strrpos($adresse, '@') + 1)), '.');
+
+        return $host === $domain || str_ends_with($host, '.'.$domain);
+    }
+
+    /** Der Text mit ENTFERNT statt jeder Adresse der Domain, auch einer verschleiert geschriebenen */
+    private static function unkenntlich(string $text, string $domain): string
+    {
+        if ('' === $text) {
+            return $text;
+        }
+
+        return (string) preg_replace_callback(self::ADRESSE_IM_TEXT, static function (array $treffer) use ($domain): string {
+            $adresse = (string) preg_replace('/\s*[(\[{<]\s*(?:at|ät|@)\s*[)\]}>]\s*/iu', '@', $treffer[0]);
+            $adresse = (string) preg_replace('/\s*[(\[{<]\s*(?:dot|punkt)\s*[)\]}>]\s*/iu', '.', $adresse);
+            $adresse = (string) preg_replace('/\s+/u', '', $adresse);
+
+            return self::gehoertZu($adresse, $domain) ? self::ENTFERNT : $treffer[0];
+        }, $text);
     }
 
     /**

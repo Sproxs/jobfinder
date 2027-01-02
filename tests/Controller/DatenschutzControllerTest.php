@@ -1053,6 +1053,7 @@ final class DatenschutzControllerTest extends WebTestCase
         self::assertStringContainsString('Formular zum Bewerben als Bewerbungslink', $crawler->filter('#webseite-bewerbungslink')->text());
         $jobportal = $crawler->filter('#originalanzeige-jobportal')->text();
         self::assertStringContainsString('Adressen des Portals selbst werden bei Abrufen seit dieser Fassung der Erklärung weder an Anthropic gegeben noch gespeichert', $jobportal);
+        self::assertStringContainsString('auch nicht im Text rund um andere Adressen', $jobportal);
         self::assertStringContainsString('Bei früheren Abrufen gingen sie an Anthropic', $jobportal);
         self::assertStringContainsString('bleiben verschlüsselt an der Anzeige gespeichert, bis die Anzeige gelöscht wird', $jobportal);
         self::assertStringContainsString('zählen aber nicht mehr', $jobportal);

@@ -59,6 +59,12 @@ final readonly class Originalanzeige
         return null === $portal ? 'Originalanzeige der Firma' : 'Anzeige auf '.$portal;
     }
 
+    /** Der Fundort ihrer Adressen: „in der Originalanzeige der Firma“ oder „in der Anzeige auf get-in-it.de“ (#365) */
+    public function fundort(): string
+    {
+        return 'in der '.$this->bezeichnung();
+    }
+
     public function mitAuswahl(Adressauswahl $auswahl): self
     {
         return new self($this->link, $this->abgerufenAm, $this->ergebnis, $this->adressen, $auswahl);

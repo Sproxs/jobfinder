@@ -96,7 +96,7 @@ final readonly class TrefferAdresse
         if (null !== $this->originalanzeige && Abrufergebnis::Gelesen === $this->originalanzeige->ergebnis) {
             foreach ($this->originalanzeige->adressenDerFirma()->funde as $fund) {
                 if (!isset($angebot[$fund->adresse]) && $suche->istAllgemeineAdresse($fund)) {
-                    $angebot[$fund->adresse] = new AllgemeineAdresse($fund->adresse, $this->originalanzeige->link, Fundort::Originalanzeige);
+                    $angebot[$fund->adresse] = new AllgemeineAdresse($fund->adresse, $this->originalanzeige->link, Fundort::Originalanzeige, $this->originalanzeige->fundort());
                 }
             }
         }

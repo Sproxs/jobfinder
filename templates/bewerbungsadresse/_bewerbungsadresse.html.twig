@@ -4,6 +4,8 @@
 {% set erkannt = bewerbungsadresse.erkannt %}
 {% set erkannte = erkannt.bewerbungsadresse %}
 {% set originalanzeige = bewerbungsadresse.originalanzeige %}
+{# Fundort der Originalanzeige, bei einem Jobportal „in der Anzeige auf …“ (#365, K7) #}
+{% set in_original = originalanzeige ? originalanzeige.fundort : 'in der Originalanzeige der Firma' %}
 {% set webseite = bewerbungsadresse.webseite %}
 {% set webseitenfund = bewerbungsadresse.webseitenfund %}
 <section class="karte" id="bewerbungsadresse">
@@ -34,7 +36,7 @@
                 {% for allgemein in allgemeine %}
                     <li class="bewerbungsadresse-allgemein-adresse">
                         <span>{{ allgemein.adresse }}</span>
-                        <span class="gedaempft">· {{ allgemein.fundort.value == 'originalanzeige' and originalanzeige ? 'in der ' ~ originalanzeige.bezeichnung : allgemein.fundort.bezeichnung }} (<a href="{{ allgemein.seite }}" rel="noopener noreferrer" target="_blank">{{ allgemein.seite|split('/')[2]|default(allgemein.seite) }}</a>)</span>
+                        <span class="gedaempft">· {{ allgemein.wo }} (<a href="{{ allgemein.seite }}" rel="noopener noreferrer" target="_blank">{{ allgemein.seite|split('/')[2]|default(allgemein.seite) }}</a>)</span>
                         <form method="post" action="{{ path('bewerbungsadresse_uebernehmen', {id: sichtung.id}) }}" class="zeile-aktion aktion-uebernehmen">
                             <input type="hidden" name="_token" value="{{ csrf_token('bewerbungsadresse-' ~ sichtung.id) }}">
                             <input type="hidden" name="adresse" value="{{ allgemein.adresse }}">
@@ -49,12 +51,12 @@
     {% set uebrige = erkannt.funde|filter(f => erkannte is null or f.adresse != erkannte.adresse or bewerbungsadresse.eigeneAngabe) %}
     {% if uebrige is not empty %}
         <details class="bewerbungsadresse-funde"{% if erkannte is null and not bewerbungsadresse.eigeneAngabe %} open{% endif %}>
-            <summary>{{ uebrige|length == 1 ? 'Adresse' : uebrige|length ~ ' Adressen' }} {{ uebrige|filter(f => f.fundort.value == 'originalanzeige') is empty ? 'im Anzeigentext' : (uebrige|filter(f => f.fundort.value == 'anzeigentext') is empty ? 'in der Originalanzeige' : 'im Anzeigentext und in der Originalanzeige') }}</summary>
+            <summary>{{ uebrige|length == 1 ? 'Adresse' : uebrige|length ~ ' Adressen' }} {{ uebrige|filter(f => f.fundort.value == 'originalanzeige') is empty ? 'im Anzeigentext' : (uebrige|filter(f => f.fundort.value == 'anzeigentext') is empty ? in_original : 'im Anzeigentext und ' ~ in_original) }}</summary>
             <ul>
                 {% for fund in uebrige %}
                     <li class="bewerbungsadresse-fund">
                         <span class="bewerbungsadresse-fund-adresse">{{ fund.adresse }}</span>
-                        <span class="gedaempft">· {{ fund.einordnung.bezeichnung }}{% if fund.freemail %} · Freemail{% endif %}{% if fund.fundort.value != 'anzeigentext' %} · {{ fund.fundort.bezeichnung }}{% endif %}</span>
+                        <span class="gedaempft">· {{ fund.einordnung.bezeichnung }}{% if fund.freemail %} · Freemail{% endif %}{% if fund.fundort.value != 'anzeigentext' %} · {{ fund.fundort.value == 'originalanzeige' ? in_original : fund.fundort.bezeichnung }}{% endif %}</span>
                         <blockquote class="bewerbungsadresse-fundstelle gedaempft">{{ fund.fundstelle }}</blockquote>
                     </li>
                 {% endfor %}
@@ -66,9 +68,9 @@
     {# Solange das Lesen durch die KI aussteht, gilt keine Adresse aus der Originalanzeige (#326, F1; wie beim Versand) #}
     {% set original_wartet = bewerbungsadresse.textlesungStehtAus and originalanzeige and originalanzeige.wirksameAdressen.bewerbungsadresse %}
     {% if bewerbungsadresse.textlesung and bewerbungsadresse.textlesung.hinweisImText %}
-        <p class="gedaempft" id="textlesung">{{ bewerbungsadresse.textlesung.hinweisImText }}{% if original_wartet %} Die Adresse aus der Originalanzeige der Firma ({{ originalanzeige.wirksameAdressen.bewerbungsadresse.adresse }}) gilt erst, wenn die KI im Anzeigentext keine gefunden hat; bis dahin geht nichts an sie.{% endif %}</p>
+        <p class="gedaempft" id="textlesung">{{ bewerbungsadresse.textlesung.hinweisImText }}{% if original_wartet %} Die Adresse aus der {{ originalanzeige.bezeichnung }} ({{ originalanzeige.wirksameAdressen.bewerbungsadresse.adresse }}) gilt erst, wenn die KI im Anzeigentext keine gefunden hat; bis dahin geht nichts an sie.{% endif %}</p>
     {% elseif bewerbungsadresse.textlesungStehtAus %}
-        <p class="gedaempft" id="textlesung">Die KI hat den Anzeigentext noch nicht gelesen; bis dahin wird eine Bewerbung nur vorbereitet.{% if original_wartet %} Die Adresse aus der Originalanzeige der Firma ({{ originalanzeige.wirksameAdressen.bewerbungsadresse.adresse }}) gilt erst, wenn die KI im Anzeigentext keine gefunden hat; bis dahin geht nichts an sie.{% endif %}</p>
+        <p class="gedaempft" id="textlesung">Die KI hat den Anzeigentext noch nicht gelesen; bis dahin wird eine Bewerbung nur vorbereitet.{% if original_wartet %} Die Adresse aus der {{ originalanzeige.bezeichnung }} ({{ originalanzeige.wirksameAdressen.bewerbungsadresse.adresse }}) gilt erst, wenn die KI im Anzeigentext keine gefunden hat; bis dahin geht nichts an sie.{% endif %}</p>
     {% endif %}
 
     {% set bewerbungslink = erkannt.bewerbungslink ?: (bewerbungsadresse.textlesungStehtAus and originalanzeige ? originalanzeige.adressen.bewerbungslink : null) %}
