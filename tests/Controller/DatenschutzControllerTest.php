@@ -662,6 +662,18 @@ final class DatenschutzControllerTest extends WebTestCase
      * (kurzer Ausfall, einmal nach der Umstellung, „Erneut suchen“), dass das bisherige Ergebnis bleibt, und was dafür
      * gespeichert wird.
      */
+    public function testNenntDieGanzeAnzeigeAmTreffer(): void
+    {
+        $crawler = $this->client->request('GET', '/datenschutz');
+
+        $text = $crawler->filter('#ganze-anzeige')->text();
+        foreach (['„Ganze Anzeige einfügen“', 'wie bei „Stelle per URL“', 'den vollen Titel und den Text der Anzeige', 'den Link, wenn du einen angibst, und wann', 'Angaben Dritter', 'Nur du siehst das, spätere Mails ändern es nicht', 'spätestens mit deinem Konto', 'einmal neu bewertet'] as $angabe) {
+            self::assertStringContainsString($angabe, $text);
+        }
+        self::assertStringContainsString('an einem Treffer die ganze Anzeige hinzu und lässt sie vorausfüllen', $crawler->filter('#anthropic')->text());
+        self::assertStringContainsString('an einem Treffer die ganze Anzeige per Link hinzu', $crawler->filter('#stelle-per-url')->text());
+    }
+
     public function testNenntDieWiederholungDerAdresssuche(): void
     {
         $crawler = $this->client->request('GET', '/datenschutz');

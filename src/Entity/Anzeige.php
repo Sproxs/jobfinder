@@ -112,7 +112,8 @@ class Anzeige
      * Beschreibung laut privater Anzeige, wie die Firma; null = keine. Bei einer Anzeige aus einer Mail nur Ausschnitt
      * und Gehalt aus einer StepStone- oder Indeed-Mail (#252, #253); sie zählen nur, wenn die Stelle sonst keine Beschreibung hat.
      * Ausnahme Einzelvorschlag von StepStone (#320): Dahinter steht die Beschreibung der Stelle aus der Mail, und sie
-     * zählt wie die einer manuellen Anzeige (hatVolleBeschreibungAusMail()).
+     * zählt wie die einer manuellen Anzeige (hatVolleBeschreibungAusMail()); ebenso der volle Text, mit dem der
+     * Jobsuchende die Anzeige vervollständigt hat (#376, ganzeAnzeigeSetzen()).
      */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $beschreibung = null;
@@ -173,6 +174,22 @@ class Anzeige
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $webseitensuche = null;
 
+    /**
+     * Woher die ganze Anzeige stammt, mit der der Jobsuchende diese Anzeige aus einer Mail vervollständigt hat (#376,
+     * Konzept § 4.3, Festlegung 3); null = nicht vervollständigt. Gesetzt, stehen der volle Titel und der volle Text in
+     * `titel` und `beschreibung`; eine spätere Mail überschreibt sie nicht (AnzeigenAusMail).
+     */
+    #[ORM\Column(length: 20, nullable: true, enumType: GanzeAnzeigeHerkunft::class)]
+    private ?GanzeAnzeigeHerkunft $ganzeAnzeigeHerkunft = null;
+
+    /** Link zur ganzen Anzeige, wenn es einen gibt (per Link abgerufen oder beim Text angegeben); null = keiner */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $ganzeAnzeigeLink = null;
+
+    /** Wann die ganze Anzeige übernommen wurde; null = nicht vervollständigt */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $ganzeAnzeigeAm = null;
+
     public function __construct(
         Stelle $stelle,
         /** Kennung der Quelle, z. B. `ba` (wie in QuellenLauf) */
@@ -224,12 +241,54 @@ class Anzeige
     }
 
     /**
-     * Ob die Anzeige aus einer Mail die Beschreibung der Stelle trägt, wie sie ein Einzelvorschlag von StepStone nennt
-     * (#320), statt nur kurzer Angaben; erkannt an `rohdaten.beschreibung`, die nur dann gesetzt ist.
+     * Ob die Anzeige aus einer Mail die Beschreibung der Stelle trägt statt nur kurzer Angaben: wie sie ein
+     * Einzelvorschlag von StepStone nennt (#320; erkannt an `rohdaten.beschreibung`, die nur dann gesetzt ist) oder weil
+     * sie mit der ganzen Anzeige vervollständigt ist (#376).
      */
     public function hatVolleBeschreibungAusMail(): bool
     {
-        return $this->istAusMail() && \is_string($this->rohdaten['beschreibung'] ?? null);
+        return $this->istAusMail() && (\is_string($this->rohdaten['beschreibung'] ?? null) || $this->hatGanzeAnzeige());
+    }
+
+    /**
+     * Ob die Anzeige aus einer Mail mit der ganzen Anzeige vervollständigt ist (#376).
+     */
+    public function hatGanzeAnzeige(): bool
+    {
+        return null !== $this->ganzeAnzeigeAm;
+    }
+
+    /**
+     * Vervollständigt die Anzeige aus einer Mail mit der ganzen Anzeige (#376, Konzept § 4.3, Festlegung 3): Der volle
+     * Titel ersetzt den gekürzten, der volle Text die kurzen Angaben. Firma, Kennung, Link aus der Mail, „zuletzt
+     * gesehen“ und damit die Laufzeit bleiben; die Anzeige bleibt an ihrer Stelle.
+     */
+    public function ganzeAnzeigeSetzen(string $titel, string $beschreibung, GanzeAnzeigeHerkunft $herkunft, ?string $link, \DateTimeImmutable $am): void
+    {
+        if (!$this->istAusMail()) {
+            throw new \LogicException('Nur eine Anzeige aus einer Mail wird mit der ganzen Anzeige vervollständigt.');
+        }
+
+        $this->titel = $titel;
+        $this->beschreibung = $beschreibung;
+        $this->ganzeAnzeigeHerkunft = $herkunft;
+        $this->ganzeAnzeigeLink = $link;
+        $this->ganzeAnzeigeAm = $am;
+    }
+
+    public function getGanzeAnzeigeHerkunft(): ?GanzeAnzeigeHerkunft
+    {
+        return $this->ganzeAnzeigeHerkunft;
+    }
+
+    public function getGanzeAnzeigeLink(): ?string
+    {
+        return $this->ganzeAnzeigeLink;
+    }
+
+    public function getGanzeAnzeigeAm(): ?\DateTimeImmutable
+    {
+        return $this->ganzeAnzeigeAm;
     }
 
     /**

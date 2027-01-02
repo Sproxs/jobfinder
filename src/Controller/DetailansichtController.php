@@ -15,6 +15,7 @@ use App\Repository\BewertungRepository;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
 use App\Repository\TerminRepository;
+use App\Service\AlertMail\GanzeAnzeigeEinfuegen;
 use App\Service\Anschreiben\Anschreibenverwaltung;
 use App\Service\Ansprechpartner\AnsprechpartnerAngaben;
 use App\Service\Ansprechpartner\Ansprechpartnerverwaltung;
@@ -45,7 +46,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Detailansicht eines Treffers (Konzept § 4.7 Punkt 2): Angaben der Stelle mit allen Orten und Anzeigen, die
  * aktuelle Bewertung samt früheren und dem Button „Neu bewerten“ (NeuBewertenController), frei wählbarer
- * Bewerbungsstand mit Verlauf und „Beworben am“ (#330), Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Bewerbungsadresse (BewerbungsadresseController), Ansprechpartner (AnsprechpartnerController), Anschreiben (AnschreibenController), Bewerbungsmappe samt Anschreiben als PDF (MappeController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
+ * Bewerbungsstand mit Verlauf und „Beworben am“ (#330), Termine (TerminController), Hinweis auf Funkstille (BewerbungenController), Bewerbungsadresse (BewerbungsadresseController), Ansprechpartner (AnsprechpartnerController), Anschreiben (AnschreibenController), Bewerbungsmappe samt Anschreiben als PDF (MappeController), „Ganze Anzeige einfügen“ (GanzeAnzeigeController) und Notizen. Fremde Treffer und Sichtungen ohne Treffer gibt es
  * für den Jobsuchenden nicht (404).
  */
 final class DetailansichtController extends AbstractController
@@ -70,6 +71,7 @@ final class DetailansichtController extends AbstractController
         private readonly Bewerbungsadressen $bewerbungsadressen,
         private readonly Bewerbungsvorbereitung $bewerbungsvorbereitung,
         private readonly ClockInterface $clock,
+        private readonly GanzeAnzeigeEinfuegen $ganzeAnzeige,
     ) {
     }
 
@@ -89,6 +91,8 @@ final class DetailansichtController extends AbstractController
             'orte' => $this->entfernungsmessung->orteMitEntfernung($jobsuchender, $stelle),
             'bestandeneSuchprofile' => $this->bestandeneSuchprofile($sichtung, $jobsuchender),
             'verlauf' => array_reverse($sichtung->getVerlauf()),
+            // Nur kurze Angaben aus einer Mail: Hinweis und „Ganze Anzeige einfügen“ (GanzeAnzeigeController, #376); sonst null
+            'ganze_anzeige' => $this->ganzeAnzeige->anzeigeAm($sichtung),
             // „Beworben am“ mit Feld zum Ändern (#330); null = keine Bewerbung, dann fehlt es
             'beworben_am_automatisch' => $sichtung->istBewerbung() ? $sichtung->beworbenAmAutomatisch() : null,
             'beworben_am_fruehestens' => BeworbenAmEingabe::FRUEHESTENS,

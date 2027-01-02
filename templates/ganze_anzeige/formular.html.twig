@@ -1,0 +1,101 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Ganze Anzeige einfügen – Jobfinder{% endblock %}
+
+{% block body %}
+    <p><a href="{{ path('treffer_detail', {id: sichtung.id}) }}" class="zurueck">← zum Treffer</a></p>
+
+    <h1>Ganze Anzeige einfügen</h1>
+    <p class="gedaempft" id="ganze-anzeige-erklaerung">
+        Zu „{{ stelle.titel }}“ bei {{ stelle.firma }} kennt der Jobfinder nur die kurzen Angaben aus einer Mail von
+        {{ anzeige.quelle|quelle }}. Gib den Link zur ganzen Anzeige an oder füge ihren Text ein, prüfe Titel und Text und
+        bestätige. Der Jobfinder speichert sie an der Anzeige aus der Mail, nur für dich, sichtet den Treffer neu und
+        bewertet ihn einmal neu (ein LLM-Call in dein Tageslimit). Fällt der Treffer dabei heraus, etwa wegen eines
+        Ausschluss-Keywords im Text, sagt dir die Seite, woran.
+    </p>
+
+    {# Ohne Turbo: Das vorausgefüllte Formular kommt als direkte Antwort, nicht per Weiterleitung. #}
+    <section class="karte" id="anzeigenlink">
+        <h2>Link zur Anzeige</h2>
+        <form method="post" action="{{ path('ganze_anzeige_link', {id: sichtung.id}) }}" class="formular per-link" data-turbo="false" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('ganze-anzeige-link-' ~ sichtung.id) }}">
+            <div>
+                <label for="link">Link</label>
+                <input type="url" id="link" name="link" value="{{ link }}" placeholder="https://" maxlength="2000" inputmode="url" autocomplete="off">
+                {% if link_fehler %}
+                    <div class="hinweis fehler" role="alert" id="link-fehler">
+                        <p>{{ link_fehler }}</p>
+                        {% if api_key_zustand.istBereit() %}
+                            <p>Kopiere stattdessen den Text der Anzeige von der Seite und füge ihn unten ein. <a href="#text">Text der Anzeige einfügen</a></p>
+                        {% else %}
+                            <p>
+                                Kopiere stattdessen den Text der Anzeige von der Seite und füge ihn unten bei „Titel und Text prüfen“
+                                in den Text ein. <a href="#{{ formular.beschreibung.vars.id }}">Zum Text</a>
+                            </p>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <p class="help-text">
+                    Am besten die Anzeige auf der Seite der Firma. Der Jobfinder ruft die Seite einmal ab (höchstens 2 MB und 10 Sekunden) und macht aus ihr lesbaren Text.
+                    {% if api_key_zustand.istBereit() %}
+                        Damit werden Titel und Text vorausgefüllt, das zählt als ein LLM-Call in dein Tageslimit (heute noch {{ llm_rest_heute }}).
+                    {% else %}
+                        Ohne gültigen API-Key kommt der Text der Seite unten in den Text, den Titel prüfst du selbst.
+                    {% endif %}
+                    Seiten von StepStone, LinkedIn und Indeed und Seiten, die die Anzeige erst per JavaScript laden, gehen meist nicht; dann hilft das Einfügen als Text.
+                </p>
+            </div>
+            <button type="submit">{{ api_key_zustand.istBereit() ? 'Abrufen und vorausfüllen' : 'Abrufen' }}</button>
+        </form>
+    </section>
+
+    <section class="karte" id="anzeigentext">
+        <h2>Text der Anzeige</h2>
+        <form method="post" action="{{ path('ganze_anzeige_text', {id: sichtung.id}) }}" class="formular vorausfuellen" data-turbo="false" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('ganze-anzeige-text-' ~ sichtung.id) }}">
+            {% if link %}
+                <input type="hidden" name="link" value="{{ link }}">
+            {% endif %}
+            <div>
+                <label for="text">Anzeigentext</label>
+                <textarea id="text" name="text" rows="10" maxlength="{{ max_text }}"{% if link_fehler and api_key_zustand.istBereit() %} autofocus{% endif %}>{{ text }}</textarea>
+                {% if text_fehler %}
+                    <p class="hinweis fehler" role="alert">{{ text_fehler }}</p>
+                {% endif %}
+                <p class="help-text">
+                    Den ganzen Text der Anzeige, etwa aus dem Portal kopiert. „Vorausfüllen“ schickt ihn mit deinem API-Key an
+                    Anthropic und zählt als ein LLM-Call in dein Tageslimit (heute noch {{ llm_rest_heute }}).
+                </p>
+            </div>
+            {% if api_key_zustand.istBereit() %}
+                <button type="submit">Vorausfüllen</button>
+            {% else %}
+                <p class="hinweis warnung" id="vorausfuellen-aus">
+                    „Vorausfüllen“ geht nur mit deinem eigenen, gültigen API-Key oder über eine aktive KI-Freigabe des Betreibers. {{ api_key_zustand.hinweis() }}
+                    <a href="{{ path('einstellungen') }}#api-key">Zu den Einstellungen</a>.
+                    Du kannst den Text auch direkt unten bei „Titel und Text prüfen“ einfügen.
+                </p>
+                <button type="submit" disabled>Vorausfüllen</button>
+            {% endif %}
+        </form>
+    </section>
+
+    <section class="karte" id="angaben">
+        <h2>Titel und Text prüfen</h2>
+        {% if vorausfuellung %}
+            {% if vorausfuellung.vorausgefuellt %}
+                <p class="hinweis erfolg" role="status">Vorausgefüllt{{ per_link ? ' aus der Seite der Anzeige' }}. Bitte prüfe Titel und Text, bevor du bestätigst.</p>
+            {% else %}
+                <p class="hinweis warnung" role="status">{{ vorausfuellung.hinweis }} Der Text {{ per_link ? 'der Seite ' }}steht unten; bitte prüfe den Titel selbst.</p>
+            {% endif %}
+        {% endif %}
+        <p class="help-text">Firma und Orte bleiben, wie die Mail sie nennt.</p>
+
+        {{ form_start(formular, {attr: {class: 'formular ganze-anzeige', novalidate: 'novalidate'}}) }}
+            {{ form_row(formular.titel) }}
+            {{ form_row(formular.beschreibung, link_fehler and not api_key_zustand.istBereit() ? {attr: formular.beschreibung.vars.attr|merge({autofocus: true})} : {}) }}
+            {{ form_row(formular.link) }}
+            <button type="submit">Ganze Anzeige übernehmen</button>
+        {{ form_end(formular) }}
+    </section>
+{% endblock %}

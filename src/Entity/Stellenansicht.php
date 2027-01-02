@@ -185,4 +185,29 @@ final readonly class Stellenansicht
 
         return false;
     }
+
+    /**
+     * Die Anzeige aus einer Mail, die „Ganze Anzeige einfügen“ vervollständigt (#376): Nur wenn über die Stelle nur
+     * kurze Angaben aus Mails bekannt sind (hatNurAngabenAusMails()), die erste eigene Anzeige aus einer Mail mit nur
+     * kurzen Angaben, eine aktive vor einer verschwundenen; sonst null (das Angebot fehlt). Nur sinnvoll für die Ansicht
+     * eines Jobsuchenden (Stelle::fuer()), denn nur dort sind alle privaten Anzeigen seine.
+     */
+    public function anzeigeZumVervollstaendigen(): ?Anzeige
+    {
+        if (!$this->hatNurAngabenAusMails()) {
+            return null;
+        }
+        $verschwunden = null;
+        foreach ($this->anzeigen as $anzeige) {
+            if (!$anzeige->hatNurKurzeAngabenAusMail()) {
+                continue;
+            }
+            if ($anzeige->istAktiv()) {
+                return $anzeige;
+            }
+            $verschwunden ??= $anzeige;
+        }
+
+        return $verschwunden;
+    }
 }
