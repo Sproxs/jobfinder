@@ -1,0 +1,11 @@
+{# Knopf „Alle offenen neu bewerten“ (Konzept § 4.6) im neuen Design (#347): führt zur Rückfrage mit Anzahl und
+   restlichem Tageslimit. Ohne Kandidatenprofil oder LLM ist er aus, mit Hinweis. Steht genau einmal auf der Seite. #}
+{% if neu_bewerten_sperrgrund %}
+    <button type="button" class="kn" id="alle-neu-bewerten" disabled aria-describedby="alle-neu-bewerten-gesperrt">Alle offenen neu bewerten</button>
+    <span id="alle-neu-bewerten-gesperrt" class="hilfe">
+        {{ neu_bewerten_sperrgrund }}
+        {{ include('neu_bewerten/_sperrgrund_link.html.twig', {sperrgrund: neu_bewerten_sperrgrund}) }}
+    </span>
+{% else %}
+    <a class="kn" id="alle-neu-bewerten" href="{{ path('treffer_alle_neu_bewerten') }}">Alle offenen neu bewerten</a>
+{% endif %}

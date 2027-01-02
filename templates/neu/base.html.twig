@@ -128,10 +128,14 @@
         </header>
 
         <main id="inhalt" class="mitte" tabindex="-1">
+            {# Die Seite „Stellen“ (#347) setzt im Block bereichskopf ihre Reiter mit Zählern selbst #}
+            {% block bereichskopf %}
             {% if bereich == 'stellen' %}
+                {%- set stand = app.request.query.get('stand') -%}
                 <div class="bereichskopf">
                     {{ b.reiter([
-                        {text: 'Treffer', href: path('startseite'), aktuell: route in ['startseite', 'treffer_detail', 'treffer_alle_neu_bewerten', 'treffer_aeltere_bewerten']},
+                        {text: 'Neu', href: path('startseite'), aktuell: route in ['treffer_alle_neu_bewerten', 'treffer_aeltere_bewerten'] or (route == 'startseite' and stand in [null, '', 'neu'])},
+                        {text: 'Gemerkt', href: path('startseite', {stand: 'interessant'}), aktuell: route == 'startseite' and stand == 'interessant'},
                         {text: 'Aussortiert', href: path('sichtungen'), aktuell: route == 'sichtungen'},
                     ], 'Stellen') }}
                 </div>
@@ -144,6 +148,7 @@
                     ], 'Mein Profil') }}
                 </div>
             {% endif %}
+            {% endblock %}
 
             <div class="{% block inhalt_klasse %}inhalt{% endblock %}">
                 {# Wartendes Konto (#198): Hinweis auf jeder Seite #}

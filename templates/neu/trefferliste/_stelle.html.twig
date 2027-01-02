@@ -1,0 +1,153 @@
+{#
+    Eine Stelle in der Liste der Seite „Stellen“ (#347, Entwurf „Stellen“): Passungszeichen, Titel (öffnet die
+    Stelle), Firma, Fakten, Kurzbegründung, Marken und Aktionen. Einbinden mit
+    {% import 'neu/trefferliste/_stelle.html.twig' as stelle %}
+#}
+
+{# Arbeitsmodell, nächster Ort mit Entfernung und Gehalt, wie in der alten Trefferliste #}
+{% macro fakten(stelle, sichtung, naechster_ort, weitere_orte, gehalt) %}
+    <p class="fakten">
+        <span class="stelle-arbeitsmodell"><i class="form form-{{ passungszeichen_form(stelle.arbeitsmodell) }}" aria-hidden="true"></i>{{ stelle.arbeitsmodell.value == 'unbekannt' ? 'Arbeitsmodell unbekannt' : stelle.arbeitsmodell.bezeichnung()|gross_anfang }}</span>
+        <span class="stelle-ort">
+            {%- if naechster_ort -%}
+                {{ naechster_ort.label }}
+                {%- if sichtung.entfernungKm is not null %}, {{ sichtung.entfernungKm|number_format(0, ',', '.') }} km{% endif %}
+                {%- if weitere_orte > 0 %} und {{ weitere_orte }} {{ weitere_orte == 1 ? 'weiterer Ort' : 'weitere Orte' }}{% endif %}
+            {%- else -%}
+                Ort nicht genannt
+            {%- endif -%}
+        </span>
+        <span class="stelle-gehalt">{{ gehalt == '–' ? 'Gehalt nicht genannt' : gehalt }}</span>
+    </p>
+{% endmacro %}
+
+{# Quellen mit Link, wie in der alten Trefferliste #}
+{% macro quellen(anzeigen) %}
+    <span class="stelle-quellen">Gefunden bei
+        {%- for anzeige in anzeigen -%}
+            {%- set link = anzeige_link(anzeige) %}
+            {% if link %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ anzeige.quelle|quelle }}</a>{% else %}{{ anzeige.quelle|quelle }}{% endif %}{{ not loop.last ? ',' }}
+        {%- else %} keiner aktiven Quelle
+        {%- endfor -%}
+    </span>
+{% endmacro %}
+
+{#
+    Ein Treffer. zeile: App\Service\Trefferliste\Trefferzeile; art: kachel, reihe oder klein; zurueck: Filter und
+    Seite für die Formulare; bewertung_aus: Grund, warum nicht bewertet wird (oder null); versand_an: Versand der
+    automatischen Bewerbung eingeschaltet.
+#}
+{% macro treffer(zeile, art, zurueck, bewertung_aus, versand_an) %}
+    {% import 'neu/_bausteine.html.twig' as b %}
+    {% set sichtung = zeile.sichtung %}
+    {% set stelle = sichtung.stellenansicht %}
+    {% set bewertung = zeile.bewertung %}
+    {% set offen = sichtung.bewerbungsstand.value in ['neu', 'interessant'] %}
+    <article class="stelle {{ art == 'kachel' ? 'kachel' : 'reihe' }}{{ art == 'klein' ? ' klein' }}" id="treffer-{{ sichtung.id }}">
+        {{ b.passungszeichen(bewertung ? bewertung.score : null, stelle.arbeitsmodell, art == 'reihe' ? 'liste' : art) }}
+        <div class="ktext">
+            <h3><a class="titel" href="{{ path('treffer_detail', {id: sichtung.id}) }}">{{ stelle.titel }}</a></h3>
+            <p class="stelle-firma">{{ stelle.firma }}</p>
+            {# Das Gehalt aus dem Text einer Bewertung nur, wenn die Quelle keines nennt; es filtert nie (Konzept § 4.6). #}
+            {% set gehalt_aus_text = stelle.gehaltMin is null and stelle.gehaltMax is null and bewertung ? bewertung.ausText|gehalt_aus_text : null %}
+            {{ _self.fakten(stelle, sichtung, zeile.naechsterOrt, zeile.weitereOrte, gehalt_aus_text ?? stelle|gehalt) }}
+            {% if bewertung %}
+                <p class="stelle-begruendung" title="{{ bewertung.begruendung }}">{{ zeile.kurzbegruendung() }}</p>
+            {% elseif bewertung_aus %}
+                <p><a class="stelle-bewertung-aus" href="{{ path('einstellungen') }}" title="API-Key in den Einstellungen hinterlegen">{{ bewertung_aus }}</a></p>
+            {% endif %}
+            <p class="nebenangaben">
+                {%- if bewertung and bewertung.ausText.techStack is not empty %}<span class="stelle-tech-stack">Technik: {{ bewertung.ausText.techStack|join(', ') }}</span> · {% endif -%}
+                <span class="stelle-seit">Treffer seit {{ sichtung.trefferSeit ? sichtung.trefferSeit|date('d.m.Y') : '–' }}</span> · {{ _self.quellen(zeile.anzeigen) }}
+            </p>
+            {% set marken = [
+                sichtung.bewerbungsstand.value not in ['neu', 'interessant', 'verworfen'] ? sichtung.bewerbungsstand.bezeichnung() : null,
+                offen and sichtung.bewerbenGewuenschtAm ? 'Bewerbung angestoßen' : null,
+                stelle.nichtMehrAusgeschriebenSeit ? 'Nicht mehr ausgeschrieben' : null,
+                not sichtung.erfuelltSuchprofile() ? 'Erfüllt deine Suchprofile nicht mehr' : null,
+                sichtung.istManuellAufgenommen() ? 'Selbst aufgenommen' : null,
+            ]|filter(m => m is not null) %}
+            {% if sichtung.bewerbungsstand.value == 'verworfen' %}
+                <p class="merk stelle-verworfen">Von dir verworfen{% if sichtung.verwerfgrund %}: {{ sichtung.verwerfgrund }}{% endif %}</p>
+            {% endif %}
+            {% if marken is not empty %}
+                <p class="marken">{% for marke in marken %}<span class="merk">{{ marke }}</span>{% endfor %}</p>
+            {% endif %}
+        </div>
+        {% if offen %}
+            <div class="tun">
+                {% if not stelle.nichtMehrAusgeschriebenSeit and not sichtung.bewerbenGewuenschtAm %}
+                    <form method="post" action="{{ path('treffer_bewerben', {id: sichtung.id}) }}" class="aktion-bewerben">
+                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-bewerben-' ~ sichtung.id) }}">
+                        <input type="hidden" name="ziel" value="liste">
+                        {% for name, wert in zurueck %}
+                            <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                        {% endfor %}
+                        <button type="submit" class="kn" aria-describedby="bewerben-hinweis-{{ sichtung.id }}">Bewerben</button>
+                        <small class="hilfe bewerben-hinweis" id="bewerben-hinweis-{{ sichtung.id }}">
+                            {%- if not app.user.istAutomatischBewerbenFreigegeben() or app.user.ruht() %}Führt zum Anschreiben, nichts geht von selbst raus.
+                            {%- elseif not versand_an %}Versand aus: führt zum Anschreiben, nichts geht von selbst raus.
+                            {%- elseif app.user.versand.value == 'probelauf' %}Probelauf: geprüft an deine eigene Adresse.
+                            {%- else %}Geht geprüft von selbst raus.{% endif -%}
+                        </small>
+                    </form>
+                {% endif %}
+                {% if sichtung.bewerbungsstand.value != 'interessant' %}
+                    <form method="post" action="{{ path('treffer_merken', {id: sichtung.id}) }}" class="aktion-merken">
+                        <input type="hidden" name="_token" value="{{ csrf_token('treffer-merken-' ~ sichtung.id) }}">
+                        {% for name, wert in zurueck %}
+                            <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                        {% endfor %}
+                        {% set merken_hinweis = versand_an and not stelle.nichtMehrAusgeschriebenSeit %}
+                        <button type="submit" class="kn"{{ merken_hinweis ? ' aria-describedby="merken-hinweis-' ~ sichtung.id ~ '"' }}>Merken</button>
+                        {% if merken_hinweis %}
+                            <small class="hilfe merken-hinweis" id="merken-hinweis-{{ sichtung.id }}">Ab Score {{ app.user.bewerbungSchwelle }} bewirbt sich der Jobfinder trotzdem.</small>
+                        {% endif %}
+                    </form>
+                {% endif %}
+                <form method="post" action="{{ path('treffer_verwerfen', {id: sichtung.id}) }}" class="aktion-verwerfen">
+                    <input type="hidden" name="_token" value="{{ csrf_token('treffer-verwerfen-' ~ sichtung.id) }}">
+                    {% for name, wert in zurueck %}
+                        <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                    {% endfor %}
+                    <button type="submit" class="kn leise">Verwerfen</button>
+                </form>
+            </div>
+        {% endif %}
+    </article>
+{% endmacro %}
+
+{#
+    Eine an den Suchprofilen gescheiterte Sichtung unter „Aussortiert“ mit ihren Gründen und „Doch aufnehmen“.
+    zeile: App\Service\Sichtungsliste\Sichtungszeile; zurueck: Filter und Seite für das Formular.
+#}
+{% macro gescheitert(zeile, zurueck) %}
+    {% import 'neu/_bausteine.html.twig' as b %}
+    {% set sichtung = zeile.sichtung %}
+    {% set stelle = sichtung.stellenansicht %}
+    <article class="stelle reihe klein sichtung-neu" id="sichtung-{{ sichtung.id }}">
+        {{ b.passungszeichen(null, stelle.arbeitsmodell, 'klein') }}
+        <div class="ktext">
+            <h3 class="sichtung-titel">{{ stelle.titel }}</h3>
+            <p class="stelle-firma">{{ stelle.firma }}</p>
+            {{ _self.fakten(stelle, sichtung, zeile.naechsterOrt, zeile.weitereOrte, stelle|gehalt) }}
+            <ul class="gruende-neu sichtung-filtergruende" aria-label="Gescheitert an">
+                {% for filtergrund in sichtung.filtergruende %}
+                    <li class="merk"><span><span class="sichtung-suchprofil">{{ filtergrund.suchprofil }}</span>: <span class="sichtung-gruende">{{ filtergrund.gruende|join(' · ') }}</span></span></li>
+                {% else %}
+                    <li class="merk">Kein aktives Suchprofil</li>
+                {% endfor %}
+            </ul>
+            <p class="nebenangaben">{{ _self.quellen(zeile.anzeigen) }}</p>
+        </div>
+        <div class="tun">
+            <form method="post" action="{{ path('sichtung_aufnehmen', {id: sichtung.id}) }}" class="aktion-aufnehmen">
+                <input type="hidden" name="_token" value="{{ csrf_token('sichtung-aufnehmen-' ~ sichtung.id) }}">
+                {% for name, wert in zurueck %}
+                    <input type="hidden" name="{{ name }}" value="{{ wert }}">
+                {% endfor %}
+                <button type="submit" class="kn">Doch aufnehmen</button>
+            </form>
+        </div>
+    </article>
+{% endmacro %}

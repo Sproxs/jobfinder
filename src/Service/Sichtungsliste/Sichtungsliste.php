@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Sichtungsliste;
 
 use App\Entity\Jobsuchender;
+use App\Entity\Sichtung;
 use App\Repository\SichtungRepository;
 use App\Service\Sichtung\Entfernungsmessung;
 
@@ -36,6 +37,26 @@ final class Sichtungsliste
             [$gescheitert, $gesamt] = $this->sichtungen->gescheiterte($jobsuchender, $filter, self::PRO_SEITE, ($seite - 1) * self::PRO_SEITE);
         }
 
+        return $this->zeilen($jobsuchender, $gescheitert, $gesamt, $seite, $seiten);
+    }
+
+    /**
+     * „Weitere laden“ im neuen Design (#347): die ersten $seite Seiten auf einmal.
+     */
+    public function bisSeite(Jobsuchender $jobsuchender, Sichtungsfilter $filter, int $seite): Sichtungsseite
+    {
+        $seite = max(1, $seite);
+        [$gescheitert, $gesamt] = $this->sichtungen->gescheiterte($jobsuchender, $filter, $seite * self::PRO_SEITE, 0);
+        $seiten = max(1, (int) ceil($gesamt / self::PRO_SEITE));
+
+        return $this->zeilen($jobsuchender, $gescheitert, $gesamt, min($seite, $seiten), $seiten);
+    }
+
+    /**
+     * @param list<Sichtung> $gescheitert
+     */
+    private function zeilen(Jobsuchender $jobsuchender, array $gescheitert, int $gesamt, int $seite, int $seiten): Sichtungsseite
+    {
         $zeilen = [];
         foreach ($gescheitert as $sichtung) {
             $stelle = $sichtung->getStelle();

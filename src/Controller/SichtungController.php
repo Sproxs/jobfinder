@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Entity\Suchprofil;
 use App\Repository\SichtungRepository;
 use App\Repository\SuchprofilRepository;
+use App\Service\Design\NeuesDesign;
 use App\Service\Sichtung\ManuellAufnehmen;
 use App\Service\Sichtungsliste\Sichtungsfilter;
 use App\Service\Sichtungsliste\Sichtungsliste;
+use App\Service\Trefferliste\Trefferfilter;
+use App\Service\Trefferliste\Trefferliste;
+use App\Service\Trefferliste\Treffersortierung;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,7 +28,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 /**
  * Sichtungen (Konzept § 4.7 Punkt 3): gescheiterte Sichtungen noch ausgeschriebener Stellen mit ihren
  * Filtergründen und der Aktion „trotzdem aufnehmen“ (Konzept § 4.5). Fremde Sichtungen gibt es für den
- * Jobsuchenden nicht (404).
+ * Jobsuchenden nicht (404). Im neuen Design (#347) ist sie der Reiter „Aussortiert“ der Seite „Stellen“, dort auch mit
+ * den selbst verworfenen Treffern und „Doch aufnehmen“ statt „trotzdem aufnehmen“.
  */
 final class SichtungController extends AbstractController
 {
@@ -32,6 +38,8 @@ final class SichtungController extends AbstractController
         private readonly SichtungRepository $sichtungen,
         private readonly SuchprofilRepository $suchprofile,
         private readonly ManuellAufnehmen $manuellAufnehmen,
+        private readonly NeuesDesign $neuesDesign,
+        private readonly Trefferliste $trefferliste,
     ) {
     }
 
@@ -40,11 +48,33 @@ final class SichtungController extends AbstractController
     {
         $suchprofile = $this->suchprofile->vonJobsuchendem($jobsuchender);
         $filter = self::filter($request->query, $suchprofile);
+        $nummer = max(1, $request->query->getInt('seite', 1));
+
+        if (!$this->neuesDesign->istAktiv()) {
+            return $this->render('sichtung/liste.html.twig', [
+                'seite' => $this->sichtungsliste->seite($jobsuchender, $filter, $nummer),
+                'filter' => $filter,
+                'suchprofile' => $suchprofile,
+            ]);
+        }
+
+        // Neues Design (#347): Reiter „Aussortiert“ der Seite „Stellen“ mit den selbst verworfenen Treffern und den
+        // gescheiterten Sichtungen, beide mit „Weitere laden“ (`seite` = so viele Seiten auf einmal). Das Suchprofil
+        // gilt bei verworfenen Treffern als bestanden, bei gescheiterten Sichtungen als das, an dem sie scheiterten.
+        $verworfen = new Trefferfilter(
+            suchprofilId: $filter->suchprofilId,
+            stand: Bewerbungsstand::Verworfen,
+            nichtMehrAusgeschriebeneEinblenden: true,
+            sortierung: Treffersortierung::Neueste,
+            suche: $filter->suche,
+        );
 
         return $this->render('sichtung/liste.html.twig', [
-            'seite' => $this->sichtungsliste->seite($jobsuchender, $filter, max(1, $request->query->getInt('seite', 1))),
+            'seite' => $this->sichtungsliste->bisSeite($jobsuchender, $filter, $nummer),
+            'verworfen' => $this->trefferliste->bisSeite($jobsuchender, $verworfen, $nummer),
             'filter' => $filter,
             'suchprofile' => $suchprofile,
+            'reiter_zahlen' => $this->trefferliste->reiterZahlen($jobsuchender),
         ]);
     }
 

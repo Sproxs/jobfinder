@@ -15,6 +15,7 @@ use App\Entity\LlmZweck;
 use App\Entity\Sichtung;
 use App\Entity\StandVerlauf;
 use App\Service\Sichtungsliste\Sichtungsfilter;
+use App\Service\Trefferliste\Passungsgruppe;
 use App\Service\Trefferliste\Trefferfilter;
 use App\Service\Trefferliste\Treffersortierung;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -132,12 +133,84 @@ class SichtungRepository extends ServiceEntityRepository
     /**
      * Die Treffer des Jobsuchenden nach den Filtern der Trefferliste, samt Stelle, Orten und Anzeigen. Sortiert
      * nach dem Score der aktuellen (neuesten) Bewertung absteigend, Treffer ohne Bewertung unten, oder neueste
-     * zuerst; bei Gleichstand jeweils neueste zuerst (Treffer seit, dann die zuletzt angelegte Sichtung). Der
-     * Mindest-Score gilt für die aktuelle Bewertung, Treffer ohne Bewertung bleiben dabei.
+     * zuerst, oder (#347) nächste zuerst (Entfernung der Sichtung, ohne bekannte Entfernung unten, dann wie nach
+     * Score); bei Gleichstand jeweils neueste zuerst (Treffer seit, dann die zuletzt angelegte Sichtung). Der
+     * Mindest-Score gilt für die aktuelle Bewertung, Treffer ohne Bewertung bleiben dabei. Die Suche siehe
+     * suchbedingungen().
      *
      * @return array{list<Sichtung>, int} Treffer dieser Seite und Zahl aller Treffer
      */
     public function trefferliste(Jobsuchender $jobsuchender, Trefferfilter $filter, int $anzahl, int $ab): array
+    {
+        [$bedingungen, $parameter, $typen, $verknuepfungen] = $this->trefferAbfrage($jobsuchender, $filter);
+
+        $reihenfolge = match ($filter->sortierung) {
+            Treffersortierung::Score => 'ab.score DESC NULLS LAST, si.treffer_seit DESC, si.id DESC',
+            Treffersortierung::Neueste => 'si.treffer_seit DESC, si.id DESC',
+            // Ohne bekannte Entfernung (keine Koordinaten, kein Wohnort) unten, bei gleicher Entfernung wie nach Score
+            Treffersortierung::Entfernung => 'si.entfernung_km ASC NULLS LAST, ab.score DESC NULLS LAST, si.treffer_seit DESC, si.id DESC',
+        };
+
+        return $this->seiteLaden($bedingungen, $parameter, $typen, $reihenfolge, $anzahl, $ab, $verknuepfungen);
+    }
+
+    /**
+     * Zahl der Treffer nach den Filtern der Trefferliste, wie trefferliste() sie zählt (#347: Zähler der Reiter).
+     */
+    public function trefferAnzahl(Jobsuchender $jobsuchender, Trefferfilter $filter): int
+    {
+        [$bedingungen, $parameter, $typen, $verknuepfungen] = $this->trefferAbfrage($jobsuchender, $filter);
+        $anzahl = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM sichtung si JOIN stelle st ON st.id = si.stelle_id '.$verknuepfungen.' WHERE '.implode(' AND ', $bedingungen),
+            $parameter,
+            $typen,
+        );
+        \assert(\is_int($anzahl) || \is_string($anzahl));
+
+        return (int) $anzahl;
+    }
+
+    /**
+     * Zahl der Treffer nach den Filtern der Trefferliste je Gruppe nach Passung (#347, Passungsgruppe), über alle
+     * Seiten. Jede Gruppe steht im Ergebnis, auch mit 0.
+     *
+     * @return array<value-of<Passungsgruppe>, int>
+     */
+    public function trefferJeGruppe(Jobsuchender $jobsuchender, Trefferfilter $filter): array
+    {
+        [$bedingungen, $parameter, $typen, $verknuepfungen] = $this->trefferAbfrage($jobsuchender, $filter);
+        $parameter['abFastGanz'] = Passungsgruppe::AB_FAST_GANZ;
+        $parameter['abGut'] = Passungsgruppe::AB_GUT;
+        $zeile = $this->getEntityManager()->getConnection()->fetchAssociative(
+            'SELECT COUNT(*) FILTER (WHERE ab.score >= :abFastGanz) AS fast_ganz,'
+            .' COUNT(*) FILTER (WHERE ab.score >= :abGut AND ab.score < :abFastGanz) AS gut,'
+            .' COUNT(*) FILTER (WHERE ab.score < :abGut) AS teilweise,'
+            .' COUNT(*) FILTER (WHERE ab.score IS NULL) AS nicht_bewertet'
+            .' FROM sichtung si JOIN stelle st ON st.id = si.stelle_id '.$verknuepfungen.' WHERE '.implode(' AND ', $bedingungen),
+            $parameter,
+            $typen,
+        );
+        $zahl = static function (mixed $wert): int {
+            \assert(\is_int($wert) || \is_string($wert));
+
+            return (int) $wert;
+        };
+
+        return [
+            Passungsgruppe::FastGanz->value => $zahl($zeile['fast_ganz'] ?? 0),
+            Passungsgruppe::Gut->value => $zahl($zeile['gut'] ?? 0),
+            Passungsgruppe::Teilweise->value => $zahl($zeile['teilweise'] ?? 0),
+            Passungsgruppe::NichtBewertet->value => $zahl($zeile['nicht_bewertet'] ?? 0),
+        ];
+    }
+
+    /**
+     * Bedingungen, Parameter, Typen und Verknüpfungen der Trefferliste; `ab` ist die aktuelle Bewertung (Score und
+     * Angaben aus dem Text), gegebenenfalls null.
+     *
+     * @return array{list<string>, array<string, mixed>, array<string, ArrayParameterType>, string}
+     */
+    private function trefferAbfrage(Jobsuchender $jobsuchender, Trefferfilter $filter): array
     {
         // Das Suchprofil steckt in der JSON-Spalte bestandene_suchprofile; dafür gibt es in DQL keinen Operator.
         $bedingungen = ['si.jobsuchender_id = :jobsuchender', 'si.ist_treffer = true'];
@@ -166,15 +239,47 @@ class SichtungRepository extends ServiceEntityRepository
             $bedingungen[] = '(ab.score IS NULL OR ab.score >= :mindestScore)';
             $parameter['mindestScore'] = $filter->mindestScore;
         }
+        array_push($bedingungen, ...self::suchbedingungen($filter->suchwoerter(), $parameter, true));
 
-        $reihenfolge = match ($filter->sortierung) {
-            Treffersortierung::Score => 'ab.score DESC NULLS LAST, si.treffer_seit DESC, si.id DESC',
-            Treffersortierung::Neueste => 'si.treffer_seit DESC, si.id DESC',
-        };
-        // Score der aktuellen Bewertung: der neuesten, bei gleichem Zeitpunkt der zuletzt angelegten (wie BewertungRepository::aktuelleVon()).
-        $aktuelleBewertung = 'LEFT JOIN LATERAL (SELECT b.score FROM bewertung b WHERE b.sichtung_id = si.id ORDER BY b.erstellt_am DESC, b.id DESC LIMIT 1) ab ON true';
+        // Aktuelle Bewertung: die neueste, bei gleichem Zeitpunkt die zuletzt angelegte (wie BewertungRepository::aktuelleVon()).
+        $aktuelleBewertung = 'LEFT JOIN LATERAL (SELECT b.score, b.aus_text FROM bewertung b WHERE b.sichtung_id = si.id ORDER BY b.erstellt_am DESC, b.id DESC LIMIT 1) ab ON true';
 
-        return $this->seiteLaden($bedingungen, $parameter, $typen, $reihenfolge, $anzahl, $ab, $aktuelleBewertung);
+        return [$bedingungen, $parameter, $typen, $aktuelleBewertung];
+    }
+
+    /**
+     * Die Suche (#347): Jedes Wort muss, ohne Rücksicht auf Groß- und Kleinschreibung, im Titel, in der Firma, in
+     * einem Ort der Stelle oder (mit $mitTechStack, über die aktuelle Bewertung `ab`) im Tech-Stack vorkommen. Wie die
+     * Ansichten zählen nur Angaben, die der Jobsuchende sehen darf: die der Stelle, die seiner eigenen privaten
+     * Anzeigen und ihre Orte, nie die privater Anzeigen anderer (Konzept § 4.7, „Anzeigen in den Ansichten“).
+     *
+     * @param list<string>         $woerter
+     * @param array<string, mixed> $parameter bekommt je Wort einen Parameter `sucheN`
+     *
+     * @return list<string>
+     */
+    private static function suchbedingungen(array $woerter, array &$parameter, bool $mitTechStack): array
+    {
+        $bedingungen = [];
+        foreach ($woerter as $i => $wort) {
+            $name = ':suche'.$i;
+            $parameter['suche'.$i] = '%'.addcslashes($wort, '%_\\').'%';
+            $teile = [
+                'st.titel ILIKE '.$name,
+                'st.firma ILIKE '.$name,
+                'EXISTS (SELECT 1 FROM anzeige sa WHERE sa.stelle_id = st.id AND sa.hinzugefuegt_von_id = si.jobsuchender_id'
+                    .' AND (sa.titel ILIKE '.$name.' OR sa.firma ILIKE '.$name.'))',
+                'EXISTS (SELECT 1 FROM stellen_ort so LEFT JOIN anzeige oa ON oa.id = so.anzeige_id WHERE so.stelle_id = st.id'
+                    .' AND (so.anzeige_id IS NULL OR oa.hinzugefuegt_von_id = si.jobsuchender_id) AND so.label ILIKE '.$name.')',
+            ];
+            if ($mitTechStack) {
+                $teile[] = "EXISTS (SELECT 1 FROM json_array_elements_text(CASE WHEN json_typeof(ab.aus_text->'tech_stack') = 'array'"
+                    ." THEN ab.aus_text->'tech_stack' ELSE '[]'::json END) ts(wert) WHERE ts.wert ILIKE ".$name.')';
+            }
+            $bedingungen[] = '('.implode(' OR ', $teile).')';
+        }
+
+        return $bedingungen;
     }
 
     /**
@@ -659,6 +764,8 @@ class SichtungRepository extends ServiceEntityRepository
             $bedingungen[] = 'si.filtergruende::jsonb @> jsonb_build_array(jsonb_build_object(\'suchprofil_id\', CAST(:suchprofil AS INT)))';
             $parameter['suchprofil'] = $filter->suchprofilId;
         }
+        // Gescheiterte Sichtungen haben keine Bewertung und damit keinen Tech-Stack (#347).
+        array_push($bedingungen, ...self::suchbedingungen($filter->suchwoerter(), $parameter, false));
 
         return $this->seiteLaden($bedingungen, $parameter, [], 'st.erstmals_gesehen DESC, si.id DESC', $anzahl, $ab);
     }

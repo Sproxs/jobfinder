@@ -1,0 +1,246 @@
+{% extends 'base.html.twig' %}
+{#
+    Seite „Stellen“ im neuen Design (#347, Entwurf „Stellen“), Reiter „Neu“ und „Gemerkt“: Hinweise, Suche und Filter
+    (alles in der Adresse), aktive Filter als Chips, Gruppen nach Passung, „Weitere laden“. Alte Fassung:
+    templates/trefferliste/liste.html.twig. „Aussortiert“ ist templates/neu/sichtung/liste.html.twig.
+#}
+{% import 'neu/_bausteine.html.twig' as b %}
+{% import 'neu/trefferliste/_stelle.html.twig' as liste %}
+
+{% block title %}Stellen – Jobfinder{% endblock %}
+
+{% block stylesheets_bereich %}
+    <link rel="stylesheet" href="{{ asset('styles/neu/stellen.css') }}">
+{% endblock %}
+
+{% block inhalt_klasse %}stellen-seite{% endblock %}
+
+{%- set reiter = filter.stand is null ? null : {neu: 'neu', interessant: 'gemerkt'}[filter.stand.value] ?? null -%}
+
+{% block bereichskopf %}
+    {{ include('neu/trefferliste/_reiter.html.twig', {aktuell: reiter, zahlen: reiter_zahlen}, with_context = false) }}
+{% endblock %}
+
+{% block body %}
+    {# „Merken“ stößt selbst nichts an, „Bewerben“ schon (Konzept § 4.12, #344). Bei eingeschaltetem Versand bewirbt sich der Jobfinder ab der Schwelle auch auf gemerkte Treffer. #}
+    {% set versand_an = app.user.istAutomatischBewerbenFreigegeben() and not app.user.ruht() and app.user.versand.istEingeschaltet() %}
+    {# Filter und Seite, die die Formulare der Aktionen mitschicken, damit die Liste danach gleich bleibt #}
+    {% set zurueck = filter.parameter()|merge(seite.seite > 1 ? {seite: seite.seite} : {}) %}
+
+    <h1 class="nurlesen">Stellen{{ reiter == 'gemerkt' ? ': Gemerkt' : (reiter == 'neu' ? ': Neu' : '') }}</h1>
+
+    {# Hinweise; sie ziehen mit #354 auf „Heute“ #}
+    {{ include('ki_freigabe/_hinweis.html.twig', {wartend: ki_freigabe_wartend, erstmals: ki_freigabe_erstmals, beendet: ki_freigabe_beendet, tageslimit: ki_freigabe_tageslimit, ziel: 'trefferliste'}, with_context = false) }}
+    {{ include('ki_freigabe/_anfrage.html.twig', {anfrage: ki_freigabe_anfrage, ziel: 'trefferliste', titel: true}, with_context = false) }}
+
+    {% if tagesmail_hinweis or teilweise_gelesene_mails is not empty or veraltete_bewertungen > 0 or aeltere_treffer > 0 %}
+        <ul class="hinweise-neu" aria-label="Hinweise">
+            {% if tagesmail_hinweis %}
+                <li class="hinweis-neu tagesmail-hinweis" id="tagesmail-hinweis">
+                    <p>Neue Treffer per Mail: Die <strong>Tagesmail</strong> meldet dir an den Tagen und zur Uhrzeit deiner Wahl die neuen Treffer.</p>
+                    <div class="leiste">
+                        <a class="textkn" href="{{ path('einstellungen') }}#tagesmail">Tagesmail in den Einstellungen einschalten</a>
+                        <form method="post" action="{{ path('einstellungen_tagesmail_hinweis_ausblenden') }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('tagesmail-hinweis-ausblenden') }}">
+                            <button type="submit" class="kn leise">Hinweis zur Tagesmail ausblenden</button>
+                        </form>
+                    </div>
+                </li>
+            {% endif %}
+
+            {% if teilweise_gelesene_mails is not empty %}
+                {# Mails, aus denen der Jobfinder nur einen Teil der Stellen lesen konnte (#292) #}
+                <li class="hinweis-neu warnung teilweise-gelesene-mails" id="teilweise-gelesene-mails">
+                    <ul>
+                        {% for mail in teilweise_gelesene_mails %}
+                            <li class="teilweise-gelesene-mail">
+                                Mail{% if mail.entschluesselt %} „{{ mail.betreff ?: '(ohne Betreff)' }}“ von {{ mail.absender ?: 'unbekanntem Absender' }}{% endif %} vom {{ mail.empfangenAm|date('d.m.Y') }}:
+                                {{ mail.fehler }}
+                                <a class="textkn" href="{{ path('einstellungen') }}#nicht-erkannte-mail-{{ mail.id }}">Mail in den Einstellungen ansehen</a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </li>
+            {% endif %}
+
+            {% if veraltete_bewertungen > 0 %}
+                <li class="hinweis-neu" id="kandidatenprofil-geaendert">
+                    <p>Kandidatenprofil seit {{ veraltete_bewertungen|number_format(0, ',', '.') }} {{ veraltete_bewertungen == 1 ? 'Bewertung' : 'Bewertungen' }} geändert. Offene Treffer werden nicht automatisch neu bewertet.</p>
+                    <div class="leiste">{{ include('neu/trefferliste/_alle_neu_bewerten.html.twig') }}</div>
+                </li>
+            {% endif %}
+
+            {% if aeltere_treffer > 0 %}
+                <li class="hinweis-neu" id="aeltere-treffer">
+                    <p>{{ aeltere_treffer|number_format(0, ',', '.') }} {{ aeltere_treffer == 1 ? 'älterer Treffer ist' : 'ältere Treffer sind' }} noch nicht bewertet. {{ aeltere_treffer == 1 ? 'Er wurde' : 'Sie wurden' }} zum Treffer, bevor du deinen API-Key hinterlegt hast, und {{ aeltere_treffer == 1 ? 'wird' : 'werden' }} nicht automatisch bewertet.</p>
+                    <div class="leiste"><a class="kn" id="aeltere-treffer-bewerten" href="{{ path('treffer_aeltere_bewerten') }}">Ältere Treffer bewerten</a></div>
+                </li>
+            {% endif %}
+        </ul>
+    {% endif %}
+
+    {% if erste_schritte %}
+        {# Noch kein einziger Treffer: statt Filtern und leerer Liste, was der Reihe nach einzurichten ist (zieht mit #354 auf „Heute“) #}
+        {{ include('trefferliste/_erste_schritte.html.twig', {schritte: erste_schritte, jobsuchender: jobsuchender}, with_context = false) }}
+    {% else %}
+        <form method="get" action="{{ path('startseite') }}" class="werkzeug" id="trefferfilter" role="search" aria-label="Stellen suchen und filtern">
+            {% if filter.stand != constant('App\\Entity\\Bewerbungsstand::Neu') %}
+                <input type="hidden" name="stand" value="{{ filter.stand.value ?? constant('App\\Service\\Trefferliste\\Trefferfilter::ALLE_STAENDE') }}">
+            {% endif %}
+            <div class="werkzeug-zeile">
+                <label class="suche">
+                    <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5"></path></svg>
+                    <span class="nurlesen">Suchen in Titel, Firma, Ort und Technik</span>
+                    <input class="feld" type="search" name="suche" id="filter-suche" value="{{ filter.suche }}" placeholder="Titel, Firma, Ort, Technik" maxlength="{{ constant('App\\Service\\Trefferliste\\Trefferfilter::SUCHE_HOECHSTENS_ZEICHEN') }}" enterkeyhint="search">
+                </label>
+            </div>
+            {% set anzahl_filter = [filter.suchprofilId, filter.arbeitsmodell, filter.mindestScore, filter.nichtMehrAusgeschriebeneEinblenden ?: null, filter.sortierung != constant('App\\Service\\Trefferliste\\Treffersortierung::Score') ? filter.sortierung : null]|filter(w => w is not null)|length %}
+            <details class="filterkasten">
+                <summary class="kn{{ anzahl_filter > 0 ? ' an' }}">Filter{% if anzahl_filter > 0 %} <span class="nurlesen">({{ anzahl_filter }} gesetzt)</span>{% endif %}</summary>
+                <div class="filter-neu">
+                    <label>
+                        <span class="beschriftung">Arbeitsmodell</span>
+                        <select class="feld" name="arbeitsmodell" id="filter-arbeitsmodell">
+                            <option value="">Alle</option>
+                            {% for arbeitsmodell in arbeitsmodelle %}
+                                <option value="{{ arbeitsmodell.value }}"{{ filter.arbeitsmodell == arbeitsmodell ? ' selected' }}>{{ arbeitsmodell.bezeichnung()|gross_anfang }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        <span class="beschriftung">Score ab</span>
+                        <input class="feld" type="number" name="mindest_score" id="filter-mindest-score" min="0" max="100" step="1" inputmode="numeric" value="{{ filter.mindestScore }}" placeholder="0–100" aria-describedby="filter-mindest-score-hilfe">
+                        <span class="hilfe" id="filter-mindest-score-hilfe">Treffer ohne Bewertung bleiben sichtbar.</span>
+                    </label>
+                    <label>
+                        <span class="beschriftung">Suchprofil</span>
+                        <select class="feld" name="suchprofil" id="filter-suchprofil">
+                            <option value="">Alle</option>
+                            {% for suchprofil in suchprofile %}
+                                <option value="{{ suchprofil.id }}"{{ filter.suchprofilId == suchprofil.id ? ' selected' }}>{{ suchprofil.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        <span class="beschriftung">Sortieren nach</span>
+                        <select class="feld" name="sortierung" id="filter-sortierung">
+                            {% for sortierung in sortierungen %}
+                                <option value="{{ sortierung.value }}"{{ filter.sortierung == sortierung ? ' selected' }}>{{ sortierung.kurz() }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <div class="ganz">
+                        <label class="ankreuzen-neu">
+                            <input type="checkbox" name="nicht_mehr_ausgeschrieben" id="filter-nicht-mehr-ausgeschrieben" value="1"{{ filter.nichtMehrAusgeschriebeneEinblenden ? ' checked' }} aria-describedby="filter-nicht-mehr-ausgeschrieben-hilfe">
+                            <span>Auch Stellen zeigen, die nicht mehr ausgeschrieben sind</span>
+                        </label>
+                        <p class="hilfe" id="filter-nicht-mehr-ausgeschrieben-hilfe">Nicht mehr ausgeschriebene Treffer bei „Neu“ und „Gemerkt“ sind sonst ausgeblendet, ab „Beworben“ bleiben sie sichtbar.</p>
+                    </div>
+                    <div class="ganz leiste">
+                        <button type="submit" class="kn haupt">Filter anwenden</button>
+                    </div>
+                </div>
+            </details>
+
+            {# Aktive Filter als Chips; jeder ist ein Link ohne diesen Filter #}
+            {% set chips = [] %}
+            {% if filter.suche != '' %}{% set chips = chips|merge([{parameter: 'suche', text: '„' ~ filter.suche ~ '“'}]) %}{% endif %}
+            {% if filter.arbeitsmodell %}{% set chips = chips|merge([{parameter: 'arbeitsmodell', text: filter.arbeitsmodell.bezeichnung()|gross_anfang}]) %}{% endif %}
+            {% if filter.mindestScore is not null %}{% set chips = chips|merge([{parameter: 'mindest_score', text: 'Score ab ' ~ filter.mindestScore}]) %}{% endif %}
+            {% if filter.suchprofilId %}
+                {% for suchprofil in suchprofile|filter(s => s.id == filter.suchprofilId) %}{% set chips = chips|merge([{parameter: 'suchprofil', text: 'Suchprofil ' ~ suchprofil.name}]) %}{% endfor %}
+            {% endif %}
+            {% if filter.nichtMehrAusgeschriebeneEinblenden %}{% set chips = chips|merge([{parameter: 'nicht_mehr_ausgeschrieben', text: 'Auch nicht mehr ausgeschriebene'}]) %}{% endif %}
+            {% if chips is not empty or reiter is null %}
+                <div class="chips-aktiv" id="aktive-filter">
+                    {% if reiter is null %}
+                        {# Ein Stand ohne eigenen Reiter (alte Links, etwa „Beworben“ oder „Alle Stände“) #}
+                        <a class="chip" href="{{ path('startseite', filter.mitStand(constant('App\\Entity\\Bewerbungsstand::Neu')).parameter()) }}" aria-label="Filter Stand {{ filter.stand ? filter.stand.bezeichnung() : 'Alle Stände' }} entfernen" data-parameter="stand">Stand: {{ filter.stand ? filter.stand.bezeichnung() : 'Alle Stände' }}<svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+                    {% endif %}
+                    {% for chip in chips %}
+                        <a class="chip" href="{{ path('startseite', filter.ohne(chip.parameter).parameter()) }}" aria-label="Filter {{ chip.text }} entfernen" data-parameter="{{ chip.parameter }}">{{ chip.text }}<svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+                    {% endfor %}
+                    {% if chips|length > 1 %}
+                        <a class="textkn" id="alle-filter-entfernen" href="{{ path('startseite', filter.ohneFilter().parameter()) }}">Alle entfernen</a>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            <div class="zahl-zeile">
+                {% set alle = reiter ? reiter_zahlen[reiter] : seite.gesamt %}
+                <p class="hilfe" id="trefferzahl" aria-live="polite">
+                    {%- if filter.hatFilter() and reiter -%}
+                        {{ seite.gesamt|number_format(0, ',', '.') }} von {{ alle|number_format(0, ',', '.') }} {{ alle == 1 ? 'Stelle' : 'Stellen' }}
+                    {%- else -%}
+                        {{ seite.gesamt|number_format(0, ',', '.') }} {{ seite.gesamt == 1 ? 'Stelle' : 'Stellen' }}
+                    {%- endif -%}
+                </p>
+                {{ include('neu/trefferliste/_zeichen_erklaert.html.twig') }}
+            </div>
+        </form>
+
+        {% set anker = [] %}
+        {% for zeile in seite.treffer %}
+            {# Anker für „Weitere laden“: die erste Stelle jeder weiteren Seite #}
+            {% if loop.index0 > 0 and loop.index0 is divisible by(constant('App\\Service\\Trefferliste\\Trefferliste::PRO_SEITE')) %}
+                {% set anker = anker|merge({('s' ~ zeile.sichtung.id): loop.index0 // constant('App\\Service\\Trefferliste\\Trefferliste::PRO_SEITE') + 1}) %}
+            {% endif %}
+        {% endfor %}
+
+        {% if gruppen is not null %}
+            {# Sortierung nach Passung: Gruppen nach dem Score der aktuellen Bewertung, die beste als Kacheln #}
+            {% for gruppe in enum_cases('App\\Service\\Trefferliste\\Passungsgruppe') %}
+                {% set zeilen = seite.treffer|filter(z => passungsgruppe(z.bewertung ? z.bewertung.score : null) == gruppe) %}
+                {% if zeilen is not empty %}
+                    <section class="gruppe" id="gruppe-{{ gruppe.value }}" aria-labelledby="gruppe-{{ gruppe.value }}-titel">
+                        <h2 id="gruppe-{{ gruppe.value }}-titel">{{ gruppe.titel() }} <small>{{ gruppen[gruppe.value]|number_format(0, ',', '.') }}</small></h2>
+                        {% set art = gruppe.value == 'fast-ganz' ? 'kachel' : (gruppe.value == 'teilweise' ? 'klein' : 'reihe') %}
+                        <div{{ art == 'kachel' ? ' class="kacheln"' }}>
+                            {% for zeile in zeilen %}
+                                {% if anker['s' ~ zeile.sichtung.id] is defined %}<span id="weitere-{{ anker['s' ~ zeile.sichtung.id] }}"></span>{% endif %}
+                                {{ liste.treffer(zeile, art, zurueck, bewertung_aus, versand_an) }}
+                            {% endfor %}
+                        </div>
+                    </section>
+                {% endif %}
+            {% endfor %}
+        {% elseif seite.treffer is not empty %}
+            <section class="gruppe" id="gruppe-alle" aria-labelledby="gruppe-alle-titel">
+                <h2 id="gruppe-alle-titel">{{ filter.sortierung.value == 'entfernung' ? 'Nächste zuerst' : 'Neueste zuerst' }} <small>{{ seite.gesamt|number_format(0, ',', '.') }}</small></h2>
+                <div>
+                    {% for zeile in seite.treffer %}
+                        {% if anker['s' ~ zeile.sichtung.id] is defined %}<span id="weitere-{{ anker['s' ~ zeile.sichtung.id] }}"></span>{% endif %}
+                        {{ liste.treffer(zeile, 'reihe', zurueck, bewertung_aus, versand_an) }}
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if seite.treffer is empty %}
+            <div class="leer" id="keine-treffer">
+                {% if filter.hatFilter() %}
+                    <h2>Keine passende Stelle</h2>
+                    <p>Keine Treffer mit diesen Filtern.</p>
+                    <a class="kn" href="{{ path('startseite', filter.ohneFilter().parameter()) }}">Filter entfernen</a>
+                {% elseif reiter == 'gemerkt' %}
+                    <h2>Noch nichts gemerkt</h2>
+                    <p>Keine Treffer mit diesen Filtern. Merke dir Stellen, dann stehen sie hier.</p>
+                {% else %}
+                    <h2>Alles gesichtet</h2>
+                    <p>Keine Treffer mit diesen Filtern.</p>
+                {% endif %}
+                {% if suchprofile is empty %}
+                    <p><a class="textkn" href="{{ path('suchprofil_anlegen') }}">Lege ein Suchprofil an</a>, damit Stellen eingesammelt und gesichtet werden.</p>
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {% if seite.seite < seite.seiten %}
+            <a class="kn mehr" id="weitere-laden" href="{{ path('startseite', filter.parameter()|merge({seite: seite.seite + 1})) }}#weitere-{{ seite.seite + 1 }}">Weitere laden</a>
+        {% endif %}
+
+        {% if veraltete_bewertungen == 0 %}
+            <div class="leiste mehr alle-neu-bewerten-leiste">{{ include('neu/trefferliste/_alle_neu_bewerten.html.twig') }}</div>
+        {% endif %}
+    {% endif %}
+{% endblock %}

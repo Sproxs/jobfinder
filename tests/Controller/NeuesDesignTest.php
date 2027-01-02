@@ -180,7 +180,7 @@ final class NeuesDesignTest extends WebTestCase
      */
     public static function seitenImBereich(): iterable
     {
-        yield 'Trefferliste' => ['/', 'Stellen', 'Treffer'];
+        yield 'Trefferliste' => ['/', 'Stellen', 'Neu'];
         yield 'Sichtungen' => ['/sichtungen', 'Stellen', 'Aussortiert'];
         yield 'Stelle hinzufügen' => ['/stelle-hinzufuegen', 'Stellen', null];
         yield 'Bewerbungen' => ['/bewerbungen', 'Bewerbungen', null];

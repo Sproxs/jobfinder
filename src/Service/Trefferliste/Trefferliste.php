@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service\Trefferliste;
 
+use App\Entity\Bewerbungsstand;
 use App\Entity\Jobsuchender;
 use App\Entity\Sichtung;
 use App\Repository\BewertungRepository;
 use App\Repository\KandidatenprofilRepository;
 use App\Repository\SichtungRepository;
 use App\Service\Sichtung\Entfernungsmessung;
+use App\Service\Sichtungsliste\Sichtungsfilter;
 
 /**
  * Trefferliste (Konzept § 4.7 Punkt 1): die Treffer eines Jobsuchenden nach Filtern und Sortierung, seitenweise,
@@ -56,6 +58,56 @@ final class Trefferliste
             [$treffer, $gesamt] = $this->sichtungen->trefferliste($jobsuchender, $filter, self::PRO_SEITE, ($seite - 1) * self::PRO_SEITE);
         }
 
+        return $this->zeilen($jobsuchender, $treffer, $gesamt, $seite, $seiten);
+    }
+
+    /**
+     * „Weitere laden“ im neuen Design (#347): die ersten $seite Seiten auf einmal, damit ein normaler Link ohne
+     * JavaScript die Liste verlängert. Eine Seite über die letzte hinaus ergibt alle Treffer.
+     */
+    public function bisSeite(Jobsuchender $jobsuchender, Trefferfilter $filter, int $seite): Trefferseite
+    {
+        $seite = max(1, $seite);
+        [$treffer, $gesamt] = $this->sichtungen->trefferliste($jobsuchender, $filter, $seite * self::PRO_SEITE, 0);
+        $seiten = max(1, (int) ceil($gesamt / self::PRO_SEITE));
+
+        return $this->zeilen($jobsuchender, $treffer, $gesamt, min($seite, $seiten), $seiten);
+    }
+
+    /**
+     * Zahl der Treffer nach den Filtern je Gruppe nach Passung (#347), über alle Seiten.
+     *
+     * @return array<value-of<Passungsgruppe>, int>
+     */
+    public function jeGruppe(Jobsuchender $jobsuchender, Trefferfilter $filter): array
+    {
+        return $this->sichtungen->trefferJeGruppe($jobsuchender, $filter);
+    }
+
+    /**
+     * Zähler der Reiter auf der Seite „Stellen“ (#347): Treffer bei „Neu“ und bei „Gemerkt“, jeweils ohne Filter
+     * und Suche, nur nicht mehr ausgeschriebene wie eingestellt ein- oder ausgeblendet; „Aussortiert“ zählt die
+     * verworfenen Treffer und die gescheiterten Sichtungen noch ausgeschriebener Stellen, ebenfalls ohne Filter.
+     *
+     * @return array{neu: int, gemerkt: int, aussortiert: int}
+     */
+    public function reiterZahlen(Jobsuchender $jobsuchender, bool $nichtMehrAusgeschriebeneEinblenden = false): array
+    {
+        $filter = new Trefferfilter(nichtMehrAusgeschriebeneEinblenden: $nichtMehrAusgeschriebeneEinblenden);
+        [, $gescheitert] = $this->sichtungen->gescheiterte($jobsuchender, new Sichtungsfilter(), 0, 0);
+
+        return [
+            'neu' => $this->sichtungen->trefferAnzahl($jobsuchender, $filter->mitStand(Bewerbungsstand::Neu)),
+            'gemerkt' => $this->sichtungen->trefferAnzahl($jobsuchender, $filter->mitStand(Bewerbungsstand::Interessant)),
+            'aussortiert' => $this->sichtungen->trefferAnzahl($jobsuchender, $filter->mitStand(Bewerbungsstand::Verworfen)) + $gescheitert,
+        ];
+    }
+
+    /**
+     * @param list<Sichtung> $treffer
+     */
+    private function zeilen(Jobsuchender $jobsuchender, array $treffer, int $gesamt, int $seite, int $seiten): Trefferseite
+    {
         $bewertungen = $this->bewertungen->aktuelleVonSichtungen(array_map(static fn (Sichtung $sichtung): int => (int) $sichtung->getId(), $treffer));
 
         $zeilen = [];
