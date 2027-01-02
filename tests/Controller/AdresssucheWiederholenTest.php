@@ -367,8 +367,8 @@ final class AdresssucheWiederholenTest extends WebTestCase
         self::assertSame(['info@muster-gmbh.example'], array_map(static fn (Adressfund $fund): string => $fund->adresse, $suche->adressen->funde));
         self::assertNull($suche->vorherige);
         self::assertNotNull($suche->wiederholung->erneutAb, 'der Ausfall wird später noch einmal versucht (K6)');
-        self::assertGreaterThanOrEqual(new \DateTimeImmutable('2027-01-02 11:00:00'), $suche->wiederholung->erneutAb);
-        self::assertLessThan(new \DateTimeImmutable('2027-01-02 11:01:00'), $suche->wiederholung->erneutAb);
+        self::assertGreaterThanOrEqual(new \DateTimeImmutable('2027-01-02 11:00:00', new \DateTimeZone('Europe/Berlin')), $suche->wiederholung->erneutAb);
+        self::assertLessThan(new \DateTimeImmutable('2027-01-02 11:01:00', new \DateTimeZone('Europe/Berlin')), $suche->wiederholung->erneutAb);
         $crawler = $this->client->request('GET', '/treffer/'.$treffer->getId());
         self::assertSame($vorher, $crawler->filter('#webseitensuche')->text());
         self::assertCount(0, $crawler->filter('#erneut-gesucht'));
